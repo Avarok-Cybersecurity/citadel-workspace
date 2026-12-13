@@ -6,30 +6,21 @@
  */
 import { eventEmitter } from '@/lib/event-emitter';
 import { debugLog } from '@/lib/debug-config';
+import { sessionGet, sessionSet } from '@/lib/safe-session-storage';
 import { closeCode, failureClass, installConnectionTrace, traceConnection, WINDOW_SHAPE, type ConnectionEvent, type TracePorts } from './connection-trace';
 import { installConsoleRing } from './ring';
 
 export { consoleRingSnapshot } from './ring';
+export { connectionTraceSnapshot } from './connection-trace';
 
 const TRACE_KEY: string = 'citadel:connection-trace';
 const WINDOW_KEY: string = 'citadel:connection-trace-window';
 
-function sessionRead(key: string): string | null {
-  try {
-    return window.sessionStorage.getItem(key);
-  } catch (error: unknown) {
-    debugLog('ConnectionTrace', 'the session store cannot be read', error);
-    return null;
-  }
-}
+const sessionRead: (key: string) => string | null = sessionGet;
 
 function sessionWrite(key: string, value: string): void {
-  try {
-    window.sessionStorage.setItem(key, value);
-  } catch (error: unknown) {
-    // Quota or a blocked store: the trace still holds this page's events in memory.
-    debugLog('ConnectionTrace', 'the session store cannot be written', error);
-  }
+  // Quota or a blocked store: the trace still holds this page's events in memory.
+  if (!sessionSet(key, value)) debugLog('ConnectionTrace', 'the session store cannot be written', key);
 }
 
 /** This window's random id, the same across its reloads; nothing links it to anyone. */

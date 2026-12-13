@@ -16,13 +16,13 @@ const loadSaved: Mock = vi.fn(async (): Promise<void> => undefined);
 const loadActiveSessions: Mock = vi.fn(async (): Promise<void> => undefined);
 
 vi.mock('@/components/account-saved-list', () => ({
-  useSavedAccounts: () => ({ sessions: [], status: 'ready', load: loadSaved, sync: vi.fn() }),
+  useSavedAccounts: (): Record<string, unknown> => ({ sessions: [], status: 'ready', load: loadSaved, sync: vi.fn() }),
 }));
 vi.mock('@/components/useOrphanSessions', () => ({
-  useOrphanSessions: () => ({ sessions: [{ cid: 1n, username: 'mara', server_address: 'tidewater.example' }], answered: true, loadActiveSessions }),
+  useOrphanSessions: (): Record<string, unknown> => ({ sessions: [{ cid: 1n, username: 'mara', server_address: 'tidewater.example' }], answered: true, loadActiveSessions }),
 }));
 
-const { useFirstScreenAccounts } = await import('../use-first-screen-accounts');
+const { useFirstScreenAccounts }: typeof import('../use-first-screen-accounts') = await import('../use-first-screen-accounts');
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -41,7 +41,7 @@ describe('the first screen after the agent comes back', () => {
   });
 
   it('stops asking once the screen is gone', () => {
-    const { unmount } = renderHook(() => useFirstScreenAccounts());
+    const { unmount }: { unmount: () => void } = renderHook(() => useFirstScreenAccounts());
     unmount();
     act(() => { eventEmitter.emit('on-ws-connection-success'); });
     expect(loadSaved).toHaveBeenCalledTimes(1);

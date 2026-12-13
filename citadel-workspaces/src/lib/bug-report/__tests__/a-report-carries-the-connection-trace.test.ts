@@ -19,9 +19,11 @@ beforeAll(async () => {
   ({ readReport } = (await import(/* @vite-ignore */ shape)) as { readReport: ReadReport });
 });
 
-function store(initial: unknown = null): TracePorts & { saved: readonly ConnectionEvent[] | null; t: number } {
-  const s = {
-    saved: null as readonly ConnectionEvent[] | null, t: 1_000,
+type MemoryStore = TracePorts & { saved: readonly ConnectionEvent[] | null; t: number };
+
+function store(initial: unknown = null): MemoryStore {
+  const s: MemoryStore = {
+    saved: null, t: 1_000,
     now: (): number => s.t,
     load: (): unknown => initial,
     save: (events: readonly ConnectionEvent[]): void => { s.saved = events; },
@@ -31,8 +33,8 @@ function store(initial: unknown = null): TracePorts & { saved: readonly Connecti
 
 describe('the connection trace', () => {
   it('holds each event with its time and this window\'s id, and saves it for a reload', () => {
-    const ports = store();
-    const trace = new ConnectionTrace(10, 'a1b2c3d4', ports);
+    const ports: MemoryStore = store();
+    const trace: ConnectionTrace = new ConnectionTrace(10, 'a1b2c3d4', ports);
     trace.record('transport', 'loopback-websocket');
     ports.t = 2_000;
     trace.record('socket-down', '1006');
@@ -45,13 +47,13 @@ describe('the connection trace', () => {
 
   it('starts from what this window saved before its reload, and drops anything malformed there', () => {
     const before: ConnectionEvent = { at: 5, window: 'a1b2c3d4', kind: 'page', detail: 'load:reload:controlled' };
-    const trace = new ConnectionTrace(10, 'a1b2c3d4', store([before, { at: 6, kind: 'page', detail: 'x' }, 'junk', { ...before, detail: 'has spaces in it' }]));
+    const trace: ConnectionTrace = new ConnectionTrace(10, 'a1b2c3d4', store([before, { at: 6, kind: 'page', detail: 'x' }, 'junk', { ...before, detail: 'has spaces in it' }]));
     expect(trace.snapshot()).toEqual([before]);
     expect(new ConnectionTrace(10, 'a1b2c3d4', store('not a list')).snapshot()).toEqual([]);
   });
 
   it('adds a polled observation only when it changes', () => {
-    const trace = new ConnectionTrace(10, 'a1b2c3d4', store());
+    const trace: ConnectionTrace = new ConnectionTrace(10, 'a1b2c3d4', store());
     for (const seen of ['silent', 'silent', 'answers', 'answers', 'silent']) trace.recordChange('probe', seen);
     trace.record('socket-up', 'ok');
     trace.recordChange('probe', 'silent');
@@ -59,13 +61,13 @@ describe('the connection trace', () => {
   });
 
   it('keeps only the newest events', () => {
-    const trace = new ConnectionTrace(3, 'a1b2c3d4', store());
+    const trace: ConnectionTrace = new ConnectionTrace(3, 'a1b2c3d4', store());
     for (const d of ['1', '2', '3', '4']) trace.record('socket-up', d);
     expect(trace.snapshot().map((e: ConnectionEvent) => e.detail)).toEqual(['2', '3', '4']);
   });
 
   it('never holds free text: a detail that is not a short token is replaced', () => {
-    const trace = new ConnectionTrace(5, 'a1b2c3d4', store());
+    const trace: ConnectionTrace = new ConnectionTrace(5, 'a1b2c3d4', store());
     trace.record('socket-failed', 'Failed to connect to wss://bob.example/ as bob@example.org');
     expect(trace.snapshot()[0]?.detail).toBe('unrecognised');
   });
@@ -86,7 +88,7 @@ describe('what a failure or a close says, as tokens', () => {
   });
 
   it('names an error by its class, never its message', () => {
-    class AgentLeaseHeldError extends Error { override name = 'AgentLeaseHeldError'; }
+    class AgentLeaseHeldError extends Error { override name: string = 'AgentLeaseHeldError'; }
     expect(errorName(new AgentLeaseHeldError('held by bob@example.org'))).toBe('AgentLeaseHeldError');
     expect(errorName('a string thrown')).toBe('unknown');
   });
