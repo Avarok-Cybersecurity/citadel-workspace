@@ -1076,7 +1076,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.23"
+version = "0.15.24"
 dependencies = [
  "citadel-internal-service",
  "citadel-internal-service-connector",
