@@ -16,7 +16,6 @@
  * pre-push takes `--remote <name>` and the refs on stdin, exactly as git hands them over, and only
  * VERIFIES stamps (lib/preflight-push.mjs) unless `node scripts/pre-push-tier.mjs` runs it.
  * The hooks have one escape hatch, `git commit/push --no-verify`, and no silent one.
- *
  * Thirty days of CI held 344 root-cause failures; ~190 were gates this file already ran, that
  * nobody ran before pushing. Hence the hooks. The rest of this file's history, briefly:
  *
@@ -88,6 +87,7 @@ const ENVIRONMENT = [
   check('node matches CI', 'node', ['scripts/check-node-matches-ci.mjs'], ROOT, tag('env')),
   check('node_modules matches the lockfile', 'node', ['scripts/check-modules-match-lockfile.mjs'], ROOT, tag('env')),
   check('folded folders are not nested repos', 'node', ['scripts/check-folded-dirs-are-not-nested-repos.mjs'], ROOT, tag('env')),
+  check('the disk has room, and no stale cargo units', 'node', ['scripts/check-cargo-targets-are-bounded.mjs'], ROOT, tag('env')),
 ];
 
 let plan;

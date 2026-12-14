@@ -37,6 +37,7 @@ const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.
 
 const problems = [];
 let checked = 0;
+let served = 0;
 
 for (const file of readdirSync(SCRIPTS).filter((f) => f.endsWith('.mjs'))) {
   const source = readFileSync(join(SCRIPTS, file), 'utf-8');
@@ -47,6 +48,17 @@ for (const file of readdirSync(SCRIPTS).filter((f) => f.endsWith('.mjs'))) {
   // spawn in a file that still imported the helper -- passed, so the rule could
   // not fail for the thing it exists to catch.
   const handRolled = /'vite',\s*'preview'/.test(source);
+  // A gate that serves dist/ by a road of its own (its own preview, or the static server) asks
+  // for the page's WASM client itself; the shared spawn asks for everyone else. Without the
+  // client no agent of either kind starts, and the gate measures that instead of its subject:
+  // ui-browser-gates did, for the whole of release #442's CI (lib/dist-wasm-client.mjs).
+  const servesDistItself = file.startsWith('check-') && (handRolled || /\bserveStatic\(/.test(source));
+  if (servesDistItself) {
+    served += 1;
+    if (!/\b(assertDistServesItsWasmClient|wasmClientProblem)\(/.test(source)) {
+      problems.push(`${file}: serves dist/ itself and never asks whether it holds the WASM client (lib/dist-wasm-client.mjs)`);
+    }
+  }
   if (!handRolled && !source.includes('spawnPreview')) continue;
   if (OWNS_ITS_WORLD.includes(file)) continue;
   checked += 1;
@@ -54,7 +66,12 @@ for (const file of readdirSync(SCRIPTS).filter((f) => f.endsWith('.mjs'))) {
   problems.push(`${file}: spawns its own preview, so its agent port is whatever happens to be running`);
 }
 
-if (checked === 0) {
+const sharedSpawn = readFileSync(join(SCRIPTS, 'lib', 'preview-world.mjs'), 'utf-8');
+if (!/function previewProcess\([^)]*\) \{\n(\s*\/\/[^\n]*\n)*\s*assertDistServesItsWasmClient\(appRoot\);/.test(sharedSpawn)) {
+  problems.push('lib/preview-world.mjs: the shared spawn no longer asks whether dist/ holds the WASM client before it serves it');
+}
+
+if (checked === 0 || served === 0) {
   console.error('\n  No gate serves a preview — this check is measuring nothing.\n');
   process.exit(1);
 }
@@ -66,4 +83,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`  ${checked} browser gate(s) pin the agent port  ok`);
+console.log(`  ${checked} browser gate(s) pin the agent port; the shared spawn and ${served} gate(s) that serve dist/ themselves ask for the WASM client  ok`);

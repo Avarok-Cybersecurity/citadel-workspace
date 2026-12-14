@@ -396,9 +396,12 @@ jobs:
       # the toolchain and every Cargo.lock/Cargo.toml. Most of this job's 40 minutes (run
       # 38056778313) is recompiling unchanged dependencies twice -- vendored OpenSSL among them,
       # whose build-script output under target/*/build/openssl-sys-* is cached with the rest.
+      # Saved from master only, by ci-cache-warm.yml: a pull request's or queue run's entry is readable
+      # by that ref alone, and those 2 GB entries filled the repository's 10 GB.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          key: windows-agent
+          shared-key: windows-agent
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       # pwsh, not bash, for both cargo steps: vendored OpenSSL's Configure runs the first perl on
       # PATH, which under Git's bash is Git's cut-down perl ("Can't locate Locale/Maketext/Simple.pm").
       # Under pwsh it is the runner's Strawberry perl -- the same fix as the build-agent action's
@@ -685,11 +688,11 @@ jobs:
       # Dependencies only, keyed on the toolchain and every Cargo.lock/Cargo.toml, for the bindings
       # check's `cargo test -p citadel-workspace-types` (its citadel_user dev-dependency is the SDK).
       # Cargo's fingerprints decide what rebuilds, so a miss only compiles more: the verdict is the
-      # same. Saved from master and merge-queue runs only, so PR branches do not crowd the quota.
+      # same. Saved from master only: a merge-queue run's entry was readable by that queue ref alone.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           key: tier0-bindings
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Install Workspace Dependencies
         # Install from root to resolve file: dependencies between workspaces
         run: npm ci
@@ -1060,6 +1063,36 @@ jobs:
         # failed yet -- green about the wrong screen.
         run: node scripts/check-gates-pin-their-world.mjs
         working-directory: citadel-workspaces
+      # The four below came out of release #442's retrospective (docs/retros/2026-12-14-release-442.md);
+      # each fails on the defect that reached that release's CI or its users.
+      - name: A bundle a gate serves holds the page's WASM client
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # ui-browser-gates built its bundle with an empty public/wasm/. The preview answered the
+        # client's address with index.html, no agent of either kind ever started, and the failures
+        # were read for seven hours as "the in-page agent does not start on Linux". The shared
+        # preview now refuses such a bundle (the gate above holds every server to that); this is
+        # the refusal's own test, with the bytes CI's page received.
+        run: node --test scripts/lib/dist-wasm-client.test.mjs
+        working-directory: citadel-workspaces
+      - name: No gate holds a limit at a frame boundary
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # check:cdoc-scroll-perf compared its p95 with 16.8 ms, 0.13 ms above a 60 Hz frame, and
+        # failed a merge-queue run that had dropped 0.5% of its frames. A frame is long when it
+        # missed its vsync by more than the jitter (lib/frame-budget.mjs, tested with that run's
+        # reading); no gate script may write a frame period or a number beside one instead.
+        run: node --test scripts/lib/frame-budget.test.mjs scripts/lib/frame-boundary-limits.test.mjs && node scripts/check-timing-limits-allow-for-jitter.mjs
+        working-directory: citadel-workspaces
+      - name: Agent tests read whose notification they take
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A sign-out helper ended on the first DisconnectNotification(_): the group owner's
+        # departure, not its own answer, and the merge queue failed once in 79 runs. The same
+        # variant is how a session hears of a peer, a lost link and another window.
+        run: node --test scripts/lib/variant-only-notification-waits.test.mjs && node scripts/check-test-waits-read-whose-notification.mjs
+      - name: Stale cargo units are found by age, in cargo's own targets only
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The rule itself runs before every commit and push (preflight's ENVIRONMENT, where it
+        # prunes this checkout and refuses a build under the disk floor); this is its test.
+        run: node --test scripts/lib/stale-cargo-units.test.mjs
       - name: Every browser gate serves on a port chosen per run
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Fixed ports with --strictPort made concurrent runs collide (4198, 4203 were seen).
@@ -2140,6 +2173,13 @@ jobs:
         uses: ./.github/actions/free-runner-disk
       - id: ready
         uses: ./.github/actions/rust-toolchain
+      # Dependencies only, warmed and saved on master by ci-cache-warm.yml, so the queue's run of this
+      # critical-path job no longer compiles them from nothing. Cargo's fingerprints decide what
+      # rebuilds: every crate below is still built and tested from this checkout.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: root-tests
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Cargo Test - citadel-workspace-types
         id: types
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2227,6 +2267,9 @@ jobs:
         # workflow. It refuses to skip in that case -- deliberately -- so the
         # only correct home is a job that has run `npm ci`.
         run: node scripts/check-workflows-parse.mjs
+      - name: Every Rust cache is saved from master, and every job sharing one computes its key
+        # js-yaml, like the step above: this job has run `npm ci`.
+        run: node --test scripts/lib/rust-cache-keys.test.mjs && node scripts/check-rust-caches-are-shared-from-master.mjs
       - name: The installed npm tree satisfies every workspace's package.json
         # npm ci installs what package-lock.json lists without checking it against the manifests'
         # ranges; npm ls does. Ratcheted against scripts/npm-tree.baseline.json (empty).

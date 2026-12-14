@@ -1,0 +1,183 @@
+name: Warm the Rust caches
+
+# The ONE writer of the Rust dependency caches that validate.yml and agent.yml read.
+#
+# A cache saved by a pull request or by a merge-queue run is readable by that ref alone, and every
+# run can also read master's. validate.yml does not run on master (publish-images.yml skips it once
+# the merged PR's run proved the tree), so nothing ever saved from master: in merge-queue run
+# 49193859668 the agent's macOS, Windows and in-page legs and the root crates' tests restored
+# nothing and compiled from scratch, and the one cache master held (windows-agent) was five days old,
+# while pull requests and queue runs filled the repository's 10 GB with 2 GB entries no other ref
+# could read.
+#
+# So each job here builds exactly what its consumer builds, with the key inputs its consumer has,
+# and saves from master only. The consumers save nothing (save-if is master-only there too).
+# scripts/check-rust-caches-are-shared-from-master.mjs holds every pair to the same key: runner,
+# matrix, cache inputs, the CARGO*/RUST*/CC*/CMAKE* environment rust-cache hashes, and the steps
+# before the cache step that can write that environment. A pair that drifted would miss silently.
+#
+# Cargo's fingerprints decide what rebuilds, so a restored cache can only save time: a consumer
+# compiles and tests the same thing whether it restored one or not.
+
+on:
+  # After the push to master has published, so warming never competes with Publish or Deploy for
+  # the organisation's 20 hosted runners.
+  workflow_run:
+    workflows: ["Publish Images"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+# One at a time, and an in-progress run is never cancelled: a cancelled build saves nothing. A newer
+# trigger waits, and replaces any older one still waiting.
+concurrency:
+  group: ci-cache-warm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # validate.yml `rust-tests`: the root workspace's crates, each test build as that job runs it.
+  root-tests:
+    name: Root workspace crates (rust-tests)
+    # A cold build of the six crates' tests; the job they warm took ~22 minutes with its tests.
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    # validate.yml's workflow env; the CARGO*/RUST* part is in the cache key.
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: full
+      RUST_MIN_STACK: 40971520
+      RUST_LOG: "citadel=warn"
+      SKIP_WASM_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: root-tests
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: Every test build rust-tests runs
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+        run: |
+          cargo test --no-run -p citadel-workspace-types
+          cargo test --no-run -p citadel-workspace-internal-service
+          cargo test --no-run -p citadel-workspace-internal-service --features self-update
+          cargo test --no-run -p citadel-workspace-server-kernel
+          cargo test --no-run -p citadel-workspace-executor
+          cargo test --no-run -p citadel-support-signature
+
+  # agent.yml `tests`: the agent's test binaries on macOS and Windows.
+  agent-tests:
+    name: Agent test binaries (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # The macOS build alone took 49 minutes cold (run 49193859668).
+    timeout-minutes: 90
+    # agent.yml's workflow env and its `tests` job env, the CARGO*/RUST* part in the cache key.
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: full
+      RUST_MIN_STACK: 40971520
+      RUST_LOG: "citadel=trace"
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: ${{ startsWith(matrix.os, 'windows') && 'none' || 'line-tables-only' }}
+      CARGO_PROFILE_TEST_DEBUG: ${{ startsWith(matrix.os, 'windows') && 'none' || 'line-tables-only' }}
+    defaults:
+      run:
+        working-directory: citadel-internal-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - uses: taiki-e/install-action@nextest
+      - name: Link with rust-lld (windows)
+        if: startsWith(matrix.os, 'windows')
+        shell: bash
+        run: echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: citadel-internal-service
+          shared-key: agent-tests
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: Build the test binaries
+        run: cargo nextest run --no-run --features=${{ startsWith(matrix.os, 'windows') && 'vendored,websockets' || 'websockets' }}
+
+  # agent.yml `browser-e2e`: the native E2E server and installed agent, release profile.
+  inpage-agent-release:
+    name: In-page agent's native E2E binaries (browser-e2e)
+    # The release compile took 15 minutes cold (run 49193859668).
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    # agent.yml's workflow env, the CARGO*/RUST* part in the cache key.
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: full
+      RUST_MIN_STACK: 40971520
+      RUST_LOG: "citadel=trace"
+      CARGO_INCREMENTAL: 0
+    defaults:
+      run:
+        working-directory: citadel-internal-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: citadel-internal-service
+          shared-key: inpage-agent-release
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: The E2E server and the installed agent
+        run: cargo build --release -p citadel-internal-service-wasm-agent --example e2e_server --example e2e_agent
+
+  # validate.yml `windows-agent`: the agent's debug test build and its release build, on Windows.
+  windows-agent:
+    name: Windows agent, tests and release build (windows-agent)
+    # The job it warms took 38-50 minutes with a partial cache (runs 49182744257, 49193859668).
+    timeout-minutes: 90
+    runs-on: windows-latest
+    # validate.yml's workflow env and the job's own, the CARGO*/RUST* part in the cache key.
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: full
+      RUST_MIN_STACK: 40971520
+      RUST_LOG: "citadel=warn"
+      SKIP_WASM_BUILD: "1"
+      MIN_CERT_DAYS: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      # The certificate the build compiles in (include_bytes!) is valid now, as windows-agent checks.
+      - name: The certificate compiled in is valid now
+        run: node scripts/verify-agent-certificate.mjs --floor-days 0
+      - name: A pagefile large enough for the agent's build
+        uses: al-cheb/configure-pagefile-action@9b6da52fb72a3c6147c1aad2df22d8d905681adc # v1.5
+        with:
+          minimum-size: 10GB
+          maximum-size: 20GB
+          disk-root: 'D:'
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: windows-agent
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      # pwsh for both, as windows-agent says: vendored OpenSSL needs Strawberry perl, not Git's.
+      - name: The test build
+        shell: pwsh
+        run: cargo test --no-run -p citadel-workspace-internal-service --features vendored
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      - name: The release build, by the release's own script
+        shell: pwsh
+        run: ./scripts/build-agent-windows.ps1 -Target x86_64-pc-windows-msvc

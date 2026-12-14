@@ -21,6 +21,7 @@
  * measured by check:mobile-onboarding and the chip's harness check.
  */
 import { spawn } from 'node:child_process';
+import { assertDistServesItsWasmClient } from './dist-wasm-client.mjs';
 
 /** Nothing listens here. Deliberate: see above. */
 export const CLOSED_AGENT_PORT = 12399;
@@ -55,6 +56,8 @@ export function endPreviewGroup(proc) {
 }
 
 function previewProcess(appRoot, port, ownGroup) {
+  // A bundle with no WASM client starts no agent of either kind, and every gate would measure that.
+  assertDistServesItsWasmClient(appRoot);
   return spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
     cwd: appRoot,
     stdio: 'ignore',

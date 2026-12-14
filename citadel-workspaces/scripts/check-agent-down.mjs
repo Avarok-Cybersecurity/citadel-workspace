@@ -28,6 +28,7 @@ import { createConnection } from 'node:net';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import { freePort } from './lib/free-port.mjs'; import { withoutTheInPageAgent } from './lib/preview-world.mjs';
+import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
@@ -72,6 +73,8 @@ async function main() {
     console.error('\n  dist/ is missing — run `npm run build` first.\n');
     process.exit(1);
   }
+  // "Agent down" is the installed agent refusing the port, not a page that could never start one.
+  assertDistServesItsWasmClient(APP_ROOT);
 
   if (!(await portIsDead(DEAD_AGENT_PORT))) {
     console.error(
