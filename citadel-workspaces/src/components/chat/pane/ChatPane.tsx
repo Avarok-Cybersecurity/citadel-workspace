@@ -77,8 +77,14 @@ interface ChatPaneProps {
   apps: ConversationPlace | null;
 }
 
+/**
+ * Keyed by the reader: each message is stamped mine or theirs by the reader its transport was made
+ * with, and a pane opened before the tab knew its reader held every message as the other
+ * person's. When the reader lands the pane starts over rather than merge fresh stamps under stale ones.
+ */
 export function ChatPane(props: ChatPaneProps): JSX.Element {
-  return <ConversationApps place={props.apps}><ConversationWithPanel place={props.apps}><ConversationPane {...props} /></ConversationWithPanel></ConversationApps>;
+  const reader: string = props.transport.self?.cid.toString() ?? 'no-reader';
+  return <ConversationApps place={props.apps}><ConversationWithPanel place={props.apps}><ConversationPane key={reader} {...props} /></ConversationWithPanel></ConversationApps>;
 }
 
 function ConversationPane({ transport, header, pause, titleBarNote, composerNote = null, apps }: ChatPaneProps): JSX.Element {
