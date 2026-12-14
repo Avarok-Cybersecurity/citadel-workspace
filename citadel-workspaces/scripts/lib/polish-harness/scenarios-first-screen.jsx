@@ -40,7 +40,7 @@ const SAVED = [
 ];
 
 /** @returns {import('@/components/first-screen/use-first-screen-accounts').FirstScreenAccounts} */
-function accounts(count, settled = true) {
+export function accounts(count, settled = true) {
   const sessions = count > 0 ? [LIVE] : [];
   // Past the three drawn above, more saved accounts like the first: a device with many (a shared test machine has dozens).
   const more = Array.from({ length: Math.max(0, count - 1 - SAVED.length) }, (_, i) => ({ ...SAVED[0], username: `mara.${i + 2}`, workspace: `Harbor Studio ${i + 2}` }));

@@ -20,6 +20,7 @@ import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { UPDATED_FROM_KEY } from '@/lib/pwa/updated-mark';
 import { BUILD_SEQ } from '@/lib/multi-instance/build-identity';
 import { agentDownload } from '@/lib/mobile-onboarding/agent-download';
+import { accounts } from './scenarios-first-screen.jsx';
 
 const q = (name) => new URLSearchParams(location.search).get(name);
 const NOTHING = () => {};
@@ -42,14 +43,11 @@ if (step !== null && step in STEPS) {
 if (q('agent-bytes') === '1') agentDownload.set({ loaded: 4_404_019, total: 15_414_067 });
 
 const computer = () => q('phone') !== '1';
-const NO_ACCOUNTS = {
-  live: { sessions: [], answered: true, disconnectTarget: null, setDisconnectTarget: NOTHING, glowingSessionCid: null, notificationCounts: new Map(), handleNavigate: async () => undefined },
-  saved: [], personOf: () => '', workspaceOf: () => null, unreadable: false, count: 0, settled: true,
-};
 
 /** The app as it frames the banner: a 56px top bar, a conversation, and the composer at the foot. */
 function App() {
   document.documentElement.style.setProperty('--app-header-height', '56px');
+  /** @type {import('react').CSSProperties} */
   const fixed = { position: 'fixed', left: 0, right: 0, display: 'flex', alignItems: 'center' };
   return (
     <MemoryRouter>
@@ -77,7 +75,7 @@ export const UPDATE_BANNER_SCENARIOS = {
   'update-first-screen': () => (
     <MemoryRouter><ConfirmDialogProvider><TooltipProvider>
       <OfflineBanner />
-      <FirstScreen accounts={NO_ACCOUNTS} computer={computer()} signIn={<Login onNext={NOTHING} initialUsername={undefined} />} formOpen={false} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
+      <FirstScreen accounts={accounts(0)} computer={computer()} signIn={<Login onNext={NOTHING} initialUsername={undefined} />} formOpen={false} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
     </TooltipProvider></ConfirmDialogProvider></MemoryRouter>
   ),
   'update-app': () => <App />,
