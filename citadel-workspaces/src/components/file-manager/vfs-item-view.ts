@@ -5,6 +5,8 @@
 import type { RevfsNode } from '@/types/revfs-types';
 import type { SelectMode } from '@/hooks/useVFSSelection';
 import type { VFSItemActions } from './vfs-item-actions';
+import { isLiveDocument } from '@/lib/revfs/file-states';
+import { formatSize } from './item-format';
 
 export interface VFSItemViewProps {
   node: RevfsNode;
@@ -32,6 +34,20 @@ export function folderSummary(node: RevfsNode): string {
   const n: number = node.children?.length ?? 0;
   if (n === 0) return 'Empty';
   return `${n} item${n === 1 ? '' : 's'}`;
+}
+
+/** A live document's size cell: short enough for the list's 72px Size column on a phone. */
+export const LIVE_DOCUMENT_SIZE: string = 'Live doc';
+
+/**
+ * A folder's count, a file's byte length, or "Live doc". A live document's entry in /Documents is
+ * a pointer to a document kept live in its chat (lib/revfs/live-documents.ts): it records no byte length,
+ * and its metadata's fileSize of 0 drew as "0 B" for a document with contents.
+ */
+export function itemSize(node: RevfsNode): string {
+  if (node.type === 'directory') return folderSummary(node);
+  if (isLiveDocument(node)) return LIVE_DOCUMENT_SIZE;
+  return formatSize(node.fileMetadata?.fileSize ?? 0);
 }
 
 export function openTitle(node: RevfsNode, opens: boolean): string | undefined {

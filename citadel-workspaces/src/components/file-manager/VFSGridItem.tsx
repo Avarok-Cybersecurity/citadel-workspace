@@ -7,15 +7,14 @@ import { cn } from '@/lib/utils';
 import { VFSContextMenu } from './VFSContextMenu';
 import { VFSRenameInput } from './VFSRenameInput';
 import { E2ELock, ItemIcon, PendingMark } from './ItemGlyphs';
-import { formatSize } from './item-format';
 import { useItemActivation, type ItemActivation } from './useItemActivation';
-import { folderSummary, openTitle, type VFSItemViewProps } from './vfs-item-view';
+import { itemSize, openTitle, type VFSItemViewProps } from './vfs-item-view';
 
 export function GridItem(props: VFSItemViewProps): JSX.Element {
   const { node, actions, folder, isRenaming, isCut, pendingPeer, isSelected, isP2P, modified, hasPasteItems, onSelect, onStartRename, onRenameCancel } = props;
   const act: ItemActivation = useItemActivation(node, actions, onSelect);
   const isDir: boolean = node.type === 'directory';
-  const meta: string = isDir ? folderSummary(node) : `${formatSize(node.fileMetadata?.fileSize ?? 0)} · ${modified}`;
+  const meta: string = isDir ? itemSize(node) : `${itemSize(node)} · ${modified}`;
 
   return (
     <VFSContextMenu node={node} folder={folder} actions={actions} hasPasteItems={hasPasteItems} onStartRename={onStartRename}>
