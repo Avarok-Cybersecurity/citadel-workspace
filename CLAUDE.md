@@ -61,7 +61,7 @@ const session = connectionManager.getTabSelectedSession();  // Returns Promise!
 
 ## Repository Structure
 
-**One repository, one commit.** The UI (`citadel-workspaces/`), the agent (`citadel-internal-service/`) and its messaging layer (`citadel-internal-service/intersession-layer-messaging/`) were submodules and are now ordinary folders: a change across all of them is one commit, one PR, one CI run. `scripts/folded-sources.json` records the repository and commit each folder came from; `scripts/check-folded-dirs-are-not-nested-repos.mjs` refuses a submodule coming back.
+**One repository, one commit.** The UI (`citadel-workspaces/`), the agent (`citadel-internal-service/`) and its messaging layer (`citadel-internal-service/intersession-layer-messaging/`) were submodules, and the Citadel SDK (`citadel-protocol/`) and the document engine (`citadel-docs/`) were dependencies pinned to a commit; all are now ordinary folders: a change across all of them is one commit, one PR, one CI run. `scripts/folded-sources.json` records the repository and commit each folder came from; `scripts/check-folded-dirs-are-not-nested-repos.mjs` refuses a submodule coming back.
 
 ```mermaid
 graph TB
@@ -79,14 +79,27 @@ graph TB
             RUST_CIS --> ILM
         end
 
+        subgraph sdk["citadel-protocol (the SDK, its own cargo workspace, MIT or Apache-2.0)"]
+            SDK["citadel_sdk and its crates"]
+        end
+
+        subgraph docs["citadel-docs (the document engine, its own cargo workspace, MIT or Apache-2.0)"]
+            ENGINE["cdoc-* crates"]
+        end
+
         UI -->|"imports"| CWC
+        UI -->|"vendored WASM build"| ENGINE
+        RUST_CIS --> SDK
+        ILM --> SDK
         CWC -->|"imports"| TSC
     end
 ```
 
-- The agent stays its own cargo workspace with its own `Cargo.lock`. A dependency both use (the Citadel SDK) moves in both lock files in the same commit; every build refuses a disagreement.
+- The agent stays its own cargo workspace with its own `Cargo.lock`. It, the root workspace and `deploy/tenant-worker` all compile the SDK from `citadel-protocol/`. Our quinn and wtransport forks are still pinned by revision, once per workspace, and move in every lock file in the same commit.
 - A checkout from before the fold needs `scripts/clean-folded-checkouts.mjs` once before pulling (README.md, "Updating a checkout").
-- Changing the agent or ILM makes the committed WASM packages stale: see docs/WASM_SYNC.md.
+- Changing the agent, ILM or an SDK crate they use makes the committed WASM packages stale: see docs/WASM_SYNC.md. Changing `citadel-docs/` makes the UI's vendored engine stale: CI's browser job uploads the one to commit.
+- The SDK, ILM and the document engine are still published from their own repositories. `scripts/monorepo-export.mjs` sends a folder back there as a branch; change the code here, not there.
+- The SDK's and the engine's own CI jobs run here from generated workflows: edit the folder's `.github/workflows/`, then run `node scripts/build-folded-workflows.mjs`.
 
 ### CI Build Order
 
@@ -167,32 +180,23 @@ Timeout: 5 minutes per service. Errors captured to `./logs/sync-error-[timestamp
 - "Session Already Connected" errors (if session management changes weren't synced)
 - Undefined function errors in browser console
 
-## Updating citadel-sdk Dependencies - CRITICAL
+## Changing the Citadel SDK
 
-**⚠️ The sync-executor agent only RESTARTS containers - it does NOT rebuild Docker images.**
+The SDK is `citadel-protocol/`. Edit it there: no version or revision is pinned, so there is no
+`cargo update citadel_sdk`, and every workspace compiles the change at its next build.
 
-When you update `citadel-sdk` dependencies via `cargo update citadel_sdk`, you MUST force a Docker rebuild:
+**⚠️ Restarting a container does not rebuild it.** Both images compile the SDK, so rebuild them:
 
 ```bash
-# 1. Update dependencies in both workspaces
-cargo update citadel_sdk
-cd citadel-internal-service && cargo update citadel_sdk && cd ..
-
-# 2. Force Docker rebuild (REQUIRED - sync-executor won't do this!)
-docker compose down
-docker compose build --no-cache internal-service server
+docker compose build internal-service server
 docker compose up -d
-
-# 3. Verify the new SDK version is being used
-docker compose logs internal-service | grep -E "citadel-protocol.*#[a-f0-9]+" | head -1
-# Should show the new commit hash (e.g., #3493f51b)
 ```
 
-**Why this matters:**
-- Docker containers cache the compiled Rust binaries
-- `sync-executor` only triggers `docker compose restart`, not `build`
-- Without `--no-cache`, Docker may reuse cached layers with old SDK
-- Symptoms of stale SDK: rekey timeouts, P2P connection hangs, protocol errors
+`--no-cache` is not needed: the images `COPY` the folder, so an edit in it rebuilds what follows.
+Then rebuild the WASM clients (`tilt trigger sync-wasm-client`), which compile it too.
+
+An agent or server left on the old build shows as rekey timeouts, P2P connection hangs or protocol
+errors.
 
 ## Available Agents
 
