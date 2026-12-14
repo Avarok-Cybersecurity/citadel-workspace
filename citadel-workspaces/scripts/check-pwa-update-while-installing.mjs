@@ -24,6 +24,7 @@ import { dirname, resolve, join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
 import { serveStatic } from './lib/static-dist-server.mjs';
+import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -165,6 +166,7 @@ if (!existsSync(join(DIST, 'sw.js'))) {
   console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
   process.exit(1);
 }
+assertDistServesItsWasmClient(resolve(DIST, '..'));
 for (const firstVisit of [false, true]) {
   await leg('chromium', chromium, { firstVisit });
   await leg('webkit', webkit, { firstVisit });
