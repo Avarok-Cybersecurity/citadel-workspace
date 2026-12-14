@@ -189,7 +189,7 @@ there is judged as sampled and named.
 | `check-static-assets-are-compressed-well.mjs` | Static assets must be compressed at a level worth the bytes. |
 | `check-storage-keys.mjs` | Fails if the UI reads a storage key nothing ever writes. |
 | `check-sync-image-has-its-scripts.mjs` | Every script sync-wasm-clients.sh runs with node must exist inside the sync image. |
-| `check-test-waits-read-whose-notification.mjs` | No agent test takes one more notification by its variant alone. |
+| `check-test-waits-read-whose-notification.mjs` | An agent test never takes a notification by its variant alone. |
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
 | `check-third-party-images-are-pinned.mjs` | A third-party image in a compose file must name a version, not float. |

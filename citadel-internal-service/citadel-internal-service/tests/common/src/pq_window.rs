@@ -332,7 +332,11 @@ impl Window {
         self.send(InternalServiceRequest::Disconnect { request_id, cid })
             .await?;
         match self.answer_of(request_id, None).await?.response {
-            InternalServiceResponse::DisconnectNotification(_) => Ok(()),
+            InternalServiceResponse::DisconnectNotification(n)
+                if n.cid == cid && n.peer_cid.is_none() =>
+            {
+                Ok(())
+            }
             other => Err(format!("not a disconnect answer: {other:?}").into()),
         }
     }

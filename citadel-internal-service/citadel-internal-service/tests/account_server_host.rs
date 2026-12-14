@@ -8,7 +8,7 @@
 use crate::support;
 
 use citadel_internal_service_test_common as common;
-use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::InternalServiceRequest;
 use citadel_sdk::prelude::*;
 use std::error::Error;
 use support::{
@@ -74,17 +74,17 @@ async fn the_host_survives_an_agent_restart() -> Result<(), Box<dyn Error>> {
     let first_cid = register(&mut sink, &mut stream, &typed, &name).await??;
     // Log out first, so the server does not keep the old session and refuse the
     // login below as already connected.
+    let request_id = Uuid::new_v4();
     common::send(
         &mut sink,
         InternalServiceRequest::Disconnect {
-            request_id: Uuid::new_v4(),
+            request_id,
             cid: first_cid,
         },
     )
     .await?;
-    expect(&mut stream, |response| match response {
-        InternalServiceResponse::DisconnectNotification(_) => Some(()),
-        _ => None,
+    expect(&mut stream, |response| {
+        common::group_rejoin::signed_out(&response, first_cid, request_id).then_some(())
     })
     .await?;
     drop((sink, stream));

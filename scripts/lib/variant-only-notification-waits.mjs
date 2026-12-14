@@ -43,12 +43,12 @@ export function waitProblems(byFile, known, never) {
   const problems = [];
   for (const [file, found] of Object.entries(byFile)) {
     for (const hit of found.filter((f) => never.includes(f.variant))) {
-      problems.push(`${file}:${hit.line}: ${hit.variant}(_) takes whoever's it is. Bind it and read cid, peer_cid and request_id (tests/common/src/group_rejoin.rs \`is_sign_out_answer\` does, for a sign-out's own answer).`);
+      problems.push(`${file}:${hit.line}: ${hit.variant}(_) takes whoever's it is. Bind it and read cid, peer_cid and request_id (tests/common/src/group_rejoin.rs \`signed_out\` does, for a sign-out's own answer).`);
     }
     const others = found.filter((f) => !never.includes(f.variant));
     const allowed = known[file] ?? 0;
     if (others.length > allowed) {
-      problems.push(`${file}: ${others.length} notification(s) taken by variant alone (${others.map((f) => `${f.variant} at line ${f.line}`).join(', ')}); ${allowed} known. Bind the payload and read whose it is (cid, peer_cid, request_id; tests/common/src/group_rejoin.rs \`is_sign_out_answer\` does, for a sign-out's own answer).`);
+      problems.push(`${file}: ${others.length} notification(s) taken by variant alone (${others.map((f) => `${f.variant} at line ${f.line}`).join(', ')}); ${allowed} known. Bind the payload and read whose it is.`);
     } else if (others.length < allowed) {
       problems.push(`${file}: ${others.length} notification(s) taken by variant alone, and ${allowed} are recorded as known. Lower its entry in scripts/check-test-waits-read-whose-notification.mjs so the slack cannot be spent.`);
     }

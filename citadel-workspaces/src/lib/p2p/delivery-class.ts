@@ -13,8 +13,9 @@
  * someone says whether it is worth anything late. The roads refuse a frame of the other class
  * (`mustTravel`), so a classified kind cannot be sent the wrong way either.
  *
- * The agent holds the same decision for what an older build queued (kernel/ilm/automatic.rs
- * `worthless_late`), in lists kept by hand; nothing yet compares the two.
+ * The agent holds the same decision (kernel/ilm/automatic.rs `worthless_late`). Both are pinned
+ * to one manifest, tests/fixtures/p2p_commands/delivery-classes.json in the agent's crate, which
+ * `deliveryManifest` writes and both sides' tests read.
  */
 import { P2PCommandType, isMessagingLayerPayload, isCallSignalPayload, isMessageAckPayload, type P2PCommand } from '@/types/p2p-commands';
 import { MessagingLayerType } from '@/types/messaging-layer';
@@ -105,4 +106,19 @@ export function mustTravel(command: P2PCommand, road: DeliveryClass): void {
   throw new Error(decided === undefined
     ? `${kind} has no delivery class (lib/p2p/delivery-class.ts): decide whether it is worth anything late before sending it`
     : `${kind} travels ${decided}, and was handed to the ${road} road (lib/p2p/delivery-class.ts)`);
+}
+
+/** What the agent's tests read: every kind and its class, in a stable order. */
+export interface DeliveryManifest {
+  layers: Record<string, DeliveryClass>;
+  call_signals: Record<string, DeliveryClass>;
+  acks: Record<string, DeliveryClass>;
+  commands: Record<string, DeliveryClass>;
+}
+
+const sorted = (table: Record<string, DeliveryClass>): Record<string, DeliveryClass> =>
+  Object.fromEntries(Object.entries(table).sort(([a]: [string, DeliveryClass], [b]: [string, DeliveryClass]): number => a.localeCompare(b)));
+
+export function deliveryManifest(): DeliveryManifest {
+  return { layers: sorted(CLASS_BY_LAYER), call_signals: sorted(CLASS_BY_CALL_SIGNAL), acks: sorted(CLASS_BY_ACK), commands: sorted(CLASS_BY_COMMAND) };
 }

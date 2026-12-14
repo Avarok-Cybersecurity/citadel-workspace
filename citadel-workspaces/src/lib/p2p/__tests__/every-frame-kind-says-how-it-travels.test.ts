@@ -4,9 +4,10 @@
  * Automatic frames (typing, presence, receipts, the readiness probe, call keep-alives) once rode
  * the reliable queue because it was the only road and nothing asked. They filled the 1024 frames a
  * contact device's queue holds and the person's own messages were refused (retro
- * docs/retros/2026-12-14-release-442.md, error 1). The tables in delivery-class.ts cover every
- * kind; the compiler sees to that. Pinned here:
+ * docs/retros/2026-12-14-release-442.md, error 1). Three things are pinned here:
  *
+ *  - the tables in delivery-class.ts cover every kind (the compiler does that) and are what the
+ *    agent's tests read: the manifest beside the agent's fixtures is exactly `deliveryManifest()`;
  *  - each road refuses a frame of the other class before a byte is sent, and a kind no table knows
  *    has no road at all;
  *  - nothing reaches the reliable send around the roads that ask.
@@ -14,12 +15,17 @@
  * Real: the tables, the guard, the send operations, the file-transfer signal sender. Stood in: the
  * websocket service (the agent socket beneath it) and the auto-connect service (it dials peers).
  *
- * Controls: class Typing reliable → its plain-road case fails; drop `mustTravel` from
- * sendP2PCommand → "the reliable road refuses" fails; drop it from sendPlainCommand → "the plain
- * road refuses" fails; send a layer through sendAtChatLevel from a new file → the last case fails.
+ * To rewrite the manifest after a deliberate change: WRITE_DELIVERY_MANIFEST=1 npx vitest run
+ * src/lib/p2p/__tests__/every-frame-kind-says-how-it-travels.test.ts, then run the agent's
+ * `the_page_and_the_agent_class_every_frame_alike` (kernel/ilm/automatic_manifest_tests.rs).
+ *
+ * Controls: class Typing reliable → the manifest case fails here and the agent's test fails there;
+ * drop `mustTravel` from sendP2PCommand → "the reliable road refuses" fails; drop it from
+ * sendPlainCommand → "the plain road refuses" fails; send a layer through sendAtChatLevel from a
+ * new file → the last case fails.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { P2PCommandType, type P2PCommand } from '@/types/p2p-commands';
 
@@ -35,9 +41,10 @@ vi.mock('../../p2p-auto-connect-service', () => ({
 }));
 
 const { sendP2PCommand, sendPlainCommand, trySendPlainCommand } = await import('../message-send-operations');
-const { CLASS_BY_ACK, CLASS_BY_CALL_SIGNAL, CLASS_BY_COMMAND, CLASS_BY_LAYER, deliveryClassOf, mustTravel } = await import('../delivery-class');
+const { CLASS_BY_ACK, CLASS_BY_CALL_SIGNAL, CLASS_BY_COMMAND, CLASS_BY_LAYER, deliveryClassOf, deliveryManifest, mustTravel } = await import('../delivery-class');
 type DeliveryClass = ReturnType<typeof deliveryClassOf> & string;
 
+const MANIFEST: string = join(process.cwd(), '..', 'citadel-internal-service', 'citadel-internal-service', 'tests', 'fixtures', 'p2p_commands', 'delivery-classes.json');
 const SRC: string = join(process.cwd(), 'src');
 type SenderConfig = Parameters<typeof sendP2PCommand>[0];
 const config: SenderConfig = { getCurrentCid: async (): Promise<bigint> => 1n } as unknown as SenderConfig;
@@ -67,14 +74,10 @@ function sources(dir: string): string[] {
 beforeEach((): void => { sent.length = 0; });
 
 describe('every kind of P2P frame', () => {
-  /** What the person wrote and what nobody typed, as #442 shipped them: a change here is a decision. */
-  it('the automatic kinds are plain and nothing else is', () => {
-    expect(of('plain').map(([name]: [string, P2PCommand, DeliveryClass]): string => name).sort()).toEqual([
-      'ack delivered', 'ack failed', 'ack read',
-      'call CallAnnotate', 'call CallHeartbeat', 'call CallKeyframeRequest',
-      'command CdocChatSync', 'command YjsP2PSync',
-      'layer Away', 'layer CheckState', 'layer CheckStateResponse', 'layer CustomState', 'layer Offline', 'layer Online', 'layer Typing',
-    ]);
+  it('is in the manifest the agent reads, with the class its table gives it', () => {
+    const current: string = `${JSON.stringify(deliveryManifest(), null, 2)}\n`;
+    if (process.env.WRITE_DELIVERY_MANIFEST === '1') writeFileSync(MANIFEST, current);
+    expect(readFileSync(MANIFEST, 'utf8'), 'delivery-classes.json is not what delivery-class.ts says; see this file\'s header').toBe(current);
   });
 
   it('has both classes in use, so neither road\'s refusal is vacuous', () => {

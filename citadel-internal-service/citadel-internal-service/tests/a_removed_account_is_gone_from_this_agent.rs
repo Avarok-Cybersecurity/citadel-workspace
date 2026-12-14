@@ -68,7 +68,7 @@ async fn a_signed_in_account_is_refused_and_a_signed_out_one_is_removed(
     )
     .await?;
     expect(&mut stream, |r| {
-        matches!(r, InternalServiceResponse::DisconnectNotification(_)).then_some(())
+        common::group_rejoin::signed_out(&r, cid, request_id).then_some(())
     })
     .await?;
 

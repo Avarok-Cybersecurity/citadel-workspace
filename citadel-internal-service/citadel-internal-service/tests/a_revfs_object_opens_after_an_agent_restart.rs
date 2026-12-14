@@ -100,17 +100,14 @@ async fn a_revfs_object_opens_after_an_agent_restart() -> Result<(), Box<dyn Err
     .await?;
     assert_eq!(terminal(&mut stream).await?, None, "the push completes");
 
+    let request_id = Uuid::new_v4();
     common::send(
         &mut sink,
-        InternalServiceRequest::Disconnect {
-            request_id: Uuid::new_v4(),
-            cid,
-        },
+        InternalServiceRequest::Disconnect { request_id, cid },
     )
     .await?;
-    expect(&mut stream, |response| match response {
-        InternalServiceResponse::DisconnectNotification(_) => Some(()),
-        _ => None,
+    expect(&mut stream, |response| {
+        common::group_rejoin::signed_out(&response, cid, request_id).then_some(())
     })
     .await?;
     drop((sink, stream));
