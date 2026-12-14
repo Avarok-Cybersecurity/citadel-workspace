@@ -25,7 +25,7 @@
  * that nothing had moved.
  */
 import { chromium } from 'playwright';
-import { spawnPreview, dismissConnectionFailure, withoutTheInPageAgent } from './lib/preview-world.mjs';
+import { spawnPreview, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { freePort } from './lib/free-port.mjs';
 
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
@@ -44,10 +44,22 @@ try {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 375, height: 667 } }); await withoutTheInPageAgent(context); const page = await context.newPage();
   await page.goto(ORIGIN, { waitUntil: 'domcontentloaded' });
-  await dismissConnectionFailure(page);
+  // Measured while the toast is up ("Ready to work offline", about a second in, for about four). The first
+  // screen holds the connection dialog for the agent grace (AGENT_GRACE_MS), so there is nothing to
+  // dismiss first: waiting for the dialog to dismiss it outlived the toast.
+  await page.waitForSelector('[data-sonner-toast]', { timeout: 15_000 }).catch(() => undefined);
   await page.evaluate((px) => {
     document.documentElement.style.setProperty('--app-header-height', `${px}px`);
   }, HEADER_PX);
+  // Where it comes to rest, not a frame of its slide in: the same top for three reads 100ms apart.
+  await page.waitForFunction(() => {
+    const toast = document.querySelector('[data-sonner-toast]');
+    if (!toast) return true;
+    const top = Math.round(toast.getBoundingClientRect().top);
+    const seen = (window.__toastTops ??= []);
+    seen.push(top);
+    return seen.length >= 3 && seen.slice(-3).every((t) => t === top);
+  }, undefined, { polling: 100, timeout: 5_000 }).catch(() => undefined);
 
   const measured = await page.evaluate(() => {
     const toast = document.querySelector('[data-sonner-toast]');

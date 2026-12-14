@@ -26,6 +26,7 @@ import {
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 const PHONE = { width: 375, height: 667 };
 
@@ -348,7 +349,7 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('login form fits the viewport, including advanced options', async ({ page }) => {
-    await pressEntry(page, 'sign-in-button');
+    expect(await openSignInForm(page, 30_000)).not.toBe('absent');
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'login');
 

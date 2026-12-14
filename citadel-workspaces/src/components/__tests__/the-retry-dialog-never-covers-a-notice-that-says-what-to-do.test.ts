@@ -4,7 +4,7 @@ import { permissionDialogOpen, retryDialogOpen, type PermissionDialogConditions,
 // The one state in which the dialog is wanted: a connection failed, on a page that needs the
 // agent, with nothing else already saying what is wrong.
 const WANTED: RetryDialogConditions = {
-  failed: true, online: true, agentRequired: true, restarting: false, browserStoreUnread: false, installedAgentRecovery: 'none', loopback: 'granted',
+  failed: true, online: true, agentRequired: true, restarting: false, firstScreenWaiting: false, browserStoreUnread: false, installedAgentRecovery: 'none', loopback: 'granted',
 };
 
 describe('the connection retry dialog', () => {
@@ -26,6 +26,8 @@ describe('the connection retry dialog', () => {
     expect(retryDialogOpen({ ...WANTED, online: false })).toBe(false);
     expect(retryDialogOpen({ ...WANTED, agentRequired: false })).toBe(false);
     expect(retryDialogOpen({ ...WANTED, restarting: true })).toBe(false);
+    // The first screen's card, waiting for a first agent: its line says so until the agent grace.
+    expect(retryDialogOpen({ ...WANTED, firstScreenWaiting: true })).toBe(false);
     expect(retryDialogOpen({ ...WANTED, browserStoreUnread: true })).toBe(false);
   });
 });

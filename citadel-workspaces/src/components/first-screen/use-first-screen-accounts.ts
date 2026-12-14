@@ -14,7 +14,7 @@ import type { UseOrphanSessionsResult } from '@/components/useOrphanSessions-typ
 import { rememberedWorkspace, signedOutCards, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
 import type { AgentAccount } from '@/lib/admission/account-servers';
 import { sameAddress } from '@/lib/sessions/same-server';
-import { ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS, useAccountsSettled } from './first-screen-settle';
+import { ACCOUNTS_WAIT_CAP_MS, useAccountsSettled } from './first-screen-settle';
 import { FIRST_SCREEN_AGENT } from './first-screen-agent';
 import { ACCOUNT_REMOVED } from '@/lib/accounts/account-events';
 import type { StoredSession } from '@/types/session-types';
@@ -43,9 +43,11 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   const live: UseOrphanSessionsResult = useOrphanSessions();
   const { sessions: stored, status, load: loadSaved }: SavedAccounts = useSavedAccounts();
   const { loadActiveSessions } = live;
+  /** Whether the page has reached an agent: set up, or connected since. */
+  const [reached, setReached] = useState<boolean>(FIRST_SCREEN_AGENT.reached);
   /** How many times the connection to an agent has come up since this screen was drawn. */
   const [connections, setConnections] = useState<number>(0);
-  useEventListener('on-ws-connection-success', (): void => setConnections((n: number): number => n + 1));
+  useEventListener('on-ws-connection-success', (): void => { setConnections((n: number): number => n + 1); setReached(true); });
   // An account removed elsewhere on the page (Manage accounts) is read again too: its card goes.
   useEventListener(ACCOUNT_REMOVED, (): void => setConnections((n: number): number => n + 1));
 
@@ -54,10 +56,11 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   }, [loadSaved, connections]);
 
   // Whether the page has reached an agent: the wait's cap counts from then (first-screen-settle.ts).
-  const [reached, setReached] = useState<boolean>(FIRST_SCREEN_AGENT.reached);
+  // A set-up that gave up has not reached one: the card says so at the agent grace instead
+  // (first-screen-wait.ts), until a later connection succeeds.
   useEffect((): (() => void) => {
     let live: boolean = true;
-    FIRST_SCREEN_AGENT.whenReached().then((): void => { if (live) setReached(true); }, (error: unknown): void => debugLog('FirstScreen', 'Waiting for the agent failed', error));
+    FIRST_SCREEN_AGENT.whenReached().then((): void => { if (live && FIRST_SCREEN_AGENT.reached()) setReached(true); }, (error: unknown): void => debugLog('FirstScreen', 'Waiting for the agent failed', error));
     return (): void => { live = false; };
   }, []);
 
@@ -110,7 +113,7 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
 
   // Known: the agent has answered for its sessions and its accounts, and the saved list has been read (or could not be).
   const known: boolean = live.answered && status !== 'loading' && agentAccounts !== null;
-  const settled: boolean = useAccountsSettled(known, reached, ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS);
+  const settled: boolean = useAccountsSettled(known, reached, ACCOUNTS_WAIT_CAP_MS);
   const saved: SavedAccountCard[] = useMemo((): SavedAccountCard[] => signedOutCards(stored, agentAccounts ?? [], live.sessions, live.answered), [stored, agentAccounts, live.sessions, live.answered]);
   const record = (username: string, server: string): StoredSession | undefined =>
     stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server));

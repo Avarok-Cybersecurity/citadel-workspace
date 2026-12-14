@@ -9,6 +9,7 @@ import { takeScreenshot } from '../screenshots.js';
 import { waitForAppReady } from '../browser.js';
 import { UxIssueTracker } from '../ux-tracker.js';
 import { isVisibleWithin } from '../utils.js';
+import { openSignInForm } from '../sign-in-form.js';
 
 /**
  * Simulate TCP drop by closing the page.
@@ -441,31 +442,15 @@ export async function loginAfterDisconnect(
       }
     }
 
-    // By testid, not by the word "Login".
-    //
-    // The landing page's button says "Sign In" and has done for some time, so
-    // this found nothing, reported "Login button not found on landing page" as
-    // a MAJOR UX issue, and failed the whole reconnection family -- five specs
-    // -- on a product that was working. Fifth check this session pinned to copy
-    // the app had improved; see round 235 for the other four.
-    const loginBtn = page.getByTestId('sign-in-button').first();
-
-    if (!await isVisibleWithin(loginBtn, 5000)) {
-      // Check if we're already on login form
-      const usernameInput = page.locator('input[placeholder*="username"], input[name="username"]').first();
-      if (!await isVisibleWithin(usernameInput, 2000)) {
-        console.log('  Login button not found');
-        if (uxTracker) {
-          uxTracker.log('major', 'functional', 'Login button not found on landing page');
-        }
-        await takeScreenshot(page, `${username}_login_btn_not_found`);
-        return false;
+    // By testid, not by the word "Login": the form is the first screen's card, already there on a new
+    // device and behind "Use another account" on one with accounts (sign-in-form.ts).
+    if (await openSignInForm(page, 10_000) === 'absent') {
+      console.log('  Sign-in form not found');
+      if (uxTracker) {
+        uxTracker.log('major', 'functional', 'Sign-in form not found on the first screen');
       }
-      // Already on login form, proceed
-    } else {
-      console.log('  Clicking Login button...');
-      await loginBtn.click();
-      await sleep(1500);
+      await takeScreenshot(page, `${username}_login_btn_not_found`);
+      return false;
     }
 
     await takeScreenshot(page, `${username}_login_form`);
@@ -626,10 +611,7 @@ export async function loginAfterDisconnect(
       await sleep(3000);
 
       // Try login form again
-      const retryLoginBtn = page.getByTestId('sign-in-button').first();
-      if (await isVisibleWithin(retryLoginBtn, 3000)) {
-        await retryLoginBtn.click();
-        await sleep(1500);
+      if (await openSignInForm(page, 3000) !== 'absent') {
         const retryUsernameInput = page.locator('input[placeholder*="username"], input[name="username"]').first();
         const retryPasswordInput = page.locator('input[type="password"]').first();
         if (await isVisibleWithin(retryUsernameInput, 2000)) {

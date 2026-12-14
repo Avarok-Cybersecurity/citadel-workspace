@@ -3,13 +3,13 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { settled } from './checks-controls.mjs';
 
 /**
- * The first screen. A device with accounts opens on them: "Welcome back" and one card each, the
+ * The first screen. A device with accounts opens on them, in the card: "Welcome back" and one card each, the
  * whole card a 64px control (68px with a finger) that says which workspace it is (by its own name where the
  * device remembers it, with its address under it), who you are there
  * and whether you are signed in, with nothing cut that has no ellipsis and nothing off the screen.
- * A new device has a headline and exactly two buttons, and no "Manage accounts": it has none. Both carry the encryption statement and the
- * legal links, pass axe (contrast included), and never scroll sideways. Measured by bounding box
- * (scenarios-first-screen), at 1280 and 390, light and dark.
+ * A new device has the headline and the sign-in form in the card, no dialog, and no "Manage accounts": it has
+ * none. Both carry the encryption statement and the legal links, pass axe (contrast included), and never
+ * scroll sideways. Measured by bounding box (scenarios-first-screen), at 1280 and 390, light and dark.
  */
 const PHONE = 600;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -25,7 +25,10 @@ const read = () => {
       const control = li.querySelector('button');
       return { box: box(control), text: control.innerText.replace(/\s+/g, ' ').trim(), state: control.querySelector('[data-account-state]')?.getAttribute('data-account-state') ?? null };
     }),
-    buttons: [...main.querySelectorAll(':scope > div > button')].map((b) => ({ text: b.textContent.trim(), box: box(b), filled: getComputedStyle(b).backgroundColor })),
+    // The card's actions: its main one (the form's Sign in, or "Use another account"), then "Create an account".
+    buttons: ['login-submit', 'sign-in-button', 'create-account-button'].flatMap((id) => [...main.querySelectorAll(`[data-testid="first-screen-card"] [data-testid="${id}"]`)])
+      .map((b) => ({ text: b.textContent.trim(), box: box(b), filled: getComputedStyle(b).backgroundColor })),
+    dialogs: document.querySelectorAll('[role="dialog"]').length,
     links: [...document.querySelectorAll('footer a')].map((a) => ({ text: a.textContent.trim(), height: a.getBoundingClientRect().height })),
     statement: [...document.querySelectorAll('p')].some((p) => /post-quantum end-to-end encrypted\. Spaces are encrypted in transit/.test(p.textContent)),
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -42,7 +45,7 @@ async function axeIsClean(page, what) {
 
 async function aDeviceWithAccountsIsWelcomedBack({ page, url, viewport }) {
   await page.goto(at(url, 3));
-  await page.getByRole('heading', { level: 1, name: 'Welcome back' }).waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
   await settled(page);
   const s = await page.evaluate(read);
   assert.equal(s.cards.length, 3, `${s.cards.length} cards for three accounts`);
@@ -60,24 +63,34 @@ async function aDeviceWithAccountsIsWelcomedBack({ page, url, viewport }) {
     assert.ok(card.box.width <= 440.5, `a card is ${Math.round(card.box.width)}px wide, past the column`);
   }
   assert.deepEqual(s.buttons.map((b) => b.text), ['Use another account', 'Create an account']);
-  for (const b of s.buttons) assert.ok(b.box.height >= 44, `"${b.text}" is ${Math.round(b.box.height)}px tall`);
+  actionsAreTappable(s.buttons, viewport);
   assert.ok(s.sideways <= 1, `the first screen scrolls sideways by ${s.sideways}px`);
   assert.ok(s.statement, 'the encryption statement is not on the page');
   assert.ok(!/channel|office|\broom\b|\bnode\b/i.test(s.words), 'the first screen says channel, office, room or node');
   await axeIsClean(page, 'welcome back');
 }
 
-async function aNewDeviceHasAHeadlineAndTwoButtons({ page, url }) {
+/** The card's main action is 44px; "Create an account" is a quiet line, 24px with a pointer and 44px on a phone. */
+function actionsAreTappable(buttons, viewport) {
+  const [main, create] = buttons;
+  assert.ok(main.box.height >= 43.5, `"${main.text}" is ${Math.round(main.box.height)}px tall`);
+  const floor = viewport.width < PHONE ? 44 : 24;
+  assert.ok(create.box.height >= floor - 0.5, `"${create.text}" is ${Math.round(create.box.height)}px tall, under ${floor}px`);
+}
+
+async function aNewDeviceHasTheSignInFormInThePage({ page, url, viewport }) {
   await page.goto(at(url, 0));
-  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.getByTestId('login-form').waitFor();
   await settled(page);
   const s = await page.evaluate(read);
   assert.equal(s.title, "Your team's work, encrypted for what comes next");
   assert.equal(s.cards.length, 0);
+  assert.equal(s.dialogs, 0, 'the sign-in opened as a dialog: it is drawn in the card');
+  assert.equal(await page.getByTestId('sign-in-button').count(), 0, 'a new device is offered a button to open the form it already shows');
   assert.equal(await page.getByTestId('manage-accounts-button').count(), 0, '"Manage accounts" is offered on a device with no account to manage');
-  assert.deepEqual(s.buttons.map((b) => b.text), ['Sign in', 'Create an account'], `the buttons are ${s.buttons.map((b) => b.text).join(', ')}`);
-  assert.notEqual(s.buttons[0].filled, s.buttons[1].filled, 'both buttons are drawn the same: one is the filled one');
-  for (const b of s.buttons) assert.ok(b.box.height >= 44, `"${b.text}" is ${Math.round(b.box.height)}px tall`);
+  assert.deepEqual(s.buttons.map((b) => b.text), ['Sign in', 'Create an account'], `the card's actions are ${s.buttons.map((b) => b.text).join(', ')}`);
+  assert.notEqual(s.buttons[0].filled, s.buttons[1].filled, 'both actions are drawn the same: one is the filled one');
+  actionsAreTappable(s.buttons, viewport);
   assert.ok(s.statement, 'the encryption statement is not on the page');
   assert.deepEqual(s.links.filter((l) => l.height < 44).map((l) => l.text), [], 'these links are under 44px tall');
   assert.equal(s.links.at(-1).text, 'Settings for this device');
@@ -107,7 +120,7 @@ async function signingOutIsNeverHitByAccident({ page, url }) {
 /** The footer's links stand in even rows: as many in each but the last, none further apart than another. */
 async function theFootersLinksAreEven({ page, url, viewport }) {
   await page.goto(at(url, 0));
-  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.getByTestId('login-form').waitFor();
   await settled(page);
   const boxes = await page.locator('footer a').evaluateAll((links) => links.map((a) => { const { top, left } = a.getBoundingClientRect(); return { top: Math.round(top), left: Math.round(left) }; }));
   const rows = [...new Set(boxes.map((b) => b.top))].sort((a, b) => a - b);
@@ -143,7 +156,7 @@ async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
   try {
     for (const accounts of [3, 4, 12]) {
       await page.goto(at(url, accounts));
-      await page.getByRole('heading', { level: 1, name: 'Welcome back' }).waitFor();
+      await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
       await settled(page);
       const off = await page.evaluate(() => ['sign-in-button', 'create-account-button', 'manage-accounts-button'].flatMap((id) => {
         const b = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
@@ -165,7 +178,7 @@ async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
 /** Two accounts signed out on one host, one known only to the agent (scenarios-first-screen, first-screen-one-host): two cards. */
 async function twoAccountsOnOneHostAreTwoCards({ page, url, viewport }) {
   await page.goto(url('first-screen-one-host'));
-  await page.getByRole('heading', { level: 1, name: 'Welcome back' }).waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
   await settled(page);
   const s = await page.evaluate(read);
   assert.equal(s.cards.length, 2, `${s.cards.length} cards for two accounts on one host`);
@@ -177,4 +190,4 @@ async function twoAccountsOnOneHostAreTwoCards({ page, url, viewport }) {
   await axeIsClean(page, 'two accounts on one host');
 }
 
-export const FIRST_SCREEN_CHECKS = { twoAccountsOnOneHostAreTwoCards, aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };
+export const FIRST_SCREEN_CHECKS = { twoAccountsOnOneHostAreTwoCards, aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasTheSignInFormInThePage, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };

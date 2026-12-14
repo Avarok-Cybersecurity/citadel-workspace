@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router';
 import { Login } from './Login';
+import { SignInDialog } from './sign-in/SignInDialog';
 import { OpenHereToo } from './OpenHereToo';
 import { useToast } from '@/hooks/use-toast';
 import { postAuthSetup } from '@/lib/post-auth-setup';
@@ -64,6 +65,7 @@ export function TakeoverSignIn({ request, onClose }: TakeoverSignInProps): JSX.E
       moveHere={request.kind === 'held-elsewhere'}
       onNext={(cid: string) => { void finish(cid); }}
       onCancel={onClose}
+      Frame={SignInDialog}
     />
   );
 }

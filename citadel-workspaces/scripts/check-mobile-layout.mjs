@@ -139,9 +139,10 @@ async function main() {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('create-account-button').click();
       }],
+      // On a device with no accounts the sign-in form is the first screen's card: there is nothing to press.
       ['sign-in', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('sign-in-button').click();
+        await page.getByTestId('login-form').waitFor({ state: 'visible', timeout: 30_000 });
       }],
       ['manage-accounts', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });

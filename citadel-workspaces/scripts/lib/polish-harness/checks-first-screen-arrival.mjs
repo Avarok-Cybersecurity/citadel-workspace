@@ -3,12 +3,13 @@ import { strict as assert } from 'node:assert';
 /**
  * The first screen while the device's accounts arrive (scenarios-first-screen, `first-screen-arrival`,
  * the shipped wait and its real cap). See src/components/first-screen/first-screen-settle.ts.
- *  - Until the accounts are known: a placeholder with nothing to tap, the greeting's footprint, and the
- *    greeting after the cap when the agent never answers.
+ *  - Until the accounts are known: the sign-in form's silhouette with nothing to tap, the form's own shape,
+ *    and the form after the cap when a reached agent never answers. An agent never reached has no cutoff:
+ *    the card says so at the agent grace (first-screen-wait.ts).
  *  - The cap counts from when the page reaches its agent: a cold load slower than the cap goes straight from
  *    the placeholder to "Welcome back".
- *  - A tap aimed at "Create an account" that lands just after the redraw to "Welcome back" is dropped,
- *    not handed to whatever account card is now under it; a press after the guard goes through.
+ *  - A tap aimed at the form that lands just after the redraw to "Welcome back" is dropped, not handed
+ *    to whatever account card is now under it; a press after the guard goes through.
  */
 const CAP_MS = 1_500;
 const arrival = (url, params) => `${url('first-screen-arrival')}&${params}`;
@@ -35,28 +36,31 @@ async function untilTheAccountsAreKnownNothingCanBeTapped({ page, url }) {
 
 async function aTapAimedBeforeTheRedrawIsDropped({ page, url }) {
   await page.goto(arrival(url, 'known=0&arrive=1000&accounts=3'));
-  const button = page.getByTestId('create-account-button');
-  await button.waitFor();
+  // Aimed anywhere down the form, from its first field to its Sign in: wherever an account card is drawn
+  // when the redraw comes (a card's edge, or the gap between two, is under any one spot of it at some size).
+  const field = page.locator('#username');
+  await field.waitFor();
   assert.equal(await layoutOf(page), 'new-device');
-  const box = await button.boundingBox();
-  // The press lands as soon as an account card's control is under the spot after the redraw, which is when
+  const [top, bottom] = [await field.boundingBox(), await page.getByTestId('login-submit').boundingBox()];
+  const spots = Array.from({ length: Math.floor((bottom.y + bottom.height - top.y) / 8) }, (_, i) => ({ x: top.x + top.width / 2, y: top.y + 4 + i * 8 }));
+  // The press lands as soon as an account card's control is under a spot after the redraw, which is when
   // it can do harm; a card drawn after the guard had ended would leave this check nothing to decide.
-  const tap = await page.evaluate(({ x, y }) => new Promise((resolve) => {
+  const tap = await page.evaluate((aimed) => new Promise((resolve) => {
     const main = document.querySelector('[data-testid="first-screen"]');
     let redrawnAt = null;
     const look = () => {
       if (redrawnAt === null && main.getAttribute('data-layout') === 'returning') redrawnAt = performance.now();
       if (redrawnAt === null) return requestAnimationFrame(look);
-      const control = document.elementFromPoint(x, y)?.closest('button');
-      if (!control) return performance.now() - redrawnAt > 2_000 ? resolve({ target: 'no control under the spot', after: null }) : requestAnimationFrame(look);
+      const hit = aimed.map(({ x, y }) => ({ x, y, control: document.elementFromPoint(x, y)?.closest('[data-testid="sessions-scroll-container"] button') })).find((h) => h.control);
+      if (!hit) return performance.now() - redrawnAt > 2_000 ? resolve({ target: 'no control under the spot', after: null }) : requestAnimationFrame(look);
       const after = performance.now() - redrawnAt;
-      control.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
-      resolve({ target: control.getAttribute('data-testid') ?? control.textContent.trim(), after });
+      hit.control.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: hit.x, clientY: hit.y }));
+      resolve({ target: hit.control.getAttribute('data-testid') ?? hit.control.textContent.trim(), after });
     };
     look();
-  }), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  }), spots);
   assert.ok(tap.after !== null && tap.after < 300, `the tap reached ${tap.target} ${tap.after === null ? 'never' : `${Math.round(tap.after)}ms`} after the redraw, outside the guard: nothing to decide`);
-  assert.deepEqual(await presses(page), [], `a tap aimed at "Create an account" landed on ${tap.target} ${Math.round(tap.after)}ms after the redraw and was handed on`);
+  assert.deepEqual(await presses(page), [], `a tap aimed at the form landed on ${tap.target} ${Math.round(tap.after)}ms after the redraw and was handed on`);
   await page.waitForTimeout(400);
   await page.getByTestId('create-account-button').click();
   assert.deepEqual(await presses(page), ['create an account'], 'a press after the guard did not go through');
@@ -82,4 +86,26 @@ async function aSlowColdLoadGoesStraightToWelcomeBack({ page, url }) {
   assert.deepEqual(seen, ['pending', 'returning'], `the first screen drew ${seen.join(' -> ')} on a cold load`);
 }
 
-export const FIRST_SCREEN_ARRIVAL_CHECKS = { untilTheAccountsAreKnownNothingCanBeTapped, aTapAimedBeforeTheRedrawIsDropped, aSlowColdLoadGoesStraightToWelcomeBack };
+/**
+ * The wait is the form's own shape (owner-approved design, 2026-12-14): the card does not change size when
+ * the form replaces its silhouette, and the fields are where their masks were. It was a block of a
+ * different height that the greeting then pushed the page around.
+ */
+async function theWaitHasTheFormsShape({ page, url }) {
+  const measure = () => {
+    const card = document.querySelector('[data-testid="first-screen-card"]').getBoundingClientRect();
+    const masked = [...document.querySelectorAll('[data-sign-in-mask] input, [data-sign-in-mask] .sign-in-box')].slice(0, 2);
+    const fields = masked.length === 2 ? masked : ['username', 'password'].map((id) => document.getElementById(id));
+    return { card: card.height, fields: fields.map((el) => Math.round(el.getBoundingClientRect().top - card.top)) };
+  };
+  await page.goto(`${url('first-screen')}&accounts=0&settled=0`);
+  await page.getByTestId('first-screen-pending').waitFor();
+  const wait = await page.evaluate(measure);
+  await page.goto(`${url('first-screen')}&accounts=0&settled=1`);
+  await page.getByTestId('login-form').waitFor();
+  const form = await page.evaluate(measure);
+  assert.ok(Math.abs(wait.card - form.card) <= 1, `the card is ${Math.round(wait.card)}px tall while it waits and ${Math.round(form.card)}px with the form`);
+  assert.deepEqual(wait.fields, form.fields, 'the fields are not where their masks were');
+}
+
+export const FIRST_SCREEN_ARRIVAL_CHECKS = { untilTheAccountsAreKnownNothingCanBeTapped, aTapAimedBeforeTheRedrawIsDropped, aSlowColdLoadGoesStraightToWelcomeBack, theWaitHasTheFormsShape };

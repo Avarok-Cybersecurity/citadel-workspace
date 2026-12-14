@@ -36,7 +36,9 @@ describe('the post-sign-in paths', () => {
   });
 
   it('every host of the sign-in form finishes through the resolver', () => {
-    expect(read('pages/LandingSteps.tsx')).toMatch(/<Login onNext=\{handleLoginNext\}/);
+    // The first screen's form: Landing hands its finish to LandingSignIn, which hands it to the form.
+    expect(read('pages/Landing.tsx')).toMatch(/<LandingSignIn [^>]*onSignedIn=\{handleLoginNext\}/);
+    expect(read('pages/LandingSignIn.tsx')).toMatch(/<Login onNext=\{onSignedIn\}/);
     const takeover: string = read('components/TakeoverSignIn.tsx');
     expect(takeover).toMatch(/navigate\(getWorkspacePath\(\)\)/);
   });

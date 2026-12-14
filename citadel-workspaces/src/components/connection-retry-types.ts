@@ -31,6 +31,8 @@ export interface RetryDialogConditions {
   readonly online: boolean;
   readonly agentRequired: boolean;
   readonly restarting: boolean;
+  /** The first screen's card is still waiting for an agent, within the agent grace (lib/first-screen/card-voice.ts). */
+  readonly firstScreenWaiting: boolean;
   readonly browserStoreUnread: boolean;
   readonly installedAgentRecovery: RecoveryState;
   readonly loopback: LoopbackAccess;
@@ -38,14 +40,14 @@ export interface RetryDialogConditions {
 
 /**
  * Open only for a failure nothing else explains. Each other condition has its own notice, with
- * its own way out, and the dialog would cover it: the offline banner, the restart pill, the
- * unread-store notice, and, for a known agent the page could not reach while Chrome has still to
+ * its own way out, and the dialog would cover it: the offline banner, the restart pill, the first
+ * screen's card in its wait, the unread-store notice, and, for a known agent the page could not reach while Chrome has still to
  * ask about local-network access, the pill that says to choose Allow (its press raises the prompt).
  * A known agent past that point is the dialog's own menu-bar-recovery state.
  */
 export function retryDialogOpen(c: RetryDialogConditions): boolean {
   const pillSpeaks: boolean = c.installedAgentRecovery === 'needed' && c.loopback === 'prompt';
-  return c.failed && c.online && c.agentRequired && !c.restarting && !c.browserStoreUnread && !pillSpeaks;
+  return c.failed && c.online && c.agentRequired && !c.restarting && !c.firstScreenWaiting && !c.browserStoreUnread && !pillSpeaks;
 }
 
 /** What decides whether the dialog opens, unasked, in its permission-denied state. */

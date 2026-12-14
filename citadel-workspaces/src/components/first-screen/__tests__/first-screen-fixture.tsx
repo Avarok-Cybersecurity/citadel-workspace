@@ -24,6 +24,12 @@ export function accountsOf(saved: SavedAccountCard[], settled: boolean): FirstSc
   return { live: NO_LIVE, saved, personOf: (): string => '', workspaceOf: (): string | null => null, unreadable: false, count: saved.length, settled };
 }
 
+/**
+ * The sign-in form as the page hands it to the card: a stand-in with the real one's first field, so
+ * these tests read where the card draws it. The form itself is Login's (components/__tests__).
+ */
+export const SIGN_IN_FORM: JSX.Element = <form data-testid="stub-sign-in"><label htmlFor="username">Username</label><input id="username" /></form>;
+
 export interface ScreenHandlers {
   onSignIn: () => void;
   onSignInAs: (username: string, server: string) => void;
@@ -34,10 +40,14 @@ export function handlers(): ScreenHandlers {
   return { onSignIn: vi.fn(), onSignInAs: vi.fn(), onCreateAccount: vi.fn() };
 }
 
-export function drawFirstScreen(accounts: FirstScreenAccounts, on: ScreenHandlers): (next: FirstScreenAccounts) => void {
-  const tree = (a: FirstScreenAccounts): JSX.Element => (
-    <MemoryRouter><ConfirmDialogProvider><TooltipProvider><FirstScreen accounts={a} {...on} /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>
+/** Where the page is: a computer unless said otherwise, and whether "Use another account" asked for the form. */
+export interface ScreenPlace { computer: boolean; formOpen: boolean }
+const COMPUTER: ScreenPlace = { computer: true, formOpen: false };
+
+export function drawFirstScreen(accounts: FirstScreenAccounts, on: ScreenHandlers, place: ScreenPlace = COMPUTER): (next: FirstScreenAccounts, nextPlace?: ScreenPlace) => void {
+  const tree = (a: FirstScreenAccounts, p: ScreenPlace): JSX.Element => (
+    <MemoryRouter><ConfirmDialogProvider><TooltipProvider><FirstScreen accounts={a} signIn={SIGN_IN_FORM} {...p} {...on} /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>
   );
-  const view: RenderResult = render(tree(accounts));
-  return (next: FirstScreenAccounts): void => view.rerender(tree(next));
+  const view: RenderResult = render(tree(accounts, place));
+  return (next: FirstScreenAccounts, nextPlace: ScreenPlace = place): void => view.rerender(tree(next, nextPlace));
 }

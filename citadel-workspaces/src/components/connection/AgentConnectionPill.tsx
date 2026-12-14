@@ -11,6 +11,7 @@ import type { LoopbackGrantAction } from '@/lib/loopback-permission';
 import { useLoopbackState, type LoopbackState } from './use-loopback-state';
 import { AGENT_PILL_COPY, agentPill, type AgentPill } from '@/lib/connection-states/agent-pill';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
+import { firstScreenVoice } from '@/lib/first-screen/card-voice';
 
 const reloadPage = (): void => window.location.reload();
 
@@ -90,8 +91,10 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
   const { access, askable }: LoopbackState = useLoopbackState(navigatorRef, pageHost, onGranted);
   const promptDismissed: boolean = useSyncExternalStore(promptPillDismissed.subscribe, promptPillDismissed.get);
   const blockedDismissed: boolean = useSyncExternalStore(blockedPillDismissed.subscribe, blockedPillDismissed.get);
+  // The first screen's card says it there, while it waits for the agent and after (lib/first-screen/card-voice.ts).
+  const cardSpeaks: boolean = useSyncExternalStore(firstScreenVoice.subscribe, firstScreenVoice.get) !== 'none';
   const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed });
-  if (pill === null || !isOnline || !agentRequired || agentAnswered) return null;
+  if (pill === null || !isOnline || !agentRequired || agentAnswered || cardSpeaks) return null;
 
   const busy: boolean = pill === 'reconnecting' || pill === 'updating';
   const press: (() => void) | null = PRESS[pill];

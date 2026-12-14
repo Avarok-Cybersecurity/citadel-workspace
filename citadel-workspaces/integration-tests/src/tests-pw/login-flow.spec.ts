@@ -21,6 +21,7 @@ import {
     sleep, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 /* ── Shared state across serial steps ── */
 
@@ -54,17 +55,13 @@ async function loginWithCredentials(
     }
 
     // Navigate to landing if needed
-    const loginBtn = page.getByTestId('sign-in-button');
-    if (!(await isVisibleWithin(loginBtn, 2000))) {
+    if (!(await isVisibleWithin(page.getByTestId('first-screen'), 2000))) {
         await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
         await waitForAppReady(page, 30_000);
     }
 
-    // Click Sign In
-    const loginBtnVisible = page.getByTestId('sign-in-button');
-    await expect(loginBtnVisible).toBeVisible({ timeout: 5000 });
-    await loginBtnVisible.click();
-    await sleep(1000);
+    // The sign-in form: the first screen's card, or behind "Use another account".
+    expect(await openSignInForm(page, 10_000)).not.toBe('absent');
 
     // Fill login form
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 5000 });

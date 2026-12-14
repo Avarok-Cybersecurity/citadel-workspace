@@ -24,6 +24,7 @@ import {
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 // ============================================================================
 // Types
@@ -261,13 +262,11 @@ async function testLoginConfigureButton(page: Page): Promise<{
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60000 });
     await waitForAppReady(page, 30000);
 
-    // Click "Sign In"
-    const loginBtn = page.getByTestId('sign-in-button');
-    if (!(await isVisibleWithin(loginBtn, 5000))) {
-      console.log('  Sign In button not found');
+    // The sign-in form: the first screen's card, or behind "Use another account".
+    if (await openSignInForm(page, 10_000) === 'absent') {
+      console.log('  Sign-in form not found');
       return results;
     }
-    await loginBtn.click();
 
     // Configure sits inside the "Advanced Options" section, which starts
     // collapsed. The test never opened it, so the button was genuinely not on

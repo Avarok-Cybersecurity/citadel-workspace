@@ -2,16 +2,23 @@
  * The first screen, drawn by its shipped view (FirstScreen) with the accounts typed in where the
  * page asks the agent: `?accounts=0` is a new device, any other number that many cards (the first
  * signed in, with unread; the rest saved and signed out; the last one's workspace was never
- * opened on this device, so it goes by its address). Input only; the real page with no agent
- * behind it is the `landing` scenario.
+ * opened on this device, so it goes by its address). `settled=0` holds the accounts unknown (the
+ * card's silhouette and its wait, on the real clock), `phone=1` is a phone's card, `form=1` is
+ * "Use another account" pressed. The form in the card is the shipped Login. Input only; the real
+ * page with no agent behind it is the `landing` scenario.
  */
 import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { FirstScreen } from '@/components/first-screen/FirstScreen';
+import { Login } from '@/components/Login';
 import { notificationService } from '@/lib/notification-service';
-import { useEffect, useState } from 'react';
-import { ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS, useAccountsSettled } from '@/components/first-screen/first-screen-settle';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
+import { firstScreenVoice } from '@/lib/first-screen/card-voice';
+import { agentSeen } from '@/lib/connection-states/agent-seen';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { ACCOUNTS_WAIT_CAP_MS, useAccountsSettled } from '@/components/first-screen/first-screen-settle';
 import { signedOutCards } from '@/lib/first-screen/saved-accounts';
 
 const NOTHING = () => {};
@@ -42,12 +49,17 @@ function accounts(count, settled = true) {
 const q = (name, fallback) => new URLSearchParams(location.search).get(name) ?? fallback;
 const at = (name, fallback = 'never') => { const v = q(name, fallback); return v === 'never' ? Number.POSITIVE_INFINITY : Number(v); };
 
+const computer = () => q('phone', '0') !== '1';
+const formOpen = () => q('form', '0') === '1';
+/** The shipped form, as the page draws it in the card: Back where it took the account cards' place. */
+const signInForm = (returning) => <Login onNext={NOTHING} onCancel={returning && formOpen() ? NOTHING : undefined} initialUsername={undefined} />;
+
 /** Every press the screen hands to the page, in order, for a check to read: `window.firstScreenPresses`. */
 const presses = /** @type {{ firstScreenPresses?: string[] }} */ (/** @type {unknown} */ (window));
 const pressed = (what) => () => { (presses.firstScreenPresses ??= []).push(what); };
 
 /**
- * The accounts arriving late, through the shipped wait (useAccountsSettled, its real cap and ceiling):
+ * The accounts arriving late, through the shipped wait (useAccountsSettled, its real cap):
  * `reached` is when the page reaches an agent (at once by default; `never` for one it never reaches),
  * `known` when the agent answers (`never` for an agent that does not), `arrive` when the
  * device's accounts first show in that answer (a second tab can be answered "none" at first).
@@ -59,10 +71,10 @@ function Arrival() {
     const tick = setInterval(() => setNow(performance.now() - start), 20);
     return () => clearInterval(tick);
   }, []);
-  const settled = useAccountsSettled(now >= at('known'), now >= at('reached', '0'), ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS);
+  const settled = useAccountsSettled(now >= at('known'), now >= at('reached', '0'), ACCOUNTS_WAIT_CAP_MS);
   const shown = accounts(now >= at('arrive') ? Number(q('accounts', '3')) : 0, settled);
   shown.live.handleNavigate = async () => pressed('open live session')();
-  return <FirstScreen accounts={shown} onSignIn={pressed('sign in')} onSignInAs={(username) => pressed(`open ${username}`)()} onCreateAccount={pressed('create an account')} />;
+  return <FirstScreen accounts={shown} computer={computer()} signIn={signInForm(shown.count > 0)} formOpen={false} onSignIn={pressed('sign in')} onSignInAs={(username) => pressed(`open ${username}`)()} onCreateAccount={pressed('create an account')} />;
 }
 /**
  * Two accounts signed out on one workspace host, through the shipped merge (signedOutCards): johndoe is on
@@ -76,16 +88,38 @@ function oneHost() {
   const base = accounts(0);
   return { ...base, saved, personOf: () => '', workspaceOf: () => null, count: saved.length };
 }
+/**
+ * No agent at all (state e): the card waits on the real clock, and when it asks for the connection
+ * dialog the shipped one opens over it, as WorkspaceApp opens it (the in-page agent's state on a
+ * phone, `phone=1`). Closed, the card keeps its line and Try again.
+ */
+function NoAgent() {
+  const [closed, setClosed] = useState(false);
+  const down = useSyncExternalStore(firstScreenVoice.subscribe, firstScreenVoice.get) === 'down';
+  useEffect(() => { agentMode.set(computer() ? 'loopback' : 'worker'); agentSeen.set(computer() ? 'seen' : 'never'); }, []);
+  const nav = computer() ? navigator : /** @type {Navigator} */ (/** @type {unknown} */ ({ platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 }));
+  return (
+    <>
+      <FirstScreen accounts={accounts(0, false)} computer={computer()} signIn={signInForm(false)} formOpen={false} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
+      <ConnectionRetryModal isOpen={down && !closed} onClose={() => setClosed(true)} onRetry={() => Promise.reject(new Error('WebSocket to the agent closed before opening (1006)'))} maxRetries={1} navigatorRef={nav} />
+    </>
+  );
+}
+
 export const FIRST_SCREEN_SCENARIOS = {
   'first-screen-one-host': () => (
     <MemoryRouter><ConfirmDialogProvider><TooltipProvider>
-      <FirstScreen accounts={oneHost()} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
+      <FirstScreen accounts={oneHost()} computer={computer()} signIn={signInForm(true)} formOpen={false} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
     </TooltipProvider></ConfirmDialogProvider></MemoryRouter>
   ),
   'first-screen': () => (
     <MemoryRouter><ConfirmDialogProvider><TooltipProvider>
-      <FirstScreen accounts={accounts(Number(q('accounts', '2')))} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
+      <FirstScreen accounts={accounts(Number(q('accounts', '2')), q('settled', '1') === '1')} computer={computer()} signIn={signInForm(Number(q('accounts', '2')) > 0)} formOpen={formOpen()}
+        onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
     </TooltipProvider></ConfirmDialogProvider></MemoryRouter>
+  ),
+  'first-screen-no-agent': () => (
+    <MemoryRouter><ConfirmDialogProvider><TooltipProvider><NoAgent /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>
   ),
   'first-screen-arrival': () => (
     <MemoryRouter><ConfirmDialogProvider><TooltipProvider><Arrival /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>

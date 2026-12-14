@@ -40,6 +40,8 @@ const RENDERED_INDIRECTLY = new Map([
   // A first-party glue app's tab: src/lib/citadel-apps/first-party/registry.ts GLUE_TABS loads it
   // by import() under its app id, and AppTabPane.tsx's GlueTabHost renders it as `<loaded.Tab`.
   ['CalendarMount', 'first-party/registry.ts GLUE_TABS, rendered by AppTabPane.tsx as <loaded.Tab'],
+  // A frame handed to the sign-in form as a prop: TakeoverSignIn.tsx passes Frame={SignInDialog}, Login.tsx renders <Frame>.
+  ['SignInDialog', 'TakeoverSignIn.tsx passes it to Login as Frame, rendered by Login.tsx as <Frame>'],
   // Loaded by import() after first paint so neither is on a critical path, and rendered from state.
   ['PageCalendarBackground', 'calendar/background/CalendarInBackground.tsx imports it, rendered as <Background /> in AppLayout'],
   ['CalendarNotificationsHere', 'settings/NotificationsSettingsTab.tsx loadCalendar imports it, rendered as <Calendar />'],

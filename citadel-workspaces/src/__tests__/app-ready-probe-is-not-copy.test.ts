@@ -20,8 +20,11 @@ import { stripComments } from '@/test-utils/strip-comments';
 
 const PROBE: string = join(process.cwd(), 'integration-tests/src/lib/browser.ts');
 
+/** The files that draw the first screen's card: "Use another account", "Create an account", and Try again. */
+const FIRST_SCREEN_VIEW: string[] = ['FirstScreenCard.tsx', 'SignInCardParts.tsx', 'SignInSilhouette.tsx'];
+
 /** The testids the probe waits for, which the app must therefore render. */
-const REQUIRED_TESTIDS: string[] = ['sign-in-button', 'create-account-button'];
+const REQUIRED_TESTIDS: string[] = ['sign-in-button', 'create-account-button', 'first-screen-try-again'];
 
 describe('the app-ready probe', () => {
   it('waits on testids, not on what a button says', () => {
@@ -44,8 +47,8 @@ describe('the app-ready probe', () => {
   it('waits for testids the landing page actually renders', () => {
     // The other half: a probe keyed on a testid nobody renders is the same
     // outage with a different cause.
-    // The landing page's buttons are drawn by its view (FirstScreen), which Landing.tsx renders.
-    const landing: string = readFileSync(join(process.cwd(), 'src/components/first-screen/FirstScreen.tsx'), 'utf-8');
+    // The landing page's buttons are drawn by its view's card (components/first-screen), which Landing.tsx renders.
+    const landing: string = FIRST_SCREEN_VIEW.map((file) => readFileSync(join(process.cwd(), 'src/components/first-screen', file), 'utf-8')).join('\n');
 
     for (const testid of REQUIRED_TESTIDS) {
       expect(landing, `Landing must render data-testid="${testid}"`).toContain(

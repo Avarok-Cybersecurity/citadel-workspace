@@ -20,6 +20,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { clearBrowserStorage, waitForAppReady } from '../lib/index.js';
 import { config } from '../lib/config.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 /** A page with no leftover session or peer state from a previous test. */
 async function freshPage(page: Page): Promise<void> {
@@ -100,7 +101,7 @@ test.describe('Error Handling', () => {
   });
 
   test('logging in as a non-existent user reports the failure', async ({ page }) => {
-    await clickThroughRenderChurn(page, 'sign-in-button');
+    expect(await openSignInForm(page, 30_000)).not.toBe('absent');
 
     await page.getByRole('textbox', { name: 'Username' }).fill(`ghost_${Date.now()}`);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill('wrong-password');
