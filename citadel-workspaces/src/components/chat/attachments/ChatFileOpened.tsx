@@ -17,7 +17,7 @@ export function ChatFileOpened({ source, opening }: { source: ChatFileSource; op
         <div className="flex min-h-0 flex-1 flex-col">
           <DocsFileView
             fileId={source.fileId} original={{ name: source.name, download: source.download }} mime={source.mime}
-            read={source.read} loadCdocRuntime={loadCdocRuntime} files={browserDocumentFiles}
+            read={source.read} loadCdocRuntime={loadCdocRuntime} files={browserDocumentFiles} opened={null}
           />
         </div>
       </DialogContent>

@@ -24,6 +24,9 @@ import type { FileOpener, Openers } from '@/lib/citadel-apps/openers/openers';
 import { extensionOf } from '@/lib/citadel-apps/openers/file-extension';
 import { openInInstalled } from '@/lib/citadel-apps/openers/open-installed';
 import { useFileOpeners, type FileOpeners } from '@/lib/citadel-apps/openers/file-openers-context';
+import { recordOpen } from '@/lib/recent-files/page-recent-files';
+import { recentTargetOf } from '@/lib/recent-files/recent-file-location';
+import type { RecentTarget } from '@/lib/recent-files/recent-file';
 
 export interface FileManagerView {
   view: ContentView;
@@ -68,11 +71,15 @@ export function useFileManagerView(fm: UseFileManagerContentResult): FileManager
     if (app.kind === 'page') { openFile(node.path); return; }
     if (installed === null) return;
     openInInstalled(app, { name: node.name, mime: '' }, (): Promise<Uint8Array> => fileReader.read(node), installed).then((why: string | null): void => {
-      if (why !== null) toast.error(`${node.name} was not opened: ${why}.`);
+      if (why !== null) { toast.error(`${node.name} was not opened: ${why}.`); return; }
+      // The page handed the file over itself, so it records the open itself.
+      const target: RecentTarget | null = recentTargetOf(storage);
+      const peerName: string | null = target?.kind === 'peer' ? registeredPeers.find((p: StoragePeer): boolean => p.cid === target.cid)?.displayName ?? null : null;
+      if (myCid !== null && target !== null) recordOpen(myCid, { target, path: node.path, name: node.name, peerName, app: app.id });
     }, (error: unknown): void => {
       toast.error(`${node.name} could not be read for ${app.name}: ${error instanceof Error ? error.message : String(error)}`);
     });
-  }, [openFile, lastChoices, fileReader, installed]);
+  }, [openFile, lastChoices, fileReader, installed, storage, myCid, registeredPeers]);
   // Peer storage belongs to a pair: a link to it opens, by default, for the other half.
   const peer: string | null = storage.kind === 'peer' ? registeredPeers.find((p: StoragePeer): boolean => p.cid === storage.cid)?.username ?? null : null;
   const subjectOf: (node: RevfsNode) => ShareSubject | null = useCallback((node: RevfsNode): ShareSubject | null => {

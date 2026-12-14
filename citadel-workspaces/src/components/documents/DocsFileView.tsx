@@ -11,6 +11,7 @@ import type { CdocRuntimeFactory } from '@/lib/cdoc/runtime-loader';
 import type { DocumentFiles } from '@/lib/document-files';
 import { NotOpened, type OriginalFile } from '@/components/documents/NotOpened';
 import type { DocumentEditing } from '@/components/documents/use-docs-document';
+import type { OpenReport } from '@/lib/recent-files/app-open-reports';
 
 /** A file opens read-only: no kept replica, so nothing could be saved back to it. One reason, shown and decided. */
 const READ_ONLY_FILE: DocumentEditing = { kind: 'readOnly', reason: 'Changes to an opened file cannot be saved back to it yet.' };
@@ -28,6 +29,8 @@ export interface DocsFileViewProps {
   readonly read: () => Promise<Uint8Array>;
   readonly loadCdocRuntime: CdocRuntimeFactory;
   readonly files: DocumentFiles;
+  /** Where Docs tells the file manager it opened the file; null where the host keeps no record (a chat file). */
+  readonly opened: OpenReport | null;
 }
 
 type Read = { readonly kind: 'reading' } | { readonly kind: 'read'; readonly bytes: Uint8Array } | { readonly kind: 'failed'; readonly message: string };
@@ -38,8 +41,14 @@ function refusalOf(route: Exclude<DocsFileRoute, { kind: 'docs' }>): string {
     : route.reason;
 }
 
-function FileBody({ fileId, original, read: readBytes, route, loadCdocRuntime, files }: Omit<DocsFileViewProps, 'mime'> & { route: Extract<DocsFileRoute, { kind: 'docs' }> }): JSX.Element {
+function FileBody({ fileId, original, read: readBytes, route, loadCdocRuntime, files, opened }: Omit<DocsFileViewProps, 'mime'> & { route: Extract<DocsFileRoute, { kind: 'docs' }> }): JSX.Element {
   const [read, setRead] = useState<Read>({ kind: 'reading' });
+  const bytesRead: boolean = read.kind === 'read';
+  // Once the file is open, and only its opening: never an edit, a save or a scroll. A second run of
+  // this (StrictMode, a remount) sends the same grant, which the host counts once.
+  useEffect((): void => {
+    if (bytesRead && opened !== null) opened.tell({ kind: 'opened', grant: opened.grant });
+  }, [bytesRead, opened]);
   useEffect((): (() => void) => {
     let live: boolean = true;
     setRead({ kind: 'reading' });
