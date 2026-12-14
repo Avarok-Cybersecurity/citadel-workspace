@@ -8,6 +8,7 @@
 
 import { websocketService } from '@/lib/websocket-service';
 import { sendP2PCommand, sendPlainCommand } from '@/lib/p2p/message-send-operations';
+import { CLASS_BY_CALL_SIGNAL } from '@/lib/p2p/delivery-class';
 import { P2PCommandType, type CallSignalPayload, type P2PCommand } from '@/types/p2p-commands';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import type { CallTransport } from './call-transport';
@@ -35,11 +36,9 @@ const MEDIA_OPEN_TIMEOUT_MS: number = 10_000;
  * replaced by the next one (and one delivered late says a gone peer is present), and an
  * annotation point expires in seconds. Everything else is call control that must arrive -- invite,
  * accept, decline, end, and a media-state change, sent once per change with the codec the far
- * side decodes by -- and stays reliable.
+ * side decodes by -- and stays reliable. Which is which is decided per kind in
+ * p2p/delivery-class.ts (CLASS_BY_CALL_SIGNAL), where a new signal must be classed to compile.
  */
-export const PLAIN_CALL_SIGNALS: ReadonlySet<CallSignalPayload['kind']> = new Set<CallSignalPayload['kind']>([
-  'CallKeyframeRequest', 'CallHeartbeat', 'CallAnnotate',
-]);
 
 export interface WebSocketCallTransportOptions {
   selfCid: bigint;
@@ -146,7 +145,7 @@ export class WebSocketCallTransport implements CallTransport {
     // skipped when the sender cid is supplied -- as it is here.
     const config: MessageSenderConfig = this.options.senderConfig as MessageSenderConfig;
     const command: P2PCommand = { type: P2PCommandType.CallSignal, payload: signal };
-    if (PLAIN_CALL_SIGNALS.has(signal.kind)) {
+    if (CLASS_BY_CALL_SIGNAL[signal.kind] === 'plain') {
       await sendPlainCommand(config, peerCid, command, this.options.selfCid);
       return;
     }
