@@ -22,7 +22,7 @@ This workflow logs in to a new account via the UI using Playwright MCP.
 
 ## Steps
 
-Step 1: Click the `Sign In` (`data-testid="sign-in-button"`) button on the landing page
+Step 1: On a device with no accounts the sign-in form (`data-testid="login-form"`) is already the landing card; on one with accounts, click "Use another account" (`data-testid="sign-in-button"`) to show it
 Step 2: Fill in form with details:
  - Username: whatever user was created or passed to this agent
  - Password: test12345

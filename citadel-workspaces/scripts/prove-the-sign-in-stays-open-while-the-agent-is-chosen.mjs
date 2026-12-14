@@ -18,6 +18,7 @@ import { chromium, webkit } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import { freePort } from './lib/free-port.mjs';
 import { ended, spawned } from './lib/spawned.mjs';
+import { openSignInForm } from './lib/sign-in-form.mjs';
 
 const UI_PORT = await freePort();
 const LOOPBACK_PORT = await freePort(); // nothing listens: the probe finds no installed agent
@@ -123,11 +124,8 @@ async function pressBeforeReady(engine) {
     const page = await context.newPage();
     const loaded = Date.now();
     await page.goto(`${ORIGIN}/?onboarding=0`);
-    const open = page.getByTestId('sign-in-button');
-    await open.waitFor({ state: 'visible', timeout: 10_000 });
+    const opened = await openSignInForm(page, 10_000).then(() => true, () => false);
     expect(released() === null, `the landing screen is up before the agent is (${Date.now() - loaded} ms)`);
-    await open.click();
-    const opened = await page.getByTestId('login-submit').waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false);
     expect(opened, 'Sign in opens while the agent is still starting');
     if (opened) await pressAndFollow(page, released);
   } finally { await browser.close(); }
@@ -147,7 +145,7 @@ async function pressDuringALeaderChange(engine) {
     const released = await holdTheAgentBack(context, () => holding);
     const a = await context.newPage();
     await a.goto(`${ORIGIN}/?onboarding=0`);
-    await a.getByTestId('sign-in-button').click();
+    await openSignInForm(a);
     await a.locator('#username').fill(USERNAME);
     await a.locator('#password').fill('test12345');
     await a.getByTestId('login-submit').click();
@@ -157,8 +155,7 @@ async function pressDuringALeaderChange(engine) {
     await context.addInitScript(recordAgentFrames);
     const b = await context.newPage();
     await b.goto(`${ORIGIN}/?onboarding=0`);
-    await b.getByTestId('sign-in-button').click();
-    await b.getByTestId('login-submit').waitFor({ state: 'visible', timeout: 10_000 });
+    await openSignInForm(b, 10_000);
     await b.waitForTimeout(4_000); // B settles as A's follower, its health checks running
     const releasedBeforeB = released();
     await a.close();

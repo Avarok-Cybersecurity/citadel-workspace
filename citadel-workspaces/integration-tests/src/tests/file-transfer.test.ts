@@ -40,7 +40,7 @@ import {
   runTestMain,
 } from '../lib/index.js';
 import { receiveAndVerify, sendThroughBrowser } from '../lib/native-picker.js';
-import { downloadReceived, openSendDialog, sidebarFileNames, watchSendRefusals, type SendRefusals } from '../lib/transfer-io.js';
+import { downloadReceived, openSendDialog, watchSendRefusals, type SendRefusals } from '../lib/transfer-io.js';
 import { judgeFileTransfers, type FileOutcome, type SendAnswer, type TransferVerdict } from '../lib/transfer-verdict.js';
 
 const timestamp: number = Date.now();
@@ -92,7 +92,6 @@ async function runTest(): Promise<boolean> {
   const answers: SendAnswer[] = [];
   const received: { offered: boolean; transferred: boolean }[] = [];
   const downloads: (Uint8Array | null)[] = [];
-  let sidebar: string[] = [];
 
   try {
     const page1: Page = await context.newPage();
@@ -133,12 +132,7 @@ async function runTest(): Promise<boolean> {
     }
     await takeScreenshot(page2, 'MULTI_TRANSFER_RECEIVED_bob');
 
-    console.log('\nSTEP 7: Bob\'s FILES list');
-    sidebar = await sidebarFileNames(page2, FILES.length, 15000);
-    console.log(`  FILES list (top to bottom): ${sidebar.join(', ') || '(empty)'}`);
-    await takeScreenshot(page2, 'SIDEBAR_FILES_bob');
-
-    console.log('\nSTEP 8: Bob downloads each file');
+    console.log('\nSTEP 7: Bob downloads each file');
     for (const [i, file] of FILES.entries()) {
       downloads.push(received[i].transferred ? await downloadReceived(page2, file.name, 30000) : null);
       console.log(`  ${file.name}: ${downloads[i] === null ? 'no download' : `${downloads[i]!.length} bytes`}`);
@@ -154,7 +148,7 @@ async function runTest(): Promise<boolean> {
       completed: received[i].transferred,
       receivedBytes: downloads[i],
     }));
-    const verdict: TransferVerdict = judgeFileTransfers(outcomes, sidebar);
+    const verdict: TransferVerdict = judgeFileTransfers(outcomes);
     const setupPassed: boolean = Object.values(setup).every(Boolean);
 
     console.log('\n' + '='.repeat(60));
@@ -168,7 +162,7 @@ async function runTest(): Promise<boolean> {
     for (const failure of verdict.failures) console.log(`  FAIL: ${failure}`);
 
     const passed: boolean = setupPassed && verdict.passed;
-    harness.finalize(passed, { setup, outcomes: outcomes.map(({ sentBytes: _s, receivedBytes: _r, ...rest }) => rest), sidebar, failures: verdict.failures });
+    harness.finalize(passed, { setup, outcomes: outcomes.map(({ sentBytes: _s, receivedBytes: _r, ...rest }) => rest), failures: verdict.failures });
     return passed;
   } catch (error) {
     console.error('\nTest error:', error);

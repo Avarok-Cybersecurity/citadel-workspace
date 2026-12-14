@@ -36,6 +36,7 @@
  */
 import { chromium } from 'playwright';
 import { createServer } from 'node:net';
+import { openSignInForm, SIGN_IN_FORM } from '../citadel-workspaces/scripts/lib/sign-in-form.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -181,9 +182,9 @@ const user = `mx${stamp}`;
   const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
   await page.goto(ORIGIN, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForTimeout(9_000);
-  await page.getByTestId('sign-in-button').first().click();
-  await page.waitForTimeout(3_000);
-  const dlg = page.locator('[role="dialog"]');
+  await openSignInForm(page);
+  // The form is the first screen's card now, not a dialog.
+  const dlg = page.locator(SIGN_IN_FORM);
   await dlg.locator('#username').fill(user);
   await dlg.locator('#password').fill('DefinitelyWrong123!');
   const { message: msg } = await outcomeAfter(page, () => dlg.locator('button[type="submit"]').first().click());

@@ -309,7 +309,7 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
  * an account on it the sign-in button reads "Use another account", so a name would find it only
  * on a device that has none.
  */
-async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
+async function pressEntry(page: Page, testid: 'create-account-button' | 'manage-accounts-button'): Promise<void> {
   const button = page.getByTestId(testid);
   await expect(button).toBeVisible({ timeout: 30_000 });
   await button.click({ force: true });
@@ -329,9 +329,10 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('landing actions are reachable', async ({ page }) => {
-    // The three entry points. If one is off-screen at this width there is no way
-    // into the product from a phone.
-    for (const testid of ['create-account-button', 'sign-in-button', 'manage-accounts-button']) {
+    // The entry points of a device with no accounts. If one is off-screen at this width there is no
+    // way into the product from a phone. The sign-in form is the card itself here, so its submit is
+    // the entry; "Use another account" (`sign-in-button`) is drawn only beside accounts.
+    for (const testid of ['create-account-button', 'login-submit', 'manage-accounts-button']) {
       await expect(page.getByTestId(testid)).toBeInViewport({ timeout: 15_000 });
     }
   });
