@@ -2293,7 +2293,11 @@ jobs:
         timeout-minutes: 15
       - name: Place the committed WASM glue the agent client imports
         # The phone onboarding leg's production build resolves it, as fast-gates' bundle build does.
-        run: scripts/place-committed-wasm-glue.sh
+        # public/wasm/ too, as scripts/bootstrap.sh does: the pages these checks serve fetch the
+        # client from /wasm/. Without it that address answered index.html, the WASM client failed
+        # to compile ("expected magic word 00 61 73 6d, found 3c 21 44 4f"), and no check here
+        # ever had an agent, in-page or installed.
+        run: scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm
       - name: Build citadel-internal-service typescript-client
         run: npm run build
         working-directory: citadel-internal-service/typescript-client
@@ -2385,7 +2389,10 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         # A guard against a hang, not a target: green runs took 8.6 to 11.7 minutes before the sweep stopped
         # measuring colour-free checks twice, and the slowest runner was cut off at 12 with nothing failing.
-        timeout-minutes: 16
+        # 0.15.23 (#442) added the first-screen, Remove-account and chat-header scenarios: the same 1052
+        # checks took 14.0 minutes (run 49182744257) and 16.1 (run 49206933577, cut off 0.1 s after
+        # its last check passed).
+        timeout-minutes: 22
         run: npm run check:ui-sweep
         env:
           POLISH_ENGINES: chromium
