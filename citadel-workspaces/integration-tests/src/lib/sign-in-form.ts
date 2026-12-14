@@ -13,6 +13,12 @@ import type { Page } from 'playwright';
 export const SIGN_IN_FORM: string = '[data-testid="login-form"]';
 /** "Use another account", drawn only on a device with accounts. */
 const USE_ANOTHER_ACCOUNT: string = '[data-testid="sign-in-button"]';
+/**
+ * The first screen's way into sign-in, whichever the device draws: the form's submit on a new
+ * device, "Use another account" on one with accounts. Specs share one agent, so a cleared browser
+ * can still be shown accounts.
+ */
+export const SIGN_IN_ENTRY: string = `${SIGN_IN_FORM} [data-testid="login-submit"], ${USE_ANOTHER_ACCOUNT}`;
 
 export type SignInFormOpening = 'shown' | 'opened' | 'absent';
 
