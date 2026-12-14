@@ -7,7 +7,9 @@
  * It replaced an invisible copy of the new-device greeting, which left the middle of the screen
  * black while the agent answered.
  */
+import { useSyncExternalStore } from 'react';
 import { User, Lock } from 'lucide-react';
+import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-download';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
 import { NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
 import type { CardWait } from './first-screen-wait';
@@ -31,13 +33,19 @@ function MaskedField({ label, icon }: { label: string; icon: JSX.Element }): JSX
   );
 }
 
+/** The in-page agent's binary as it downloads, in real bytes (lib/mobile-onboarding/agent-download.ts). */
+function AgentDownloadBytes(): JSX.Element | null {
+  const text: string | null = agentDownloadText(useSyncExternalStore(agentDownload.subscribe, agentDownload.get));
+  return text === null ? null : <span className="tabular-nums" data-testid="first-screen-agent-bytes">{text}</span>;
+}
+
 function WaitLine({ wait, computer }: { wait: CardWait; computer: boolean }): JSX.Element | null {
   if (wait === 'still') return null;
   if (wait === 'connecting') {
     return (
-      <span className="flex items-center gap-[10px] text-muted-foreground" data-testid="first-screen-wait-line">
+      <span className="flex flex-wrap items-center justify-center gap-x-[10px] text-muted-foreground" data-testid="first-screen-wait-line">
         <i className="sign-in-mark" aria-hidden="true" />
-        {computer ? CARD_WAIT_LINE.computer : CARD_WAIT_LINE.phone}
+        {computer ? CARD_WAIT_LINE.computer : <>{CARD_WAIT_LINE.phone}<AgentDownloadBytes /></>}
       </span>
     );
   }
