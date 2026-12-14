@@ -8,7 +8,7 @@
  * Real: the transport and its signal chain. Stood in: the two send operations beneath it (their
  * own roads are covered in p2p/__tests__/automatic-frames-go-straight-onto-the-link.test.ts).
  *
- * Controls: empty `PLAIN_CALL_SIGNALS` → the plain kinds go reliable and the first case fails; send
+ * Controls: class every signal reliable in `CLASS_BY_CALL_SIGNAL` (p2p/delivery-class.ts) → the plain kinds go reliable and the first case fails; send
  * plain signals through `signalChain` → the second case fails (the heartbeat waits behind the
  * stalled invite).
  */

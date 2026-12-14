@@ -21,6 +21,7 @@ import { compressionHintFor } from './compression-hints';
 import type { CompressionHint } from 'citadel-workspace-client-ts';
 import { frameKindOf, noteAutomaticSendFailure } from './automatic-send-failure';
 import { errorName } from '@/lib/bug-report/connection-trace';
+import { mustTravel } from './delivery-class';
 
 /** A layer addressed to a peer, with the sender it goes from. */
 interface LayerCommand {
@@ -62,7 +63,8 @@ export async function sendRawMessage(
  *
  * Never throws: a failure is noted (automatic-send-failure.ts), not shown; trySendPlainCommand
  * says whether the frame was handed to the agent. The agent's own refusal arrives later, as a
- * background MessageSendFailure (send-failure.ts).
+ * background MessageSendFailure (send-failure.ts). A kind that must arrive is refused here
+ * (delivery-class.ts): that is a wrong call, not a failed send.
  */
 export async function sendPlainCommand(
   config: MessageSenderConfig,
@@ -70,6 +72,7 @@ export async function sendPlainCommand(
   command: P2PCommand,
   sender_cid?: bigint
 ): Promise<void> {
+  mustTravel(command, 'plain');
   try {
     await handPlain(config, peerCid, command, sender_cid);
   } catch (error) {
@@ -83,6 +86,7 @@ export async function trySendPlainCommand(
   peerCid: bigint,
   command: P2PCommand
 ): Promise<boolean> {
+  mustTravel(command, 'plain');
   try {
     await handPlain(config, peerCid, command);
     return true;
@@ -152,6 +156,8 @@ export async function sendP2PCommand(
   command: P2PCommand,
   sender_cid?: bigint
 ): Promise<void> {
+  // The queue keeps and retries what it is given: a kind worth nothing late never enters it.
+  mustTravel(command, 'reliable');
   const currentCid: bigint | null = sender_cid || await config.getCurrentCid();
   if (!currentCid) {
     throw new Error('Not connected to server');

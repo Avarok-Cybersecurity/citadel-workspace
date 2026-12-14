@@ -26,6 +26,7 @@ import { dirname, resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
 import { serveStatic, NO_DELAY } from './lib/static-dist-server.mjs';
+import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -44,6 +45,7 @@ async function main() {
     console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
     process.exit(1);
   }
+  assertDistServesItsWasmClient(APP_ROOT);
 
   const root = await mkdtemp(join(tmpdir(), 'pwa-update-'));
   await cp(DIST, root, { recursive: true });

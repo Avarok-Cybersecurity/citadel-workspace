@@ -86,6 +86,7 @@ there is judged as sampled and named.
 | `check-byte-fields-do-not-print-themselves.mjs` | Every byte-carrying field in the agent's wire types must redact itself under `{:?}`. |
 | `check-cargo-deny.mjs` | cargo deny over every tracked Cargo.lock, with the root deny.toml: a new advisory, a licence outside its list, or a crate from an unlisted source fails. |
 | `check-cargo-patches-reach-every-workspace.mjs` | Every Cargo workspace that resolves a crate the root manifest patches must carry the same patch. |
+| `check-cargo-targets-are-bounded.mjs` | The disk has room for a build, and this checkout's cargo targets hold no stale units. |
 | `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml, and in the suites it calls, is followed at once by the no-nested-repos action. |
 | `check-ci-first-party-root-stays-in-ci.mjs` | The CI first-party root (the kernel's `ci-first-party-root` feature) is reachable from the pull-request integration image only, never from a build that publishes or deploys. |
 | `check-ci-job-timeouts.mjs` | Every CI job declares how long it may run. |
@@ -188,6 +189,7 @@ there is judged as sampled and named.
 | `check-static-assets-are-compressed-well.mjs` | Static assets must be compressed at a level worth the bytes. |
 | `check-storage-keys.mjs` | Fails if the UI reads a storage key nothing ever writes. |
 | `check-sync-image-has-its-scripts.mjs` | Every script sync-wasm-clients.sh runs with node must exist inside the sync image. |
+| `check-test-waits-read-whose-notification.mjs` | No agent test takes one more notification by its variant alone. |
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
 | `check-third-party-images-are-pinned.mjs` | A third-party image in a compose file must name a version, not float. |
@@ -293,6 +295,7 @@ there is judged as sampled and named.
 | `check-test-failures-capture-backend-logs.mjs` | A job that starts the stack and then runs tests must dump the backend logs when a TEST fails, not only when the stack fails to start. |
 | `check-testids-exist.mjs` | Every `data-testid` a spec addresses is rendered by the app. |
 | `check-the-needle-is-folded-once.mjs` | Filtering a collection must not fold the query once per candidate. |
+| `check-timing-limits-allow-for-jitter.mjs` | No gate holds a limit at a display's frame boundary. |
 | `check-toast-clears-header.mjs` | On a phone, a toast must not land on the fixed header. |
 | `check-ui-sweep-geometry.mjs` | Measured layout for the quality sweep: people, overlays, spacing, touch reach, in a real browser engine. |
 | `check-user-facing-errors.mjs` | A user is never shown a raw thrown value. |

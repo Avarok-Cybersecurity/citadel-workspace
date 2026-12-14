@@ -1063,6 +1063,36 @@ jobs:
         # failed yet -- green about the wrong screen.
         run: node scripts/check-gates-pin-their-world.mjs
         working-directory: citadel-workspaces
+      # The four below came out of release #442's retrospective (docs/retros/2026-12-14-release-442.md);
+      # each fails on the defect that reached that release's CI or its users.
+      - name: A bundle a gate serves holds the page's WASM client
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # ui-browser-gates built its bundle with an empty public/wasm/. The preview answered the
+        # client's address with index.html, no agent of either kind ever started, and the failures
+        # were read for seven hours as "the in-page agent does not start on Linux". The shared
+        # preview now refuses such a bundle (the gate above holds every server to that); this is
+        # the refusal's own test, with the bytes CI's page received.
+        run: node --test scripts/lib/dist-wasm-client.test.mjs
+        working-directory: citadel-workspaces
+      - name: No gate holds a limit at a frame boundary
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # check:cdoc-scroll-perf compared its p95 with 16.8 ms, 0.13 ms above a 60 Hz frame, and
+        # failed a merge-queue run that had dropped 0.5% of its frames. A frame is long when it
+        # missed its vsync by more than the jitter (lib/frame-budget.mjs, tested with that run's
+        # reading); no gate script may write a frame period or a number beside one instead.
+        run: node --test scripts/lib/frame-budget.test.mjs scripts/lib/frame-boundary-limits.test.mjs && node scripts/check-timing-limits-allow-for-jitter.mjs
+        working-directory: citadel-workspaces
+      - name: Agent tests read whose notification they take
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A sign-out helper ended on the first DisconnectNotification(_): the group owner's
+        # departure, not its own answer, and the merge queue failed once in 79 runs. The same
+        # variant is how a session hears of a peer, a lost link and another window.
+        run: node --test scripts/lib/variant-only-notification-waits.test.mjs && node scripts/check-test-waits-read-whose-notification.mjs
+      - name: Stale cargo units are found by age, in cargo's own targets only
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The rule itself runs before every commit and push (preflight's ENVIRONMENT, where it
+        # prunes this checkout and refuses a build under the disk floor); this is its test.
+        run: node --test scripts/lib/stale-cargo-units.test.mjs
       - name: Every browser gate serves on a port chosen per run
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Fixed ports with --strictPort made concurrent runs collide (4198, 4203 were seen).
