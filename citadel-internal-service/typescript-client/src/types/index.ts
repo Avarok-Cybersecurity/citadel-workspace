@@ -7,6 +7,7 @@
 
 export * from './AccountDevice.js';
 export * from './AccountDeviceRevoked.js';
+export * from './AccountDeviceWithdrawn.js';
 export * from './AccountDevicesFailure.js';
 export * from './AccountDevicesInfo.js';
 export * from './AccountIdentity.js';
@@ -268,6 +269,8 @@ export * from './RecoverAccountSuccess.js';
 export * from './RecoveryCodes.js';
 export * from './RegisterFailure.js';
 export * from './RegisterSuccess.js';
+export * from './RemoveLocalAccountFailure.js';
+export * from './RemoveLocalAccountSuccess.js';
 export * from './ResumeCredentialExpired.js';
 export * from './Retention.js';
 export * from './RetryReason.js';

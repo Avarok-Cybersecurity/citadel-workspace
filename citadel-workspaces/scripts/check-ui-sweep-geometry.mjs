@@ -37,6 +37,7 @@
  * A floating layer (a dialog, a card over a white picture) is measured translucent, with the motion preference that
  * makes it opaque taken away, and its text clears AA against the pixels actually painted under it.
  * A space's page is one reading column of at most 680px in the middle of the sheet; the selected tab is a pill.
+ * The recent files hang under Files, the last of Home, Apps and Files; each names and pictures whose file it is, 44px on a phone.
  * A message's name and time stand above its bubble, your own time and ticks below it, at one distance from the next.
  * Settings is a page: its list beside the open section with every name whole, the list then the section on a
  * phone with a 44px way back, 44px targets in every section, no sideways scroll, and a list a keyboard walks.
@@ -55,6 +56,7 @@ import { SPACING_CHECKS } from './lib/polish-harness/checks-spacing.mjs';
 import { CONTROL_CHECKS } from './lib/polish-harness/checks-controls.mjs';
 import { SIDEBAR_CHECKS } from './lib/polish-harness/checks-sidebar.mjs';
 import { SIDEBAR_PEOPLE_CHECKS } from './lib/polish-harness/checks-sidebar-people.mjs';
+import { REFRESH_CHECKS } from './lib/polish-harness/checks-refresh.mjs';
 import { SIDEBAR_MENU_LAYER_CHECKS } from './lib/polish-harness/checks-sidebar-menu-layers.mjs';
 import { PERMISSION_CHECKS } from './lib/polish-harness/checks-permissions.mjs';
 import { FILE_MANAGER_CHECKS } from './lib/polish-harness/checks-file-manager.mjs';
@@ -96,6 +98,7 @@ import { AGENT_CHIP_CHECKS } from './lib/polish-harness/checks-agent-chip.mjs';
 import { SHELL_EDGE_CHECKS } from './lib/polish-harness/checks-shell-edge.mjs';
 import { LOOK_CHECKS } from './lib/polish-harness/checks-look.mjs';
 import { SPACE_CHAT_CHECKS } from './lib/polish-harness/checks-space-chat.mjs';
+import { SIDEBAR_RECENT_FILES_CHECKS } from './lib/polish-harness/checks-sidebar-recent-files.mjs';
 import { HOME_CHECKS } from './lib/polish-harness/checks-home.mjs';
 import { PAGE_NOTICE_CHECKS } from './lib/polish-harness/checks-page-notices.mjs';
 import { TOP_BAR_CHECKS } from './lib/polish-harness/checks-top-bar.mjs';
@@ -106,7 +109,9 @@ import { DIRECT_CHAT_CHECKS } from './lib/polish-harness/checks-direct-chat.mjs'
 import { SETTINGS_CHECKS } from './lib/polish-harness/checks-settings.mjs';
 import { MEMBERS_CHECKS } from './lib/polish-harness/checks-members.mjs';
 import { FIRST_SCREEN_CHECKS } from './lib/polish-harness/checks-first-screen.mjs';
+import { FIRST_SCREEN_ARRIVAL_CHECKS } from './lib/polish-harness/checks-first-screen-arrival.mjs';
+import { REMOVE_ACCOUNT_CHECKS } from './lib/polish-harness/checks-remove-account.mjs';
 import { SEEN_BY_CHECKS } from './lib/polish-harness/checks-seen-by.mjs';
 import { DIAGNOSTICS_CHECKS } from './lib/polish-harness/checks-diagnostics.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...SIDEBAR_MENU_LAYER_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...APP_STORE_CHECKS, ...CHAT_APP_TAB_CHECKS, ...APP_REVIEW_CHECKS, ...APP_REQUEST_CHECKS, ...SIDE_PANEL_CHECKS, ...TOP_BAR_APP_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...HOME_CHECKS, ...PAGE_AND_TAB_CHECKS, ...TOP_BAR_CHECKS, ...PAGE_NOTICE_CHECKS, ...SIDEBAR_EDGE_CHECKS, ...BUBBLE_LINE_CHECKS, ...DIRECT_CHAT_CHECKS, ...SETTINGS_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS, ...SEEN_BY_CHECKS, ...DIAGNOSTICS_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...SIDEBAR_MENU_LAYER_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...REFRESH_CHECKS, ...INSTALL_REFUSED_CHECKS, ...APP_STORE_CHECKS, ...CHAT_APP_TAB_CHECKS, ...APP_REVIEW_CHECKS, ...APP_REQUEST_CHECKS, ...SIDE_PANEL_CHECKS, ...TOP_BAR_APP_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...SIDEBAR_RECENT_FILES_CHECKS, ...HOME_CHECKS, ...PAGE_AND_TAB_CHECKS, ...TOP_BAR_CHECKS, ...PAGE_NOTICE_CHECKS, ...SIDEBAR_EDGE_CHECKS, ...BUBBLE_LINE_CHECKS, ...DIRECT_CHAT_CHECKS, ...SETTINGS_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS, ...FIRST_SCREEN_ARRIVAL_CHECKS, ...REMOVE_ACCOUNT_CHECKS, ...SEEN_BY_CHECKS, ...DIAGNOSTICS_CHECKS }));

@@ -23,8 +23,11 @@ const isFrom = (v: unknown): v is IhttpFrom => exactly(v, { username: isString, 
 export const isPeerConsent = (v: unknown): v is PeerConsent => exactly(v, { serve: isBool, call: isBool, topics: isBool, at_ms: isU64 });
 const isDirection = (v: unknown): boolean =>
   v === 'Call' || single(v, 'Serve', (x: unknown) => exactly(x, { routes_digest: isString })) || single(v, 'Topic', (x: unknown) => exactly(x, { topic: isString }));
-export const isPeerForMe = (v: unknown): v is PeerForMe =>
-  exactly(v, { install_id: isString, consent: isPeerConsent, blocked: (b: unknown) => Array.isArray(b) && b.every(isString) });
+/** A member's answers for one install; a blocked name this version cannot read is left out, never the record. */
+export function readPeerForMe(v: unknown): PeerForMe | null {
+  if (!exactly(v, { install_id: isString, consent: isPeerConsent, blocked: Array.isArray })) return null;
+  return { install_id: v.install_id as string, consent: v.consent as PeerConsent, blocked: (v.blocked as unknown[]).filter(isString) };
+}
 
 type Json = Record<string, unknown>;
 const inner = (payload: unknown, name: string): Json => (payload as Record<string, Json>)[name];

@@ -2,6 +2,7 @@
 //! (side.rs) run unchanged over the installed agent's live kernel, the in-page agent's, and the
 //! in-page agent's store-only standby.
 
+use super::inbox_kept::adopt_keeping_inbox;
 use super::manifest::{digest, RecordDigest};
 use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
@@ -55,7 +56,8 @@ pub(crate) fn accounts_of_this_device(held: &[CNACMetadata]) -> Vec<u64> {
 /// What becomes of the messages an account still had to send here when a record of it is taken.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unsent {
-    /// Kept beside the record's own: this agent ran the account.
+    /// Kept beside the record's own, with what waited for a window (inbox_kept.rs): this agent
+    /// ran the account.
     Kept,
     /// Gone with the rest: this store only follows the other agent's.
     Replaced,
@@ -125,7 +127,10 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
                 // counter write lands while the queue is set aside, replaced and put back.
                 let replace = async {
                     match self.unsent {
-                        Unsent::Kept => adopt_keeping_unsent(&self.backend, cid, bytes).await,
+                        Unsent::Kept => {
+                            let adopt = adopt_keeping_unsent(&self.backend, cid, bytes);
+                            adopt_keeping_inbox(&self.backend, cid, adopt).await
+                        }
                         Unsent::Replaced => self
                             .backend
                             .adopt_account_record(bytes)

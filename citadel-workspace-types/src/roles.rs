@@ -165,6 +165,8 @@ pub fn seed_roles() -> Vec<RoleDefinition> {
                 // Installing an app for themselves, and nothing it could be granted: every
                 // `AppInstallAllow*` is an administrator's to give.
                 AppInstall,
+                // Signing in to outside apps with this account (pq-oauth); Guests may not.
+                UseExternalApps,
             ],
         ),
         // Read-only.

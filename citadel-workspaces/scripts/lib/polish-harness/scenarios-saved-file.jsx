@@ -19,7 +19,7 @@ const IN_THE_BROWSER = 'citadel-agent/transfers/9';
 
 function details(name, folder) {
   const savedPath = `${folder}/${name}`;
-  return { id: `t-${name}`, name, type: 'Unknown', size: 482_133, sender: { name: 'Bob' }, provenance: 'Sent by Bob', createdAt: 'Today, 09:41', savedTo: savedPath, agentKey: { cid: 7n, peerCid: 9n, savedPath, transfer: 11n } };
+  return { id: `t-${name}`, name, type: 'Unknown', size: 482_133, sender: { name: 'Bob' }, provenance: 'Sent by Bob', createdAt: 'Today, 09:41', savedTo: savedPath, agentKey: { cid: 7n, peerCid: 9n, savedPath, transfer: 11n }, target: /** @type {const} */ ({ kind: 'peer', cid: 9n, name: 'Bob', username: undefined }) };
 }
 
 function agent(answers, access) {

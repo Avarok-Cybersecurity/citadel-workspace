@@ -80,6 +80,11 @@ pub struct CidAttribution {
 }
 
 impl CidAttribution {
+    /// This connection's generation: unique among every connection the kernel has attributed.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// Whether this is its CID's only live connection: what ends with it is the
     /// account's, not one device's.
     pub fn is_last(&self) -> bool {

@@ -72,6 +72,12 @@ impl MessageMetadata for SeededMessage {
     fn initial_message_id() -> Self::MessageId {
         SEED
     }
+    fn stored_peer(device: &Self::PeerId) -> Result<Vec<u8>, String> {
+        intersession_layer_messaging::peer_by_serde(device)
+    }
+    fn peer_from_stored(bytes: &[u8]) -> Result<Self::PeerId, String> {
+        intersession_layer_messaging::peer_from_serde(bytes)
+    }
 }
 
 /// The wiring: a send must actually consult `initial_message_id` for a peer it

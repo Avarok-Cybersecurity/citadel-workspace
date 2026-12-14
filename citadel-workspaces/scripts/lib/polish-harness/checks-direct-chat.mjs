@@ -9,8 +9,9 @@ import { assertReadsAsPainted, tabKey } from './checks-home.mjs';
  * buttons only while a call can be placed (none can here: no agent), so the name has the row, and nothing
  * is said about a status nobody reported. The menu's rows (shared files, the chat's
  * Calendar, share, settings) are 44px and stay on screen; the menu opens from the keyboard and Escape returns to its button.
- * A desktop says "End-to-end encrypted" beside the name, on the name's own row and clear of the controls; a
- * phone gives that room to the name, which is whole. The not-yet-connected notice is one row, its button
+ * A desktop says "End-to-end encrypted" in the one security chip on the status line under the name (not
+ * beside the name, where it once floated on the name's row), clear of the controls; a phone folds the chip
+ * to its icon and the name, whole, is the way into the chat's details. The not-yet-connected notice is one row, its button
  * 44px on a phone. Under the message box, at every width, a line says who can read the chat, with a lock,
  * readable at 4.5:1 as painted; and "Recent in this chat" is a row of the composer's "+".
  */
@@ -24,11 +25,12 @@ async function theHeaderHasThreeControls({ page, url, viewport }) {
   const m = await page.evaluate((header) => {
     const box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height }; };
     const bar = document.querySelector(header);
-    const name = bar.querySelector('h3');
-    const chip = bar.querySelector('[data-testid="chat-encrypted-chip"]');
+    const name = bar.querySelector('[data-testid="chat-peer-name"]');
+    const line = bar.querySelector('[data-testid="chat-status-line"]');
+    const chip = bar.querySelector('[data-testid="chat-security-chip"]');
     const actions = bar.querySelector('[data-testid="chat-header-actions"]');
     return {
-      words: bar.innerText, bar: box(bar), name: { ...box(name), cut: name.scrollWidth > name.clientWidth }, chip: chip && { ...box(chip), text: chip.textContent }, actions: box(actions),
+      words: bar.innerText, bar: box(bar), name: { ...box(name), cut: name.scrollWidth > name.clientWidth }, chip: chip && { ...box(chip), text: chip.textContent }, line: box(line), actions: box(actions),
       controls: [...actions.querySelectorAll('button')].map((b) => ({ label: b.getAttribute('aria-label'), ...box(b) })),
     };
   }, HEADER);
@@ -38,13 +40,14 @@ async function theHeaderHasThreeControls({ page, url, viewport }) {
   assert.ok(!m.name.cut, `"Ada Lovelace" is cut in the header at ${viewport.width}px`);
   assert.ok(m.actions.right <= viewport.width + 0.5 && m.actions.left > m.name.right, 'the controls leave the screen or run into the name');
   if (phone) {
-    assert.equal(m.chip, null, 'a phone draws the encryption chip, in the room the name needs');
+    assert.equal(m.chip, null, 'a phone draws the whole security chip, in the room the name needs');
     assert.ok(m.bar.height <= 60, `the header is ${Math.round(m.bar.height)}px tall on a phone; one row is at most 60`);
     for (const c of m.controls) assert.ok(c.width >= 43.5 && c.height >= 43.5, `"${c.label}" is ${Math.round(c.width)}x${Math.round(c.height)} on a phone`);
   } else {
-    assert.ok(m.chip !== null && m.chip.text === 'End-to-end encrypted', 'a desktop does not say the chat is end-to-end encrypted beside the name');
-    assert.ok(m.chip.left >= m.name.right && m.chip.right <= m.actions.left && m.chip.top >= m.bar.top && m.chip.bottom <= m.bar.bottom, 'the chip is not between the name and the controls');
-    await assertReadsAsPainted(page, '[data-testid="chat-encrypted-chip"]', 'the encryption chip');
+    assert.ok(m.chip !== null && m.chip.text === 'End-to-end encrypted', 'a desktop does not say the chat is end-to-end encrypted in the status line');
+    const mid = (b) => b.top + b.height / 2;
+    assert.ok(m.chip.top >= m.name.bottom && Math.abs(mid(m.chip) - mid(m.line)) <= 1 && m.chip.right <= m.actions.left, 'the chip is not on the status line\'s centre, under the name and clear of the controls');
+    await assertReadsAsPainted(page, '[data-testid="chat-security-chip"]', 'the security chip');
   }
 
   // The menu from the keyboard: focus, Enter, rows, Escape back to the button.

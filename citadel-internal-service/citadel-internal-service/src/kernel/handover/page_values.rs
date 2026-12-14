@@ -1,0 +1,96 @@
+//! What a window keeps beside the accounts, in the agent's own record (CID 0): the saved-account
+//! list the first screen offers, the contact requests in flight, the passkey records the sign-in
+//! form looks up before anyone is signed in. One record, `PageValues`, moved whole and newest-wins
+//! like the others, so either agent shows the same.
+//!
+//! The SDK lists no CID 0 account, so the accounts port never sees these. Not carried: what only
+//! the agent writes (`requests/local_db::reserved_key`), and the conversation records, which move
+//! by `KeptMessages` and are merged, not replaced.
+
+use super::manifest::{digest, RecordDigest};
+use super::ports::{store_error, RecordPort, Stored};
+use super::Refusal;
+use crate::kernel::conversations::store::PAGINATED_PREFIX;
+use crate::kernel::requests::local_db::reserved_key;
+use async_trait::async_trait;
+use citadel_internal_service_types::AccountRecordKey;
+use citadel_sdk::backend_kv_store::DATA_MAP_KEY;
+use citadel_sdk::prelude::{PersistenceHandler, Ratchet};
+use std::collections::{BTreeMap, HashMap};
+
+/// The agent's own record: no session, no peer.
+const AGENT: u64 = 0;
+const NO_PEER: u64 = 0;
+
+type Values = BTreeMap<String, Vec<u8>>;
+
+/// Whether a CID 0 value is a window's, and so moves with the accounts.
+pub(crate) fn carried(key: &str) -> bool {
+    reserved_key(key).is_none() && !key.starts_with(PAGINATED_PREFIX)
+}
+
+pub(crate) struct PageValuesPort<R: Ratchet> {
+    pub backend: PersistenceHandler<R, R>,
+}
+
+impl<R: Ratchet> PageValuesPort<R> {
+    async fn values(&self) -> Result<Values, Refusal> {
+        let all: HashMap<String, Vec<u8>> = self
+            .backend
+            .get_byte_map_values_by_key(AGENT, NO_PEER, DATA_MAP_KEY)
+            .await
+            .map_err(store_error)?;
+        Ok(all.into_iter().filter(|(key, _)| carried(key)).collect())
+    }
+
+    fn encode(values: &Values) -> Result<Option<Vec<u8>>, Refusal> {
+        if values.is_empty() {
+            return Ok(None);
+        }
+        bincode2::serialize(values).map(Some).map_err(store_error)
+    }
+}
+
+#[async_trait]
+impl<R: Ratchet> RecordPort for PageValuesPort<R> {
+    fn owns(&self, key: AccountRecordKey) -> bool {
+        key == AccountRecordKey::PageValues
+    }
+
+    async fn stored(&self) -> Result<Stored, Refusal> {
+        Ok(Self::encode(&self.values().await?)?
+            .map(|bytes| (AccountRecordKey::PageValues, bytes))
+            .into_iter()
+            .collect())
+    }
+
+    /// Replaces the window's values with the record's, in one write; the agent's own stay.
+    async fn write(
+        &self,
+        _key: AccountRecordKey,
+        bytes: Option<Vec<u8>>,
+    ) -> Result<RecordDigest, Refusal> {
+        let incoming: Values = match bytes {
+            Some(bytes) => bincode2::deserialize(&bytes).map_err(store_error)?,
+            None => Values::new(),
+        };
+        if incoming.keys().any(|key| !carried(key)) {
+            return Err(store_error(
+                "a page value names a key only the agent writes",
+            ));
+        }
+        let mut changes: Vec<(String, Option<Vec<u8>>)> = self
+            .values()
+            .await?
+            .into_keys()
+            .filter(|key| !incoming.contains_key(key))
+            .map(|key| (key, None))
+            .collect();
+        changes.extend(incoming.into_iter().map(|(key, value)| (key, Some(value))));
+        self.backend
+            .change_byte_map_values(AGENT, NO_PEER, DATA_MAP_KEY, changes)
+            .await
+            .map_err(store_error)?;
+        Ok(digest(Self::encode(&self.values().await?)?.as_deref()))
+    }
+}

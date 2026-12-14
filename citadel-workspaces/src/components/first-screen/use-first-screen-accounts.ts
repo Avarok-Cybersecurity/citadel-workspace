@@ -1,21 +1,28 @@
 /**
- * The accounts the first screen offers: the sessions the agent holds, and the saved accounts it
- * holds none for. Gathered once, for the page to decide between "Welcome back" and a new device's
- * greeting, and for the list to draw.
+ * The accounts the first screen offers: the sessions the agent holds, and the accounts it holds none
+ * for (the page's saved list and the agent's own accounts), for the page to decide between "Welcome back" and a new device's greeting, and
+ * for the list to draw. Gathered on mount and again each time the page's connection to an agent
+ * comes up: while the installed agent restarts the page runs on the in-page agent, which holds no
+ * account, and a list read then would forget the account until a later reload.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useEventListener } from '@/hooks/use-event-listener';
 import { debugLog } from '@/lib/debug-config';
 import { useSavedAccounts, type SavedAccounts } from '@/components/account-saved-list';
 import { useOrphanSessions } from '@/components/useOrphanSessions';
 import type { UseOrphanSessionsResult } from '@/components/useOrphanSessions-types';
-import { rememberedWorkspace, savedButNotLive, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
+import { rememberedWorkspace, signedOutCards, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
+import type { AgentAccount } from '@/lib/admission/account-servers';
 import { sameAddress } from '@/lib/sessions/same-server';
+import { ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS, useAccountsSettled } from './first-screen-settle';
+import { FIRST_SCREEN_AGENT } from './first-screen-agent';
+import { ACCOUNT_REMOVED } from '@/lib/accounts/account-events';
 import type { StoredSession } from '@/types/session-types';
 
 export interface FirstScreenAccounts {
   /** The live sessions, with everything their cards do (open, sign out) and the dialogs those open. */
   live: UseOrphanSessionsResult;
-  /** Saved accounts with no live session. */
+  /** Saved accounts, and the agent's own, with no live session. */
   saved: SavedAccountCard[];
   /** A live session's person, as last saved; the username when nothing was. */
   personOf: (username: string, server: string) => string;
@@ -25,6 +32,8 @@ export interface FirstScreenAccounts {
   unreadable: boolean;
   /** How many cards there are; zero is a device with no account on it yet. */
   count: number;
+  /** The accounts are known, or the wait for them has passed its cap; until then the screen shows a placeholder. */
+  settled: boolean;
 }
 
 const MAX_ATTEMPTS: number = 8;
@@ -34,10 +43,42 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   const live: UseOrphanSessionsResult = useOrphanSessions();
   const { sessions: stored, status, load: loadSaved }: SavedAccounts = useSavedAccounts();
   const { loadActiveSessions } = live;
+  /** How many times the connection to an agent has come up since this screen was drawn. */
+  const [connections, setConnections] = useState<number>(0);
+  useEventListener('on-ws-connection-success', (): void => setConnections((n: number): number => n + 1));
+  // An account removed elsewhere on the page (Manage accounts) is read again too: its card goes.
+  useEventListener(ACCOUNT_REMOVED, (): void => setConnections((n: number): number => n + 1));
 
   useEffect((): void => {
     loadSaved().catch((error: unknown): void => debugLog('FirstScreen', 'The saved accounts could not be read', error));
-  }, [loadSaved]);
+  }, [loadSaved, connections]);
+
+  // Whether the page has reached an agent: the wait's cap counts from then (first-screen-settle.ts).
+  const [reached, setReached] = useState<boolean>(FIRST_SCREEN_AGENT.reached);
+  useEffect((): (() => void) => {
+    let live: boolean = true;
+    FIRST_SCREEN_AGENT.whenReached().then((): void => { if (live) setReached(true); }, (error: unknown): void => debugLog('FirstScreen', 'Waiting for the agent failed', error));
+    return (): void => { live = false; };
+  }, []);
+
+  // The agent's own accounts, once reached and again per connection: one signed out from the page,
+  // or never signed in here, is on no saved list. null until asked; a failed ask lists none of them.
+  const [agentAccounts, setAgentAccounts] = useState<readonly AgentAccount[] | null>(null);
+  useEffect((): (() => void) | undefined => {
+    if (!reached) return undefined;
+    let live: boolean = true;
+    FIRST_SCREEN_AGENT.accounts().then(
+      (found: AgentAccount[]): void => { if (live) setAgentAccounts(found); },
+      (error: unknown): void => { debugLog('FirstScreen', "The agent's accounts could not be read", error); if (live) setAgentAccounts((was) => was ?? []); },
+    );
+    return (): void => { live = false; };
+  }, [reached, connections]);
+
+  // The live sessions too, once per connection: the agent now answering may hold other ones.
+  useEffect((): void => {
+    if (connections === 0) return;
+    loadActiveSessions().catch((error: unknown): void => debugLog('FirstScreen', 'Session reload after a connection failed', error));
+  }, [loadActiveSessions, connections]);
 
   // Load sessions, and keep asking while the answer is still "none".
   //
@@ -67,10 +108,13 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
     return (): void => { cancelled = true; window.clearTimeout(timer); };
   }, [loadActiveSessions, found]);
 
-  const saved: SavedAccountCard[] = useMemo((): SavedAccountCard[] => savedButNotLive(stored, live.sessions, live.answered), [stored, live.sessions, live.answered]);
+  // Known: the agent has answered for its sessions and its accounts, and the saved list has been read (or could not be).
+  const known: boolean = live.answered && status !== 'loading' && agentAccounts !== null;
+  const settled: boolean = useAccountsSettled(known, reached, ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS);
+  const saved: SavedAccountCard[] = useMemo((): SavedAccountCard[] => signedOutCards(stored, agentAccounts ?? [], live.sessions, live.answered), [stored, agentAccounts, live.sessions, live.answered]);
   const record = (username: string, server: string): StoredSession | undefined =>
     stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server));
   const personOf = (username: string, server: string): string => record(username, server)?.fullName || username;
   const workspaceOf = (username: string, server: string): string | null => rememberedWorkspace(record(username, server));
-  return { live, saved, personOf, workspaceOf, unreadable: status === 'unreadable', count: live.sessions.length + saved.length };
+  return { live, saved, personOf, workspaceOf, unreadable: status === 'unreadable', count: live.sessions.length + saved.length, settled };
 }

@@ -6,6 +6,7 @@
  */
 
 import { INTERVAL } from '../timeout-constants';
+import { GROUP_HOLD } from './group-holds';
 import type { ResponseType } from 'citadel-workspace-client-ts';
 import { SUPERVISOR_NOTIFICATION } from '@/types/agent-supervisor';
 import { AGENT_RECONNECT_NOTIFICATIONS } from '@/types/agent-reconnect';
@@ -27,6 +28,26 @@ export const BROADCAST_MESSAGE_TYPES: string[] = [
 
 // Fields that commonly contain the target CID
 export const CID_FIELDS: string[] = ['cid', 'peer_cid', 'session_cid'];
+
+/** A request's type: the one key of `{ GetSessions: {...} }`, or a proxy's marker. */
+export function requestKindOf(payload: unknown): string {
+  if (payload === null || typeof payload !== 'object') return 'unknown';
+  const [kind] = Object.keys(payload);
+  return kind ?? 'unknown';
+}
+
+/**
+ * Follower requests the leader answers itself, with its ack (leader-proxy-handlers.ts, and a group
+ * hold, group-holds.ts): no agent answer ever comes back under their channel id (a workspace
+ * request is answered to the session, by cid), so a route kept for one is never claimed and
+ * lingers until the sweep.
+ */
+export const ANSWERED_BY_ACK: ReadonlySet<string> = new Set<string>(['__workspaceRequestProxy', '__agentCapabilitiesProxy', GROUP_HOLD]);
+
+/** The pending routes by kind, for the router's log line: `pending{GetSessions:2}`. */
+export function describePending(kinds: ReadonlyMap<string, number>): string {
+  return `pending{${[...kinds].map(([k, n]: [string, number]): string => `${k}:${n}`).join(',')}}`;
+}
 
 // Timeout for request tracking (5 minutes)
 export const REQUEST_TRACKING_TIMEOUT_MS: number = INTERVAL.REQUEST_TRACKING_MS;

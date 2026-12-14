@@ -88,6 +88,24 @@ describe('applying the agent\'s conversation events', () => {
     expect(names(w)).toEqual(['p2p:message-sent', 'p2p:conversation-updated']);
   });
 
+  it('names our own send\'s request before announcing it, so the window that drew it settles that bubble first', async () => {
+    const w: World = world();
+    const order: string[] = [];
+    const deps: ConversationEventDeps = {
+      ownCid: async () => ME,
+      getOrCreateConversation: (p, u) => w.conversations.getOrCreateConversation(p, u),
+      holdInMemory: (p, m) => w.conversations.holdInMemory(p, m),
+      clearMessages: (): void => undefined,
+      notifyMessage: (m) => { order.push(`announced ${m.id}`); },
+      notifyStatus: (): void => undefined,
+      notifyArrived: (): void => undefined,
+      emit: (name, data) => { if (name === 'p2p:message-sent') order.push(`sent ${(data as { requestId: string }).requestId}`); },
+      resync: async (): Promise<void> => undefined,
+    };
+    await createConversationEventApplier(deps)(event('Appended', { message: message('m3', ME, { status: 'pending' }), request_id: 'req-1' }));
+    expect(order).toEqual(['sent req-1', 'announced m3']);
+  });
+
   it('does not show the same message twice', async () => {
     const w: World = world();
     await w.apply(event('Appended', { message: message('m1', BOB) }));

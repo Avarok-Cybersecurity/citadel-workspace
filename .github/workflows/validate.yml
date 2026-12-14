@@ -1454,6 +1454,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: The Linux launcher opens the UI with the agent's link and nothing else
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-linux-open-workspaces.sh
       - name: A busy disk image is retried; no other hdiutil failure is
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/lib/disk-image-busy.test.sh
@@ -1499,6 +1502,9 @@ jobs:
       - name: The UI deploy refuses bad input before it touches Docker
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-deploy-ui.sh
+      - name: Every refusal of the loopback agent origin names the line to set
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-loopback-origin-message.sh
 
 
       - name: Every administrator promotion sits behind a gate
@@ -2095,8 +2101,9 @@ jobs:
         # it they are not skipped, they are not COMPILED -- the run is green with
         # 11 connector tests instead of 27, and the 16 missing ones are the whole
         # suite for which browser origins may open a control connection to the
-        # agent. Production ships the feature.
-        run: cargo nextest run --workspace --features websockets
+        # agent. Production ships the feature. `webtransport` likewise: the loopback
+        # WebTransport listener's admission, framing and certificate tests.
+        run: cargo nextest run --workspace --features websockets,webtransport
         working-directory: citadel-internal-service
         env:
           # The tests give every node a filesystem backend under temp_dir(). On a
@@ -2286,7 +2293,11 @@ jobs:
         timeout-minutes: 15
       - name: Place the committed WASM glue the agent client imports
         # The phone onboarding leg's production build resolves it, as fast-gates' bundle build does.
-        run: scripts/place-committed-wasm-glue.sh
+        # public/wasm/ too, as scripts/bootstrap.sh does: the pages these checks serve fetch the
+        # client from /wasm/. Without it that address answered index.html, the WASM client failed
+        # to compile ("expected magic word 00 61 73 6d, found 3c 21 44 4f"), and no check here
+        # ever had an agent, in-page or installed.
+        run: scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm
       - name: Build citadel-internal-service typescript-client
         run: npm run build
         working-directory: citadel-internal-service/typescript-client
@@ -2351,6 +2362,12 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The pq-oauth consent pop-up on its harness: six screens, dark and light, axe at 1280 and 390, no sideways scroll and 24px targets at 320-390.
+      - name: Consent pop-up
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:oauth-consent
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
@@ -2372,7 +2389,10 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         # A guard against a hang, not a target: green runs took 8.6 to 11.7 minutes before the sweep stopped
         # measuring colour-free checks twice, and the slowest runner was cut off at 12 with nothing failing.
-        timeout-minutes: 16
+        # 0.15.23 (#442) added the first-screen, Remove-account and chat-header scenarios: the same 1052
+        # checks took 14.0 minutes (run 49182744257) and 16.1 (run 49206933577, cut off 0.1 s after
+        # its last check passed).
+        timeout-minutes: 22
         run: npm run check:ui-sweep
         env:
           POLISH_ENGINES: chromium
@@ -2496,6 +2516,15 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:calendar-guide
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The agent-connection dialog in each state and the pill under the header (owner-approved 2026-12-13):
+      # exact copy, one action, collapsed sections, no counting, nothing red, no clipped text, at 1280 and 390.
+      - name: Agent connection dialog and pill
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:connection-modal
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -3945,6 +3974,10 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
+      # The pq-oauth harness's guard: any connection off this machine aborts the harness.
+      - name: The pq-oauth harness reaches loopback only
+        working-directory: deploy/tenant-worker
+        run: node --test e2e-pq-oauth/loopback-only.test.mjs
       # Two real Citadel clients (proof-client, built above by build.sh) against the object under
       # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
       # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.

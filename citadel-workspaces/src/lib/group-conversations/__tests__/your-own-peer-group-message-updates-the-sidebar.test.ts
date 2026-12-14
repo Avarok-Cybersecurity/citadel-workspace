@@ -17,9 +17,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const sent: Array<{ groupId: string; content: string; groupName?: string }> = [];
 vi.mock('../group-requests', () => ({
-  sendPeerGroupMessage: async (groupId: string, content: string, _replyTo?: string, groupName?: string): Promise<string> => {
+  sendPeerGroupMessage: async (groupId: string, messageId: string, content: string, _replyTo?: string, groupName?: string): Promise<string> => {
     sent.push({ groupId, content, groupName });
-    return 'msg-1';
+    return messageId;
   },
 }));
 vi.mock('../group-send-transport', () => ({ groupSendTransport: (): string => 'peer' }));
@@ -44,7 +44,7 @@ describe('sending into a peer group', () => {
     eventEmitter.on('group:message-received', listener);
 
     try {
-      await sendGroupMessageAnywhere('group-1', 'hello');
+      await sendGroupMessageAnywhere('group-1', crypto.randomUUID(), 'hello');
     } finally {
       eventEmitter.off('group:message-received', listener);
     }
@@ -63,18 +63,19 @@ describe('sending into a peer group', () => {
     eventEmitter.on('group:message-received', listener);
 
     try {
-      await sendGroupMessageAnywhere('group-1', 'hello');
+      await sendGroupMessageAnywhere('group-1', 'msg-1', 'hello');
     } finally {
       eventEmitter.off('group:message-received', listener);
     }
 
+    // The id minted at Send, which the bubble shown then already carries.
     expect(heard[0].messageId).toBe('msg-1');
   });
 
   it('still actually sends it to the peers', async (): Promise<void> => {
     // The opposite failure: emitting instead of sending would update the sidebar
     // for a message nobody received, and the assertions above cannot see it.
-    await sendGroupMessageAnywhere('group-1', 'hello');
+    await sendGroupMessageAnywhere('group-1', crypto.randomUUID(), 'hello');
 
     expect(sent).toEqual([{ groupId: 'group-1', content: 'hello' }]);
   });
@@ -89,9 +90,9 @@ describe('sending into a peer group', () => {
     });
     updateGroups((): import('@/types/group').GroupConversation[] => [group('111:5', 111n), group('222:5', 222n), group('333:5', 111n)]);
 
-    await sendGroupMessageAnywhere('111:5', 'hello');
-    await sendGroupMessageAnywhere('222:5', 'hello');
-    await sendGroupMessageAnywhere('333:5', 'hello');
+    await sendGroupMessageAnywhere('111:5', crypto.randomUUID(), 'hello');
+    await sendGroupMessageAnywhere('222:5', crypto.randomUUID(), 'hello');
+    await sendGroupMessageAnywhere('333:5', crypto.randomUUID(), 'hello');
 
     expect(sent.map((m) => m.groupName)).toEqual(['Team 0924', undefined, 'Team 0924']);
   });

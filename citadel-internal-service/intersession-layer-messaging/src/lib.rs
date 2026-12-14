@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 
 mod acknowledged;
 mod backend;
+pub mod behind;
 pub mod capabilities;
 pub mod compression;
 pub mod delivery;
@@ -266,6 +267,24 @@ pub trait MessageMetadata: Debug + Send + Sync + 'static {
     /// answer depends on the deployment, and a default would pick the dangerous
     /// one for everybody.
     fn initial_message_id() -> Self::MessageId;
+
+    /// `device` as a stored record keeps it: whole. `Serialize` is the WIRE form, which may drop
+    /// what a peer cannot use -- the agent's `PeerAddress` encodes as its cid alone -- so a record
+    /// written with it names a different device when read back (fanout_stored.rs). No default:
+    /// whether the serde form is whole is the implementation's to say ([`peer_by_serde`]).
+    fn stored_peer(device: &Self::PeerId) -> Result<Vec<u8>, String>;
+    /// The device `stored_peer` wrote.
+    fn peer_from_stored(bytes: &[u8]) -> Result<Self::PeerId, String>;
+}
+
+/// `stored_peer` for an id whose serde form is whole (a test's address, a bare number).
+pub fn peer_by_serde<P: Serialize>(device: &P) -> Result<Vec<u8>, String> {
+    bincode2::serialize(device).map_err(|e| format!("a device id: {e}"))
+}
+
+/// `peer_from_stored` for an id whose serde form is whole.
+pub fn peer_from_serde<P: DeserializeOwned>(bytes: &[u8]) -> Result<P, String> {
+    bincode2::deserialize(bytes).map_err(|e| format!("a device id: {e}"))
 }
 
 #[async_trait]

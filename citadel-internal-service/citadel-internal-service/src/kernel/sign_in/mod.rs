@@ -14,7 +14,9 @@ pub(crate) mod reauth_change;
 #[cfg(test)]
 mod reauth_change_resume_tests;
 pub(crate) mod recovery;
+pub(crate) mod window;
 
+use crate::kernel::p2p_kex::standing::Standing;
 use crate::kernel::reconnect::Reauth;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_types::{
@@ -42,6 +44,12 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             .read()
             .get(&cid)
             .is_some_and(|conn| conn.sign_in.scope == SessionScope::Recovery)
+    }
+
+    /// Whether session `cid` is a sign-in window's (`Standing::SignInWindow`).
+    pub(crate) fn is_sign_in_window(&self, cid: u64) -> bool {
+        self.device_standings()
+            .is_ok_and(|standings| matches!(standings.get(cid), Some(Standing::SignInWindow(_))))
     }
 }
 

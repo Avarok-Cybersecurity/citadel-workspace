@@ -162,4 +162,19 @@ async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
   }
 }
 
-export const FIRST_SCREEN_CHECKS = { aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };
+/** Two accounts signed out on one host, one known only to the agent (scenarios-first-screen, first-screen-one-host): two cards. */
+async function twoAccountsOnOneHostAreTwoCards({ page, url, viewport }) {
+  await page.goto(url('first-screen-one-host'));
+  await page.getByRole('heading', { level: 1, name: 'Welcome back' }).waitFor();
+  await settled(page);
+  const s = await page.evaluate(read);
+  assert.equal(s.cards.length, 2, `${s.cards.length} cards for two accounts on one host`);
+  assert.deepEqual(s.cards.map((c) => c.state), ['out', 'out']);
+  assert.match(s.cards[0].text, /stealth\.work\.avarok\.net.*John Doe.*Signed out/);
+  assert.match(s.cards[1].text, /stealth\.work\.avarok\.net.*nologik.*Signed out/);
+  for (const card of s.cards) assert.ok(card.box.left >= 0 && card.box.right <= viewport.width + 0.5, `a card runs ${Math.round(card.box.left)}..${Math.round(card.box.right)} in ${viewport.width}px`);
+  assert.equal(s.sideways, 0, `the page scrolls ${s.sideways}px sideways`);
+  await axeIsClean(page, 'two accounts on one host');
+}
+
+export const FIRST_SCREEN_CHECKS = { twoAccountsOnOneHostAreTwoCards, aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };

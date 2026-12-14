@@ -58,7 +58,7 @@ describe('an ihttp frame is routed by the session it names', () => {
   });
 
   it('goes to Bob’s tab when Alice’s tab sent it, under Alice’s request id', () => {
-    instanceInboundRouter.registerPendingRequest('alice-send', 'alice-tab');
+    instanceInboundRouter.registerPendingRequest('alice-send', 'alice-tab', 'IhttpSend');
 
     expect(instanceInboundRouter.routeMessage(frameFor(BOB, ALICE, 'alice-send'))).toBe(true);
     const targets: unknown[] = instanceChannelMock.forwardToInstance.mock.calls.map((c: unknown[]) => c[0]);
@@ -66,7 +66,7 @@ describe('an ihttp frame is routed by the session it names', () => {
   });
 
   it('goes to Alice’s tab when Bob’s tab answered, under Bob’s request id', () => {
-    instanceInboundRouter.registerPendingRequest('bob-send', 'bob-tab');
+    instanceInboundRouter.registerPendingRequest('bob-send', 'bob-tab', 'IhttpSend');
 
     expect(instanceInboundRouter.routeMessage(frameFor(ALICE, BOB, 'bob-send'))).toBe(true);
     const targets: unknown[] = instanceChannelMock.forwardToInstance.mock.calls.map((c: unknown[]) => c[0]);

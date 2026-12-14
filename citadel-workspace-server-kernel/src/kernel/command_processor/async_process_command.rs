@@ -1519,6 +1519,11 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             super::apps::process(kernel, actor_user_id, requester_cid, request).await
         }
 
+        // No connection facts on this path: consent is refused as stale (contract §2.3).
+        WorkspaceProtocolRequest::ExternalApps(request) => {
+            super::external_apps::process(kernel, actor_user_id, None, request).await
+        }
+
         WorkspaceProtocolRequest::DeleteNode { node_id, cascade } => {
             use crate::handlers::domain::node_ops::AsyncNodeOperations;
             match kernel

@@ -20,6 +20,8 @@ use crate::server::ServerKey;
 pub use crate::well_known_error::WellKnownError;
 use serde::{Deserialize, Serialize};
 
+/// Where every Citadel server serves its signed key document.
+pub const WELL_KNOWN_PATH: &str = "/.well-known/citadel";
 pub const WELL_KNOWN_DOMAIN: &[u8] = b"citadel-well-known-v1";
 pub const WELL_KNOWN_VERSION: u8 = 1;
 pub const SERVER_KEY_ALG: &str = "ML-DSA-65";

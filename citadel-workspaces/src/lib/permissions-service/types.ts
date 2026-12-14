@@ -80,6 +80,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   AppInstallAllowPeerServe: 'Let an app serve members directly, device to device',
   AppInstallAllowPeerCall: 'Let an app call members’ devices directly',
   AppInstallAllowGroupTopics: 'Let an app keep its own topics with members',
+  ManageExternalApps: 'Manage outside apps',
+  UseExternalApps: 'Sign in to outside apps',
 };
 
 /** Every permission, in declaration order. Mirrors `Permission::ALL_VARIANTS`. */
@@ -160,5 +162,9 @@ export const PERMISSION_CATEGORIES = {
       'AppInstallAllowPeerCall',
       'AppInstallAllowGroupTopics',
     ],
+  },
+  externalApps: {
+    label: 'Outside apps',
+    permissions: ['UseExternalApps', 'ManageExternalApps'],
   },
 } as const;

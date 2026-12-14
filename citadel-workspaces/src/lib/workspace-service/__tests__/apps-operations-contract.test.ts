@@ -143,7 +143,7 @@ describe('answers that are not ours, or not answers', () => {
   it.each([
     ['an unknown variant', { Teleported: {} }],
     ['an extra field', { Catalogue: { listings: [], extra: 1 } }],
-    ['a listing of the wrong type', { Catalogue: { listings: [{ source: 'Upload', manifest_bytes: [300], signature: '' }] } }],
+    ['a catalogue whose listings are not a list', { Catalogue: { listings: { source: 'Upload' } } }],
     ['an unknown refusal', { Refused: 'Nope' }],
     ['a refusal naming an unknown permission', { Refused: { PermissionRequired: 'BeGod' } }],
     ['a bare string', 'Catalogue'],
@@ -166,8 +166,9 @@ describe('answers that are not ours, or not answers', () => {
     expect(await listInstalls(fake)).toEqual({ ok: true, value: { installs: [install], disabledForMe: ['install-com.acme.lint'], peerForMe: [peer] } });
     expect(await listInstalls(fake)).toEqual({ ok: false, refusal: 'Malformed' });
     expect(await listInstalls(fake)).toEqual({ ok: false, refusal: 'Malformed' });
-    // A u64 crosses the wasm boundary as a BigInt; a plain number is not the kernel's shape.
-    expect(await listInstalls(fake)).toEqual({ ok: false, refusal: 'Malformed' });
+    // A u64 crosses the wasm boundary as a BigInt; a peer record with a plain number is not the kernel's
+    // shape, so it is left out and the installs stay (one-bad-item-leaves-the-rest.test.ts).
+    expect(await listInstalls(fake)).toEqual({ ok: true, value: { installs: [install], disabledForMe: [], peerForMe: [] } });
   });
 
   it('control: the same answer, well formed, is data', async () => {

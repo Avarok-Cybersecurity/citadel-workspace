@@ -45,7 +45,12 @@ pub fn spawn_server(kind: Server) -> SocketAddr {
 /// A post-quantum server that requires an admission token for every fresh sign-in and
 /// registration, and admits exactly `GOOD_TOKEN`: a stand-in for Turnstile.
 pub fn spawn_guarded_server() -> SocketAddr {
-    spawn(Server::PostQuantum, Some(Arc::new(Turnstile)))
+    spawn(Server::PostQuantum, Some(turnstile()))
+}
+
+/// The guarded server's admission policy, for a test server built some other way.
+pub fn turnstile() -> Arc<dyn AdmissionPolicy> {
+    Arc::new(Turnstile)
 }
 
 pub const GOOD_TOKEN: &str = "turnstile-ok";

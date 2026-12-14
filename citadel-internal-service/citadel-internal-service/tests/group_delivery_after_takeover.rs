@@ -20,10 +20,10 @@ mod tests {
         group_message_arrives, joined_group_on_one_service_reaching, joined_group_reaching,
         recv_until, send_group_message, JoinedGroup, OneServiceGroup,
     };
+    use crate::common::group_send::group_message_answered;
+    use crate::common::takeover::take_over_as;
     use crate::common::{open_localhost_connection, server_info_skip_cert_verification};
-    use citadel_internal_service_types::{
-        ConfigCommand, InternalServiceRequest, InternalServiceResponse,
-    };
+    use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
     use citadel_sdk::prelude::StackedRatchet;
     use std::error::Error;
     use std::net::SocketAddr;
@@ -37,99 +37,9 @@ mod tests {
     type Tx = UnboundedSender<InternalServiceRequest>;
     type Rx = UnboundedReceiver<InternalServiceResponse>;
 
-    fn connect_request(
-        request_id: Uuid,
-        server: SocketAddr,
-        username: &str,
-        password: &[u8],
-    ) -> InternalServiceRequest {
-        InternalServiceRequest::Connect {
-            resume_lifetime_s: None,
-            username: username.to_string(),
-            server_address: server.to_string(),
-            password: Some(password.to_vec().into()),
-            security_key: false,
-            recovery_phrase: None,
-            connect_mode: citadel_sdk::prelude::ConnectMode::Standard { force_login: false },
-            udp_mode: Default::default(),
-            keep_alive_timeout: None,
-            session_security_settings: citadel_sdk::prelude::default_session_security_settings(),
-            request_id,
-            server_password: None,
-            admission_token: None,
-        }
-    }
-
-    async fn claim(
-        tx: &Tx,
-        rx: &mut Rx,
-        cid: u64,
-        only_if_orphaned: bool,
-    ) -> InternalServiceResponse {
-        let request_id = Uuid::new_v4();
-        tx.send(InternalServiceRequest::ConnectionManagement {
-            request_id,
-            management_command: ConfigCommand::ClaimSession {
-                session_cid: cid,
-                only_if_orphaned,
-            },
-        })
-        .expect("service channel open");
-        recv_until(rx, "ClaimSession answer", |r| match r {
-            InternalServiceResponse::ConnectionManagementSuccess(s) => {
-                s.request_id == Some(request_id)
-            }
-            InternalServiceResponse::ConnectionManagementFailure(f) => {
-                f.request_id == Some(request_id)
-            }
-            _ => false,
-        })
-        .await
-    }
-
     /// The UI's takeover, request for request.
     async fn take_over(tx: &Tx, rx: &mut Rx, cid: u64, server: SocketAddr) {
         take_over_as(tx, rx, cid, server, MEMBER_USERNAME, MEMBER_PASSWORD).await
-    }
-
-    async fn take_over_as(
-        tx: &Tx,
-        rx: &mut Rx,
-        cid: u64,
-        server: SocketAddr,
-        username: &str,
-        password: &[u8],
-    ) {
-        let request_id = Uuid::new_v4();
-        tx.send(connect_request(request_id, server, username, password))
-            .expect("channel open");
-        let answer = recv_until(rx, "takeover Connect answer", |r| match r {
-            InternalServiceResponse::SessionAlreadyActive(a) => a.request_id == Some(request_id),
-            InternalServiceResponse::ConnectSuccess(s) => s.request_id == Some(request_id),
-            InternalServiceResponse::ConnectFailure(f) => f.request_id == Some(request_id),
-            _ => false,
-        })
-        .await;
-        let InternalServiceResponse::SessionAlreadyActive(active) = answer else {
-            panic!("the takeover Connect was not answered SessionAlreadyActive: {answer:?}");
-        };
-        assert_eq!(
-            active.cid, cid,
-            "SessionAlreadyActive named another session"
-        );
-
-        match claim(tx, rx, cid, true).await {
-            InternalServiceResponse::ConnectionManagementFailure(f) => assert!(
-                f.error.contains("not orphaned"),
-                "claim-session.ts reads 'not orphaned'; got {}",
-                f.error
-            ),
-            other => panic!("a live session was claimable as an orphan: {other:?}"),
-        }
-        match claim(tx, rx, cid, false).await {
-            InternalServiceResponse::ConnectionManagementSuccess(_) => {}
-            other => panic!("the session was not held by the new connection: {other:?}"),
-        }
     }
 
     #[tokio::test]
@@ -139,7 +49,7 @@ mod tests {
         tokio::task::spawn(server);
         let JoinedGroup {
             to_service_a,
-            from_service_a: _from_service_a,
+            from_service_a: mut owner_connection,
             cid_a,
             to_service_b: _old_connection_tx,
             from_service_b: mut old_connection,
@@ -171,6 +81,29 @@ mod tests {
         assert_eq!(
             after.peer_cid, cid_a,
             "delivered, but from the wrong sender"
+        );
+
+        // And the other way: only receiving was asserted, so a move that left the
+        // member's group sender behind, or refused its sends here, passed.
+        let answer = group_message_answered(
+            &new_tx,
+            &mut new_connection,
+            cid_b,
+            group_key,
+            b"sent after the move",
+        )
+        .await;
+        assert!(
+            matches!(answer, InternalServiceResponse::GroupMessageSuccess(_)),
+            "the moved member's group message was not accepted on its new connection: {answer:?}"
+        );
+        let heard = group_message_arrives(&mut owner_connection, b"sent after the move").await;
+        let heard =
+            heard.ok_or("the owner never heard the member's message sent after the move")?;
+        assert_eq!(
+            (heard.cid, heard.peer_cid),
+            (cid_a, cid_b),
+            "delivered, but for or from the wrong session"
         );
         Ok(())
     }

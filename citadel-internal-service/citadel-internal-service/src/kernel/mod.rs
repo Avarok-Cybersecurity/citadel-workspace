@@ -544,37 +544,6 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
             server_certificate,
         ))
     }
-
-    #[cfg(feature = "websockets")]
-    /// The same, serving `wss://`.
-    ///
-    /// A UI served from this machine reaches the agent over loopback, where
-    /// plain is correct. A HOSTED UI cannot: the page is HTTPS and a browser
-    /// refuses a `ws://` socket from it as mixed content, so `wss://` is the
-    /// only thing it will open. Both PEM inputs are described on
-    /// `WebSocketInterface::new_tls`.
-    #[allow(clippy::too_many_arguments)]
-    pub async fn new_websocket_tls(
-        bind_address: SocketAddr,
-        origins: OriginPolicy,
-        certificate_chain: &[u8],
-        private_key: &[u8],
-        reconnect_policy: ReconnectPolicy,
-        browser_transfers: BrowserTransferRoot,
-        os_launcher: Arc<dyn OsLauncher>,
-        server_certificate: CertVerification,
-    ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
-        let ws_server_io =
-            WebSocketInterface::new_tls(bind_address, origins, certificate_chain, private_key)
-                .await?;
-        Ok(CitadelWorkspaceService::new(
-            ws_server_io,
-            reconnect_policy,
-            browser_transfers,
-            os_launcher,
-            server_certificate,
-        ))
-    }
 }
 
 impl<R: Ratchet> CitadelWorkspaceService<InMemoryInterface, R> {

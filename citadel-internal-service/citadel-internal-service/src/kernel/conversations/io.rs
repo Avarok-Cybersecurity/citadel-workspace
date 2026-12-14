@@ -22,6 +22,15 @@ pub(crate) trait ConversationIo: Send + Sync {
         peer: u64,
         bytes: Vec<u8>,
     ) -> BoxFuture<'static, Result<(), String>>;
+    /// Send a P2P command to `peer` on the live link only: no queue and no retry, so it never takes
+    /// a slot of the capped queue. For what is worth nothing late (receipts, the readiness answer).
+    /// `Err` when there is no link.
+    fn send_plain(
+        &self,
+        cid: u64,
+        peer: u64,
+        bytes: Vec<u8>,
+    ) -> BoxFuture<'static, Result<(), String>>;
     /// Send a P2P command about the conversation with `peer` to this account's other devices
     /// (kernel/ilm/own_mailbox.rs). `Ok` once ILM has it.
     fn to_own_devices(

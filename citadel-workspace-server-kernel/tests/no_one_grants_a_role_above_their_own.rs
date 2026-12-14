@@ -27,8 +27,8 @@ const ROOT: &str = citadel_workspace_server_kernel::WORKSPACE_ROOT_ID;
 
 /// What the old rank-16 Custom role held: AddUsers among them. Between Member and Admin.
 ///
-/// Plus `ShareSecureLinks` and `AppInstall`, which the Member seed carries: without them this
-/// role could not assign Member, by the same ladder rule this file tests.
+/// Plus `ShareSecureLinks`, `AppInstall` and `UseExternalApps`, which the Member seed carries:
+/// without them this role could not assign Member, by the same ladder rule this file tests.
 const EDITOR: &[Permission] = &[
     Permission::ViewContent,
     Permission::ViewMembers,
@@ -43,6 +43,7 @@ const EDITOR: &[Permission] = &[
     Permission::ManageRoles,
     Permission::ShareSecureLinks,
     Permission::AppInstall,
+    Permission::UseExternalApps,
 ];
 
 async fn an_editor(kernel: &Kernel, id: &str) {

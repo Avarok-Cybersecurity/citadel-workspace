@@ -53,6 +53,7 @@ pub(crate) fn device_of(standing: Option<&Standing>) -> DeviceId {
     match standing {
         Some(Standing::Certified(device)) => device.certificate.device_id,
         Some(Standing::Identity(root)) => root.device_id,
+        Some(Standing::SignInWindow(window)) => window.device_id,
         None => FIRST_DEVICE,
     }
 }
@@ -61,7 +62,7 @@ fn certificate_of(standing: Option<&Standing>) -> Option<DeviceCertificate> {
     match standing {
         Some(Standing::Certified(device)) => Some(device.certificate.clone()),
         Some(Standing::Identity(root)) => root.own_certificate.clone(),
-        None => None,
+        Some(Standing::SignInWindow(_)) | None => None,
     }
 }
 
@@ -108,7 +109,7 @@ pub(crate) async fn open<T: IOInterface + Sync, R: Ratchet>(
         mailbox_secret: secret.to_vec(),
         identities: PinnedIdentities {
             me: cid,
-            own: own_identity(standing.as_ref(), &signing_key),
+            own: own_identity(standing.as_ref(), &signing_key)?,
             pins,
         },
         signing_key,

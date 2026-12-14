@@ -21,6 +21,8 @@
  */
 import { eventEmitter } from '../event-emitter';
 import { refusedSession } from '@/lib/sessions/ownership-refusal';
+import { failureClass } from '@/lib/bug-report/connection-trace';
+import { noteAutomaticSendFailure } from './automatic-send-failure';
 
 /** The shape the agent sends. `peer_cid` is not part of it; see the note above. */
 export interface SendFailure {
@@ -53,6 +55,12 @@ export function failureReason(failure: SendFailure): string {
   return raw.length > 0 ? raw : 'The connection service could not send the message.';
 }
 
+/** A failure's reason as a trace token; the text itself stays out of the trace. */
+function failureCause(failure: SendFailure): string {
+  const raw: string = (failure.message ?? '').trim();
+  return NO_CHANNEL.test(raw) ? 'no-channel' : failureClass(raw);
+}
+
 /** `requests/message.rs`: "Peer connection for {peer_cid} not found". */
 const NO_CHANNEL: RegExp = /^Peer connection for \d+ not found$/;
 
@@ -75,20 +83,21 @@ const lastReported: Map<string, number> = new Map();
 
 /**
  * Who a send is for. A 'background' send is traffic the person did not write --
- * a Live Doc's sync -- whose surface shows its own state. Its failure is not
- * "Message not sent": opening a document with an offline contact said exactly
- * that, with nothing typed (live, 2026-09-29).
+ * a Live Doc's sync, typing, presence, the readiness probe, receipts, call
+ * liveness -- whose failure is not "Message not sent": opening a document with
+ * an offline contact said exactly that, with nothing typed (live, 2026-09-29).
+ * It is logged and traced instead (automatic-send-failure.ts).
  */
 export type SendDelivery = 'user' | 'background';
 
-/** Request ids of background sends still awaiting an answer; oldest dropped past the cap. */
-const backgroundRequests: Set<string> = new Set();
+/** Background sends still awaiting an answer, request id to peer; oldest dropped past the cap. */
+const backgroundRequests: Map<string, bigint> = new Map();
 const BACKGROUND_REQUESTS_KEPT: number = 512;
 
-export function markBackgroundSend(requestId: string): void {
-  backgroundRequests.add(requestId);
+export function markBackgroundSend(requestId: string, peerCid: bigint): void {
+  backgroundRequests.set(requestId, peerCid);
   if (backgroundRequests.size > BACKGROUND_REQUESTS_KEPT) {
-    const oldest: string | undefined = backgroundRequests.values().next().value;
+    const oldest: string | undefined = backgroundRequests.keys().next().value;
     if (oldest !== undefined) backgroundRequests.delete(oldest);
   }
 }
@@ -125,8 +134,14 @@ export function reportSendFailure(failure: SendFailure, now: number = Date.now()
 export function consumeSendFailure(response: unknown): boolean {
   const failure: SendFailure | null = readSendFailure(response);
   if (!failure) return false;
-  // A background send's failure is the sender's to show (the document's sync state).
-  if (typeof failure.request_id === 'string' && backgroundRequests.delete(failure.request_id)) return true;
+  // A background send's failure is shown to nobody: logged and traced, never toasted.
+  const requestId: string = typeof failure.request_id === 'string' ? failure.request_id : '';
+  const backgroundPeer: bigint | undefined = backgroundRequests.get(requestId);
+  if (backgroundPeer !== undefined) {
+    backgroundRequests.delete(requestId);
+    noteAutomaticSendFailure(backgroundPeer, 'background', failureCause(failure), failure.message, Date.now());
+    return true;
+  }
   // The window has lost its place in the session: use-detached-window.tsx takes it up again, or says so.
   if (refusedSession(response) !== null) return true;
   const noSession: RegExpExecArray | null = NO_SESSION.exec((failure.message ?? '').trim());

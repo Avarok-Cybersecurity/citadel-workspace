@@ -33,7 +33,7 @@ vi.mock('@/lib/multi-instance/instance-manager', async (importOriginal: () => Pr
 });
 vi.mock('@/lib/workspace-service', () => ({ default: {} }));
 vi.mock('@/lib/group-conversations/group-requests', () => ({
-  sendPeerGroupMessage: async (_g: string, content: string): Promise<string> => { world.texts.push(content); return `minted-${world.texts.length}`; },
+  sendPeerGroupMessage: async (_g: string, messageId: string, content: string): Promise<string> => { world.texts.push(content); return messageId; },
   sendPeerGroupBody: async (_g: string, encode: (cid: bigint, id: string) => Uint8Array): Promise<string> => {
     world.sent.push(encode(99n, 'envelope-1'));
     return 'envelope-1';

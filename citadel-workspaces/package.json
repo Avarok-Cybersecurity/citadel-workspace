@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tilt trigger ui",
     "dev:docker": "vite --host 0.0.0.0 --force",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.oauth-consent.config.ts",
     "build:dev": "vite build --mode development",
     "lint": "npx eslint . --max-warnings 0",
     "preview": "vite preview",
@@ -53,7 +53,9 @@
     "check:ui-sweep": "node scripts/check-ui-sweep-geometry.mjs",
     "check:people-avatars": "node scripts/check-people-are-drawn-by-member-avatar.mjs",
     "check:a11y": "node scripts/check-accessibility.mjs",
+    "check:oauth-consent": "node scripts/check-oauth-consent.mjs",
     "check:agent-down": "node scripts/check-agent-down.mjs",
+    "check:connection-modal": "node scripts/check-connection-modal.mjs",
     "check:types": "node scripts/check-explicit-types.mjs",
     "check:dead-ends": "node scripts/check-errors-declare-recovery.mjs",
     "check:ux-score": "node scripts/ux-score.mjs",

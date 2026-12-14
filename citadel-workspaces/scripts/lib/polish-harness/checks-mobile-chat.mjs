@@ -25,9 +25,9 @@ export async function theHeaderIsOneRow({ page, url }) {
   await header.waitFor({ state: 'visible' });
   const box = await header.boundingBox();
   assert.ok(box.height <= 60, `the header is ${box.height}px tall; one row is at most 60`);
-  const name = await header.locator('h3').evaluate((el) => ({ full: el.scrollWidth, shown: el.clientWidth }));
+  const name = await header.getByTestId('chat-peer-name').evaluate((el) => ({ full: el.scrollWidth, shown: el.clientWidth }));
   assert.ok(name.full <= name.shown, `"Ada Lovelace" is cut to ${name.shown} of ${name.full}px`);
-  const status = await header.locator('h3 + div').evaluate((el) => el.getBoundingClientRect().height);
+  const status = await header.getByTestId('chat-status-line').evaluate((el) => el.getBoundingClientRect().height);
   assert.ok(status <= 24, `the status takes ${status}px: more than one line`);
   assert.equal(await page.getByTestId('chat-tab-messages').count(), 0, 'a whole row for the one "Messages" tab');
   // Call, video call and one menu at a desktop (checks-direct-chat); Recent is in the composer's "+".

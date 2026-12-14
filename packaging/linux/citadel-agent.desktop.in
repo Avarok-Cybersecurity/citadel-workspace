@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Citadel Agent
+Comment=The local agent Citadel Workspaces connects to
+Exec=@Launcher@
+Icon=citadel-agent
+Terminal=false
+Categories=Network;
+X-GNOME-Autostart-enabled=true
+Actions=open-workspaces;
+
+[Desktop Action open-workspaces]
+Name=Open Citadel Workspaces
+Exec=@Launcher@ --open-workspaces

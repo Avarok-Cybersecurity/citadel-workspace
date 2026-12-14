@@ -1,5 +1,5 @@
 /**
- * What a peer's identity is called wherever it is shown: the mark in the chat header, the
+ * What a peer's identity is called wherever it is shown: the security chip in the chat header, the
  * safety-number dialog and the changed-key screen. One copy, so they cannot disagree.
  */
 import type { PeerIdentityView } from './wire';
@@ -13,8 +13,10 @@ export function identityMarkOf(view: PeerIdentityView): IdentityMarkKind {
 }
 
 export const IDENTITY_COPY: {
-  readonly mark: Readonly<Record<IdentityMarkKind, string>>;
   readonly markHint: Readonly<Record<IdentityMarkKind, string>>;
+  readonly chip: Readonly<Record<IdentityMarkKind, string>>;
+  readonly chipName: Readonly<Record<IdentityMarkKind, string>>;
+  readonly encryptedOnly: string;
   readonly safetyTitle: (peer: string) => string;
   readonly safetyHowTo: (peer: string) => string;
   readonly noOwnKey: string;
@@ -29,12 +31,18 @@ export const IDENTITY_COPY: {
   readonly cancel: string;
   readonly acceptFailed: string;
 } = {
-  mark: { verified: 'Verified', unverified: 'Unverified', changed: 'Key changed' },
   markHint: {
     verified: 'Signed by the key you have for this person. Show the safety number',
     unverified: 'Not signed. Show why',
     changed: 'This person signed with a different key. Review it',
   },
+  chip: { verified: 'Encrypted · Verified', unverified: 'Encrypted · Verify', changed: 'Key changed · Review' },
+  chipName: {
+    verified: 'End-to-end encrypted, identity verified',
+    unverified: 'End-to-end encrypted, identity not verified',
+    changed: 'Key changed, review the new key before you send',
+  },
+  encryptedOnly: 'End-to-end encrypted',
   safetyTitle: (peer: string): string => `Safety number with ${peer}`,
   safetyHowTo: (peer: string): string =>
     `Compare these lines with ${peer}, in person or on a call. If both of you see the same two lines, nobody in between can read or change what you send each other.`,

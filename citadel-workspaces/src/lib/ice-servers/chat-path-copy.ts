@@ -1,5 +1,5 @@
 /**
- * What the chat header's pill says about a connection. Its own module, loaded
+ * What the chat header's route says about a connection. Its own module, loaded
  * with the chat: the peer list, which is on the landing path, needs only the
  * path names in path-copy.ts.
  */
@@ -15,12 +15,15 @@ export const CHAT_PATH_COPY: Readonly<{ relayed: string; upgrading: string; reco
   degraded: 'A direct connection could not be restored; messages go through a relay',
 };
 
+/** Which way messages travel: each kind has its own icon, and only "reconnecting" asks for attention. */
+export type ChatPathKind = 'direct' | 'relayed' | 'reconnecting';
+
 /** The chat header's short label for a connection's path. */
 export interface ChatPathLabel {
   text: string;
   /** Why it reads as it does; null when the label says it all. */
   tooltip: string | null;
-  direct: boolean;
+  kind: ChatPathKind;
 }
 
 /**
@@ -30,10 +33,10 @@ export interface ChatPathLabel {
  * link, and "Relayed" when it gave up on a direct path.
  */
 export function chatPathLabel(route: PeerPathReport | null, supervisor: SupervisorPhase | null): ChatPathLabel | null {
-  if (supervisor === 'healing') return { text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, direct: false };
-  if (supervisor === 'degraded') return { text: CHAT_PATH_COPY.relayed, tooltip: CHAT_PATH_COPY.degraded, direct: false };
+  if (supervisor === 'healing') return { text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, kind: 'reconnecting' };
+  if (supervisor === 'degraded') return { text: CHAT_PATH_COPY.relayed, tooltip: CHAT_PATH_COPY.degraded, kind: 'relayed' };
   if (route === null) return null;
-  if (route.path === 'direct') return { text: CONNECTION_PATH_COPY.direct, tooltip: null, direct: true };
+  if (route.path === 'direct') return { text: CONNECTION_PATH_COPY.direct, tooltip: null, kind: 'direct' };
   const tooltip: string = route.upgrading ? CHAT_PATH_COPY.upgrading : CONNECTION_PATH_COPY[route.path];
-  return { text: CHAT_PATH_COPY.relayed, tooltip, direct: false };
+  return { text: CHAT_PATH_COPY.relayed, tooltip, kind: 'relayed' };
 }

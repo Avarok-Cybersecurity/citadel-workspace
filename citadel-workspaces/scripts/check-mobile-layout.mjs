@@ -41,6 +41,8 @@ const MIN_TARGET = 24;
 
 /** Narrowest first, so the first failure reported is the hardest case. */
 const WIDTHS = [320, 360, 375];
+/** Behind the first screen's agent-gated doors: measured where the in-page agent answers. */
+const AGENT_GATED_SCREENS = new Set(['create-account', 'sign-in', 'join/security', 'join/profile']);
 
 const results = [];
 const record = (name, ok, detail = '') => results.push({ name, ok, detail });
@@ -107,11 +109,16 @@ async function main() {
     // repair -- but a layout that fits at 375 and breaks at 360 breaks for more
     // people than one that breaks at 375.
     for (const width of WIDTHS) {
-    const context = await newParityContext(browser, {
-      viewport: { width, height: 667 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
-    });
+    const device = { viewport: { width, height: 667 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+    const context = await newParityContext(browser, device);
     await serveSignInIssuer(context, APP_ROOT); await withoutTheInPageAgent(context);
-    const page = await context.newPage();
+    const noAgentPage = await context.newPage();
+    // The first screen's doors are agent-gated (use-agent-gate.ts) and drawn only once the agent
+    // answers, so with no agent they are shut under the connection dialog. The surfaces behind them
+    // are measured where the in-page agent answers, as check-accessibility.mjs does.
+    const agentContext = await newParityContext(browser, device);
+    const agentPage = await agentContext.newPage();
+    let page = noAgentPage;
 
     // Testids, not button copy.
     //
@@ -129,6 +136,7 @@ async function main() {
     const screens = [
       ['landing', async () => { await page.goto(APP, { waitUntil: 'domcontentloaded' }); }],
       ['create-account', async () => {
+        await page.goto(APP, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('create-account-button').click();
       }],
       ['sign-in', async () => {
@@ -195,6 +203,7 @@ async function main() {
     ];
 
     for (const [name, go] of screens) {
+      page = AGENT_GATED_SCREENS.has(name) ? agentPage : noAgentPage;
       await go();
       // The agent-down modal, dismissed before anything is measured.
       //
@@ -202,7 +211,7 @@ async function main() {
       // Left standing it covers the screen under test: its own buttons get
       // measured for tap size, and the screen's own controls are hidden and
       // therefore SKIPPED -- a surface can pass by being invisible.
-      if (!AGENT_OPTIONAL_SCREENS.has(name)) await dismissConnectionFailure(page);
+      if (page === noAgentPage && !AGENT_OPTIONAL_SCREENS.has(name)) await dismissConnectionFailure(page);
       // Settle transitions before measuring: a box mid-animation is not its size.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
         .catch(() => {});
@@ -262,6 +271,7 @@ async function main() {
     }
 
     await context.close();
+    await agentContext.close();
     }
   } catch (error) {
     // The whole actionability message, not its first line: "Timeout 30000ms

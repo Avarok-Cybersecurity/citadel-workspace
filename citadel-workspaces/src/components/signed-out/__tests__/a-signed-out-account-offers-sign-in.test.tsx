@@ -22,7 +22,7 @@ const LIST: SignedOutSession[] = [
 ];
 
 function row(signedOut: string | null, onSwitch: () => void = vi.fn()): void {
-  render(<AccountRow username="alice" host="ws.example" current={false} live={false} lastConnected={null} signedOut={signedOut} onSwitch={onSwitch} onDelete={null} />);
+  render(<AccountRow username="alice" host="ws.example" current={false} live={false} lastConnected={null} signedOut={signedOut} onSwitch={onSwitch} onDelete={null} removing={false} />);
 }
 
 describe('a signed-out saved account', () => {

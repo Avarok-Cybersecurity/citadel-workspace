@@ -244,14 +244,25 @@ device_label: string,
  * `RecoverAccount` again with a fresh token. On a device that holds the account (the
  * second send included) nothing is recovered and the token admits the sign-in.
  */
-admission_token?: string | null, session_security_settings: SessionSecuritySettings, server_password: PreSharedKey | null, } } | { "GetDeviceStanding": { request_id: string, cid: bigint, } } | { "ListAccountDevices": { request_id: string, cid: bigint, } } | { "RevokeAccountDevice": { request_id: string, cid: bigint, device_id_hex: string, } } | { "GetDeviceCertificate": { request_id: string, cid: bigint, } } | { "MailboxSend": { request_id: string, cid: bigint, to: Array<bigint>, body: Uint8Array, ttl_ms: bigint | null, } } | { "MailboxTake": { request_id: string, cid: bigint, } } | { "MailboxCommit": { request_id: string, cid: bigint, through: Array<MailboxPosition>, } } | { "GetMailboxState": { request_id: string, cid: bigint, } } | { "CertifyWakeKey": { request_id: string, cid: bigint, wake_key_b64: string, } } | { "DeviceJoinBegin": { request_id: string, label: string, tenant_origin: string, 
+admission_token?: string | null, session_security_settings: SessionSecuritySettings, server_password: PreSharedKey | null, } } | { "GetDeviceStanding": { request_id: string, cid: bigint, } } | { "ListAccountDevices": { request_id: string, cid: bigint, } } | { "RevokeAccountDevice": { request_id: string, cid: bigint, device_id_hex: string, } } | { "WithdrawOwnDevice": { request_id: string, cid: bigint, } } | { "GetDeviceCertificate": { request_id: string, cid: bigint, } } | { "MailboxSend": { request_id: string, cid: bigint, to: Array<bigint>, body: Uint8Array, ttl_ms: bigint | null, } } | { "MailboxTake": { request_id: string, cid: bigint, } } | { "MailboxCommit": { request_id: string, cid: bigint, through: Array<MailboxPosition>, } } | { "GetMailboxState": { request_id: string, cid: bigint, } } | { "CertifyWakeKey": { request_id: string, cid: bigint, wake_key_b64: string, } } | { "DeviceJoinBegin": { request_id: string, label: string, tenant_origin: string, 
 /**
  * This device's push wake key (ML-KEM-768 public key, base64url), when it has one: the
  * root certifies it with the device, so a push registration can be checked against it.
  */
-wake_key_b64?: string | null, } } | { "DeviceJoinHello": { request_id: string, pairing_id: string, hello_b64: string, } } | { "DeviceJoinConfirm": { request_id: string, pairing_id: string, codes_match: boolean, } } | { "DeviceJoinGrant": { request_id: string, pairing_id: string, grant_b64: string, session_security_settings: SessionSecuritySettings, server_password: PreSharedKey | null, } } | { "DeviceApproveBegin": { request_id: string, cid: bigint, qr_text: string, offer_b64: string, handover: boolean, } } | { "DeviceApproveConfirm": { request_id: string, cid: bigint, pairing_id: string, codes_match: boolean, } } | { "DeviceHandoverComplete": { request_id: string, cid: bigint, pairing_id: string, proof_b64: string | null, } } | { "ExportAccountRecords": { request_id: string, 
+wake_key_b64?: string | null, 
+/**
+ * A sign-in window (pq-oauth's consent pop-up) names the app it signs in for: its code
+ * commits to it, the approver is shown it, and the window is given no certificate and
+ * becomes no device the account keeps. `label` is then ignored.
+ */
+sign_in_window?: string | null, } } | { "DeviceJoinHello": { request_id: string, pairing_id: string, hello_b64: string, } } | { "DeviceJoinConfirm": { request_id: string, pairing_id: string, codes_match: boolean, } } | { "DeviceJoinGrant": { request_id: string, pairing_id: string, grant_b64: string, session_security_settings: SessionSecuritySettings, server_password: PreSharedKey | null, } } | { "DeviceApproveBegin": { request_id: string, cid: bigint, qr_text: string, offer_b64: string, handover: boolean, } } | { "DeviceApproveConfirm": { request_id: string, cid: bigint, pairing_id: string, codes_match: boolean, } } | { "DeviceHandoverComplete": { request_id: string, cid: bigint, pairing_id: string, proof_b64: string | null, } } | { "ExportAccountRecords": { request_id: string, 
 /**
  * When this agent holds the lease, extend it this long from now: the page mirroring
  * it says how long it may go unheard from. `None` reads without renewing.
  */
-renew_lease_for_ms: bigint | null, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } };
+renew_lease_for_ms: bigint | null, 
+/**
+ * Include the window's values (`AccountRecordKey::PageValues`). Asked by a page whose
+ * importer reads them; absent from an older page, which then never receives the kind.
+ */
+with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } };

@@ -3,7 +3,7 @@
 use super::now_s;
 use crate::kernel::p2p_kex::standing::Standing;
 use crate::kernel::pairing::approve::{self, Sealing};
-use crate::kernel::pairing::codec::{self, AccountBlob, OfferBlob};
+use crate::kernel::pairing::codec::{self, AccountBlob, OfferBlob, WindowOfferBlob};
 use crate::kernel::pairing::handover;
 use crate::kernel::pairing::pending::{Pairing, Step};
 use crate::kernel::requests::device_identity_publish::publish_identity;
@@ -37,16 +37,31 @@ pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
             handover,
         } => {
             let (code, _origin) = codec::parse_qr(&qr_text)?;
-            let offer: OfferBlob = codec::decode_b64(&offer_b64, "offer")?;
-            let device_label = label(&offer.label)?;
             let key = this.account_key(cid)?;
             let now = now_s()?;
-            let pairing = this
-                .device_standings()?
-                .change(cid, |standing| {
-                    approve::begin(standing, &key, &code, offer, now)
-                })
-                .await?;
+            let standings = this.device_standings()?;
+            let (pairing, device_label, sign_in_window) = if code.sign_in_window {
+                if handover {
+                    return Err("a sign-in window is never handed the identity".into());
+                }
+                let offer: WindowOfferBlob = codec::decode_b64(&offer_b64, "offer")?;
+                let app = offer.app.clone();
+                let pairing = standings
+                    .change(cid, |standing| {
+                        approve::begin_sign_in_window(standing, &key, &code, offer, now)
+                    })
+                    .await?;
+                (pairing, codec::window_label(&app), Some(app))
+            } else {
+                let offer: OfferBlob = codec::decode_b64(&offer_b64, "offer")?;
+                let device_label = label(&offer.label)?;
+                let pairing = standings
+                    .change(cid, |standing| {
+                        approve::begin(standing, &key, &code, offer, now)
+                    })
+                    .await?;
+                (pairing, device_label, None)
+            };
             let short_code = pairing.short_code().to_string();
             let hello_b64 = codec::encode_b64(pairing.hello())?;
             let step = Step::Answered {
@@ -58,6 +73,7 @@ pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
                 step,
                 label: device_label.clone(),
                 offer_digest: code.offer_digest,
+                sign_in_window: sign_in_window.clone(),
             };
             let pairing_id = this.pairings.start(uuid, pairing, now)?;
             Ok(InternalServiceResponse::DeviceApproveShortCode(
@@ -67,6 +83,7 @@ pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
                     short_code,
                     hello_b64,
                     device_label,
+                    sign_in_window,
                     request_id: Some(request_id),
                 },
             ))
@@ -96,12 +113,14 @@ pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
             }
             let confirmed = answered.confirm();
             let offer = confirmed.offer().clone();
+            let window = pairing.sign_in_window.is_some();
             let mut account = account_for(
                 this,
                 cid,
                 &offer.device_id,
                 &offer.device_key,
                 &pairing.label,
+                window,
             )
             .await?;
             let key = this.account_key(cid)?;
@@ -131,8 +150,8 @@ pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
                         .map(|(next, sealed, id)| (next, (sealed, id)))
                 })
                 .await?;
-            citadel_sdk::logging::info!(target: "citadel", "[Devices] {cid}: approved device {} (handover: {handover})", hex::encode(device_id));
-            if let Some(host) = this.ilm_hosts.get(cid) {
+            citadel_sdk::logging::info!(target: "citadel", "[Devices] {cid}: approved {} {} (handover: {handover})", if window { "sign-in window" } else { "device" }, hex::encode(device_id));
+            if let Some(host) = this.ilm_hosts.get(cid).filter(|_| !window) {
                 host.own_device_approved();
             }
             if let Some(handing) = handing {
@@ -168,13 +187,15 @@ pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
 }
 
 /// What the new device needs of the account: where it is, the server's one-time enrolment for
-/// exactly this device and key, and the RE-VFS roots.
+/// exactly this device and key, and the RE-VFS roots. A sign-in window (`window`) is given no
+/// RE-VFS roots: it signs in once to consent, and reads no files.
 async fn account_for<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     device_id: &DeviceId,
     device_key: &[u8],
     device_label: &str,
+    window: bool,
 ) -> Result<AccountBlob, String> {
     let Some(Standing::Identity(identity)) = this.device_standings()?.get(cid) else {
         return Err(approve::ONLY_THE_PRIMARY.into());
@@ -203,13 +224,19 @@ async fn account_for<T: IOInterface + Sync, R: Ratchet>(
         .issue_device_enrolment(request, (identity.device_id, FIRST_DEVICE_LABEL.into()))
         .await
         .map_err(|err| format!("the server issued no enrolment: {}", err.into_string()))?;
-    let revfs_roots =
-        crate::kernel::revfs_seed::export_roots(this.revfs_vault.get(), this.remote(), cid).await?;
+    let revfs_roots = match window {
+        true => Vec::new(),
+        false => {
+            crate::kernel::revfs_seed::export_roots(this.revfs_vault.get(), this.remote(), cid)
+                .await?
+                .to_vec()
+        }
+    };
     Ok(AccountBlob {
         username,
         server_addr,
         enrolment,
-        revfs_roots: revfs_roots.to_vec(),
+        revfs_roots,
         handover: None,
     })
 }

@@ -7,6 +7,7 @@
 //! Before, the end was only logged, and a connection whose SDK report came first stayed in the
 //! map dead (PR #358's CI: "0 connected peers" for the rest of the run, nothing redialled).
 
+use crate::kernel::conversations::command::plain_for_the_agent;
 use crate::kernel::reconnect::instance::{Instance, PeerEnd};
 use crate::kernel::responses::peer_connection_ended;
 use crate::kernel::session_route::SessionRoute;
@@ -32,6 +33,12 @@ pub(crate) fn spawn_read_stream<T: IOInterface + Sync, R: Ratchet>(
     let ilm = this.ilm_hosts.clone();
     spawn_in_span(peer_span(cid, peer_cid), async move {
         info!(target:"citadel","[P2P-RECV] Reading peer {peer_cid}'s messages to {cid} ({instance:?})");
+        // Read receipts travel on the live link only; a new link says the last one again.
+        if ilm.get(cid).is_some() {
+            this.conversations
+                .repeat_last_read(&this, cid, peer_cid)
+                .await;
+        }
         while let Some(message) = stream.next().await {
             info!(target:"citadel","[P2P-RECV] Received P2P message! cid={cid}, peer_cid={peer_cid}, msg_len={}", message.len());
             let arrived = MessageNotification {
@@ -44,6 +51,12 @@ pub(crate) fn spawn_read_stream<T: IOInterface + Sync, R: Ratchet>(
             let Err(raw) = ilm.feed(arrived) else {
                 continue;
             };
+            // Receipts, the readiness probe, typing and presence come outside ILM (they are
+            // worth nothing late): the account's agent takes them as it takes them from ILM.
+            if ilm.get(cid).is_some() && plain_for_the_agent(&raw.message) {
+                let _taken = this.conversations.delivered(&this, raw).await;
+                continue;
+            }
             // To every connection attached to the session, and to nobody else: never a
             // broadcast, which once handed the decrypted body of a P2P message to every other
             // session multiplexed through this agent. If nobody is attached, ILM is the layer

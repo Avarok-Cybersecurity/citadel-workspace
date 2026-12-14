@@ -1,0 +1,140 @@
+//! The legacy wss bridge: TLS only, its certificate's name only. Removed with it.
+
+use super::*;
+use crate::io_interface::origin_policy::OriginPolicy;
+use crate::io_interface::websockets::WebSocketInterface;
+use crate::io_interface::IOInterface;
+use std::net::SocketAddr;
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::Error as TungsteniteError;
+
+const HOSTED: &str = "https://work.avarok.net";
+const NAME: &str = "local.test";
+
+/// A self-signed certificate made here, so the test cannot be satisfied by the shipped one.
+fn certificate() -> (String, String) {
+    let cert = rcgen::generate_simple_self_signed(vec![NAME.to_string()]).unwrap();
+    (cert.cert.pem(), cert.signing_key.serialize_pem())
+}
+
+async fn bridged_listener(chain: &str, key: &str) -> SocketAddr {
+    let bridge =
+        LegacyWssBridge::new(chain.as_bytes(), key.as_bytes(), NAME).expect("a usable pair");
+    let mut interface = WebSocketInterface::new_loopback(
+        "127.0.0.1:0".parse().unwrap(),
+        OriginPolicy::parse(HOSTED).unwrap(),
+        Some(bridge),
+    )
+    .await
+    .unwrap();
+    let bound = interface.local_addr().unwrap();
+    tokio::spawn(async move { while interface.next_connection().await.is_some() {} });
+    bound
+}
+
+/// A WebSocket over TLS naming `authority`; Ok, or the refusal's HTTP status.
+async fn dial_tls(chain: &str, bound: SocketAddr, authority: &str) -> Result<(), StatusCode> {
+    let mut roots = tokio_rustls::rustls::RootCertStore::empty();
+    for c in rustls_pemfile::certs(&mut chain.as_bytes()) {
+        roots.add(c.unwrap()).unwrap();
+    }
+    let config = tokio_rustls::rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let tcp = citadel_io::tokio::net::TcpStream::connect(bound)
+        .await
+        .unwrap();
+    let tls = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config))
+        .connect(NAME.try_into().unwrap(), tcp)
+        .await
+        .expect("the bridge completes a TLS handshake");
+    let mut request = format!("ws://{authority}/").into_client_request().unwrap();
+    request
+        .headers_mut()
+        .insert("Origin", HOSTED.parse().unwrap());
+    match tokio_tungstenite::client_async(request, tls).await {
+        Ok(_) => Ok(()),
+        Err(TungsteniteError::Http(response)) => Err(response.status()),
+        Err(other) => panic!("neither completed nor refused: {other}"),
+    }
+}
+
+async fn dial_plain(bound: SocketAddr) -> bool {
+    let mut request = format!("ws://127.0.0.1:{}/", bound.port())
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("Origin", HOSTED.parse().unwrap());
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        tokio_tungstenite::connect_async(request),
+    )
+    .await
+    .expect("bounded")
+    .is_ok()
+}
+
+#[tokio::test]
+async fn the_bridge_serves_tls_and_pages_never_reach_the_plain_side() {
+    let (chain, key) = certificate();
+    let bound = bridged_listener(&chain, &key).await;
+    let authority = format!("{NAME}:{}", bound.port());
+    assert_eq!(
+        dial_tls(&chain, bound, &authority).await,
+        Ok(()),
+        "old UIs over the bridge"
+    );
+    assert!(
+        !dial_plain(bound).await,
+        "the plain side of the port is the native path, refused to any request with an Origin"
+    );
+}
+
+#[tokio::test]
+async fn the_bridge_admits_only_its_name() {
+    let (chain, key) = certificate();
+    let bound = bridged_listener(&chain, &key).await;
+    assert_eq!(
+        dial_tls(&chain, bound, &format!("{NAME}:{}", bound.port())).await,
+        Ok(())
+    );
+    assert_eq!(
+        dial_tls(&chain, bound, &format!("127.0.0.1:{}", bound.port())).await,
+        Err(StatusCode::FORBIDDEN)
+    );
+}
+
+/// Without the bridge (after its removal), a ClientHello is never served.
+#[tokio::test]
+async fn a_listener_without_the_bridge_never_completes_tls() {
+    let (chain, _key) = certificate();
+    let mut interface = WebSocketInterface::new_loopback(
+        "127.0.0.1:0".parse().unwrap(),
+        OriginPolicy::parse(HOSTED).unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    let bound = interface.local_addr().unwrap();
+    tokio::spawn(async move { while interface.next_connection().await.is_some() {} });
+    let mut roots = tokio_rustls::rustls::RootCertStore::empty();
+    for c in rustls_pemfile::certs(&mut chain.as_bytes()) {
+        roots.add(c.unwrap()).unwrap();
+    }
+    let config = tokio_rustls::rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let tcp = citadel_io::tokio::net::TcpStream::connect(bound)
+        .await
+        .unwrap();
+    let handshake = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config))
+        .connect(NAME.try_into().unwrap(), tcp);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), handshake).await;
+    assert!(
+        matches!(outcome, Ok(Err(_))),
+        "TLS must fail promptly without the bridge"
+    );
+}

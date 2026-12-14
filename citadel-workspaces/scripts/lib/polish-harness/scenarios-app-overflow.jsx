@@ -80,9 +80,16 @@ function Tabs({ glue }) {
   );
 }
 
-function Page() {
+/** The Calendar running in its tab, as `Page` mounts it; a scenario of its own can host it (scenarios-refresh.jsx). */
+export function CalendarInItsTab() {
   const engine = useCalendarEngine();
   const glue = useMemo(() => (engine === null ? null : seededGlue(engine)), [engine]);
+  return glue === null ? <p>Loading the calendar</p> : <Tabs glue={glue} />;
+}
+
+export { STATE as CALENDAR_STATE };
+
+function Page() {
   return (
     <MemoryRouter>
       <WorkspaceProvider state={STATE}>
@@ -91,7 +98,7 @@ function Page() {
             <ConfirmDialogProvider>
               <header className="h-[3.5rem] border-b border-border" aria-label="The app's header" />
               <OfficeLayout title="Platform" nodeId="n1" roster={{ members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: () => {} }} isEditing={false} onEditToggle={() => {}} canEdit={false} editDeniedReason="Read only here">
-                {glue === null ? <p>Loading the calendar</p> : <Tabs glue={glue} />}
+                <CalendarInItsTab />
               </OfficeLayout>
             </ConfirmDialogProvider>
           </TooltipProvider>

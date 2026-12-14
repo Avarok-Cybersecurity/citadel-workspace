@@ -1,14 +1,9 @@
 import { WifiOff, Wifi } from 'lucide-react';
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useOnlineStatus } from '@/hooks/use-online-status';
-import { useServiceHealth } from '@/hooks/use-service-health';
-import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { useServerShutdown } from '@/hooks/use-server-shutdown';
-import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { outage } from '@/lib/reconnect/outage';
-import { AGENT_RESTARTING_MESSAGE } from '@/lib/reconnect/agent-restart';
-import { useAgentRestarting } from '@/hooks/use-agent-restarting';
 import { retryProgress, shownRetry, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 import { serverLinkState } from '@/lib/reconnect/server-link';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
@@ -29,10 +24,6 @@ import type { DeployNotice } from '@/lib/pwa/deploy-notice';
  */
 export function OfflineBanner(): JSX.Element | null {
   const { isOnline, justReconnected } = useOnlineStatus();
-  // The local agent can be unreachable while the DEVICE is online — it runs on
-  // localhost. That produced exactly the symptom this banner exists to explain,
-  // and was reported nowhere: the health poll ran every 10s to zero listeners.
-  const { isHealthy } = useServiceHealth();
   // A PLANNED restart, announced by the server itself. Highest priority of the
   // four states: when the server has said it is going away, that explains the
   // offline and agent-down conditions that follow it, and "the server is
@@ -54,15 +45,9 @@ export function OfflineBanner(): JSX.Element | null {
   // A new build: its own row in the same stack, so the two never overlap.
   const deploy: DeployNotice | null = useDeployNotice();
   const ref: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  // Not on a page that works without the agent (creating a workspace), where
-  // "can't reach the agent" describes nothing the visitor is trying to do.
-  const agentRequired: boolean = useAgentRequired();
-  // Nor while the page waits on this browser's own store: that agent answered, and the notice that
-  // says so (agent-setup/UnreadBrowserStoreNotice.tsx) offers to go on with it.
-  const agentAnswered: boolean = useUnreadBrowserStore();
-  const agentDown: boolean = isOnline && !isHealthy && agentRequired && !agentAnswered;
-  const agentComingBack: boolean = useAgentRestarting();
-  const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected || agentDown;
+  // The agent itself is not this strip's: a lost or unreachable agent is the pill under the header
+  // and then the connection dialog (connection/AgentConnectionPill.tsx, owner-approved 2026-12-13).
+  const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected;
   const showing: boolean = connectivity || deploy !== null || retry !== null;
 
   // Publish the stack's real height (deploy row included) so the layout can make room for it. It is
@@ -152,15 +137,13 @@ export function OfflineBanner(): JSX.Element | null {
               ? 'server-restarting-banner'
               : offline
                 ? 'offline-banner'
-                : agentDown
-                  ? agentComingBack ? 'agent-restarting-banner' : 'agent-down-banner'
-                  : 'reconnected-banner'
+                : 'reconnected-banner'
           }
           className={[
             'flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium',
             // Not red: being offline is a condition to inform about, not an error
             // the user caused or can fix by retrying.
-            restarting || offline || agentDown
+            restarting || offline
               ? 'bg-muted text-foreground border-b border-surface'
               // text-foreground for the same reason the muted branch above uses it:
               // `bg-primary/15` is a tint over the page, not the solid --primary
@@ -175,14 +158,6 @@ export function OfflineBanner(): JSX.Element | null {
             <>
               <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{restarting}</span>
-            </>
-          ) : agentDown ? (
-            <>
-              <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {/* Names the agent, not "the server": this is the local process the
-                  user can actually restart, and telling them "connection lost"
-                  would send them to check their wifi, which is fine. */}
-              <span>{agentComingBack ? AGENT_RESTARTING_MESSAGE : <>Can&rsquo;t reach the Citadel agent on this machine. Check that it is running.</>}</span>
             </>
           ) : offline ? (
             <>

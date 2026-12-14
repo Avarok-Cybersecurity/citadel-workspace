@@ -7,6 +7,8 @@ export { InternalServiceWasmClient } from './InternalServiceWasmClient.js';
 export { loadWasmModule } from './wasm-module.js';
 export { createAgentTransport } from './transport/agent-transport.js';
 export { createLoopbackTransport } from './transport/loopback-websocket.js';
+export { createLoopbackWebTransport, openBrowserWebTransport } from './transport/loopback-webtransport.js';
+export type { LoopbackWebTransportConfig, OpenWebTransport, WtSession } from './transport/loopback-webtransport.js';
 export { createWorkerTransport } from './transport/worker-agent.js';
 export { browserNetworkSignals } from './transport/network-signals.js';
 export type { NetworkHintReason, NetworkSignals, NetworkSignalSurfaces } from './transport/network-signals.js';
@@ -26,7 +28,7 @@ export {
 } from './transport/handover.js';
 export { bringAccountsBack, goOnWithoutTheBrowsers } from './transport/handover-return.js';
 export type { BroughtBack } from './transport/handover-return.js';
-export type { HandoverPort, HandOverSteps, HandedOver } from './transport/handover.js';
+export type { HandoverPort, HandOverSteps, HandedOver, PageValuesTaken } from './transport/handover.js';
 export { moveKeptFiles } from './transport/kept-files.js';
 export type { KeptFileLeft, KeptFilesMove, KeptFilesMoved } from './transport/kept-files.js';
 export { keptConversations, moveKeptMessages } from './transport/kept-messages.js';

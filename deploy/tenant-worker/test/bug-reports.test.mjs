@@ -51,6 +51,13 @@ describe("POST /api/bug-reports", () => {
     expect((await ioFor(env).bugReports.get(id, Date.now())).contact).toBe("alice@acme.work.avarok.net");
   });
 
+  it("stores a report's connection trace, and refuses one that carries text", async () => {
+    const connection = [{ at: 1, window: "a1b2c3d4", kind: "socket-down", detail: "1006" }];
+    const { id } = await (await send(report({ connection }))).json();
+    expect(JSON.parse((await ioFor(env).bugReports.get(id, Date.now())).body).connection).toEqual(connection);
+    expect(await send(report({ connection: [{ ...connection[0], detail: "closed by bob@acme" }] }))).toHaveProperty("status", 400);
+  });
+
   it("422 when a field still carries a shape that must not be stored, and nothing is stored", async () => {
     const before = (await env.CONTROL_DB.prepare("SELECT count(*) AS c FROM bug_reports").first()).c;
     const leaky = report({ console: [{ at: 1, source: "ConsoleError", message: "GET https://x.example/?t=1", stack: null, repeats: 1 }] });

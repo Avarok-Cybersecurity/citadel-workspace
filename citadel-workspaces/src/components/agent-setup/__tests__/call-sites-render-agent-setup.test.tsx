@@ -1,6 +1,7 @@
 /**
- * Every screen that tells a visitor to install the agent renders `AgentSetup`, not its own
- * instructions. The audit found two such screens; if a third appears, add it here, and
+ * Every screen that tells a visitor to install the agent renders `AgentSetup`, or -- the
+ * connection dialog, since its 2026-12-13 redesign -- the same pieces from components/agent-setup
+ * (ModalInstall), not its own instructions. The audit found two such screens; if a third appears, add it here, and
  * `agent-setup-has-one-home.test.ts` fails meanwhile if it writes the steps out itself.
  *
  * No mocks: the retry dialog is given its own `onRetry` (a promise that never settles), so
@@ -11,17 +12,21 @@ import { render, screen, within } from '@testing-library/react';
 import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
 import { ClaimStep } from '@/components/create-workspace/ClaimStep';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
+import { agentSeen } from '@/lib/connection-states/agent-seen';
+import userEvent from '@testing-library/user-event';
+
+const MAC: Navigator = { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 } as unknown as Navigator;
 
 const never = (): Promise<void> => new Promise<void>(() => undefined);
 
 describe('call sites', () => {
-  it('the connection-failure dialog renders the shared setup, compact', async () => {
-    render(<ConnectionRetryModal isOpen onClose={() => undefined} onRetry={never} />);
+  it('the connection dialog, on a device that never reached an agent, renders the shared install pieces', async () => {
+    agentSeen.set('never');
+    render(<ConnectionRetryModal isOpen onClose={() => undefined} onRetry={never} navigatorRef={MAC} />);
     const dialog: HTMLElement = await screen.findByTestId('connection-retry-modal');
-    // The setup loads with its dialog (LazyAgentSetup), so it arrives after the dialog does.
-    const setup: HTMLElement = await within(dialog).findByTestId('agent-setup');
-    expect(setup).toHaveAttribute('data-layout', 'compact');
-    expect(within(setup).getByRole('button', { name: AGENT_SETUP_COPY.advanced.toggle })).toBeInTheDocument();
+    expect(within(dialog).getByTestId('agent-download-macos-app')).toHaveTextContent(AGENT_SETUP_COPY.modal.buttons.mac);
+    await userEvent.click(within(dialog).getByText(AGENT_SETUP_COPY.advanced.toggle));
+    expect(within(dialog).getByText(AGENT_SETUP_COPY.advanced.archivesHeading)).toBeVisible();
   });
 
   it('the create-workspace claim step renders the shared setup, full, under its own heading', () => {

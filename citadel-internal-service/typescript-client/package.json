@@ -49,6 +49,11 @@
       "import": "./dist/transport/loopback-websocket.js",
       "default": "./dist/transport/loopback-websocket.js"
     },
+    "./webtransport-transport": {
+      "types": "./dist/transport/loopback-webtransport.d.ts",
+      "import": "./dist/transport/loopback-webtransport.js",
+      "default": "./dist/transport/loopback-webtransport.js"
+    },
     "./worker-transport": {
       "types": "./dist/transport/worker-agent.d.ts",
       "import": "./dist/transport/worker-agent.js",
@@ -74,6 +79,9 @@
       ],
       "loopback-transport": [
         "dist/transport/loopback-websocket.d.ts"
+      ],
+      "webtransport-transport": [
+        "dist/transport/loopback-webtransport.d.ts"
       ],
       "worker-transport": [
         "dist/transport/worker-agent.d.ts"

@@ -39,8 +39,8 @@ describe('the pairing requests', () => {
       { DeviceJoinOffer: { cid: 0n, pairing_id: ID, qr_text: 'citadel-pair:1:x@o', offer_b64: 'AQID', digest_hex: 'ab', request_id: 'someone-else' } },
       { Response: { DeviceJoinOffer: { cid: 0n, pairing_id: ID, qr_text: 'citadel-pair:1:AQ@o', offer_b64: 'BAUG', digest_hex: 'cd', request_id: b.request_id } } },
     ]);
-    const offer: JoinOffer = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey).begin('Phone', 'https://acme.example');
-    expect(port.sent).toEqual([{ DeviceJoinBegin: { request_id: expect.any(String), label: 'Phone', tenant_origin: 'https://acme.example', wake_key_b64: null } }]);
+    const offer: JoinOffer = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey, null).begin('Phone', 'https://acme.example');
+    expect(port.sent).toEqual([{ DeviceJoinBegin: { request_id: expect.any(String), label: 'Phone', tenant_origin: 'https://acme.example', wake_key_b64: null, sign_in_window: null } }]);
     expect(offer).toEqual({ pairingId: ID, qrText: 'citadel-pair:1:AQ@o', offer: new Uint8Array([4, 5, 6]), digestHex: 'cd' });
   });
 
@@ -50,7 +50,7 @@ describe('the pairing requests', () => {
       { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: true, handover_proof_b64: 'BwgJ', request_id: b.request_id } },
       { ConnectSuccess: { cid: 9n, request_id: b.request_id } },
     ]);
-    const enrolled: Enrolled = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, settings, noWakeKey).grant(ID, new Uint8Array([251, 255]));
+    const enrolled: Enrolled = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, settings, noWakeKey, null).grant(ID, new Uint8Array([251, 255]));
     expect(port.sent[0]).toEqual({ DeviceJoinGrant: { request_id: expect.any(String), pairing_id: ID, grant_b64: '-_8', session_security_settings: settings, server_password: null } });
     expect(enrolled.joined).toEqual({ cid: 9n, username: 'alice', serverAddress: 's:1', primary: true, handoverProof: new Uint8Array([7, 8, 9]) });
     await expect(enrolled.signedIn).resolves.toBeUndefined();
@@ -73,7 +73,7 @@ describe('the pairing requests', () => {
       { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: false, request_id: b.request_id } },
       { ConnectFailure: { cid: 9n, message: 'Session Already Connected, or, is in the process of disconnection', request_id: b.request_id } },
     ]);
-    const enrolled: Enrolled = await joiningAgent({ port: refusedSignIn, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey)
+    const enrolled: Enrolled = await joiningAgent({ port: refusedSignIn, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey, null)
       .grant(ID, new Uint8Array([1]));
     expect(enrolled.joined.handoverProof).toBeNull();
     const refused: unknown = await enrolled.signedIn.catch((e: unknown) => e);
@@ -92,7 +92,7 @@ describe('the pairing requests', () => {
 
   it('names an account of that name already held on this device', async () => {
     const port: FakePort = fakePort((_v: string, b: Fields): Fields[] => [{ DevicePairingFailure: { cid: 0n, pairing_id: ID, message: 'this device already holds an account named alice', request_id: b.request_id } }]);
-    const refused: unknown = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey)
+    const refused: unknown = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey, null)
       .grant(ID, new Uint8Array([1])).catch((e: unknown) => e);
     expect(stopOf(refused).stop).toBe('account-already-here');
   });
@@ -108,7 +108,7 @@ describe('the pairing requests', () => {
       { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: true, handover_proof_b64: null, request_id: b.request_id } },
       { ConnectSuccess: { cid: 9n, request_id: b.request_id } },
     ]);
-    const refused: unknown = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey)
+    const refused: unknown = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey, null)
       .grant(ID, new Uint8Array([1])).catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(AgentRefusal);
   });

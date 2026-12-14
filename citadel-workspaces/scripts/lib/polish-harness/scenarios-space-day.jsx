@@ -5,7 +5,8 @@
  * of the space's messages. `?tab=page|chat|calendar`, `?node=<id>|root`, `?empty=1` for a workspace just made.
  * Home (`node=root`) carries what stands above the workspace's page: the catch-up strip over the real unread
  * stores with today's events handed in (the Calendar's read is the app's), or the setup list of a new workspace;
- * `?quiet=1` is a day with nothing waiting.
+ * `?quiet=1` is a day with nothing waiting. `?files=1` has three recent files under Files, recorded through the real
+ * download history: the same name from a peer and from your own server storage, and a long name.
  */
 import { useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -34,6 +35,8 @@ import { setupSteps } from '@/lib/home/setup-steps';
 import { requestSetup } from '@/lib/home/setup-requests';
 import { treeNode } from './scenarios-screens.jsx';
 import { workspaceState } from './workspace-state';
+import { instanceManager } from '@/lib/multi-instance';
+import { revfsDownloadHistory } from '@/lib/revfs/download-history';
 
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
@@ -119,6 +122,19 @@ function AboveHome({ empty }) {
   return <div className="page-column flex flex-col gap-[12px] pt-[24px]" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id === 'space' || id === 'invite') requestSetup(id); }} onHide={() => setHidden(true)} /></div>;
 }
 
+const ME_CID = 1n;
+const pulled = (id, fileName, sourceCid, sourceLabel, minutes) => ({ id, fileName, fileSize: 48_213, fileType: '', savedTo: `/data/transfers/${sourceCid ?? 'server'}/${fileName}`, sourceCid, sourceLabel, downloadedAt: Number(at(minutes)) });
+const RECENT = [
+  pulled('revfs:dana', 'Untitled (11).png', 4n, 'Dana E', 40),
+  pulled('revfs:mine', 'Untitled (11).png', null, 'Server', 35),
+  pulled('revfs:long', 'Quarterly-harbour-tide-forecast-review-final-with-comments.pdf', 5n, 'Priya Raman', 30),
+];
+/** Recorded as a pull records them, for this tab's session, so the sidebar reads them as it does in the app. */
+function seedRecentFiles() {
+  instanceManager.setCid(ME_CID);
+  return Promise.all(RECENT.map((r) => revfsDownloadHistory.record(ME_CID, r)));
+}
+
 const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {} };
 /**
  * The space's tabs over its own tab state (use-node-tabs), opened on the tab the URL names (remembered before
@@ -133,7 +149,7 @@ function Tabs(props) {
 function Day({ tab, node: asked, empty }) {
   const root = asked === 'root';
   const node = root ? WORKSPACE_ROOT_ID : asked;
-  useState(() => { setTreeSchema(SCHEMA); rememberTab(node, TAB_KEYS[tab]); });
+  useState(() => { setTreeSchema(SCHEMA); rememberTab(node, TAB_KEYS[tab]); if (q('files', '0') === '1') void seedRecentFiles(); });
   useEffect(() => {
     groupMessagingManager.handleMessagesLoaded(CHANNEL, MESSAGES, false);
     // A group conversation with two unread, as the sidebar's Conversations section holds it.

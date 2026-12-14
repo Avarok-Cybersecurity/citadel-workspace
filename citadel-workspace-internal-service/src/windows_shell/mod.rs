@@ -60,7 +60,7 @@ pub fn start_fresh_prompt() -> Option<start_fresh::MessageBoxPrompt> {
 }
 
 /// Adds the notification-area icon. `allowed_origins` is the origin allowlist the agent runs with.
-pub fn start_tray(allowed_origins: &str) {
+pub fn start_tray(allowed_origins: &str, agent_link: Option<std::path::PathBuf>) {
     let log = match log_path() {
         Ok(log) => log,
         Err(why) => {
@@ -71,5 +71,6 @@ pub fn start_tray(allowed_origins: &str) {
     tray::spawn(tray::Config {
         workspace: shell_menu::workspace_origin(allowed_origins),
         log,
+        agent_link,
     });
 }

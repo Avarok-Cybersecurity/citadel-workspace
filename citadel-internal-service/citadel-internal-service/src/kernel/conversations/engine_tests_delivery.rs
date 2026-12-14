@@ -205,5 +205,8 @@ async fn a_copy_of_what_another_device_sent_is_stored_once_as_sent() {
         .map(|m| (m.id.as_str(), m.sender_cid, m.status))
         .collect();
     assert_eq!(kept, vec![("from-my-phone", ME, MessageStatus::Sent)]);
-    assert!(agent.sent.lock().is_empty(), "a receipt went to the peer");
+    assert!(
+        agent.sent.lock().is_empty() && agent.plain.lock().is_empty(),
+        "a receipt went to the peer"
+    );
 }

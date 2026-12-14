@@ -210,32 +210,29 @@ export async function sendGroupEnd(groupId: string): Promise<void> {
  */
 export async function sendPeerGroupMessage(
   groupId: string,
+  /** Minted at Send, so the bubble shown then is this message (lib/chat/transport/optimistic-send). */
+  messageId: string,
   content: string,
   reply_to?: string,
   /** The group's name, for the owner to tell members; see ownerAnnouncedName. */
   groupName?: string,
 ): Promise<string> {
-  return sendPeerGroupBody(groupId, (cid: bigint, messageId: string): Uint8Array => encodeGroupMessage({
-    group_id: groupId,
-    message_id: messageId,
-    sender_cid: cid,
-    content,
-    timestamp: Date.now(),
-    reply_to: reply_to,
-    group_name: groupName,
+  return sendPeerGroupBodyAs(groupId, messageId, (cid: bigint): Uint8Array => encodeGroupMessage({
+    group_id: groupId, message_id: messageId, sender_cid: cid, content, timestamp: Date.now(), reply_to: reply_to, group_name: groupName,
   }));
 }
 
 /** One `GroupMessage` send for any body the peers agree on -- chat or control. */
-export async function sendPeerGroupBody(
-  groupId: string,
-  encode: (sender_cid: bigint, messageId: string) => Uint8Array,
-): Promise<string> {
-  const cid: bigint = await requireCid();
-  const groupKey: MessageGroupKey = groupIdToKey(groupId);
+export async function sendPeerGroupBody(groupId: string, encode: (sender_cid: bigint, messageId: string) => Uint8Array): Promise<string> {
   // Minted here so a redelivery is the same message on the far side, and so the
   // sender's own copy carries the identity the peers will see.
-  const messageId: string = crypto.randomUUID();
+  return sendPeerGroupBodyAs(groupId, crypto.randomUUID(), encode);
+}
+
+/** `sendPeerGroupBody` under an id the caller minted. */
+export async function sendPeerGroupBodyAs(groupId: string, messageId: string, encode: (sender_cid: bigint, messageId: string) => Uint8Array): Promise<string> {
+  const cid: bigint = await requireCid();
+  const groupKey: MessageGroupKey = groupIdToKey(groupId);
   const body: Uint8Array = encode(cid, messageId);
 
   // The agent names this request in the server's answer to the send (group-send-outcomes).

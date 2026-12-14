@@ -41,9 +41,14 @@ async function firstScreenLayout(page: Page): Promise<string> {
   return returning === 'true' ? 'returning' : 'new device';
 }
 
-export async function openRegistrationWizard(page: Page): Promise<WizardOpening> {
-  const button = page.getByTestId('create-account-button');
-  const firstStep = page.getByTestId('server-address-input');
+type Target = ReturnType<Page['getByTestId']>;
+
+/**
+ * Press a first-screen entry `button` until `opened` shows, up to OPEN_ATTEMPTS presses. The first
+ * screen redraws as its accounts arrive and drops a tap aimed at the layout before a redraw, so a
+ * press is checked by what it opens, never trusted. `label` names the button in the log.
+ */
+export async function pressUntilOpened(page: Page, button: Target, opened: Target, label: string): Promise<WizardOpening> {
   if (!(await isVisibleWithin(button, BUTTON_WAIT_MS))) return 'no-button';
 
   for (let attempt: number = 1; attempt <= OPEN_ATTEMPTS; attempt += 1) {
@@ -52,16 +57,20 @@ export async function openRegistrationWizard(page: Page): Promise<WizardOpening>
     // keeps Playwright's stability check from ever passing. That is also why the press can be
     // aimed at a button that moves before it lands, and why its effect is checked below.
     await button.click({ force: true });
-    if (await isVisibleWithin(firstStep, STEP_WAIT_MS)) {
-      if (attempt > 1) console.log(`  Registration wizard opened on press ${attempt} of "Create an account"`);
+    if (await isVisibleWithin(opened, STEP_WAIT_MS)) {
+      if (attempt > 1) console.log(`  "${label}" opened on press ${attempt}`);
       return 'opened';
     }
     const after: string = await firstScreenLayout(page);
     console.log(
-      `  Press ${attempt} of "Create an account" opened no wizard within ${STEP_WAIT_MS}ms ` +
+      `  Press ${attempt} of "${label}" opened nothing within ${STEP_WAIT_MS}ms ` +
         `(first screen: ${before} when pressed, ${after} now)`,
     );
     if (!(await isVisibleWithin(button, BUTTON_WAIT_MS))) return 'did-not-open';
   }
   return 'did-not-open';
+}
+
+export async function openRegistrationWizard(page: Page): Promise<WizardOpening> {
+  return pressUntilOpened(page, page.getByTestId('create-account-button'), page.getByTestId('server-address-input'), 'Create an account');
 }

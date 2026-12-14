@@ -28,11 +28,12 @@ if (!persistTo || !claimsFile || !slug || (flag !== undefined && flag !== "--ser
 }
 
 const ORIGIN = "https://work.avarok.net";
-const AGENT = "wss://local.avarok.net:12345";
+const AGENT = "https://127.0.0.1:12345";
+const BRIDGE = "wss://local.avarok.net:12345";
 // Stated independently of the Worker: nginx's policy (the one the self-hosted image sends) with
 // the loopback agent this deployment names substituted, exactly as nginx's envsubst would.
 const NGINX = readFileSync(fileURLToPath(new URL("../../docker/ui/nginx.conf.template", import.meta.url)), "utf8");
-const EXPECTED_CSP = /^\s*default\s+"([^"]+)";/m.exec(NGINX)[1].replace("${LOOPBACK_AGENT_ORIGIN}", AGENT);
+const EXPECTED_CSP = /^\s*default\s+"([^"]+)";/m.exec(NGINX)[1].replace("${LOOPBACK_AGENT_ORIGIN}", AGENT).replace("${LOOPBACK_BRIDGE_ORIGIN}", BRIDGE);
 const STATS_FIELDS = ["accepted", "connections", "stored", "entitlements", "master_password_sha256_prefix", "provisioned"];
 const results = [];
 const meta = (html, name) => new RegExp(`<meta name="${name}" content="([^"]*)"`).exec(html)?.[1];
@@ -59,7 +60,7 @@ try {
     const html = await r.text();
     shell = html;
     check(results, `GET ${path} is the SPA shell`, r.status === 200 && /^text\/html/.test(r.headers.get("content-type") ?? "") && html.includes('<div id="root">'), r.status);
-    check(results, `GET ${path} meta tags`, meta(html, "citadel-control-plane") === "/api" && meta(html, "citadel-loopback-agent") === AGENT
+    check(results, `GET ${path} meta tags`, meta(html, "citadel-control-plane") === "/api" && meta(html, "citadel-loopback-agent") === AGENT && meta(html, "citadel-loopback-bridge") === BRIDGE
       && meta(html, "citadel-default-server") === "",
       JSON.stringify(["citadel-control-plane", "citadel-loopback-agent", "citadel-default-server"].map((n) => meta(html, n))));
     headersOk(`GET ${path}`, r, "public, no-cache, no-transform");

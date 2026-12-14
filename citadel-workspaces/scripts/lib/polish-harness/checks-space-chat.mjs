@@ -70,27 +70,28 @@ async function theSpaceHasOneMenu({ page, url, viewport }) {
 }
 
 /**
- * The sidebar reads top to bottom as where you can go: Home and Files, then the spaces, then people.
+ * The sidebar reads top to bottom as where you can go: Home, Apps and Files, then the spaces, then people.
+ * Files is last of the three (owner, 2026-12) because this device's recent files hang under it.
  * No heading is in capitals, none is "Hierarchy", and there is no section for a list with nothing in it.
  */
-async function theSidebarStartsWithHomeAndFiles({ page, url, viewport }) {
+async function theSidebarStartsWithHomeAppsAndFiles({ page, url, viewport }) {
   await page.goto(`${url('space-day')}&tab=chat`);
   if (viewport.width < 600) await page.getByTestId('sidebar-toggle').click();
   const nav = page.getByRole('navigation', { name: 'Workspace navigation' });
   await nav.getByTestId('sidebar-home').waitFor();
   await settled(page);
   const read = await nav.evaluate((el) => ({
-    first: [...el.querySelectorAll('button')].slice(0, 2).map((b) => b.textContent.trim()),
+    first: [...el.querySelectorAll('button')].slice(0, 3).map((b) => b.textContent.trim()),
     headings: [...el.querySelectorAll('[data-sidebar="group-label"]')].map((h) => h.textContent.trim()).filter(Boolean),
     text: el.innerText,
-    small: [...el.querySelectorAll('[data-testid="sidebar-home"], [data-testid="file-manager-button"]')].map((b) => Math.round(b.getBoundingClientRect().height)),
+    small: [...el.querySelectorAll('[data-testid="sidebar-home"], [data-testid="sidebar-apps"], [data-testid="file-manager-button"]')].map((b) => Math.round(b.getBoundingClientRect().height)),
   }));
-  assert.deepEqual(read.first, ['Home', 'Files'], `the sidebar starts with ${read.first.join(', ')}`);
+  assert.deepEqual(read.first, ['Home', 'Apps', 'Files'], `the sidebar starts with ${read.first.join(', ')}`);
   const shouting = read.headings.filter((h) => h.length > 1 && h === h.toUpperCase());
   assert.deepEqual(shouting, [], `headings in capitals: ${shouting.join(', ')}`);
   assert.ok(read.headings.includes('Spaces') && !/hierarchy/i.test(read.text), `the tree is headed ${read.headings[0]}`);
   assert.ok(!/No downloaded files|admin settings/i.test(read.text), 'a section with nothing in it, or the admin section, is still in the sidebar');
-  if (viewport.width < 600) assert.ok(read.small.every((h) => h >= 44), `Home and Files are ${read.small.join(' and ')}px tall on a phone`);
+  if (viewport.width < 600) assert.ok(read.small.every((h) => h >= 44), `Home, Apps and Files are ${read.small.join(', ')}px tall on a phone`);
   await nav.getByText('Jonas Abel').first().waitFor();
   // People: a mark for the owner and the administrators only; then the conversations that are nobody's row, with their unread.
   const people = await nav.evaluate((el) => ({
@@ -154,4 +155,4 @@ async function searchIsInTheTopBar({ page, url, viewport }) {
   } else assert.ok(m.dialog.left >= 0 && m.dialog.left + m.dialog.width <= viewport.width && m.dialog.top + m.dialog.height <= viewport.height, 'the search panel leaves the window');
 }
 
-export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarStartsWithHomeAndFiles, searchIsInTheTopBar };
+export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarStartsWithHomeAppsAndFiles, searchIsInTheTopBar };

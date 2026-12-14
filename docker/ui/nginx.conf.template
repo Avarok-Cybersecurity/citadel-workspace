@@ -4,7 +4,7 @@
 # Rendered at CONTAINER START by the nginx image's envsubst entrypoint
 # (/docker-entrypoint.d/20-envsubst-on-templates.sh), which writes the result to
 # /etc/nginx/conf.d/. Exactly four variables are substituted - ${AGENT_UPSTREAM},
-# ${WS_PROXY_ENABLED}, ${LISTEN_ADDR} and ${LOOPBACK_AGENT_ORIGIN} - because NGINX_ENVSUBST_FILTER in the
+# ${WS_PROXY_ENABLED}, ${LISTEN_ADDR}, ${LOOPBACK_AGENT_ORIGIN} and ${LOOPBACK_BRIDGE_ORIGIN} - because NGINX_ENVSUBST_FILTER in the
 # Dockerfile pins the list to those names.
 #
 # That pinning is an INJECTION GUARD, not (as one might assume) protection against
@@ -92,12 +92,14 @@ map $http_host $ws_host_allowed {
 # kind of duplication that lets one copy drift silently. A map evaluates per request, so every
 # `add_header Content-Security-Policy $csp` below emits the same policy.
 #
-# ${LOOPBACK_AGENT_ORIGIN} is the ONE off-origin socket a hosted page may open: the agent on
-# the VISITOR'S OWN machine, reached through a name the operator points at 127.0.0.1 and holds
-# a real certificate for (e.g. wss://local.example.com:12345). The same value is written into
-# the page's <meta name="citadel-loopback-agent"> below, so what the app dials and what the
-# policy permits cannot disagree. Empty (the default) leaves `connect-src 'self'` alone.
-# 16-validate-runtime-vars.sh admits only a bare wss://host:port here.
+# ${LOOPBACK_AGENT_ORIGIN} is the off-origin socket a hosted page opens to the agent on the
+# VISITOR'S OWN machine: exactly https://127.0.0.1:<port>, dialled as WebTransport (connect-src governs it,
+# measured in Chromium, WebKit and Firefox) from an https page, pinned by certificate hash. ${LOOPBACK_BRIDGE_ORIGIN} is the BRIDGE: the same agent's old wss
+# address (wss://local.avarok.net:12345), tried after WebTransport for agents released before it, and
+# removed with the shared certificate. Each value is also written into the page's meta below
+# (citadel-loopback-agent, citadel-loopback-bridge), so what the app dials and what the policy
+# permits cannot disagree. Empty (the default) leaves `connect-src 'self'` alone.
+# 16-validate-runtime-vars.sh admits exactly the shapes the page accepts.
 #
 # https://challenges.cloudflare.com, in script-src and frame-src, is Cloudflare Turnstile: the
 # "Create new workspace" flow loads its script and renders its challenge in an iframe. The flow
@@ -109,7 +111,7 @@ map $http_host $ws_host_allowed {
 # (connect-src) are Cloudflare Web Analytics, which the hosted edge injects into every page;
 # here too they are permitted for the single policy, and used only if a Cloudflare zone injects.
 map $host $csp {
-    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} ${LOOPBACK_BRIDGE_ORIGIN} wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 }
 
 server {
@@ -419,6 +421,8 @@ server {
         # Hand the page the loopback agent origin the policy above permits. index.html ships
         # the meta empty; this fills it in. Same variable as the CSP, so the two cannot drift.
         sub_filter 'name="citadel-loopback-agent" content=""' 'name="citadel-loopback-agent" content="${LOOPBACK_AGENT_ORIGIN}"';
+        # BRIDGE: the old wss address, tried second; removed with the shared certificate.
+        sub_filter 'name="citadel-loopback-bridge" content=""' 'name="citadel-loopback-bridge" content="${LOOPBACK_BRIDGE_ORIGIN}"';
 
         # ...and the workspace server this deployment belongs to. A visitor cannot derive it:
         # the UI and the server are different hosts on purpose, so window.location says nothing

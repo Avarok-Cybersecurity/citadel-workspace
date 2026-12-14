@@ -11,7 +11,7 @@ const base: BugReport = {
     { key: 'build', label: 'App version', value: 'seq 1', removable: false },
     { key: 'theme', label: 'Theme', value: 'dark', removable: true },
   ],
-  console: [line('a'), line('b')], crumbs: [{ at: 1, dir: 'sent', kind: 'Telemetry' }], trail: [],
+  console: [line('a'), line('b')], crumbs: [{ at: 1, dir: 'sent', kind: 'Telemetry' }], trail: [], connection: [],
 };
 
 describe('the report model', () => {

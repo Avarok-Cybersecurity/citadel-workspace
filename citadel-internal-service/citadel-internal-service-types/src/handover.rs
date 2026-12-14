@@ -41,6 +41,11 @@ pub enum AccountRecordKey {
     /// The device standings book: which accounts this device is certified for, and its device
     /// sign-ins.
     DeviceStandings,
+    /// What a window keeps in the agent's own record (CID 0): the saved-account list, contact
+    /// requests in flight, passkey records. Exported only when the request asks
+    /// (`ExportAccountRecords::with_page_values`), so an agent or page from before it never
+    /// receives a kind it cannot read.
+    PageValues,
 }
 
 impl AccountRecordKey {
@@ -56,6 +61,7 @@ impl AccountRecordKey {
             Self::Account { cid } => (4, cid),
             Self::MailboxKey { cid } => (5, cid),
             Self::KeptSession { cid } => (6, cid),
+            Self::PageValues => (7, 0),
         }
     }
 }
@@ -219,6 +225,7 @@ mod tests {
             MailboxKey { cid: 7 },
             Account { cid: 8 },
             Account { cid: 7 },
+            PageValues,
             PeerPins,
             Identity,
             RevfsVault,
@@ -235,6 +242,7 @@ mod tests {
                 Account { cid: 8 },
                 MailboxKey { cid: 7 },
                 KeptSession { cid: 7 },
+                PageValues,
             ]
         );
     }

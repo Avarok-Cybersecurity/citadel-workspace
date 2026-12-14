@@ -180,17 +180,17 @@ describe("GET /api/admission/<slug>", () => {
     const off = await get(`/api/admission/${slug}`);
     expect(off.status).toBe(200);
     expect(off.headers.get("cache-control")).toBe(`public, max-age=${DISCOVERY_MAX_AGE}`);
-    expect(await off.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY } });
+    expect(await off.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY, identity: slug } });
 
     await runInDurableObject(object, (instance) => instance.signIn.settings.set({ require_turnstile_sign_in: true }));
     const on = await get(`/api/admission/${slug}`);
-    expect(await on.json()).toEqual({ turnstile: { required: true, siteKey: env.TURNSTILE_SITE_KEY } });
+    expect(await on.json()).toEqual({ turnstile: { required: true, siteKey: env.TURNSTILE_SITE_KEY, identity: slug } });
   });
 
   it("for no workspace, gives the site key and claims nothing about any workspace", async () => {
     const r = await get("/api/admission");
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY } });
+    expect(await r.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY, identity: null } });
   });
 
   it("answers 404 for a workspace that does not exist or a slug that cannot be one", async () => {

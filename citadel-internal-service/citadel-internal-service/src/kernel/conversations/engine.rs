@@ -28,6 +28,11 @@ pub(crate) struct Engine {
     pub(super) noting: tokio::sync::Mutex<()>,
     /// Each account's look-over, which removing its conversations stops first.
     pub(crate) look_overs: super::look_overs::LookOvers,
+    /// One account's frames for a window are kept or handed out at a time (for_a_window.rs).
+    pub(super) inbox: tokio::sync::Mutex<()>,
+    /// The accounts known to have nothing waiting for a window, so a frame for one is handed
+    /// straight to its windows without reading the records first.
+    pub(super) inbox_empty: Mutex<std::collections::HashSet<u64>>,
 }
 
 /// What one event says, before the engine numbers and addresses it.
@@ -88,6 +93,19 @@ pub(crate) async fn to_peer(
         return Ok(());
     }
     io.send_p2p(cid, peer, bytes).await
+}
+
+/// `to_peer` on the live link only (`ConversationIo::send_plain`): receipts and the readiness answer.
+pub(crate) async fn to_peer_plain(
+    io: &dyn ConversationIo,
+    cid: u64,
+    peer: u64,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    if !has_peer(cid, peer) {
+        return Ok(());
+    }
+    io.send_plain(cid, peer, bytes).await
 }
 
 pub(crate) fn store<'a>(io: &'a dyn ConversationIo, cid: u64) -> Store<'a> {

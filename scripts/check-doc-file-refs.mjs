@@ -48,6 +48,7 @@ const ASPIRATIONAL = [
   /^docs\/review\//,           // historical PR notes
   /^docs\/plans\/citadel-apps-and-coupons-design/, // the build plan: names the files the work will create
   /^docs\/plans\/(p2p-demo|topology)-design\.md$/, // build plans in tree-relative shorthand (CIS/, K/) for files the work will create
+  /^docs\/contracts\/pq-oauth\/spec-A-/, // an unbuilt agent/SDK spec in shorthand (SDK/, AGENT/): the SDK is not in this tree
 ];
 
 const DOCS = ['README.md', 'ARCHITECTURE.md', 'CLAUDE.md', ...docsUnder('docs')]

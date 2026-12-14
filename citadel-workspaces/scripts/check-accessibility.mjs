@@ -105,7 +105,16 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 375, height: 667 } }); await withoutTheInPageAgent(context);
     await context.addInitScript(INSTALL_SCOPE);
     await serveSignInIssuer(context, APP_ROOT);
-    const page = await context.newPage();
+    const noAgentPage = await context.newPage();
+    // The first screen's doors are agent-gated (use-agent-gate.ts, useOnboardingIntent.ts), and the
+    // screen waits for the agent before it draws them, so with no agent they are shut when they
+    // appear: they explain why instead of opening. The surfaces behind them are measured where an
+    // agent answers, the in-page one; everything else here stays in the pinned no-agent world.
+    const agentContext = await browser.newContext({ viewport: { width: 375, height: 667 } });
+    await agentContext.addInitScript(INSTALL_SCOPE);
+    const agentPage = await agentContext.newPage();
+    const AGENT_GATED_SCREENS = new Set(['sign-in', 'create-account', 'join/security', 'join/profile', 'join/profile with a validation error']);
+    let page = noAgentPage;
 
     /** The wizard's second step, from a fresh load. Waits, never sleeps. */
     const toSecurityStep = async () => {
@@ -235,14 +244,10 @@ async function main() {
      */
     const EXPECTED_SCOPE = {
       landing: 'document',
-      // Both doors are AGENT-GATED and this world has no agent, so neither
-      // dialog opens and the surface under scan is the landing document. That
-      // is asserted rather than assumed: `sign-in: stays shut while the agent
-      // is unreachable` below pins the gate itself, and this pins what is
-      // actually being scanned in its place, so neither reads as coverage of a
-      // dialog nobody opened. Their contents are covered by the authenticated
-      // Playwright specs, which have an agent.
-      'sign-in': 'document',
+      // Both doors are AGENT-GATED, so their dialogs are measured in the agent world
+      // (AGENT_GATED_SCREENS); `sign-in: stays shut while the agent is unreachable`
+      // below pins the gate itself in the no-agent one.
+      'sign-in': 'Sign in',
       'create-account': 'Create an account',
       'manage-accounts': 'Manage accounts',
       // A page, not a dialog: the surface under scan is the document.
@@ -250,7 +255,8 @@ async function main() {
       'join/security': 'Security settings',
       'join/profile': 'Create your profile',
       'join/profile with a validation error': 'Create your profile',
-      'connection-failed': 'Connection failed',
+      // A fresh browser has never reached an agent: the dialog's "Not installed" state (connection-states.ts).
+      'connection-failed': 'Get Citadel Agent',
       'not-found': 'document',
       'sign-in-with-citadel/no-agent': 'document',
       'sign-in-with-citadel/refused': 'document',
@@ -271,8 +277,7 @@ async function main() {
     // and the security settings survived, which made the loss read as a glitch
     // rather than the rule.
     {
-      await page.goto(APP, { waitUntil: 'domcontentloaded' });
-      await dismissConnectionFailure(page);
+      page = agentPage;
       await toProfileStep();
       await page.locator('#fullName').fill('Ada Lovelace');
       await page.locator('#username').fill('ada');
@@ -289,6 +294,7 @@ async function main() {
         kept.fullName === 'Ada Lovelace' && kept.username === 'ada',
         JSON.stringify(kept),
       );
+      page = noAgentPage;
     }
 
     // Closing a dialog must put focus back where it came from.
@@ -400,6 +406,7 @@ async function main() {
 
     let scanned = 0;
     for (const [name, go] of screens) {
+      page = AGENT_GATED_SCREENS.has(name) ? agentPage : noAgentPage;
       if ((await go()) === UNREACHABLE) continue;
       // Animations move elements while axe measures them, and a colour read
       // mid-transition is fiction. Settle before scanning.
@@ -409,7 +416,7 @@ async function main() {
       // dismissal placed earlier left it standing over the form -- and the
       // walk then measured its seven buttons and passed, which is exactly the
       // reading this gate is supposed to make impossible.
-      if (name !== 'connection-failed' && !AGENT_OPTIONAL_SCREENS.has(name)) await dismissConnectionFailure(page);
+      if (page === noAgentPage && name !== 'connection-failed' && !AGENT_OPTIONAL_SCREENS.has(name)) await dismissConnectionFailure(page);
       const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
       scanned += 1;
 
@@ -441,6 +448,9 @@ async function main() {
           `${el.tagName}:${(el.getAttribute('aria-label') || el.id || (el.textContent || '').trim()).slice(0, 24)}`;
         const expected = [...scope.querySelectorAll('button, a[href], input, select, textarea')]
           .filter((el) => el.offsetParent !== null && !el.disabled)
+          // Inside a closed <details>, past its summary: Chromium still gives it an offsetParent,
+          // but it is collapsed, and reached by opening the summary, which stays expected.
+          .filter((el) => { const d = el.closest('details'); return d === null || d.open || el.closest('summary')?.parentElement === d; })
           // Radix mirrors a checkbox inside a <form> with a native input that
           // is aria-hidden, invisible and pointer-events:none: nobody, by any
           // means, can act on it. Only that combination is excluded -- an

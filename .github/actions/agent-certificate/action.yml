@@ -118,7 +118,7 @@ runs:
         FLOOR_DAYS: ${{ inputs.floor-days }}
       run: node scripts/verify-agent-certificate.mjs --floor-days "$FLOOR_DAYS"
     # The key is not a secret -- it ships inside the binary by design (see
-    # BUILTIN_TLS_CERT in main.rs) -- so an artifact is the right carrier.
+    # BUILTIN_TLS_CERT in legacy_wss_bridge.rs) -- so an artifact is the right carrier.
     - uses: actions/upload-artifact@v4
       with:
         name: agent-tls

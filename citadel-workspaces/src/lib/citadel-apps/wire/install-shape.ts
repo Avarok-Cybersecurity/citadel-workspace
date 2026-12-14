@@ -27,6 +27,10 @@ export function single(v: unknown, name: string, check: (x: unknown) => boolean)
 /** The items of a list that pass `check`: one this version cannot read is left out, never the list. */
 export const keptOf = <T>(list: unknown[], check: (x: unknown) => x is T): T[] => list.filter(check);
 
+/** The items of a list as `read` reads them: one it cannot read (null) is left out, never the list. */
+export const readEach = <T>(list: unknown[], read: (x: unknown) => T | null): T[] =>
+  list.map(read).filter((x: T | null): x is T => x !== null);
+
 export const isCapability = (v: unknown): v is Capability => isString(v) && (CAPABILITIES as readonly string[]).includes(v);
 
 export function isInstallScope(v: unknown): v is InstallScope {
@@ -53,11 +57,21 @@ export function isAppListing(v: unknown): v is AppListing {
   return exactly(v, { source: isListingSource, manifest_bytes: isBytes, signature: isString });
 }
 
-export function isAppInstall(v: unknown): v is AppInstall {
+/**
+ * An install of today's exact shape. A granted capability this version does not know (or an item
+ * that is not one) is left out of `granted`, where it could grant nothing here anyway; the install
+ * itself is kept, so an app granted something newer does not disappear.
+ */
+export function readInstall(v: unknown): AppInstall | null {
+  if (!isInstallShape(v)) return null;
+  return { ...(v as unknown as AppInstall), granted: (v.granted as unknown[]).filter(isCapability) };
+}
+
+function isInstallShape(v: unknown): v is Json {
   return exactly(v, {
     id: isString, app_id: isString, version: isString, manifest_sha256: isString, artifact_sha256: isString,
     pinned_publisher_key: isString, scope: isInstallScope,
-    granted: (x: unknown) => Array.isArray(x) && x.every(isCapability),
+    granted: Array.isArray,
     details: (x: unknown) => exactly(x, { host_network_hosts: isStrings, server_network_hosts: isStrings, ihttp_routes: isStrings, ihttp_call_targets: isStrings, ihttp_p2p_routes: isStrings, topics: isStrings }),
     installed_by: isString, installed_at_ms: isBigint, state: isInstallState,
     // Undefined as well as null: an Option the wasm client hands over as `None` arrives undefined.

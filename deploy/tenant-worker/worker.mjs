@@ -30,6 +30,7 @@ import { TenantLinks } from "./control/tenant-links.mjs";
 import { SupportStore } from "./control/support-store.mjs";
 import { TenantIdentity } from "./control/tenant-identity.mjs";
 import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
+import { OAUTH_RATE_LIMIT, OAUTH_RATE_WINDOW_MS, OAuthRateLimit } from "./control/tenant-oauth.mjs";
 import { objectPush } from "./control/push/config.mjs";
 import { mailboxWake } from "./control/push/mailbox-wake.mjs";
 import { PairingDropBox, TENANT_BOX } from "./control/pairing-dropbox.mjs";
@@ -84,6 +85,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     // What the node tells the object of mailbox deposits and acks (control/push/mailbox-wake.mjs).
     this.mailbox = mailboxWake({ push: this.push, deposited: (deposit) => this.pushDeposited(deposit) });
     this.pairingBox = new PairingDropBox(ctx.storage, TENANT_BOX);
+    this.oauthLimit = new OAuthRateLimit(OAUTH_RATE_LIMIT, OAUTH_RATE_WINDOW_MS);
     this.purges = [this.telemetry, this.links, this.push, this.pairingBox];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();
@@ -105,6 +107,21 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     await this.identity.provisioned(before !== null && before !== data.tenant_id);
     this.#roll(Date.now());
     await this.#arm(false);
+  }
+
+  /**
+   * RPC from the Worker (control/tenant-oauth.mjs): one pq-oauth endpoint request, as the kernel's
+   * answer text, or null when `caller` is over its rate.
+   */
+  /** RPC (tenant-oauth.mjs): whether sign-in here asks for a check, for the consent page; rate-limited as `oauth`. */
+  async oauthAdmission(caller) {
+    return this.oauthLimit.admits(caller, Date.now()) ? this.admissionRequired() : null;
+  }
+
+  async oauth(call, caller) {
+    if (!this.oauthLimit.admits(caller, Date.now())) return null;
+    const server = await this.telemetry.ready();
+    return server.external_apps_http(call.method, call.path, call.authorization ?? undefined, call.origin ?? undefined, call.body);
   }
 
   /** RPC from the Worker (control/pairing-routes.mjs): one drop-box request, then the alarm for its expiry. */

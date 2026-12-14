@@ -53,6 +53,19 @@ export const AGENT_SETUP_COPY = {
     notice: 'Citadel is running in another tab of this browser. This tab works through that one.',
     dismissLabel: 'Hide this notice',
   },
+  /**
+   * A Citadel Agent is known on this computer and this page could not reach it (installed-agent-
+   * evidence.ts). One action: the menu-bar app opens the site with a fresh link to the agent.
+   */
+  recoverAgent: {
+    title: 'Open Citadel from the menu bar',
+    sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.',
+    tryAgain: 'Try again',
+    trying: 'Trying…',
+    useBrowser: 'Use this browser instead',
+    useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
+    otherOptions: 'Other options',
+  },
   /** When the installed agent's changes stop being copied back into this browser's standby. */
   notCopying: {
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
@@ -67,6 +80,20 @@ export const AGENT_SETUP_COPY = {
     connecting: 'Connecting…',
   },
   noDevice: 'The agent runs on a desktop or laptop; this device cannot host one.',
+  /** The connection dialog's "Not installed" state (connection-states.ts), words as approved 2026-12-13. */
+  modal: {
+    title: 'Get Citadel Agent',
+    sentence: 'Citadel needs a small app on this computer to keep you connected.',
+    buttons: { mac: 'Download for Mac', windows: 'Download for Windows', linux: 'Download for Linux (.deb)' },
+    howToInstall: 'How to install',
+    macNote: 'Apple Silicon and Intel · macOS 13 or later',
+    /** A phone in a build without the in-page agent: nothing here can run one. */
+    phone: {
+      title: 'Open Citadel on a computer',
+      sentence: 'Citadel Agent runs on Mac, Windows and Linux; there’s nothing to install on a phone.',
+      copyLink: 'Copy link',
+    },
+  },
   mac: {
     button: 'Download Citadel for Mac',
     steps: [

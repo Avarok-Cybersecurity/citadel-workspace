@@ -1,9 +1,11 @@
 /**
- * The saved accounts the first screen lists beside the live sessions: the ones the agent holds no
- * session for. Saved is not signed in, and unknown is not signed out, so the state is only named
- * once the agent has answered. Pure: both lists are the caller's.
+ * The accounts the first screen lists beside the live sessions: the ones the agent holds no session
+ * for, from the page's saved list and from the agent's own accounts. Saved is not signed in, and
+ * unknown is not signed out, so the state is only named once the agent has answered. Pure: every
+ * list is the caller's.
  */
-import { dialledHost, sessionIsOnServer } from '@/lib/sessions/same-server';
+import { dialledHost, sameAddress, sessionIsOnServer } from '@/lib/sessions/same-server';
+import type { AgentAccount } from '@/lib/admission/account-servers';
 
 export interface SavedAccountCard {
   readonly username: string;
@@ -36,4 +38,23 @@ export function savedButNotLive(saved: readonly Saved[], live: readonly Live[], 
       workspace: rememberedWorkspace(account),
       state: answered ? 'out' : null,
     }));
+}
+
+/**
+ * Every signed-out card: the saved accounts with no live session, then the agent's accounts with
+ * neither a live session nor a saved record. Signing out from the page drops the account from the
+ * saved list (that list is what reconnects), and an account signed in elsewhere was never on it; the
+ * agent still holds both, as the menu bar shows. An agent account with no recorded host is left out:
+ * its card's sign-in would have no server to name.
+ */
+export function signedOutCards(saved: readonly Saved[], agent: readonly AgentAccount[], live: readonly Live[], answered: boolean): SavedAccountCard[] {
+  const listed: SavedAccountCard[] = savedButNotLive(saved, live, answered);
+  const covered = (username: string, server: string): boolean =>
+    live.some((session: Live): boolean => session.username === username && sessionIsOnServer(session, server))
+    || saved.some((account: Saved): boolean => account.username === username && sameAddress(account.serverAddress, server));
+  const fromAgent: SavedAccountCard[] = agent.flatMap((account: AgentAccount): SavedAccountCard[] => (
+    account.server === null || covered(account.username, account.server) ? [] : [{
+      username: account.username, server: dialledHost(account.server), person: account.fullName || account.username, workspace: null, state: answered ? 'out' : null,
+    }]));
+  return [...listed, ...fromAgent];
 }

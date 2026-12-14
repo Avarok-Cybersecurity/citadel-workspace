@@ -32,10 +32,13 @@ export const isWebSocketUpgrade = (request) => (request.headers.get("upgrade") ?
  * A browser always names the opening page in `Origin` (`null` for a sandboxed or opaque one); a
  * native client (the agent, the CLI) names none and is accepted. The UI's origins are the
  * deployment's ALLOWED_ORIGINS, the same list the control API trusts (readJson), compared exactly.
+ * The workspace's own host is accepted too, exactly and over https only: it serves the pq-oauth
+ * consent pop-up (ui.mjs), whose in-page agent dials this socket. Another tenant's host is not.
  */
 export function socketOriginRefused(request, cfg) {
   const origin = request.headers.get("origin");
   if (origin === null || cfg.allowedOrigins.includes(origin)) return null;
+  if (origin === `https://${new URL(request.url).host}`) return null;
   return refuse("cross-origin", "a workspace accepts sockets from its own site only", 403);
 }
 
@@ -54,14 +57,28 @@ function declared(env, name) {
 }
 
 /** The page's own shape check (citadel-workspaces resolve-url.ts LOOPBACK_ORIGIN_SHAPE). */
-const LOOPBACK_ORIGIN_SHAPE = /^wss:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$/;
+const LOOPBACK_ORIGIN_SHAPE = /^https:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/;
+/** An origin the agent answered on before WebTransport: ws(s) to loopback, with its port. */
+const OLD_WEBSOCKET_ORIGIN = /^wss?:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})\/?$/;
+
+/** What is wrong with a LOOPBACK_AGENT_ORIGIN, and the [vars] line that fixes it (scripts/lib/loopback-origin.sh). */
+export function loopbackOriginProblem(value) {
+  const old = OLD_WEBSOCKET_ORIGIN.exec(value);
+  if (old) return `LOOPBACK_AGENT_ORIGIN='${value}' is the old WebSocket origin; the agent is now reached over WebTransport. Set LOOPBACK_AGENT_ORIGIN = "https://127.0.0.1:${old[1]}" in wrangler.toml [vars].`;
+  return `LOOPBACK_AGENT_ORIGIN='${value}' must be exactly https://127.0.0.1:<port>, with no path. Set LOOPBACK_AGENT_ORIGIN = "https://127.0.0.1:12345" (the released agent's port) in wrangler.toml [vars].`;
+}
+/** BRIDGE: the page's own shape check for it (citadel-workspaces loopback-bridge.ts). */
+const LOOPBACK_BRIDGE_SHAPE = /^wss:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$/;
 /** docker/ui/16-validate-runtime-vars.sh: a host or IP, optionally :port. */
 const SERVER_ADDRESS_SHAPE = /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]{1,5})?$/;
 
 function uiConfig(env) {
   const loopbackAgent = required(env, "LOOPBACK_AGENT_ORIGIN");
   // It goes into the CSP and a meta tag verbatim; a value the page rejects is silently ignored.
-  if (!LOOPBACK_ORIGIN_SHAPE.test(loopbackAgent)) throw new Error("LOOPBACK_AGENT_ORIGIN is a bare wss://host:port");
+  if (!LOOPBACK_ORIGIN_SHAPE.test(loopbackAgent)) throw new Error(loopbackOriginProblem(loopbackAgent));
+  // BRIDGE: declared, may be empty (no bridge); removing the bridge deletes these three lines.
+  const loopbackBridge = declared(env, "LOOPBACK_BRIDGE_ORIGIN");
+  if (loopbackBridge !== "" && !LOOPBACK_BRIDGE_SHAPE.test(loopbackBridge)) throw new Error("LOOPBACK_BRIDGE_ORIGIN is a bare wss://host:port or empty");
   const defaultServer = declared(env, "DEFAULT_WORKSPACE_SERVER");
   if (defaultServer !== "" && !SERVER_ADDRESS_SHAPE.test(defaultServer)) {
     throw new Error("DEFAULT_WORKSPACE_SERVER is a host[:port] or empty");
@@ -74,7 +91,7 @@ function uiConfig(env) {
   }
   // The landing page names itself canonical by it (control/ui.mjs landingHeaders).
   const publicOrigin = required(env, "PUBLIC_ORIGIN");
-  return { loopbackAgent, defaultServer, webAnalyticsToken, publicOrigin };
+  return { loopbackAgent, loopbackBridge, defaultServer, webAnalyticsToken, publicOrigin };
 }
 
 export const optional = (env, name) => (env[name] === undefined || env[name] === "" ? null : env[name]);

@@ -431,6 +431,10 @@ pub struct ServiceConnectionAccepted {
     /// The same for the conversations a browser kept (`KeptMessages`).
     #[serde(default)]
     pub takes_kept_messages: bool,
+    /// This agent imports the window's values a handover carries (`AccountRecordKey::PageValues`).
+    /// False from an agent that does not say: the page strips them before importing there.
+    #[serde(default)]
+    pub takes_page_values: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -458,6 +462,7 @@ impl ServiceConnectionAccepted {
             types_hash: TYPES_HASH.to_string(),
             takes_kept_files: cfg!(not(target_arch = "wasm32")),
             takes_kept_messages: cfg!(not(target_arch = "wasm32")),
+            takes_page_values: true,
         })
     }
 }
@@ -681,6 +686,26 @@ pub struct DeregisterSuccess {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
 pub struct DeregisterFailure {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    pub message: String,
+    pub request_id: Option<Uuid>,
+}
+
+/// The account's records are gone from this agent's store (`RemoveLocalAccount`).
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct RemoveLocalAccountSuccess {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    pub request_id: Option<Uuid>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct RemoveLocalAccountFailure {
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub cid: u64,
     pub message: String,
@@ -1456,6 +1481,7 @@ pub enum InternalServiceResponse {
     DeviceStanding(DeviceStandingInfo),
     AccountDevices(AccountDevicesInfo),
     AccountDeviceRevoked(AccountDeviceRevoked),
+    AccountDeviceWithdrawn(AccountDeviceWithdrawn),
     AccountDevicesFailure(AccountDevicesFailure),
     DeviceCertificate(DeviceCertificateInfo),
     DeviceJoinOffer(DeviceJoinOffer),
@@ -1479,6 +1505,8 @@ pub enum InternalServiceResponse {
     HeldFileTransfersFailure(HeldFileTransfersFailure),
     KeptFiles(KeptFiles),
     KeptMessages(KeptMessages),
+    RemoveLocalAccountSuccess(RemoveLocalAccountSuccess),
+    RemoveLocalAccountFailure(RemoveLocalAccountFailure),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -2557,6 +2585,14 @@ pub enum InternalServiceRequest {
         cid: u64,
         device_id_hex: String,
     },
+    /// Removes this device from the account at the server (`AccountDeviceWithdrawn`): a sign-in
+    /// window leaving once it is done. Never on the primary; the server takes the device from the
+    /// session, so no other device can be named.
+    WithdrawOwnDevice {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
     /// This device's certificate from the identity root (`DeviceCertificateInfo`). Refused on
     /// a primary that has not certified a wake key yet, since it holds no certificate of its own.
     GetDeviceCertificate {
@@ -2620,6 +2656,12 @@ pub enum InternalServiceRequest {
         #[serde(default)]
         #[cfg_attr(feature = "typescript", ts(optional = nullable))]
         wake_key_b64: Option<String>,
+        /// A sign-in window (pq-oauth's consent pop-up) names the app it signs in for: its code
+        /// commits to it, the approver is shown it, and the window is given no certificate and
+        /// becomes no device the account keeps. `label` is then ignored.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        sign_in_window: Option<String>,
     },
     /// The approver's hello, from the drop box (`DeviceJoinShortCode`).
     DeviceJoinHello {
@@ -2683,6 +2725,10 @@ pub enum InternalServiceRequest {
         /// it says how long it may go unheard from. `None` reads without renewing.
         #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
         renew_lease_for_ms: Option<u64>,
+        /// Include the window's values (`AccountRecordKey::PageValues`). Asked by a page whose
+        /// importer reads them; absent from an older page, which then never receives the kind.
+        #[serde(default)]
+        with_page_values: bool,
     },
     /// Merge `records` newest-wins and take or follow the lease. Answered with
     /// `AccountRecordsImported` or `HandoverFailure`.
@@ -2724,6 +2770,17 @@ pub enum InternalServiceRequest {
     KeptMessages {
         request_id: Uuid,
         step: KeptMessagesStep,
+    },
+    /// Deletes a signed-out account from this agent's store: its account file, mailbox key and
+    /// kept session, with what it received and what was said in it, as a handover removes them.
+    /// Refused while the account has a session here: Deregister or Disconnect it first. The
+    /// server is not asked; `Deregister` is the request that deletes the account there.
+    /// Answered with `RemoveLocalAccountSuccess` (also when nothing was stored for it) or
+    /// `RemoveLocalAccountFailure`.
+    RemoveLocalAccount {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
     },
 }
 
@@ -2959,6 +3016,7 @@ impl InternalServiceRequest {
             Self::GetDeviceStanding { cid, .. } => Some(*cid),
             Self::ListAccountDevices { cid, .. } => Some(*cid),
             Self::RevokeAccountDevice { cid, .. } => Some(*cid),
+            Self::WithdrawOwnDevice { cid, .. } => Some(*cid),
             Self::GetDeviceCertificate { cid, .. } => Some(*cid),
             Self::MailboxSend { cid, .. } => Some(*cid),
             Self::MailboxTake { cid, .. } => Some(*cid),
@@ -2973,6 +3031,7 @@ impl InternalServiceRequest {
             Self::MediaSend { cid, .. } => Some(*cid),
             Self::MediaClose { cid, .. } => Some(*cid),
             Self::Deregister { cid, .. } => Some(*cid),
+            Self::RemoveLocalAccount { cid, .. } => Some(*cid),
             Self::SendFile { cid, .. } => Some(*cid),
             Self::RespondFileTransfer { cid, .. } => Some(*cid),
             Self::DownloadFile { cid, .. } => Some(*cid),

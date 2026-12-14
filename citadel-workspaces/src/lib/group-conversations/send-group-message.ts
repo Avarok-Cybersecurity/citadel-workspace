@@ -28,6 +28,8 @@ import { getGroups } from './group-store';
 
 export async function sendGroupMessageAnywhere(
   groupId: string,
+  /** The peer wire's message id, minted at Send; a workspace server mints its own. */
+  messageId: string,
   content: string,
   reply_to?: string,
 ): Promise<void> {
@@ -40,7 +42,7 @@ export async function sendGroupMessageAnywhere(
   const groupName: string | undefined = self === null
     ? undefined
     : ownerAnnouncedName(getGroups().find((group) => group.id === groupId), self);
-  const messageId: string = await sendPeerGroupMessage(groupId, content, reply_to, groupName);
+  await sendPeerGroupMessage(groupId, messageId, content, reply_to, groupName);
 
   const delivery: Parameters<typeof deliverPeerGroupMessage>[0] = {
     groupId,

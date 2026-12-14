@@ -8,9 +8,9 @@ import type { AppInstall, AppListing, AppsRefusal, Capability, PeerForMe, Permis
 import { everyMember } from '@/types/every-member';
 import type { VariantName } from '@/types/variant-name';
 import { ALL_PERMISSIONS } from '@/lib/permissions-service/types';
-import { exactly, isAppInstall, isAppListing, isCapability, isObject, isString, isStrings, keptOf, single } from './install-shape';
+import { exactly, isAppListing, isCapability, isObject, isString, isStrings, keptOf, readEach, readInstall, single } from './install-shape';
 import { readRuntimeAnswer, type RuntimeAnswer } from './apps-runtime-answer';
-import { isPeerForMe, readPeerAnswer, type PeerAnswer } from './apps-peer-answer';
+import { readPeerAnswer, readPeerForMe, type PeerAnswer } from './apps-peer-answer';
 import { isAskState, readSocialAnswer, type SocialAnswer } from './apps-social-answer';
 import { readSurfaceAnswer, type SurfaceAnswer } from './apps-surface-answer';
 import { SURFACES } from '../manifest/manifest-shape';
@@ -67,8 +67,9 @@ export function isAppsRefusal(v: unknown): v is AppsRefusal {
 }
 
 const field = <T>(v: unknown, name: string): T => (v as Record<string, Record<string, unknown>>)[name] as T;
-const installOf = (v: unknown, name: string): AppInstall => field<{ install: AppInstall }>(v, name).install;
-const hasInstall = (v: unknown, name: string): boolean => single(v, name, (x: unknown) => exactly(x, { install: isAppInstall }));
+const installIn = (v: unknown, name: string): AppInstall | null =>
+  single(v, name, (x: unknown) => exactly(x, { install: (i: unknown) => i !== undefined })) ? readInstall(field<{ install: unknown }>(v, name).install) : null;
+const INSTALL_ANSWERS: readonly (readonly [string, 'installed' | 'updated' | 'consented'])[] = [['Installed', 'installed'], ['Updated', 'updated'], ['Consented', 'consented']];
 const hasId = (v: unknown, name: string): boolean => single(v, name, (x: unknown) => exactly(x, { install_id: isString }));
 
 export function readAppsAnswer(payload: unknown): AppsAnswer {
@@ -76,21 +77,22 @@ export function readAppsAnswer(payload: unknown): AppsAnswer {
   if (payload === 'InstallsChanged') return { kind: 'installs-changed' };
   if (payload === 'PeerAnswersChanged') return { kind: 'peer-answers-changed' };
   if (single(payload, 'Refused', isAppsRefusal)) return { kind: 'refused', refusal: field<AppsRefusal>(payload, 'Refused') };
-  if (single(payload, 'Catalogue', (x: unknown) => exactly(x, { listings: (l: unknown) => Array.isArray(l) && l.every(isAppListing) }))) {
-    return { kind: 'catalogue', listings: field<{ listings: AppListing[] }>(payload, 'Catalogue').listings };
+  if (single(payload, 'Catalogue', (x: unknown) => exactly(x, { listings: Array.isArray }))) {
+    return { kind: 'catalogue', listings: keptOf(field<{ listings: unknown[] }>(payload, 'Catalogue').listings, isAppListing) };
   }
   if (single(payload, 'Listing', (x: unknown) => exactly(x, { listing: isAppListing }))) {
     return { kind: 'listing', listing: field<{ listing: AppListing }>(payload, 'Listing').listing };
   }
   if (single(payload, 'Installs', (x: unknown) => exactly(x, {
-    installs: Array.isArray, disabled_for_me: isStrings, peer_for_me: (l: unknown) => Array.isArray(l) && l.every(isPeerForMe),
+    installs: Array.isArray, disabled_for_me: isStrings, peer_for_me: Array.isArray,
   }))) {
-    const i: { installs: unknown[]; disabled_for_me: string[]; peer_for_me: PeerForMe[] } = field<{ installs: unknown[]; disabled_for_me: string[]; peer_for_me: PeerForMe[] }>(payload, 'Installs');
-    return { kind: 'installs', installs: keptOf(i.installs, isAppInstall), disabledForMe: i.disabled_for_me, peerForMe: i.peer_for_me };
+    const i: { installs: unknown[]; disabled_for_me: string[]; peer_for_me: unknown[] } = field<{ installs: unknown[]; disabled_for_me: string[]; peer_for_me: unknown[] }>(payload, 'Installs');
+    return { kind: 'installs', installs: readEach(i.installs, readInstall), disabledForMe: i.disabled_for_me, peerForMe: readEach(i.peer_for_me, readPeerForMe) };
   }
-  if (hasInstall(payload, 'Installed')) return { kind: 'installed', install: installOf(payload, 'Installed') };
-  if (hasInstall(payload, 'Updated')) return { kind: 'updated', install: installOf(payload, 'Updated') };
-  if (hasInstall(payload, 'Consented')) return { kind: 'consented', install: installOf(payload, 'Consented') };
+  for (const [name, kind] of INSTALL_ANSWERS) {
+    const install: AppInstall | null = installIn(payload, name);
+    if (install !== null) return { kind, install };
+  }
   if (hasId(payload, 'Uninstalled')) return { kind: 'uninstalled', installId: field<{ install_id: string }>(payload, 'Uninstalled').install_id };
   if (hasId(payload, 'UpToDate')) return { kind: 'up-to-date', installId: field<{ install_id: string }>(payload, 'UpToDate').install_id };
   if (single(payload, 'DisabledForMe', (x: unknown) => exactly(x, { install_id: isString, disabled: (d: unknown) => typeof d === 'boolean' }))) {

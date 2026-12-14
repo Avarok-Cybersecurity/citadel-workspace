@@ -1,11 +1,16 @@
 //! What the account hears from its ILM: which chat messages the peer acknowledged, and why a
 //! send was refused. Over the rig in tests.rs.
 
-use super::refusal::PEER_BACKLOG;
 use super::*;
 use crate::kernel::conversations::command::{self, Envelope};
 use citadel_internal_service_types::MessageType;
 use intersession_layer_messaging::{Delivery, FirstDevice, JoinPolicy, QueueLimits, Queues};
+
+/// The conversation store behind an account's deliveries, over its test double.
+pub(super) type Conversations = (
+    crate::kernel::conversations::Engine,
+    crate::kernel::conversations::engine_fake::FakeAgent,
+);
 
 fn chat(id: &str) -> Vec<u8> {
     let envelope = Envelope {
@@ -71,7 +76,11 @@ async fn a_send_past_the_cap_is_refused_with_a_reason_a_person_can_read() {
             None,
         )
         .await;
-    assert_eq!(refused, Err(PEER_BACKLOG.to_string()));
+    let refused = refused.expect_err("the second send is refused at the cap");
+    assert!(
+        refused.starts_with("Not sent: 1 messages are waiting for one of this contact's devices"),
+        "{refused}"
+    );
 }
 
 /// The agent's wake port over a real ILM: a chat message Bob never acknowledges is what it
@@ -155,4 +164,34 @@ async fn an_invitation_waits_and_is_woken_for_exactly_as_a_message_is() {
     );
     assert_eq!(for_message.len(), 1);
     assert_eq!(for_invitation, for_message);
+}
+
+/// Bob's agent has no window open. A frame only a window can act on (a document chat's sync) is
+/// kept for one instead of refused, so ILM is not held behind it and the chat message after it
+/// is acknowledged: Alice's message reaches "delivered".
+/// Control: `io.publish(...) > 0` back in conversations/inbound.rs → no acknowledgement.
+#[tokio::test]
+async fn a_chat_message_behind_a_frame_for_a_window_is_delivered_with_no_window_open() {
+    use crate::kernel::conversations::cbor::Value;
+    use crate::kernel::conversations::engine_fake::FakeAgent as Store;
+    let (mut alice, bob) = pair();
+    let store = Store::with_window();
+    store.windows.store(false, Ordering::SeqCst);
+    *bob.io.conversations.lock() = Some(Arc::new((Default::default(), store)));
+    let (a, _b) = (host(&alice).await, host(&bob).await);
+    let sync = Value::object(vec![
+        ("type", Value::text("CdocChatSync")),
+        (
+            "payload",
+            Value::object(vec![("document_id", Value::text("d1"))]),
+        ),
+    ])
+    .encode();
+    send(&a, BOB, &sync).await;
+    send(&a, BOB, &chat("after-the-sync")).await;
+    let (peer, ids) = citadel_io::time::timeout(PATIENCE, alice.acked.recv())
+        .await
+        .expect("the chat message was never acknowledged")
+        .expect("channel open");
+    assert_eq!((peer, ids), (BOB, vec!["after-the-sync".to_string()]));
 }

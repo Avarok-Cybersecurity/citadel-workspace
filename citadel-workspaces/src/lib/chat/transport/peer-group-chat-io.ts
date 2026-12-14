@@ -23,7 +23,8 @@ import type { GroupLog } from './group-history';
 export interface PeerGroupChatIO {
   readonly log: GroupLog;
   restore(): Promise<void>;
-  send(content: string, reply_to: string | null): Promise<void>;
+  /** `messageId` is minted at Send, so the bubble shown then is the message the members get. */
+  send(messageId: string, content: string, reply_to: string | null): Promise<void>;
   react(messageId: string, emoji: string): Promise<void>;
   share(file: File): Promise<void>;
   markRead(): void;
@@ -50,7 +51,7 @@ export function peerGroupChatIO(groupId: string): PeerGroupChatIO {
   return {
     log: groupLog(groupId),
     restore: async (): Promise<void> => { await Promise.all([restoreGroupTranscript(groupId), restoreGroupReads(groupId)]); },
-    send: (content: string, reply_to: string | null): Promise<void> => sendGroupMessageAnywhere(groupId, content, reply_to ?? undefined),
+    send: (messageId: string, content: string, reply_to: string | null): Promise<void> => sendGroupMessageAnywhere(groupId, messageId, content, reply_to ?? undefined),
     react: (messageId: string, emoji: string): Promise<void> => reactInGroup(groupId, messageId, emoji),
     share: async (file: File): Promise<void> => { await sendGroupFile(groupId, file); },
     markRead: (): void => updateGroups((prev: GroupConversation[]): GroupConversation[] => markGroupRead(prev, groupId)),

@@ -78,6 +78,14 @@ describe('an in-page agent that has gone silent', () => {
         assert.equal(p.workers.length, 2);
     });
 
+    it('is replaced once when two reconnects overlap, as the page and the agent\'s socket both report it', async () => {
+        // Integration (an-in-page-agent-that-stops-is-replaced): one stop, two new agents.
+        const p = await page(QUICK, false);
+        await until('the end', () => p.closed.length > 0);
+        await Promise.all([p.transport.reconnect(p.wasm), p.transport.reconnect(p.wasm)]);
+        assert.equal(p.workers.length, 2);
+    });
+
     it('is asked as soon as the page is shown again, and not for any other network change', async () => {
         const p = await page(ONLY_WHEN_SHOWN, false);
         p.hint('online');

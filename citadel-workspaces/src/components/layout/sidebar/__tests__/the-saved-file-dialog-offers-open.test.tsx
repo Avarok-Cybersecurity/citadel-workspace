@@ -23,6 +23,7 @@ function details(name: string, folder: string): FileDetails {
   return {
     id: `t-${name}`, name, type: 'Unknown', size: 2048, sender: { name: 'Bob' }, provenance: 'Sent by Bob',
     createdAt: 'today', savedTo: savedPath, agentKey: { cid: 7n, peerCid: 9n, savedPath, transfer: 11n },
+    target: { kind: 'peer', cid: 9n, name: 'Bob', username: undefined },
   };
 }
 

@@ -2,7 +2,7 @@
 #
 # WHY THIS EXISTS
 #
-# citadel-workspace-internal-service/src/main.rs does
+# citadel-workspace-internal-service/src/legacy_wss_bridge.rs does
 #
 #   const BUILTIN_TLS_CERT: &[u8] = include_bytes!("../tls/local.avarok.net.crt.pem");
 #
@@ -242,7 +242,7 @@ jobs:
             "chore(tls): renew the agent's built-in certificate" \
             "" \
             "Valid until ${end}. Compiled into every downloaded agent by" \
-            "include_bytes! in citadel-workspace-internal-service/src/main.rs, so this" \
+            "include_bytes! in citadel-workspace-internal-service/src/legacy_wss_bridge.rs, so this" \
             "is what each user's agent serves for wss://local.avarok.net:12345." \
             "" \
             "Committed in the clear on purpose: the key is published in the binary, so" \
@@ -264,7 +264,7 @@ jobs:
           set -euo pipefail
           printf '%s\n' \
             "Renews the certificate compiled into every downloaded agent by" \
-            "\`include_bytes!\` in \`citadel-workspace-internal-service/src/main.rs\`." \
+            "\`include_bytes!\` in \`citadel-workspace-internal-service/src/legacy_wss_bridge.rs\`." \
             "" \
             "Valid until **${END}**." \
             "" \

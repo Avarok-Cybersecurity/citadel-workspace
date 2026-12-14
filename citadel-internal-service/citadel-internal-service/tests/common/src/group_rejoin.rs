@@ -17,16 +17,10 @@ pub async fn sign_out(
     rx: &mut UnboundedReceiver<InternalServiceResponse>,
     cid: u64,
 ) -> Result<(), Box<dyn Error>> {
-    tx.send(InternalServiceRequest::Disconnect {
-        request_id: Uuid::new_v4(),
-        cid,
-    })?;
+    let request_id = Uuid::new_v4();
+    tx.send(InternalServiceRequest::Disconnect { request_id, cid })?;
     let ended = recv_until(rx, "Disconnect answer", |r| {
-        matches!(
-            r,
-            InternalServiceResponse::DisconnectNotification(_)
-                | InternalServiceResponse::DisconnectFailure(_)
-        )
+        is_sign_out_answer(r, cid, request_id)
     })
     .await;
     assert!(
@@ -34,6 +28,19 @@ pub async fn sign_out(
         "could not end the session: {ended:?}"
     );
     Ok(())
+}
+
+/// The agent's answer to this session's own `Disconnect`, sent once the SDK has let the session
+/// go. A peer's sign-out reaches the same stream as a `DisconnectNotification` naming that peer,
+/// and taking it for the answer signs back in while the session is still closing.
+pub fn is_sign_out_answer(r: &InternalServiceResponse, cid: u64, request_id: Uuid) -> bool {
+    match r {
+        InternalServiceResponse::DisconnectNotification(n) => {
+            n.cid == cid && n.peer_cid.is_none() && n.request_id == Some(request_id)
+        }
+        InternalServiceResponse::DisconnectFailure(f) => f.request_id == Some(request_id),
+        _ => false,
+    }
 }
 
 /// Signs `username` in again on a new localhost connection, to `server` (the address the

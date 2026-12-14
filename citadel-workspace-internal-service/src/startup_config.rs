@@ -37,6 +37,24 @@ pub(crate) fn resolve_origin_policy(
     OriginPolicy::parse(spec).map_err(|why| format!("invalid origin allowlist: {why}").into())
 }
 
+/// Refuse a `--bind` that is not loopback. The agent holds decrypted P2P plaintext behind an
+/// unauthenticated control socket, so it must never listen where another machine can reach it.
+/// (WebTransport binds 127.0.0.1 by construction; this covers the TCP bridge.) `behind_proxy` (`--no-tls`) is the container
+/// behind a same-origin proxy, whose own loopback the proxy cannot reach; it is never published.
+pub(crate) fn require_loopback_bind(
+    bind: std::net::SocketAddr,
+    behind_proxy: bool,
+) -> Result<(), Box<dyn Error>> {
+    if bind.ip().is_loopback() || behind_proxy {
+        return Ok(());
+    }
+    Err(format!(
+        "--bind {bind} is not a loopback address; refusing to start. The agent must listen on \
+         127.0.0.1 (or ::1) only: anything that reaches it can drive the user's sessions."
+    )
+    .into())
+}
+
 /// The flags and variables that choose the backend, named once for the refusals below.
 pub(crate) const BACKEND_ENV: &str = "INTERNAL_SERVICE_BACKEND";
 pub(crate) const DATA_DIR_ENV: &str = "INTERNAL_SERVICE_DATA_DIR";

@@ -1060,6 +1060,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         }
 
         self.provision_default_app_tabs().await?;
+        self.seed_default_external_app(crate::kernel::external_apps::now_s()?)
+            .await?;
         self.provision_first_party_apps(
             crate::kernel::apps::first_party_bundles::EMBEDDED,
             crate::kernel::apps::install::trusted_first_party_keys(),
@@ -1883,6 +1885,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
         match event {
             NodeResult::ConnectSuccess(connect_success) => {
                 let this = self.clone();
+                // When this connection's ConnectSuccess was handled: pq-oauth consent is
+                // accepted only on a connection newer than its attempt (contract §2.3).
+                let connected_at_ms = crate::kernel::external_apps::now_ms()?;
                 crate::platform::spawn(async move {
                     let _cid = connect_success.session_cid;
                     let user_cid = connect_success.channel.get_session_cid();
@@ -2174,6 +2179,13 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         apps_relay: this.apps_relay.clone(),
                         cid: current_cid,
                     };
+                    // What pq-oauth consent checks (contract §2.3): this connection, and when
+                    // its ConnectSuccess was handled.
+                    let connection = crate::kernel::external_apps::ConnectionFacts {
+                        cid: current_cid,
+                        generation: _cid_attribution.attribution.generation(),
+                        connected_at_ms,
+                    };
 
                     // Subscribe to broadcast channel for this connection
                     let mut broadcast_rx = this.subscribe_broadcast();
@@ -2206,7 +2218,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                                 let mut sent = true;
                                 let frames = match crate::kernel::mailbox::answer(mailbox.as_ref(), msg.as_ref(), within_rate).await {
                                     Some(frames) => frames,
-                                    None => crate::kernel::answer_frames::frames_for(&this, msg.as_ref(), &user_id, current_cid, within_rate).await,
+                                    None => crate::kernel::answer_frames::frames_for(&this, msg.as_ref(), &user_id, connection, within_rate).await,
                                 };
                                 for frame in frames {
                                     if let Err(e) = tx.send(frame).await {

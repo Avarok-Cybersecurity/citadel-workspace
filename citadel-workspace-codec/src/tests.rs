@@ -43,3 +43,16 @@ fn a_refusal_names_where_not_what() {
     assert!(!err.contains("hunter2"), "{err}");
     assert!(err.contains("line 1 column"), "{err}");
 }
+
+#[test]
+fn a_pq_oauth_consent_request_and_its_refusal_are_read() {
+    for json in [
+        r#"{"Request":{"ExternalApps":{"Describe":{"attempt":"cwa_x"}}}}"#,
+        r#"{"Response":{"ExternalApps":{"Refused":{"reason":"stale_session","detail":"d"}}}}"#,
+    ] {
+        assert_eq!(
+            String::from_utf8(write(&read(json.as_bytes()).unwrap()).unwrap()).unwrap(),
+            json
+        );
+    }
+}

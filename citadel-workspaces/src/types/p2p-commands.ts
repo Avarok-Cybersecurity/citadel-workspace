@@ -42,7 +42,9 @@ export enum P2PCommandType {
    * Signalling rides the RELIABLE path deliberately, while the media it sets up
    * rides the lossy UDP one. The two have opposite requirements: losing a video
    * frame costs a sixtieth of a second, losing a "call ended" leaves both sides
-   * staring at a call that is over. */
+   * staring at a call that is over. The signals worthless when late (keyframe
+   * request, heartbeat, annotation point) go plain instead: PLAIN_CALL_SIGNALS
+   * in lib/call/websocket-call-transport.ts. */
   CallSignal = "CallSignal",
   /** A Citadel Docs chat document kept in step between the two peers (cdoc-chat-sync.ts). */
   CdocChatSync = "CdocChatSync",

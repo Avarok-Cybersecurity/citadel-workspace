@@ -19,6 +19,7 @@
 //! tested against a double with no SDK and no sockets.
 
 mod acks;
+mod automatic;
 mod backlog;
 mod channel;
 mod delivery;

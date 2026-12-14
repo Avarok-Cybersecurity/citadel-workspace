@@ -133,3 +133,17 @@ export type { WorkspaceProtocolPayload } from './generated/WorkspaceProtocolPayl
 export type { WorkspaceProtocolRequest } from './generated/WorkspaceProtocolRequest.js';
 export type { WorkspaceProtocolResponse } from './generated/WorkspaceProtocolResponse.js';
 export type { WorkspaceRoles } from './generated/WorkspaceRoles.js';
+// pq-oauth: outside apps signing members in.
+export type { ConnectedApp } from './generated/ConnectedApp.js';
+export type { ConsentView } from './generated/ConsentView.js';
+export type { ExternalAppAuditEntry } from './generated/ExternalAppAuditEntry.js';
+export type { ExternalAppAuditEvent } from './generated/ExternalAppAuditEvent.js';
+export type { ExternalAppDraft } from './generated/ExternalAppDraft.js';
+export type { ExternalAppKind } from './generated/ExternalAppKind.js';
+export type { ExternalAppRegistration } from './generated/ExternalAppRegistration.js';
+export type { ExternalAppStatus } from './generated/ExternalAppStatus.js';
+export type { ExternalAppsRequest } from './generated/ExternalAppsRequest.js';
+export type { ExternalAppsResponse } from './generated/ExternalAppsResponse.js';
+export type { ExternalGrant } from './generated/ExternalGrant.js';
+export type { GrantOffer } from './generated/GrantOffer.js';
+export type { GrantOfferState } from './generated/GrantOfferState.js';

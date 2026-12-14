@@ -8,8 +8,9 @@
 //! read, so its refusal goes unpaired. Broadcasts are sent elsewhere and are never paired.
 
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
-use crate::kernel::command_processor::async_process_command::process_command_with_user_and_cid;
+use crate::kernel::command_processor::external_apps::process_on_connection;
 use crate::kernel::documents::frame::{decode_request, FrameRefusal};
+use crate::kernel::external_apps::ConnectionFacts;
 use citadel_logging::{error, warn};
 use citadel_sdk::prelude::Ratchet;
 use citadel_workspace_types::request_frame::{answer_digest, request_id_of, RequestFrame};
@@ -17,15 +18,16 @@ use citadel_workspace_types::{WorkspaceProtocolPayload, WorkspaceProtocolRespons
 
 pub(crate) const RATE_LIMITED: &str = "Rate limit exceeded. Please slow down.";
 
-/// The frames to send for `frame`, from `user_id` on connection `cid`. `within_rate` is the
+/// The frames to send for `frame`, from `user_id` on `connection`. `within_rate` is the
 /// connection's rate limiter's verdict on this frame.
 pub(crate) async fn frames_for<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     frame: &[u8],
     user_id: &str,
-    cid: u64,
+    connection: ConnectionFacts,
     within_rate: bool,
 ) -> Vec<Vec<u8>> {
+    let cid = connection.cid;
     let max_frame = kernel
         .documents_relay()
         .map(|relay| relay.config.max_request_frame_bytes);
@@ -40,7 +42,7 @@ pub(crate) async fn frames_for<R: Ratchet + Send + Sync + 'static>(
             payload: WorkspaceProtocolPayload::Request(request),
             request_id,
         }) => {
-            let response = process_command_with_user_and_cid(kernel, &request, user_id, Some(cid))
+            let response = process_on_connection(kernel, &request, user_id, connection)
                 .await
                 .unwrap_or_else(|e| WorkspaceProtocolResponse::Error(e.to_string()));
             answered(response, request_id)

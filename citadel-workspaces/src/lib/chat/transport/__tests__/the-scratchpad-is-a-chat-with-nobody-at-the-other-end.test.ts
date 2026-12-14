@@ -21,6 +21,7 @@ import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { SendMessageOptions } from '@/lib/p2p/message-sender-types';
 import type { ChatMessage, ChatTransport, HistoryEvent, HistoryPort } from '../chat-transport';
 import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
+import { countedLocalSendIds } from '@/lib/chat/transport/__tests__/doubles/counted-local-send-ids';
 
 const ME: bigint = 41n;
 const BOB: bigint = 42n;
@@ -41,6 +42,7 @@ function world(): { transport: ChatTransport; sent: Sent[] } {
   const transport: ChatTransport = createScratchpadTransport({
     messenger,
     self: { cid: ME, username: 'me', displayName: 'Me' },
+    local: countedLocalSendIds(),
     opening: { opener: async () => { throw new Error('not opened here'); } },
     blobs: scratchpadBlobs(ME, db, sha256Hex),
     // jsdom's File has no arrayBuffer(); the bytes the picker would hand over, by name.

@@ -34,7 +34,7 @@ function offeringAgent(): AgentPort & { sent: Fields[] } {
 
 async function joinBegun(io: RecordingDevice): Promise<{ sent: Fields[]; begun: Promise<unknown> }> {
   const port: AgentPort & { sent: Fields[] } = offeringAgent();
-  const agent: JoiningAgent = joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), (): Promise<Uint8Array | null> => pairingWakeKey(io));
+  const agent: JoiningAgent = joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), (): Promise<Uint8Array | null> => pairingWakeKey(io), null);
   const begun: Promise<unknown> = agent.begin('Phone', 'https://acme.example');
   await begun.catch((): void => undefined);
   return { sent: port.sent, begun };

@@ -9,7 +9,8 @@
 use crate::fanout::{Change, FanoutBook};
 use crate::local_delivery::LocalDelivery;
 use crate::{
-    Backend, BackendError, MessageMetadata, NetworkError, UnderlyingSessionTransport, ILM,
+    Backend, BackendError, MessageMetadata, NetworkError, QueueLimitKind,
+    UnderlyingSessionTransport, ILM,
 };
 use citadel_io::tokio::sync::MutexGuard;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,18 @@ type Book<'a, M> = MutexGuard<'a, Option<FanoutBook<M>>>;
 
 #[path = "fanout_report.rs"]
 mod report;
+
+#[path = "fanout_behind.rs"]
+mod behind;
+
+#[path = "fanout_stored.rs"]
+pub(crate) mod stored;
+
+#[path = "fanout_shed.rs"]
+mod shed;
+
+#[path = "fanout_roster.rs"]
+mod roster;
 
 impl<M, B, L, N> ILM<M, B, L, N>
 where
@@ -32,11 +45,12 @@ where
         let mut guard = self.fanouts.lock().await;
         if guard.is_none() {
             let stored = self.backend.load_value(FANOUTS_KEY).await?;
-            let book = match stored {
-                Some(bytes) => bincode2::deserialize(&bytes)
+            let mut book: FanoutBook<M> = match stored {
+                Some(bytes) => stored::decode(&bytes)
                     .map_err(|e| BackendError::StorageError(format!("the fan-out record: {e}")))?,
                 None => FanoutBook::default(),
             };
+            self.owe_what_is_lacking(&mut book);
             *guard = Some(book);
         }
         Ok(guard)
@@ -47,7 +61,7 @@ where
         guard: &mut Book<'_, M>,
         next: FanoutBook<M>,
     ) -> Result<(), BackendError<M>> {
-        let bytes = bincode2::serialize(&next)
+        let bytes = stored::encode(&next)
             .map_err(|e| BackendError::StorageError(format!("the fan-out record: {e}")))?;
         self.backend.store_value(FANOUTS_KEY, &bytes).await?;
         **guard = Some(next);
@@ -55,7 +69,9 @@ where
     }
 
     /// Sends `contents` to every device of `account`, and a copy to this node's account's other
-    /// devices. Refused as a whole, with nothing queued, when any copy is refused (a cap).
+    /// devices. A device whose stream is at its cap does not hold the others back: it falls
+    /// behind and is owed the message (behind.rs). Refused as a whole, with nothing queued, when
+    /// no device of `account` took a copy and one could not, or at the total cap.
     /// `hint` says what the contents are, so a copy may be compressed (`send_to_with_hint`).
     /// Accepted with no copy queued when the account's roster is not known yet: its devices
     /// receive it as they appear (`JoinPolicy`).
@@ -84,18 +100,43 @@ where
                 _ => None,
             })
             .collect();
+        let cap = self.limits.max_pending_per_peer();
         let mut queued = Vec::new();
+        let (mut reached, mut refused) = (false, None);
         for device in devices {
-            match self.enqueue(device, contents.clone(), hint).await {
+            let theirs = M::account_of(&device) == account;
+            let sent = if next.behind.is_behind(&device) {
+                Err(self.still_behind(device, contents.clone()))
+            } else {
+                self.enqueue(device, contents.clone(), hint).await
+            };
+            match sent {
                 Ok(id) => {
                     next.joined(serial, device, id);
                     queued.push((device, id));
+                    reached |= theirs;
+                }
+                Err(
+                    err @ NetworkError::QueueFull {
+                        limit: QueueLimitKind::PerPeer,
+                        ..
+                    },
+                ) => {
+                    log::warn!(target: "ism", "[ILM-FANOUT] {device} is at its cap; it is behind and owed message #{serial}");
+                    next.behind.missed(device, serial, cap);
+                    if theirs && refused.is_none() {
+                        refused = Some(err);
+                    }
                 }
                 Err(err) => {
                     self.withdraw(&queued).await;
                     return Err(err);
                 }
             }
+        }
+        if let Some(err) = refused.filter(|_| !reached) {
+            self.withdraw(&queued).await;
+            return Err(err);
         }
         if let Err(err) = self.save(&mut guard, next).await {
             self.withdraw(&queued).await;
@@ -134,50 +175,6 @@ where
         self.save_then_report(guard, next)
             .await
             .then_some(unrecorded)
-    }
-
-    /// Queues copies for devices that joined an account and withdraws those of devices that left,
-    /// then reports and settles what that changed.
-    pub(crate) async fn reconcile_devices(&self) {
-        let Ok(guard) = self.book().await else {
-            return;
-        };
-        let Some(book) = guard.as_ref().filter(|b| !b.records.is_empty()) else {
-            return;
-        };
-        let local = self.network.local_id();
-        let changes = book.plan(|a| self.delivery.directory.devices_of(a), local);
-        let unreported = !book.to_report(self.delivery.policy.as_ref()).is_empty();
-        if changes.is_empty() && !unreported {
-            return;
-        }
-        let mut next = book.clone();
-        for change in changes {
-            match change {
-                Change::Leave { serial, device, id } => {
-                    if let Err(e) = self.backend.clear_message_outbound(device, id).await {
-                        log::error!(target: "ism", "[ILM-FANOUT] {device} left; its copy msg_id={id} could not be withdrawn: {e:?}");
-                        continue;
-                    }
-                    log::info!(target: "ism", "[ILM-FANOUT] {device} left its account's roster; its copy msg_id={id} is withdrawn");
-                    next.left(serial, device);
-                }
-                Change::Join { serial, device } => {
-                    let Some(record) = next.record(serial) else {
-                        continue;
-                    };
-                    let contents = record.message.contents().clone();
-                    match self.enqueue(device, contents, None).await {
-                        Ok(id) => next.joined(serial, device, id),
-                        Err(e) => {
-                            log::warn!(target: "ism", "[ILM-FANOUT] {device} joined; a copy could not be queued for it yet: {e:?}");
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        self.save_then_report(guard, next).await;
     }
 
     pub(crate) async fn fanout_renumbered(

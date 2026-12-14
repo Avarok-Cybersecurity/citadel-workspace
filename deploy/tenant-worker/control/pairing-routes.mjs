@@ -51,10 +51,16 @@ export function networkOf(address) {
   return [0, 1, 2].map((i) => Number.parseInt(groups[i] || "0", 16).toString(16)).join(":");
 }
 
-/** The answer to a request under PAIR_PREFIX, from `box`. */
-export async function servePairing(cfg, request, path, box) {
+/**
+ * The answer to a request under PAIR_PREFIX, from `box`. `workspaceOrigin` admits one more kind of
+ * page on the shared box: a workspace's own host (pq-oauth's consent pop-up pairs a fresh window
+ * through the UI's box, so the approving app reads its own site's box).
+ */
+export async function servePairing(cfg, request, path, box, workspaceOrigin = async () => false) {
   const origin = request.headers.get("origin");
-  if (origin !== null && !cfg.allowedOrigins.includes(origin)) return refuse("cross-origin", "pairing answers the app's own site only", 403);
+  if (origin !== null && !cfg.allowedOrigins.includes(origin) && !(await workspaceOrigin(origin))) {
+    return refuse("cross-origin", "pairing answers the app's own site only", 403);
+  }
   const cors = origin === null ? {} : { "access-control-allow-origin": origin, vary: "Origin" };
   const response = await answer(request, path, box);
   for (const [name, value] of Object.entries(cors)) response.headers.set(name, value);

@@ -9,7 +9,7 @@
 import {
   HandoverRefusedError, handOverToInstalledAgent,
   type AccountRecordKey, type HandedOver, type HandoverPort, type HandoverRefusal, type InPageAgent,
-  type InternalServiceResponse, type StandbyAgent,
+  type InternalServiceResponse, type PageValuesTaken, type StandbyAgent,
 } from 'citadel-internal-service-wasm-client';
 import { keepMirrored, type Clock, type InstalledAgentWriter, type MirrorSteps } from './installed-agent-writer';
 
@@ -30,6 +30,8 @@ export interface PageHandoverSteps extends MirrorSteps, SignInSteps {
   endInPage(): Promise<void>;
   /** Opens the page's client on the installed agent. */
   bindInstalled(): Promise<void>;
+  /** Whether that agent reads the window's values, once it has greeted. */
+  installedPageValues(): Promise<PageValuesTaken>;
 }
 
 const SIGN_IN_POLL_MS: number = 250;
@@ -84,6 +86,7 @@ export async function handOverThisPage(steps: PageHandoverSteps): Promise<Instal
     inPage: steps.boundAgent,
     endInPage: (): Promise<void> => steps.endInPage(),
     bindInstalled: async (): Promise<HandoverPort> => { await steps.bindInstalled(); return steps.boundAgent; },
+    installedPageValues: (): Promise<PageValuesTaken> => steps.installedPageValues(),
     startStandby: async (): Promise<HandoverPort> => { imported = true; standby = await steps.inPage.startStandby(); return standby; },
     leaseTtlMs: BigInt(steps.leaseTtlMs),
   }).catch((error: unknown): never => {

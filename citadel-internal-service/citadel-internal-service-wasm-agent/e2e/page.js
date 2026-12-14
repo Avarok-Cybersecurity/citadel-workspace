@@ -11,6 +11,7 @@ import { keptConversations, moveKeptMessages } from './transport/kept-messages.j
 import { bringAccountsBack } from './transport/handover-return.js';
 import { agentStoreExists, probeAgentStore, storagePersistence } from './transport/agent-store.js';
 import { keptFiles, pageFiles } from './page-files.js';
+import { greetedPageValues as greeted, installedTransport } from './page-installed.js';
 
 const responses = [];
 const waiters = [];
@@ -45,6 +46,7 @@ const worker = () => new Worker('./worker/agent-worker.js', { type: 'module' });
 const base = (agent) => { const { role, ...rest } = agent; return rest; };
 
 const kind = (message) => Object.keys(message)[0];
+const greetedPageValues = async () => greeted(responses);
 
 const channelMessages = { reliable: 0, unreliable: 0 };
 // Test-only: when set, every send on this page's data channels is silently dropped while the
@@ -110,14 +112,14 @@ window.e2e = {
         return transport.kind;
     },
     /**
-     * The page bound to the installed agent at `url` from the start, as a page that found one
+     * The page bound to the installed agent at `url` (page-installed.js) from the start, as a page that found one
      * running does; `agent` is the in-page agent it keeps as a standby and starts if that dies.
      */
     async bindInstalled(url, agent, readyTimeoutMs) {
         window.e2e.agent = agent;
         window.e2e.readyMs = readyTimeoutMs;
         await initClient();
-        window.e2e.transport = createAgentTransport({ kind: 'loopback-websocket', url });
+        window.e2e.transport = installedTransport(url);
         await window.e2e.transport.connect(client);
         void pump();
     },
@@ -130,7 +132,7 @@ window.e2e = {
         await window.e2e.bindInstalled(url, agent, readyTimeoutMs);
         const everUsed = await agentStoreExists(agent.backend, navigator.storage, globalThis.indexedDB);
         await window.e2e.restartStandby();
-        const back = await bringAccountsBack(window.e2e.standby, clientPort, BigInt(leaseTtlMs));
+        const back = await bringAccountsBack(window.e2e.standby, clientPort, BigInt(leaseTtlMs), greetedPageValues);
         await window.e2e.mirror(leaseTtlMs);
         return { everUsed, kind: back.kind };
     },
@@ -171,10 +173,11 @@ window.e2e = {
             inPage: clientPort,
             endInPage: async () => { await client.close_connection(); await window.e2e.transport.close(); },
             bindInstalled: async () => {
-                window.e2e.transport = createAgentTransport({ kind: 'loopback-websocket', url });
+                window.e2e.transport = installedTransport(url);
                 await window.e2e.transport.reconnect(client);
                 return clientPort;
             },
+            installedPageValues: greetedPageValues,
             startStandby: async () => {
                 window.e2e.standby = await StandbyAgent.start(worker, base(window.e2e.agent), window.e2e.readyMs);
                 return window.e2e.standby;
@@ -219,7 +222,7 @@ window.e2e = {
     },
     /** Binds the client to the installed agent at `url` again (after a refused takeover). */
     async rebind(url) {
-        window.e2e.transport = createAgentTransport({ kind: 'loopback-websocket', url });
+        window.e2e.transport = installedTransport(url);
         await window.e2e.transport.reconnect(client);
     },
     /** Starts a standby again (after a refused takeover, say). */

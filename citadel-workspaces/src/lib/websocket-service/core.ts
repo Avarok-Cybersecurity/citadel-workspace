@@ -13,7 +13,8 @@ import { isLeaderSocketUp } from '../multi-instance/agent-socket-state';
 import * as connModule from '../connection';
 import type { SessionSecuritySettings } from '../security-utils';
 import type { WebSocketServiceConfig } from './types';
-import { resolveWebsocketUrl, readLoopbackAgentOrigin } from './resolve-url';
+import { resolveAgentEndpoints, readLoopbackAgentOrigin, type AgentEndpoint } from './resolve-url';
+import { readLoopbackBridge } from './loopback-bridge';
 import { createServiceModules, type ServiceModules } from './module-init';
 import { initService, waitForInit as waitForInitFn, resetService } from './initialization';
 import { sendRequest as sendRequestFn } from './send-request';
@@ -44,15 +45,15 @@ export class WebSocketServiceCore extends AnnouncedServiceState {
     // `window` is guarded rather than assumed: the guard is defensive (the only construction site
     // is the module-scope singleton in index.ts, and the import cycle above makes this module
     // unimportable in node regardless), and absent a browser the resolver throws by design.
-    const wsUrl: string = resolveWebsocketUrl(
+    const endpoints: readonly AgentEndpoint[] = resolveAgentEndpoints(
       config.websocketUrl,
       import.meta.env.VITE_WS_URL,
       typeof window !== 'undefined' ? window.location : undefined,
       typeof document !== 'undefined' ? readLoopbackAgentOrigin(document) : undefined,
-    );
+      typeof document !== 'undefined' ? readLoopbackBridge(document) : []);
 
     this.modules = createServiceModules(
-      wsUrl,
+      endpoints,
       config.messageHandler,
       config.errorHandler,
       {
@@ -150,7 +151,7 @@ export class WebSocketServiceCore extends AnnouncedServiceState {
 
   async disconnect(cid: bigint): Promise<void> { return this.modules.disconnectOps.disconnect(cid) }
 
-  async deregister(cid: bigint): Promise<void> { return this.modules.disconnectOps.deregister(cid) }
+  async deregister(cid: bigint, timeoutMs: number): Promise<void> { return this.modules.disconnectOps.deregister(cid, timeoutMs) }
 
   async disconnectAndClose(): Promise<void> {
     // Mirrors the disconnection handler in `websocket/initialization.ts`:

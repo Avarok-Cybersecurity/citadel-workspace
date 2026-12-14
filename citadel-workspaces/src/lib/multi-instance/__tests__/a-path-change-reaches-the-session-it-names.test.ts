@@ -61,7 +61,7 @@ describe('a path change is routed by the session it names', () => {
   });
 
   it('goes to that tab even when a request_id belongs to another one', () => {
-    instanceInboundRouter.registerPendingRequest('asked-by-other', 'other-tab');
+    instanceInboundRouter.registerPendingRequest('asked-by-other', 'other-tab', 'Message');
 
     expect(instanceInboundRouter.routeMessage(change('asked-by-other'))).toBe(true);
     const targets: unknown[] = instanceChannelMock.forwardToInstance.mock.calls.map((c: unknown[]) => c[0]);

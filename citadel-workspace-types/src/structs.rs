@@ -222,6 +222,12 @@ pub enum Permission {
     AppInstallAllowPeerCall,
     /// Grant an app `group.topic.subscribe` and `group.topic.publish`: the app's own channels
     AppInstallAllowGroupTopics,
+    /// Register, edit, disable and delete the outside apps that may sign members in (pq-oauth),
+    /// read their audit log and revoke one member's grant
+    ManageExternalApps,
+    /// Sign in to outside apps with this workspace account and keep what they were granted;
+    /// needed at consent and at every use, so taking it away cuts every grant at once
+    UseExternalApps,
 }
 
 impl Permission {
@@ -232,7 +238,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 52] = [
+    pub const ALL_VARIANTS: [Permission; 54] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -285,6 +291,8 @@ impl Permission {
         Self::AppInstallAllowPeerServe,
         Self::AppInstallAllowPeerCall,
         Self::AppInstallAllowGroupTopics,
+        Self::ManageExternalApps,
+        Self::UseExternalApps,
     ];
 
     /// Not called at runtime. Adding a variant to `Permission` fails to compile
@@ -344,6 +352,8 @@ impl Permission {
             Self::AppInstallAllowPeerServe => (),
             Self::AppInstallAllowPeerCall => (),
             Self::AppInstallAllowGroupTopics => (),
+            Self::ManageExternalApps => (),
+            Self::UseExternalApps => (),
         }
     }
 
@@ -674,6 +684,9 @@ impl DomainPermissions {
             | Permission::AppInstallAllowPeerServe
             | Permission::AppInstallAllowPeerCall
             | Permission::AppInstallAllowGroupTopics => false,
+            // Workspace-wide: which outside apps exist, and whether a member may sign in to them,
+            // are their standing in the workspace; no node's defaults hand either out.
+            Permission::ManageExternalApps | Permission::UseExternalApps => false,
         }
     }
 }

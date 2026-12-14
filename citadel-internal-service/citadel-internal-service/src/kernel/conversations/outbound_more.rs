@@ -1,7 +1,7 @@
 //! Reacting and marking read, on a window's behalf.
 
 use super::command::{self, AckKind};
-use super::engine::{preferences, store, to_peer, Change, Engine};
+use super::engine::{preferences, store, to_peer, to_peer_plain, Change, Engine};
 use super::envelope::raw_envelope;
 use super::io::ConversationIo;
 use super::outbound::Outcome;
@@ -62,8 +62,8 @@ impl Engine {
             .await;
             if send_receipts {
                 let receipt = command::ack(AckKind::Read, &message.id, io.now_ms());
-                if let Err(e) = to_peer(io, cid, peer, receipt).await {
-                    citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: read receipt for {} not sent: {e}", message.id);
+                if let Err(e) = to_peer_plain(io, cid, peer, receipt).await {
+                    citadel_sdk::logging::debug!(target: "citadel", "[CONVERSATIONS] {cid}: read receipt for {} not sent: {e}", message.id);
                 }
             }
         }

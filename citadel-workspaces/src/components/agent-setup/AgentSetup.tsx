@@ -1,14 +1,9 @@
 import React from 'react';
-import {
-  agentPlatformCandidates,
-  agentRunCommand,
-  installerFamily,
-  type AgentPlatform,
-} from '@/lib/agent-download';
+import { agentPlatformCandidates, installerFamily, type AgentPlatform } from '@/lib/agent-download';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
-import { readLoopbackAgentOrigin } from '@/lib/websocket-service/resolve-url';
 import { OneClickInstall } from './OneClickInstall';
 import { AgentSetupAdvanced } from './AgentSetupAdvanced';
+import { runCommandForThisPage } from './run-command';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
 import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
 
@@ -34,14 +29,7 @@ export interface AgentSetupProps {
  */
 export const AgentSetup: React.FC<AgentSetupProps> = ({ layout, navigatorRef }) => {
   const candidates: AgentPlatform[] = agentPlatformCandidates(navigatorRef);
-  // Derived from the page, so the command is right for THIS deployment: the origin that may
-  // drive the agent. See agentRunCommand. Linux's form when the device has no build: it is
-  // the one shown beside the archives someone on another machine would fetch.
-  const runCommand: string = agentRunCommand({
-    platform: candidates[0] ?? 'linux-x64',
-    pageOrigin: window.location.origin,
-    loopbackOrigin: readLoopbackAgentOrigin(document),
-  });
+  const runCommand: string = runCommandForThisPage(candidates);
 
   // Before the install steps: when the browser is what blocks the page, reinstalling fixes
   // nothing. Granting reloads whatever the ledger says: a connection stuck on the prompt never

@@ -11,7 +11,18 @@
  * `local-network-access`); both are tried, newest first. A browser that knows neither has
  * no such gate, which is `unknown` here: nothing to explain.
  */
+import { isLoopbackHost } from '@/lib/websocket-service/resolve-url';
+
 export type LoopbackAccess = 'granted' | 'prompt' | 'denied' | 'unknown';
+
+/**
+ * The permission as it bears on this page: a page served from loopback reaches its agent through
+ * its own origin's /ws, which the permission never governs, so there it reads as 'unknown'.
+ * `pageHost`: location.host.
+ */
+export function accessForPage(pageHost: string, access: LoopbackAccess): LoopbackAccess {
+  return isLoopbackHost(pageHost) ? 'unknown' : access;
+}
 
 export const LOOPBACK_PERMISSION_NAMES: readonly string[] = ['loopback-network', 'local-network-access'];
 

@@ -4,16 +4,37 @@ import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { act, expect, SECURITY, step, waitFor } from './drive.mjs';
 
-/** The native installed agent (examples/e2e_agent.rs), logging to `<dir>.log`. */
+/**
+ * How the E2E pages reach the installed agent: E2E_INSTALLED_TRANSPORT=webtransport serves them
+ * WebTransport alone (the hosted page's route, by the agent's menu-bar link); unset, the
+ * WebSocket bridge every handover E2E was written against. Anything else stops the run.
+ */
+const TRANSPORTS = ['websocket', 'webtransport'];
+const transport = process.env.E2E_INSTALLED_TRANSPORT ?? 'websocket';
+if (!TRANSPORTS.includes(transport)) throw new Error(`E2E_INSTALLED_TRANSPORT must be one of ${TRANSPORTS} (got ${transport})`);
+
+/** The native installed agent (examples/e2e_agent.rs), logging to `<dir>.log`. `url` is the
+ * address a page binds to (page-installed.js), known once it has started. */
 export function installedAgent(bin, port, origin, dir) {
     let child = null;
+    let url = null;
+    const args = [`127.0.0.1:${port}`, origin, dir, ...(transport === 'webtransport' ? ['webtransport'] : [])];
     return {
-        url: `ws://127.0.0.1:${port}`,
+        get url() {
+            if (url === null) throw new Error('the installed agent has not started');
+            return url;
+        },
         start() {
-            child = spawn(bin, [`127.0.0.1:${port}`, origin, dir], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info' } });
+            child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info' } });
             child.stderr.on('data', (d) => appendFileSync(`${dir}.log`, d));
             return new Promise((resolve, reject) => {
-                child.stdout.on('data', (d) => { appendFileSync(`${dir}.log`, d); if (String(d).includes('e2e agent on')) resolve(); });
+                child.stdout.on('data', (d) => {
+                    appendFileSync(`${dir}.log`, d);
+                    const on = /e2e agent on (ws:\/\/\S+|wt:\/\/\S+ link (\S+)),/.exec(String(d));
+                    if (on === null) return;
+                    url = on[2] === undefined ? on[1] : `wt:${on[2]}`;
+                    resolve();
+                });
                 child.on('exit', (code) => reject(new Error(`the installed agent exited: ${code}`)));
             });
         },

@@ -20,17 +20,17 @@ export interface SendMessageOptions {
   /** The card of a link in the message (lib/chat/link-card). */
   linkCard?: LinkCard | null;
   /**
-   * Fired once the message exists in the transcript as a pending bubble --
-   * i.e. once it is visible and, if it later fails, retryable from there.
-   *
-   * The composer clears on this, NOT on the promise resolving. Everything
-   * before this point (peer registration, CheckState) can take tens of
-   * seconds, and for that whole window the text sat in the composer with Send
-   * enabled: pressing Enter again minted a second messageId and delivered a
-   * genuine duplicate. Clearing any earlier would lose the text on the
-   * failures that happen before the bubble exists.
+   * Fired once the agent has stored the message as pending (its Appended event), before the send's
+   * own answer. The chat no longer waits for it to draw the bubble or clear the composer: both
+   * happen at Send (lib/chat/transport/optimistic-send). A direct chat's next send waits for it, so
+   * the agent stores and numbers messages in the order they were typed (peer-local-sends).
    */
   onOptimisticAppend?: () => void;
+  /**
+   * The request the agent echoes on the stored copy's Appended event. A window that showed the
+   * message at Send names it, so the stored copy settles that bubble (lib/chat/transport/peer-local-sends).
+   */
+  requestId?: string;
 }
 
 export interface MessageSenderConfig {

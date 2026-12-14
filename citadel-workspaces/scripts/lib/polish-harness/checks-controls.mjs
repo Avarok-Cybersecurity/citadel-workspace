@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { newParityContext } from '../ci-parity.mjs';
 
-export const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
+/** Every finite animation over: a spinner turns for ever (index.css keeps it turning under reduced motion), and waiting on it would never end. */
+export const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) =>
+  a.effect?.getComputedTiming().iterations === Infinity || a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 
 /** WCAG 2.2 target size minimum, in CSS px. */
 const MIN_TARGET = 24;

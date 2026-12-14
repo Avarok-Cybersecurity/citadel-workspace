@@ -32,6 +32,13 @@ export interface ConversationEventDeps {
   resync: () => Promise<void>;
 }
 
+/** `p2p:message-sent`: the reader's own message is stored; `requestId` is the send that asked for it, where one did. */
+export interface MessageSent {
+  readonly peerCid: bigint;
+  readonly message: P2PMessage;
+  readonly requestId?: string | null;
+}
+
 /** The event inside an inbound message, if it is one. */
 export function conversationEventOf(message: unknown): ConversationEvent | null {
   const m: Record<string, unknown> = (message ?? {}) as Record<string, unknown>;
@@ -61,10 +68,15 @@ export function createConversationEventApplier(deps: ConversationEventDeps): (ev
     switch (event.kind) {
       case 'Appended':
         if (message && (await deps.holdInMemory(peer, message))) {
-          deps.notifyMessage(message);
           if (message.sender_cid === event.cid) {
-            deps.emit('p2p:message-sent', { peerCid: peer, message });
+            // Before the announcement: the window that sent it puts the stored copy in the place of
+            // the bubble it showed at Send, by the request named here (peer-local-sends), so the
+            // announcement then finds it shown and adds no second one.
+            const sent: MessageSent = { peerCid: peer, message, requestId: event.request_id };
+            deps.emit('p2p:message-sent', sent);
+            deps.notifyMessage(message);
           } else {
+            deps.notifyMessage(message);
             deps.emit('p2p:message-received', {
               peerCid: peer, messageId: message.id, text: message.content, timestamp: message.timestamp, message,
             });

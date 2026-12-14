@@ -27,6 +27,7 @@ import { createPeerGroupTransport } from '../peer-group-transport';
 import { groupLog } from '../group-log';
 import type { PeerGroupChatIO } from '../peer-group-chat-io';
 import type { ChatSelf, ChatTransport, HistoryPage } from '../chat-transport';
+import { countedLocalSendIds } from '@/lib/chat/transport/__tests__/doubles/counted-local-send-ids';
 
 vi.mock('@/lib/workspace-service', async () => ({
   default: (await import('./doubles/channel-server')).channelServer.service,
@@ -62,7 +63,7 @@ function peerGroup(restored: string[]): ChatTransport {
     holdsForAway: (): boolean => false,
     transfers: { acceptTransfer: async (): Promise<void> => undefined, declineTransfer: async (): Promise<void> => undefined, cancelTransfer: async (): Promise<void> => undefined },
   };
-  return createPeerGroupTransport({ groupId: PEER_GROUP, groupName: 'Friends', self: SELF, sendGate: gate(), io, clock: browserClock });
+  return createPeerGroupTransport({ groupId: PEER_GROUP, groupName: 'Friends', self: SELF, sendGate: gate(), io, clock: browserClock, ...countedLocalSendIds() });
 }
 
 beforeEach((): void => {

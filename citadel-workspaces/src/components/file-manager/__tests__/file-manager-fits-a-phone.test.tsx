@@ -51,7 +51,9 @@ describe('the P2P chat header', () => {
   it('can actually truncate a long peer name', () => {
     const source: string = read('src/components/p2p/P2PChatHeader.tsx');
     // The truncate was inert without this: a flex item defaults to
-    // min-width:auto and never narrows below max-content.
-    expect(source).toMatch(/<div className="min-w-0">\s*<h3 className="truncate/);
+    // min-width:auto and never narrows below max-content. Desktop and phone both; measured in a browser
+    // by check:peer-identity (checks-chat-header, the long-name state).
+    expect(source).toMatch(/<div className="flex min-w-0 flex-col[^"]*">\s*<h3 className="truncate/);
+    expect(source).toMatch(/className="flex min-h-\[44px\] min-w-0 flex-col[^"]*">\s*<span className="block truncate/);
   });
 });

@@ -4,7 +4,7 @@ use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, Unboun
 use intersession_layer_messaging::testing::{
     delivery_to, Address, DeviceMessage, InMemoryBackend, InMemoryNetwork, Roster, TEST_LIMITS,
 };
-use intersession_layer_messaging::{Backend, IlmOptions, Queues, ILM};
+use intersession_layer_messaging::{Backend, IlmOptions, QueueLimits, Queues, ILM};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,9 +35,22 @@ impl World {
     where
         B: Backend<DeviceMessage> + Clone + Send + Sync + 'static,
     {
+        self.node_limited(device, store, TEST_LIMITS).await
+    }
+
+    /// `node`, with queue caps of its own.
+    pub async fn node_limited<B>(
+        &self,
+        device: Address,
+        store: &B,
+        limits: QueueLimits,
+    ) -> (Node<B>, Inbox)
+    where
+        B: Backend<DeviceMessage> + Clone + Send + Sync + 'static,
+    {
         let (app, inbox) = unbounded_channel();
         let queues = Queues {
-            limits: TEST_LIMITS,
+            limits,
             on_acknowledged: Arc::new(self.reports.clone()),
             delivery: delivery_to(Arc::new(self.roster.clone())),
             numbering: Default::default(),

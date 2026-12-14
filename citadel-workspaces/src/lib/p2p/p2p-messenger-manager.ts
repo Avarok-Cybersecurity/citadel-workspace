@@ -72,12 +72,12 @@ export class P2PMessengerManager extends EventListenerManager {
     };
     this.agent = bindAgentConversations((e, h) => this.listen(e, h), { ownCid: resolveCurrentCid, getOrCreateConversation: (p, u) => cm.getOrCreateConversation(p, u), holdInMemory: (p, m) => cm.holdInMemory(p, m), clearMessages: (p) => cm.clearMessages(p), notifyMessage: (m) => notifyEach(this.messageListeners, 'p2p message', m), notifyStatus: (id, st) => notifyEach(this.messageStatusListeners, 'p2p message status', id, st), notifyArrived: (p, m) => notifyMessageArrived(arrival, p, m), emit: (e, d) => this.emit(e, d), resync: () => this.loadCachedMessages().then(() => this.emit('p2p:messages-loaded')), peers: () => cm.getAllConversations().map((c) => c.peerCid), activePeer: () => this.activeConversationPeerCid, findMessage: async (p, id) => cm.getConversation(p)?.messages.find((m) => m.id === id) ?? messagePaginationStore.findMessageInPages(p, id) });
     this.presenceManager = new PresenceManager({
-      sendCommand: (peerCid, layer): Promise<void> => this.messageSender.sendRawMessage(peerCid, layer),
+      sendCommand: (peerCid, layer): Promise<void> => this.messageSender.sendPlainMessage(peerCid, layer),
       getConnectedPeers: (): bigint[] => Array.from(this.conversationManager.getConnections().entries()).filter(([, c]) => c).map(([p]): bigint => p)
     });
     this.checkStateManager = new CheckStateManager({
       timeout: TIMEOUT.CHECKSTATE_MS,
-      sendToP2P: (peerCid, bytes, compressionHint): Promise<void> => this.messageSender.sendRawBytes(peerCid, bytes, compressionHint),
+      sendPlain: (peerCid, command): Promise<boolean> => this.messageSender.trySendPlainCommand(peerCid, command),
       getCurrentCid: (): Promise<bigint | null> => resolveCurrentCid(),
       getLastMessageIndex: (peerCid): number => this.conversationManager.getOrCreateConversation(peerCid).lastMessageIndex
     });

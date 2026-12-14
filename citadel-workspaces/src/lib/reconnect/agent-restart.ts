@@ -1,43 +1,94 @@
 /**
- * The first moments after this page loses an agent it was connected to.
+ * The first moments after this page loses an agent it was connected to, and the escalation after
+ * them (owner-approved redesign, 2026-12-13).
  *
  * An in-page agent that died is replaced, with its sessions back, in about a second; an installed
- * one restarting takes little longer. Saying at once that the agent cannot be reached was wrong by
- * the time it was read, and the dialog that said so took the keyboard: what the person was typing
- * went to it and was lost. So a loss is "Reconnecting…" for `AGENT_RESTART_GRACE_MS`, and only one
- * that lasts longer is reported as before.
+ * one restarting takes little longer, and one installing an update longer still. Saying at once
+ * that the agent cannot be reached was wrong by the time it was read, and the dialog that said so
+ * took the keyboard: what the person was typing went to it and was lost. So a loss is:
  *
- * A first connection that fails is not a restart: nothing was there to come back.
+ * - nothing for `AGENT_PILL_DELAY_MS`, so a blip never flickers;
+ * - then a small pill, "Reconnecting…" (or "Updating Citadel Agent…" while a "Restart to update"
+ *   is under way), until `AGENT_RESTART_GRACE_MS` (`AGENT_UPDATE_GRACE_MS` for an update);
+ * - then `escalated`: the connection dialog's turn.
+ *
+ * When the agent answers after anything was shown, "Connected" shows for `AGENT_CONNECTED_PILL_MS`.
+ *
+ * A first connection that fails is not a restart: nothing was there to come back, so it escalates
+ * at once (the dialog opens on it, as before), and its recovery is announced the same way.
  */
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import type { WindowTimer } from '@/lib/page-timer';
 
-export const AGENT_RESTART_GRACE_MS: number = 3_000;
-export const AGENT_RESTARTING_MESSAGE: string = 'Reconnecting…';
+export const AGENT_PILL_DELAY_MS: number = 1_000;
+export const AGENT_RESTART_GRACE_MS: number = 20_000;
+export const AGENT_UPDATE_GRACE_MS: number = 90_000;
+export const AGENT_CONNECTED_PILL_MS: number = 2_000;
 
-/** True during those moments. */
-export const agentRestarting: ValueStore<boolean> = createValueStore<boolean>('agent-restarting', false);
+export type AgentLossNotice =
+  | { readonly kind: 'none' }
+  /** Lost under a second ago: nothing shown yet. */
+  | { readonly kind: 'quiet'; readonly updating: boolean }
+  | { readonly kind: 'pill'; readonly updating: boolean }
+  /** The grace is over, or a first connection failed: the dialog may open. */
+  | { readonly kind: 'escalated' }
+  /** Back, after something was shown. */
+  | { readonly kind: 'connected' };
+
+const NONE: AgentLossNotice = { kind: 'none' };
+
+export const agentLossNotice: ValueStore<AgentLossNotice> = createValueStore<AgentLossNotice>('agent-loss-notice', NONE);
+
+/** Whether a loss is still in its grace: what holds the dialog back. */
+export function isWithinGrace(notice: AgentLossNotice): boolean {
+  return notice.kind === 'quiet' || notice.kind === 'pill';
+}
 
 export interface AgentRestartDeps {
   on: (event: string, handler: (payload: unknown) => void) => void;
   after: WindowTimer;
-  show: (restarting: boolean) => void;
+  show: (notice: AgentLossNotice) => void;
+  /** Whether a "Restart to update" is under way (restart-controller.ts), read when the loss begins. */
+  updating: () => boolean;
 }
 
 export function installAgentRestartNotice(deps: AgentRestartDeps): void {
   let connected: boolean = false;
-  let cancel: () => void = (): void => undefined;
+  let current: AgentLossNotice = NONE;
+  let cancels: Array<() => void> = [];
+
+  const set = (next: AgentLossNotice): void => {
+    current = next;
+    deps.show(next);
+  };
+  const cancelAll = (): void => {
+    for (const cancel of cancels) cancel();
+    cancels = [];
+  };
 
   const lost = (): void => {
-    if (!connected) return;
+    if (!connected) {
+      if (current.kind === 'none') set({ kind: 'escalated' });
+      return;
+    }
     connected = false;
-    deps.show(true);
-    cancel = deps.after((): void => deps.show(false), AGENT_RESTART_GRACE_MS);
+    cancelAll();
+    const updating: boolean = deps.updating();
+    set({ kind: 'quiet', updating });
+    cancels = [
+      deps.after((): void => set({ kind: 'pill', updating }), AGENT_PILL_DELAY_MS),
+      deps.after((): void => set({ kind: 'escalated' }), updating ? AGENT_UPDATE_GRACE_MS : AGENT_RESTART_GRACE_MS),
+    ];
   };
   const up = (): void => {
     connected = true;
-    cancel();
-    deps.show(false);
+    cancelAll();
+    if (current.kind === 'pill' || current.kind === 'escalated') {
+      set({ kind: 'connected' });
+      cancels = [deps.after((): void => set(NONE), AGENT_CONNECTED_PILL_MS)];
+    } else if (current.kind !== 'connected') {
+      set(NONE);
+    }
   };
 
   deps.on('on-ws-connection-success', up);

@@ -54,4 +54,9 @@ takes_kept_files: boolean,
 /**
  * The same for the conversations a browser kept (`KeptMessages`).
  */
-takes_kept_messages: boolean, };
+takes_kept_messages: boolean, 
+/**
+ * This agent imports the window's values a handover carries (`AccountRecordKey::PageValues`).
+ * False from an agent that does not say: the page strips them before importing there.
+ */
+takes_page_values: boolean, };

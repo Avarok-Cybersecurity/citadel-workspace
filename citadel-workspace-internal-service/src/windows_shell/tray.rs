@@ -5,6 +5,7 @@
 //! else. The menu is `shell_menu::entries`; this draws it and carries out what is chosen.
 
 use super::{login_item, native};
+use crate::agent_link;
 use crate::shell_menu::{self, Entry, MenuAction};
 use std::path::PathBuf;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -21,6 +22,8 @@ pub struct Config {
     /// The site this agent serves; `None` leaves the "open it" items out.
     pub workspace: Option<String>,
     pub log: PathBuf,
+    /// `<data dir>/loopback-wt/link`, read when the site is opened (agent_link.rs).
+    pub agent_link: Option<PathBuf>,
 }
 
 fn icon() -> Result<Icon, String> {
@@ -82,11 +85,19 @@ fn perform(
     tray: &mut Option<TrayIcon>,
 ) {
     let opened = match action {
-        MenuAction::OpenWorkspace => config.workspace.as_deref().map(native::open),
-        MenuAction::CreateWorkspace => config
-            .workspace
-            .as_deref()
-            .map(|o| native::open(&shell_menu::create_url(o))),
+        MenuAction::OpenWorkspace => config.workspace.as_deref().map(|o| {
+            native::open(&agent_link::with_link(
+                o,
+                agent_link::read(config.agent_link.as_deref()).as_deref(),
+            ))
+        }),
+        MenuAction::CreateWorkspace => config.workspace.as_deref().map(|o| {
+            let link = agent_link::read(config.agent_link.as_deref());
+            native::open(&agent_link::with_link(
+                &shell_menu::create_url(o),
+                link.as_deref(),
+            ))
+        }),
         MenuAction::About => config
             .workspace
             .as_deref()

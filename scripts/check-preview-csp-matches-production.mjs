@@ -91,7 +91,7 @@ for (const raw of unique) {
   // it present would force vite's PRODUCTION_CSP to name a value that only a
   // hosted deployment sets, and preview would then be more permissive than the
   // stack it is modelling -- the exact inversion this check exists to prevent.
-  const policy = raw.replace('${LOOPBACK_AGENT_ORIGIN}', '').replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
+  const policy = raw.replace('${LOOPBACK_AGENT_ORIGIN}', '').replace('${LOOPBACK_BRIDGE_ORIGIN}', '').replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
   if (policy !== declared[1]) {
     problems.push(
       'PRODUCTION_CSP does not match the policy nginx serves.\n' +
@@ -102,14 +102,15 @@ for (const raw of unique) {
 }
 
 // The Worker's policy is built by a function, not written as a literal, so it is
-// called rather than parsed: an empty loopback agent is the same removal applied
-// to nginx's `${LOOPBACK_AGENT_ORIGIN}` above.
+// called rather than parsed: an empty loopback agent and bridge are the same removal
+// applied to nginx's `${LOOPBACK_AGENT_ORIGIN}` and `${LOOPBACK_BRIDGE_ORIGIN}` above, and an
+// empty pairing origin is the compose stack's, whose page is its own drop box's site.
 const { contentSecurityPolicy } = await import(pathToFileURL(WORKER_UI).href);
 if (typeof contentSecurityPolicy !== 'function') {
   console.error(`${WORKER_UI} exports no contentSecurityPolicy — this check verified nothing about the Worker.`);
   process.exit(1);
 }
-const workerPolicy = contentSecurityPolicy('');
+const workerPolicy = contentSecurityPolicy('', '', '');
 if (workerPolicy !== declared[1]) {
   problems.push(
     'PRODUCTION_CSP does not match the policy the tenant Worker serves.\n' +

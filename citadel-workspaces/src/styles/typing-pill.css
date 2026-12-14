@@ -1,0 +1,60 @@
+/* The chat header's typing pill (components/p2p/status-line/TypingPill). Three dots in a staggered
+ * wave, eased, soft opacity and a small lift, 1.2s a loop; only while someone is typing, so a hidden
+ * pill costs nothing. Lite motion swaps the keyframe for an opacity-only pulse (never zeroes the
+ * transform: see index.css); reduced motion, from the OS or the Animations switch, stops the dots
+ * and shows the word beside them (a phone's compact pill: the word alone). */
+.typing-pill {
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.typing-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.75;
+}
+@keyframes typing-wave {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2.5px); }
+}
+@keyframes typing-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+[data-typing='true'] .typing-dot {
+  animation: typing-wave 1.2s cubic-bezier(0.45, 0, 0.55, 1) infinite both;
+}
+[data-typing='true'] .typing-dot:nth-child(2) { animation-delay: 0.16s; }
+[data-typing='true'] .typing-dot:nth-child(3) { animation-delay: 0.32s; }
+.lite-motion [data-typing='true'] .typing-dot {
+  animation-name: typing-pulse !important;
+  animation-duration: 1.8s !important;
+}
+.typing-word {
+  display: none;
+}
+.reduce-motion .typing-word {
+  display: inline;
+}
+.reduce-motion [data-typing] .typing-dot {
+  animation: none !important;
+}
+.reduce-motion [data-compact='true'] .typing-dots {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-word {
+    display: inline;
+  }
+  [data-typing] .typing-dot {
+    animation: none !important;
+  }
+  [data-compact='true'] .typing-dots {
+    display: none;
+  }
+}

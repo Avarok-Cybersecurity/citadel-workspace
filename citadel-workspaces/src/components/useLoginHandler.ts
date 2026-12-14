@@ -12,6 +12,7 @@ import { redirectToExistingSession } from './login-session-redirect';
 import { loginWithPassword, type LoginResult } from './login-with-password';
 import { SignInServerRefusal } from '@/lib/sessions/sign-in-server';
 import { RefusedDevice } from '@/lib/sign-in/refused-device';
+import { offersDeviceSignIn } from '@/lib/sign-in/offers-device';
 import { JoinRefused } from '@/lib/sessions/join-live-session';
 import { moveRefusal } from '@/lib/sessions/move-refusal';
 import { passkeysAvailableHere } from '@/lib/passkey';
@@ -118,7 +119,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, moveHe
   const reportFailure = (err: unknown): void => {
     // A human check that was missing or failed is shown on the check itself.
     if (admission.settle(err)) return;
-    setOfferDevice(err instanceof RefusedDevice || (err instanceof SignInServerRefusal && err.reason === 'no_such_account'));
+    setOfferDevice(offersDeviceSignIn(err));
     if (err instanceof RefusedDevice) { setInvalidField('username'); setError(err.message); return; }
     if (err instanceof SignInServerRefusal) { setInvalidField('username'); setError(err.message); return; }
     if (err instanceof JoinRefused) { setInvalidField('password'); setError(err.message); return; }

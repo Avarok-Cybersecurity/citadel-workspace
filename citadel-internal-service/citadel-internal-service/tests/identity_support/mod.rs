@@ -19,6 +19,7 @@ use citadel_internal_service_test_common as common;
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_sdk::prefabs::server::client_connect_listener::ClientConnectListenerKernel;
 use citadel_sdk::prelude::*;
+use citadel_user::auth::pq::admission::AdmissionPolicy;
 use futures::StreamExt;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -59,6 +60,15 @@ impl ChallengeServer {
 pub async fn spawn_challenge_server(
     named_port: Option<u16>,
     seed: Arc<Mutex<[u8; 32]>>,
+) -> Result<ChallengeServer, Box<dyn Error>> {
+    spawn_challenge_server_admitting(named_port, seed, None).await
+}
+
+/// As [`spawn_challenge_server`], and with `admission` every fresh sign-in needs its token.
+pub async fn spawn_challenge_server_admitting(
+    named_port: Option<u16>,
+    seed: Arc<Mutex<[u8; 32]>>,
+    admission: Option<Arc<dyn AdmissionPolicy>>,
 ) -> Result<ChallengeServer, Box<dyn Error>> {
     let first = tokio::net::lookup_host("localhost:0")
         .await?
@@ -106,7 +116,12 @@ pub async fn spawn_challenge_server(
     let (server, _) = common::server_test_node_on_listener(
         Box::new(kernel) as Box<dyn NetKernel<StackedRatchet>>,
         listener,
-        |_| {},
+        |builder| {
+            let _ = builder.with_server_misc_settings(ServerMiscSettings {
+                admission,
+                ..common::pq::pq_server_misc()
+            });
+        },
     );
     let task = tokio::spawn(async move {
         let _ = server.await;

@@ -13,7 +13,7 @@
  * stops a keyboard or screen-reader user lands in the two levels asserted here.
  */
 
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Result } from 'axe-core';
 import {
@@ -27,6 +27,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
+import { pressUntilOpened, type WizardOpening } from '../lib/open-registration.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
@@ -237,10 +238,20 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
  * an account on it the sign-in button reads "Use another account", so a name would find it only
  * on a device that has none.
  */
-async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
-  const button = page.getByTestId(testid);
+type EntryId = 'sign-in-button' | 'create-account-button' | 'manage-accounts-button';
+
+/** What each first-screen entry opens: a press is checked by it (open-registration.ts). */
+const ENTRY_OPENS: Record<EntryId, (page: Page) => Locator> = {
+  'create-account-button': (page: Page): Locator => page.getByTestId('server-address-input'),
+  'sign-in-button': (page: Page): Locator => page.locator('#username'),
+  'manage-accounts-button': (page: Page): Locator => page.locator('[role="dialog"]').first(),
+};
+
+async function pressEntry(page: Page, testid: EntryId): Promise<void> {
+  const button: Locator = page.getByTestId(testid);
   await expect(button).toBeVisible({ timeout: 30_000 });
-  await button.click({ force: true });
+  const result: WizardOpening = await pressUntilOpened(page, button, ENTRY_OPENS[testid](page), testid);
+  expect(result, `pressing ${testid} should open what it leads to`).toBe('opened');
 }
 
 /**
@@ -314,7 +325,10 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
     await page.route(IN_PAGE_AGENT_BINARY, (route) => route.abort());
     await page.routeWebSocket('**/ws', (ws) => ws.close());
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
-    await expect(page.getByText(/Don't have the agent running/i)).toBeVisible({ timeout: 120_000 });
+    const dialog: Locator = page.getByTestId('connection-retry-modal');
+    await expect(dialog).toBeVisible({ timeout: 120_000 });
+    // The download offer is the dialog's primary action on a device that never reached an agent.
+    await expect(dialog.getByRole('link', { name: /^Download/ }).first()).toBeVisible();
     await expectNoBlockingViolations(page, `connection-failure/${scheme}`);
   });
 
@@ -322,7 +336,8 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
     await page.routeWebSocket('**/ws', (ws) => ws.close());
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await expect(page.getByTestId('agent-download-chip-link')).toBeVisible({ timeout: 120_000 });
-    await expect(page.getByText(/Don't have the agent running/i)).toHaveCount(0);
+    // Asked once the chip proves the page is up, so the absence is a reading, not an instant pass.
+    await expect(page.getByTestId('connection-retry-modal')).toHaveCount(0);
     await expectNoBlockingViolations(page, `in-page-agent/${scheme}`);
   });
 

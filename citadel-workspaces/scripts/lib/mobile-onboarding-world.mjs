@@ -5,6 +5,7 @@
  * (src/lib/mobile-onboarding/__tests__/user-agents.ts); a UA added there belongs here too.
  */
 import { devices } from 'playwright';
+import { dismissConnectionFailure } from './preview-world.mjs';
 
 export const INVITE_SERVER = 'acme.example.test';
 export const INVITE_PATH = `/?join=1&server=${INVITE_SERVER}`;
@@ -156,6 +157,8 @@ export const PATHS = [
 
   { name: 'a desktop browser (unchanged)', ...DESKTOP, start: '/?onboarding=0', run: async (page, h) => {
     await page.getByTestId('sign-in-button').waitFor({ timeout: 20_000 });
+    // With no agent the page says so over the landing; the landing is what is measured.
+    await dismissConnectionFailure(page);
     await h.audit(page, 'desktop landing', 'main');
     return (await page.getByTestId('mobile-onboarding').count()) === 0 ? 'landing' : 'onboarding';
   }, expect: 'landing' },

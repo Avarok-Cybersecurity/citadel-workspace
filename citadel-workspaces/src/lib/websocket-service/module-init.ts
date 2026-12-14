@@ -7,7 +7,8 @@
 
 import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
-import { instanceManager, instanceChannel, instanceInboundRouter } from '../multi-instance';
+import type { AgentEndpoint } from './resolve-url';
+import { instanceManager, instanceChannel } from '../multi-instance';
 import type { AckResult } from '../multi-instance/outbound-queue-types';
 import {
   LocalDBOperations,
@@ -52,7 +53,7 @@ export interface ServiceCallbacks {
 }
 
 export function createServiceModules(
-  websocketUrl: string,
+  agentEndpoints: readonly AgentEndpoint[],
   messageHandler: ((message: unknown) => void) | undefined,
   errorHandler: ((error: Error) => void) | undefined,
   callbacks: ServiceCallbacks
@@ -102,7 +103,7 @@ export function createServiceModules(
   });
 
   const initOps: WebSocketInitialization = new WebSocketInitialization({
-    websocketUrl,
+    agentEndpoints,
     messageHandler,
     errorHandler,
     onClientCreated: callbacks.onClientCreated,
@@ -127,7 +128,6 @@ export function createServiceModules(
 
 export async function askLeaderForCapabilities(): Promise<LeaderAnswer> {
   const requestId: string = crypto.randomUUID();
-  instanceInboundRouter.registerPendingRequest(requestId, instanceManager.instanceId);
   const result: AckResult = await instanceChannel.sendToLeader({ __agentCapabilitiesProxy: true }, requestId);
   if (result.status === 'error') throw new Error(`The leader could not say what the agent hosts: ${result.error}`);
   const data: unknown = result.data;

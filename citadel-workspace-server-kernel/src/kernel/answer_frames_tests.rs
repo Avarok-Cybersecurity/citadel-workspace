@@ -6,7 +6,12 @@ use citadel_workspace_types::request_frame::answer_digest;
 use citadel_workspace_types::{WorkspaceProtocolPayload, WorkspaceProtocolResponse};
 
 async fn frames(kernel: &Kernel, frame: &str, within_rate: bool) -> Vec<Vec<u8>> {
-    frames_for(kernel, frame.as_bytes(), "boss", 9, within_rate).await
+    let connection = crate::kernel::external_apps::ConnectionFacts {
+        cid: 9,
+        generation: 0,
+        connected_at_ms: 0,
+    };
+    frames_for(kernel, frame.as_bytes(), "boss", connection, within_rate).await
 }
 
 fn response(frame: &[u8]) -> WorkspaceProtocolResponse {

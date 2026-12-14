@@ -39,7 +39,7 @@ async fn nothing_in_the_scratchpad_is_ever_sent() {
         .expect("a note can be deleted");
 
     assert!(
-        agent.sent.lock().is_empty(),
+        agent.sent.lock().is_empty() && agent.plain.lock().is_empty(),
         "the scratchpad sent {:?}",
         agent.sent_commands()
     );

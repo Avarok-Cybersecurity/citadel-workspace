@@ -56,6 +56,8 @@ export type PaneMessage = Omit<P2PMessage, 'sender_cid' | 'recipient_cid'> & Par
   readonly link_preview?: unknown;
   /** What the server said became of the reader's own peer-group message (group-send-outcome). */
   readonly sendNote?: { readonly text: string; readonly failed: boolean };
+  /** The id the bubble was first shown under, kept when the transport's copy replaced it (reconcile-list). */
+  readonly renderKey?: string;
 };
 
 export type ChatMessage = PaneMessage & {

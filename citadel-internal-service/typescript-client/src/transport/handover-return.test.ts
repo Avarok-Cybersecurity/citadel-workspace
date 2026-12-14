@@ -38,7 +38,7 @@ function agents(held: WriterLease | null | undefined, refuses = false) {
 describe('a page that opens on the installed agent', () => {
     it('gives it what the browser had, before anything else', async () => {
         const a = agents(lease('InPageAgent'));
-        assert.deepEqual(await bringAccountsBack(a.standby, a.installed, 15_000n), { kind: 'given-back', lease: lease('InstalledAgent'), written: ['Identity'] });
+        assert.deepEqual(await bringAccountsBack(a.standby, a.installed, 15_000n, async () => 'takes-page-values'), { kind: 'given-back', lease: lease('InstalledAgent'), written: ['Identity'] });
         assert.deepEqual(a.asked, ['standby GetWriterLease', 'standby ExportAccountRecords', 'installed ImportAccountRecords']);
         const [{ records, lease: intent }] = a.imports as [{ records: unknown; lease: unknown }];
         assert.deepEqual(records, { lease: lease('InPageAgent'), records: RECORDS });
@@ -47,16 +47,16 @@ describe('a page that opens on the installed agent', () => {
 
     it('copies nothing over what the installed agent wrote last, or where the browser never had an account', async () => {
         const its = agents(lease('InstalledAgent'));
-        assert.deepEqual(await bringAccountsBack(its.standby, its.installed, 15_000n), { kind: 'already-there', lease: lease('InstalledAgent') });
+        assert.deepEqual(await bringAccountsBack(its.standby, its.installed, 15_000n, async () => 'takes-page-values'), { kind: 'already-there', lease: lease('InstalledAgent') });
         // The WASM client renders Rust's None as undefined.
         const none = agents(undefined);
-        assert.deepEqual(await bringAccountsBack(none.standby, none.installed, 15_000n), { kind: 'never-here' });
+        assert.deepEqual(await bringAccountsBack(none.standby, none.installed, 15_000n, async () => 'takes-page-values'), { kind: 'never-here' });
         for (const a of [its, none]) assert.deepEqual(a.asked, ['standby GetWriterLease']);
     });
 
     it('says why when the installed agent does not take them', async () => {
         const a = agents(lease('InPageAgent'), true);
-        await assert.rejects(bringAccountsBack(a.standby, a.installed, 15_000n), (e: unknown) => e instanceof HandoverRefusedError && e.reason === 'Store');
+        await assert.rejects(bringAccountsBack(a.standby, a.installed, 15_000n, async () => 'takes-page-values'), (e: unknown) => e instanceof HandoverRefusedError && e.reason === 'Store');
     });
 
     it('has the installed agent go on by itself, as the writer after the browser’s, where that cannot be read', async () => {

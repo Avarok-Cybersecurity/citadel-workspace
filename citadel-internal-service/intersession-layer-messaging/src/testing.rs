@@ -71,6 +71,12 @@ impl MessageMetadata for TestMessage {
     fn initial_message_id() -> Self::MessageId {
         0
     }
+    fn stored_peer(device: &Self::PeerId) -> Result<Vec<u8>, String> {
+        crate::peer_by_serde(device)
+    }
+    fn peer_from_stored(bytes: &[u8]) -> Result<Self::PeerId, String> {
+        crate::peer_from_serde(bytes)
+    }
 }
 
 #[cfg(test)]

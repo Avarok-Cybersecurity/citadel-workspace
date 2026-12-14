@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verify the certificate and key the agent compiles in: the files main.rs's include_bytes! names,
+ * Verify the certificate and key the agent compiles in: the files legacy_wss_bridge.rs's include_bytes! names,
  * read from that line rather than repeated here. lib/certificate-validity.mjs holds the rule.
  *
  *   node scripts/verify-agent-certificate.mjs --floor-days 30   a build that will be published

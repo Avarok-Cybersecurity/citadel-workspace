@@ -28,6 +28,20 @@ pub(crate) struct OfferBlob {
     pub(crate) label: String,
 }
 
+/// A sign-in window's offer and the app it signs in for. Unlike a device's label, the app is part
+/// of the code's commitment (`committed_digest`): the code is version 2, so only an approver that
+/// reads this blob answers it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct WindowOfferBlob {
+    pub(crate) offer: PairingOffer,
+    pub(crate) app: String,
+}
+
+/// What the server's roster calls a sign-in window: at most a device label's 64 characters.
+pub(crate) fn window_label(app: &str) -> String {
+    format!("Sign-in for {app}").chars().take(64).collect()
+}
+
 /// What the grant carries for the agent (the SDK's `GrantContents::account`): where the account
 /// is, the server's one-time enrolment, the account's RE-VFS roots, and, in a handover, the
 /// identity root and the devices it approved.

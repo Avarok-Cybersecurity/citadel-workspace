@@ -84,6 +84,8 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   AppInstallAllowPeerServe: 'Can let an app they install answer requests sent straight to a member’s device by the same app, without the workspace server in between',
   AppInstallAllowPeerCall: 'Can let an app they install send requests straight to other members’ devices running the same app',
   AppInstallAllowGroupTopics: 'Can let an app they install keep its own topics with the other members who use it',
+  ManageExternalApps: 'Can register outside apps that sign people in with this workspace, and cap what they may read, never above their own role',
+  UseExternalApps: 'Can sign in to outside apps with this workspace account, letting them read only what they choose and their role allows',
 };
 
 /**

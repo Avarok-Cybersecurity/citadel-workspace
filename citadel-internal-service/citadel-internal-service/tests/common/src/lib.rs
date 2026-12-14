@@ -3,6 +3,7 @@ pub mod agent_ilm;
 pub mod coturn;
 pub mod group;
 pub mod group_rejoin;
+pub mod group_send;
 pub mod multi_window;
 pub mod node_settings;
 mod ports;
@@ -12,6 +13,7 @@ pub mod pq_files;
 pub mod pq_window;
 mod pq_window_bridge;
 pub mod slow_downlink;
+pub mod takeover;
 /// The session settings a test names when the test is not about them: the SDK's named choice
 /// for a session whose application chooses none.
 pub use citadel_sdk::prelude::default_session_security_settings;
