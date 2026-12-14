@@ -128,3 +128,6 @@ runs:
       with:
         shared-key: ${{ inputs.cache-key }}
         cache-on-failure: ${{ inputs.cache-on-failure }}
+        # In citadel-workspace, where this is developed, the cache is shared with that repository's
+        # own jobs and already full: only master's runs save one there.
+        save-if: ${{ github.repository != 'Avarok-Cybersecurity/citadel-workspace' || github.ref == 'refs/heads/master' }}

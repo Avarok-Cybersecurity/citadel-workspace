@@ -873,6 +873,9 @@ jobs:
       - name: The tracking-identifier check's own tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/tracking-ids.test.mjs
+      - name: The SDK's and the docs engine's jobs here are their own workflows'
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/folded-workflow.test.mjs && node scripts/build-folded-workflows.mjs --check
       # scripts/monorepo-export.mjs: a folder goes back to its public repository as a branch, and its
       # crates' publish plan is computed. Nothing here reaches a remote: the tests build their own.
       - name: A folder's export matches its tree, hides nothing it drops, and never pushes or publishes
@@ -4043,8 +4046,8 @@ jobs:
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
-  # The agent's and its messaging layer's own suites, which ran in their own repositories until
-  # those were folded in: each runs when the change touches what it tests, in every tier. Skipped
+  # The own suites of the agent, its messaging layer, the SDK and the docs engine, which ran in
+  # their own repositories until those were folded in: each runs when the change touches what it tests, in every tier. Skipped
   # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
@@ -4057,6 +4060,22 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'ilm-suite') }}
     uses: ./.github/workflows/ilm.yml
+  # Generated from the folders' own workflows (scripts/build-folded-workflows.mjs).
+  sdk-suite:
+    name: SDK suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'sdk-suite') }}
+    uses: ./.github/workflows/citadel-protocol.yml
+  docs-engine-suite:
+    name: Docs engine suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-suite') }}
+    uses: ./.github/workflows/citadel-docs.yml
+  docs-engine-bench:
+    name: Docs engine benchmark
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-bench') }}
+    uses: ./.github/workflows/citadel-docs-bench.yml
 
   all-green:
     name: Validation passed
@@ -4085,6 +4104,9 @@ jobs:
       - turn-relay-tests
       - agent-suite
       - ilm-suite
+      - sdk-suite
+      - docs-engine-suite
+      - docs-engine-bench
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
     # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and
