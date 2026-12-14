@@ -12,7 +12,7 @@ pub(super) type Conversations = (
     crate::kernel::conversations::engine_fake::FakeAgent,
 );
 
-fn chat(id: &str) -> Vec<u8> {
+pub(super) fn chat(id: &str) -> Vec<u8> {
     let envelope = Envelope {
         sender_cid: ALICE,
         recipient_cid: BOB,

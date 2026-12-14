@@ -30,6 +30,7 @@ mod letting_go;
 mod listing_notice;
 pub(crate) mod own_mailbox;
 mod own_sync;
+mod peer_mailbox;
 mod queues;
 mod refusal;
 mod registry;
@@ -108,6 +109,13 @@ pub(crate) trait HostIo: Send + Sync + 'static {
         body: Vec<u8>,
         ttl_ms: Option<u64>,
     ) -> BoxFuture<'static, Result<(), String>>;
+    /// The server now holds these chat messages of `cid`'s for a device of `peer_cid`'s that no
+    /// live link reached (peer_mailbox.rs): recorded on each, without waiting on it, as ILM's
+    /// send path calls this.
+    fn held_by_server(&self, cid: u64, peer_cid: u64, message_ids: Vec<String>);
+    /// Whether `peer` is a registered peer of `cid`'s: only a peer's deposits are read. Not
+    /// known (the registry unreadable) is not one.
+    fn is_peer(&self, cid: u64, peer: u64) -> BoxFuture<'static, Result<bool, String>>;
     /// What the mailbox holds for this device of `cid`, not yet committed.
     fn mailbox_take(&self, cid: u64) -> BoxFuture<'static, Result<Vec<MailboxCopy>, String>>;
     /// Keep each sender's items through the seq given: the mailbox lets them go.

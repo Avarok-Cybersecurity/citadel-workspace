@@ -73,6 +73,23 @@ impl FakeMailbox {
         }
     }
 
+    /// Another account `cid`'s deposit from its device `from`: in every device's box.
+    pub(super) fn deposit_from(&self, cid: u64, from: DeviceId, body: Vec<u8>) {
+        let seq = {
+            let mut seq = self.seq.lock();
+            *seq += 1;
+            *seq
+        };
+        for items in self.boxes.lock().values_mut() {
+            items.push(MailboxCopy {
+                from_cid: cid,
+                from_device: from,
+                seq,
+                body: body.clone(),
+            });
+        }
+    }
+
     /// Account `cid`'s deposit for account `to`: its own other devices', or another account's.
     pub(super) fn deposit_for(
         &self,

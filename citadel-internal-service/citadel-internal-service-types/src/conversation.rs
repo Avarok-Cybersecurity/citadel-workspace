@@ -168,6 +168,12 @@ pub struct ConversationMessage {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub stored_at: Option<f64>,
+    /// Whether the server holds this message for the recipient's device, which no live link
+    /// reached when it was sent: it is delivered from the device's mailbox when the device
+    /// signs in. Absent from a message never deposited, and from one stored before this was kept.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub held_by_server: Option<bool>,
 }
 
 /// What a window may change on a message it did not author the content of:

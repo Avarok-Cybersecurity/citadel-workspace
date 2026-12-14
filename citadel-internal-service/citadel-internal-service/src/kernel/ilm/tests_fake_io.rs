@@ -51,6 +51,9 @@ impl HostIo for FakeAgent {
     }
 
     fn connected_peers(&self, _cid: u64) -> Vec<(u64, DeviceId)> {
+        if !self.linked.load(Ordering::SeqCst) {
+            return Vec::new();
+        }
         vec![(self.peer, *self.peer_device.lock())]
     }
 
@@ -96,8 +99,27 @@ impl HostIo for FakeAgent {
         body: Vec<u8>,
         ttl_ms: Option<u64>,
     ) -> BoxFuture<'static, Result<(), String>> {
+        if to == self.peer {
+            if let Some(theirs) = self.peer_mailbox.lock().upgrade() {
+                theirs.deposit_from(cid, self.device, body.clone());
+            }
+        }
         self.mailbox.deposit_for(cid, to, self.device, body, ttl_ms);
         Box::pin(async { Ok(()) })
+    }
+
+    fn held_by_server(&self, cid: u64, peer_cid: u64, message_ids: Vec<String>) {
+        assert_eq!(cid, self.cid);
+        self.held.lock().push((peer_cid, message_ids));
+    }
+
+    fn is_peer(&self, _: u64, peer: u64) -> BoxFuture<'static, Result<bool, String>> {
+        let answer = if self.peer_list_fails.swap(false, Ordering::SeqCst) {
+            Err("the peer list was not read".to_string())
+        } else {
+            Ok(peer == self.peer)
+        };
+        Box::pin(async move { answer })
     }
 
     fn mailbox_take(&self, _: u64) -> BoxFuture<'static, Result<Vec<MailboxCopy>, String>> {

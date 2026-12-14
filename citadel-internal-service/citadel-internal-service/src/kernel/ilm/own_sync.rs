@@ -1,5 +1,6 @@
-//! Takes the frames the account's other devices deposited for this one and feeds them to its
-//! ILM (own_mailbox.rs). Ends with the ILM.
+//! Takes the frames deposited in this device's mailbox and feeds them to its ILM: the account's
+//! other devices' (own_mailbox.rs), and its peers', which the server held while no live link
+//! reached this device (peer_mailbox.rs). Ends with the ILM.
 
 use super::own_mailbox::{commit_through, decode};
 use super::roster_io::Rosters;
@@ -27,10 +28,6 @@ pub(super) async fn run(
         if inbound.is_closed() {
             return;
         }
-        // An account with no other device has nothing in its mailbox from one.
-        if rosters.own_devices().is_empty() {
-            continue;
-        }
         let items = match io.mailbox_take(cid).await {
             Ok(items) => items,
             Err(e) => {
@@ -45,17 +42,42 @@ pub(super) async fn run(
         }) {
             rosters.changed(cid);
         }
-        for item in items.iter().filter(|item| item.from_cid == cid) {
+        // A peer list that could not be read decides nothing: the round is left uncommitted and
+        // its items are taken again. Frames already passed on arrive twice, which ILM ignores.
+        let mut unsure = false;
+        for item in &items {
             let Some(own) = decode(&item.body) else {
                 continue;
             };
             if own.to != local.device {
                 continue;
             }
+            let peer_cid = if item.from_cid == cid {
+                own.about.unwrap_or(cid)
+            } else {
+                match io.is_peer(cid, item.from_cid).await {
+                    Ok(true) => {
+                        // Its device answers over the server too, until a link reaches it.
+                        if !rosters.listed(&PeerAddress::new(item.from_cid, item.from_device)) {
+                            rosters.changed(item.from_cid);
+                        }
+                        item.from_cid
+                    }
+                    Ok(false) => {
+                        warn!(target: "citadel", "[ILM-OWN] {cid}: a frame from {}, not a peer, in the mailbox; dropped", item.from_cid);
+                        continue;
+                    }
+                    Err(e) => {
+                        debug!(target: "citadel", "[ILM-OWN] {cid}: {e}; {}'s deposit is taken again", item.from_cid);
+                        unsure = true;
+                        continue;
+                    }
+                }
+            };
             let notification = MessageNotification {
                 message: own.frame,
                 cid,
-                peer_cid: own.about.unwrap_or(cid),
+                peer_cid,
                 request_id: None,
             };
             match wire::decode_notification(&notification.message) {
@@ -64,20 +86,23 @@ pub(super) async fn run(
                         sender_device: item.from_device,
                         local,
                     };
-                    if inbound
-                        .send(wire::into_inbound_frame(decoded, notification, over))
-                        .is_err()
-                    {
+                    let frame = wire::into_inbound_frame(decoded, notification, over);
+                    // The depositor is who the server says it is: a frame naming another sender is not taken.
+                    if frame.payload.source_id().cid != item.from_cid {
+                        warn!(target: "citadel", "[ILM-OWN] {cid}: a frame deposited by {} names another sender; dropped", item.from_cid);
+                        continue;
+                    }
+                    if inbound.send(frame).is_err() {
                         return;
                     }
                 }
                 Err(_) => {
-                    warn!(target: "citadel", "[ILM-OWN] {cid}: an unreadable frame from another device; dropped")
+                    warn!(target: "citadel", "[ILM-OWN] {cid}: an unreadable frame from {}; dropped", item.from_cid)
                 }
             }
         }
         let through = commit_through(&items);
-        if through.is_empty() {
+        if unsure || through.is_empty() {
             continue;
         }
         if let Err(e) = io.mailbox_commit(cid, through).await {

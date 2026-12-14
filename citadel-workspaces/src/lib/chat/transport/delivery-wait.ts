@@ -14,6 +14,14 @@ export const NOT_DELIVERED_AFTER_MS: number = 60_000;
 export const SENT_LABEL: string = 'Sent, waiting for delivery';
 export const NOT_DELIVERED_LABEL: string = 'Not delivered yet, retrying';
 
+/**
+ * A message the server holds in the peer's device mailbox, which no live link reached when it was
+ * sent (the agent's `held_by_server`): delivered from there when that device signs in.
+ */
+export function heldByServerLabel(peerName: string): string {
+  return `Held by the server until ${peerName}'s device connects`;
+}
+
 /** An overdue message whose peer the agent is dialling: what it waits for, in plain words. */
 export function waitingForDeviceLabel(peerName: string): string {
   return `Waiting for ${peerName}'s device to connect`;

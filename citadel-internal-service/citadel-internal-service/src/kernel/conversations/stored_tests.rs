@@ -60,6 +60,7 @@ pub(crate) fn page(peer: u64, owner: u64) -> ConversationPage {
         transfer_progress: Some(0.5),
         virtual_path: None,
         stored_at: None,
+        held_by_server: None,
     };
     ConversationPage {
         peer_cid: peer,

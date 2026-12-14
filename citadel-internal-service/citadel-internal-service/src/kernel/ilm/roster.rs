@@ -48,6 +48,13 @@ impl Roster {
         Some(devices)
     }
 
+    /// The devices with a mailbox: on the admitted listing, which only a published, verified
+    /// mailbox key puts them on, and not revoked. A device known only by linking has none.
+    pub(crate) fn mailboxes(&self) -> BTreeSet<DeviceId> {
+        let listed = self.listed.clone().unwrap_or_default();
+        listed.difference(&self.revoked).copied().collect()
+    }
+
     /// Takes in a fresh admitted listing and the revocation list judged with it.
     pub(crate) fn listed(&mut self, devices: BTreeSet<DeviceId>, revoked: BTreeSet<DeviceId>) {
         self.ever_listed.extend(devices.iter().copied());
