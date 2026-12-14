@@ -744,8 +744,8 @@ jobs:
       - name: Every tracked Cargo.lock resolves with --locked
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
-        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
-        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
+        # dependency added to it elsewhere left their locks stale, and only their own build jobs
+        # said so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
         # cache, all of it crate downloads.
         run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
       # Every tracked lock against deny.toml: advisories, licences, bans and sources. The tool's
@@ -768,6 +768,9 @@ jobs:
       - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
+      - name: The WASM stamps and the agent's release check name every crate cargo compiles
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
       - name: Run Type Check - citadel-workspaces
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Run from root for bundler moduleResolution (needs hoisted react)
@@ -1395,12 +1398,13 @@ jobs:
         # per push, and about a minute on every job's critical path.
         run: node scripts/check-setup-node-restores-the-npm-cache.mjs
 
-      - name: The server and the agent build against the same SDK
+      - name: Every workspace builds against the same forks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # They are separate cargo workspaces with separate lockfiles, so `cargo update`
         # in one moved that half of the system forward and left the other behind. When
         # this was added they were nine SDK commits apart, and the gap held a P2P
-        # connect fix, two hang fixes and a session-binding fix. A skew is invisible in
+        # connect fix, two hang fixes and a session-binding fix. The SDK is a folder now; the
+        # quinn and wtransport forks are still pinned once per workspace. A skew is invisible in
         # every log -- each side builds a valid dependency successfully.
         run: node scripts/check-git-deps-agree-across-lockfiles.mjs
 
@@ -2581,23 +2585,32 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
-      # The vendored document engine: citadel-workspaces/vendor/cdoc/PROVENANCE.json names a
-      # citadel-docs commit and toolchain; that commit is rebuilt with its own pinned recipe and every
+      # The vendored document engine: citadel-docs/ is built with its own pinned recipe and every
       # vendored file must be byte-identical. After the gates, so its toolchain install touches none of them.
-      - name: The citadel-docs commit the engine records
-        id: recorded
+      - id: cdoc-tools
         if: ${{ matrix.shard == 'b' && !cancelled() }}
-        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
-      - id: cdoc-source
-        if: ${{ matrix.shard == 'b' && !cancelled() && steps.recorded.outcome == 'success' }}
-        uses: ./.github/actions/cdoc-engine-source
-        with:
-          commit: ${{ steps.recorded.outputs.commit }}
+        uses: ./.github/actions/cdoc-engine-tools
       - id: cdoc-vendor-tests
-        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-source.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-tools.outcome == 'success' }}
         run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
-      - if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
+      - name: The vendored document engine is what citadel-docs builds
+        id: cdoc-check
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
         run: node scripts/build-cdoc-engine.mjs --check
+      - name: The engine this source builds, to commit
+        id: cdoc-rebuilt
+        if: ${{ matrix.shard == 'b' && failure() && steps.cdoc-check.outcome == 'failure' }}
+        run: node scripts/build-cdoc-engine.mjs --rebuild
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.shard == 'b' && failure() && steps.cdoc-rebuilt.outcome == 'success' }}
+        with:
+          name: cdoc-engine-vendored
+          path: |
+            citadel-workspaces/public/cdoc/
+            citadel-workspaces/public/fonts/cdoc/
+            citadel-workspaces/vendor/cdoc/
+            citadel-workspaces/src/lib/cdoc/generated/
+          if-no-files-found: error
       # Tests that wait on real time run here, on a GitHub-hosted runner, not in Tier 0, which can
       # land on the shared Mac: the owner's rule, after a loaded Mac failed the deadline test (run
       # 47751253234). This job already has the checkout and Node, so they cost no job of their own.

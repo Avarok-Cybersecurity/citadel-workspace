@@ -82,17 +82,17 @@ citadel-ihttp-types = { path = "citadel-ihttp-types", version = "0.1.0" }
 # Without default features: a native member names "std" and "filesystem" itself; the in-page
 # agent (wasm32) must not have them, as the SDK's own browser build does not (argon2's
 # parallel mode, under "std", spawns threads a browser does not have).
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_crypt = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_proto = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
+citadel_sdk = { path = "../citadel-protocol/citadel_sdk", default-features = false }
+citadel_logging = { path = "../citadel-protocol/citadel_logging", default-features = false }
+citadel_types = { path = "../citadel-protocol/citadel_types", default-features = false }
+citadel_crypt = { path = "../citadel-protocol/citadel_crypt", default-features = false }
+citadel_io = { path = "../citadel-protocol/citadel_io", default-features = false }
+citadel_proto = { path = "../citadel-protocol/citadel_proto", default-features = false }
 # Tests only: a Flat group's application ciphertext, measured against the topic cap (app_topic.rs).
-citadel_treekem = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_treekem = { path = "../citadel-protocol/citadel_treekem" }
 # The account's device ids (`device_cert`) the ILM peer address names; also the server-side
 # post-quantum sign-in settings in tests (tests/common/src/pq.rs).
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
+citadel_user = { path = "../citadel-protocol/citadel_user", default-features = false }
 
 # Standard deps
 serde = { version = "1.0.104", features = ["derive"] }

@@ -1,6 +1,10 @@
 /**
- * Two Cargo workspaces that build halves of one running system must pin every
+ * Cargo workspaces that build parts of one running system must pin every
  * shared git dependency to the same revision.
+ *
+ * The SDK is a folder here now (citadel-protocol/), so it cannot skew. What is still pinned by
+ * revision is our forks of quinn and wtransport: a [patch] applies only in the workspace that
+ * declares it, so each declares its own. The history below is the SDK's, from when it was a pin.
  *
  * The server (this workspace) and the agent (citadel-internal-service/) speak
  * the Citadel protocol to each other. They are separate cargo workspaces with
@@ -35,6 +39,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCKFILES = [
   { label: 'server (parent workspace)', path: 'Cargo.lock' },
   { label: 'agent (citadel-internal-service)', path: 'citadel-internal-service/Cargo.lock' },
+  { label: 'SDK (citadel-protocol), which its own tests run', path: 'citadel-protocol/Cargo.lock' },
+  { label: 'tenant worker', path: 'deploy/tenant-worker/Cargo.lock' },
 ];
 
 /**
@@ -65,14 +71,14 @@ function gitPackages(text) {
 }
 
 const present = LOCKFILES.filter((l) => existsSync(join(ROOT, l.path)));
-if (present.length < 2) {
+if (present.length < LOCKFILES.length) {
   // A lock file that is not there cannot be compared. Say so rather than
   // passing silently: a gate that reports success on an empty comparison is the
   // failure mode this repository keeps finding.
   const missing = LOCKFILES.filter((l) => !existsSync(join(ROOT, l.path)));
   console.error(
     `SKIP: cannot compare git dependencies — ${missing.map((m) => m.path).join(', ')} ` +
-      `not present. Restore it with \`git checkout HEAD -- citadel-internal-service\`.`,
+      `not present.`,
   );
   process.exit(1);
 }
@@ -107,13 +113,12 @@ if (problems.length > 0) {
   console.error(`\nFAIL: ${problems.length} shared git dependenc(y|ies) disagree across lockfiles.\n`);
   for (const p of problems) console.error(`  ${p}\n`);
   console.error(
-    'These workspaces build two halves of ONE running system and speak a\n' +
+    'These workspaces build parts of ONE running system and speak a\n' +
       'versioned protocol to each other. A skew is invisible in the logs — each\n' +
       'side builds a valid dependency successfully — and surfaces as P2P hangs,\n' +
       'rekey timeouts and "flake".\n\n' +
-      'Align them: `cargo update -p <name> --precise <rev>` in the workspace that\n' +
-      'is behind, then rebuild BOTH images (see CLAUDE.md, "Updating citadel-sdk\n' +
-      'Dependencies" — a restart is not enough, the binaries are baked in).',
+      'Align them: give the workspace that is behind the same [patch] lines, then run\n' +
+      '`cargo update -p <name>` there.',
   );
   process.exit(1);
 }

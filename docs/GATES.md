@@ -126,7 +126,7 @@ there is judged as sampled and named.
 | `check-generated-artefacts-present.mjs` | The checks that follow consume generated artefacts. |
 | `check-generated-types-are-all-exported.mjs` | A generated type nothing exports is a type nobody can import. |
 | `check-generated-types-fresh.mjs` | The hand-copied TypeScript bindings must match the generated ones. |
-| `check-git-deps-agree-across-lockfiles.mjs` | Two Cargo workspaces that build halves of one running system must pin every shared git dependency to the same revision. |
+| `check-git-deps-agree-across-lockfiles.mjs` | Cargo workspaces that build parts of one running system must pin every shared git dependency to the same revision. |
 | `check-group-handlers-are-authorized.mjs` | Every group-chat request handler must ask a group authorization gate first. |
 | `check-handlers-cannot-panic.mjs` | A panic in a request handler is a request that hangs for ever. |
 | `check-hooks-are-installed.mjs` | This clone has its tracked hooks switched on. |
@@ -200,6 +200,7 @@ there is judged as sampled and named.
 | `check-wasm-matches-its-source.mjs` | The committed WASM binary must have been built from the committed source. |
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |
 | `check-wasm-ships-without-names.mjs` | The committed WASM binary must not carry the Rust function names in its "name" section. |
+| `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for. |
 | `check-wire-types-match-the-rust.mjs` | Every Rust type marked for export must have a generated TypeScript file, and every generated file must correspond to one. |
 | `check-workflow-graph.mjs` | The workflow graph holds together: required checks exist, release steps have PR twins, and no workflow dispatches another blind. |
 | `check-workflow-npm-scripts-exist.mjs` | Every `npm run X` in the workflow must name a script that exists where it runs. |

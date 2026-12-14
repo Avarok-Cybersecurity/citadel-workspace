@@ -3,10 +3,10 @@
 # client's, by the same pinned recipe (scripts/wasm-toolchain.env). Sourced by
 # scripts/regenerate-committed-pkg.sh. Needs WORKSPACE_ROOT and INTERNAL_SERVICE_ROOT set.
 #
-# The agent in a phone's page is the whole agent -- the service, its handlers, the connector,
-# the SDK -- so its source is the whole citadel-internal-service tree, not a list of
-# directories: the stamp's first line is that folder's tree (intersession-layer-messaging
-# included), and any agent change asks for a rebuild.
+# The agent in a phone's page is the whole agent -- the service, its handlers, the connector, the
+# SDK -- so its stamp names the whole citadel-internal-service tree and the SDK crates it compiles
+# (scripts/agent-source-trees.txt), and a change to either asks for a rebuild. source_stamp is
+# wasm-pkg.sh's, which the caller sources first.
 
 AGENT_CRATE_DIR=citadel-internal-service-wasm-agent
 AGENT_PKG_FILES=(
@@ -28,15 +28,6 @@ build_agent_wasm_pkg() {
     node "$WORKSPACE_ROOT/scripts/strip-wasm-names.mjs" "$crate/pkg/citadel_internal_service_wasm_agent_bg.wasm"
 }
 
-# The agent's tree at HEAD: refuses a working tree that differs from it, as the client's does.
-agent_wasm_source_stamp() {
-    if [ -n "$(git -C "$INTERNAL_SERVICE_ROOT" status --porcelain -- . 2>/dev/null)" ]; then
-        echo "ERROR: citadel-internal-service has uncommitted changes; commit them before stamping the agent pkg" >&2
-        return 1
-    fi
-    git -C "$INTERNAL_SERVICE_ROOT" rev-parse HEAD:./
-}
-
 # Copies the built pkg into <dest> (the tracked agent-pkg/) and stamps it: source, then bytes.
 commit_agent_pkg() {
     local dest="$1" file tmp
@@ -45,7 +36,7 @@ commit_agent_pkg() {
         cp "$INTERNAL_SERVICE_ROOT/$AGENT_CRATE_DIR/pkg/$file" "$dest/$file" || return 1
     done
     tmp="$(dirname "$dest")/.agent-wasm-source-tree.tmp"
-    if agent_wasm_source_stamp > "$tmp" \
+    if source_stamp "$WORKSPACE_ROOT/scripts/agent-source-trees.txt" > "$tmp" \
         && node "$WORKSPACE_ROOT/scripts/lib/pkg-content-hash.mjs" "$dest" >> "$tmp"; then
         mv "$tmp" "$dest/.wasm-source-tree"
         echo "  Stamped $dest/.wasm-source-tree"

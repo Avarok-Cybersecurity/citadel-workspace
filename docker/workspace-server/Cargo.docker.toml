@@ -8,7 +8,7 @@ members = [
     # NOTE: tests/common is excluded for Docker builds to prevent localhost-testing feature
 ]
 
-exclude = ["./citadel-internal-service"]
+exclude = ["./citadel-internal-service", "./citadel-protocol", "./citadel-docs"]
 
 resolver = "3"
 
@@ -47,29 +47,24 @@ citadel-workspace-internal-service = { path = "./citadel-workspace-internal-serv
 citadel-workspace-types = { path = "./citadel-workspace-types" }
 
 # The Documents relay's CRDT; MUST match the root Cargo.toml this file replaces.
-cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev = "e6e1cfdf91d30b6564f82e3fd50dcc01528ff4db" }
+cdoc-crdt = { path = "./citadel-docs/crates/cdoc-crdt" }
 
 # Secondary packages
 
 # Secondary package (for dev purposes, use the local path at ./citadel-internal-service)
 
 # Avarok deps
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_sdk = { path = "./citadel-protocol/citadel_sdk" }
 # citadel-workspace-types declares this as a dev-dependency (the credential-mirror
 # guard reads the SDK's real constants). Cargo parses EVERY dependency table when
 # it loads a workspace member's manifest, dev-dependencies included, so a missing
 # entry here fails the manifest outright — `cargo clippy` never starts and the
 # production server image cannot be built at all.
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_user = { path = "./citadel-protocol/citadel_user" }
+citadel_types = { path = "./citadel-protocol/citadel_types" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }
 # The SDK's runtime shim; MUST match the root Cargo.toml this file replaces.
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61", default-features = false }
-
-# Avarok deps (for dev purposes, use the local path at ../Citadel-Protocol)
-#citadel_sdk = { path = "../Citadel-Protocol/citadel_sdk" }
-#citadel_types = { path = "../Citadel-Protocol/citadel_types" }
-#citadel_logging = { path = "../Citadel-Protocol/citadel_logging" }
+citadel_io = { path = "./citadel-protocol/citadel_io", default-features = false }
 
 # Tauri plugins
 #tauri = { version = "2.4.1" }

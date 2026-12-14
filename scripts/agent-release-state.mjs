@@ -13,10 +13,12 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { IN_NO_AGENT } from "./lib/in-no-agent.mjs";
+import { posix } from "node:path";
 import { decide } from "./lib/agent-release-decision.mjs";
 import { releasedVersions } from "./lib/released-versions.mjs";
 import { publishedReleases } from "./lib/published-releases.mjs";
 import { lockClosure } from "./lib/lock-closure.mjs";
+import { listedPaths } from "./lib/source-trees.mjs";
 
 const MANIFEST = "citadel-workspace-internal-service/Cargo.toml";
 
@@ -25,7 +27,8 @@ const MANIFEST = "citadel-workspace-internal-service/Cargo.toml";
 // what people download. Named here: the hooks run this check on a change to a path it names.
 export const AGENT_INPUTS = [
   "citadel-workspace-internal-service",
-  "citadel-internal-service", // the agent's source, ILM inside it
+  // The agent's source, ILM inside it, and the citadel-protocol/ crates it compiles.
+  ...listedPaths("scripts/agent-source-trees.txt").map((path) => posix.join("citadel-internal-service", path)),
   "Cargo.toml",
   "apps/macos-agent",
   "packaging",

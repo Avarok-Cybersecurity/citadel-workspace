@@ -1,5 +1,4 @@
 {
-  "citadel_docs_commit": "830f2cbdf8ecadf936a75d467c0e6d2442d04758",
   "wasm_bindgen_version": "0.2.129",
   "wasm_opt_version": "123",
   "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
