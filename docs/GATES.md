@@ -172,6 +172,7 @@ there is judged as sampled and named.
 | `check-responsive-label-loss.mjs` | A control's only text may not be hidden by a responsive `hidden` class. |
 | `check-restart-policies.mjs` | Every long-running service must declare a restart policy. |
 | `check-runner-images-are-pinned.mjs` | No job runs on `ubuntu-latest`; every hosted Linux runner names its release. |
+| `check-rust-caches-are-shared-from-master.mjs` | Every Rust cache is saved from master only, every key a validation job reads is written by ci-cache-warm.yml, and every job sharing a key computes the same key (scripts/lib/rust-cache-keys.mjs says why each rule exists). |
 | `check-rust-modules-are-compiled.mjs` | Every .rs file under a crate's src/ must be reachable by a `mod` declaration. |
 | `check-secrets-are-compared-in-constant-time.mjs` | `String == String` in Rust compares lengths and then runs `memcmp`, which returns as soon as two bytes differ. |
 | `check-sender-identity.mjs` | A message's sender must come from the transport, never from its payload. |

@@ -35,9 +35,9 @@ jobs:
     # Hosted, never the shared Mac: these results depend on wall-clock time (test timeouts, reply
     # budgets), as internal-service-rust-tests says in validate.yml.
     runs-on: ${{ matrix.os }}
-    # macOS has no cache (Windows only, above), so it builds from nothing: 22 to 55 minutes for the
-    # build and about 10 for the tests across runs 48907270061 to 48957314263. 60 cut the slowest
-    # off five minutes into its tests with nothing failing; 90 bounds a hang above that spread.
+    # Cold, the macOS build took 22 to 55 minutes and the tests about 10 across runs 48907270061 to
+    # 48957314263. 60 cut the slowest off five minutes into its tests with nothing failing; 90
+    # bounds a hang above that spread, and still bounds a run whose cache missed.
     timeout-minutes: 90
     env:
       # Every integration test is its own binary, each linking the agent and the SDK. Line tables
@@ -56,13 +56,14 @@ jobs:
         if: startsWith(matrix.os, 'windows')
         shell: bash
         run: echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld" >> "$GITHUB_ENV"
-      # Windows only, and saved from master only: the repository's cache is already past its 10 GB,
-      # and a cache saved by a pull request or a queue run can be read by no other branch.
+      # Both OSes (rust-cache puts the OS and architecture in the key). Saved from master only, where
+      # ci-cache-warm.yml builds these binaries after every merge: a cache saved by a pull request or a
+      # queue run can be read by no other ref. This read was Windows-only and restored nothing in run
+      # 49193859668: nothing on master runs this workflow, so nothing ever saved the key.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        if: startsWith(matrix.os, 'windows')
         with:
           workspaces: citadel-internal-service
-          shared-key: agent-tests-windows
+          shared-key: agent-tests
           save-if: ${{ github.ref == 'refs/heads/master' }}
       # `websockets` is not a default feature, and without it the origin-policy and handshake tests
       # (which browser origins may open a control connection) are not compiled at all. Windows adds
@@ -181,6 +182,12 @@ jobs:
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/rust-toolchain
+      # The native E2E binaries' dependencies, warmed and saved on master by ci-cache-warm.yml.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: citadel-internal-service
+          shared-key: inpage-agent-release
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -188,17 +195,20 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
         working-directory: .
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-pack
-      - name: Build the release wasm, the E2E server and the installed agent
+      # The wasm under test is the committed agent-pkg and pkg: the bytes the site serves and a phone
+      # runs. This job rebuilt both with the latest wasm-pack (13 of its 28 build minutes in run
+      # 49193859668) and tested that build instead. validate.yml's wasm-rebuild-diff, which every job
+      # here waits for, proves the committed bytes are what this checkout's source builds to with the
+      # pinned recipe; the stamp checks below prove they were stamped from this checkout's source.
+      - name: The committed wasm was built from this checkout
+        working-directory: .
+        run: node scripts/check-agent-wasm-matches-its-source.mjs && node scripts/check-wasm-matches-its-source.mjs
+      - name: Build the E2E server and the installed agent, and lay out the page with the committed wasm
         run: |
-          rustup target add wasm32-unknown-unknown
           cargo build --release -p citadel-internal-service-wasm-agent --example e2e_server --example e2e_agent
-          wasm-pack build citadel-internal-service-wasm-agent --target web --release --out-dir "$RUNNER_TEMP/agent-pkg"
-          wasm-pack build citadel-internal-service-wasm-client --target web --release --out-dir "$RUNNER_TEMP/client-pkg"
           (cd typescript-client && npm run build)
-          citadel-internal-service-wasm-agent/e2e/assemble.sh "$RUNNER_TEMP/root" "$RUNNER_TEMP/agent-pkg" "$RUNNER_TEMP/client-pkg"
+          citadel-internal-service-wasm-agent/e2e/assemble.sh "$RUNNER_TEMP/root" \
+            "$GITHUB_WORKSPACE/citadel-workspace-client-ts/agent-pkg" "$GITHUB_WORKSPACE/citadel-workspace-client-ts/pkg"
       - name: Install Chromium and WebKit
         id: browsers
         uses: ./citadel-workspaces/.github/actions/install-chromium
