@@ -102,9 +102,21 @@ export async function dismissConnectionFailure(page, { timeout = 60_000 } = {}) 
 /** The in-page agent's WebAssembly module, by the name the build gives it (dist/assets). */
 export const IN_PAGE_AGENT_MODULE = /citadel_internal_service_wasm_agent_bg[^/]*\.wasm$/;
 
-/** No agent of either kind: abort the in-page agent's module for every page of `context`. */
+/** The in-page agent's worker script, which the page itself fetches (dist/assets). */
+export const IN_PAGE_AGENT_WORKER = /in-page-agent\.worker-[^/]*\.js$/;
+
+/**
+ * No agent of either kind: abort the in-page agent for every page of `context`.
+ *
+ * The worker script as well as its module. macOS WebKit fetches the module from inside the worker,
+ * where the context's routes do not reach, so refusing the module alone left the agent running
+ * there and a "no agent" check measured a page with one. The worker script is the page's own fetch.
+ * The service worker precaches that script too; its fetch goes through, or its install fails and
+ * the page never says it is ready to work offline.
+ */
 export async function withoutTheInPageAgent(context) {
   await context.route(IN_PAGE_AGENT_MODULE, (route) => route.abort());
+  await context.route(IN_PAGE_AGENT_WORKER, (route) => (route.request().serviceWorker() ? route.continue() : route.abort()));
 }
 
 /** The topmost dialog, or the document. Dialogs stack; the top one is the one the user is in. */
