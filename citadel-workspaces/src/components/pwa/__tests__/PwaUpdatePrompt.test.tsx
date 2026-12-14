@@ -60,6 +60,7 @@ const { PwaUpdatePrompt } = await import('../PwaUpdatePrompt');
 const { Toaster } = await import('@/components/ui/sonner');
 const { OfflineBanner } = await import('../OfflineBanner');
 const { clearDeployNoticeForTests } = await import('@/lib/pwa/deploy-notice');
+const { updateProgress, UPDATE_IDLE } = await import('@/lib/pwa/update-progress');
 
 function setOnline(value: boolean): void {
   Object.defineProperty(navigator, 'onLine', { value, configurable: true });
@@ -123,8 +124,9 @@ describe('PwaUpdatePrompt', () => {
     state.offlineReady = false;
     state.needRefresh = false;
     registeredOptions = {};
-    // The offer now lives in a store outside React, so it outlives a render.
+    // The offer now lives in a store outside React, so it outlives a render; so does a press's progress.
     clearDeployNoticeForTests();
+    updateProgress.set(UPDATE_IDLE);
   });
 
   afterEach(() => {
@@ -198,6 +200,8 @@ describe('PwaUpdatePrompt', () => {
     await user.click(await screen.findByRole('button', { name: 'Reload' }));
     await vi.waitFor(() => expect(reload).toHaveBeenCalled());
     reload.mockClear();
+    // jsdom does not navigate: the banner's progress would still show the reload this page asked for.
+    updateProgress.set(UPDATE_IDLE);
 
     // The next deploy, accepted somewhere else.
     act(() => { registeredOptions.onNeedReload?.(); });

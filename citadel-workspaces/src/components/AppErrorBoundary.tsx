@@ -83,7 +83,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }): JSX.Ele
       fallback={
         <FullPageError
           onReload={() => {
-            void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, () => window.location.reload());
+            void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, () => window.location.reload(), 'reload');
           }}
         />
       }

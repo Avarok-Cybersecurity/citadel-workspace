@@ -16,6 +16,7 @@ import { ThemeColorSync } from "./components/theme/ThemeColorSync";
 import { LookSync } from "./components/theme/LookSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
 import { AgentConnectionPill } from "./components/connection/AgentConnectionPill";
+import { UpdatedPill } from "./components/pwa/UpdatedPill";
 import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
 import { PersistFailureNotice } from "./components/PersistFailureNotice";
 import { PeerRefusalNotice } from "./components/PeerRefusalNotice";
@@ -79,6 +80,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <ThemeColorSync />
             <OfflineBanner />
             <AgentConnectionPill navigatorRef={navigator} pageHost={location.host} />
+            <UpdatedPill />
             <Suspense fallback={null}><AgentNotices readiness={transportReadiness} /></Suspense>
             <PersistFailureNotice />
             <PeerRefusalNotice />

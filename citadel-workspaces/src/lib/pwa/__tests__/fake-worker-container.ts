@@ -26,6 +26,10 @@ export interface FakeContainer {
   deployNewBuild: () => FakeWorker;
   /** The installing worker finishes installing and becomes `waiting`. */
   finishInstall: () => void;
+  /** The installing worker's install fails: it becomes `redundant`, as after a failed precache fetch. */
+  failInstall: () => void;
+  /** A message from a worker to this page, as `client.postMessage` delivers it to the container. */
+  postFromWorker: (data: unknown) => void;
 }
 
 function fakeWorker(state: ServiceWorkerState, onMessage: (message: unknown) => void): FakeWorker {
@@ -101,5 +105,12 @@ export function fakeContainer(): FakeContainer {
       registration.waiting = current.worker;
       current.become('installed');
     },
+    failInstall: (): void => {
+      if (current === null) throw new Error('nothing is installing');
+      registration.installing = null;
+      current.become('redundant');
+      current = null;
+    },
+    postFromWorker: (data: unknown): void => { target.dispatchEvent(new MessageEvent('message', { data })); },
   };
 }

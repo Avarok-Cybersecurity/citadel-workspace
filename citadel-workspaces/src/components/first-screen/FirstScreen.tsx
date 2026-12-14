@@ -57,6 +57,9 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
   const dropTapAimedAtOldLayout: (event: MouseEvent) => void = useRedrawTapGuard(layout, REDRAW_TAP_GUARD_MS);
   return (
     <div data-surface="ground" className="flex h-dvh w-full flex-col overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(8px,env(safe-area-inset-bottom))] pt-[max(24px,env(safe-area-inset-top))] md:px-[36px] md:pb-[12px] md:pt-0">
+      {/* The banner stack (OfflineBanner, the update banner in it) is in the flow here: the page moves down by
+          its height, which it publishes, so it never sits on the logo or the card. */}
+      <div aria-hidden="true" className="h-[var(--offline-banner-height,0px)] shrink-0" data-testid="first-screen-banner-room" />
       <header className="flex shrink-0 items-center justify-center md:h-[76px] md:justify-start">
         <CitadelLogo variant="horizontal" height={computer ? 30 : 26} className="shrink-0" />
       </header>

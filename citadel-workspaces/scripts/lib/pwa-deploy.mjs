@@ -55,4 +55,14 @@ export async function deployNewBuild(root) {
     throw new Error('could not bump the shell ("/") precache revision in sw.js - the manifest shape changed, so this check is no longer simulating a real deployment');
   }
   await writeFile(swPath, bumped + '\n// deployed\n');
+
+  // The sized precache list the worker's progress script reads (src/build/precache-manifest.ts),
+  // deployed with it: the shell's new revision and size, as a real build writes them together.
+  const listPath = join(root, 'precache-manifest.json');
+  const list = JSON.parse(await readFile(listPath, 'utf8'));
+  const shell = list.find((entry) => entry.url === '/');
+  if (!shell) throw new Error('precache-manifest.json lists no shell ("/"): the deploy would not be counted');
+  shell.revision = 'd'.repeat(shell.revision.length);
+  shell.size = Buffer.byteLength(await readFile(indexPath, 'utf8'));
+  await writeFile(listPath, JSON.stringify(list));
 }
