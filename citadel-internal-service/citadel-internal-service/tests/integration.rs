@@ -110,6 +110,7 @@ mod a_session_lists_the_groups_it_is_in;
 mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_in_window_pairs_and_withdraws;
+mod a_sign_out_waits_for_its_own_answer;
 mod a_sign_out_works_with_the_server_unreachable;
 mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
