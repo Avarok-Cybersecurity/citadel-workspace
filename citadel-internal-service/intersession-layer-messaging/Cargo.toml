@@ -21,8 +21,10 @@ compression-deflate = ["dep:flate2"]
 compression-zstd = ["dep:zstd-rs"]
 
 [dependencies]
-citadel_logging = { path = "../../citadel-protocol/citadel_logging", version = "0.15.1", default-features = false }
-citadel_io = { path = "../../citadel-protocol/citadel_io", version = "0.15.1", default-features = false }
+# Versions, not paths, so that its own repository builds; here each workspace that compiles this
+# crate patches both to citadel-protocol/ (scripts/check-cargo-patches-reach-every-workspace.mjs).
+citadel_logging = { version = "0.15.0", default-features = false }
+citadel_io = { version = "0.15.0", default-features = false }
 serde = { version = "1.0.104", default-features = false, features = ["derive"] }
 bincode2 = { version = "2.0.1", default-features = false }
 tokio = { version = "1.28.1", default-features = false, features = ["sync", "rt", "macros"] }

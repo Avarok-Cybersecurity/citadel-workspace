@@ -103,3 +103,6 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # (native_wt_split_settings_tests.rs) and the same patch; drop all three once a release has it.
 citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
 citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+# The messaging layer names these two by version, for its own repository; here they are the folder.
+citadel_io = { path = "./citadel-protocol/citadel_io" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }

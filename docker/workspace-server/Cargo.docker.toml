@@ -101,3 +101,6 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # H3_EXCESSIVE_LOAD. Why, and when to drop it: the root Cargo.toml.
 citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
 citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+# The messaging layer names these two by version, for its own repository; here they are the folder.
+citadel_io = { path = "./citadel-protocol/citadel_io" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }

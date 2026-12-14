@@ -12,7 +12,9 @@
  *
  * The root manifest is the source; each other workspace is checked for an identical entry for
  * every patched crate its lock resolves, and its lock for resolving that crate from the patched
- * source.
+ * source. A crate that is a folder here (the messaging layer names the SDK's `citadel_io` and
+ * `citadel_logging` by version) must come from a folder: cargo says nothing where such a patch is
+ * missing, and takes the published crate.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -24,7 +26,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' });
 
-const rootPatches = patchEntries(read('Cargo.toml'));
+const rootPatches = patchEntries(read('Cargo.toml'), '.');
 if (rootPatches.size === 0) {
   console.error('FAIL: found no [patch.crates-io] entries in Cargo.toml: the table moved or the parser broke.');
   process.exit(1);
@@ -36,7 +38,7 @@ const workspaces = git('ls-files', '*Cargo.lock')
   .filter(Boolean)
   .map((lockPath) => {
     const manifestPath = join(dirname(lockPath), 'Cargo.toml');
-    return { manifestPath, lockPath };
+    return { manifestPath, manifestRoot: dirname(lockPath), lockPath, lockIsTheRoots: false };
   })
   .filter(({ manifestPath }) => existsSync(join(ROOT, manifestPath)));
 
@@ -45,7 +47,7 @@ const DOCKER_ROOT = /COPY\s+\.?\/?(\S*Cargo\.docker\.toml)\s+\/usr\/src\/app\/Ca
 let dockerRoots = 0;
 for (const dockerfile of git('ls-files', 'docker/*Dockerfile*').split('\n').filter(Boolean)) {
   for (const match of read(dockerfile).matchAll(DOCKER_ROOT)) {
-    workspaces.push({ manifestPath: match[1], lockPath: 'Cargo.lock' });
+    workspaces.push({ manifestPath: match[1], manifestRoot: '.', lockPath: 'Cargo.lock', lockIsTheRoots: true });
     dockerRoots += 1;
   }
 }
@@ -56,12 +58,14 @@ if (dockerRoots === 0) {
 
 const problems = [];
 let checked = 0;
-for (const { manifestPath, lockPath } of workspaces) {
+for (const { manifestPath, manifestRoot, lockPath, lockIsTheRoots } of workspaces) {
   const result = auditWorkspace(rootPatches, {
     manifestPath,
     manifestText: read(manifestPath),
+    manifestRoot,
     lockPath,
     lockText: read(lockPath),
+    lockIsTheRoots,
   });
   problems.push(...result.problems);
   checked += result.checked;
