@@ -6,16 +6,18 @@
  * exactly as before. Paths are in lib/mobile-onboarding-world.mjs.
  *
  * Every onboarding screen reached is also audited, in dark and light, with reduced motion on:
- * axe (WCAG 2.2 AA), no sideways scroll, and every control at least 44x44 CSS px.
+ * axe (WCAG 2.2 AA), no sideways scroll, and every control at least 44x44 CSS px (24 for the
+ * desktop's mouse, WCAG 2.2's target size).
  *
- * Production bundle, agent port pinned closed (lib/preview-world.mjs): no stack, no account.
+ * Production bundle, agent port pinned closed and the in-page agent's module refused
+ * (lib/preview-world.mjs): no agent, no stack, no account.
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
-import { spawnPreview } from './lib/preview-world.mjs';
+import { spawnPreview, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { freePort } from './lib/free-port.mjs';
 import { newParityContext, assertParity } from './lib/ci-parity.mjs';
 import { PATHS, standaloneInit } from './lib/mobile-onboarding-world.mjs';
@@ -25,6 +27,8 @@ const PORT = await freePort();
 const ORIGIN = `http://localhost:${PORT}`;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const MIN_TARGET = 44;
+/** A mouse needs less: WCAG 2.2 AA's target size (2.5.8), the floor check:mobile holds every width to. */
+const POINTER_MIN_TARGET = 24;
 const THEMES = ['dark', 'light'];
 
 const results = [];
@@ -59,7 +63,10 @@ async function settle(page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 }
 
-function helpers(theme) {
+function helpers(theme, device) {
+  // Phones are held to 44px; the desktop path, a mouse, to WCAG's 24px. With no agent its landing
+  // has the pill under the header ("Can’t reach Citadel Agent"), a 24px button.
+  const minTarget = device.hasTouch ? MIN_TARGET : POINTER_MIN_TARGET;
   return {
     record,
     origin: (path) => `${ORIGIN}${path}`,
@@ -68,9 +75,9 @@ function helpers(theme) {
       await settle(page);
       const painted = await page.evaluate(() => document.documentElement.className);
       record(`${label}: rendered in the ${theme} theme`, painted.split(/\s+/).includes(theme), `html class "${painted}"`);
-      const { overflow, small } = await page.evaluate(measure, MIN_TARGET);
+      const { overflow, small } = await page.evaluate(measure, minTarget);
       record(`${label}: no sideways scroll`, overflow <= 0, overflow > 0 ? `${overflow}px` : '');
-      record(`${label}: every control is at least ${MIN_TARGET}px`, small.length === 0, small.slice(0, 4).join('; '));
+      record(`${label}: every control is at least ${minTarget}px`, small.length === 0, small.slice(0, 4).join('; '));
       const { violations } = await new AxeBuilder({ page }).include(scope).withTags(WCAG).analyze();
       record(`${label}: axe finds nothing`, violations.length === 0,
         violations.map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(', ')}`).join(' | '));
@@ -86,6 +93,10 @@ async function runPath(browsers, path, theme) {
     colorScheme: theme,
     reducedMotion: 'reduce',
   });
+  // No agent of either kind, as the header says: with the in-page agent left to start, a path
+  // measured whichever of "an agent answered" and "none did" the machine produced. It ran here and
+  // failed on CI, so the iPhone landing passed only on CI and the desktop landing only here.
+  await withoutTheInPageAgent(context);
   if (path.engine === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
   await context.addInitScript((t) => { localStorage.setItem('citadel:theme', t); }, theme);
   if (path.installed) await context.addInitScript(standaloneInit, path.engine === 'webkit');
@@ -98,7 +109,7 @@ async function runPath(browsers, path, theme) {
   const before = results.length;
   try {
     await page.goto(`${ORIGIN}${path.start}`, { waitUntil: 'domcontentloaded' });
-    const reached = await path.run(page, helpers(theme), context);
+    const reached = await path.run(page, helpers(theme, path.device), context);
     record(`${path.name} (${theme}): reaches ${path.expect}`, reached === path.expect, reached === path.expect ? '' : `reached ${reached}`);
   } catch (error) {
     record(`${path.name} (${theme}): ran to completion`, false,
