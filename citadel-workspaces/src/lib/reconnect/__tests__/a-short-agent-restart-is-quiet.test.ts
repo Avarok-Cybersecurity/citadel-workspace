@@ -5,9 +5,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  AGENT_CONNECTED_PILL_MS, AGENT_PILL_DELAY_MS, AGENT_RESTART_GRACE_MS, AGENT_UPDATE_GRACE_MS,
+  AGENT_CONNECTED_PILL_MS, AGENT_PILL_DELAY_MS, AGENT_UPDATE_GRACE_MS,
   installAgentRestartNotice, isWithinGrace, type AgentLossNotice,
 } from '../agent-restart';
+import { AGENT_GRACE_MS } from '../agent-grace';
 
 interface World {
   emit: (event: string, payload?: unknown) => void;
@@ -53,7 +54,7 @@ const connectedThenLost = (w: World, event: string = 'websocket-disconnected', p
 
 describe('an agent lost and back', () => {
   it('waits the approved times: 1 s, 20 s, 90 s during an update, 2 s of Connected', () => {
-    expect([AGENT_PILL_DELAY_MS, AGENT_RESTART_GRACE_MS, AGENT_UPDATE_GRACE_MS, AGENT_CONNECTED_PILL_MS]).toEqual([1_000, 20_000, 90_000, 2_000]);
+    expect([AGENT_PILL_DELAY_MS, AGENT_GRACE_MS, AGENT_UPDATE_GRACE_MS, AGENT_CONNECTED_PILL_MS]).toEqual([1_000, 20_000, 90_000, 2_000]);
   });
 
   it.each<[string, unknown]>([
@@ -73,7 +74,7 @@ describe('an agent lost and back', () => {
     connectedThenLost(w);
     w.wait(AGENT_PILL_DELAY_MS);
     expect(w.notice()).toEqual({ kind: 'pill', updating: false });
-    w.wait(AGENT_RESTART_GRACE_MS - AGENT_PILL_DELAY_MS - 1);
+    w.wait(AGENT_GRACE_MS - AGENT_PILL_DELAY_MS - 1);
     expect(w.shown()).toBe('pill');
     w.wait(1);
     expect(w.shown()).toBe('escalated');
@@ -84,9 +85,9 @@ describe('an agent lost and back', () => {
     connectedThenLost(w);
     w.wait(AGENT_PILL_DELAY_MS);
     expect(w.notice()).toEqual({ kind: 'pill', updating: true });
-    w.wait(AGENT_RESTART_GRACE_MS);
+    w.wait(AGENT_GRACE_MS);
     expect(w.shown()).toBe('pill');
-    w.wait(AGENT_UPDATE_GRACE_MS - AGENT_RESTART_GRACE_MS - AGENT_PILL_DELAY_MS);
+    w.wait(AGENT_UPDATE_GRACE_MS - AGENT_GRACE_MS - AGENT_PILL_DELAY_MS);
     expect(w.shown()).toBe('escalated');
   });
 
@@ -105,7 +106,7 @@ describe('an agent lost and back', () => {
   it('says Connected when the agent answers after the dialog took over', () => {
     const w: World = world();
     connectedThenLost(w);
-    w.wait(AGENT_RESTART_GRACE_MS);
+    w.wait(AGENT_GRACE_MS);
     w.emit('connection-failure', { error: 'still down' });
     expect(w.shown()).toBe('escalated');
     w.emit('on-ws-connection-success');
@@ -121,7 +122,7 @@ describe('an agent lost and back', () => {
   it('starts over for the next loss', () => {
     const w: World = world();
     connectedThenLost(w);
-    w.wait(AGENT_RESTART_GRACE_MS);
+    w.wait(AGENT_GRACE_MS);
     w.emit('on-ws-connection-success');
     w.emit('websocket-disconnected');
     expect(w.shown()).toBe('quiet');
