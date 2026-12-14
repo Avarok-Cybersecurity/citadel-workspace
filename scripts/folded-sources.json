@@ -21,6 +21,20 @@
       "commit": "60b7f44ee1fe12e69cc9ecfd2971e92d46489fe5",
       "tree": "58e11db0199439658fb04bd61448886f58607f43",
       "license": "Apache-2.0"
+    },
+    {
+      "path": "citadel-protocol",
+      "repo": "Avarok-Cybersecurity/Citadel-Protocol",
+      "commit": "38fa1f61851852bc6bf7fb5f7607796523529929",
+      "tree": "01bf2a64a9cb82f03f061b45683a52cb91be781c",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "path": "citadel-docs",
+      "repo": "Avarok-Cybersecurity/citadel-docs",
+      "commit": "a7fd6ccced6311a90786d91f029594e56c99435c",
+      "tree": "acc3a2ce8b8157b9b71f2b20f84c9cefc36620cf",
+      "license": "MIT OR Apache-2.0"
     }
   ]
 }

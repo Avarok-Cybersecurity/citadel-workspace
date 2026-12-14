@@ -1,0 +1,18 @@
+{
+  "name": "cdoc-bench-browser",
+  "private": true,
+  "description": "The wave 3 browser protocol (README.md) driven by Playwright against ours and ONLYOFFICE Docs, CI only",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"dist/**/*.test.js\""
+  },
+  "dependencies": {
+    "playwright": "1.63.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "6.0.3"
+  }
+}

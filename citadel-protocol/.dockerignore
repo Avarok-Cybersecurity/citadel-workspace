@@ -1,0 +1,6 @@
+*target/
+./target
+target
+mobile
+.idea/
+./deny.toml

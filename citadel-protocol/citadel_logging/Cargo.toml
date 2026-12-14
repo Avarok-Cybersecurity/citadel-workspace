@@ -1,0 +1,18 @@
+[package]
+name = "citadel_logging"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+edition = "2021"
+rust-version.workspace = true
+description = "logging library for the Citadel Protocol"
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }

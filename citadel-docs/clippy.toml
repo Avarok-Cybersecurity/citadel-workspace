@@ -1,0 +1,13 @@
+doc-valid-idents = [
+    "ProseMirror",
+    "TipTap",
+    "OOXML",
+    "WebAssembly",
+    "WordprocessingML",
+    "DrawingML",
+    "CommonMark",
+    "HarfBuzz",
+    "OpenType",
+    "TrueType",
+    "..",
+]
