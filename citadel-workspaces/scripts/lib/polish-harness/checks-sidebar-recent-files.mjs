@@ -2,7 +2,7 @@
  * The recent files hang under Files, in the real shell (scenarios-space-day, `files=1`).
  *
  * #433 added Apps after Files, and the recent files, drawn after the whole menu, then sat under Apps.
- * Files is now the last row of the top group and its files are inside its row. Each file says whose it
+ * Files is now the sidebar's last row, under Conversations, and its files are inside its row. Each file says whose it
  * is (files are stored relative to a target user as well as a path): a picture at the row's far right,
  * the member list's size, and the person in the row's name. At 390 the name truncates first. Measured
  * by bounding box: nothing a row draws leaves the row or the sidebar.
@@ -25,7 +25,7 @@ async function openWithFiles(page, url, viewport) {
   return nav;
 }
 
-/** Home, Apps, Files is the top group; the files are inside Files' row, below it, and not in Apps'. */
+/** Files is a group of its own, after Conversations; the files are inside Files' row, below it, and not in Apps'. */
 async function recentFilesHangUnderFiles({ page, url, viewport }) {
   const nav = await openWithFiles(page, url, viewport);
   const read = await nav.evaluate((el, rows) => {
@@ -38,12 +38,15 @@ async function recentFilesHangUnderFiles({ page, url, viewport }) {
     const appsRow = el.querySelector('[data-testid="sidebar-apps"]');
     return {
       order: items.map(label),
+      afterConversations: [...el.querySelectorAll('[data-sidebar="group-label"]')].some((h) => h.textContent.trim() === 'Conversations'
+        && (h.compareDocumentPosition(filesRow) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
       inFiles: filesRow.closest('[data-sidebar="menu-item"]').contains(list),
       inApps: appsRow.closest('[data-sidebar="menu-item"]').contains(list),
       files: box(filesRow), apps: box(appsRow), firstFile: box(el.querySelector(rows)),
     };
   }, ROWS);
-  assert.deepEqual(read.order, ['Home', 'Apps', 'Files'], `the top group reads ${read.order.join(', ')}`);
+  assert.deepEqual(read.order, ['Files'], `the files group reads ${read.order.join(', ')}`);
+  assert.ok(read.afterConversations, 'Files is not after Conversations');
   assert.ok(read.inFiles && !read.inApps, `the recent files are ${read.inApps ? 'under Apps' : 'not under Files'}`);
   assert.ok(read.apps.bottom <= read.files.top + 0.5, 'Apps is not above Files');
   assert.ok(read.firstFile.top >= read.files.bottom - 0.5 && read.firstFile.left > read.files.left, 'the first file does not hang below and inside Files');

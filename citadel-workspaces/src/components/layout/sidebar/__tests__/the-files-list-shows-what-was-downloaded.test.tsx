@@ -10,7 +10,6 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 
@@ -36,7 +35,6 @@ vi.mock('@/components/ui/sidebar', () => {
 
 const { FilesSection } = await import('../FilesSection');
 const { revfsDownloadHistory } = await import('@/lib/revfs/download-history');
-const { AppStoreHost } = await import('@/components/citadel-apps/store/AppStoreHost');
 
 /** Where the router is, for a row that goes somewhere. */
 function Where(): JSX.Element {
@@ -44,26 +42,13 @@ function Where(): JSX.Element {
   return <output data-testid="where">{pathname}{search}</output>;
 }
 
-describe('the top of the sidebar', () => {
-  // Files is last since the owner asked (2026-12): its recent files hang under it, so nothing may follow it.
-  it('is three rows, Home, Apps and Files, with no heading and no "nothing yet" row', async () => {
+describe('Files, the last row of the sidebar', () => {
+  // Files is the sidebar's last row since the owner asked (2026-12-14); Home and Apps are PlacesSection, at the top.
+  it('is one row, Files, with no heading and no "nothing yet" row', async () => {
     render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><Where /></MemoryRouter>);
     const section: HTMLElement = await screen.findByTestId('files-section');
-    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Home', 'Apps', 'Files']);
+    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Files']);
     expect(section).not.toHaveTextContent(/FILES|No downloaded files/);
-  });
-
-  it('Apps opens the App Store page in place of the space (control: before the click, the space is on screen)', async () => {
-    render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><AppStoreHost /><Where /></MemoryRouter>);
-    expect(screen.getByTestId('where')).toHaveTextContent('/workspace?nodeId=space-1');
-    await userEvent.click(await screen.findByTestId('sidebar-apps'));
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace\?section=apps$/);
-  });
-
-  it('Home opens the workspace itself', async () => {
-    render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><Where /></MemoryRouter>);
-    await userEvent.click(await screen.findByTestId('sidebar-home'));
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace(\?nodeId=workspace-root)?$/);
   });
 
   it('lists a RE-VFS download under Files as soon as it is recorded', async () => {
@@ -81,7 +66,7 @@ describe('the top of the sidebar', () => {
     expect(await screen.findByText('notes.txt')).toBeInTheDocument();
   });
 
-  it('lists recent files under Files, not under Apps, with whose files they are in their name', async () => {
+  it('lists recent files under Files, with whose files they are in their name', async () => {
     render(<MemoryRouter><FilesSection /></MemoryRouter>);
     await screen.findByTestId('files-section');
     await act(async (): Promise<void> => {
@@ -93,7 +78,6 @@ describe('the top of the sidebar', () => {
     const row: HTMLElement = await screen.findByRole('button', { name: "Untitled (11).png, Dana E's files" });
     const list: HTMLElement = screen.getByLabelText('Downloaded to this device');
     expect(screen.getByTestId('file-manager-button').parentElement).toContainElement(list);
-    expect(screen.getByTestId('sidebar-apps').parentElement).not.toContainElement(list);
     expect(row.querySelector('[data-testid^="member-avatar-"]')).not.toBeNull();
   });
 
