@@ -63,3 +63,17 @@ fn only_the_newest_deposits_are_remembered() {
         "the oldest is forgotten"
     );
 }
+
+#[test]
+fn a_member_is_held_by_its_mailbox_only_with_no_link_and_a_listed_device() {
+    let (bob, carol) = (device(PEER, 1), device(PEER + 1, 1));
+    assert!(held_by_mailbox(PEER, &[], &[bob]));
+    assert!(
+        !held_by_mailbox(PEER, &[bob], &[bob]),
+        "a live link: the wake is for it"
+    );
+    assert!(
+        !held_by_mailbox(PEER, &[], &[carol]),
+        "nothing listed: nothing deposited"
+    );
+}

@@ -153,3 +153,24 @@ async fn a_deposit_survives_a_peer_list_that_was_not_read() {
         "the failing read never happened"
     );
 }
+
+/// A member whose frames the server holds is not woken as well: each deposit is pushed to the
+/// device, and a wake on top would push it twice. Control: drop the `held_by_mailbox` filter in
+/// wake_io.rs and Bob is reported waiting.
+#[tokio::test]
+async fn a_member_the_server_holds_messages_for_is_not_woken_too() {
+    use super::wake::WakePort;
+    let (alice, _bob) = unlinked_pair();
+    let a = host(&alice).await;
+    send(&a, BOB, &chat("held")).await;
+    until("nothing was deposited for Bob's device", || {
+        !frames_for_peer(&alice).is_empty()
+    })
+    .await;
+    let port = wake_io::AgentWakePort::new(ALICE, alice.io.clone(), a.rosters.clone());
+    let waiting = port.unacked().await.expect("the queue is readable");
+    assert!(
+        waiting.is_empty(),
+        "woken on top of the held message: {waiting:?}"
+    );
+}

@@ -40,6 +40,14 @@ pub(crate) fn route(to: PeerAddress, self_cid: u64, linked: bool, listed: bool) 
     }
 }
 
+/// Whether `member`'s frames are deposited in its devices' mailboxes rather than sent over a link:
+/// no live link reaches any of its devices, and one of them is listed (`route` → `PeerMailbox`).
+/// Each such deposit is pushed to the device by the server already, so it needs no wake on top.
+pub(crate) fn held_by_mailbox(member: u64, linked: &[PeerAddress], listed: &[PeerAddress]) -> bool {
+    let reaches = |devices: &[PeerAddress]| devices.iter().any(|d| d.cid == member);
+    !reaches(linked) && reaches(listed)
+}
+
 /// How many deposits are remembered. Past it the oldest is forgotten, and a retransmission of
 /// that frame is deposited once more: the receiving ILM keeps the first copy it is handed.
 const REMEMBERED: usize = 4096;
