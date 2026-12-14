@@ -8,7 +8,10 @@
  * The gate is ONLYOFFICE's own measurement, like for like: on the same 2-vCPU GitHub runner
  * class, at 1x (no CPU throttling), its scroll held p95 16.8 ms with 5.3% of frames over a frame
  * (16.7 ms; 106 of 2016, hosted competitors run 39180201987, where ours measured p95 16.67 ms
- * and 1.0%). A pass fails past MAX_LONG (5%) long frames or past MAX_P95_MS (16.8 ms) p95. The limits hold
+ * and 1.0%). A pass fails past MAX_LONG (5%) long frames, or when the p95 frame is itself long: it missed
+ * its vsync by more than JITTER_MS. ONLYOFFICE's 16.8 ms is that: a frame that met its vsync, read through
+ * rAF jitter. Compared raw, the p95 of a pass that dropped 4 frames in 747 (0.5%) read 16.8x and failed
+ * (merge-queue run 49232947588), when the three runs before it printed the same 16.8 and passed. The limits hold
  * only at 1x: at any other rate the numbers are printed and nothing is gated, because a throttle
  * multiplies a CPU that differs from machine to machine (4x on a 2-vCPU runner measured 11.8%
  * long frames where 4x on a laptop measured 0.2%).
@@ -33,10 +36,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DOC = join(HERE, 'lib/docs-harness/fixtures/500p.docx');
 const THROTTLE = Number(process.env.SCROLL_THROTTLE ?? 1);
 const FRAMES_OUT = process.env.SCROLL_FRAMES ?? 'scroll-frames.json';
-/** One frame at 60 Hz; the share of frames allowed past it and the p95, ONLYOFFICE's at 1x. */
+/** One frame at 60 Hz, and the share of frames allowed past it (ONLYOFFICE's at 1x). */
 const FRAME_MS = 1000 / 60;
 const MAX_LONG = 0.05;
-const MAX_P95_MS = 16.8;
 /** rAF deltas jitter around a vsync; a frame is long only when it misses one. */
 const JITTER_MS = 1;
 /**
@@ -95,9 +97,9 @@ try {
   const long = frames.filter(isLong).length;
   const share = long / frames.length;
   const gated = THROTTLE === 1;
-  ok = errors.length === 0 && (!gated || (share <= MAX_LONG && at(0.95) <= MAX_P95_MS));
+  ok = errors.length === 0 && (!gated || (share <= MAX_LONG && !isLong(at(0.95))));
   const verdict = !gated ? 'info' : ok ? 'ok  ' : 'FAIL';
-  console.log(`  ${verdict}  ${total} pages, ${frames.length} frames at ${THROTTLE}x CPU throttling: median ${at(0.5).toFixed(1)} ms, p95 ${at(0.95).toFixed(1)} ms (limit ${MAX_P95_MS}), max ${sorted[sorted.length - 1].toFixed(1)} ms; ${long} (${(100 * share).toFixed(1)}%) over ${FRAME_MS.toFixed(1)} ms, limit ${100 * MAX_LONG}%${gated ? '' : '; not gated: the limits are for 1x'}${errors.length > 0 ? `; page errors: ${errors.join(' | ')}` : ''}`);
+  console.log(`  ${verdict}  ${total} pages, ${frames.length} frames at ${THROTTLE}x CPU throttling: median ${at(0.5).toFixed(1)} ms, p95 ${at(0.95).toFixed(2)} ms (limit ${(FRAME_MS + JITTER_MS).toFixed(2)}), max ${sorted[sorted.length - 1].toFixed(1)} ms; ${long} (${(100 * share).toFixed(1)}%) over ${FRAME_MS.toFixed(1)} ms, limit ${100 * MAX_LONG}%${gated ? '' : '; not gated: the limits are for 1x'}${errors.length > 0 ? `; page errors: ${errors.join(' | ')}` : ''}`);
 
   await page.evaluate(() => { document.querySelector('[data-testid="page-view"]').scrollTop = 0; });
   await page.waitForTimeout(1000);
