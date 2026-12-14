@@ -1,0 +1,55 @@
+/* "Allow access to Citadel Agent" (components/connection/AllowAccess, AgentConnectionPill),
+ * owner-approved 2026-12-14.
+ *
+ * Full: the idle action breathes, a soft glow every 2.4s.
+ * Lite: no glow; a ring around it fades in and out.
+ * Off (the Animations switch, or the OS asking for reduced motion): the same ring, still.
+ * Waiting on Chrome, it stops: the person's attention belongs to Chrome's box then.
+ *
+ * The tiers come from the root classes lib/motion-state.ts writes, never from script. */
+
+.allow-access {
+  background-color: hsl(var(--primary-accent) / 0.08);
+  border-color: hsl(var(--primary-accent) / 0.3);
+}
+.allow-access[data-ask='granted'] {
+  background-color: hsl(var(--success-emphasis) / 0.1);
+  border-color: hsl(var(--success-emphasis) / 0.45);
+}
+.allow-access[data-ask='denied'] {
+  background-color: hsl(var(--warning-emphasis) / 0.08);
+  border-color: hsl(var(--warning-emphasis) / 0.45);
+}
+
+@keyframes allow-access-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 hsl(var(--primary-accent) / 0), 0 8px 20px -10px hsl(var(--primary-accent) / 0.5); }
+  50% { box-shadow: 0 0 0 6px hsl(var(--primary-accent) / 0.2), 0 10px 26px -8px hsl(var(--primary-accent) / 0.65); }
+}
+@keyframes allow-access-ring {
+  50% { opacity: 0.2; }
+}
+
+:is(.allow-access[data-ask='idle'] .allow-access-button, .allow-access-pill[data-ask='idle']) {
+  animation: allow-access-breathe 2.4s ease-in-out infinite;
+}
+:is(.lite-motion, .reduce-motion) :is(.allow-access[data-ask='idle'] .allow-access-button, .allow-access-pill[data-ask='idle']) {
+  animation: none;
+}
+:is(.lite-motion, .reduce-motion) :is(.allow-access[data-ask='idle'] .allow-access-button, .allow-access-pill[data-ask='idle'])::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid hsl(var(--primary-accent) / 0.5);
+  pointer-events: none;
+}
+.lite-motion :is(.allow-access[data-ask='idle'] .allow-access-button, .allow-access-pill[data-ask='idle'])::after {
+  animation: allow-access-ring 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.allow-access[data-ask='idle'] .allow-access-button, .allow-access-pill[data-ask='idle']) {
+    animation: none;
+    outline: 2px solid hsl(var(--primary-accent) / 0.5);
+    outline-offset: 2px;
+  }
+}

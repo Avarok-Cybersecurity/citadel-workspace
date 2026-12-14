@@ -5,10 +5,10 @@
  * - Then "Reconnecting…", or "Updating Citadel Agent…" when the loss came from an update.
  * - "Connected" for a moment once it is back.
  * - Down (the grace is over, a first connection failed, or the health check says so): "Can’t reach
- *   Citadel Agent", or, while Chrome's loopback permission is still to be asked, "Choose Allow
- *   when Chrome asks" -- Chrome's own prompt is the dialog then.
- * - While the in-page agent works on a page that would use the installed one: "Choose Allow when
- *   Chrome asks" (put away for the page with its ×), or, refused, "Citadel Agent blocked by
+ *   Citadel Agent", or, while Chrome's loopback permission is still to be asked, "Allow access
+ *   to Citadel Agent" -- Chrome's own prompt is the dialog then, raised by the press.
+ * - While the in-page agent works on a page that would use the installed one: "Allow access to
+ *   Citadel Agent" (put away for the page with its ×), or, refused, "Citadel Agent blocked by
  *   Chrome", which opens the dialog's permission-denied state when pressed (also put away with its
  *   ×). Never the dialog unasked.
  */
@@ -28,10 +28,10 @@ export const AGENT_PILL_COPY = {
   updating: 'Updating Citadel Agent…',
   connected: 'Connected',
   down: NOT_REACHABLE_TITLE,
-  /** While Chrome's loopback permission reads `prompt`: Chrome's own prompt is the dialog. */
-  prompt: 'Choose Allow when Chrome asks',
+  /** While Chrome's loopback permission reads `prompt`: the press is what has Chrome ask (owner-approved 2026-12-14). */
+  prompt: 'Allow access to Citadel Agent',
   /** The same words while the in-page agent works; this one can be put away. */
-  'prompt-working': 'Choose Allow when Chrome asks',
+  'prompt-working': 'Allow access to Citadel Agent',
   /** Chrome refused, while the in-page agent works: pressed, the dialog's permission-denied state. */
   blocked: 'Citadel Agent blocked by Chrome',
   /** The × on the working prompt and blocked pills. */

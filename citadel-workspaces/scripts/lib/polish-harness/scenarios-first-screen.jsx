@@ -4,7 +4,8 @@
  * signed in, with unread; the rest saved and signed out; the last one's workspace was never
  * opened on this device, so it goes by its address). `settled=0` holds the accounts unknown (the
  * card's silhouette and its wait, on the real clock), `phone=1` is a phone's card, `form=1` is
- * "Use another account" pressed. The form in the card is the shipped Login. Input only; the real
+ * "Use another account" pressed, `ask=idle|waiting|granted|denied` a computer whose Chrome has still to
+ * ask about local-network access, at that step of "Allow access to Citadel Agent". The form in the card is the shipped Login. Input only; the real
  * page with no agent behind it is the `landing` scenario.
  */
 import { MemoryRouter } from 'react-router-dom';
@@ -20,6 +21,15 @@ import { agentSeen } from '@/lib/connection-states/agent-seen';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { ACCOUNTS_WAIT_CAP_MS, useAccountsSettled } from '@/components/first-screen/first-screen-settle';
 import { signedOutCards } from '@/lib/first-screen/saved-accounts';
+import { loopbackAsk } from '@/lib/loopback-ask/loopback-ask';
+
+/** `ask=`: the step of "Allow access", typed in where the page reads Chrome's permission. */
+const ASKED = { idle: { phase: 'idle', access: 'prompt' }, waiting: { phase: 'waiting', access: 'prompt' }, granted: { phase: 'granted', access: 'granted' }, denied: { phase: 'denied', access: 'denied' } };
+const asked = ASKED[new URLSearchParams(location.search).get('ask') ?? ''];
+if (asked) {
+  agentMode.set('worker');
+  loopbackAsk.set({ ...asked, folded: false });
+}
 
 const NOTHING = () => {};
 const LIVE = { cid: 42n, username: 'mara', server_address: 'wss://tidewater.work.avarok.net/', server_host: 'tidewater.work.avarok.net', peer_connections: {}, workspaceName: 'mara', storedSessionIndex: 0 };
