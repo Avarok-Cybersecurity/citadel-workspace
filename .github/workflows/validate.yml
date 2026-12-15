@@ -4187,7 +4187,12 @@ jobs:
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
     name: Agent suite
-    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    # Not behind wasm-rebuild-diff: that ~16-minute rebuild is not a cheap gate, and the suite's
+    # macOS leg (a ~30-49 minute compile, then ~11 of tests) ended at the same minute as the last
+    # integration batch once the batches went to six (run 49602809609: 77.7 vs 75.8). A red
+    # rebuild still fails the run through all-green; this only lets the Mac start at ~8 minutes,
+    # when ~5 jobs are running, instead of in the 20-job fan-out at 16.
+    needs: [tier, fast-gates, clippy, app-sdk]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'agent-suite') }}
     uses: ./.github/workflows/agent.yml
   ilm-suite:
