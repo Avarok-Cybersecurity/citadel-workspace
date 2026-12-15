@@ -107,8 +107,8 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   // Under the join dialog the card holds the form's still shape, not the form: the dialog's fields share
   // its ids (#password), and a page with two of one id labels and finds the wrong field.
   const registering: boolean = currentStep !== 'none' && currentStep !== 'login';
-  const signIn: JSX.Element = registering ? <MaskedSignInForm shimmer={false} /> : (
-    <Suspense fallback={<MaskedSignInForm shimmer={false} />}>
+  const signIn: JSX.Element = registering ? <MaskedSignInForm shimmer={false} slot={null} /> : (
+    <Suspense fallback={<MaskedSignInForm shimmer={false} slot={null} />}>
       <LandingSignIn key={signingIn ? `${linkedUsername ?? ''}@${linkedServer ?? ''}` : 'plain'} onSignedIn={handleLoginNext}
         onCancel={returning ? leaveSignIn : undefined} onLeave={leaveSignIn} focusOnOpen={signingIn}
         username={signingIn ? linkedUsername : undefined} scope={signingIn ? linkedServer : undefined} />
