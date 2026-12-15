@@ -418,15 +418,19 @@ tolerance_bp = 2000
 #          3 913 633) -> 3 978 062 (830f2cb, +27 095: image resize, crop and move).
 #   full   4 817 924 -> 4 893 396 (+75 472, base, over its allowed 4 887 274) -> 4 920 532
 #          (+27 136: image resize, crop and move).
+# Raised again (2026-12-14, the fold into citadel-workspace) to what CI built there, for security
+# fixes only: serde_json 1.0.151 -> 1.0.157 (RUSTSEC-2026-0649/-0650/-0659: RawValue validation,
+# stack overflow on untrusted input) and pulldown-cmark 0.13.4 -> 0.13.6 (RUSTSEC-2026-0414/-0433).
+#   editor 3 978 062 -> 3 982 707 (+4 645); full 4 920 532 -> 4 925 854 (+5 322).
 # That leaves no room for features: the next growth has to be argued for, as these were.
 [budget."wasm_size/full"]
 stat = "bytes"
-limit = 4686221
+limit = 4691290
 tolerance_bp = 500
 
 [budget."wasm_size/editor"]
 stat = "bytes"
-limit = 3788631
+limit = 3793055
 tolerance_bp = 500
 ceiling = { stat = "bytes", value = 4194304 }
 
