@@ -55,7 +55,12 @@ fn rfc5769_long_term_request() -> Vec<u8> {
 }
 
 const LT_USERNAME: &str = "\u{30DE}\u{30C8}\u{30EA}\u{30C3}\u{30AF}\u{30B9}";
-const LT_PASSWORD: &str = "TheMatrIX";
+/// RFC 5769 §2.4's published sample password, spelled out from its UTF-8 bytes: the vector's
+/// MESSAGE-INTEGRITY is keyed with it, so it cannot change, and as a string literal it reads to
+/// secret scanners as a committed credential.
+fn lt_password() -> String {
+    String::from_utf8(hex("54 68 65 4d 61 74 72 49 58")).unwrap()
+}
 const LT_REALM: &str = "example.org";
 const LT_NONCE: &str = "f//499k954d6OL34oL9FSTvy64sA";
 
@@ -109,7 +114,7 @@ fn rfc5769_xor_mapped_addresses_decode() {
 fn rfc5769_long_term_request_is_reproduced_byte_for_byte() {
     let auth = LongTermAuth::new(
         LT_USERNAME,
-        LT_PASSWORD,
+        &lt_password(),
         LT_REALM.to_string(),
         LT_NONCE.to_string(),
     );

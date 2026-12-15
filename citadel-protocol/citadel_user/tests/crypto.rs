@@ -9,13 +9,17 @@ mod tests {
     use std::collections::HashMap;
 
     #[citadel_io::tokio::test]
+    #[ignore = "reaches a live Firebase project: set CITADEL_TEST_FIREBASE_API_KEY and CITADEL_TEST_GOOGLE_SERVICES_FILE, then run with --ignored"]
     async fn jwt() {
         citadel_logging::setup_log();
         const USER: u64 = 999;
-        const API_KEY: &str = "AIzaSyDtYt9f0c7x3uL7EhALL6isXXD0q_wGBpA";
+        let api_key = std::env::var("CITADEL_TEST_FIREBASE_API_KEY")
+            .expect("CITADEL_TEST_FIREBASE_API_KEY must name the Firebase web API key");
+        let services_file = std::env::var("CITADEL_TEST_GOOGLE_SERVICES_FILE")
+            .expect("CITADEL_TEST_GOOGLE_SERVICES_FILE must name a Google services JSON file");
         let auth =
             citadel_user::external_services::google_auth::GoogleAuth::load_from_google_services_file(
-                "/Users/nologik/googlesvc.json",
+                &services_file,
             )
                 .await
                 .unwrap();
@@ -25,7 +29,7 @@ mod tests {
         let mut firebase_rtdb = firebase_rtdb::FirebaseRTDB::new_from_jwt(
             "https://verisend-d3aec-default-rtdb.firebaseio.com/",
             jwt,
-            API_KEY,
+            &api_key,
         )
         .await
         .unwrap();
