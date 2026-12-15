@@ -44,7 +44,7 @@ function ToolbarButton({ icon, onClick, title, active = false }: ToolbarButtonPr
          whether Bold was on, and heard nothing change when it was pressed. */
       aria-pressed={active}
       aria-label={title}
-      className={`p-1.5 rounded transition-colors ${
+      className={`inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded max-md:h-[44px] max-md:w-[44px] transition-colors ${
         active
           ? 'bg-primary text-primary-foreground'
           : 'hover:bg-foreground/10 text-muted-foreground hover:text-foreground'
@@ -57,7 +57,7 @@ function ToolbarButton({ icon, onClick, title, active = false }: ToolbarButtonPr
 }
 
 function Separator(): JSX.Element {
-  return <div className="w-px h-5 bg-border mx-1" />;
+  return <div className="mx-[4px] h-[20px] w-px shrink-0 bg-border" />;
 }
 
 export function MarkdownToolbar({ visible, onFormat, showPreview, onTogglePreview }: MarkdownToolbarProps): JSX.Element {
@@ -87,9 +87,10 @@ export function MarkdownToolbar({ visible, onFormat, showPreview, onTogglePrevie
           exit={{ height: 0, opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeInOut' }}
           data-surface="over"
-          className="overflow-hidden border-t border-surface/50 bg-background"
+          className="overflow-hidden border-b border-border"
         >
-          <div className="flex flex-wrap items-center gap-0.5 p-2">
+          {/* The message box's top row: wraps on a desktop, scrolls sideways on a phone with 44px targets. */}
+          <div role="toolbar" aria-label="Markdown formatting" className="flex flex-wrap items-center gap-[2px] px-[6px] py-[4px] max-md:flex-nowrap max-md:overflow-x-auto">
             {/* Text formatting */}
             <ToolbarButton
               icon={<Bold className="h-4 w-4" />}
