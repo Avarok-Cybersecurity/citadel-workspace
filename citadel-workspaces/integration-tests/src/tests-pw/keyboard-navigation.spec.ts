@@ -105,8 +105,8 @@ test.describe('Keyboard operability', () => {
   test('every landing action is reachable by Tab', async ({ page }) => {
     // Every entry point the screen offers, in one walk. If any is unreachable there is no
     // keyboard-only way into the product at all.
-    // By testid: the sign-in button reads "Sign in" on a new device and "Use another
-    // account" on one that already has an account, so its words are not its address.
+    // By testid. On a new device the sign-in form is the first screen's card, so its Sign in stands
+    // for it; on one with accounts "Use another account" opens it.
     const seen: string[] = [];
     const reached: string[] = [];
 
@@ -120,7 +120,7 @@ test.describe('Keyboard operability', () => {
     // agent holding no session has none to manage. Read after the walk, which wraps the page several
     // times, so a list that arrived during it has had its turn to be tabbed through.
     const returning = (await page.getByTestId('first-screen').getAttribute('data-returning')) === 'true';
-    const wanted = ['create-account-button', 'sign-in-button', ...(returning ? ['manage-accounts-button'] : [])];
+    const wanted = ['create-account-button', ...(returning ? ['sign-in-button', 'manage-accounts-button'] : ['login-submit'])];
 
     const missing = wanted.filter((w) => !reached.includes(w));
     expect(missing, `unreachable by keyboard. Tab order was: ${seen.filter(Boolean).join(' | ')}`).toEqual([]);

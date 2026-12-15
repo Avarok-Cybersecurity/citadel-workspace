@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { eventEmitter } from '@/lib/event-emitter';
 import { BrowserStoreUnreadError, unreadBrowserStore } from '@/lib/mobile-onboarding/unread-browser-store';
+import { firstScreenVoice } from '@/lib/first-screen/card-voice';
 import { AgentConnectionPill } from '../AgentConnectionPill';
 
 vi.mock('@/hooks/use-online-status', () => ({
@@ -71,6 +72,18 @@ describe('the agent-down banner', () => {
     expect(screen.queryByTestId('agent-down-banner')).toBeNull();
 
     ended(new Error('the agent does not answer'));
+    expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
+  });
+
+  it('leaves it to the first screen\'s card while the card says it, and comes back after (owner design 2026-12-14)', () => {
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} pageHost="acme.avarok.net" />);
+    announceHealth(false);
+    expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
+    for (const voice of ['waiting', 'down'] as const) {
+      act((): void => firstScreenVoice.set(voice));
+      expect(screen.queryByTestId('agent-down-banner')).toBeNull();
+    }
+    act((): void => firstScreenVoice.set('none'));
     expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
   });
 

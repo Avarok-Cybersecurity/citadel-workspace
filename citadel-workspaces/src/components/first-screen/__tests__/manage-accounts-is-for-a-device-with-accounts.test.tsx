@@ -13,6 +13,7 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import type { UseOrphanSessionsResult } from '@/components/useOrphanSessions-types';
 import { FirstScreen } from '../FirstScreen';
 import type { FirstScreenAccounts } from '../use-first-screen-accounts';
+import { SIGN_IN_FORM } from './first-screen-fixture';
 
 const NO_LIVE: UseOrphanSessionsResult = {
   sessions: [], answered: true, disconnectTarget: null, setDisconnectTarget: vi.fn(), glowingSessionCid: null, notificationCounts: new Map<string, number>(),
@@ -22,16 +23,16 @@ const NO_LIVE: UseOrphanSessionsResult = {
 
 function firstScreen(over: Partial<FirstScreenAccounts>): void {
   const accounts: FirstScreenAccounts = { live: NO_LIVE, saved: [], personOf: (): string => '', workspaceOf: (): string | null => null, unreadable: false, count: 0, settled: true, ...over };
-  render(<MemoryRouter><ConfirmDialogProvider><TooltipProvider><FirstScreen accounts={accounts} onSignIn={vi.fn()} onSignInAs={vi.fn()} onCreateAccount={vi.fn()} /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>);
+  render(<MemoryRouter><ConfirmDialogProvider><TooltipProvider><FirstScreen accounts={accounts} computer={true} signIn={SIGN_IN_FORM} formOpen={false} onSignIn={vi.fn()} onSignInAs={vi.fn()} onCreateAccount={vi.fn()} /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>);
 }
 
 afterEach(cleanup);
 
 describe('"Manage accounts" on the first screen', () => {
-  it('is not offered on a device with no account on it (control: its two doors are)', () => {
+  it('is not offered on a device with no account on it (control: its sign-in and "Create an account" are)', () => {
     firstScreen({});
     expect(screen.queryByTestId('manage-accounts-button')).toBeNull();
-    expect(screen.getByTestId('sign-in-button')).toBeInTheDocument();
+    expect(screen.getByTestId('stub-sign-in')).toBeInTheDocument();
     expect(screen.getByTestId('create-account-button')).toBeInTheDocument();
   });
 

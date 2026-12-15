@@ -39,6 +39,7 @@ pub(crate) fn received(
         transfer_progress: None,
         virtual_path: None,
         stored_at: None,
+        held_by_server: None,
     }
 }
 

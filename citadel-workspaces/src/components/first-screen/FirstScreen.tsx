@@ -1,18 +1,17 @@
 /**
- * The first screen. A device that already has accounts opens on them ("Welcome back", one card
- * each); a new one gets a short headline and two buttons, Sign in and Create an account. The
- * encryption statement and the legal links are on both.
+ * The first screen (owner-approved design, 2026-12-14). Everything is drawn from the first frame:
+ * the logo, the statement, the encryption note, the footer, and the card (FirstScreenCard), where
+ * the waiting happens. On a computer two columns from md, the statement on the left and the card
+ * on the right; on a phone one, the card first.
  *
- * It led with "The World's First Post-Quantum Virtual Workspace" whoever was looking, with four
- * actions in three styles, the accounts behind the third.
+ * It had the logo at the top and the encryption note at the bottom with nothing between them until
+ * the agent answered, and the sign-in a dialog opened from a button.
  *
  * Drawing only: which accounts there are and what the buttons start is the page's (pages/Landing).
  */
-import { lazy, Suspense, useEffect, type LazyExoticComponent, type MouseEvent } from 'react';
-import { debugLog } from '@/lib/debug-config';
+import type { MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Shield } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { LegalLinks } from '@/components/terms/LegalLinks';
 import { ManageAccountsButton } from '@/components/ManageAccountsButton';
@@ -22,85 +21,82 @@ import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { LazyAgentDownloadChip } from '@/components/agent-setup/LazyAgentDownloadChip';
 import ROUTE_PATHS from '@/app-route-paths.json';
-import type { WelcomeBack as WelcomeBackList } from './WelcomeBack';
 import type { FirstScreenAccounts } from './use-first-screen-accounts';
-import { ACCOUNT_LIST } from './account-list';
 import { firstScreenLayout, REDRAW_TAP_GUARD_MS, useRedrawTapGuard, type FirstScreenLayout } from './first-screen-settle';
-import { FirstScreenPending, NewDeviceGreeting } from './FirstScreenPending';
-
-// The cards, their sign-out and its dialogs load for a device that has accounts, off the path every
-// first visit pays for. Until they arrive each account's place is held at the card's own height, so
-// nothing below moves when they do.
-const loadWelcomeBack = (): Promise<{ default: typeof WelcomeBackList }> => import('./WelcomeBack').then((m) => ({ default: m.WelcomeBack }));
-const WelcomeBack: LazyExoticComponent<typeof WelcomeBackList> = lazy(loadWelcomeBack);
-const CARD_PLACE: string = 'min-h-[64px] rounded-[14px] border border-border bg-card max-md:min-h-[68px]';
+import { useCardWait, type CardWait } from './first-screen-wait';
+import { useFirstScreenVoice } from './use-first-screen-voice';
+import { FirstScreenCard } from './FirstScreenCard';
 
 interface FirstScreenProps {
   accounts: FirstScreenAccounts;
-  /** The ordinary sign-in: any account. */
+  /** A computer reaches its installed agent; a phone starts the one in the page. */
+  computer: boolean;
+  /** The sign-in form, drawn in the card (see FirstScreenCard). */
+  signIn: JSX.Element;
+  /** The form was asked for on a device with accounts: by "Use another account" or an account's card. */
+  formOpen: boolean;
+  /** "Use another account": the ordinary sign-in, any account. */
   onSignIn: () => void;
   /** A saved account's card: its sign-in, starting with its name and server. */
   onSignInAs: (username: string, server: string) => void;
   onCreateAccount: () => void;
 }
 
-export function FirstScreen({ accounts, onSignIn, onSignInAs, onCreateAccount }: FirstScreenProps): JSX.Element {
+/** The left column on a computer, centred against the card: spacer rows above and below take what the card adds. */
+const COLUMNS: string =
+  'md:grid-cols-[minmax(0,520px)_auto] md:grid-rows-[1fr_auto_auto_auto_auto_1fr] md:gap-x-[112px] md:gap-y-[20px] ' +
+  "md:[grid-template-areas:'._card'_'title_card'_'lede_card'_'note_card'_'chips_card'_'._card']";
+const CHIP: string = 'inline-flex min-h-[44px] items-center gap-[8px] rounded-full border border-border px-[16px] text-[13px] font-medium text-foreground hover:bg-primary-accent/15';
+
+export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, onSignInAs, onCreateAccount }: FirstScreenProps): JSX.Element {
   const layout: FirstScreenLayout = firstScreenLayout(accounts.settled, accounts.count);
   const returning: boolean = layout === 'returning';
+  const wait: CardWait = useCardWait(layout === 'pending');
+  useFirstScreenVoice(layout, wait);
   // A tap aimed at a button the redraw has just moved must not land on what is there now.
-  // While the accounts are being read the cards are likely next: fetched now, they are drawn with the
-  // redraw itself, inside the tap guard, rather than a chunk's round trip after it.
-  useEffect((): void => {
-    if (layout === 'pending') loadWelcomeBack().catch((error: unknown): void => debugLog('FirstScreen', 'The account cards could not be fetched ahead', error));
-  }, [layout]);
   const dropTapAimedAtOldLayout: (event: MouseEvent) => void = useRedrawTapGuard(layout, REDRAW_TAP_GUARD_MS);
   return (
-    // One centred column on the look's ground. Scrolls when taller than the screen.
-    <div data-surface="ground" className="flex h-dvh w-full flex-col items-center gap-[22px] overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(28px,env(safe-area-inset-top))] md:gap-[28px] md:px-[20px] md:pb-[24px] md:pt-[48px]">
-      <CitadelLogo variant="horizontal" height={30} className="shrink-0" />
+    <div data-surface="ground" className="flex h-dvh w-full flex-col overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(8px,env(safe-area-inset-bottom))] pt-[max(24px,env(safe-area-inset-top))] md:px-[36px] md:pb-[12px] md:pt-0">
+      {/* The banner stack (OfflineBanner, the update banner in it) is in the flow here: the page moves down by
+          its height, which it publishes, so it never sits on the logo or the card. */}
+      <div aria-hidden="true" className="h-[var(--offline-banner-height,0px)] shrink-0" data-testid="first-screen-banner-room" />
+      <header className="flex shrink-0 items-center justify-center md:h-[76px] md:justify-start">
+        <CitadelLogo variant="horizontal" height={computer ? 30 : 26} className="shrink-0" />
+      </header>
 
-      {/* <main>, not <div>: axe flags the heading and the buttons as "content not contained by
-          landmarks". The legal links below are a navigation landmark of their own. */}
-      <main className={returning ? 'flex w-full max-w-[440px] flex-col gap-[14px]' : 'flex w-full max-w-[560px] flex-col items-center gap-[16px] text-center'} data-testid="first-screen" data-returning={returning} data-layout={layout} onClickCapture={dropTapAimedAtOldLayout}>
-        {layout === 'pending' ? <FirstScreenPending /> : returning ? (
-          <>
-            <h1 className="text-center text-[26px] font-bold leading-[1.15] tracking-tight text-foreground">Welcome back</h1>
-            <p className="-mt-[6px] text-center text-[15px] text-muted-foreground">Pick up where you left off.</p>
-            <Suspense fallback={<ul aria-hidden="true" className={ACCOUNT_LIST}>{Array.from({ length: accounts.count }, (_: unknown, place: number) => <li key={place} className={CARD_PLACE} />)}</ul>}>
-              <WelcomeBack accounts={accounts} onSignIn={onSignInAs} />
-            </Suspense>
-          </>
-        ) : <NewDeviceGreeting />}
+      {/* <main>, not <div>: axe flags content outside landmarks. The legal links are a navigation landmark of their own. */}
+      <main className={`mx-auto grid w-full flex-1 grid-cols-[minmax(0,1fr)] content-center items-center gap-[16px] py-[16px] md:w-auto md:py-[24px] ${COLUMNS}`}
+        data-testid="first-screen" data-returning={returning} data-layout={layout} onClickCapture={dropTapAimedAtOldLayout}>
+        <h1 className="text-[44px] font-bold leading-[1.08] tracking-[-0.02em] text-foreground [text-wrap:balance] max-md:sr-only md:[grid-area:title]">
+          Your team&apos;s work, encrypted for what comes next
+        </h1>
+        <p className="text-[16px] leading-[24px] text-muted-foreground max-md:hidden md:[grid-area:lede]">
+          Spaces, chat, calls, files and documents in one place, protected with post-quantum cryptography.
+        </p>
 
-        {/* One filled button on a new device; with accounts listed, the cards lead and both of these are quiet. */}
-        {layout !== 'pending' && <div className="flex flex-wrap justify-center gap-[8px] max-[380px]:flex-col">
-          <Button onClick={onSignIn} data-testid="sign-in-button" variant={returning ? 'secondary' : 'default'} className="h-[44px] rounded-[10px] px-[20px] text-[14px] font-semibold">
-            {returning ? 'Use another account' : 'Sign in'}
-          </Button>
-          <Button onClick={onCreateAccount} data-testid="create-account-button" variant={returning ? 'secondary' : 'outline'} className="h-[44px] rounded-[10px] px-[20px] text-[14px] font-semibold">
-            Create an account
-          </Button>
-        </div>}
+        <div className="flex w-full flex-col gap-[16px] md:[grid-area:card]">
+          <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
+          <FirstScreenCard layout={layout} wait={wait} computer={computer} accounts={accounts} signIn={signIn} formOpen={formOpen}
+            onSignIn={onSignIn} onSignInAs={onSignInAs} onCreateAccount={onCreateAccount} />
+        </div>
 
-        {layout !== 'pending' && <CreateWorkspaceCta />}
-        <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
+        {/* What belongs to this device: the agent, installing, its saved accounts (to forget one, or when the list
+            could not be read). Before the note on a phone, so with many accounts they stay above the fold. */}
+        <div className="flex flex-wrap items-center gap-[8px] max-md:justify-center md:[grid-area:chips]">
+          <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
+          <InstallAppButton className={CHIP} />
+          {/* Nothing to manage on a device with no account on it, unless the list could not be read. */}
+          {(returning || accounts.unreadable) && <ManageAccountsButton />}
+          <CreateWorkspaceCta />
+        </div>
+        <p className="flex items-start gap-[10px] text-[13px] leading-[19px] text-muted-foreground max-md:max-w-[420px] md:[grid-area:note]">
+          <Shield className="mt-[1px] h-[18px] w-[18px] shrink-0 text-primary-accent" aria-hidden="true" />
+          <span>Direct messages, calls and files are post-quantum end-to-end encrypted. Spaces are encrypted in transit to the workspace server.</span>
+        </p>
       </main>
 
-      <p className="flex max-w-[440px] items-start gap-[10px] text-left text-[13px] text-muted-foreground">
-        <Shield className="mt-[1px] h-[18px] w-[18px] shrink-0 text-primary-accent" aria-hidden="true" />
-        <span>Direct messages, calls and files are post-quantum end-to-end encrypted. Spaces are encrypted in transit to the workspace server.</span>
-      </p>
-
-      {/* What belongs to this device, quietly: its saved accounts (to forget one, or when the list could not be read), installing, the agent. */}
-      <div className="flex flex-wrap items-center justify-center gap-x-[14px] gap-y-[4px]">
-        {/* Nothing to manage on a device with no account on it, unless the list could not be read. */}
-        {(returning || accounts.unreadable) && <ManageAccountsButton />}
-        <InstallAppButton className="inline-flex min-h-[44px] items-center gap-2 text-[13px] text-muted-foreground hover:text-foreground" />
-        <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
-      </div>
-
       {/* On a phone, two even columns: wrapped and centred, the six of them fell into ragged rows of three, two and one. */}
-      <footer className="mt-auto grid grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:gap-x-[18px]">
+      <footer className="grid shrink-0 grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:gap-x-[22px]">
         <LegalLinks className="contents [&_a]:text-[12px] [&_ul]:contents" />
         <Link to={ROUTE_PATHS.deviceSettings} data-testid="device-settings-link" className="inline-flex min-h-[44px] items-center text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           Settings for this device

@@ -40,6 +40,14 @@ struct FakeAgent {
     set_aside: Mutex<Vec<(QueueKind, Option<u64>)>>,
     /// When set, deliveries go to a real conversation store, as the agent's do (ilm/io.rs).
     conversations: Mutex<Option<Arc<acks_cases::Conversations>>>,
+    /// Whether the link to the peer is up; down, only mailboxes reach the peer.
+    linked: AtomicBool,
+    /// The peer account's mailbox, which this account's deposits for the peer land in.
+    peer_mailbox: Mutex<Weak<mailbox::FakeMailbox>>,
+    /// What the server was said to hold: (peer, chat message ids).
+    held: Mutex<Vec<(u64, Vec<String>)>>,
+    /// When set, the next peer-list read fails, as a server that did not answer.
+    peer_list_fails: AtomicBool,
 }
 
 struct Account {
@@ -84,6 +92,10 @@ fn device(cid: u64, peer: u64, id: DeviceId, mailbox: Arc<mailbox::FakeMailbox>)
         own_copies: own_tx,
         set_aside: Mutex::default(),
         conversations: Mutex::default(),
+        linked: AtomicBool::new(true),
+        peer_mailbox: Mutex::new(Weak::new()),
+        held: Mutex::default(),
+        peer_list_fails: AtomicBool::new(false),
     });
     Account {
         io,
@@ -147,3 +159,6 @@ mod shed_cases;
 
 #[path = "tests_fake_io.rs"]
 mod fake_io;
+
+#[path = "tests_held.rs"]
+mod held_cases;

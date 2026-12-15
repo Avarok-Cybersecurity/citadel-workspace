@@ -1,9 +1,13 @@
 import { useNavigate } from "react-router-dom";
 import { useRegistrationChoices, type RegistrationChoices } from "@/components/registration-choices";
 import { LazyLandingSteps as LandingSteps } from "./lazy-landing-steps";
-import { useState, useCallback } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type LazyExoticComponent } from "react";
 import { postAuthSetup } from '@/lib/post-auth-setup';
 import { FirstScreen } from '@/components/first-screen/FirstScreen';
+import { firstScreenLayout } from '@/components/first-screen/first-screen-settle';
+import { MaskedSignInForm } from '@/components/first-screen/SignInSilhouette';
+import { detectDeviceProfile, readDeviceSignals } from '@/lib/mobile-onboarding/device-profile';
+import type { LandingSignInProps } from './LandingSignIn';
 import { useFirstScreenAccounts, type FirstScreenAccounts } from '@/components/first-screen/use-first-screen-accounts';
 import { getWorkspacePath } from "@/lib/workspace-navigation";
 import { debugLog } from '@/lib/debug-config';
@@ -20,6 +24,11 @@ import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { useJoinLink } from './use-join-link';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
 
+// The sign-in form and all it brings, fetched as the page opens and drawn in the card when it arrives;
+// until then the card holds the form's shape.
+const loadSignIn = (): Promise<{ default: (props: LandingSignInProps) => JSX.Element }> => import('./LandingSignIn');
+const LandingSignIn: LazyExoticComponent<(props: LandingSignInProps) => JSX.Element> = lazy(loadSignIn);
+
 export const Landing: () => JSX.Element = (): JSX.Element => {
   const navigate: NavigateFunction = useNavigate();
   const { toast } = useToast();
@@ -29,6 +38,9 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   const clearProfileDraft: () => void = choices.clearProfileDraft;
   // The accounts this device knows: with any, the page says "Welcome back" and lists them.
   const accounts: FirstScreenAccounts = useFirstScreenAccounts();
+  // The card's quiet line names what is being waited for: the installed agent on a computer, the page's own on a phone.
+  const [computer] = useState<boolean>((): boolean => detectDeviceProfile(readDeviceSignals(navigator)).kind === 'desktop');
+  useEffect((): void => { loadSignIn().catch((error: unknown): void => debugLog('Landing', 'The sign-in form could not be fetched ahead', error)); }, []);
 
   // Server connection data lifted to Landing state to avoid React Query GC eviction
   const [serverAddress, setServerAddress] = useState('');
@@ -87,9 +99,25 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   // A secure link opened signed out: sign-in first, its server ready for a join.
   usePendingRedirectSignIn(startLogin, setServerAddress);
 
+  // The form is the card on a device with no accounts; on one with accounts it takes the cards'
+  // place when asked for, with a way back to them. Only an asked-for sign-in starts with a name.
+  const signingIn: boolean = currentStep === 'login';
+  const returning: boolean = firstScreenLayout(accounts.settled, accounts.count) === 'returning';
+  const leaveSignIn = (): void => setCurrentStep('none');
+  // Under the join dialog the card holds the form's still shape, not the form: the dialog's fields share
+  // its ids (#password), and a page with two of one id labels and finds the wrong field.
+  const registering: boolean = currentStep !== 'none' && currentStep !== 'login';
+  const signIn: JSX.Element = registering ? <MaskedSignInForm shimmer={false} /> : (
+    <Suspense fallback={<MaskedSignInForm shimmer={false} />}>
+      <LandingSignIn key={signingIn ? `${linkedUsername ?? ''}@${linkedServer ?? ''}` : 'plain'} onSignedIn={handleLoginNext}
+        onCancel={returning ? leaveSignIn : undefined} onLeave={leaveSignIn} focusOnOpen={signingIn}
+        username={signingIn ? linkedUsername : undefined} scope={signingIn ? linkedServer : undefined} />
+    </Suspense>
+  );
+
   return (
     <MobileOnboardingGate>
-    <FirstScreen accounts={accounts} onSignIn={startPlainLogin} onSignInAs={startLoginAs} onCreateAccount={startRegistration} />
+    <FirstScreen accounts={accounts} computer={computer} signIn={signIn} formOpen={signingIn} onSignIn={startPlainLogin} onSignInAs={startLoginAs} onCreateAccount={startRegistration} />
     <OnboardingIntent open={intent.open} onChoose={intent.resolve} onDismiss={intent.resolve} />
       <LandingSteps
         currentStep={currentStep}
@@ -101,9 +129,6 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
         handleSecurityBack={handleSecurityBack}
         handleJoinNext={handleJoinNext}
         handleJoinBack={handleJoinBack}
-        handleLoginNext={handleLoginNext}
-        loginUsername={linkedUsername}
-        loginScope={linkedServer}
       />
     </MobileOnboardingGate>
   );

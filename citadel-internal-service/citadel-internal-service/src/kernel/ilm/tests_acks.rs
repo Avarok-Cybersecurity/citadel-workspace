@@ -12,7 +12,7 @@ pub(super) type Conversations = (
     crate::kernel::conversations::engine_fake::FakeAgent,
 );
 
-fn chat(id: &str) -> Vec<u8> {
+pub(super) fn chat(id: &str) -> Vec<u8> {
     let envelope = Envelope {
         sender_cid: ALICE,
         recipient_cid: BOB,
@@ -94,7 +94,7 @@ async fn what_waits_unacknowledged_is_the_chat_message_and_its_wake_goes_to_the_
     let reachable_bob = std::mem::take(&mut *alice.io.peer_registry.lock());
     send(&a, BOB, b"raw").await;
     send(&a, BOB, &chat("asleep")).await;
-    let port = wake_io::AgentWakePort::new(ALICE, alice.io.clone());
+    let port = wake_io::AgentWakePort::new(ALICE, alice.io.clone(), a.rosters.clone());
     let waiting = port.unacked().await.expect("the queue is readable");
     assert_eq!(waiting.iter().map(|w| w.member).collect::<Vec<_>>(), [BOB]);
     assert!(
@@ -138,7 +138,7 @@ async fn an_invitation_waits_and_is_woken_for_exactly_as_a_message_is() {
         let (a, _b) = (host(&alice).await, host(&bob).await);
         let _unreachable_bob = std::mem::take(&mut *alice.io.peer_registry.lock());
         send(&a, BOB, &body).await;
-        let port = wake_io::AgentWakePort::new(ALICE, alice.io.clone());
+        let port = wake_io::AgentWakePort::new(ALICE, alice.io.clone(), a.rosters.clone());
         let mut batches = wake::WakeBatches::default();
         wake::check(&mut batches, &port, Duration::ZERO).await;
         let waiting = port.unacked().await.expect("the queue is readable");

@@ -10,6 +10,7 @@ import type { RevfsNode } from '@/types/revfs-types';
 import type { OriginalFile } from '@/components/documents/NotOpened';
 import { DocsFileView } from '@/components/documents/DocsFileView';
 import type { WorkspaceFileReader } from './docs-file-open';
+import type { OpenReport } from '@/lib/recent-files/app-open-reports';
 
 const BAR_BUTTON: string = 'inline-flex min-h-[44px] items-center gap-[8px] rounded px-[12px] text-sm text-foreground hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -21,9 +22,11 @@ export interface DocsFileScreenProps {
   readonly reader: WorkspaceFileReader;
   readonly loadCdocRuntime: CdocRuntimeFactory;
   readonly files: DocumentFiles;
+  /** How Docs reports that it opened the file; null where the open is not recorded. */
+  readonly opened: OpenReport | null;
 }
 
-export function DocsFileScreen({ node, folderName, onBack, onDownload, reader, loadCdocRuntime, files }: DocsFileScreenProps): JSX.Element {
+export function DocsFileScreen({ node, folderName, onBack, onDownload, reader, loadCdocRuntime, files, opened }: DocsFileScreenProps): JSX.Element {
   const original: OriginalFile = useMemo((): OriginalFile => ({ name: node.name, download: onDownload }), [node.name, onDownload]);
   const read: () => Promise<Uint8Array> = useCallback((): Promise<Uint8Array> => reader.read(node), [reader, node]);
   return (
@@ -36,7 +39,7 @@ export function DocsFileScreen({ node, folderName, onBack, onDownload, reader, l
           <Download className="h-[16px] w-[16px]" aria-hidden="true" />Download original
         </button>
       </div>
-      <DocsFileView fileId={node.path} original={original} mime={node.fileMetadata?.fileType ?? ''} read={read} loadCdocRuntime={loadCdocRuntime} files={files} />
+      <DocsFileView fileId={node.path} original={original} mime={node.fileMetadata?.fileType ?? ''} read={read} loadCdocRuntime={loadCdocRuntime} files={files} opened={opened} />
     </div>
   );
 }

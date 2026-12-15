@@ -73,9 +73,10 @@ export const TIMEOUT: { readonly SERVER_REQUEST_MS: 5000; readonly DISCONNECT_RE
   SW_ACTIVATION_MS: 3000,
   /**
    * How long Reload on an out-of-date tab waits for the new build's service worker to be
-   * found and finish installing (precaching the whole build) before reloading anyway. Sized
-   * for a phone on cellular: shorter, and the reload lands under the OLD worker, serves the old
-   * build, and the banner comes straight back; the button shows "Updating…" meanwhile.
+   * found and finish installing (precaching the whole build). Past it the banner says the update
+   * did not finish (the crashed build's boundary reloads anyway). Sized for a phone on cellular:
+   * shorter, and a reload lands under the OLD worker, serves the old build, and the banner comes
+   * straight back; the banner shows the download's progress meanwhile.
    */
   SW_INSTALL_MS: 30000,
   /**

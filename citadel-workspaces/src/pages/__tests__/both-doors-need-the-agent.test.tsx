@@ -102,8 +102,8 @@ describe('the landing screen and the agent', () => {
     expect(LANDING.length).toBeGreaterThan(2000);
     // The buttons themselves are drawn by the page's view, which is handed these two starts.
     expect(LANDING).toMatch(/<FirstScreen[^>]*onSignIn=\{startPlainLogin\}[^>]*onCreateAccount=\{startRegistration\}/);
-    const view: string = readFileSync(join(process.cwd(), 'src/components/first-screen/FirstScreen.tsx'), 'utf8');
-    expect(view).toContain('data-testid="create-account-button"');
-    expect(view).toContain('data-testid="sign-in-button"');
+    const card = (file: string): string => readFileSync(join(process.cwd(), 'src/components/first-screen', file), 'utf8');
+    expect(card('SignInCardParts.tsx')).toContain('data-testid="create-account-button"');
+    expect(card('FirstScreenCard.tsx')).toContain('data-testid="sign-in-button"');
   });
 });

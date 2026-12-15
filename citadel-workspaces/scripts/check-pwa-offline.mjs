@@ -162,8 +162,8 @@ async function main() {
           if (!root || root.children.length === 0) return false;
           if (document.querySelector('[data-testid="app-crashed"]')) return false;
           return Boolean(
-            document.querySelector('[data-testid="sign-in-button"]') ||
-              document.querySelector('[data-testid="create-account-button"]') ||
+            // The first screen: drawn from the first frame, the agent or no agent behind it.
+            document.querySelector('[data-testid="first-screen"]') ||
               document.querySelector('[data-testid="app-shell"]'),
           );
         }, { timeout: 15_000 })

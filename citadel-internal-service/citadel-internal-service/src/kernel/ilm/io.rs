@@ -144,6 +144,39 @@ where
         Box::pin(async move { this.mailbox_deposit(cid, to, body, ttl_ms).await })
     }
 
+    fn held_by_server(&self, cid: u64, peer_cid: u64, message_ids: Vec<String>) {
+        let this = self.clone();
+        drop(crate::rt::spawn(async move {
+            if let Err(e) = this
+                .conversations
+                .held_by_server(&this, cid, peer_cid, &message_ids)
+                .await
+            {
+                citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: that the server holds {message_ids:?} was not recorded: {e}");
+            }
+        }));
+    }
+
+    fn is_peer(&self, cid: u64, peer: u64) -> BoxFuture<'static, Result<bool, String>> {
+        let linked = self
+            .server_connection_map
+            .read()
+            .get(&cid)
+            .is_some_and(|conn| conn.peers.contains_key(&peer));
+        let remote = self.remote().clone();
+        Box::pin(async move {
+            if linked {
+                return Ok(true);
+            }
+            let peers = remote
+                .account_manager()
+                .get_hyperlan_peer_list(cid)
+                .await
+                .map_err(|err| format!("the peer list was not read: {err:?}"))?;
+            Ok(peers.is_some_and(|peers| peers.contains(&peer)))
+        })
+    }
+
     fn mailbox_take(&self, cid: u64) -> BoxFuture<'static, Result<Vec<MailboxCopy>, String>> {
         let this = self.clone();
         Box::pin(async move { this.mailbox_take(cid).await })

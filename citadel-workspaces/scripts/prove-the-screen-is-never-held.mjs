@@ -29,6 +29,7 @@ import WebSocket from 'ws';
 import { countClientFrames } from './lib/websocket-frame-count.mjs';
 import { freePort } from './lib/free-port.mjs';
 import { ended, spawned } from './lib/spawned.mjs';
+import { SIGN_IN_FORM } from './lib/sign-in-form.mjs';
 
 // Chosen per run from the ephemeral range, which never holds 12345.
 const UI_PORT = await freePort();
@@ -103,10 +104,11 @@ function register(username, security) {
 
 /** From first paint: open Sign in, fill it and press it inside the page, timing each step. */
 async function signInFromFirstPaint(page, username) {
-  await page.getByTestId('sign-in-button').waitFor({ state: 'visible' });
+  // A new device: the form is the card. A device with accounts: "Use another account" opens it.
+  await page.locator(`${SIGN_IN_FORM}, [data-testid="sign-in-button"]`).first().waitFor({ state: 'visible' });
   return page.evaluate(async ({ username, password }) => {
     const paint = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? performance.now();
-    document.querySelector('[data-testid="sign-in-button"]').click();
+    document.querySelector('[data-testid="sign-in-button"]')?.click();
     const field = (id) => new Promise((resolve) => {
       const look = () => { const el = document.getElementById(id); if (el) resolve(el); else requestAnimationFrame(look); };
       look();

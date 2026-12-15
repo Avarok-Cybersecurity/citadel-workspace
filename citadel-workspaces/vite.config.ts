@@ -17,7 +17,8 @@ import { firstPaintHtml } from "./src/build/first-paint-html";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
 import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { PRECACHE_MANIFEST_FILE, precacheManifest } from "./src/build/precache-manifest";
 import { createRequire } from "node:module";
 
 // The real directory, not the workspace symlink: a module reached by both paths would load twice,
@@ -299,7 +300,8 @@ export default defineConfig(({ mode }) => {
           maximumFileSizeToCacheInBytes: 4_194_304,
           // Web Push (public/push-sw.js): the push and notificationclick handlers, a classic
           // script the generated worker imports. Precached with the shell by globPatterns.
-          importScripts: ['push-sw.js'],
+          // public/precache-progress-sw.js counts the precache download for the update banner.
+          importScripts: ['push-sw.js', 'precache-progress-sw.js'],
           // SPA fallback, minus the endpoints that must always hit the network.
           // `/`, never `/index.html`: the Worker's asset handler answers /index.html with a
           // 307 to `/`. Workbox's precache normally hides that, but when the cached copy is
@@ -310,7 +312,12 @@ export default defineConfig(({ mode }) => {
           manifestTransforms: [(entries) => ({
             manifest: entries.map((entry) => (entry.url === 'index.html' ? { ...entry, url: '/' } : entry)),
             warnings: [],
-          })],
+          }), (entries) => {
+            // The entries as Workbox will precache them, with their sizes, for the update banner's
+            // Download total (src/build/precache-manifest.ts). Not itself precached: the glob is done.
+            writeFileSync(path.resolve(__dirname, 'dist', PRECACHE_MANIFEST_FILE), precacheManifest(entries));
+            return { manifest: entries, warnings: [] };
+          }],
           navigateFallbackDenylist: [/^\/ws$/, /^\/api/],
           cleanupOutdatedCaches: true,
           runtimeCaching: [

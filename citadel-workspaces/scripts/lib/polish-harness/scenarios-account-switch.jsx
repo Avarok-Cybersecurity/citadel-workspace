@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { WorkspaceSwitcherDropdown } from '@/components/layout/sidebar/WorkspaceSwitcherDropdown';
 import { Login } from '@/components/Login';
+import { SignInDialog } from '@/components/sign-in/SignInDialog';
 import { PasskeySignIn } from '@/components/passkey/PasskeySignIn';
 import { connectionManager } from '@/lib/connection';
 import { signedOutSignIn } from '@/lib/sessions/sign-in-request';
@@ -46,7 +47,8 @@ function SignInSignedOut() {
   if (closed) return <p data-testid="sign-in-closed">closed</p>;
   return (
     <MemoryRouter>
-      <Login initialUsername={request.username} notice={request.notice} onNext={() => {}} onCancel={() => setClosed(true)} />
+      {/* Framed as TakeoverSignIn frames it: a signed-out account's sign-in opens over the app. */}
+      <Login initialUsername={request.username} notice={request.notice} onNext={() => {}} onCancel={() => setClosed(true)} Frame={SignInDialog} />
     </MemoryRouter>
   );
 }

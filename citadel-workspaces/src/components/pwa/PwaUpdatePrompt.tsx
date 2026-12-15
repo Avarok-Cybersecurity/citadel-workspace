@@ -5,6 +5,7 @@ import { useToast } from '@/hooks/use-toast';
 import { debugLog } from '@/lib/debug-config';
 import { applyWaitingUpdate } from '@/lib/pwa/apply-waiting-update';
 import { offerDeployNotice } from '@/lib/pwa/deploy-notice';
+import { reloadAfterUpdate } from '@/lib/pwa/reload-after-update';
 
 /**
  * Offers a reload when a new build has been downloaded, and confirms when the
@@ -33,7 +34,9 @@ import { offerDeployNotice } from '@/lib/pwa/deploy-notice';
  */
 const UPDATE_CHECK_INTERVAL_MS: number = 60 * 60 * 1000;
 
-const reload = (): void => window.location.reload();
+const reloadNow = (): void => window.location.reload();
+/** Every reload here ends an update: the next page is told, and the banner's last step shown. */
+const reload = (): void => reloadAfterUpdate(reloadNow);
 export function PwaUpdatePrompt(): null {
   const { toast } = useToast();
 
@@ -57,7 +60,7 @@ export function PwaUpdatePrompt(): null {
   } = useRegisterSW({
     onNeedReload: () => {
       if (weInitiatedUpdate.current) {
-        window.location.reload();
+        reload();
         return;
       }
       // Another window took the update. Say so rather than yanking the page

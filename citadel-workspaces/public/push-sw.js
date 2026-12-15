@@ -9,7 +9,7 @@
  * layer at all, or a device whose wake key was lost) hands the page no notice and shows none of
  * its text. It still shows the generic notification: WebKit revokes the subscription of a worker
  * whose push shows nothing (`userVisibleOnly`), which would end push on iOS for good. Every push
- * shows the same generic notification, one at a time under one tag. Clicking it opens or focuses the app and hands the opened notice to the
+ * shows the same generic notification, one at a time under one tag, which a newer push updates. Clicking it opens or focuses the app and hands the opened notice to the
  * page, which runs the wake path (src/lib/push/wake.ts) and fetches what is waiting.
  *
  * The page asks for the wake key's public half to register with (src/lib/push/push-browser.ts)
@@ -24,8 +24,16 @@
   var TITLE = 'Citadel Workspaces';
   /** True of every wake: a message or an invitation, which the push does not say (nor may it). */
   var BODY = 'Something new is waiting';
-  /** One notification at a time: a newer push replaces the older one instead of stacking. */
+  /**
+   * One notification at a time: a newer push replaces the older one instead of stacking. Since the
+   * agent holds each message to a signed-out member in the server's mailbox (0.15.24), every held
+   * message is a push (owner, 2026-12-14): three messages update one notification, not three. The
+   * push names no conversation, sender or account (the notice is a mailbox cursor), so the one
+   * scope a tag can have without the push saying more is this device.
+   */
   var TAG = 'citadel-wake';
+  /** The replacing notification alerts again: a newer message is news, not a duplicate. */
+  var RENOTIFY = true;
   /** src/lib/push/wake.ts and push-browser.ts read these; the worker's test holds them equal. */
   var WAKE_MESSAGE = 'citadel-push-wake';
   var WAKE_KEY_MESSAGE = 'citadel-wake-key';
@@ -84,7 +92,7 @@
     return scope.registration.showNotification(TITLE, {
       body: BODY,
       tag: TAG,
-      renotify: false,
+      renotify: RENOTIFY,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       data: { notice: notice },

@@ -15,7 +15,7 @@ use crate::support;
 use citadel_internal_service_connector::connector::WrappedSink;
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_test_common as common;
-use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::InternalServiceRequest;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use support::{
@@ -38,9 +38,8 @@ async fn disconnect(
 ) -> Result<(), Box<dyn Error>> {
     let request_id = Uuid::new_v4();
     common::send(sink, InternalServiceRequest::Disconnect { request_id, cid }).await?;
-    expect(stream, |response| match response {
-        InternalServiceResponse::DisconnectNotification(_) => Some(()),
-        _ => None,
+    expect(stream, |response| {
+        common::group_rejoin::signed_out(&response, cid, request_id).then_some(())
     })
     .await
 }

@@ -29,6 +29,7 @@ import { countClientFrames } from './lib/websocket-frame-count.mjs';
 import { freePort } from './lib/free-port.mjs';
 import { ended, spawned } from './lib/spawned.mjs';
 import { makeTestCertificate } from './lib/test-certificate.mjs';
+import { openSignInForm } from './lib/sign-in-form.mjs';
 
 const UI_PORT = await freePort();
 const LOOPBACK_PORT = await freePort(); // where the dev server's /ws proxy sends the loopback agent
@@ -124,7 +125,7 @@ async function register(page, username) {
 }
 
 async function signInFromTheForm(page, username) {
-  await page.getByTestId('sign-in-button').click();
+  await openSignInForm(page);
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(PASSWORD);
   await page.getByTestId('login-submit').click();

@@ -409,6 +409,9 @@ export async function waitForAppReady(page: Page, timeout = 60000): Promise<void
     [
       '[data-testid="sign-in-button"]',
       '[data-testid="create-account-button"]',
+      // The first screen with no agent behind it: past the agent grace its card says so and offers
+      // Try again, and draws neither button (first-screen-wait.ts).
+      '[data-testid="first-screen-try-again"]',
       // Workspace page indicators (if already logged in)
       '[data-sidebar="sidebar"]',
       // `workspace-name` was here and the app never rendered it, so this line

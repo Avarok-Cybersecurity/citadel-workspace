@@ -13,8 +13,7 @@ import type { RevfsNode } from '@/types/revfs-types';
 import { parentPath } from '@/lib/revfs/tree-queries';
 import { ItemIcon } from './ItemGlyphs';
 import { fileKind } from '@/lib/file-icons/file-families';
-import { formatSize } from './item-format';
-import { folderSummary } from './vfs-item-view';
+import { itemSize } from './vfs-item-view';
 import { stateConfig } from './vfs-content-helpers';
 import { canDownload } from './item-permissions';
 import { fileMenuModel, openLabel, type FileMenuModel, type FileOpener } from '@/lib/citadel-apps/openers/openers';
@@ -77,7 +76,7 @@ function InspectorBody({ node, actions, peerName, storageName, from, modified }:
         <Button size="sm" variant="outline" className="h-[32px]" onClick={() => actions.share([node])}>Share</Button>
       </div>
       <dl className="flex flex-col gap-[8px] border-t border-border pt-[14px]">
-        <Row label={isDir ? 'Contains' : 'Size'} value={isDir ? folderSummary(node) : formatSize(node.fileMetadata?.fileSize ?? 0)} />
+        <Row label={isDir ? 'Contains' : 'Size'} value={itemSize(node)} />
         <Row label="Modified" value={modified} />
         {from !== null && <Row label="From" value={from} />}
         <Row label="Location" value={parentPath(node.path)} />

@@ -9,9 +9,8 @@ import { cn } from '@/lib/utils';
 import { VFSContextMenu } from './VFSContextMenu';
 import { VFSRenameInput } from './VFSRenameInput';
 import { E2ELock, FileBadgeChip, PendingMark } from './ItemGlyphs';
-import { formatSize } from './item-format';
 import { useItemActivation, type ItemActivation } from './useItemActivation';
-import { LIST_COLUMNS, folderSummary, openTitle, type VFSItemViewProps } from './vfs-item-view';
+import { LIST_COLUMNS, itemSize, openTitle, type VFSItemViewProps } from './vfs-item-view';
 
 export function VFSListRow(props: VFSItemViewProps): JSX.Element {
   const { node, actions, folder, isRenaming, isCut, pendingPeer, isSelected, isP2P, from, modified, hasPasteItems, onSelect, onStartRename, onRenameCancel } = props;
@@ -62,7 +61,7 @@ export function VFSListRow(props: VFSItemViewProps): JSX.Element {
         </div>
         <span className="hidden truncate text-muted-foreground md:block">{from}</span>
         <span className="truncate text-right tabular-nums text-muted-foreground">
-          {isDir ? folderSummary(node) : formatSize(node.fileMetadata?.fileSize ?? 0)}
+          {itemSize(node)}
         </span>
         <span className="hidden truncate text-muted-foreground md:block">{modified}</span>
         <span className="flex justify-end">{isP2P && <E2ELock />}</span>

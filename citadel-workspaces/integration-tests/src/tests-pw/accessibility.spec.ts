@@ -29,6 +29,7 @@ import {
 import { config } from '../lib/config.js';
 import { pressUntilOpened, type WizardOpening } from '../lib/open-registration.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -234,16 +235,14 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
 }
 
 /**
- * Press one of the first screen's entry points, by testid. Their words depend on the device: with
- * an account on it the sign-in button reads "Use another account", so a name would find it only
- * on a device that has none.
+ * Press one of the first screen's entry points, by testid. The sign-in is not one: its form is the
+ * first screen's card, reached with openSignInForm (sign-in-form.ts).
  */
-type EntryId = 'sign-in-button' | 'create-account-button' | 'manage-accounts-button';
+type EntryId = 'create-account-button' | 'manage-accounts-button';
 
 /** What each first-screen entry opens: a press is checked by it (open-registration.ts). */
 const ENTRY_OPENS: Record<EntryId, (page: Page) => Locator> = {
   'create-account-button': (page: Page): Locator => page.getByTestId('server-address-input'),
-  'sign-in-button': (page: Page): Locator => page.locator('#username'),
   'manage-accounts-button': (page: Page): Locator => page.locator('[role="dialog"]').first(),
 };
 
@@ -420,7 +419,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   });
 
   test('login form, including advanced options', async ({ page }) => {
-    await pressEntry(page, 'sign-in-button');
+    expect(await openSignInForm(page, 30_000)).not.toBe('absent');
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
 
     // Expand Advanced Options too: the controls it hides (server address,
@@ -438,7 +437,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // credential, so current-password. new-password here would make a manager
   // offer to save a new one on every sign-in.
   test('the login form tells a password manager what each field is', async ({ page }) => {
-    await pressEntry(page, 'sign-in-button');
+    expect(await openSignInForm(page, 30_000)).not.toBe('absent');
     await expect(page.locator('#username')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#username')).toHaveAttribute('autocomplete', 'username');
     await expect(page.locator('#password')).toHaveAttribute('autocomplete', 'current-password');

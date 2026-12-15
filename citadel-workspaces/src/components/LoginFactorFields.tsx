@@ -42,7 +42,7 @@ export function LoginFactorFields({ h, keysHere, onRecover }: { h: LoginHandler;
           </button>
         ) : <span />}
       </div>
-      <button type="button" className={linkClass} onClick={onRecover} data-testid="login-recover-account">
+      <button type="button" className={`${linkClass} self-start`} onClick={onRecover} data-testid="login-recover-account">
         {RECOVER_COPY.link}
       </button>
     </>

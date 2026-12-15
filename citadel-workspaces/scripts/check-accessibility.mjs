@@ -151,9 +151,10 @@ async function main() {
 
     const screens = [
       ['landing', async () => { await page.goto(APP, { waitUntil: 'domcontentloaded' }); }],
+      // On a device with no accounts the sign-in form is the first screen's card: there is nothing to press.
       ['sign-in', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('sign-in-button').click();
+        await page.getByTestId('login-form').waitFor({ state: 'visible', timeout: 30_000 });
       }],
       ['create-account', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
@@ -244,10 +245,10 @@ async function main() {
      */
     const EXPECTED_SCOPE = {
       landing: 'document',
-      // Both doors are AGENT-GATED, so their dialogs are measured in the agent world
-      // (AGENT_GATED_SCREENS); `sign-in: stays shut while the agent is unreachable`
-      // below pins the gate itself in the no-agent one.
-      'sign-in': 'Sign in',
+      // Both doors are AGENT-GATED, so they are measured in the agent world (AGENT_GATED_SCREENS);
+      // `try-again: the login form stays shut while the agent is unreachable` below pins the gate in the
+      // no-agent one. The sign-in is the first screen's card, in the page, not a dialog.
+      'sign-in': 'document',
       'create-account': 'Create an account',
       'manage-accounts': 'Manage accounts',
       // A page, not a dialog: the surface under scan is the document.
@@ -330,7 +331,9 @@ async function main() {
     // What replaces it is narrower AND stronger: the form must not open, and
     // what opens instead must be the surface that says why. "Nothing happened"
     // and "the right thing happened" are no longer indistinguishable.
-    for (const [name, testid] of [['sign-in', 'sign-in-button']]) {
+    // With no agent the first screen draws no door at all: its card keeps the form's still shape and
+    // offers Try again (owner-approved design, 2026-12-14), which is the press measured here.
+    for (const [name, testid] of [['try-again', 'first-screen-try-again']]) {
       await page.goto(APP, { waitUntil: 'domcontentloaded' });
       await dismissConnectionFailure(page);
       const trigger = page.getByTestId(testid);

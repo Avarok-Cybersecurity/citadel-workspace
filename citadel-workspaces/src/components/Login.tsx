@@ -1,9 +1,7 @@
-import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { LoginAdvancedOptions } from "./LoginAdvancedOptions";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Loader2, User, LogIn } from "lucide-react";
 import { SecuritySettings, SecuritySettingsValues } from "./SecuritySettings";
 import { useLoginHandler, type LoginHandler } from "./useLoginHandler";
@@ -11,9 +9,8 @@ import { SignInAccounts, SignInScopeLine } from "./sign-in/SignInAccounts";
 import { scopeDescribedBy, scopedSubmit, useSignInScope, type SignInScope } from "./sign-in/useSignInScope";
 import { PASSWORD_THEN_KEY, passkeyAction, passkeyOffer, type PasskeyAction } from "./passkey/passkey-offer";
 import { LoginFactorFields } from "./LoginFactorFields";
-import { LoginHeader } from "./LoginHeader";
-import { AddSecurityKeyCard } from "./sign-in/AddSecurityKeyCard";
-import { LoginRecoveryCard, showsRecovery, useAccountRecovery, type AccountRecovery } from "./recovery/LoginRecovery";
+import { LoginBack } from "./LoginBack";
+import { useAccountRecovery, type AccountRecovery } from "./recovery/LoginRecovery";
 import { useSignInHints } from "./sign-in/useSignInHints";
 import { passkeysAvailableHere } from "@/lib/passkey";
 import type { SignInHint } from "@/lib/sign-in";
@@ -24,13 +21,17 @@ import { useSignInLevel } from "./security/useSignInLevel";
 import { ADMISSION_ACTION } from "@/lib/admission/copy";
 import { useSignedOutAccounts } from "./signed-out/use-signed-out-accounts";
 import type { SignedOutSession } from 'citadel-workspace-client-ts';
-import { LazyLoginWithDevice } from "./devices/LazyLoginWithDevice";
-import { mapSecuritySettings } from "@/lib/security-utils";
 import { SIGN_IN_WITH_DEVICE } from "@/lib/device-pairing/entry-copy";
+import { SignInAside, signInAside, type SignInAsideKind } from "./sign-in/SignInAside";
+import type { SignInFrame } from "./sign-in/SignInDialog";
+import { SIGN_IN_INPUT, SIGN_IN_LABEL, SIGN_IN_LINK, SIGN_IN_PRIMARY, SignInSlot, SignInTitle } from "./first-screen/SignInCardParts";
 
 interface LoginProps {
   onNext: (connectionId: string) => void;
-  onCancel: () => void;
+  /** Back to what the page showed before it; none where the form is the first thing shown (a new device). */
+  onCancel?: () => void;
+  /** Focus the username as the form opens: it was asked for by a press, not drawn on arrival. */
+  focusOnOpen?: boolean;
   /** A username to start with (from an account link); the password is still typed. */
   initialUsername: string | undefined;
   /** Why this sign-in opened, in plain words: given only when there is something to explain. */
@@ -39,9 +40,11 @@ interface LoginProps {
   scope?: string;
   /** Take an account open in another window, which then loses it, instead of joining it there. */
   moveHere?: boolean;
+  /** What holds the form where the host has no card for it (SignInDialog); absent, the host's layout does. */
+  Frame?: SignInFrame;
 }
 
-export function Login({ onNext, onCancel, initialUsername, notice, scope: scopedTo, moveHere = false }: LoginProps): JSX.Element {
+export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, Frame }: LoginProps): JSX.Element {
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [withDevice, setWithDevice] = useState<boolean>(false);
@@ -60,7 +63,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
   const signInLevel: number | undefined = useSignInLevel(h.username);
   const {
     username, setUsername, error, invalidField, loading, securitySettings, setSecuritySettings,
-    handleLogin, handleKeyLogin, keyOffer, mode,
+    handleLogin, handleKeyLogin, mode,
   } = h;
   const recovery: AccountRecovery = useAccountRecovery();
 
@@ -85,147 +88,119 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
     setShowSecuritySettings(false);
   };
 
-  const { ref: dialogRef, dialogProps } = useDialogOverlay({
-    label: 'Sign in',
-    onDismiss: onCancel,
-    // SecuritySettings brings its own dialog treatment when shown.
-    enabled: !showSecuritySettings,
-  });
-
-  // Declared after the overlay's own first-field focus so it runs later: with
-  // the username already known, the field left to fill is the password.
+  // With the username already known, the field left to fill is the password.
   useEffect((): void => {
     if (initialUsername) document.getElementById('password')?.focus();
-  }, [initialUsername]);
+    else if (focusOnOpen) document.getElementById('username')?.focus();
+  }, [initialUsername, focusOnOpen]);
 
-  return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm z-50 p-4" ref={dialogRef} {...dialogProps}>
-      {showsRecovery(recovery) ? (
-        <LoginRecoveryCard h={h} recovery={recovery} scope={scope.server ?? knownServer ?? null} />
-      ) : keyOffer ? (
-        <Card className="bg-background border-border shadow-2xl shadow-black/40 w-full max-w-md" data-testid="passkey-enrol">
-          <CardContent className="pt-6">
-            <AddSecurityKeyCard account={keyOffer.account} stepUp={keyOffer.stepUp} title={keyOffer.title} body={keyOffer.body} onFinished={keyOffer.finish} />
-          </CardContent>
-        </Card>
-      ) : withDevice ? (
-        <LazyLoginWithDevice securitySettings={mapSecuritySettings(securitySettings)} onNext={onNext} onBack={() => setWithDevice(false)} />
-      ) : showSecuritySettings ? (
-        <SecuritySettings
-          onNext={() => setShowSecuritySettings(false)}
-          onBack={() => setShowSecuritySettings(false)}
-          onComplete={handleSecuritySettingsComplete}
-          initialValues={{
-            securityLevel: securitySettings.securityLevel,
-            secrecyMode: securitySettings.secrecyMode,
-            encryptionAlgorithm: securitySettings.encryptionAlgorithm,
-            kemAlgorithm: securitySettings.kemAlgorithm,
-            sigAlgorithm: securitySettings.sigAlgorithm,
-            headerObfuscatorSettings: securitySettings.headerObfuscatorSettings,
-            enrolPasskey: securitySettings.enrolPasskey,
-          }}
-          isFromLogin={true}
-          maxSecurityLevel={signInLevel}
-        />
-      ) : (
-        <Card className="bg-background border-border shadow-2xl shadow-black/40 w-full max-w-md">
-          <LoginHeader notice={notice} onCancel={onCancel} />
+  const aside: SignInAsideKind | null = signInAside(recovery, h, withDevice);
+  if (aside !== null) {
+    return <SignInAside kind={aside} h={h} recovery={recovery} scope={scope.server ?? knownServer ?? null} onNext={onNext} closeDevice={() => setWithDevice(false)} />;
+  }
+  if (showSecuritySettings) {
+    return (
+      <SecuritySettings
+        onNext={() => setShowSecuritySettings(false)}
+        onBack={() => setShowSecuritySettings(false)}
+        onComplete={handleSecuritySettingsComplete}
+        initialValues={{
+          securityLevel: securitySettings.securityLevel,
+          secrecyMode: securitySettings.secrecyMode,
+          encryptionAlgorithm: securitySettings.encryptionAlgorithm,
+          kemAlgorithm: securitySettings.kemAlgorithm,
+          sigAlgorithm: securitySettings.sigAlgorithm,
+          headerObfuscatorSettings: securitySettings.headerObfuscatorSettings,
+          enrolPasskey: securitySettings.enrolPasskey,
+        }}
+        isFromLogin={true}
+        maxSecurityLevel={signInLevel}
+      />
+    );
+  }
 
-          <form onSubmit={scopedSubmit(scope, handleLogin)}>
-            {/* The scroll area's cap is the viewport less everything outside it: the header and a
-                footer of two rows (Sign In, and a 44px "Sign in with another device" 0.5rem below). */}
-            <CardContent className="space-y-4 max-h-[calc(100dvh-16rem-44px-0.5rem)] overflow-y-auto">
-              <SignInScopeLine scope={scope} />
-              {/* Username */}
-              <div className="space-y-1.5">
-                <label htmlFor="username" className="text-xs font-semibold text-muted-foreground">
-                  Username
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    id="username"
-                    autoComplete="username"
-                    aria-invalid={invalidField === 'username' || elsewhere ? true : undefined}
-                    aria-describedby={scopeDescribedBy(scope, error)}
-                    placeholder="Enter your username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="bg-input border-border text-foreground pl-10 h-11 rounded-lg placeholder:text-muted-foreground focus:border-primary-accent focus:ring-1 focus:ring-ring/30 transition-all"
-                  />
-                </div>
-              </div>
-
-              <SignInAccounts scope={scope} onUse={signInAs} disabled={loading} />
-              {keyNext !== null && keyNext === username.trim() && mode === 'password' && (
-                <p className="text-sm text-muted-foreground" data-testid="login-key-next">{PASSWORD_THEN_KEY}</p>
-              )}
-
-              {/* How the account is proved: password, or a key alone */}
-              <LoginFactorFields h={h} keysHere={passkeysAvailableHere()} onRecover={recovery.start} />
-              {/* No Server Address field.
-                  Signing in does not need one and never did: the SDK pins the
-                  server in the account's CNAC at registration, and `connect`
-                  takes no address at all. The field was collected, stored as
-                  metadata, and never used to reach anything -- so a user who
-                  typed the wrong address still signed in to wherever their
-                  account lives, and a user whose account was somewhere else
-                  waited out a 30s timeout with the box on screen implying it
-                  was the thing to correct. Registration still asks, because
-                  that is the one moment the address is genuinely needed. */}
-
-              <LoginAdvancedOptions
-                isOpen={isAdvancedOpen}
-                onToggle={() => setIsAdvancedOpen(!isAdvancedOpen)}
-                onConfigureSecurity={() => setShowSecuritySettings(true)}
-                securitySettings={securitySettings}
-                setSecuritySettings={setSecuritySettings}
-                passkeysAvailable={passkeysAvailableHere()}
+  // In the page the first screen's card is its frame (FirstScreenCard); its words and fields are the
+  // card's shared parts (SignInCardParts), which its silhouette draws too.
+  const form: JSX.Element = (
+    <div className="flex flex-col gap-[20px] max-md:gap-[18px]" data-testid="login-form">
+      <SignInTitle notice={notice} back={onCancel === undefined ? undefined : <LoginBack onCancel={onCancel} />} />
+      <form onSubmit={scopedSubmit(scope, handleLogin)} className="flex flex-col gap-[20px] max-md:gap-[18px]">
+        <div className="flex flex-col gap-[16px]">
+          <SignInScopeLine scope={scope} />
+          <div className="flex flex-col gap-[6px]">
+            <label htmlFor="username" className={SIGN_IN_LABEL}>Username</label>
+            <div className="relative">
+              <User className="absolute left-[12px] top-1/2 h-[16px] w-[16px] -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                id="username"
+                autoComplete="username"
+                aria-invalid={invalidField === 'username' || elsewhere ? true : undefined}
+                aria-describedby={scopeDescribedBy(scope, error)}
+                placeholder="Your username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className={SIGN_IN_INPUT}
               />
+            </div>
+          </div>
 
-              <AdmissionCheck gate={admission} />
+          <SignInAccounts scope={scope} onUse={signInAs} disabled={loading} />
+          {keyNext !== null && keyNext === username.trim() && mode === 'password' && (
+            <p className="text-[14px] text-muted-foreground" data-testid="login-key-next">{PASSWORD_THEN_KEY}</p>
+          )}
 
-              {/* Error */}
-              {error && (
-                <div
-                  id="login-error"
-                  role="alert"
-                  className="flex items-center gap-2 text-destructive-emphasis text-sm p-3 bg-destructive/10 rounded-lg border border-destructive/20"
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-destructive flex-shrink-0" />
-                  {error}
-                </div>
-              )}
-            </CardContent>
+          {/* How the account is proved: password, or a key alone. No server address: the SDK pins the
+              server in the account at registration and `connect` takes none, so a field here was
+              collected and never used to reach anything. Registration still asks. */}
+          <LoginFactorFields h={h} keysHere={passkeysAvailableHere()} onRecover={recovery.start} />
 
-            <CardFooter className="pt-2 flex-col gap-2">
-              <Button
-                type="submit"
-                data-testid="login-submit"
-                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground h-[44px] rounded-lg shadow-lg shadow-primary-accent/20 transition-all gap-2"
-                // Not disabled for another server's username: Enter or a press then moves to the notice's choice.
-                disabled={loading}
-                aria-describedby={elsewhere ? 'login-wrong-server' : undefined}
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Signing in...
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="h-4 w-4" />
-                    {mode === 'key' ? 'Continue with security key' : 'Sign in'}
-                  </>
-                )}
-              </Button>
-              <Button type="button" variant={h.offerDevice ? 'outline' : 'link'} className="w-full min-h-[44px]" onClick={() => setWithDevice(true)} data-testid="login-with-device" data-offered={h.offerDevice}>
-                {SIGN_IN_WITH_DEVICE}
-              </Button>
-            </CardFooter>
-          </form>
-        </Card>
-      )}
+          <LoginAdvancedOptions
+            isOpen={isAdvancedOpen}
+            onToggle={() => setIsAdvancedOpen(!isAdvancedOpen)}
+            onConfigureSecurity={() => setShowSecuritySettings(true)}
+            securitySettings={securitySettings}
+            setSecuritySettings={setSecuritySettings}
+            passkeysAvailable={passkeysAvailableHere()}
+          />
+
+          <AdmissionCheck gate={admission} />
+
+          {error && (
+            <div id="login-error" role="alert" className="flex items-center gap-2 rounded-[10px] border border-destructive/20 bg-destructive/10 p-3 text-[14px] text-destructive-emphasis">
+              <div className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-destructive" />
+              {error}
+            </div>
+          )}
+        </div>
+
+        <Button
+          type="submit"
+          data-testid="login-submit"
+          className={`${SIGN_IN_PRIMARY} bg-primary text-primary-foreground shadow-lg shadow-primary-accent/20 hover:bg-primary/90`}
+          // Not disabled for another server's username: Enter or a press then moves to the notice's choice.
+          disabled={loading}
+          aria-describedby={elsewhere ? 'login-wrong-server' : undefined}
+        >
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Signing in...
+            </>
+          ) : (
+            <>
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              {mode === 'key' ? 'Continue with security key' : 'Sign in'}
+            </>
+          )}
+        </Button>
+        {/* In the form, as its other way in: offered after a refusal it is a 44px button, not a link. */}
+        <SignInSlot>
+          <button type="button" className={h.offerDevice ? `${SIGN_IN_LINK} h-[44px] rounded-[10px] border border-border px-[16px]` : SIGN_IN_LINK} onClick={() => setWithDevice(true)} data-testid="login-with-device" data-offered={h.offerDevice}>
+            {SIGN_IN_WITH_DEVICE}
+          </button>
+        </SignInSlot>
+      </form>
     </div>
   );
+  return Frame === undefined ? form : <Frame onCancel={onCancel}>{form}</Frame>;
 }

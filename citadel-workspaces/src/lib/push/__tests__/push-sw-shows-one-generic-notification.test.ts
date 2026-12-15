@@ -27,7 +27,7 @@ describe('a wake sealed to this device', () => {
     await sw.fire('push', await sealedFor(sw, FETCH_7));
     expect(sw.shown).toHaveLength(1);
     expect(sw.shown[0].title).toBe('Citadel Workspaces');
-    expect(sw.shown[0].options).toMatchObject({ body: 'Something new is waiting', tag: 'citadel-wake', renotify: false, data: { notice: 'AYGCAIEH' } });
+    expect(sw.shown[0].options).toMatchObject({ body: 'Something new is waiting', tag: 'citadel-wake', renotify: true, data: { notice: 'AYGCAIEH' } });
   });
 
   it('shows the same text for every notice, under the one tag', async () => {
@@ -38,6 +38,19 @@ describe('a wake sealed to this device', () => {
       ['Citadel Workspaces', 'Something new is waiting', 'citadel-wake'],
       ['Citadel Workspaces', 'Something new is waiting', 'citadel-wake'],
     ]);
+  });
+});
+
+// Owner, 2026-12-14: one push per message the server holds, and the phone shows one notification
+// that updates. Control: give each push a tag of its own (push-sw.js TAG) and three are visible.
+describe('three pushes for messages held while signed out', () => {
+  it('leave one visible notification, updated and alerting again', async () => {
+    const sw: FakeWorker = worker();
+    for (const notice of [FETCH_7, FETCH_9, FETCH_9]) await sw.fire('push', await sealedFor(sw, notice));
+    expect(sw.shown).toHaveLength(3);
+    const visible: Map<unknown, Shown> = new Map(sw.shown.map((s: Shown): [unknown, Shown] => [s.options.tag, s]));
+    expect(visible.size).toBe(1);
+    expect(sw.shown.every((s: Shown): boolean => s.options.renotify === true)).toBe(true);
   });
 });
 

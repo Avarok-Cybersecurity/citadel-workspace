@@ -120,6 +120,12 @@ impl HostIo for Buckets {
     ) -> BoxFuture<'static, Result<(), String>> {
         panic!("the grant's store deposits nothing")
     }
+    fn held_by_server(&self, _: u64, _: u64, _: Vec<String>) {
+        panic!("the grant's store holds nothing for a peer")
+    }
+    fn is_peer(&self, _: u64, _: u64) -> BoxFuture<'static, Result<bool, String>> {
+        panic!("the grant's store holds nothing for a peer")
+    }
     fn mailbox_take(&self, _: u64) -> BoxFuture<'static, Result<Vec<MailboxCopy>, String>> {
         panic!("the grant's store takes nothing")
     }

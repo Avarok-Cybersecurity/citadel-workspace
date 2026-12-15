@@ -1,14 +1,15 @@
-//! A member whose phone fell asleep is woken once, end to end over the real SDK: two agents running
-//! the shipped messenger and hosted ILM on a server hosting the mailbox. Bob signs out (his phone
-//! is suspended), Alice writes him a chat message, and nothing acknowledges it. Once it has waited
-//! `UNACKED_BEFORE_WAKE`, Alice's agent deposits one content-free wake in Bob's device mailbox --
-//! the deposit the server's notifier turns into a push -- and no second one while it still waits.
-//! Bob signs back in: his messenger takes the wake at once and lets it go, and Alice's outbox
-//! empties as he acknowledges it.
+//! A member who signed out is pushed once for a message, end to end over the real SDK: two agents
+//! running the shipped messenger and hosted ILM on a server hosting the mailbox. Bob signs out,
+//! Alice writes him a chat message, and no live link reaches his device. Since 0.15.24 the message
+//! itself is deposited in his device mailbox (ilm/peer_mailbox.rs) -- the deposit the server's
+//! notifier turns into a push -- and no wake is deposited on top of it, however long it waits
+//! (wake_io.rs). Bob signs back in: his agent takes the message from the mailbox, and Alice's
+//! outbox empties as he acknowledges it. (A wake is for a link that looks alive to a device that
+//! stopped answering: ilm/wake_tests.rs.)
 //!
-//! Controls: don't spawn the wake loop (ilm/host.rs) → no deposit; don't take the mailbox at open
-//! (live/serve.rs) or don't let wakes go (live/split.rs `keep_wakes`) → the wake stays in Bob's
-//! box after he is back, and Alice's outbox never empties.
+//! Controls: route an unlinked peer's frames to `Hold` (peer_mailbox.rs) → nothing is deposited;
+//! drop the `held_by_mailbox` filter (wake_io.rs) → a wake lands beside the message; don't take
+//! peers' deposits (own_sync.rs) → the message stays in Bob's box and Alice's outbox never empties.
 
 use crate::agent_mailbox::*;
 use crate::identity::p2p::*;
@@ -98,7 +99,7 @@ pub(crate) async fn until_held(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-async fn a_member_who_stops_acknowledging_is_woken_once_and_lets_the_wake_go_when_back(
+async fn a_member_who_signed_out_is_pushed_once_by_the_held_message_and_takes_it_when_back(
 ) -> Result<(), Box<dyn Error>> {
     common::setup_log();
     let (server, svc) = spawn_mailbox_server().await?;
@@ -123,21 +124,16 @@ async fn a_member_who_stops_acknowledging_is_woken_once_and_lets_the_wake_go_whe
     // Bob's phone is suspended: signed out, so nothing he receives is acknowledged.
     crate::identity::disconnect(&mut bob.sink, &mut bob.stream, bob.cid).await?;
     send_reliable(&mut alice, bob.cid, WHILE_ASLEEP).await?;
-    assert_eq!(
-        in_box(&svc, phone).await?,
-        0,
-        "woken before the message waited"
-    );
-
-    until_held(&svc, phone, 1, WAKE_DUE).await?;
-    tokio::time::sleep(SETTLE).await;
+    // The server holds the message itself for his device.
+    until_held(&svc, phone, 1, SETTLE).await?;
+    tokio::time::sleep(WAKE_DUE).await;
     assert_eq!(
         in_box(&svc, phone).await?,
         1,
-        "woken again for the same batch"
+        "woken on top of the message the server holds"
     );
 
-    // Bob is back: his messenger takes the wake at open and lets it go; Alice hears that it was.
+    // Bob is back: his agent takes the message from his mailbox; Alice hears that it arrived.
     bob.cid =
         support::sign_in_after_restart(&mut bob.sink, &mut bob.stream, &server, "bob").await?;
     until_held(&svc, phone, 0, SETTLE).await?;

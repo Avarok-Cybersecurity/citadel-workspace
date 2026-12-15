@@ -25,7 +25,7 @@ describe('the sign-in form opened from an account link', () => {
     expect(document.activeElement).toBe(password);
   });
 
-  it('starts empty, focus where the dialog puts it, for an ordinary sign-in', () => {
+  it('starts empty, the keyboard left where it was, for an ordinary sign-in', () => {
     renderLogin(undefined);
     expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('');
     expect(document.activeElement).not.toBe(screen.getByLabelText('Password'));

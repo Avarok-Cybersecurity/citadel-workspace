@@ -55,4 +55,39 @@ impl Engine {
         }
         Ok(())
     }
+
+    /// The server holds each of `ids` for a device of `peer`'s that no live link reached
+    /// (kernel/ilm/peer_mailbox.rs): marked on a message still "sent", which is all it is
+    /// told for; a later status says more.
+    pub(crate) async fn held_by_server(
+        &self,
+        io: &dyn ConversationIo,
+        cid: u64,
+        peer: u64,
+        ids: &[String],
+    ) -> KvResult<()> {
+        let mut changed = Vec::new();
+        {
+            let _held = self.lock(cid, peer).await;
+            let s = store(io, cid);
+            for id in ids {
+                let marked = s
+                    .update(peer, id, |m| {
+                        let fresh =
+                            m.status == MessageStatus::Sent && m.held_by_server != Some(true);
+                        if fresh {
+                            m.held_by_server = Some(true);
+                        }
+                        fresh
+                    })
+                    .await?;
+                changed.extend(marked);
+            }
+        }
+        for m in changed {
+            let change = Change::message(ConversationEventKind::Updated, m);
+            self.announce(io, cid, peer, change).await;
+        }
+        Ok(())
+    }
 }

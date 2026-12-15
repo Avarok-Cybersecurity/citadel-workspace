@@ -18,6 +18,7 @@ import { useAgentRestarting } from '@/hooks/use-agent-restarting';
 import { useLoopbackState, type LoopbackState } from './connection/use-loopback-state';
 import { LazyConnectionProblem } from './connection/lazy-connection-problem';
 import { permissionDialogRequested } from '@/lib/connection-states/pill-requests';
+import { firstScreenVoice } from '@/lib/first-screen/card-voice';
 
 const reloadPage = (): void => window.location.reload();
 const ignoreGrant = (): void => undefined;
@@ -47,11 +48,13 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   const agentRequired: boolean = useAgentRequired();
   // Nor in the first moments of a loss, which the banner says quietly (lib/reconnect/agent-restart.ts).
   const restarting: boolean = useAgentRestarting();
+  // Nor while the first screen's card waits for a first agent: it says so itself, up to the same grace.
+  const firstScreenWaiting: boolean = React.useSyncExternalStore(firstScreenVoice.subscribe, firstScreenVoice.get) === 'waiting';
   // Nor while the pill says to choose Allow, for a known agent the page could not reach.
   const recovery: RecoveryState = React.useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
   // The pill acts on a grant (AgentConnectionPill.tsx); this reading only decides the dialogs.
   const { access: loopback }: LoopbackState = useLoopbackState(navigator, location.host, ignoreGrant);
-  const retryOpen: boolean = retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, browserStoreUnread, installedAgentRecovery: recovery, loopback });
+  const retryOpen: boolean = retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, firstScreenWaiting, browserStoreUnread, installedAgentRecovery: recovery, loopback });
   const requested: boolean = React.useSyncExternalStore(permissionDialogRequested.subscribe, permissionDialogRequested.get);
   const deniedOpen: boolean = permissionDialogOpen({ retryDialogOpen: retryOpen, online: isOnline, agentRequired, loopback, requested });
 

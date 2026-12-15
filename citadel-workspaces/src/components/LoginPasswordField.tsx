@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Eye, EyeOff, Lock } from "lucide-react";
+import { SIGN_IN_INPUT, SIGN_IN_LABEL } from "./first-screen/SignInCardParts";
 
 /** The sign-in form's password field and its show/hide toggle. Moved verbatim from Login.tsx. */
 export function LoginPasswordField({ value, onChange, invalid, describedBy }: {
@@ -11,22 +12,22 @@ export function LoginPasswordField({ value, onChange, invalid, describedBy }: {
 }): JSX.Element {
   const [showPassword, setShowPassword] = useState(false);
   return (
-    <div className="space-y-1.5">
-      <label htmlFor="password" className="text-xs font-semibold text-muted-foreground">
+    <div className="flex flex-col gap-[6px]">
+      <label htmlFor="password" className={SIGN_IN_LABEL}>
         Password
       </label>
       <div className="relative">
-        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Lock className="absolute left-[12px] top-1/2 h-[16px] w-[16px] -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           id="password"
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           aria-invalid={invalid ? true : undefined}
           aria-describedby={describedBy}
-          placeholder="••••••••••••"
+          placeholder="Your password"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="bg-input border-border text-foreground pl-10 pr-10 h-11 rounded-lg placeholder:text-muted-foreground focus:border-primary-accent focus:ring-1 focus:ring-ring/30 transition-all"
+          className={`${SIGN_IN_INPUT} pr-[40px]`}
         />
         <button
           type="button"

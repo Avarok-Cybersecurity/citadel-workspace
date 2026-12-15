@@ -9,10 +9,15 @@ import { SUPERVISOR_STATUS_EVENT } from '@/lib/agent-supervisor/status';
 import { awaitsLink } from '@/lib/agent-supervisor/link-wait';
 import { listedPeerUsername } from '@/lib/member-names';
 
-/** Who a message to `peerCid` waits for, named as the member list names them. */
+/** The recipient of a message to `peerCid`, named as the member list names them. */
+export function recipientName(peerCid: bigint): string {
+  return listedPeerUsername(peerCid) ?? 'the other person';
+}
+
+/** Who a message to `peerCid` waits for while the agent dials them; null while it does not. */
 export function linkWaitFor(sessionCid: bigint | undefined, peerCid: bigint | undefined): string | null {
   if (sessionCid === undefined || peerCid === undefined || !awaitsLink(sessionCid, peerCid)) return null;
-  return listedPeerUsername(peerCid) ?? 'the other person';
+  return recipientName(peerCid);
 }
 
 export function useLinkWait(message: PaneMessage): string | null {

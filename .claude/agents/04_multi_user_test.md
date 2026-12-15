@@ -238,7 +238,7 @@ This workflow performs comprehensive testing of multi-workspace functionality (S
 ### Phase 10: Re-login Verification
 
 **Step 96:** On landing page (http://localhost:5291/), verify only 2 workspace icons visible
-**Step 97:** Click the `Sign In` (`data-testid="sign-in-button"`) button
+**Step 97:** Click "Use another account" (`data-testid="sign-in-button"`) to show the sign-in form (on a device with no accounts the form, `data-testid="login-form"`, is already shown)
 **Step 98:** Fill in login form with user2's credentials:
   - Username: {user2_username} (stored from Phase 2)
   - Password: test12345

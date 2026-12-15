@@ -1,15 +1,19 @@
 //! The agent's [`WakePort`]: what waits is read from the store ILM retransmits from, and a wake is
 //! deposited through the account's device mailbox, which seals it to each verified device of the
-//! member (the messenger's `send_group`).
+//! member (the messenger's `send_group`). A member whose frames are themselves deposited, because
+//! no live link reaches it (peer_mailbox.rs), is not woken: each of those deposits is pushed.
 
 use super::acks::{chat_ids, command_bytes};
 use super::channel::AgentChannel;
 use super::invite_wake::InviteWakes;
+use super::peer_mailbox::held_by_mailbox;
+use super::roster_io::Rosters;
 use super::wake::{Unacked, WakePort, WAKE_BODY, WAKE_TTL_MS};
 use super::HostIo;
 use crate::kernel::conversations::command::invited_to_group;
 use async_trait::async_trait;
 use citadel_internal_service_connector::messenger::backend::CitadelWorkspaceBackend;
+use citadel_internal_service_connector::messenger::PeerAddress;
 use citadel_internal_service_connector::messenger::WrappedMessage;
 use intersession_layer_messaging::{
     platform_timestamp_millis, Backend, MessageMetadata, QueueKind, Queued,
@@ -19,11 +23,12 @@ use std::sync::Arc;
 pub(crate) struct AgentWakePort {
     cid: u64,
     io: Arc<dyn HostIo>,
+    rosters: Arc<Rosters>,
 }
 
 impl AgentWakePort {
-    pub(crate) fn new(cid: u64, io: Arc<dyn HostIo>) -> Self {
-        Self { cid, io }
+    pub(crate) fn new(cid: u64, io: Arc<dyn HostIo>, rosters: Arc<Rosters>) -> Self {
+        Self { cid, io, rosters }
     }
 
     fn store(&self) -> CitadelWorkspaceBackend<AgentChannel> {
@@ -59,7 +64,16 @@ impl WakePort for AgentWakePort {
             .get_queued(QueueKind::Outbound)
             .await
             .map_err(|err| format!("{err:?}"))?;
-        Ok(unacked_messages(self.cid, &rows))
+        let linked: Vec<PeerAddress> = self
+            .io
+            .connected_peers(self.cid)
+            .into_iter()
+            .map(|(cid, device)| PeerAddress::new(cid, device))
+            .collect();
+        let listed = self.rosters.peer_devices();
+        let mut waiting = unacked_messages(self.cid, &rows);
+        waiting.retain(|w| !held_by_mailbox(w.member, &linked, &listed));
+        Ok(waiting)
     }
 
     async fn wake(&self, member: u64) -> Result<(), String> {

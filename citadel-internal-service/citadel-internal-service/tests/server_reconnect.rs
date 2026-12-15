@@ -76,7 +76,7 @@ async fn a_user_disconnect_is_not_reconnected() -> Result<(), Box<dyn Error>> {
 
     let answer = disconnect(&mut sink, &mut stream, cid).await?;
     assert!(
-        matches!(answer, InternalServiceResponse::DisconnectNotification(_)),
+        matches!(&answer, InternalServiceResponse::DisconnectNotification(n) if n.cid == cid && n.peer_cid.is_none()),
         "{answer:?}"
     );
 
@@ -123,7 +123,7 @@ async fn a_user_disconnect_while_reconnecting_ends_it() -> Result<(), Box<dyn Er
 
     let answer = disconnect(&mut sink, &mut stream, cid).await?;
     assert!(
-        matches!(answer, InternalServiceResponse::DisconnectNotification(_)),
+        matches!(&answer, InternalServiceResponse::DisconnectNotification(n) if n.cid == cid && n.peer_cid.is_none()),
         "signing out of a session that is reconnecting succeeds: {answer:?}"
     );
     proxy.refuse(false);

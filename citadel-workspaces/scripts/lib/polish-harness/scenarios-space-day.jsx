@@ -5,8 +5,8 @@
  * of the space's messages. `?tab=page|chat|calendar`, `?node=<id>|root`, `?empty=1` for a workspace just made.
  * Home (`node=root`) carries what stands above the workspace's page: the catch-up strip over the real unread
  * stores with today's events handed in (the Calendar's read is the app's), or the setup list of a new workspace;
- * `?quiet=1` is a day with nothing waiting. `?files=1` has three recent files under Files, recorded through the real
- * download history: the same name from a peer and from your own server storage, and a long name.
+ * `?quiet=1` is a day with nothing waiting. `?files=1` has three recent files under Files, opened through the real
+ * recent files store: the same name in a peer's storage and in your own on the server, and a long name.
  */
 import { useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -36,7 +36,7 @@ import { requestSetup } from '@/lib/home/setup-requests';
 import { treeNode } from './scenarios-screens.jsx';
 import { workspaceState } from './workspace-state';
 import { instanceManager } from '@/lib/multi-instance';
-import { revfsDownloadHistory } from '@/lib/revfs/download-history';
+import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
@@ -123,16 +123,18 @@ function AboveHome({ empty }) {
 }
 
 const ME_CID = 1n;
-const pulled = (id, fileName, sourceCid, sourceLabel, minutes) => ({ id, fileName, fileSize: 48_213, fileType: '', savedTo: `/data/transfers/${sourceCid ?? 'server'}/${fileName}`, sourceCid, sourceLabel, downloadedAt: Number(at(minutes)) });
+/** @type {(name: string, cid: bigint | null, peerName: string | null) => import('@/lib/recent-files/recent-files-store').OpenedFile} */
+const opened = (name, cid, peerName) => ({ target: cid === null ? { kind: 'server' } : { kind: 'peer', cid }, path: `/Shared/${name}`, name, peerName, app: 'docs' });
+/** Oldest first: each open goes to the top. */
 const RECENT = [
-  pulled('revfs:dana', 'Untitled (11).png', 4n, 'Dana E', 40),
-  pulled('revfs:mine', 'Untitled (11).png', null, 'Server', 35),
-  pulled('revfs:long', 'Quarterly-harbour-tide-forecast-review-final-with-comments.pdf', 5n, 'Priya Raman', 30),
+  opened('Untitled (11).png', 4n, 'Dana E'),
+  opened('Untitled (11).png', null, null),
+  opened('Quarterly-harbour-tide-forecast-review-final-with-comments.pdf', 5n, 'Priya Raman'),
 ];
-/** Recorded as a pull records them, for this tab's session, so the sidebar reads them as it does in the app. */
-function seedRecentFiles() {
+/** Recorded as an open records them, for this tab's session, so the sidebar reads them as it does in the app. */
+async function seedRecentFiles() {
   instanceManager.setCid(ME_CID);
-  return Promise.all(RECENT.map((r) => revfsDownloadHistory.record(ME_CID, r)));
+  for (const file of RECENT) await pageRecentFiles.noteOpened(ME_CID, file);
 }
 
 const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {} };

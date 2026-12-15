@@ -7,6 +7,9 @@
  * that does not exist and called the content check "secondary"; and the sidebar check that
  * failed was not part of the verdict either. So the verdict lives here, pure, where a unit
  * test can show each of those cases fails it.
+ *
+ * The receiver's sidebar no longer lists what arrived: the rows under Files are the files this
+ * account opened (sidebar/RecentFiles.tsx), so a received file is judged by its bytes alone.
  */
 
 /** What the sender's agent said about a send. A refusal is never a send. */
@@ -48,17 +51,10 @@ function fileFailures(file: FileOutcome): string[] {
   return [];
 }
 
-/**
- * Every file must arrive whole, and the receiver's FILES list must show exactly those files,
- * newest first. `files` is in send order; `sidebar` is the list as displayed.
- */
-export function judgeFileTransfers(files: readonly FileOutcome[], sidebar: readonly string[]): TransferVerdict {
+/** Every file must arrive whole. `files` is in send order. */
+export function judgeFileTransfers(files: readonly FileOutcome[]): TransferVerdict {
   const failures: string[] = files.flatMap(fileFailures);
   if (files.length === 0) failures.push('no file was sent, so nothing was checked');
-  const expected: string[] = files.map((f: FileOutcome): string => f.name).reverse();
-  if (sidebar.length !== expected.length || sidebar.some((name: string, i: number): boolean => name !== expected[i])) {
-    failures.push(`the FILES list shows [${sidebar.join(', ')}], expected [${expected.join(', ')}]`);
-  }
   return { passed: failures.length === 0, failures };
 }
 

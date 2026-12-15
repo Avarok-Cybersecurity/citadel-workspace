@@ -1,10 +1,11 @@
-//! Someone invited to a group while their phone sleeps is woken once and finds the invitation, end
-//! to end over the real SDK: two agents running the shipped messenger and hosted ILM on a server
-//! hosting the mailbox. Bob is signed out when Alice creates a group with him in it, and her app
-//! tells him what it is (the UI's `GroupInviteDetails`). Nothing acknowledges that, so Alice's
-//! agent deposits one wake. Bob signs back in and has the invitation to answer. Asleep again, he is
-//! invited twice more, told of it by the same command again: no second wake. One of the two groups
-//! ends before he is back, and he finds the invitation to the other alone.
+//! Someone invited to a group while signed out is pushed once and finds the invitation, end to end
+//! over the real SDK: two agents running the shipped messenger and hosted ILM on a server hosting
+//! the mailbox. Bob is signed out when Alice creates a group with him in it, and her app tells him
+//! what it is (the UI's `GroupInviteDetails`). No live link reaches him, so since 0.15.24 that
+//! message is itself held in his device mailbox, and its deposit is the push: no wake is added.
+//! Bob signs back in and has the invitation to answer. Signed out again, he is invited twice more
+//! and told of it by one more message, which is at most held in turn: still no wake. One of the two
+//! groups ends before he is back, and he finds the invitation to the other alone.
 //!
 //! Controls: leave `GroupInviteDetails` out of `invited_to_group` (conversations/command.rs) → no
 //! wake; mail nobody the invitation (group_invitees.rs `send_invitations`), or let go of the mail at
@@ -115,9 +116,13 @@ async fn an_invitation_wakes_a_sleeping_member_once_and_is_there_when_they_open_
     crate::identity::disconnect(&mut bob.sink, &mut bob.stream, bob.cid).await?;
     let roadmap = create_group_with(&mut alice, bob.cid).await?;
     send_reliable(&mut alice, bob.cid, DETAILS).await?;
-    until_held(&svc, phone, 1, WAKE_DUE).await?;
-    tokio::time::sleep(SETTLE).await;
-    assert_eq!(in_box(&svc, phone).await?, 1, "woken twice");
+    until_held(&svc, phone, 1, SETTLE).await?;
+    tokio::time::sleep(WAKE_DUE).await;
+    assert_eq!(
+        in_box(&svc, phone).await?,
+        1,
+        "woken on top of the held message"
+    );
 
     bob.cid =
         support::sign_in_after_restart(&mut bob.sink, &mut bob.stream, &server, "bob").await?;
@@ -130,7 +135,11 @@ async fn an_invitation_wakes_a_sleeping_member_once_and_is_there_when_they_open_
     end_group(&mut alice, gone).await?;
     let still_there = create_group_with(&mut alice, bob.cid).await?;
     tokio::time::sleep(WAKE_DUE).await;
-    assert_eq!(in_box(&svc, phone).await?, 0, "the same invitation again");
+    // The message telling him is held once Alice's agent sees that no link reaches him; until then
+    // it is retried over the link, and this group's invitation has had its wake. Never a wake
+    // beside it: at most the one held message.
+    let held = in_box(&svc, phone).await?;
+    assert!(held <= 1, "{held} items: a wake beside the held message");
 
     bob.cid =
         support::sign_in_after_restart(&mut bob.sink, &mut bob.stream, &server, "bob").await?;

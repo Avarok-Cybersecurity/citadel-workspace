@@ -143,6 +143,12 @@ impl HostIo for Store {
     ) -> BoxFuture<'static, Result<(), String>> {
         unreachable!()
     }
+    fn held_by_server(&self, _: u64, _: u64, _: Vec<String>) {
+        unreachable!()
+    }
+    fn is_peer(&self, _: u64, _: u64) -> BoxFuture<'static, Result<bool, String>> {
+        unreachable!()
+    }
     fn mailbox_take(&self, _: u64) -> BoxFuture<'static, Result<Vec<MailboxCopy>, String>> {
         unreachable!()
     }

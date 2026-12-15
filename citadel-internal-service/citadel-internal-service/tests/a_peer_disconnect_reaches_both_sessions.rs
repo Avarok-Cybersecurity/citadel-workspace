@@ -106,7 +106,7 @@ mod tests {
         // B is told, about ITS session: cid is B, peer_cid is A.
         let told: InternalServiceResponse =
             recv_until(&mut rx_b, "B hears that A disconnected", |r| {
-                matches!(r, InternalServiceResponse::DisconnectNotification(_))
+                matches!(r, InternalServiceResponse::DisconnectNotification(n) if n.peer_cid == Some(cid_a))
             })
             .await;
         match told {

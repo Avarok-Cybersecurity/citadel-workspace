@@ -50,8 +50,8 @@ describe('Chrome’s local-network permission', () => {
   it('still to be asked, on a working page in the in-page agent: the pill, which asks when pressed', async () => {
     render(<AgentConnectionPill navigatorRef={chrome('prompt')} pageHost={HOSTED} />);
     const pill: HTMLElement = await screen.findByTestId('agent-prompt-pill');
-    expect(pill).toHaveTextContent('Choose Allow when Chrome asks');
-    expect(screen.getByRole('button', { name: 'Choose Allow when Chrome asks' })).toBeInTheDocument();
+    expect(pill).toHaveTextContent('Allow access to Citadel Agent');
+    expect(screen.getByRole('button', { name: 'Allow access to Citadel Agent' })).toBeInTheDocument();
     expect(screen.queryByTestId('connection-retry-modal')).toBeNull();
     expect(screen.queryByTestId('loopback-permission-notice')).toBeNull();
   });

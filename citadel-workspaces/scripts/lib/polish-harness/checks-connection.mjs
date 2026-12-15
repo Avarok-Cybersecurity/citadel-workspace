@@ -33,8 +33,9 @@ const PILLS = {
   'pill-updating': 'Updating Citadel Agent…',
   'pill-connected': 'Connected',
   'pill-down': 'Can’t reach Citadel Agent',
-  'pill-prompt': 'Choose Allow when Chrome asks',
-  'pill-prompt-working': 'Choose Allow when Chrome asks',
+  // The allow pill adds "Chrome will ask next" beside its words where there is room (sm and up).
+  'pill-prompt': { words: 'Allow access to Citadel Agent', hint: 'Chrome will ask next' },
+  'pill-prompt-working': { words: 'Allow access to Citadel Agent', hint: 'Chrome will ask next' },
   'pill-blocked': 'Citadel Agent blocked by Chrome',
 };
 
@@ -140,13 +141,16 @@ const dialogCheck = (scenario, want) => {
   return check;
 };
 
-const pillCheck = (scenario, words) => {
+const pillCheck = (scenario, said) => {
   const check = async ({ page, url, viewport }) => {
+    const words = typeof said === 'string' ? said : said.words;
     await page.goto(url(scenario));
     const pill = page.getByRole('status').filter({ hasText: words });
     await pill.waitFor({ state: 'visible' });
     await settled(page);
-    assert.equal((await pill.innerText()).trim(), words);
+    const expected = typeof said === 'string' || viewport.width < 640 ? words : `${words} ${said.hint}`;
+    // Compared without spaces: between flex items innerText keeps none, so the hint would read run-on.
+    assert.equal((await pill.innerText()).replace(/\s+/g, ''), expected.replace(/\s+/g, ''));
     assert.equal(await pill.getAttribute('aria-live'), 'polite');
     const box = await pill.boundingBox();
     const banner = await page.getByTestId('frame-banner').boundingBox();

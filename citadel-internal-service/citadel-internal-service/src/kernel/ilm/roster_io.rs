@@ -113,6 +113,35 @@ impl Rosters {
             .map(|set| set.into_iter().collect())
             .unwrap_or_default()
     }
+
+    /// The peers' devices with a mailbox: what the server holds frames for (peer_mailbox.rs).
+    pub(crate) fn peer_devices(&self) -> Vec<PeerAddress> {
+        self.known
+            .read()
+            .iter()
+            .filter(|(account, _)| **account != self.cid)
+            .flat_map(|(account, roster)| {
+                let account = *account;
+                roster
+                    .mailboxes()
+                    .into_iter()
+                    .map(move |device| PeerAddress::new(account, device))
+            })
+            .collect()
+    }
+
+    /// Whether a mailbox reaches `device`, as last known (no fetch): one of this account's
+    /// other devices on its roster, or a peer's device with a mailbox.
+    pub(crate) fn listed(&self, device: &PeerAddress) -> bool {
+        let known = self.known.read();
+        let Some(roster) = known.get(&device.cid) else {
+            return false;
+        };
+        if device.cid == self.cid {
+            return roster.devices().is_some_and(|d| d.contains(&device.device));
+        }
+        roster.mailboxes().contains(&device.device)
+    }
 }
 
 impl DeviceDirectory<WrappedMessage> for Rosters {

@@ -49,6 +49,7 @@ function screenFor(node: RevfsNode, reader: WorkspaceFileReader): { onBack: () =
       // Any fixed instant: nothing is downloaded here.
       files={recordingDocumentFiles('2026-10-18T00:00:00Z')}
       loadCdocRuntime={(): Promise<CdocRuntime> => Promise.resolve(inProcessRuntime('main-thread'))}
+      opened={null}
     />,
   );
   return { onBack, onDownload };

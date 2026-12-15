@@ -26,6 +26,7 @@ import {
 } from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 // ============================================================================
 // Types
@@ -86,13 +87,10 @@ async function tryLoginQuick(page: Page, username: string, password: string): Pr
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 30000 });
     await waitForAppReady(page, 15000);
 
-    const loginBtn = page.getByTestId('sign-in-button');
-    if (!await isVisibleWithin(loginBtn, 3000)) {
-      console.log('  tryLoginQuick: Login button not found');
+    if (await openSignInForm(page, 5000) === 'absent') {
+      console.log('  tryLoginQuick: sign-in form not found');
       return false;
     }
-    await loginBtn.click({ force: true });
-    await sleep(1000);
 
     await page.locator('input#username').fill(username);
     await page.locator('input#password').fill(password);

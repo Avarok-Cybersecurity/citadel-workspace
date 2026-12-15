@@ -4,9 +4,10 @@
  * sending the person to a sign-in that cannot fix it; an agent that is not there is installed.
  */
 import type { DeclaredPlan } from '../route';
+import { AGENT_GRACE_MS } from '@/lib/reconnect/agent-grace';
 
 export const SESSION_SURFACES = {
-  'session.agent-unreachable': { cause: 'environment', presentation: 'page', primary: { kind: 'wait', until: 'agent-online', deadlineMs: 20_000, then: { kind: 'install-agent', reason: 'missing' } }, alternatives: [{ kind: 'navigate', to: 'connect' }] },
+  'session.agent-unreachable': { cause: 'environment', presentation: 'page', primary: { kind: 'wait', until: 'agent-online', deadlineMs: AGENT_GRACE_MS, then: { kind: 'install-agent', reason: 'missing' } }, alternatives: [{ kind: 'navigate', to: 'connect' }] },
   'session.reconnect-slow': { cause: 'environment', presentation: 'page', primary: { kind: 'wait', until: 'agent-reconnect', deadlineMs: 60_000, then: { kind: 'reload' } }, alternatives: [] },
   // The session is gone and nothing on this device can probe the server (connect-src 'self'; the
   // agent has no reachability request), so the way back is a sign-in, which itself tries the server.
