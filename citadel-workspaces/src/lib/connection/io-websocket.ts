@@ -14,13 +14,11 @@ import * as wsModule from '../websocket-service';
 import { markSessionsRead, sessionsHaveBeenRead } from './sessions-read-state';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { dropUnaddressedDuplicates } from './drop-unaddressed-duplicates';
-import { failOnSocketLoss } from '../websocket/request-response';
 import { persistJSON, parsePersistedJSON } from '../storage-utils';
 import { formatForDebug } from '../debug-formatter';
 import { stringToBytes, bytesToString } from '../utils/encoding-utils';
 import type { StoredSession, StoredSessions } from '@/types/session-types';
-import type { GetSessionsResponse, InternalServiceRequest } from 'citadel-workspace-client-ts';
-import type { ConnectionIntent, PendingRequest } from './types';
+import type { ConnectionIntent } from './types';
 import { SESSION_STORAGE_KEY } from '@/types/session-types';
 import { debugLog, debugEnabled } from '@/lib/debug-config';
 
@@ -178,31 +176,5 @@ export class ConnectionIOWebSocket {
       }
     }
     return repaired;
-  }
-
-  // ============================================================================
-  // GetSessions Request Helper
-  // ============================================================================
-
-  async sendGetSessionsRequest(
-    requestId: string,
-    pendingRequests: Map<string, PendingRequest>,
-    timeoutMs: number
-  ): Promise<GetSessionsResponse> {
-    const request: Extract<InternalServiceRequest, { GetSessions: unknown }>['GetSessions'] = { request_id: requestId };
-
-    const responsePromise: Promise<GetSessionsResponse> = new Promise<GetSessionsResponse>((resolve, reject) => {
-      pendingRequests.set(requestId, { resolve: resolve as (value: unknown) => void, reject });
-
-      setTimeout(() => {
-        if (pendingRequests.has(requestId)) {
-          pendingRequests.delete(requestId);
-          reject(new Error('GetSessions request timed out'));
-        }
-      }, timeoutMs);
-    });
-
-    await this.sendWebSocketMessage({ GetSessions: request });
-    return failOnSocketLoss('GetSessions', responsePromise);
   }
 }

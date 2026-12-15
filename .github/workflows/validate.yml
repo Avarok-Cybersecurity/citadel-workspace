@@ -3975,6 +3975,14 @@ jobs:
         run: npm run check:mobile
         working-directory: citadel-workspaces
 
+      - name: The signed-out screens, where a visitor meets them
+        # A hosted origin, Chrome still to ask about local-network access, the page running its own
+        # agent (scripts/lib/signed-out-world.mjs): the Allow-access pill covers no page header,
+        # the card does not shift when the ask is read (CLS), the card fits 1280x800, the
+        # headline and footer hold at 768, and touch targets are 44 px (scripts/check-signed-out-geometry.mjs).
+        run: npm run check:signed-out-geometry
+        working-directory: citadel-workspaces
+
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]

@@ -3,14 +3,12 @@
  * only where Chrome has still to ask: off the path every first visit pays for (bundle budget).
  */
 import { AlertTriangle, Check, Info, Plug } from 'lucide-react';
+import { ALLOW_ACCESS_BUTTON as BUTTON, ALLOW_ACCESS_FRAME, ALLOW_ACCESS_HELP as HELP, AllowAccessNext } from './allow-access-parts';
 import type { AskView } from '@/lib/loopback-ask/loopback-ask';
 import { ALLOW_ACCESS_COPY } from './allow-access-copy';
 import { pressAllowAccess } from './press-allow-access';
-import '@/styles/allow-access.css';
 
 const reloadPage = (): void => window.location.reload();
-const BUTTON: string = 'allow-access-button relative flex h-[44px] w-full items-center justify-center gap-[8px] rounded-[10px] text-[14px] font-semibold';
-const HELP: string = 'm-0 flex gap-[8px] text-[13px] leading-[19px] text-muted-foreground';
 
 function Body({ view }: { view: Exclude<AskView, null> }): JSX.Element {
   const c: typeof ALLOW_ACCESS_COPY = ALLOW_ACCESS_COPY;
@@ -21,7 +19,7 @@ function Body({ view }: { view: Exclude<AskView, null> }): JSX.Element {
           <button type="button" className={`${BUTTON} bg-primary text-primary-foreground hover:bg-primary/90`} onClick={pressAllowAccess} data-testid="allow-access-button">
             <Plug className="h-[16px] w-[16px]" aria-hidden="true" />{c.action}
           </button>
-          <p className={HELP}><Info className="mt-[2px] h-[14px] w-[14px] shrink-0" aria-hidden="true" /><span>{c.next}</span></p>
+          <AllowAccessNext />
         </>
       );
     case 'waiting':
@@ -55,7 +53,7 @@ function Body({ view }: { view: Exclude<AskView, null> }): JSX.Element {
 
 export default function AllowAccessBlock({ view }: { view: Exclude<AskView, null> }): JSX.Element {
   return (
-    <div role="group" aria-label={ALLOW_ACCESS_COPY.action} data-testid="allow-access" data-ask={view} className="allow-access mb-[20px] flex flex-col gap-[10px] rounded-[12px] border p-[16px]">
+    <div role="group" aria-label={ALLOW_ACCESS_COPY.action} data-testid="allow-access" data-ask={view} className={ALLOW_ACCESS_FRAME}>
       <div role="status" aria-live="polite" className="contents"><Body view={view} /></div>
     </div>
   );

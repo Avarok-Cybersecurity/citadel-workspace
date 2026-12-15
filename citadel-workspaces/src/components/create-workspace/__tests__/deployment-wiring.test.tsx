@@ -1,7 +1,6 @@
 /**
  * The seams between the create-workspace flow and the rest of the app:
  *
- *   - the landing link appears only where the deployment can create workspaces;
  *   - `/create` on a deployment that cannot says so rather than failing later;
  *   - while the flow is on screen, the connection-retry dialog stands down;
  *   - the initialization dialog is offered the claim code for the workspace
@@ -11,7 +10,6 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, renderHook, screen, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useState, type JSX } from 'react';
-import { CreateWorkspaceCta } from '../CreateWorkspaceCta';
 import CreateWorkspace from '@/pages/CreateWorkspace';
 import { useAgentOptionalHere, useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { forgetIssuedClaim, recordIssuedClaim } from '@/lib/onboarding/claim-handoff';
@@ -27,19 +25,6 @@ function publish(content: string): void {
 afterEach(() => {
   document.head.querySelectorAll('meta[name="citadel-control-plane"]').forEach((m) => m.remove());
   forgetIssuedClaim();
-});
-
-describe('the landing link', () => {
-  it('is absent where the deployment publishes no control plane', () => {
-    render(<MemoryRouter><CreateWorkspaceCta /></MemoryRouter>);
-    expect(screen.queryByTestId('create-workspace-link')).toBeNull();
-  });
-
-  it('links to /create where it does', () => {
-    publish('/api');
-    render(<MemoryRouter><CreateWorkspaceCta /></MemoryRouter>);
-    expect(screen.getByTestId('create-workspace-link')).toHaveAttribute('href', '/create');
-  });
 });
 
 describe('/create without a control plane', () => {

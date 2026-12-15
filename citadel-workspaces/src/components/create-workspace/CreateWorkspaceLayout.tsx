@@ -23,7 +23,7 @@ export interface CreateWorkspaceLayoutProps {
  */
 export function CreateWorkspaceLayout({ stepNumber, stepLabels, children }: CreateWorkspaceLayoutProps): JSX.Element {
   return (
-    <div className="relative min-h-dvh overflow-x-hidden bg-background pt-[calc(var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] text-foreground">
+    <div className="relative min-h-dvh overflow-x-hidden bg-background pt-[var(--page-top-room)] text-foreground">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-[0.03]"
@@ -51,7 +51,7 @@ export function CreateWorkspaceLayout({ stepNumber, stepLabels, children }: Crea
         </Link>
         <Link
           to="/"
-          className="inline-flex min-h-[24px] items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          className="inline-flex min-h-[24px] items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline coarse:min-h-[44px]"
         >
           Back to sign in
         </Link>

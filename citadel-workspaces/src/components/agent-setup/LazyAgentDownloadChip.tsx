@@ -11,13 +11,16 @@ import { chipAudience } from './chip-audience';
  */
 const AgentDownloadChip: LazyExoticComponent<typeof AgentDownloadChipComponent> = lazy(() => import('./AgentDownloadChip').then((m) => ({ default: m.AgentDownloadChip })));
 
-/** Icon-sized in the landing header; a phone is offered the desktop app for a computer. */
+/**
+ * In words on the first screen: three bare icons there read as a stray widget, and their names were
+ * only for a screen reader. A phone is offered the desktop app for a computer.
+ */
 export function LazyAgentDownloadChip({ store }: { store: OnboardingStoreIO }): JSX.Element | null {
   const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
   if (mode !== 'worker') return null;
   return (
     <Suspense fallback={null}>
-      <AgentDownloadChip store={store} audience={chipAudience(navigator)} layout="icon" />
+      <AgentDownloadChip store={store} audience={chipAudience(navigator)} layout="row" />
     </Suspense>
   );
 }

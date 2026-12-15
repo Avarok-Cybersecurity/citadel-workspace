@@ -143,4 +143,16 @@ describe('what a detected deploy does', () => {
     offerDeployNotice({ reason: 'deployed', accept: vi.fn() });
     expect(getDeployNotice()?.accept).toBe(activate);
   });
+
+  // A returning visitor's tab said "This tab is out of date", then "Update available" seconds later,
+  // for the same build, once its worker had installed it (R1). The tab is still stale: it opens no
+  // connection until reloaded, so the urgent wording stands, and its Reload applies the waiting worker.
+  it('keeps a stale tab saying it is out of date when the new build is then installed', () => {
+    const reloadIntoTheNewBuild: () => void = vi.fn();
+    offerDeployNotice({ reason: 'stale', accept: reloadIntoTheNewBuild });
+    offerDeployNotice({ reason: 'waiting', accept: vi.fn() });
+    offerDeployNotice({ reason: 'deployed', accept: vi.fn() });
+    expect(getDeployNotice()?.reason).toBe('stale');
+    expect(getDeployNotice()?.accept).toBe(reloadIntoTheNewBuild);
+  });
 });

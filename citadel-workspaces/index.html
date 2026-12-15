@@ -49,15 +49,14 @@
     <!-- PWA. The manifest link is injected by vite-plugin-pwa at build time.
          theme-color drives the OS titlebar/status bar of the installed window.
 
-         The app's default background, not the brand purple. This value is what
+         The app's default look, not the brand purple. This value is what
          paints before any script runs; ThemeColorSync then keeps it in step with
          the active theme. A brand-coloured value here would flash purple and
          resolve to the surface colour on every single launch.
 
-         #101014 is what the default palette's (Celestial's) dark --background token
-         renders. The painted value wins so this, the manifest and ThemeColorSync
-         cannot disagree. -->
-    <meta name="theme-color" content="#101014" />
+         Written at build (src/build/first-paint-html.ts, defaultThemeColor) from the
+         default look, as ThemeColorSync and the manifest read it: one value. -->
+    <meta name="theme-color" content="" />
     <!-- The brand kit's head-snippet (assets/brand/head-snippet.html in the parent
          repository), less its manifest link: vite-plugin-pwa injects the one
          manifest the app ships, built from the kit's site.webmanifest.

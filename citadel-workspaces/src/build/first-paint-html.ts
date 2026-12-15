@@ -15,9 +15,13 @@ import { snapshotsOf } from '../lib/theme/material/apply-material';
 import type { LookSnapshot } from '../lib/theme/material/look-snapshot';
 import { DEFAULT_APPEARANCE } from '../lib/theme/material/material-types';
 import { CELESTIAL_FACES, FONT_DIR, type FaceSpec } from '../lib/theme/material/look-fonts';
+import { fromCssValue, toHex } from '../lib/theme/hsl';
+import type { HslColor } from '../lib/theme/theme-types';
 
 const HTML_TAG: RegExp = /<html lang="en">/;
 const HEAD_END: string = '</head>';
+/** Written where a page has one (index.html; the OAuth consent pop-up has none). The test beside this pins index.html's. */
+const THEME_COLOR_META: RegExp = /<meta name="theme-color" content="[^"]*" \/>/;
 /** Vite's name for the plugin (a build step, not a page event). */
 const PLUGIN_NAME: string = 'first-paint-defaults';
 
@@ -28,6 +32,19 @@ export function firstPaintLook(): { attributes: string; declarations: string } {
   const declarations: string = Object.entries(snapshot.vars).map(([name, value]: [string, string]): string => `${name}: ${value.replace(/"/g, "'")}`).join('; ');
   const glass: string = snapshot.glass === null ? '' : ` data-glass="${snapshot.glass}"`;
   return { attributes: `data-material="${snapshot.material}"${glass}`, declarations };
+}
+
+/**
+ * The default look's theme colour: what ThemeColorSync (lib/theme/theme-color-meta.ts) sets
+ * `<meta name="theme-color">` to, its chrome colour or else its background. The meta in index.html
+ * and the manifest's theme and background colours are this, so the install card, the splash, the
+ * window's bar and the page agree.
+ */
+export function defaultThemeColor(): string {
+  const vars: Record<string, string> = snapshotsOf(defaultTheme(), DEFAULT_APPEARANCE)[DEFAULT_COLOR_MODE].vars;
+  const color: HslColor | null = fromCssValue(vars['--m-chrome-color'] ?? vars['--background'] ?? '');
+  if (color === null) throw new Error('The default look names no chrome or background colour to be the theme colour');
+  return toHex(color);
 }
 
 /**
@@ -47,6 +64,7 @@ export function withFirstPaintDefaults(html: string): string {
   const look: { attributes: string; declarations: string; } = firstPaintLook();
   return html
     .replace(HTML_TAG, `<html lang="en" class="${DEFAULT_COLOR_MODE}" ${look.attributes} style="font-size: ${DEFAULT_ROOT_FONT_PX}px; ${look.declarations}">`)
+    .replace(THEME_COLOR_META, `<meta name="theme-color" content="${defaultThemeColor()}" />`)
     .replace(HEAD_END, `${fontPreloads()}\n  ${HEAD_END}`);
 }
 

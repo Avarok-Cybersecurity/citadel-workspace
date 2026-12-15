@@ -103,6 +103,34 @@ describe('asking which sessions exist', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('leaves no unhandled rejection when the request waits past its budget and is then refused', async () => {
+    // A tab running a superseded build never gets a transport, so its request waits; the build
+    // before #361 started the answer's clock before sending, and each wait ended in an unhandled
+    // "GetSessions request timed out" (the returning visitor's [MAIN REJECTION] lines, R1).
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown): void => { unhandled.push(reason); };
+    process.on('unhandledRejection', note);
+    vi.useFakeTimers();
+    state.hasPendingRequest = (): boolean => true;
+    try {
+      let refuse: (error: Error) => void = (): void => undefined;
+      const io: Record<string, unknown> = {
+        agentTransportFailed: (): boolean => false,
+        sendWebSocketMessage: (): Promise<void> => new Promise<void>((_resolve, reject) => { refuse = reject; }),
+      };
+      const asked: Promise<ActiveSessionsResult> = getActiveSessionsResult(state as never, io as never);
+      await vi.advanceTimersByTimeAsync(120_000);
+      refuse(new Error('This tab runs a superseded build, so it does not open a connection to the agent. Reload it.'));
+      expect((await asked).ok).toBe(false);
+      vi.useRealTimers();
+      await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+      expect(unhandled).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      process.off('unhandledRejection', note);
+    }
+  });
+
   it('does not cache a failure', async () => {
     const io: Record<string, unknown> = {
       agentTransportFailed: (): boolean => true,

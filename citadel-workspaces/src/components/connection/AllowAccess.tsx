@@ -13,6 +13,7 @@ import { loopbackAskable } from '@/lib/connection-states/agent-pill';
 import { allowAccessInCard, askView, loopbackAsk, type AskView, type LoopbackAsk } from '@/lib/loopback-ask/loopback-ask';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import { AllowAccessShape } from './allow-access-parts';
 
 const AllowAccessBlock: LazyExoticComponent<(props: { view: Exclude<AskView, null> }) => JSX.Element> = lazy(() => import('./AllowAccessBlock'));
 
@@ -24,13 +25,21 @@ export function useAllowAccessView(computer: boolean): AskView {
   return askView(ask, loopbackAskable({ computer, mode, recovery }));
 }
 
-/** The card's block. Kept mounted through "granted" so it can fold away; gone once folded. */
-export function AllowAccess({ computer }: { computer: boolean }): JSX.Element | null {
+/**
+ * The card's block. Kept mounted through "granted" so it can fold away; gone once folded.
+ *
+ * `waiting`: the card is still waiting for the device's accounts. The block is drawn once the page
+ * runs its own agent, which is decided after that, so on a computer whose Chrome has still to ask
+ * its shape holds the place meanwhile (and while its code loads): the card does not grow under the
+ * person when it comes.
+ */
+export function AllowAccess({ computer, waiting }: { computer: boolean; waiting: boolean }): JSX.Element | null {
   const view: AskView = useAllowAccessView(computer);
+  const ask: LoopbackAsk = useSyncExternalStore(loopbackAsk.subscribe, loopbackAsk.get);
   useEffect(() => {
     allowAccessInCard.set(true);
     return (): void => allowAccessInCard.set(false);
   }, []);
-  if (view === null) return null;
-  return <Suspense fallback={null}><AllowAccessBlock view={view} /></Suspense>;
+  if (view === null) return waiting && computer && ask.phase === 'idle' && ask.access === 'prompt' ? <AllowAccessShape /> : null;
+  return <Suspense fallback={view === 'idle' ? <AllowAccessShape /> : null}><AllowAccessBlock view={view} /></Suspense>;
 }

@@ -54,7 +54,7 @@ import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
 import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
 import { provideMobileSeam } from '@/lib/mobile-onboarding/lane-seams';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
-import { lookFontsDecided } from './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
+import { beforeFirstRender } from './lib/boot/before-first-render'; // paints the look this device last showed and reads Chrome's permission, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
 import { connectionTraceSnapshot, consoleRingSnapshot, installPageDiagnostics } from './lib/bug-report/page-diagnostics';
@@ -232,7 +232,7 @@ try {
   // Opened or focused from a push notification (public/push-sw.js): fetch what is waiting.
   startPageWake(lazySessionPort);
 
-  void lookFontsDecided.then((): void => { const root: ReturnType<typeof createRoot> = createRoot(rootElement); root.render(<App />); }).catch(bootFailed);
+  void beforeFirstRender.then((): void => { const root: ReturnType<typeof createRoot> = createRoot(rootElement); root.render(<App />); }).catch(bootFailed);
 } catch (error) {
   bootFailed(error);
 }

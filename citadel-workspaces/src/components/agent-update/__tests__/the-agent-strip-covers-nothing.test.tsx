@@ -43,14 +43,30 @@ describe('the agent strip', () => {
     expect(source).toMatch(/var\(--offline-banner-height, 0px\)\)? \+ var\(--agent-strip-height, 0px\)/);
   });
 
+  it('makes room for it beside the offline banner in the workspace', () => {
+    const source: string = readFileSync(resolve(process.cwd(), 'src/components/layout/AppLayout.tsx'), 'utf8');
+    expect(source.match(/var\(--offline-banner-height,0px\)\+var\(--agent-strip-height,0px\)/g) ?? []).toHaveLength(2);
+  });
+
+  // The pages outside the workspace take the room above them from one property, which the
+  // Allow-access pill's room is in too: they once each summed banner and strip, and the pill covered them.
+  it('is in the one room the pages outside the workspace make', () => {
+    const css: string = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    expect(css).toContain('--page-top-room: calc(var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px) + var(--agent-pill-room, 0px));');
+  });
+
   it.each([
-    ['src/components/layout/AppLayout.tsx', 2],
-    ['src/components/create-workspace/CreateWorkspaceLayout.tsx', 1],
-    ['src/pages/Legal.tsx', 1],
-    ['src/pages/Agent.tsx', 1],
-    ['src/pages/SignIn.tsx', 1],
-  ])('%s makes room for it beside the offline banner', (file: string, places: number) => {
+    'src/components/create-workspace/CreateWorkspaceLayout.tsx',
+    'src/components/first-screen/FirstScreen.tsx',
+    'src/pages/Legal.tsx',
+    'src/pages/Agent.tsx',
+    'src/pages/SignIn.tsx',
+    'src/pages/NotFound.tsx',
+    'src/pages/Connect.tsx',
+    'src/pages/DeviceSettings.tsx',
+  ])('%s makes that room', (file: string) => {
     const source: string = readFileSync(resolve(process.cwd(), file), 'utf8');
-    expect(source.match(/var\(--offline-banner-height,0px\)\+var\(--agent-strip-height,0px\)/g) ?? []).toHaveLength(places);
+    expect(source.match(/var\(--page-top-room\)/g) ?? []).toHaveLength(1);
+    expect(source).not.toMatch(/var\(--offline-banner-height,0px\)\+var\(--agent-strip-height,0px\)/);
   });
 });

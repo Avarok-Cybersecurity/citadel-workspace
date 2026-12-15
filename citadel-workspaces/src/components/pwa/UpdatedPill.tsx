@@ -8,7 +8,7 @@ import { Check } from 'lucide-react';
 import { browserSessionStorage } from '@/lib/chat/draft-handoff';
 import { BUILD_SEQ } from '@/lib/multi-instance/build-identity';
 import { takeUpdatedFrom, UPDATED_PILL_MS } from '@/lib/pwa/updated-mark';
-import { PILL_PLACE } from '@/components/connection/AllowAccessPill';
+import { PillPlace } from '@/components/connection/PillPlace';
 
 export const UPDATED_COPY: string = 'Updated to the latest version';
 
@@ -28,10 +28,12 @@ export function UpdatedPill(): JSX.Element | null {
   }, [shown]);
   if (!shown) return null;
   return (
-    <div role="status" aria-live="polite" data-testid="updated-pill"
-      className={`${PILL_PLACE} flex h-[34px] items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-4 text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px]`}>
-      <Check className="h-4 w-4 shrink-0 text-success-emphasis" aria-hidden="true" />
-      <span>{UPDATED_COPY}</span>
-    </div>
+    <PillPlace>
+      <div role="status" aria-live="polite" data-testid="updated-pill"
+        className={`flex h-[34px] items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-4 text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px]`}>
+        <Check className="h-4 w-4 shrink-0 text-success-emphasis" aria-hidden="true" />
+        <span>{UPDATED_COPY}</span>
+      </div>
+    </PillPlace>
   );
 }

@@ -27,7 +27,8 @@ export function useLoopbackState(navigatorRef: Navigator, pageHost: string, onGr
   const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
   const read: LoopbackAccess = accessForPage(pageHost, useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, onGranted));
   const ask: LoopbackAsk = useSyncExternalStore(loopbackAsk.subscribe, loopbackAsk.get);
-  useEffect((): void => tellLoopbackAsk({ kind: 'read', access: read }), [read]);
+  // 'unknown' is only "not read yet" here: telling it would undo the reading taken before the first render (first-read.ts).
+  useEffect((): void => { if (read !== 'unknown') tellLoopbackAsk({ kind: 'read', access: read }); }, [read]);
   // "Access allowed" for a moment, then the action folds away (lib/loopback-ask/loopback-ask.ts).
   const shownGranted: boolean = ask.phase === 'granted' && !ask.folded;
   useEffect(() => {

@@ -47,6 +47,16 @@ const AGENT_GATED_SCREENS = new Set(['create-account', 'sign-in', 'join/security
 const results = [];
 const record = (name, ok, detail = '') => results.push({ name, ok, detail });
 
+/**
+ * The whole actionability message, not its first line: "Timeout 30000ms exceeded" names neither
+ * the element nor what was in the way, and both are below it.
+ */
+function describeThrow(error) {
+  return error instanceof Error
+    ? error.message.split('\n').slice(0, 8).map((l) => l.trim()).filter(Boolean).join(' | ')
+    : String(error);
+}
+
 async function waitForServer() {
   for (let i = 0; i < 80; i += 1) {
     try { if ((await fetch(`${ORIGIN}/`)).ok) return true; } catch { /* not up */ }
@@ -205,82 +215,83 @@ async function main() {
 
     for (const [name, go] of screens) {
       page = AGENT_GATED_SCREENS.has(name) ? agentPage : noAgentPage;
-      await go();
-      // The agent-down modal, dismissed before anything is measured.
-      //
-      // The port is pinned closed (lib/preview-world.mjs), so it always arrives.
-      // Left standing it covers the screen under test: its own buttons get
-      // measured for tap size, and the screen's own controls are hidden and
-      // therefore SKIPPED -- a surface can pass by being invisible.
-      if (page === noAgentPage && !AGENT_OPTIONAL_SCREENS.has(name)) await dismissConnectionFailure(page);
-      // Settle transitions before measuring: a box mid-animation is not its size.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
-        .catch(() => {});
-      await page.waitForTimeout(400);
-
-      const { overflow, small } = await page.evaluate(measurePage, MIN_TARGET);
-      record(`${width}px ${name}: fits the viewport`, overflow <= 0, overflow > 0 ? `${overflow}px of sideways scroll` : '');
-      record(`${width}px ${name}: tap targets are at least ${MIN_TARGET}px`, small.length === 0, small.join('; '));
-
-      // Nothing floating may sit on the control you were about to press.
-      //
-      // At 375px the "Ready to work offline" toast occupied 559-651px and the
-      // join form's submit button 572-607px, so `elementFromPoint` at the centre
-      // of "Join" returned the toast: the last button of first-run registration
-      // was not clickable while an ambient notice was up. Nothing failed --
-      // the button was present, visible, enabled, named and the right size. Only
-      // a hit test can see this, which is why neither the overflow check above
-      // nor any accessibility scan reported it.
-      const blocked = await page.evaluate(() => {
-        const isFixed = (el) => {
-          for (let node = el; node; node = node.parentElement) {
-            const position = getComputedStyle(node).position;
-            if (position === 'fixed' || position === 'sticky') return true;
-          }
-          return false;
-        };
-        // Only the surface the user is actually on.
+      // Each screen is judged on its own: a throw used to end the whole run, so one screen that could
+      // not be reached at 320 was reported once and 360 and 375 were never measured at all.
+      try {
+        await go();
+        // The agent-down modal, dismissed before anything is measured.
         //
-        // A modal covering the page behind it is the point of a modal; the first
-        // run of this check reported the landing page's three buttons as
-        // "covered" on every screen that opens a dialog. Radix marks the rest of
-        // the page `aria-hidden`, which is the same fact stated by the app
-        // itself, so both are honoured: the topmost dialog wins, and anything
-        // hidden from the accessibility tree is not a control anyone can press.
-        const dialogs = [...document.querySelectorAll('[role="dialog"]')];
-        const scope = dialogs[dialogs.length - 1] ?? document.body;
-        const out = [];
-        for (const control of scope.querySelectorAll('button, a[href], input, select, textarea')) {
-          if (control.closest('[aria-hidden="true"], [inert]')) continue;
-          const rect = control.getBoundingClientRect();
-          if (rect.width === 0 || rect.height === 0) continue;
-          if (rect.bottom < 0 || rect.top > innerHeight || rect.right < 0 || rect.left > innerWidth) continue;
-          if (control.disabled) continue;
-          // The control's OWN overlay does not count against it.
-          if (isFixed(control)) continue;
-          const x = rect.left + rect.width / 2;
-          const y = rect.top + rect.height / 2;
-          const hit = document.elementFromPoint(x, y);
-          if (!hit || hit === control || control.contains(hit) || hit.contains(control)) continue;
-          const label = (control.getAttribute('aria-label') || control.textContent || control.id || '').trim();
-          const by = (hit.closest('[data-sonner-toast]') ? 'a toast' : hit.tagName.toLowerCase());
-          out.push(`"${label.slice(0, 24)}" is covered by ${by}`);
-        }
-        return out;
-      });
-      record(`${width}px ${name}: nothing covers a control`, blocked.length === 0, blocked.slice(0, 3).join('; '));
+        // The port is pinned closed (lib/preview-world.mjs), so it always arrives.
+        // Left standing it covers the screen under test: its own buttons get
+        // measured for tap size, and the screen's own controls are hidden and
+        // therefore SKIPPED -- a surface can pass by being invisible.
+        if (page === noAgentPage && !AGENT_OPTIONAL_SCREENS.has(name)) await dismissConnectionFailure(page);
+        // Settle transitions before measuring: a box mid-animation is not its size.
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
+          .catch(() => {});
+        await page.waitForTimeout(400);
+
+        const { overflow, small } = await page.evaluate(measurePage, MIN_TARGET);
+        record(`${width}px ${name}: fits the viewport`, overflow <= 0, overflow > 0 ? `${overflow}px of sideways scroll` : '');
+        record(`${width}px ${name}: tap targets are at least ${MIN_TARGET}px`, small.length === 0, small.join('; '));
+
+        // Nothing floating may sit on the control you were about to press.
+        //
+        // At 375px the "Ready to work offline" toast occupied 559-651px and the
+        // join form's submit button 572-607px, so `elementFromPoint` at the centre
+        // of "Join" returned the toast: the last button of first-run registration
+        // was not clickable while an ambient notice was up. Nothing failed --
+        // the button was present, visible, enabled, named and the right size. Only
+        // a hit test can see this, which is why neither the overflow check above
+        // nor any accessibility scan reported it.
+        const blocked = await page.evaluate(() => {
+          const isFixed = (el) => {
+            for (let node = el; node; node = node.parentElement) {
+              const position = getComputedStyle(node).position;
+              if (position === 'fixed' || position === 'sticky') return true;
+            }
+            return false;
+          };
+          // Only the surface the user is actually on.
+          //
+          // A modal covering the page behind it is the point of a modal; the first
+          // run of this check reported the landing page's three buttons as
+          // "covered" on every screen that opens a dialog. Radix marks the rest of
+          // the page `aria-hidden`, which is the same fact stated by the app
+          // itself, so both are honoured: the topmost dialog wins, and anything
+          // hidden from the accessibility tree is not a control anyone can press.
+          const dialogs = [...document.querySelectorAll('[role="dialog"]')];
+          const scope = dialogs[dialogs.length - 1] ?? document.body;
+          const out = [];
+          for (const control of scope.querySelectorAll('button, a[href], input, select, textarea')) {
+            if (control.closest('[aria-hidden="true"], [inert]')) continue;
+            const rect = control.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) continue;
+            if (rect.bottom < 0 || rect.top > innerHeight || rect.right < 0 || rect.left > innerWidth) continue;
+            if (control.disabled) continue;
+            // The control's OWN overlay does not count against it.
+            if (isFixed(control)) continue;
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || hit === control || control.contains(hit) || hit.contains(control)) continue;
+            const label = (control.getAttribute('aria-label') || control.textContent || control.id || '').trim();
+            const by = (hit.closest('[data-sonner-toast]') ? 'a toast' : hit.tagName.toLowerCase());
+            out.push(`"${label.slice(0, 24)}" is covered by ${by}`);
+          }
+          return out;
+        });
+        record(`${width}px ${name}: nothing covers a control`, blocked.length === 0, blocked.slice(0, 3).join('; '));
+      } catch (error) {
+        record(`${width}px ${name}: the screen was reached and measured`, false, describeThrow(error));
+      }
     }
 
     await context.close();
     await agentContext.close();
     }
   } catch (error) {
-    // The whole actionability message, not its first line: "Timeout 30000ms
-    // exceeded" names neither the element nor what was in the way, and both are
-    // below it.
-    crashed = error instanceof Error
-      ? error.message.split('\n').slice(0, 8).map((l) => l.trim()).filter(Boolean).join(' | ')
-      : String(error);
+    crashed = describeThrow(error);
   } finally {
     await browser.close();
     preview.kill();
@@ -292,7 +303,7 @@ async function main() {
 
 
   const width = Math.max(...results.map((r) => r.name.length));
-  console.log(`\n  Mobile layout — 375x667, ${ORIGIN} (production bundle)\n`);
+  console.log(`\n  Mobile layout — ${WIDTHS.join(', ')} x 667, ${ORIGIN} (production bundle)\n`);
   for (const r of results) {
     console.log(`  ${r.name.padEnd(width)}  ${r.ok ? 'ok' : 'FAIL'}  ${r.detail}`);
   }
