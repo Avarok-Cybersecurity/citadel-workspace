@@ -21,11 +21,13 @@ macro_rules! for_the_file_backend {
 for_the_file_backend! {
     mod account_store;
     mod accounts;
+    mod accounts_removal;
     mod assemble;
     mod keys;
     mod migrate;
     mod records_de;
     mod records_ser;
+    mod sensitive;
     mod store_slot;
     mod verify;
     pub(crate) use accounts::KvAccounts;

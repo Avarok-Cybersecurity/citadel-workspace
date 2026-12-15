@@ -12,7 +12,7 @@ use crate::backend::memory::MemoryBackend;
 use crate::backend::received_names::ReceivedNames;
 use crate::backend::received_object::{AtPath, Received, Reception};
 use crate::backend::stored_groups::{self, InGroupsOf};
-use crate::backend::BackendConnection;
+use crate::backend::{BackendConnection, ObjectGroups};
 use crate::client_account::ClientNetworkAccount;
 use crate::directory_store::DirectoryStore;
 use crate::file_names::sanitize_file_name;
@@ -27,7 +27,7 @@ use citadel_types::user::MutualPeer;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::UnboundedSender;
 
 /// A backend implementation that stores client data via the [`FileIO`] abstraction
 /// while maintaining an in-memory cache for fast access.
@@ -142,8 +142,9 @@ impl<R: Ratchet, Fcm: Ratchet> BackendConnection<R, Fcm> for FileIOBackend<R, Fc
 
     async fn purge(&self) -> Result<usize, AccountError> {
         let count = self.memory_backend.clients.write().drain().count();
-        // Closed first: a browser cannot remove a file a sync access handle holds.
-        self.kv.forget_all();
+        // Closed first, each after the write under way on it: nothing writes to a store once its
+        // files go, and a browser cannot remove a file a sync access handle holds.
+        self.kv.close_all().await;
         let home_dir = self.directory_store.as_ref().unwrap().home.as_str();
         self.file_io.remove_dir_all(home_dir).await?;
 
@@ -415,7 +416,7 @@ impl<R: Ratchet, Fcm: Ratchet> BackendConnection<R, Fcm> for FileIOBackend<R, Fc
 
     async fn stream_object_to_backend(
         &self,
-        source: UnboundedReceiver<Vec<u8>>,
+        source: ObjectGroups,
         sink_metadata: &VirtualObjectMetadata,
         status_tx: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), AccountError> {
@@ -440,7 +441,7 @@ impl<R: Ratchet, Fcm: Ratchet> BackendConnection<R, Fcm> for FileIOBackend<R, Fc
 
     async fn stream_pulled_object_to_backend(
         &self,
-        source: UnboundedReceiver<Vec<u8>>,
+        source: ObjectGroups,
         sink_metadata: &VirtualObjectMetadata,
         status_tx: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), AccountError> {
@@ -502,7 +503,7 @@ impl<R: Ratchet, Fcm: Ratchet> FileIOBackend<R, Fcm> {
         &self,
         path: &Path,
         at_path: AtPath,
-        source: UnboundedReceiver<Vec<u8>>,
+        source: ObjectGroups,
         metadata: &VirtualObjectMetadata,
         status: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<Received, AccountError> {

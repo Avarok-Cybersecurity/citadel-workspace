@@ -33,7 +33,8 @@
         "fuzz.yml": "weekly and non-blocking by design",
         "live-network.yml": "weekly, judges the public internet and not the code",
         "published-crates.yml": "daily, judges what crates.io serves and not this source",
-        "release-optimized.yml": "weekly and non-blocking by design"
+        "release-optimized.yml": "weekly and non-blocking by design",
+        "bench.yml": "the regression benches compare a pull request with its merge-base in the SDK's own history, and nightly runs with a history kept in that repository's runner cache"
       }
     },
     {
