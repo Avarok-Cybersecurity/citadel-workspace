@@ -26,7 +26,7 @@ cdoc-model = { workspace = true, features = ["test-support"] }
 # The archive reader and writer's test oracle: what they read and write is checked against it.
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
 # The XML lexer's test oracle: the parser it replaced, run on the same parts.
-quick-xml = "0.41"
+quick-xml = "0.38"
 proptest = { workspace = true }
 
 [lints]

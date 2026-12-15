@@ -3,7 +3,7 @@
 //! whatever this accepts, except where it is deliberately stricter (see [`stricter`]).
 
 use cdoc_pkg::xml::{Child, Node, Whitespace};
-use quick_xml::escape::{resolve_predefined_entity, unescape_with};
+use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 
@@ -56,10 +56,8 @@ fn open(e: &BytesStart<'_>) -> Result<Node, String> {
     for attr in e.attributes() {
         let attr = attr.map_err(|err| err.to_string())?;
         let key = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
-        // Unescaped only, as quick-xml 0.38's `unescape_value` did: 0.41's replacement also
-        // normalises the value's whitespace, which the old parser never did.
-        let raw = std::str::from_utf8(&attr.value).map_err(|err| err.to_string())?;
-        let value = unescape_with(raw, resolve_predefined_entity)
+        let value = attr
+            .unescape_value()
             .map_err(|err| err.to_string())?
             .into_owned();
         node.attrs.push((key, value));
