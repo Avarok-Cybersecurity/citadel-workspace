@@ -8,9 +8,10 @@ import { MemoryRouter } from 'react-router-dom';
 import Agent, { tabFromHash } from '../Agent';
 import { agentUpdate, updaterSettings } from '@/lib/agent-update/update-state';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
-import { available, fakeUpdater } from '@/lib/agent-update/__tests__/fake-updater';
+import { available, fakeUpdater, type FakeUpdater } from '@/lib/agent-update/__tests__/fake-updater';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 
-beforeEach(() => { agentUpdate.set(null); updaterSettings.set(null); });
+beforeEach(() => { agentUpdate.set(null); updaterSettings.set(null); agentMode.set('undecided'); });
 
 const at = (hash: string): JSX.Element => <MemoryRouter initialEntries={[`/agent${hash}`]}><Agent /></MemoryRouter>;
 
@@ -65,5 +66,27 @@ describe('the agent page', () => {
     render(at('#updates'));
     await screen.findByTestId('agent-update-status');
     expect(screen.queryByTestId('agent-missing')).toBeNull();
+  });
+
+  // A phone, or a computer whose installed agent did not answer, runs the in-page agent. It answers
+  // the updater too (requests/update_in_page.rs): its crate's version and "no updater". The page drew
+  // that as an installed agent: "Version 0.1.0", an operating system guessed from the browser, and
+  // "The last update attempt did not finish".
+  it('the in-page agent is not an installed one: nothing about an installed agent is drawn', async () => {
+    const inPage: FakeUpdater = fakeUpdater(null);
+    inPage.status = { ...inPage.status, current: '0.1.0', auto_install: false, last_checked: null, last_error: 'The in-page agent has no updater: it is updated with the page that serves it' };
+    agentMode.set('worker');
+    render(at('#about'));
+    expect(await screen.findByTestId(/^agent-(missing|for-a-computer)$/)).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-version-card')).toBeNull();
+    expect(screen.queryByText('0.1.0')).toBeNull();
+    expect(screen.queryByTestId('agent-update-status')).toBeNull();
+  });
+
+  it('NEGATIVE CONTROL: the installed agent on loopback still shows its version', async () => {
+    fakeUpdater(null);
+    agentMode.set('loopback');
+    render(at('#about'));
+    expect(await screen.findByTestId('agent-version-card')).toHaveTextContent('0.8.8');
   });
 });

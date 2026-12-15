@@ -14,12 +14,12 @@ export default function Legal(): JSX.Element {
   const navigate: NavigateFunction = useNavigate();
   const doc: LegalDocument | undefined = legalDocument(id);
   return (
-    <div className="legal-print min-h-dvh bg-background pt-[calc(var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] text-foreground">
+    <div className="legal-print min-h-dvh bg-background pt-[var(--page-top-room)] text-foreground">
       <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-6 sm:px-6 print:hidden">
         <Link to="/" aria-label={`${BRAND_NAME} home`} className="rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <CitadelLogo variant="horizontal" height={30} />
         </Link>
-        <Link to="/" className="inline-flex min-h-[24px] items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Back to sign in</Link>
+        <Link to="/" className="inline-flex min-h-[24px] items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline coarse:min-h-[44px]">Back to sign in</Link>
       </header>
       <main className="mx-auto w-full max-w-3xl px-4 pb-12 pt-8 sm:px-6">
         <LegalLinks current={doc?.id} className="mb-8 print:hidden" />

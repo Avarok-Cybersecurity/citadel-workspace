@@ -139,11 +139,17 @@ describe('the stale banner', () => {
 
   it('is shown when nothing else is, and never replaces a notice that names the new build', () => {
     const reload: () => void = (): void => undefined;
-    offerDeployNotice({ reason: 'stale', accept: reload });
-    expect(getDeployNotice()?.reason).toBe('stale');
-
     offerDeployNotice({ reason: 'waiting', accept: reload });
     offerDeployNotice({ reason: 'stale', accept: reload });
     expect(getDeployNotice()?.reason).toBe('waiting');
+  });
+
+  it('is not re-titled when the worker installs the build the tab is stale against', () => {
+    // It was: "This tab is out of date", then "Update available" seconds later, for one build.
+    const reload: () => void = (): void => undefined;
+    offerDeployNotice({ reason: 'stale', accept: reload });
+    expect(getDeployNotice()?.reason).toBe('stale');
+    offerDeployNotice({ reason: 'waiting', accept: (): void => undefined });
+    expect(getDeployNotice()?.reason).toBe('stale');
   });
 });

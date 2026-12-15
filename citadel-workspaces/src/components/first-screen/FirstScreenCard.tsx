@@ -91,9 +91,9 @@ export function FirstScreenCard(props: FirstScreenCardProps): JSX.Element {
     <section aria-label={layout === 'returning' && !props.formOpen ? 'Your accounts' : 'Sign in'} className="relative w-full md:w-[420px] md:shrink-0" data-testid="first-screen-card" data-card={layout === 'pending' ? props.wait : layout}>
       <div data-surface="float" aria-hidden="true" className="absolute inset-0 rounded-[16px] border border-border bg-card shadow-[0_22px_56px_-14px_rgb(0_0_0/0.55)]" />
       <div className="sign-in-glide relative overflow-hidden" style={glide.height === null ? undefined : { height: glide.height }}>
-        <div ref={glide.inner} className="p-[28px] max-md:p-[22px]">
+        <div ref={glide.inner} className="p-[28px] max-md:p-[22px] lg:[@media(max-height:860px)]:p-[24px]">
           {/* Chrome has still to ask about local-network access: the card's first action (owner-approved 2026-12-14). */}
-          {props.computer && <AllowAccess computer />}
+          {props.computer && <AllowAccess computer waiting={layout === 'pending'} />}
           <CardContent {...props} />
         </div>
       </div>

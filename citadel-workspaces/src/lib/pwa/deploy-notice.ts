@@ -34,6 +34,10 @@ const store: ValueStore<DeployNotice | null> = createValueStore<DeployNotice | n
 export function offerDeployNotice(notice: DeployNotice): void {
   const current: DeployNotice | null = store.get();
   if (current?.reason === 'waiting' && notice.reason === 'deployed') return;
+  // A stale tab opens no connection until it reloads, so "out of date" stays true once its worker
+  // has the build too, and its Reload already hands control to that worker (watch-tab-staleness.ts).
+  // Replacing it re-titled the same banner "Update available" seconds later.
+  if (current?.reason === 'stale' && (notice.reason === 'waiting' || notice.reason === 'deployed')) return;
   // Any other notice already names the newer build, and says how to get it.
   if (current !== null && notice.reason === 'stale') return;
   store.set(notice);

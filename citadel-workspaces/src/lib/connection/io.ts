@@ -6,8 +6,7 @@
  */
 
 import type { StoredSessions } from '@/types/session-types';
-import type { GetSessionsResponse } from 'citadel-workspace-client-ts';
-import type { ConnectionIntent, TabSelectionContext, PendingRequest } from './types';
+import type { ConnectionIntent, TabSelectionContext } from './types';
 import { ConnectionIOWebSocket } from './io-websocket';
 import { ConnectionIOServices } from './io-services';
 import type { AccountHost } from '@/lib/admission/account-servers';
@@ -66,7 +65,6 @@ export class ConnectionIO {
   async localDBGet(cid: bigint, key: string): Promise<{ value: Uint8Array } | null> { return this.ws.localDBGet(cid, key); }
   async storeSessionsToLocalDB(sessions: StoredSessions): Promise<void> { return this.ws.storeSessionsToLocalDB(sessions); }
   async loadSessionsFromLocalDB(): Promise<StoredSessions | null> { return this.ws.loadSessionsFromLocalDB(); }
-  async sendGetSessionsRequest(requestId: string, pendingRequests: Map<string, PendingRequest>, timeoutMs: number): Promise<GetSessionsResponse> { return this.ws.sendGetSessionsRequest(requestId, pendingRequests, timeoutMs); }
 
   // Delegate service operations
   updateConnectionService(status: { cid: bigint | null; isConnected: boolean; userContext?: TabSelectionContext }): void { this.svc.updateConnectionService(status); }

@@ -96,9 +96,10 @@ async function leg(engineName, engine, { firstVisit }) {
     // The tab's own re-check, as when it comes back online or into view (watch-deployed-version.ts).
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-    // copy-under-test: the banner the owner saw (DeployBanner.tsx). A tab no worker controls yet
-    // is offered the update as soon as the deploy is seen.
-    const outOfDate = page.getByText(firstVisit ? /Update available/i : /This tab is out of date/i);
+    // copy-under-test: the banner the owner saw (DeployBanner.tsx). A tab that has seen the deploy is
+    // stale, whether or not a worker controls it (it opens no connection until it reloads), and the
+    // banner says so throughout: it used to turn into "Update available" for the same build.
+    const outOfDate = page.getByText(/This tab is out of date/i);
     const shown = await outOfDate.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS }).then(() => true, () => false);
     record('the tab says it is out of date', shown);
     if (!shown) throw new Error('no out-of-date banner');

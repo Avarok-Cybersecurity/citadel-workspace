@@ -361,6 +361,12 @@ async function main() {
       await page.goto(APP, { waitUntil: 'domcontentloaded' });
       await dismissConnectionFailure(page);
       const trigger = page.getByTestId(testid);
+      // Offered only where the device has accounts or cannot read them (FirstScreen.tsx); here the
+      // agent is absent, so they cannot be read. If that changes, this says so by name instead of
+      // throwing, which ended the run and left every scan below it unmade.
+      const offered = await trigger.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false);
+      record(`${name}: the button is offered on a device whose accounts cannot be read`, offered);
+      if (!offered) continue;
       await trigger.focus();
       await trigger.click();
       await page.locator('[role="dialog"]').first().waitFor({ state: 'visible', timeout: 30_000 });

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
+import ROUTE_PATHS from '@/app-route-paths.json';
 import { LEGAL_DOCUMENT_IDS, LEGAL_SHORT_NAME, legalPath, type LegalDocumentId } from '@/lib/terms/legal-index';
 
 /**
@@ -18,18 +19,47 @@ import { LEGAL_DOCUMENT_IDS, LEGAL_SHORT_NAME, legalPath, type LegalDocumentId }
  */
 const SUFFIX: typeof BRAND_NAME = BRAND_NAME;
 
-/** First match wins, so put specific paths before their prefixes. */
+type RouteName = Exclude<keyof typeof ROUTE_PATHS, '$comment'>;
+
+/**
+ * A title for every route in app-route-paths.json, by name: a route added there without one fails
+ * the type check. A second list of paths here missed /sign-in, /settings and /device-settings,
+ * which the sign-in footer links to, and titled them "Page not found".
+ */
+const TITLES: Readonly<Record<RouteName, string>> = {
+  landing: `${BRAND_NAME} · Post-Quantum Secure Collaboration`,
+  connect: `Connect · ${SUFFIX}`,
+  create: `Create a workspace · ${SUFFIX}`,
+  createDone: `Create a workspace · ${SUFFIX}`,
+  legal: `Legal · ${SUFFIX}`,
+  agent: `Citadel Agent · ${SUFFIX}`,
+  signIn: `Sign in · ${SUFFIX}`,
+  deviceSettings: `Settings for this device · ${SUFFIX}`,
+  deviceSettingsSection: `Settings for this device · ${SUFFIX}`,
+  workspace: `Workspace · ${SUFFIX}`,
+  messages: `Messages · ${SUFFIX}`,
+  directory: `Directory · ${SUFFIX}`,
+  settings: `Settings · ${SUFFIX}`,
+  settingsSection: `Settings · ${SUFFIX}`,
+  group: `Group chat · ${SUFFIX}`,
+};
+
+/** A route's pattern, matching it and its subpaths; `/` matches only itself. A `:name` segment is one segment. */
+function routePattern(path: string): RegExp {
+  if (path === '/') return /^\/$/;
+  return new RegExp(`^${path.replace(/:[^/]+/g, '[^/]+')}(\\/|$)`);
+}
+
+const ROUTES: ReadonlyArray<readonly [RegExp, string]> = (Object.keys(TITLES) as RouteName[])
+  .map((name: RouteName): readonly [string, string] => [ROUTE_PATHS[name], TITLES[name]])
+  // The longest path first, so a route's own title wins over its prefix's.
+  .sort((a: readonly [string, string], b: readonly [string, string]): number => b[0].length - a[0].length)
+  .map(([path, title]: readonly [string, string]): readonly [RegExp, string] => [routePattern(path), title]);
+
+/** First match wins: each legal document by name, then the routes. */
 const ROUTE_TITLES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^\/$/, `${BRAND_NAME} · Post-Quantum Secure Collaboration`],
-  [/^\/connect(\/|$)/, `Connect · ${SUFFIX}`],
-  [/^\/create(\/|$)/, `Create a workspace · ${SUFFIX}`],
   ...LEGAL_DOCUMENT_IDS.map((id: LegalDocumentId): readonly [RegExp, string] => [new RegExp(`^${legalPath(id)}/?$`), `${LEGAL_SHORT_NAME[id]} · ${SUFFIX}`]),
-  [/^\/legal(\/|$)/, `Legal · ${SUFFIX}`],
-  [/^\/agent(\/|$)/, `Citadel Agent · ${SUFFIX}`],
-  [/^\/workspace(\/|$)/, `Workspace · ${SUFFIX}`],
-  [/^\/messages(\/|$)/, `Messages · ${SUFFIX}`],
-  [/^\/directory(\/|$)/, `Directory · ${SUFFIX}`],
-  [/^\/groups\//, `Group chat · ${SUFFIX}`],
+  ...ROUTES,
 ];
 
 /** Exported for the test, and so the NotFound copy has one home. */

@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { render , type RenderResult } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DocumentTitle, titleForPath } from '../DocumentTitle';
+import ROUTE_PATHS from '@/app-route-paths.json';
 
 function renderAt(path: string): RenderResult {
   return render(
@@ -34,6 +35,18 @@ describe('titleForPath', () => {
 
   it('keeps the landing page as the product title', () => {
     expect(titleForPath('/')).toMatch(/Post-Quantum Secure Collaboration/);
+  });
+
+  // /device-settings, linked from the sign-in footer, was titled "Page not found" while it drew
+  // settings: the title list was a second list of routes and missed it, /sign-in and /settings.
+  it('titles every route the app mounts, from the one list of routes', () => {
+    const untitled: string[] = Object.entries(ROUTE_PATHS)
+      .filter(([name]: [string, string]): boolean => !name.startsWith('$'))
+      .map(([, path]: [string, string]): string => path.replace(/:[^/]+/g, 'x'))
+      .filter((path: string): boolean => /Page not found/.test(titleForPath(path)));
+    expect(untitled).toEqual([]);
+    expect(titleForPath('/device-settings')).toMatch(/^Settings for this device · /);
+    expect(titleForPath('/device-settings/appearance')).toMatch(/^Settings for this device · /);
   });
 
   it('falls back to a not-found title for unknown paths', () => {

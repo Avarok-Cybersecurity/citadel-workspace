@@ -13,7 +13,7 @@ import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
-import { firstPaintHtml } from "./src/build/first-paint-html";
+import { defaultThemeColor, firstPaintHtml } from "./src/build/first-paint-html";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
 import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
@@ -195,14 +195,12 @@ export default defineConfig(({ mode }) => {
           // reuses the open window instead of stacking a second one.
           protocol_handlers: [{ protocol: 'web+citadel', url: '/?link=%s' }],
           launch_handler: { client_mode: 'navigate-existing' },
-          // #101014: what the default palette's dark `--background: 240 11% 7%` resolves to.
-          // Keeping all three declarations byte-identical means the splash, the
-          // titlebar and the painted page cannot disagree even slightly.
-          background_color: '#101014',
-          // Matches background_color and index.html's meta, so the splash,
-          // the install card and the launched window agree instead of the
-          // titlebar changing colour a moment after the app appears.
-          theme_color: '#101014',
+          // The default look's theme colour, which ThemeColorSync also sets on the page and
+          // first-paint-html.ts writes into index.html's meta: the splash, the install card and
+          // the launched window agree with the painted page. They said #101014 while the page
+          // set #050506, the default look's chrome.
+          background_color: defaultThemeColor(),
+          theme_color: defaultThemeColor(),
           categories: ['productivity', 'business', 'security'],
           // Jump straight to the two places people actually open the app for,
           // from the installed icon's context menu (right-click on desktop,
@@ -233,8 +231,8 @@ export default defineConfig(({ mode }) => {
           // screenshots, and only uses a wide one on desktop when a `wide`
           // form_factor is declared. Both are here for that reason.
           //
-          // Regenerate with
-          // integration-tests/src/tools/capture-pwa-screenshots.spec.ts. The
+          // Regenerate from the production build with
+          // `npm run build && node scripts/capture-pwa-screenshots.mjs`. The
           // `sizes` below must match the files on disk exactly; Chrome drops a
           // mismatched screenshot silently, so the install card would quietly
           // fall back to the plain prompt.
@@ -244,14 +242,14 @@ export default defineConfig(({ mode }) => {
               sizes: '1280x800',
               type: 'image/png',
               form_factor: 'wide',
-              label: 'The Citadel Workspaces landing page on a desktop',
+              label: 'Signing in to Citadel Workspaces on a computer',
             },
             {
               src: '/screenshots/narrow.png',
               sizes: '412x915',
               type: 'image/png',
               form_factor: 'narrow',
-              label: 'The Citadel Workspaces landing page on a phone',
+              label: 'Signing in to Citadel Workspaces on a phone',
             },
           ],
         },

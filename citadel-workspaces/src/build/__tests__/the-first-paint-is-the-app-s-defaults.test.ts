@@ -9,7 +9,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Plugin } from 'vite';
-import { firstPaintHtml, firstPaintLook, withFirstPaintDefaults } from '../first-paint-html';
+import { defaultThemeColor, firstPaintHtml, firstPaintLook, withFirstPaintDefaults } from '../first-paint-html';
+import { fromCssValue, toHex } from '@/lib/theme/hsl';
+import type { HslColor } from '@/lib/theme/theme-types';
 import { bootLook } from '@/lib/theme/material/boot-look';
 import { DEFAULT_COLOR_MODE, DEFAULT_ROOT_FONT_PX } from '@/lib/first-paint-defaults';
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
@@ -53,5 +55,21 @@ describe("the first paint is the app's defaults", () => {
 
   it('refuses an index.html whose <html> tag it does not recognise, rather than painting without the defaults', () => {
     expect(() => withFirstPaintDefaults('<!DOCTYPE html><html lang="de"><body></body></html>')).toThrow(/first-paint defaults/);
+  });
+
+  // The manifest said #101014 and so did index.html, then ThemeColorSync set the page's to the default
+  // look's chrome (#050506): the install card, the splash and the window's bar disagreed with the page.
+  it("names one theme colour, the one ThemeColorSync sets for the default look, in the page and the manifest", () => {
+    const el: HTMLElement = document.createElement('div');
+    const memory: { getItem: () => null; setItem: () => void; removeItem: () => void; } = { getItem: (): null => null, setItem: (): void => undefined, removeItem: (): void => undefined };
+    const painted: LookSnapshot = bootLook(memory, false, el);
+    const chrome: HslColor | null = fromCssValue(painted.vars['--m-chrome-color'] ?? painted.vars['--background']);
+    expect(chrome).not.toBeNull();
+    expect(defaultThemeColor()).toBe(toHex(chrome as HslColor));
+    const html: string = withFirstPaintDefaults(readFileSync(join(process.cwd(), 'index.html'), 'utf8'));
+    expect([...html.matchAll(/<meta name="theme-color" content="([^"]*)"/g)].map((m: RegExpMatchArray): string => m[1])).toEqual([defaultThemeColor()]);
+    const config: string = readFileSync(join(process.cwd(), 'vite.config.ts'), 'utf8');
+    expect(config).toMatch(/background_color: defaultThemeColor\(\)/);
+    expect(config).toMatch(/theme_color: defaultThemeColor\(\)/);
   });
 });

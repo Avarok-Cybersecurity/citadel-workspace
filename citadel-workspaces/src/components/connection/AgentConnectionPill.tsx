@@ -13,7 +13,8 @@ import { AGENT_PILL_COPY, agentPill, type AgentPill } from '@/lib/connection-sta
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
 import { firstScreenVoice } from '@/lib/first-screen/card-voice';
 import { allowAccessInCard, askView, loopbackAsk, type AskView } from '@/lib/loopback-ask/loopback-ask';
-import { AllowAccessPill, PILL_PLACE } from './AllowAccessPill';
+import { AllowAccessPill } from './AllowAccessPill';
+import { PillPlace } from './PillPlace';
 import { pressAllowAccess } from './press-allow-access';
 
 const reloadPage = (): void => window.location.reload();
@@ -107,34 +108,35 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
   const press: (() => void) | null = PRESS[pill];
   const putAway: (() => void) | null = PUT_AWAY[pill];
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid={PILL_TEST_ID[pill].testId}
-      data-pill={pill}
-      className={[
-        PILL_PLACE,
-        'flex h-[34px] max-w-[calc(100vw-32px)] items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card pl-3',
-        putAway ? 'pr-1' : 'pr-4',
-        'text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px]',
-      ].join(' ')}
-    >
-      {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary-accent" aria-hidden="true" />}
-      {pill === 'connected' && <Check className="h-4 w-4 shrink-0 text-success-emphasis" aria-hidden="true" />}
-      {pill === 'blocked' && <ShieldAlert className="h-4 w-4 shrink-0 text-warning-emphasis" aria-hidden="true" />}
-      {press ? (
-        <button type="button" className="min-h-[24px] underline-offset-4 hover:underline" onClick={press}>
-          {AGENT_PILL_COPY[pill]}
-        </button>
-      ) : (
-        <span>{AGENT_PILL_COPY[pill]}</span>
-      )}
-      {putAway && (pill === 'prompt-working' || pill === 'blocked') && (
-        <button type="button" data-testid={DISMISS_TEST_ID[pill].testId} aria-label={AGENT_PILL_COPY.dismissLabel} onClick={putAway}
-          className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      )}
-    </div>
+    <PillPlace>
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid={PILL_TEST_ID[pill].testId}
+        data-pill={pill}
+        className={[
+          'flex h-[34px] max-w-[calc(100vw-32px)] items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card pl-3',
+          putAway ? 'pr-1' : 'pr-4',
+          'text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px] coarse:h-[48px]',
+        ].join(' ')}
+      >
+        {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary-accent" aria-hidden="true" />}
+        {pill === 'connected' && <Check className="h-4 w-4 shrink-0 text-success-emphasis" aria-hidden="true" />}
+        {pill === 'blocked' && <ShieldAlert className="h-4 w-4 shrink-0 text-warning-emphasis" aria-hidden="true" />}
+        {press ? (
+          <button type="button" className="min-h-[24px] underline-offset-4 hover:underline coarse:min-h-[44px]" onClick={press}>
+            {AGENT_PILL_COPY[pill]}
+          </button>
+        ) : (
+          <span>{AGENT_PILL_COPY[pill]}</span>
+        )}
+        {putAway && (pill === 'prompt-working' || pill === 'blocked') && (
+          <button type="button" data-testid={DISMISS_TEST_ID[pill].testId} aria-label={AGENT_PILL_COPY.dismissLabel} onClick={putAway}
+            className="inline-flex h-[28px] w-[28px] shrink-0 coarse:h-[44px] coarse:w-[44px] items-center justify-center rounded-full text-muted-foreground hover:bg-primary-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </PillPlace>
   );
 }

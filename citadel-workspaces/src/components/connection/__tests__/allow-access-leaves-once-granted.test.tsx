@@ -47,7 +47,7 @@ const block = (): HTMLElement | null => screen.queryByTestId('allow-access');
 const flush = async (ms: number = 0): Promise<void> => { await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(ms); }); };
 
 function drawCard(c: Chrome): void {
-  render(<><AgentConnectionPill navigatorRef={c.navigator} pageHost={HOSTED} /><AllowAccess computer /></>);
+  render(<><AgentConnectionPill navigatorRef={c.navigator} pageHost={HOSTED} /><AllowAccess computer waiting={false} /></>);
 }
 
 /** Granted: "Access allowed" for the hold, then gone. */
@@ -162,8 +162,35 @@ describe('Allow access to Citadel Agent', () => {
   });
 
   it('is not drawn on a phone, which never sees the permission', async () => {
-    render(<><AgentConnectionPill navigatorRef={chrome('prompt').navigator} pageHost={HOSTED} /><AllowAccess computer={false} /></>);
+    render(<><AgentConnectionPill navigatorRef={chrome('prompt').navigator} pageHost={HOSTED} /><AllowAccess computer={false} waiting={false} /></>);
     await flush();
     expect(block()).toBeNull();
+  });
+
+  // The page decides to run its own agent after the card has stopped waiting; drawn only then, the
+  // block moved the whole card down by its height (CLS 0.13 at 390, measured by check:signed-out-geometry).
+  it('holds its place while the card waits, and the block takes it when it comes', async () => {
+    agentMode.set('undecided');
+    const c: Chrome = chrome('prompt');
+    render(<><AgentConnectionPill navigatorRef={c.navigator} pageHost={HOSTED} /><AllowAccess computer waiting /></>);
+    await flush();
+    expect(screen.getByTestId('allow-access-shape')).toHaveAttribute('aria-hidden', 'true');
+    expect(block()).toBeNull();
+    act(() => { agentMode.set('worker'); });
+    await flush();
+    expect(block()?.getAttribute('data-ask')).toBe('idle');
+    expect(screen.queryByTestId('allow-access-shape')).toBeNull();
+  });
+
+  it('NEGATIVE CONTROL: holds no place where access was granted, nor once the card has stopped waiting', async () => {
+    agentMode.set('undecided');
+    const granted: Chrome = chrome('granted');
+    const { unmount } = render(<><AgentConnectionPill navigatorRef={granted.navigator} pageHost={HOSTED} /><AllowAccess computer waiting /></>);
+    await flush(ASK_GRANTED_HOLD_MS);
+    expect(screen.queryByTestId('allow-access-shape')).toBeNull();
+    unmount();
+    render(<><AgentConnectionPill navigatorRef={chrome('prompt').navigator} pageHost={HOSTED} /><AllowAccess computer waiting={false} /></>);
+    await flush();
+    expect(screen.queryByTestId('allow-access-shape')).toBeNull();
   });
 });

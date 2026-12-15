@@ -1,8 +1,8 @@
 /**
  * The first screen (owner-approved design, 2026-12-14). Everything is drawn from the first frame:
  * the logo, the statement, the encryption note, the footer, and the card (FirstScreenCard), where
- * the waiting happens. On a computer two columns from md, the statement on the left and the card
- * on the right; on a phone one, the card first.
+ * the waiting happens. On a computer two columns from lg, the statement on the left and the card
+ * on the right; on a tablet one, the statement over the card; on a phone one, the card first.
  *
  * It had the logo at the top and the encryption note at the bottom with nothing between them until
  * the agent answered, and the sign-in a dialog opened from a button.
@@ -16,7 +16,6 @@ import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { LegalLinks } from '@/components/terms/LegalLinks';
 import { ManageAccountsButton } from '@/components/ManageAccountsButton';
 import { InstallAppButton } from '@/components/pwa/InstallAppButton';
-import { CreateWorkspaceCta } from '@/components/create-workspace/CreateWorkspaceCta';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { LazyAgentDownloadChip } from '@/components/agent-setup/LazyAgentDownloadChip';
@@ -42,10 +41,17 @@ interface FirstScreenProps {
   onCreateAccount: () => void;
 }
 
-/** The left column on a computer, centred against the card: spacer rows above and below take what the card adds. */
+/**
+ * The left column on a computer, centred against the card: spacer rows above and below take what the
+ * card adds. From lg: at 768 the 420px card left the statement a column one or two words wide, so a
+ * tablet stacks it over the card instead.
+ */
 const COLUMNS: string =
-  'md:grid-cols-[minmax(0,520px)_auto] md:grid-rows-[1fr_auto_auto_auto_auto_1fr] md:gap-x-[112px] md:gap-y-[20px] ' +
-  "md:[grid-template-areas:'._card'_'title_card'_'lede_card'_'note_card'_'chips_card'_'._card']";
+  'lg:grid-cols-[minmax(0,520px)_auto] lg:grid-rows-[1fr_auto_auto_auto_auto_1fr] lg:gap-x-[112px] lg:gap-y-[20px] ' +
+  "lg:[grid-template-areas:'._card'_'title_card'_'lede_card'_'note_card'_'chips_card'_'._card']";
+/** A laptop's short screen (1280×800): the header and the page's margins give up room, so the card fits above the fold. */
+const SHORT_HEADER: string = 'lg:[@media(max-height:860px)]:h-[56px]';
+const SHORT_MAIN: string = 'lg:[@media(max-height:860px)]:py-[8px]';
 const CHIP: string = 'inline-flex min-h-[44px] items-center gap-[8px] rounded-full border border-border px-[16px] text-[13px] font-medium text-foreground hover:bg-primary-accent/15';
 
 export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, onSignInAs, onCreateAccount }: FirstScreenProps): JSX.Element {
@@ -59,22 +65,22 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
     <div data-surface="ground" className="flex h-dvh w-full flex-col overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(8px,env(safe-area-inset-bottom))] pt-[max(24px,env(safe-area-inset-top))] md:px-[36px] md:pb-[12px] md:pt-0">
       {/* The banner stack (OfflineBanner, the update banner in it) is in the flow here: the page moves down by
           its height, which it publishes, so it never sits on the logo or the card. */}
-      <div aria-hidden="true" className="h-[var(--offline-banner-height,0px)] shrink-0" data-testid="first-screen-banner-room" />
-      <header className="flex shrink-0 items-center justify-center md:h-[76px] md:justify-start">
+      <div aria-hidden="true" className="h-[var(--page-top-room)] shrink-0" data-testid="first-screen-banner-room" />
+      <header className={`flex shrink-0 items-center justify-center md:h-[76px] md:justify-start ${SHORT_HEADER}`}>
         <CitadelLogo variant="horizontal" height={computer ? 30 : 26} className="shrink-0" />
       </header>
 
       {/* <main>, not <div>: axe flags content outside landmarks. The legal links are a navigation landmark of their own. */}
-      <main className={`mx-auto grid w-full flex-1 grid-cols-[minmax(0,1fr)] content-center items-center gap-[16px] py-[16px] md:w-auto md:py-[24px] ${COLUMNS}`}
+      <main className={`mx-auto grid w-full flex-1 grid-cols-[minmax(0,1fr)] content-center items-center gap-[16px] py-[16px] md:w-[420px] md:py-[24px] lg:w-auto ${SHORT_MAIN} ${COLUMNS}`}
         data-testid="first-screen" data-returning={returning} data-layout={layout} onClickCapture={dropTapAimedAtOldLayout}>
-        <h1 className="text-[44px] font-bold leading-[1.08] tracking-[-0.02em] text-foreground [text-wrap:balance] max-md:sr-only md:[grid-area:title]">
+        <h1 className="text-[44px] font-bold leading-[1.08] tracking-[-0.02em] text-foreground [text-wrap:balance] max-md:sr-only lg:[grid-area:title]">
           Your team&apos;s work, encrypted for what comes next
         </h1>
-        <p className="text-[16px] leading-[24px] text-muted-foreground max-md:hidden md:[grid-area:lede]">
+        <p className="text-[16px] leading-[24px] text-muted-foreground max-md:hidden lg:[grid-area:lede]">
           Spaces, chat, calls, files and documents in one place, protected with post-quantum cryptography.
         </p>
 
-        <div className="flex w-full flex-col gap-[16px] md:[grid-area:card]">
+        <div className="flex w-full flex-col gap-[16px] lg:[grid-area:card]">
           <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
           <FirstScreenCard layout={layout} wait={wait} computer={computer} accounts={accounts} signIn={signIn} formOpen={formOpen}
             onSignIn={onSignIn} onSignInAs={onSignInAs} onCreateAccount={onCreateAccount} />
@@ -82,23 +88,22 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
 
         {/* What belongs to this device: the agent, installing, its saved accounts (to forget one, or when the list
             could not be read). Before the note on a phone, so with many accounts they stay above the fold. */}
-        <div className="flex flex-wrap items-center gap-[8px] max-md:justify-center md:[grid-area:chips]">
+        <div className="flex flex-wrap items-center gap-[8px] max-lg:justify-center lg:[grid-area:chips]">
           <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
           <InstallAppButton className={CHIP} />
           {/* Nothing to manage on a device with no account on it, unless the list could not be read. */}
           {(returning || accounts.unreadable) && <ManageAccountsButton />}
-          <CreateWorkspaceCta />
         </div>
-        <p className="flex items-start gap-[10px] text-[13px] leading-[19px] text-muted-foreground max-md:max-w-[420px] md:[grid-area:note]">
+        <p className="flex items-start gap-[10px] text-[13px] leading-[19px] text-muted-foreground max-lg:max-w-[420px] lg:[grid-area:note]">
           <Shield className="mt-[1px] h-[18px] w-[18px] shrink-0 text-primary-accent" aria-hidden="true" />
           <span>Direct messages, calls and files are post-quantum end-to-end encrypted. Spaces are encrypted in transit to the workspace server.</span>
         </p>
       </main>
 
       {/* On a phone, two even columns: wrapped and centred, the six of them fell into ragged rows of three, two and one. */}
-      <footer className="grid shrink-0 grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:gap-x-[22px]">
-        <LegalLinks className="contents [&_a]:text-[12px] [&_ul]:contents" />
-        <Link to={ROUTE_PATHS.deviceSettings} data-testid="device-settings-link" className="inline-flex min-h-[44px] items-center text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+      <footer className="grid shrink-0 grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:flex-wrap md:gap-x-[22px]">
+        <LegalLinks className="contents [&_a]:whitespace-nowrap [&_a]:text-[12px] [&_ul]:contents" />
+        <Link to={ROUTE_PATHS.deviceSettings} data-testid="device-settings-link" className="inline-flex min-h-[44px] items-center whitespace-nowrap text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           Settings for this device
         </Link>
       </footer>

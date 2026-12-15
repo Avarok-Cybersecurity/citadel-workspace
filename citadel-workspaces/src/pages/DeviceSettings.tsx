@@ -15,7 +15,7 @@ const NOBODY: SettingsStanding = { signedIn: false, isAdmin: false, canEditWorks
 export default function DeviceSettings(): JSX.Element {
   const { section } = useParams<{ section: string }>();
   return (
-    <div data-surface="ground" data-testid="device-settings" className="fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] flex-col bg-background pb-[env(safe-area-inset-bottom)] text-foreground">
+    <div data-surface="ground" data-testid="device-settings" className="fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] flex-col bg-background pb-[env(safe-area-inset-bottom)] pt-[var(--page-top-room)] text-foreground">
       <header data-surface="topbar" className="flex h-14 shrink-0 items-center gap-[12px] border-b border-border bg-background px-[8px] md:px-[16px]">
         <Link to={ROUTE_PATHS.landing} data-testid="device-settings-back" className="inline-flex min-h-[44px] items-center gap-[6px] rounded-[10px] px-[10px] text-[14px] font-semibold text-foreground hover:bg-primary-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />Back

@@ -9,9 +9,20 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { askUpdater } from '@/lib/agent-update/requests';
 import { agentUpdate, updaterSettings, type AgentUpdate, type UpdaterSettings } from '@/lib/agent-update/update-state';
 import { describeFailure } from '@/lib/failure-message';
+import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 
-/** `absent`: the agent has not answered (not installed, not running, or older than its updater). */
+/**
+ * `absent`: no installed agent answered (not installed, not running, or older than its updater).
+ * The in-page agent answers the updater too, with its crate's version and "no updater"
+ * (requests/update_in_page.rs); it is not an installed agent, so it counts as none.
+ */
 export type AgentPresence = 'loading' | 'present' | 'absent';
+
+export function agentPresence(settings: UpdaterSettings | null, asked: 'pending' | 'failed' | 'answered', mode: AgentMode): AgentPresence {
+  if (mode === 'worker') return 'absent';
+  if (settings !== null && settings.current !== '') return 'present';
+  return asked === 'failed' ? 'absent' : 'loading';
+}
 
 export interface Updater {
   presence: AgentPresence;
@@ -63,7 +74,6 @@ export function useUpdater(): Updater {
       .catch((e: unknown): void => setSettingError(describeFailure(e, 'The setting was not saved.')));
   }, []);
 
-  const known: boolean = settings !== null && settings.current !== '';
-  const presence: AgentPresence = known ? 'present' : asked === 'failed' ? 'absent' : 'loading';
+  const presence: AgentPresence = agentPresence(settings, asked, useSyncExternalStore(agentMode.subscribe, agentMode.get));
   return { presence, settings, update, checking, error, settingError, check, setAutoInstall };
 }
