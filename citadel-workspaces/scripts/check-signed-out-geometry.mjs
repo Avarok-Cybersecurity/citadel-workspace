@@ -9,7 +9,8 @@
  *  2. On a touch screen the pill was 32px tall and its × 32px square.
  *  3. The first screen's card ran past the fold at 1280×800, the most common laptop size.
  *  4. At 768 the headline broke one or two words a line and the footer's links wrapped mid-label.
- *  5. The card grew by the Allow-access block when it was drawn, and the page jumped (CLS 0.13-0.17).
+ *  5. The card grew by the Allow-access block when it was drawn, and the page jumped (CLS 0.13-0.17);
+ *     and, on a slow load, by the sign-in form arriving after its shorter stand-in (CLS 0.048).
  *  6. Touch targets under 44px on a touch screen, which the 24px floor of check:mobile allows.
  *
  * Each case is judged on its own: one that cannot be reached is a named failure, not the end of
@@ -71,18 +72,52 @@ function lineCount(selector) {
   });
 }
 
+/**
+ * The sign-in form is a chunk of its own (pages/Landing.tsx) and the card holds its shape until it
+ * arrives. On a fast load it is in before the accounts are known and the shape is never drawn; on a
+ * slow one it is, and a shape 52px shorter than the form jumped the page twice (CI run 49619633592,
+ * CLS 0.048 at 1280×800, passing on faster runs). Held until the card has drawn the shape, so every
+ * run measures the slow load, not whichever one the runner happened to give.
+ */
+const SIGN_IN_CHUNK = /\/assets\/LandingSignIn-[^/]+\.js$/;
+
 async function firstScreen(context) {
   const page = await context.newPage();
   await page.addInitScript(() => {
     window.__shifts = [];
+    const name = (node) => (node ? `${node.nodeName.toLowerCase()}${node.dataset?.testid ? `[${node.dataset.testid}]` : ''} "${(node.textContent || '').trim().slice(0, 32)}"` : '(removed)');
+    const box = (r) => `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
     new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shifts.push({ at: Math.round(entry.startTime), value: entry.value });
+      for (const entry of list.getEntries()) {
+        if (entry.hadRecentInput) continue;
+        window.__shifts.push({ at: Math.round(entry.startTime), value: entry.value,
+          sources: entry.sources.map((s) => `${name(s.node)} ${box(s.previousRect)} -> ${box(s.currentRect)}`) });
+      }
     }).observe({ type: 'layout-shift', buffered: true });
   });
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  let requested;
+  const asked = new Promise((resolve) => { requested = resolve; });
+  await page.route(SIGN_IN_CHUNK, async (route) => {
+    requested();
+    await released;
+    await route.fallback().catch(() => undefined);
+  });
   await page.goto(`${SIGNED_OUT_ORIGIN}/`);
+  await page.locator('[data-testid="first-screen"]:not([data-layout="pending"])').waitFor({ state: 'visible', timeout: 30_000 });
+  const held = await Promise.race([asked.then(() => true), page.waitForTimeout(10_000).then(() => false)]);
+  if (!held) throw new Error(`no request matched ${SIGN_IN_CHUNK}: the sign-in chunk was renamed, so its slow load is not measured`);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  release();
   await page.getByTestId('login-form').waitFor({ state: 'visible', timeout: 30_000 });
   await settle(page);
   return page;
+}
+
+/** Each shift and what moved in it: the node, and its box before and after (clipped to the viewport). */
+function shiftSources(shifts) {
+  return shifts.flatMap((s) => [`    at ${s.at}ms, ${s.value.toFixed(4)}:`, ...s.sources.map((line) => `      ${line}`)]);
 }
 
 async function main() {
@@ -122,6 +157,7 @@ async function main() {
         const total = shifts.reduce((sum, s) => sum + s.value, 0);
         record(`${label}: the first screen does not jump (CLS ≤ ${CLS_LIMIT})`, total <= CLS_LIMIT,
           `CLS ${total.toFixed(3)}${shifts.length ? `; largest ${Math.max(...shifts.map((s) => s.value)).toFixed(3)}` : ''}`);
+        if (total > CLS_LIMIT) console.log([`  ${label}: what moved`, ...shiftSources(shifts)].join('\n'));
         if (label === '1280x800') {
           const fold = await page.evaluate(() => ({
             card: Math.round(document.querySelector('[data-testid="first-screen-card"]').getBoundingClientRect().bottom),

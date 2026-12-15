@@ -58,20 +58,29 @@ function WaitLine({ wait, computer }: { wait: CardWait; computer: boolean }): JS
   );
 }
 
-/** The form's title, fields and button as shapes: inert, the shapes are the form's and none of them is a control yet. */
-export function MaskedSignInForm({ shimmer }: { shimmer: boolean }): JSX.Element {
+/**
+ * The form's title, fields and button as shapes: inert, the shapes are the form's and none of them is a
+ * control yet. Under them the row under the form's button (SignInSlot), holding `slot`: the card's wait
+ * line here, nothing where the form's chunk is still on its way (pages/Landing.tsx). Without that row
+ * the shape was 52px shorter than the form it stands in for, and on a slow load the card shrank by it
+ * and grew back when the form arrived: the whole first screen jumped twice (CI run 49619633592).
+ */
+export function MaskedSignInForm({ shimmer, slot }: { shimmer: boolean; slot: JSX.Element | null }): JSX.Element {
   return (
-    <div {...INERT} aria-hidden="true" data-sign-in-mask={shimmer ? 'connecting' : 'still'} className="flex flex-col gap-[20px] max-md:gap-[18px]">
-      <SignInTitle notice={undefined} />
-      {/* The form's rows, in its order and spacing (Login.tsx, LoginFactorFields, LoginAdvancedOptions). */}
-      <div className="flex flex-col gap-[16px]">
-        <MaskedField label="Username" icon={<User className="h-[16px] w-[16px]" />} />
-        <MaskedField label="Password" icon={<Lock className="h-[16px] w-[16px]" />} />
-        <div className="flex">{passkeysAvailableHere() && <span className={ROW}><Word>{SIGN_IN_COPY.useKeyInstead}</Word></span>}</div>
-        <span className={ROW}><Word>{RECOVER_COPY.link}</Word></span>
-        <span className={`${ROW} w-full`}><Word>Advanced options</Word></span>
+    <div className="flex flex-col gap-[20px] max-md:gap-[18px]">
+      <div {...INERT} aria-hidden="true" data-sign-in-mask={shimmer ? 'connecting' : 'still'} className="flex flex-col gap-[20px] max-md:gap-[18px]">
+        <SignInTitle notice={undefined} />
+        {/* The form's rows, in its order and spacing (Login.tsx, LoginFactorFields, LoginAdvancedOptions). */}
+        <div className="flex flex-col gap-[16px]">
+          <MaskedField label="Username" icon={<User className="h-[16px] w-[16px]" />} />
+          <MaskedField label="Password" icon={<Lock className="h-[16px] w-[16px]" />} />
+          <div className="flex">{passkeysAvailableHere() && <span className={ROW}><Word>{SIGN_IN_COPY.useKeyInstead}</Word></span>}</div>
+          <span className={ROW}><Word>{RECOVER_COPY.link}</Word></span>
+          <span className={`${ROW} w-full`}><Word>Advanced options</Word></span>
+        </div>
+        <div className="sign-in-box h-[44px] w-full rounded-[10px] bg-primary" />
       </div>
-      <div className="sign-in-box h-[44px] w-full rounded-[10px] bg-primary" />
+      <SignInSlot>{slot}</SignInSlot>
     </div>
   );
 }
@@ -80,8 +89,7 @@ export function SignInSilhouette({ wait, computer }: { wait: CardWait; computer:
   return (
     <div role="status" aria-busy={wait !== 'unreachable'} data-testid="first-screen-pending" className="flex flex-col gap-[20px] max-md:gap-[18px]">
       <span className="sr-only">Looking for the accounts on this device</span>
-      <MaskedSignInForm shimmer={wait === 'connecting'} />
-      <SignInSlot><WaitLine wait={wait} computer={computer} /></SignInSlot>
+      <MaskedSignInForm shimmer={wait === 'connecting'} slot={<WaitLine wait={wait} computer={computer} />} />
       <div {...INERT} aria-hidden="true" data-sign-in-mask="still" className="flex flex-col gap-[20px] max-md:gap-[18px]">
         <CardRule />
         <CreateAccountLine question="New to Citadel?" onCreateAccount={null} />
