@@ -51,6 +51,7 @@ vi.mock('@/components/layout/sidebar/TopBar', () => ({
 vi.mock('@/components/layout/sidebar/HierarchySidebar', () => ({ HierarchySidebar: (): JSX.Element => <button type="button">Root Workspace</button> }));
 vi.mock('@/components/layout/sidebar/MembersSection', () => ({ MembersSection: (): null => null }));
 vi.mock('@/components/layout/sidebar/FilesSection', () => ({ FilesSection: (): null => null }));
+vi.mock('@/components/layout/sidebar/PlacesSection', () => ({ PlacesSection: (): null => null }));
 vi.mock('@/components/layout/sidebar/AdminSettingsSection', () => ({ AdminSettingsSection: (): null => null }));
 vi.mock('@/components/terms/TermsGate', () => ({ TermsGate: (): null => null }));
 vi.mock('@/components/calendar/background/CalendarInBackground', () => ({ CalendarInBackground: (): null => null }));

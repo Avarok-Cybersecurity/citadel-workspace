@@ -22,6 +22,7 @@ import {
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { isHiddenWithin, isVisibleWithin, waitForAppReady } from '../lib/index.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 // ============================================================================
 // Types
@@ -115,13 +116,10 @@ async function testLoginPage(page: Page): Promise<{
   await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
   await waitForAppReady(page, 60_000);
 
-  const loginBtn = page.getByTestId('sign-in-button');
-  if (!(await isVisibleWithin(loginBtn, 10_000))) {
-    console.log('  Sign In button not found');
+  if (await openSignInForm(page, 10_000) === 'absent') {
+    console.log('  Sign-in form not found');
     return results;
   }
-
-  await loginBtn.click();
 
   // The real heading (Login.tsx renders <h2>Sign in</h2>). The old
   // selector was `'text="Login to Workspace", text="Login"'` — a comma list of

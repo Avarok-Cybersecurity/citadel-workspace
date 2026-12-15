@@ -92,7 +92,7 @@ impl Person {
         self.ask(InternalServiceRequest::Disconnect { request_id, cid })
             .await?;
         expect(&mut self.stream, |response| {
-            matches!(response, InternalServiceResponse::DisconnectNotification(_)).then_some(())
+            common::group_rejoin::signed_out(&response, cid, request_id).then_some(())
         })
         .await
     }

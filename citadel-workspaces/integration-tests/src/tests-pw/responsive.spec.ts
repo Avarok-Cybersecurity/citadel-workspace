@@ -26,6 +26,7 @@ import {
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
+import { openSignInForm, SIGN_IN_ENTRY } from '../lib/sign-in-form.js';
 
 const PHONE = { width: 375, height: 667 };
 
@@ -308,7 +309,7 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
  * an account on it the sign-in button reads "Use another account", so a name would find it only
  * on a device that has none.
  */
-async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
+async function pressEntry(page: Page, testid: 'create-account-button' | 'manage-accounts-button'): Promise<void> {
   const button = page.getByTestId(testid);
   await expect(button).toBeVisible({ timeout: 30_000 });
   await button.click({ force: true });
@@ -328,11 +329,13 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('landing actions are reachable', async ({ page }) => {
-    // The three entry points. If one is off-screen at this width there is no way
-    // into the product from a phone.
-    for (const testid of ['create-account-button', 'sign-in-button', 'manage-accounts-button']) {
+    // The three entry points. If one is off-screen at this width there is no way into the product
+    // from a phone. Sign-in is the form's submit on a new device and "Use another account" on one
+    // with accounts; the agent is shared, so a cleared browser can be either.
+    for (const testid of ['create-account-button', 'manage-accounts-button']) {
       await expect(page.getByTestId(testid)).toBeInViewport({ timeout: 15_000 });
     }
+    await expect(page.locator(SIGN_IN_ENTRY).first()).toBeInViewport({ timeout: 15_000 });
   });
 
   test('join flow fits the viewport', async ({ page }) => {
@@ -348,7 +351,7 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('login form fits the viewport, including advanced options', async ({ page }) => {
-    await pressEntry(page, 'sign-in-button');
+    expect(await openSignInForm(page, 30_000)).not.toBe('absent');
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'login');
 

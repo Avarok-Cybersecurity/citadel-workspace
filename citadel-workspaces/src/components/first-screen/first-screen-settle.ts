@@ -10,10 +10,11 @@
  * Two rules, here:
  *  - Until the accounts are known, the screen shows a placeholder with nothing to tap. Known
  *    means the agent has answered for its sessions and the saved list has been read. The wait
- *    is capped: a device whose agent does not answer gets the greeting after the cap. The cap
+ *    is capped: a device whose agent does not answer gets the sign-in after the cap. The cap
  *    runs from when the page has reached an agent, not from mount: on a cold load fetching and
- *    starting the agent client outlasts it, and a greeting drawn then was redrawn as "Welcome
- *    back" on every load. A page that never reaches an agent gets the greeting at the ceiling.
+ *    starting the agent client outlasts it, and a sign-in drawn then was redrawn as "Welcome
+ *    back" on every load. A page that never reaches an agent keeps the placeholder, which says
+ *    so after the agent grace (first-screen-wait.ts): no second clock here.
  *    A second tab can be answered "no sessions" at first and see them later, so it may still redraw.
  *  - After a redraw from one layout with buttons to another, a pointer tap within the guard is
  *    taken as aimed at the old layout and dropped. Not after the placeholder, which had nothing to
@@ -22,10 +23,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react';
 
-/** How long the placeholder waits, once an agent is reached, for the device's accounts before drawing a new device's greeting. */
+/** How long the placeholder waits, once an agent is reached, for the device's accounts before drawing a new device's sign-in. */
 export const ACCOUNTS_WAIT_CAP_MS: number = 1_500;
-/** How long the placeholder waits from mount for the page to reach an agent at all. */
-export const AGENT_WAIT_CEILING_MS: number = 8_000;
 /** After a redraw, how long a pointer tap is taken as aimed at the layout that was there before. */
 export const REDRAW_TAP_GUARD_MS: number = 300;
 
@@ -37,11 +36,11 @@ export function firstScreenLayout(settled: boolean, count: number): FirstScreenL
 }
 
 /**
- * True once the accounts are known, or the cap has passed since an agent was reached, or the ceiling
- * since mount; and from then on: a later reload of the saved list (status back to loading) must not
- * take the screen back to its placeholder.
+ * True once the accounts are known, or the cap has passed since an agent was reached; and from then
+ * on: a later reload of the saved list (status back to loading) must not take the screen back to its
+ * placeholder. Without an agent it stays false: what the placeholder says then is first-screen-wait.ts's.
  */
-export function useAccountsSettled(known: boolean, agentReached: boolean, capMs: number, ceilingMs: number): boolean {
+export function useAccountsSettled(known: boolean, agentReached: boolean, capMs: number): boolean {
   const [settled, setSettled] = useState<boolean>(known);
   useEffect((): void => {
     if (known) setSettled(true);
@@ -51,11 +50,6 @@ export function useAccountsSettled(known: boolean, agentReached: boolean, capMs:
     const timer: number = window.setTimeout((): void => setSettled(true), capMs);
     return (): void => window.clearTimeout(timer);
   }, [settled, agentReached, capMs]);
-  useEffect((): (() => void) | undefined => {
-    if (settled) return undefined;
-    const timer: number = window.setTimeout((): void => setSettled(true), ceilingMs);
-    return (): void => window.clearTimeout(timer);
-  }, [settled, ceilingMs]);
   return settled || known;
 }
 

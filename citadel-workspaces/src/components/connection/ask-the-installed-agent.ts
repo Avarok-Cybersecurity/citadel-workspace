@@ -1,5 +1,5 @@
 /**
- * The press on "Choose Allow when Chrome asks": dial the installed agent, which raises Chrome's
+ * The press on "Allow access to Citadel Agent": dial the installed agent, which raises Chrome's
  * local-network prompt from the person's own click (the page never raises it unasked,
  * loopback-probe.ts `wait-to-be-asked`). Loaded on the press: it reaches the page's socket.
  */

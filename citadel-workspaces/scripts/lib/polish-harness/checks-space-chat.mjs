@@ -70,23 +70,26 @@ async function theSpaceHasOneMenu({ page, url, viewport }) {
 }
 
 /**
- * The sidebar reads top to bottom as where you can go: Home, Apps and Files, then the spaces, then people.
- * Files is last of the three (owner, 2026-12) because this device's recent files hang under it.
+ * The sidebar reads top to bottom as where you can go: Home and Apps, then the spaces, the members and the
+ * conversations, and Files last (owner, 2026-12-14), with this device's recent files hanging under it.
  * No heading is in capitals, none is "Hierarchy", and there is no section for a list with nothing in it.
  */
-async function theSidebarStartsWithHomeAppsAndFiles({ page, url, viewport }) {
+async function theSidebarReadsHomeAppsSpacesPeopleFiles({ page, url, viewport }) {
   await page.goto(`${url('space-day')}&tab=chat`);
   if (viewport.width < 600) await page.getByTestId('sidebar-toggle').click();
   const nav = page.getByRole('navigation', { name: 'Workspace navigation' });
   await nav.getByTestId('sidebar-home').waitFor();
   await settled(page);
   const read = await nav.evaluate((el) => ({
-    first: [...el.querySelectorAll('button')].slice(0, 3).map((b) => b.textContent.trim()),
+    first: [...el.querySelectorAll('button')].slice(0, 2).map((b) => b.textContent.trim()),
+    order: [...el.querySelectorAll('[data-testid="sidebar-home"], [data-testid="sidebar-apps"], [data-sidebar="group-label"], [data-testid="file-manager-button"]')]
+      .map((n) => n.textContent.trim()).filter((t) => ['Home', 'Apps', 'Spaces', 'Members', 'Conversations', 'Files'].includes(t)),
     headings: [...el.querySelectorAll('[data-sidebar="group-label"]')].map((h) => h.textContent.trim()).filter(Boolean),
     text: el.innerText,
     small: [...el.querySelectorAll('[data-testid="sidebar-home"], [data-testid="sidebar-apps"], [data-testid="file-manager-button"]')].map((b) => Math.round(b.getBoundingClientRect().height)),
   }));
-  assert.deepEqual(read.first, ['Home', 'Apps', 'Files'], `the sidebar starts with ${read.first.join(', ')}`);
+  assert.deepEqual(read.first, ['Home', 'Apps'], `the sidebar starts with ${read.first.join(', ')}`);
+  assert.deepEqual(read.order, ['Home', 'Apps', 'Spaces', 'Members', 'Conversations', 'Files'], `the sidebar reads ${read.order.join(', ')}`);
   const shouting = read.headings.filter((h) => h.length > 1 && h === h.toUpperCase());
   assert.deepEqual(shouting, [], `headings in capitals: ${shouting.join(', ')}`);
   assert.ok(read.headings.includes('Spaces') && !/hierarchy/i.test(read.text), `the tree is headed ${read.headings[0]}`);
@@ -155,4 +158,4 @@ async function searchIsInTheTopBar({ page, url, viewport }) {
   } else assert.ok(m.dialog.left >= 0 && m.dialog.left + m.dialog.width <= viewport.width && m.dialog.top + m.dialog.height <= viewport.height, 'the search panel leaves the window');
 }
 
-export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarStartsWithHomeAppsAndFiles, searchIsInTheTopBar };
+export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarReadsHomeAppsSpacesPeopleFiles, searchIsInTheTopBar };

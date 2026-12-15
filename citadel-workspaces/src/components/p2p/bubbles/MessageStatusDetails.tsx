@@ -3,8 +3,8 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { interactive } from '@/lib/a11y';
 import { formatPreciseDateTime } from '@/lib/format-time';
 import { receiptSummary } from '@/lib/chat/transport/read-receipts';
-import { NOT_DELIVERED_LABEL, SENT_LABEL, waitingForDeviceLabel } from '@/lib/chat/transport/delivery-wait';
-import { useLinkWait } from './use-link-wait';
+import { heldByServerLabel, NOT_DELIVERED_LABEL, SENT_LABEL, waitingForDeviceLabel } from '@/lib/chat/transport/delivery-wait';
+import { recipientName, useLinkWait } from './use-link-wait';
 import { SeenByNames } from '@/components/chat/seen-by/SeenByNames';
 
 interface MessageStatusDetailsProps {
@@ -24,7 +24,8 @@ const statusLabels: Record<PaneMessage['status'], string> = {
 };
 
 /**
- * `waitingFor` is the peer's name while the agent dials them (use-link-wait.ts), else null.
+ * `waitingFor` is the peer's name while the agent dials them (use-link-wait.ts), else null. A message the
+ * server holds for the peer's device says so instead, from the moment the agent deposits it.
  * A channel's "read" is every member's, and its receipt says so; a direct chat's is the peer's.
  * A channel message's `sent` is the server's, and stays "Sent to server".
  */
@@ -32,6 +33,8 @@ export function messageStatusLabel(message: PaneMessage, overdue: boolean, waiti
   if (message.receipt !== undefined && message.status === 'read') return 'Seen by everyone';
   if (message.status === 'sent') {
     if (!isDirect(message)) return 'Sent to server';
+    // The agent deposited it in the peer's device mailbox: the server has it, whatever the link does.
+    if (message.held_by_server === true && message.recipient_cid !== undefined) return heldByServerLabel(waitingFor ?? recipientName(message.recipient_cid));
     if (!overdue) return SENT_LABEL;
     // The agent is dialling the peer (link-wait.ts): say what the message waits for.
     return waitingFor === null ? NOT_DELIVERED_LABEL : waitingForDeviceLabel(waitingFor);

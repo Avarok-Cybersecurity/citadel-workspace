@@ -11,14 +11,13 @@ import type { LoopbackGrantAction } from '@/lib/loopback-permission';
 import { useLoopbackState, type LoopbackState } from './use-loopback-state';
 import { AGENT_PILL_COPY, agentPill, type AgentPill } from '@/lib/connection-states/agent-pill';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
+import { firstScreenVoice } from '@/lib/first-screen/card-voice';
+import { allowAccessInCard, askView, loopbackAsk, type AskView } from '@/lib/loopback-ask/loopback-ask';
+import { AllowAccessPill, PILL_PLACE } from './AllowAccessPill';
+import { pressAllowAccess } from './press-allow-access';
 
 const reloadPage = (): void => window.location.reload();
 
-/** Loaded on the press: the dial reaches the page's socket (ask-the-installed-agent.ts). */
-function askTheInstalledAgent(): void {
-  void import('./ask-the-installed-agent').then((m: typeof import('./ask-the-installed-agent')) => m.askTheInstalledAgent())
-    .catch((e: unknown): void => console.error('Dialling the installed agent failed', e));
-}
 
 /** The ids the specs and gates address; the older strip's for "down" and the grace, which they kept. */
 const PILL_TEST_ID: Record<Exclude<AgentPill, null>, { testId: string }> = {
@@ -58,8 +57,8 @@ const PRESS: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } =
   updating: null,
   connected: null,
   down: askWhyTheAgentIsUnreachable,
-  prompt: askTheInstalledAgent,
-  'prompt-working': askTheInstalledAgent,
+  prompt: pressAllowAccess,
+  'prompt-working': pressAllowAccess,
   blocked: askForThePermissionState,
 };
 
@@ -70,7 +69,7 @@ const PRESS: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } =
  * it brings the dialog back. Replaces the full-width strip OfflineBanner drew for the agent.
  *
  * Where Chrome has still to ask about local-network access on a page that would use the installed
- * agent, it says "Choose Allow when Chrome asks", and pressing it asks (the page never raises the
+ * agent, it says "Allow access to Citadel Agent", and pressing it asks (the page never raises the
  * prompt unasked); while the in-page agent works, its × puts it away for the page. Refused, it
  * says "Citadel Agent blocked by Chrome", and pressing it opens the dialog's permission-denied
  * state; its × too puts it away for the page. It is the one owner of what a grant then calls for: a reload, or a dial.
@@ -86,12 +85,23 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
   // this browser's own store: that agent answered, and its notice offers the way on.
   const agentRequired: boolean = useAgentRequired();
   const agentAnswered: boolean = useUnreadBrowserStore();
-  const onGranted = (action: LoopbackGrantAction): void => { if (action === 'reload') reloadPage(); else askTheInstalledAgent(); };
+  const onGranted = (action: LoopbackGrantAction): void => { if (action === 'reload') reloadPage(); else pressAllowAccess(); };
   const { access, askable }: LoopbackState = useLoopbackState(navigatorRef, pageHost, onGranted);
   const promptDismissed: boolean = useSyncExternalStore(promptPillDismissed.subscribe, promptPillDismissed.get);
   const blockedDismissed: boolean = useSyncExternalStore(blockedPillDismissed.subscribe, blockedPillDismissed.get);
+  // The first screen's card says it there, while it waits for the agent and after (lib/first-screen/card-voice.ts).
+  const cardSpeaks: boolean = useSyncExternalStore(firstScreenVoice.subscribe, firstScreenVoice.get) !== 'none';
   const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed });
-  if (pill === null || !isOnline || !agentRequired || agentAnswered) return null;
+  // Pressed, "Allow access" stays to say it waits on Chrome, then that access is allowed, until it folds.
+  const asked: AskView = askView(useSyncExternalStore(loopbackAsk.subscribe, loopbackAsk.get), askable);
+  const allow: boolean = pill === 'prompt' || pill === 'prompt-working' || asked === 'waiting' || asked === 'granted';
+  const cardAsks: boolean = useSyncExternalStore(allowAccessInCard.subscribe, allowAccessInCard.get);
+  if ((pill === null && !allow) || !isOnline || !agentRequired || agentAnswered || cardSpeaks) return null;
+  if (allow) {
+    if (cardAsks) return null;
+    return <AllowAccessPill view={asked === 'waiting' || asked === 'granted' ? asked : 'idle'} putAway={pill === 'prompt-working' ? putThePromptAway : null} />;
+  }
+  if (pill === null) return null;
 
   const busy: boolean = pill === 'reconnecting' || pill === 'updating';
   const press: (() => void) | null = PRESS[pill];
@@ -103,8 +113,7 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
       data-testid={PILL_TEST_ID[pill].testId}
       data-pill={pill}
       className={[
-        'fixed left-1/2 z-banner -translate-x-1/2',
-        'top-[calc(var(--app-top,0px)+var(--app-header-height,0px)+var(--offline-banner-height,0px)+var(--agent-strip-height,0px)+12px)]',
+        PILL_PLACE,
         'flex h-[34px] max-w-[calc(100vw-32px)] items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card pl-3',
         putAway ? 'pr-1' : 'pr-4',
         'text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px]',

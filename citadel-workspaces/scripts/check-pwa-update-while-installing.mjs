@@ -24,6 +24,7 @@ import { dirname, resolve, join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
 import { serveStatic } from './lib/static-dist-server.mjs';
+import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -116,11 +117,16 @@ async function leg(engineName, engine, { firstVisit }) {
     const button = page.getByTestId('deploy-reload');
     await button.click();
 
-    // copy-under-test: the pending label is what tells the user a press was taken (DeployBanner.tsx).
-    const busy = page.getByRole('button', { name: 'Updating…' });
-    const pending = await busy.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS })
-      .then(async () => (await button.isDisabled()) && (await button.getAttribute('aria-busy')) === 'true', () => false);
-    record('the button says it is updating, disabled and busy', pending);
+    // The press grows the banner into its progress (DeployBanner.tsx), which takes no second press.
+    const open = await page.locator('[data-testid="deploy-banner"][data-open]').waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS })
+      .then(async () => (await page.getByTestId('deploy-reload').count()) === 0, () => false);
+    record('the banner grows into its progress, with no second Reload to press', open);
+
+    // Real bytes from the installing worker (public/precache-progress-sw.js): the shell it still
+    // fetches is the download, measured against what this device lacks.
+    const size = page.getByTestId('deploy-progress-size');
+    const counted = await size.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS }).then(async () => / of /.test(await size.innerText()), () => false);
+    record('the banner counts the download in the worker’s bytes', counted, counted ? await size.innerText() : '');
 
     await page.waitForTimeout(HELD_AFTER_PRESS_MS);
     record('no reload under the old worker while the new one installs', navigations === 0, `${navigations} reload(s)`);
@@ -165,6 +171,7 @@ if (!existsSync(join(DIST, 'sw.js'))) {
   console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
   process.exit(1);
 }
+assertDistServesItsWasmClient(resolve(DIST, '..'));
 for (const firstVisit of [false, true]) {
   await leg('chromium', chromium, { firstVisit });
   await leg('webkit', webkit, { firstVisit });

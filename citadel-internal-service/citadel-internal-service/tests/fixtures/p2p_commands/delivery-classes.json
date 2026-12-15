@@ -1,0 +1,46 @@
+{
+  "layers": {
+    "Away": "plain",
+    "CheckState": "plain",
+    "CheckStateResponse": "plain",
+    "CustomState": "plain",
+    "FileTransferCancel": "reliable",
+    "FileTransferChunk": "reliable",
+    "FileTransferComplete": "reliable",
+    "FileTransferProgress": "reliable",
+    "FileTransferRequest": "reliable",
+    "FileTransferResponse": "reliable",
+    "Message": "reliable",
+    "MessageDelete": "reliable",
+    "MessageEdit": "reliable",
+    "MessageReaction": "reliable",
+    "Offline": "plain",
+    "Online": "plain",
+    "RevfsOperation": "reliable",
+    "ScreenshotNotice": "reliable",
+    "Typing": "plain"
+  },
+  "call_signals": {
+    "CallAccept": "reliable",
+    "CallAnnotate": "plain",
+    "CallDecline": "reliable",
+    "CallEnd": "reliable",
+    "CallHeartbeat": "plain",
+    "CallInvite": "reliable",
+    "CallKeyframeRequest": "plain",
+    "CallMediaState": "reliable"
+  },
+  "acks": {
+    "delivered": "plain",
+    "failed": "plain",
+    "read": "plain"
+  },
+  "commands": {
+    "CdocChatSync": "plain",
+    "FileTransferChunk": "reliable",
+    "FileTransferComplete": "reliable",
+    "FileTransferRequest": "reliable",
+    "GroupInviteDetails": "reliable",
+    "YjsP2PSync": "plain"
+  }
+}

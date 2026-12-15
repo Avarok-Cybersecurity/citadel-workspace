@@ -83,7 +83,7 @@ async fn a_connect_signs_in_only_the_account_on_the_server_it_names() -> Result<
     )
     .await?;
     expect(&mut stream, |r| {
-        matches!(r, InternalServiceResponse::DisconnectNotification(_)).then_some(())
+        common::group_rejoin::signed_out(&r, cid, request_id).then_some(())
     })
     .await?;
 

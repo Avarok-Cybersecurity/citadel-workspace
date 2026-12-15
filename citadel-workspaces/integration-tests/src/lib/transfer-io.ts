@@ -5,7 +5,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import type { Download, Locator, Page, WebSocket } from 'playwright';
-import { isVisibleWithin, sleep } from './utils.js';
+import { isVisibleWithin } from './utils.js';
 import { sendRefusalIn } from './transfer-verdict.js';
 import { controlledContentSelector, requireExactlyOne } from './menu-scope.js';
 
@@ -64,13 +64,3 @@ export async function downloadReceived(page: Page, fileName: string, withinMs: n
   }
 }
 
-/**
- * The receiver's FILES list as displayed, top to bottom, once it shows `count` rows or
- * `withinMs` has passed: the list reloads on transfer events, so an early read is not its answer.
- */
-export async function sidebarFileNames(page: Page, count: number, withinMs: number): Promise<string[]> {
-  const items: Locator = page.getByTestId('files-section').locator('[data-testid^="file-item-"] span.truncate');
-  const until: number = Date.now() + withinMs;
-  while ((await items.count()) < count && Date.now() < until) await sleep(500);
-  return (await items.allTextContents()).map((name: string): string => name.trim());
-}

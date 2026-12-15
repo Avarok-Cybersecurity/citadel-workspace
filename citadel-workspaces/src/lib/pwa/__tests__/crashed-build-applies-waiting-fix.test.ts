@@ -67,7 +67,7 @@ describe('applyWaitingUpdate', () => {
     installContainer({ waiting: { postMessage: vi.fn() } });
     const reload: Mock = vi.fn();
 
-    const done: Promise<void> = reloadIntoTheNewWorker(navigator.serviceWorker, reload);
+    const done: Promise<void> = reloadIntoTheNewWorker(navigator.serviceWorker, reload, 'reload');
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
@@ -79,7 +79,7 @@ describe('applyWaitingUpdate', () => {
     Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
     const reload: Mock = vi.fn();
 
-    await reloadIntoTheNewWorker(undefined, reload);
+    await reloadIntoTheNewWorker(undefined, reload, 'reload');
 
     expect(reload).toHaveBeenCalledOnce();
   });

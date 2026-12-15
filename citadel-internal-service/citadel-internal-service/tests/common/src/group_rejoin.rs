@@ -24,7 +24,7 @@ pub async fn sign_out(
     })
     .await;
     assert!(
-        matches!(ended, InternalServiceResponse::DisconnectNotification(_)),
+        signed_out(&ended, cid, request_id),
         "could not end the session: {ended:?}"
     );
     Ok(())
@@ -35,12 +35,18 @@ pub async fn sign_out(
 /// and taking it for the answer signs back in while the session is still closing.
 pub fn is_sign_out_answer(r: &InternalServiceResponse, cid: u64, request_id: Uuid) -> bool {
     match r {
-        InternalServiceResponse::DisconnectNotification(n) => {
-            n.cid == cid && n.peer_cid.is_none() && n.request_id == Some(request_id)
-        }
         InternalServiceResponse::DisconnectFailure(f) => f.request_id == Some(request_id),
-        _ => false,
+        other => signed_out(other, cid, request_id),
     }
+}
+
+/// The agent saying this session's own `Disconnect` went through: this cid, no peer, this
+/// request. A `DisconnectNotification` is also how a session hears that a peer left, that a link
+/// was lost, and that another window signed out, so a wait that takes the variant alone ends on
+/// the first of those (ci/check-test-waits-read-whose-notification.mjs refuses one).
+pub fn signed_out(r: &InternalServiceResponse, cid: u64, request_id: Uuid) -> bool {
+    matches!(r, InternalServiceResponse::DisconnectNotification(n)
+        if n.cid == cid && n.peer_cid.is_none() && n.request_id == Some(request_id))
 }
 
 /// Signs `username` in again on a new localhost connection, to `server` (the address the

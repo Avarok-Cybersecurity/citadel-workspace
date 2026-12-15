@@ -4,7 +4,8 @@
  * The flash: the page drew the new-device greeting and then redrew as "Welcome back". The wait for
  * the accounts was capped from the moment the screen mounted, and on a cold load fetching and starting
  * the agent client alone outlasts the cap, so the greeting came first on every load. The cap now runs
- * from when the page has reached an agent; until then the placeholder stays, up to a ceiling.
+ * from when the page has reached an agent; until then the placeholder stays. There is no ceiling of
+ * its own any more: past the agent grace the card says it cannot reach the agent (first-screen-wait.ts).
  *
  * The missing account: an account the agent holds, signed out, but absent from the page's saved list
  * (signed out from the page, or never signed in in this browser) had no card. The agent's accounts
@@ -20,9 +21,9 @@ import type { AgentAccount } from '@/lib/admission/account-servers';
 import { firstScreenLayout, type FirstScreenLayout } from '../first-screen-settle';
 
 const HOST: string = 'stealth.work.avarok.net';
-interface World { reachedAt: number; answeredAt: number; agentAccounts: AgentAccount[] }
+interface World { reachedAt: number; answeredAt: number; agentAccounts: AgentAccount[]; setUpFails: boolean }
 // Test default: an agent reached at once that answers at once; each case sets its own timing.
-const world: World = { reachedAt: 0, answeredAt: 0, agentAccounts: [] };
+const world: World = { reachedAt: 0, answeredAt: 0, agentAccounts: [], setUpFails: false };
 const at = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 let clock: number = 0;
 
@@ -37,7 +38,7 @@ vi.mock('@/components/useOrphanSessions', () => ({
 }));
 vi.mock('../first-screen-agent', () => ({
   FIRST_SCREEN_AGENT: {
-    reached: (): boolean => world.reachedAt === 0,
+    reached: (): boolean => !world.setUpFails && clock >= world.reachedAt,
     whenReached: (): Promise<void> => at(world.reachedAt),
     accounts: async (): Promise<AgentAccount[]> => { await at(Math.max(0, world.answeredAt - clock)); return world.agentAccounts; },
   },
@@ -45,7 +46,7 @@ vi.mock('../first-screen-agent', () => ({
 
 const { useFirstScreenAccounts }: typeof import('../use-first-screen-accounts') = await import('../use-first-screen-accounts');
 
-beforeEach((): void => { vi.useFakeTimers(); clock = 0; });
+beforeEach((): void => { vi.useFakeTimers(); clock = 0; world.setUpFails = false; });
 afterEach((): void => { cleanup(); vi.useRealTimers(); });
 
 /** Runs the screen for `ms`, recording each layout it draws in order. */
@@ -78,10 +79,16 @@ describe('the first screen on a slow cold load', () => {
     expect(layouts).toEqual(['pending', 'new-device']);
   });
 
-  it('draws the greeting at the ceiling when no agent is ever reached', async () => {
+  it('keeps the placeholder past the old 8 s ceiling when no agent is ever reached', async () => {
     world.reachedAt = Number.POSITIVE_INFINITY; world.answeredAt = Number.POSITIVE_INFINITY; world.agentAccounts = [];
     const { layouts } = await layoutsOver(9_000);
-    expect(layouts).toEqual(['pending', 'new-device']);
+    expect(layouts).toEqual(['pending']);
+  });
+
+  it('does not take a set-up that gave up for a reached agent: no cap starts, no sign-in is drawn', async () => {
+    world.reachedAt = 200; world.answeredAt = Number.POSITIVE_INFINITY; world.agentAccounts = []; world.setUpFails = true;
+    const { layouts } = await layoutsOver(4_000);
+    expect(layouts).toEqual(['pending']);
   });
 });
 

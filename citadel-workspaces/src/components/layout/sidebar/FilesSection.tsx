@@ -1,16 +1,20 @@
-import { Folder, Home, LayoutGrid } from "lucide-react";
+import { Folder } from "lucide-react";
 import { rowClass } from './selected-row';
 import { ROW_HEIGHT } from './sidebar-row-layout';
 import { SECTION } from './SectionHeading';
 import { cn } from '@/lib/utils';
-import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
-import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { mayLeaveEditor } from '@/lib/leave-editor';
 import { useConfirm } from '@/components/shared/confirm-dialog';
-import { useState } from "react";
-import type { FileDetails } from './file-details';
-import { useDownloadedFiles } from './use-downloaded-files';
+import { useCallback } from "react";
+import type { KnownPeer } from './file-details';
 import { RecentFiles } from './RecentFiles';
+import { useRecentFiles, type RecentFilesRead } from './use-recent-files';
+import { useRegisteredPeers } from '@/hooks';
+import { getCurrentCid } from '@/lib/p2p/current-cid';
+import { RECENT_FILES_SHOWN, type RecentFile } from '@/lib/recent-files/recent-file';
+import { fileManagerTargetOf } from '@/lib/recent-files/recent-file-location';
+import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
+import { errorLog } from '@/lib/debug-config';
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -18,40 +22,32 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from "@/components/ui/sidebar";
-import { FilePreviewDialog } from "./FilePreviewDialog";
-import { useBrowserSavedFileIO, type SavedFileIO } from '@/lib/received-files/saved-file-io';
 import { useNavigate, useLocation } from "react-router-dom";
 import { fileManagerHref } from "@/lib/file-manager-location";
-import { APP_STORE_SECTION, FILE_MANAGER_SECTION } from '@/lib/workspace-navigation';
-import { openAppStore } from '@/lib/citadel-apps/app-store-request';
+import { FILE_MANAGER_SECTION } from '@/lib/workspace-navigation';
 import type { NavigateFunction } from 'react-router';
 
 export const FilesSection: () => JSX.Element = (): JSX.Element => {
-  const files: FileDetails[] = useDownloadedFiles();
-  const [selectedFile, setSelectedFile] = useState<FileDetails | null>(null);
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const { account, files }: RecentFilesRead = useRecentFiles(pageRecentFiles, getCurrentCid);
+  const { registeredPeers } = useRegisteredPeers();
   const confirm: ReturnType<typeof useConfirm> = useConfirm();
   const navigate: NavigateFunction = useNavigate();
   const location: ReturnType<typeof useLocation> = useLocation();
-  const savedFileIO: SavedFileIO = useBrowserSavedFileIO();
 
-  const handleFileClick = (file: FileDetails): void => {
-    setSelectedFile(file);
-    setIsPreviewOpen(true);
+  const peerFor: (cid: bigint) => KnownPeer | undefined = useCallback((cid: bigint): KnownPeer | undefined => registeredPeers.find(peer => peer.cid === cid.toString()), [registeredPeers]);
+
+  // Its address in the file manager, which opens it in its app; a file that is gone says so there.
+  const handleOpen = async (file: RecentFile): Promise<void> => {
+    if (!(await mayLeaveEditor(confirm))) return;
+    void navigate(fileManagerHref(location.search, fileManagerTargetOf(file)));
   };
 
-  const handleClosePreview = (): void => {
-    setIsPreviewOpen(false);
-    setSelectedFile(null);
+  const handleRemove = (file: RecentFile): void => {
+    if (account === null) return;
+    pageRecentFiles.remove(account, file).catch((error: unknown): void => { errorLog('RecentFiles', `${file.name} could not be removed from the recent files`, error); });
   };
 
-  const params: URLSearchParams = new URLSearchParams(location.search);
-  const section: string | null = params.get('section');
-  const isFileManagerActive: boolean = section === FILE_MANAGER_SECTION;
-  const isStoreActive: boolean = section === APP_STORE_SECTION;
-  const nodeId: string | null = params.get('nodeId');
-  const isHome: boolean = section === null && location.pathname === '/workspace' && (nodeId === null || nodeId === WORKSPACE_ROOT_ID) && params.get('showP2P') === null;
-  const select: SelectNode = useSelectNode();
+  const isFileManagerActive: boolean = new URLSearchParams(location.search).get('section') === FILE_MANAGER_SECTION;
 
   const handleFileManagerClick = async (): Promise<void> => {
     // Deletes nodeId from the URL, which unmounts the editor.
@@ -62,49 +58,23 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
     void navigate(fileManagerHref(location.search, { storage: { kind: 'server' }, path: '/', item: null, via: null }));
   };
 
-  const handleAppsClick = async (): Promise<void> => {
-    if (!(await mayLeaveEditor(confirm))) return;
-    openAppStore({ kind: 'browse' });
-  };
-
   return (
     <>
-      {/* The three places that are not a space: the workspace itself, its App Store and its files. Files is last and
-          what was downloaded to this device hangs under it, inside its row, when there is any: with Apps added after
-          Files (#433) a list drawn after the whole menu sat under Apps. No heading and no "nothing yet" row. */}
+      {/* Files is the sidebar's last row, under Conversations (owner, 2026-12-14), and the files this account
+          opened last hang under it, inside its row, when there are any. No heading and no "nothing yet" row. */}
       <SidebarGroup className={SECTION} data-testid="files-section">
         <SidebarGroupContent>
           <SidebarMenu className="gap-[2px]">
-            <SidebarMenuItem>
-              <SidebarMenuButton isActive={isHome} aria-current={isHome ? 'page' : undefined} className={cn(rowClass(isHome), ROW_HEIGHT)} onClick={() => void select(WORKSPACE_ROOT_ID)} data-testid="sidebar-home">
-                <Home className="!size-[18px]" aria-hidden="true" />
-                <span>Home</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton isActive={isStoreActive} aria-current={isStoreActive ? 'page' : undefined} className={cn(rowClass(isStoreActive), ROW_HEIGHT)} onClick={() => void handleAppsClick()} data-testid="sidebar-apps">
-                <LayoutGrid className="!size-[18px]" aria-hidden="true" />
-                <span>Apps</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton isActive={isFileManagerActive} aria-current={isFileManagerActive ? 'page' : undefined} className={cn(rowClass(isFileManagerActive), ROW_HEIGHT)} onClick={() => void handleFileManagerClick()} data-testid="file-manager-button">
                 <Folder className="!size-[18px]" aria-hidden="true" />
                 <span>Files</span>
               </SidebarMenuButton>
-              <RecentFiles files={files} onOpen={handleFileClick} />
+              <RecentFiles files={files.slice(0, RECENT_FILES_SHOWN)} peerFor={peerFor} onOpen={(file: RecentFile) => void handleOpen(file)} onRemove={handleRemove} />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
-
-      <FilePreviewDialog
-        file={selectedFile}
-        isOpen={isPreviewOpen}
-        onClose={handleClosePreview}
-        failure={null}
-        io={savedFileIO}
-      />
     </>
   );
 };

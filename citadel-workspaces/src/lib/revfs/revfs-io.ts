@@ -14,6 +14,7 @@ import { P2PCommandType, serializeP2PCommand } from '@/types/p2p-types';
 import type { P2PCommand, P2PMessagingLayerPayload } from '@/types/p2p-types';
 import type { CompressionHint } from 'citadel-workspace-client-ts';
 import { compressionHintFor } from '@/lib/p2p/compression-hints';
+import { mustTravel } from '@/lib/p2p/delivery-class';
 import { RevfsOpfsStorage } from './opfs-storage';
 import { debugLog } from '@/lib/debug-config';
 import { backendSendFile, backendDeleteFile } from './revfs-io-network';
@@ -93,6 +94,7 @@ export class RevfsIO {
         payload,
       };
 
+      mustTravel(command, 'reliable');
       const bytes: Uint8Array<ArrayBufferLike> = serializeP2PCommand(command);
       debugLog('RevfsIO', `sendRevfsOp: sending ${bytes.length} bytes to peer ${peerCid}`);
       await this.deps.sendP2PMessageReliable(localCid, peerCid, bytes, compressionHintFor(command));

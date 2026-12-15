@@ -156,7 +156,7 @@ export const PATHS = [
   }, expect: 'unsupported-platform' },
 
   { name: 'a desktop browser (unchanged)', ...DESKTOP, start: '/?onboarding=0', run: async (page, h) => {
-    await page.getByTestId('sign-in-button').waitFor({ timeout: 20_000 });
+    await page.getByTestId('first-screen').waitFor({ timeout: 20_000 });
     // With no agent the page says so over the landing; the landing is what is measured.
     await dismissConnectionFailure(page);
     await h.audit(page, 'desktop landing', 'main');

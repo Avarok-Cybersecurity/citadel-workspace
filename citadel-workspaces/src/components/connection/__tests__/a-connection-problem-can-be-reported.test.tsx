@@ -43,7 +43,8 @@ describe('a connection problem can be reported', () => {
 
     expect(bugReportRequest.get()).toEqual({ surface: 'agent-connection', opener: send });
     const reporter: HTMLElement = await screen.findByTestId('bug-report-dialog', undefined, { timeout: 5000 });
-    const section: HTMLElement = within(reporter).getByTestId('bug-report-section-connection');
+    // The dialog opens before its report is gathered (BugReportDialog's effect), so the section lands a commit later.
+    const section: HTMLElement = await within(reporter).findByTestId('bug-report-section-connection', undefined, { timeout: 5000 });
     expect(section).toHaveTextContent('socket-down 1006');
     expect(within(section).getByTestId('bug-report-remove-all-connection')).toBeInTheDocument();
   });

@@ -23,6 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { freePort } from './lib/free-port.mjs';
+import { wasmClientProblem } from './lib/dist-wasm-client.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, '..');
@@ -60,11 +61,8 @@ async function main() {
   }
   // Without it the preview answers this address with index.html, the page's client never starts, and
   // the checks below would report an in-page agent that was never asked to run.
-  const client = resolve(DIST, 'wasm/citadel_internal_service_wasm_client_bg.wasm');
-  if (!existsSync(client) || readFileSync(client).subarray(0, 4).toString('latin1') !== '\0asm') {
-    fail("dist/ holds no WASM client (wasm/citadel_internal_service_wasm_client_bg.wasm), so the page cannot start any agent.\n" +
-      '  From the repository root: scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm\n  Then build again: npm run build');
-  }
+  const noClient = wasmClientProblem(DIST);
+  if (noClient !== undefined) fail(noClient);
 
   let chromium;
   try {
@@ -164,8 +162,8 @@ async function main() {
           if (!root || root.children.length === 0) return false;
           if (document.querySelector('[data-testid="app-crashed"]')) return false;
           return Boolean(
-            document.querySelector('[data-testid="sign-in-button"]') ||
-              document.querySelector('[data-testid="create-account-button"]') ||
+            // The first screen: drawn from the first frame, the agent or no agent behind it.
+            document.querySelector('[data-testid="first-screen"]') ||
               document.querySelector('[data-testid="app-shell"]'),
           );
         }, { timeout: 15_000 })

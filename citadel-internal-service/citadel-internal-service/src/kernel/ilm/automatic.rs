@@ -62,3 +62,7 @@ fn replaced_call_signal(bytes: &[u8]) -> bool {
 #[cfg(test)]
 #[path = "automatic_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+#[path = "automatic_manifest_tests.rs"]
+mod manifest_tests;

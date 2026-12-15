@@ -93,16 +93,10 @@ pub async fn disconnect(
     stream: &mut Stream,
     cid: u64,
 ) -> Result<(), Box<dyn Error>> {
-    common::send(
-        sink,
-        InternalServiceRequest::Disconnect {
-            request_id: Uuid::new_v4(),
-            cid,
-        },
-    )
-    .await?;
+    let request_id = Uuid::new_v4();
+    common::send(sink, InternalServiceRequest::Disconnect { request_id, cid }).await?;
     expect(stream, |r| {
-        matches!(r, InternalServiceResponse::DisconnectNotification(_)).then_some(())
+        common::group_rejoin::signed_out(&r, cid, request_id).then_some(())
     })
     .await
 }

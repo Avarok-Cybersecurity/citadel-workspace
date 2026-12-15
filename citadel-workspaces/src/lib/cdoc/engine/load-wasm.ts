@@ -6,7 +6,7 @@
 import { CDOC_EDITOR_WASM_URL, CDOC_PDF_WASM_URL } from '../asset-urls';
 import type { CdocWasm, PdfWasm } from './cdoc-wasm-api';
 import type { ByteProgress } from '@/lib/app-loading/load-stage';
-import { withByteProgress } from './progress-response';
+import { withByteProgress } from '@/lib/app-loading/progress-response';
 
 /** `report` hears the binary's bytes as they arrive: the page shows them while a document opens. */
 export async function loadCdocEditorWasm(report: (progress: ByteProgress) => void): Promise<CdocWasm> {

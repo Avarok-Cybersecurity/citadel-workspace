@@ -33,7 +33,7 @@ pub(crate) struct IlmHost {
     pub(super) cid: u64,
     /// This ILM's own address: the account, on the device this agent is.
     local: PeerAddress,
-    rosters: Arc<Rosters>,
+    pub(super) rosters: Arc<Rosters>,
     pacing: Pacing,
     ilm: AgentIlm,
     pub(super) inbound: UnboundedSender<InboundFrame<WrappedMessage>>,
@@ -85,7 +85,11 @@ impl IlmHost {
         )));
         let ilm_gone = inbound.clone();
         drop(crate::rt::spawn(super::wake::run(
-            Box::new(super::wake_io::AgentWakePort::new(cid, io.clone())),
+            Box::new(super::wake_io::AgentWakePort::new(
+                cid,
+                io.clone(),
+                rosters.clone(),
+            )),
             super::wake::WAKE_CHECK_EVERY,
             super::wake::UNACKED_BEFORE_WAKE,
             move || ilm_gone.is_closed(),

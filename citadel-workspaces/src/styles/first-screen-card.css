@@ -1,0 +1,116 @@
+/* The first screen's card (components/first-screen/FirstScreenCard), owner-approved 2026-12-14.
+ *
+ * Full: the silhouette shimmers while the card waits with its line, a small spinner leads the line,
+ *       what fills in rises 4px over 200ms, and the card's height glides over 240ms.
+ * Lite: opacity only. A still silhouette, a pulsing dot for the spinner, a 150ms fade, no glide;
+ *       the card is solid, as every floating layer is in Lite (material.css).
+ * Off (the Animations switch, or the OS asking for reduced motion): nothing moves. A still dot and
+ *       an instant swap; index.css clamps the rest.
+ *
+ * The tiers come from the root classes lib/motion-state.ts writes, never from script. */
+
+/* The silhouette: the form's own markup with its words masked. */
+[data-sign-in-mask] .sign-in-word {
+  color: transparent;
+  background-color: hsl(var(--foreground) / 0.1);
+  border-radius: 6px;
+}
+[data-sign-in-mask] .sign-in-box {
+  background-color: hsl(var(--foreground) / 0.1);
+  border-color: transparent;
+  box-shadow: none;
+}
+[data-sign-in-mask] .sign-in-box > * {
+  opacity: 0;
+}
+
+@keyframes sign-in-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+[data-sign-in-mask='connecting'] :is(.sign-in-word, .sign-in-box) {
+  background-image: linear-gradient(100deg, transparent 35%, hsl(var(--foreground) / 0.07) 50%, transparent 65%);
+  background-size: 300% 100%;
+  animation: sign-in-shimmer 1.6s linear infinite;
+}
+
+/* What fills the card in: the form, or Welcome back. */
+@keyframes sign-in-rise {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes sign-in-fade {
+  from { opacity: 0; }
+}
+.sign-in-arrive {
+  animation: sign-in-rise 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* The card's height follows what it holds (use-glide-height.ts). */
+.sign-in-glide {
+  transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The line's mark: a 12px spinner in Full, an 8px dot elsewhere. */
+@keyframes sign-in-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes sign-in-pulse {
+  50% { opacity: 0.35; }
+}
+.sign-in-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid hsl(var(--muted-foreground) / 0.3);
+  border-top-color: hsl(var(--primary-accent));
+  animation: sign-in-turn 0.9s linear infinite;
+}
+
+.lite-motion .sign-in-arrive {
+  animation: sign-in-fade 150ms linear backwards;
+}
+.lite-motion [data-sign-in-mask] :is(.sign-in-word, .sign-in-box) {
+  animation: none;
+  background-image: none;
+}
+.lite-motion .sign-in-glide {
+  transition: none;
+}
+:is(.lite-motion, .reduce-motion) .sign-in-mark {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background-color: hsl(var(--primary-accent));
+}
+.lite-motion .sign-in-mark {
+  animation: sign-in-pulse 1.2s ease-in-out infinite;
+}
+
+.reduce-motion :is(.sign-in-arrive, .sign-in-mark, [data-sign-in-mask] .sign-in-word, [data-sign-in-mask] .sign-in-box) {
+  animation: none !important;
+}
+.reduce-motion [data-sign-in-mask] :is(.sign-in-word, .sign-in-box) {
+  background-image: none;
+}
+.reduce-motion .sign-in-glide {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.sign-in-arrive, .sign-in-mark, [data-sign-in-mask] .sign-in-word, [data-sign-in-mask] .sign-in-box) {
+    animation: none !important;
+  }
+  [data-sign-in-mask] :is(.sign-in-word, .sign-in-box) {
+    background-image: none;
+  }
+  .sign-in-mark {
+    width: 8px;
+    height: 8px;
+    border: 0;
+    background-color: hsl(var(--primary-accent));
+  }
+  .sign-in-glide {
+    transition: none !important;
+  }
+}

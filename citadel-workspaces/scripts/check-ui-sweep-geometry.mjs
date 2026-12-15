@@ -37,7 +37,7 @@
  * A floating layer (a dialog, a card over a white picture) is measured translucent, with the motion preference that
  * makes it opaque taken away, and its text clears AA against the pixels actually painted under it.
  * A space's page is one reading column of at most 680px in the middle of the sheet; the selected tab is a pill.
- * The recent files hang under Files, the last of Home, Apps and Files; each names and pictures whose file it is, 44px on a phone.
+ * The recent files hang under Files, the sidebar's last row; each names and pictures whose file it is, 44px on a phone.
  * A message's name and time stand above its bubble, your own time and ticks below it, at one distance from the next.
  * Settings is a page: its list beside the open section with every name whole, the list then the section on a
  * phone with a 44px way back, 44px targets in every section, no sideways scroll, and a list a keyboard walks.

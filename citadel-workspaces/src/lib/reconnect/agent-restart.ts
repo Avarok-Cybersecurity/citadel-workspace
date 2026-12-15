@@ -9,7 +9,7 @@
  *
  * - nothing for `AGENT_PILL_DELAY_MS`, so a blip never flickers;
  * - then a small pill, "Reconnecting…" (or "Updating Citadel Agent…" while a "Restart to update"
- *   is under way), until `AGENT_RESTART_GRACE_MS` (`AGENT_UPDATE_GRACE_MS` for an update);
+ *   is under way), until `AGENT_GRACE_MS` (`AGENT_UPDATE_GRACE_MS` for an update);
  * - then `escalated`: the connection dialog's turn.
  *
  * When the agent answers after anything was shown, "Connected" shows for `AGENT_CONNECTED_PILL_MS`.
@@ -19,9 +19,9 @@
  */
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import type { WindowTimer } from '@/lib/page-timer';
+import { AGENT_GRACE_MS } from './agent-grace';
 
 export const AGENT_PILL_DELAY_MS: number = 1_000;
-export const AGENT_RESTART_GRACE_MS: number = 20_000;
 export const AGENT_UPDATE_GRACE_MS: number = 90_000;
 export const AGENT_CONNECTED_PILL_MS: number = 2_000;
 
@@ -77,7 +77,7 @@ export function installAgentRestartNotice(deps: AgentRestartDeps): void {
     set({ kind: 'quiet', updating });
     cancels = [
       deps.after((): void => set({ kind: 'pill', updating }), AGENT_PILL_DELAY_MS),
-      deps.after((): void => set({ kind: 'escalated' }), updating ? AGENT_UPDATE_GRACE_MS : AGENT_RESTART_GRACE_MS),
+      deps.after((): void => set({ kind: 'escalated' }), updating ? AGENT_UPDATE_GRACE_MS : AGENT_GRACE_MS),
     ];
   };
   const up = (): void => {

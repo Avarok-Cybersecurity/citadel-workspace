@@ -1,11 +1,10 @@
 import { ServerConnect } from "@/components/ServerConnect";
 import { SecurityAndProfileSteps } from "@/components/SecurityAndProfileSteps";
-import { Login } from "@/components/Login";
-import { OwnKeyFirst } from "@/components/sign-in/OwnKeyFirst";
 import type { RegistrationChoices } from "@/components/registration-choices";
 
 /**
- * The registration and login overlays, by step.
+ * The registration overlays, by step. The sign-in is not one of them: it is in the first screen's
+ * card (LandingSignIn.tsx).
  *
  * Split out of `Landing.tsx` when that file - already carrying a length
  * exemption - grew past it again. An exact piecewise move: the markup is
@@ -22,11 +21,6 @@ export interface LandingStepsProps {
   handleSecurityBack: () => void;
   handleJoinNext: (cid: string) => void;
   handleJoinBack: () => void;
-  handleLoginNext: (cid: string) => void;
-  /** Pre-filled by an account link; undefined for an ordinary sign-in. */
-  loginUsername: string | undefined;
-  /** The server an account link named: the sign-in is scoped to it. */
-  loginScope: string | undefined;
 }
 
 export function LandingSteps({
@@ -39,13 +33,7 @@ export function LandingSteps({
   handleSecurityBack,
   handleJoinNext,
   handleJoinBack,
-  handleLoginNext,
-  loginUsername,
-  loginScope,
 }: LandingStepsProps): JSX.Element {
-  const form = (notice: string | null): JSX.Element => (
-    <Login onNext={handleLoginNext} onCancel={() => setCurrentStep('none')} initialUsername={loginUsername} scope={loginScope} notice={notice ?? undefined} />
-  );
   return (
     <>
       {currentStep === 'server' && (
@@ -68,11 +56,6 @@ export function LandingSteps({
           onJoined={handleJoinNext}
         />
       )}
-      {currentStep === 'login' && (loginUsername === undefined || loginScope === undefined ? form(null) : (
-        <OwnKeyFirst key={`${loginUsername}@${loginScope}`} username={loginUsername} server={loginScope}
-          onSignedIn={handleLoginNext} onCancel={() => setCurrentStep('none')}>{form}</OwnKeyFirst>
-      ))}
-
     </>
   );
 }

@@ -8,9 +8,7 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar";
 import { TopBar } from "./sidebar/TopBar";
-import { HierarchySidebar } from "./sidebar/HierarchySidebar";
-import { MembersSection } from "./sidebar/MembersSection";
-import { FilesSection } from "./sidebar/FilesSection";
+import { WorkspaceNav } from "./sidebar/WorkspaceNav";
 import { TermsGate } from "@/components/terms/TermsGate";
 import { CalendarInBackground } from "@/components/calendar/background/CalendarInBackground";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
@@ -82,13 +80,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
           <MobileDrawerHeader><DrawerWorkspaceName /></MobileDrawerHeader>
           <SidebarContent>
-            <nav aria-label="Workspace navigation" className="flex flex-col gap-[14px] px-[8px] py-[12px]">
-              {/* Home and Files, then the spaces, then people. The admin rows are in the workspace menu (TopBar)
-                  and lead to the Settings page. */}
-              <FilesSection />
-              <HierarchySidebar />
-              <MembersSection />
-            </nav>
+            <WorkspaceNav />
           </SidebarContent>
         </Sidebar>
 

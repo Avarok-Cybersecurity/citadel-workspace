@@ -37,7 +37,7 @@ async fn a_name_held_for_another_server_is_refused_and_that_account_survives(
     )
     .await?;
     expect(&mut stream, |r| {
-        matches!(r, InternalServiceResponse::DisconnectNotification(_)).then_some(())
+        common::group_rejoin::signed_out(&r, cid, request_id).then_some(())
     })
     .await?;
 

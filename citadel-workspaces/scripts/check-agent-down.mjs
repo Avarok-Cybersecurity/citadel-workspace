@@ -28,6 +28,7 @@ import { createConnection } from 'node:net';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import { freePort } from './lib/free-port.mjs'; import { withoutTheInPageAgent } from './lib/preview-world.mjs';
+import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
@@ -72,6 +73,8 @@ async function main() {
     console.error('\n  dist/ is missing — run `npm run build` first.\n');
     process.exit(1);
   }
+  // "Agent down" is the installed agent refusing the port, not a page that could never start one.
+  assertDistServesItsWasmClient(APP_ROOT);
 
   if (!(await portIsDead(DEAD_AGENT_PORT))) {
     console.error(
@@ -100,26 +103,30 @@ async function main() {
   // control for round 203 did exactly that -- it detected the defect and then
   // crashed on a later step, reporting neither.
   let crashed = null;
+  // Where the page says the agent cannot be reached: the agent pill, or on the first screen its card's
+  // own line, which speaks for the pill there (owner-approved design, 2026-12-14; AgentConnectionPill).
+  const TOLD = '[data-testid="agent-down-banner"], [data-card="unreachable"] [data-testid="first-screen-wait-line"]';
   try {
     const context = await browser.newContext({ viewport: { width: 375, height: 667 } }); await withoutTheInPageAgent(context);
     const page = await context.newPage();
     await page.goto(APP, { waitUntil: 'domcontentloaded' });
 
     const banner = await page
-      .waitForSelector('[data-testid="agent-down-banner"]', { timeout: 30_000 })
+      .waitForSelector(TOLD, { timeout: 30_000 })
       .then(() => true)
       .catch(() => false);
     record('the user is told the agent is unreachable', banner);
 
     if (banner) {
-      const text = await page.textContent('[data-testid="agent-down-banner"]');
+      const text = await page.textContent(TOLD);
       // "Agent", not "connection lost": naming the local process the user can
       // restart is the difference between an actionable message and one that
       // sends them to check their wifi.
       record('the banner names the agent, not the network', /agent/i.test(text ?? ''), (text ?? '').trim().slice(0, 60));
     }
 
-    const dialog = await page.waitForSelector('[role="dialog"]', { timeout: 20_000 })
+    // The first screen waits the agent grace (AGENT_GRACE_MS, 20s) before the dialog: past it, with room.
+    const dialog = await page.waitForSelector('[role="dialog"]', { timeout: 35_000 })
       .then(() => true)
       .catch(() => false);
     record('a dialog offers a way forward', dialog);
@@ -162,30 +169,27 @@ async function main() {
       record('dismissing it makes it stay dismissed', reopened === 0, `${reopened} dialog(s) after 8s`);
 
       const stillExplained = await page.evaluate(
-        () => Boolean(document.querySelector('[data-testid="agent-down-banner"]')),
+        (told) => Boolean(document.querySelector(told)), TOLD,
       );
       record('the banner still explains the state afterwards', stillExplained);
 
       // THE DISMISSED STATE, which is the one that was broken.
       //
-      // This block used to assert that Sign In opens the login form. It does
-      // not, and that is deliberate: use-agent-gate.ts refuses every door on
-      // this screen while the agent is unreachable, because a login that cannot
-      // reach the agent can only fail, and the retry dialog is the surface
-      // carrying the download link and the command to run.
-      //
-      // The defect was what happened AFTER a dismissal. The dialog was gone,
-      // the refusal had nothing left to point at, and the button answered a
-      // click with nothing whatsoever -- no dialog, no message, no navigation.
-      // So the assertion is not "the form opens" and not "nothing happens"; it
-      // is that pressing the door leads somewhere that explains itself.
-      await page.getByTestId('sign-in-button').click();
+      // The doors on this screen need the agent (use-agent-gate.ts): a sign-in or a registration that
+      // cannot reach it can only fail. The first screen no longer draws them with no agent behind it;
+      // its card keeps the form's still shape and says it cannot reach the agent, with Try again
+      // (owner-approved design, 2026-12-14). The defect this covers was a door that, after the dialog
+      // was dismissed, answered a press with nothing at all, so the assertion is that what the card
+      // offers leads somewhere that explains itself, and that nothing is offered that cannot work.
+      const doors = await page.evaluate(() => ['sign-in-button', 'create-account-button', 'login-submit'].filter((id) => document.querySelector(`[data-testid="${id}"]`)));
+      record('no door is drawn that cannot work without the agent', doors.length === 0, doors.join(', '));
+      await page.getByTestId('first-screen-try-again').click();
       const dialog = page.locator('[role="dialog"]');
       const cameBack = await dialog
         .waitFor({ state: 'visible', timeout: 20_000 })
         .then(() => true)
         .catch(() => false);
-      record('pressing Sign In with no agent leads somewhere', cameBack);
+      record('pressing Try again with no agent leads somewhere', cameBack);
 
       if (cameBack) {
         // Reaching a dialog is not the same as being told what is wrong. The
@@ -193,62 +197,6 @@ async function main() {
         // connection failed without naming the thing the user has to install.
         const text = await dialog.first().innerText();
         record('and it names the agent', /agent/i.test(text), text.replace(/\s+/g, ' ').slice(0, 90));
-      }
-
-      // The path a NEW user actually takes. They have no account, so they press
-      // Create Account, not Sign In -- and the two report failures through
-      // different mechanisms, so covering one says nothing about the other.
-      // Waits, not sleeps -- and no `.catch(() => {})` between the steps.
-      //
-      // This block was a chain of fixed 1200ms pauses with every click's
-      // failure swallowed. The sibling accessibility gate had the same shape
-      // and timed out in CI on a slower machine (round 218), reporting the
-      // failure against a surface two steps past where it actually went wrong.
-      // Swallowing is the worse half: a selector that stops matching reads as
-      // "the app never reached the profile step", which is a defect report
-      // about the product for a fault in the check.
-      await page.goto(APP, { waitUntil: 'domcontentloaded' });
-      // A fresh load brings the retry dialog back -- correctly, it is a new
-      // failure -- and it would swallow the clicks below.
-      await page.waitForSelector('[role="dialog"]', { timeout: 20_000 });
-      await page.locator('[role="dialog"] button').first().focus();
-      await page.keyboard.press('Escape');
-      // Wait for the dialog to GO, not for a fixed interval. It is modal: while
-      // it is up the landing buttons behind it are inert, and clicking one
-      // silently does nothing. The previous version slept 1200ms and swallowed
-      // the click's failure, so when the dismissal was slow the check reported
-      // that the app never reached the profile step.
-      await page.locator('[role="dialog"]').waitFor({ state: 'detached', timeout: 20_000 });
-      await page.getByTestId('create-account-button').waitFor({ state: 'visible', timeout: 20_000 });
-      await page.getByTestId('create-account-button').click();
-
-      // The OTHER door, asserted the same way, because it was broken the same
-      // way and the fix reached one of them first.
-      //
-      // This block used to walk the registration wizard to its profile step and
-      // check that submitting produced a toast naming the agent. That premise
-      // is wrong for this state: useOnboardingIntent refuses to open the wizard
-      // at all while the agent is unreachable, deliberately -- a wizard opened
-      // on a connection that cannot complete, stacked over the dialog saying
-      // so, was three notices for one condition and two of them modal.
-      //
-      // What the wizard does with a real registration failure is worth testing,
-      // but it is a test for a state where the agent is REACHABLE and the
-      // server is not, and asserting it here only ever measured how far a
-      // refused click could be dragged. Measured: with the agent down, pressing
-      // Create Account produced zero dialogs and no navigation -- the wizard was
-      // never opening, and the twenty-second wait for `#serverAddress` was
-      // reporting that as a product defect at the wrong step entirely.
-      const afterCreate = page.locator('[role="dialog"]');
-      const createLeadsSomewhere = await afterCreate
-        .waitFor({ state: 'visible', timeout: 20_000 })
-        .then(() => true)
-        .catch(() => false);
-      record('pressing Create Account with no agent leads somewhere', createLeadsSomewhere);
-
-      if (createLeadsSomewhere) {
-        const text = await afterCreate.first().innerText();
-        record('and that one names the agent too', /agent/i.test(text), text.replace(/\s+/g, ' ').slice(0, 90));
       }
     }
 

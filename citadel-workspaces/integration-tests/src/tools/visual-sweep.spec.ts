@@ -47,6 +47,7 @@ import {
   waitForAppReady, waitForWorkspaceLoaded, config,
   restartBackendServices, openAdminPanel, activateAdminTab, adminDialog,
 } from '../lib/index.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 const OUT = '/tmp/uishots';
 const DESKTOP = { width: 1440, height: 900 };
@@ -110,7 +111,7 @@ test.describe.serial('visual sweep', () => {
         await waitForAppReady(page, 60_000);
         await shot(page, `landing-${scheme}-${label}`);
 
-        await page.getByTestId('sign-in-button').click({ force: true });
+        await openSignInForm(page, 30_000);
         await page.waitForTimeout(800);
         await shot(page, `login-${scheme}-${label}`);
 

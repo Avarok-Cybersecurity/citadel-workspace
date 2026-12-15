@@ -63,6 +63,7 @@ pub(crate) fn newest_of(
     }
     m.virtual_path = m.virtual_path.or_else(|| theirs.virtual_path.clone());
     m.file_thumbnail = m.file_thumbnail.or_else(|| theirs.file_thumbnail.clone());
+    m.held_by_server = m.held_by_server.or(theirs.held_by_server);
     m
 }
 

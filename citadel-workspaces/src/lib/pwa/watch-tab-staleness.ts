@@ -1,5 +1,6 @@
 import { offerDeployNotice } from './deploy-notice';
 import { reloadIntoTheNewWorker } from './apply-waiting-update';
+import { reloadAfterUpdate } from './reload-after-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { startStaleAutoReload } from './stale-auto-reload';
 import { INTERVAL } from '@/lib/timeout-constants';
@@ -13,7 +14,9 @@ import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-han
 export function reloadIntoTheNewBuild(): void {
   void reloadIntoTheNewWorker(
     navigator.serviceWorker as ServiceWorkerContainer | undefined,
-    (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+    (): void => reloadAfterUpdate((): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload())),
+    // A failed install is said on the banner, whose Try again goes on from there.
+    'report',
   );
 }
 

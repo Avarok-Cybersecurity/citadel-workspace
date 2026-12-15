@@ -25,6 +25,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { createAccount, disconnectViaTopBar, waitForAppReady, waitForWorkspaceLoaded } from '../lib/index.js';
 import { signedInAs } from '../lib/signed-in-as.js';
 import { config } from '../lib/config.js';
+import { openSignInForm } from '../lib/sign-in-form.js';
 
 const USERNAME: string = `pw_recover_${Date.now()}`;
 const NEW_PASSWORD: string = 'recovered42';
@@ -60,7 +61,7 @@ test('(b) "Recover account" with the phrase opens the recovery console, not the 
   expect(await disconnectViaTopBar(page, USERNAME)).toBe(true);
   await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
   await waitForAppReady(page, 30_000);
-  await page.getByTestId('sign-in-button').click();
+  expect(await openSignInForm(page, 30_000)).not.toBe('absent');
   await page.getByTestId('login-recover-account').click();
 
   const form = page.getByTestId('recover-account');
