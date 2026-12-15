@@ -4,6 +4,9 @@ services:
     build:
       context: ..
       dockerfile: ci/Dockerfile.websocket-server
+      # The agent's manifests name the SDK by path (../citadel-protocol), outside this context.
+      additional_contexts:
+        citadel-protocol: ../../citadel-protocol
     ports:
       - "8081:8081"
     healthcheck:
