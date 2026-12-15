@@ -19,7 +19,7 @@ export const GROUPS = {
   agents: ['windows-agent', 'unix-agents'],
   browser: ['ui-browser-gates'],
   stack: ['integration-stack', 'integration-tests', 'playwright-tests'],
-  bundle: ['production-build', 'production-bundle-browser'],
+  bundle: ['production-bundle', 'production-build', 'production-bundle-browser'],
 };
 
 export const ALL_GROUPS = Object.keys(GROUPS);
