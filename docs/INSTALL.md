@@ -127,6 +127,11 @@ agent exits at startup without it.
 gives one up for the relay, re-sending what the route swallowed: `probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000`, the SDK's production
 policy (the value in `.env.example`). The agent exits at startup without it.
 
+`INTERNAL_SERVICE_WORKER_THREADS` is optional, and the one agent setting with a default: four
+worker threads, which measured faster than one per core for all but the smallest messages
+(`citadel-protocol/citadel_sdk/src/runtime.rs`). A whole number overrides it; zero is taken as
+one, and anything else stops the agent at startup.
+
 `LOOPBACK_AGENT_ORIGIN` — required by `./deploy.sh` whenever the deployment
 serves the UI (a server-only tenant does not). A publicly served UI has no
 agent of its own: each visitor's page dials the agent on the visitor's own

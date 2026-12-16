@@ -34,11 +34,10 @@ mod update_setup;
 #[cfg(windows)]
 mod windows_shell;
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     windows_shell::init();
-    let result = run::run().await;
+    let result = runtime().and_then(|runtime| runtime.block_on(run::run()));
     // With no console, a failure printed by returning it from main is seen by nobody.
     #[cfg(windows)]
     if let Err(error) = &result {
@@ -53,6 +52,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     result
+}
+
+/// The runtime the agent runs on: the SDK's default worker count unless
+/// `INTERNAL_SERVICE_WORKER_THREADS` names another (citadel_internal_service::worker_threads).
+fn runtime() -> Result<tokio::runtime::Runtime, Box<dyn Error>> {
+    use citadel_internal_service::worker_threads::{resolve, WORKER_THREADS_ENV};
+    let workers = resolve(std::env::var(WORKER_THREADS_ENV).ok().as_deref())?;
+    Ok(workers.runtime()?)
 }
 
 /// What clap does for `Options::parse`, except that on Windows a usage error is also shown in

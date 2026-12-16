@@ -50,6 +50,11 @@ Every flag matters:
   Pass the value above, the one every installer ships. The agent refuses to
   start without it; `INTERNAL_SERVICE_DIRECT_PATH` does the same and takes
   precedence.
+- **`INTERNAL_SERVICE_WORKER_THREADS` is optional:** the agent runs four worker
+  threads unless it names another count (zero is taken as one). Four measured
+  faster than one thread per core for every message size but the smallest
+  (citadel-protocol/citadel_sdk/src/runtime.rs). An environment variable only,
+  with no flag: it is read before the agent parses its command line.
 - **Apps reach your private network only if you say so,** on the agent page
   under Apps, for your own account. Until then every app request to a private,
   loopback or link-local address is refused; public hosts are unaffected.

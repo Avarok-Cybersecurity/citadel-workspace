@@ -99,6 +99,16 @@ const EXITS_WITHIN: Duration = Duration::from_secs(30);
 /// value, when given) and `extra`, to its exit. One still running after `EXITS_WITHIN` started
 /// an agent: it is killed and the test fails.
 pub fn agent_that_exits(name: &str, missing: Option<&str>, extra: &[&str]) -> Output {
+    agent_with_env_that_exits(name, missing, &[], extra)
+}
+
+/// [`agent_that_exits`], with `env` set on the agent.
+pub fn agent_with_env_that_exits(
+    name: &str,
+    missing: Option<&str>,
+    env: &[(&str, &str)],
+    extra: &[&str],
+) -> Output {
     let tmp = std::env::temp_dir().join(format!("agent-exits-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     let launcher = launcher("127.0.0.1:0", &tmp.join("data"));
@@ -110,6 +120,7 @@ pub fn agent_that_exits(name: &str, missing: Option<&str>, extra: &[&str]) -> Ou
     let mut agent = without_agent_env(&mut command)
         .args(launcher)
         .args(extra)
+        .envs(env.iter().copied())
         .env("TMPDIR", &tmp)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
