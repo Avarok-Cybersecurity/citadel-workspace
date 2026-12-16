@@ -33,6 +33,7 @@ mod telemetry;
 mod update_setup;
 #[cfg(windows)]
 mod windows_shell;
+mod wt_port;
 
 fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]

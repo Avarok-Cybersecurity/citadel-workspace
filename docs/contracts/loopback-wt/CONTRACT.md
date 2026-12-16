@@ -1,6 +1,11 @@
 # Loopback WebTransport wire contract v1 (agent <-> page)
 
 Endpoint: https://127.0.0.1:<port>/citadel-agent/v1   (UDP, same number as the agent's --bind port)
+  - when the system refuses that UDP port (PermissionDenied: a Windows excluded range; AddrInUse),
+    the agent takes the first it is granted of three fixed others, 10000 apart and wrapped into
+    1024..=65535 (12345 -> 22345, 32345, 42345; citadel-workspace-internal-service wt_port.rs).
+    The TCP port does not move: a refused TCP port stops the agent. The link names the UDP port
+    actually bound. A hosted page reaches a fallback port only if its connect-src admits it.
   - agent refuses any other path (404), any authority other than 127.0.0.1:<port> (403),
     a missing/null/unlisted Origin (403). Exact origin allowlist (the agent's --allowed-origins).
 Page: new WebTransport(url, { serverCertificateHashes: hashes.map(h => ({ algorithm: 'sha-256', value: hexToBytes(h) })) })
@@ -17,7 +22,7 @@ Announcements: right after accepting the session the agent opens ONE unidirectio
 Hash text form: 64 lowercase hex chars. Fragment: #wt=<port>.<64 hex>  (may be one '&'-separated
   part of a longer fragment; strip only that part).
 Agent files (data dir, 0700 dir / 0600 files): <data_dir>/loopback-wt/{current.pem,next.pem,link}
-  link = "<port>.<hex of served cert>\n" -- read by the menu-bar app (macOS) and the launcher's
+  link = "<UDP port bound>.<hex of served cert>\n" -- read by the menu-bar app (macOS) and the launcher's
   --open-workspaces action (Linux) to build #wt=; .pem files carry a "# starts-unix:" header.
 Schedule: each certificate has a start S; validity is S - 1h .. S - 1h + 13d23h (under 14 days).
   The successor is minted at once (with the first certificate and at every switch) with

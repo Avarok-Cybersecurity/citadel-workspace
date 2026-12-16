@@ -126,3 +126,15 @@ fn an_agent_off_past_expiry_mints_fresh() {
     assert!(!old.hashes().contains(&rx2.borrow().served.hash()));
     assert_eq!(rx2.borrow().served.starts_unix, T0 + 30 * D);
 }
+
+#[test]
+fn prepared_certificates_write_no_link_until_the_listener_has_a_port() {
+    let store = Arc::new(MemoryCertStore::default());
+    let (prepared, rx) = CertDriver::prepare(store.clone(), PRODUCTION, T0).unwrap();
+    assert_eq!(store.link(), None, "no port yet, so no link");
+    let _driver = prepared.listening_on(42345).unwrap();
+    assert_eq!(
+        store.link(),
+        Some(format!("42345.{}", hex(&rx.borrow().served.hash())))
+    );
+}

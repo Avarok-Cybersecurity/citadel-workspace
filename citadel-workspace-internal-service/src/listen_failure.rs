@@ -32,6 +32,8 @@ pub(crate) struct ListenFailure {
     pub transport: Transport,
     pub addr: SocketAddr,
     pub source: io::Error,
+    /// Ports of the same transport refused before this one (wt_port.rs), in the order tried.
+    pub refused_first: Vec<u16>,
 }
 
 impl ListenFailure {
@@ -40,7 +42,14 @@ impl ListenFailure {
             transport,
             addr,
             source,
+            refused_first: Vec::new(),
         }
+    }
+
+    /// The same failure, after `ports` were refused first.
+    pub fn after_refusals(mut self, ports: Vec<u16>) -> Self {
+        self.refused_first = ports;
+        self
     }
 
     /// Another copy of this agent already has the port: the only case that is not a fault.
@@ -75,6 +84,14 @@ impl fmt::Display for ListenFailure {
                 self.source
             )?,
             _ => write!(f, "{}.", self.source)?,
+        }
+        if !self.refused_first.is_empty() {
+            let ports: Vec<String> = self.refused_first.iter().map(u16::to_string).collect();
+            write!(
+                f,
+                " Before it, {proto} ports {} were refused.",
+                ports.join(", ")
+            )?;
         }
         write!(
             f,

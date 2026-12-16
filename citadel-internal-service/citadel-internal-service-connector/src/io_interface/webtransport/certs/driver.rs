@@ -127,24 +127,53 @@ impl Rotation {
     }
 }
 
+/// Certificates loaded and current, before the listener has a port: nothing is published yet,
+/// so the link is never written with a port the listener did not get.
+pub struct PreparedCerts {
+    rotation: Rotation,
+    tx: watch::Sender<ServedCerts>,
+}
+
+impl PreparedCerts {
+    /// The listener got `port`: write the link with it and keep the certificates on schedule.
+    pub fn listening_on(self, port: u16) -> io::Result<CertDriver> {
+        let driver = CertDriver {
+            rotation: self.rotation,
+            port,
+            tx: self.tx,
+        };
+        driver.publish()?;
+        Ok(driver)
+    }
+}
+
 impl CertDriver {
     /// Load what was kept and bring it up to date at `now_unix`, so a certificate exists before
-    /// the listener binds. The receiver is what the listener serves from.
-    pub fn start(
+    /// the listener binds. The receiver is what the listener serves from; the link is written
+    /// once the listener's port is known ([`PreparedCerts::listening_on`]).
+    pub fn prepare(
         store: Arc<dyn CertStore>,
         schedule: Schedule,
-        port: u16,
         now_unix: u64,
-    ) -> io::Result<(Self, watch::Receiver<ServedCerts>)> {
+    ) -> io::Result<(PreparedCerts, watch::Receiver<ServedCerts>)> {
         let mut rotation = Rotation::load(store, schedule);
         rotation.advance(now_unix)?;
         let served = rotation
             .served()
             .expect("advance leaves a current certificate");
         let (tx, rx) = watch::channel(served);
-        let driver = Self { rotation, port, tx };
-        driver.publish()?;
-        Ok((driver, rx))
+        Ok((PreparedCerts { rotation, tx }, rx))
+    }
+
+    /// [`CertDriver::prepare`], for a listener whose `port` is known before it binds.
+    pub fn start(
+        store: Arc<dyn CertStore>,
+        schedule: Schedule,
+        port: u16,
+        now_unix: u64,
+    ) -> io::Result<(Self, watch::Receiver<ServedCerts>)> {
+        let (prepared, rx) = Self::prepare(store, schedule, now_unix)?;
+        Ok((prepared.listening_on(port)?, rx))
     }
 
     /// One pass of the loop at `now_unix`; how long until the next step.
