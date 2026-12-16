@@ -1,6 +1,12 @@
 name: Validate PR
 on:
   workflow_call:
+    # Docker Hub as our account (.github/actions/docker-hub-login); a caller passes both by name.
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
   pull_request:
   # The merge queue's run of the commit master will become. It always runs the whole suite
   # (see `tier`), and reports `Validation passed`, which the queue waits on.
@@ -1693,6 +1699,12 @@ jobs:
         # test:tree-permissions down with no test signal -- the same shape as
         # the failure the gate above was written for, one layer earlier.
         run: node scripts/check-base-image-pulls-retry.mjs
+      - name: Every job that pulls from Docker Hub logs in as our account first
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # None did, so every pull read the runner image's own Docker config, whose Docker Hub
+        # credential is refused; the refusals locked the runners' IPs out and all of CI went red,
+        # master's Publish included (run 49895454093).
+        run: node --test scripts/lib/docker-hub-login.test.mjs && node scripts/check-docker-hub-pulls-log-in.mjs
       - name: The workspace-missing sentinel is a string the kernel sends
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # useMessageEventSetup decides whether to offer workspace initialization
@@ -2711,6 +2723,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - name: Pull base images (retried)
@@ -2835,6 +2854,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - uses: actions/setup-node@v4
@@ -3051,6 +3077,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - uses: actions/setup-node@v4
@@ -3237,6 +3270,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       # BEFORE the sync container runs, not after.
@@ -4106,6 +4146,9 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'agent-suite') }}
     uses: ./.github/workflows/agent.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
   ilm-suite:
     name: ILM suite
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -4117,6 +4160,9 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'sdk-suite') }}
     uses: ./.github/workflows/citadel-protocol.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
   docs-engine-suite:
     name: Docs engine suite
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]

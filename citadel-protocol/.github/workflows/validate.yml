@@ -229,14 +229,23 @@ jobs:
         with:
           mysql-version: '8.0'
           root-password: 'password'
+      # A plain container, not a container action: GitHub builds an action's image while it sets
+      # the job up, before any step, so no step can log in to Docker Hub for it -- and that build
+      # (FROM docker:29) failed on the runner image's refused Docker Hub credential.
       - name: Setup Postgres databases
         if: runner.os == 'Linux'
-        uses: Daniel-Marynicz/postgresql-action@2.0.0
-        with:
-          postgres_image_tag: latest
-          app_user: nologik
-          app_user_password: password
-          app_db: hyxewave hyxewave2
+        timeout-minutes: 10
+        run: |
+          docker run --detach --name postgres -p 5432:5432 -e POSTGRES_PASSWORD=postgres \
+            --health-cmd 'pg_isready -h 127.0.0.1 -U postgres' --health-interval 1s --health-retries 120 \
+            postgres:latest
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ]; do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = unhealthy ] && { docker logs postgres; exit 1; }
+            sleep 1
+          done
+          docker exec postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres \
+            -c "CREATE ROLE nologik LOGIN PASSWORD 'password'" \
+            -c 'CREATE DATABASE hyxewave OWNER nologik' -c 'CREATE DATABASE hyxewave2 OWNER nologik'
       - name: Add mysql databases
         if: runner.os == 'Linux'
         run: mysql -uroot -h127.0.0.1 -ppassword -e 'CREATE DATABASE hyxewave; CREATE DATABASE hyxewave2; set global max_connections = 1000;'

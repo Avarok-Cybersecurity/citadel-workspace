@@ -68,6 +68,17 @@ test('every checkout is followed by the cleanup and the folder, with a base only
   assert.equal(out.match(/_ sdk\n/g).length, 1);
 });
 
+test('a job that pulls from Docker Hub logs in before the folder replaces the workspace, and the secrets are declared', () => {
+  const pulling = WORKFLOW.replace('      - run: make gates\n', '      - run: docker compose -f nat.yml up --build\n');
+  const out = foldedWorkflow(pulling, how());
+  const login = '- uses: ./.github/actions/no-nested-repos\n      - uses: ./.github/actions/docker-hub-login\n        with:\n          as: our-account\n'
+    + '          username: ${{ secrets.DOCKERHUB_USERNAME }}\n          token: ${{ secrets.DOCKERHUB_TOKEN }}\n      - name: The workspace is sdk/ alone\n';
+  assert.equal(out.split(login).length - 1, 1, 'the pulling job only');
+  assert.match(out, /\non:\n {2}workflow_call:\n.*\n {4}secrets:\n {6}DOCKERHUB_USERNAME:\n {8}required: false\n {6}DOCKERHUB_TOKEN:\n {8}required: false\n/);
+  const quiet = foldedWorkflow(WORKFLOW, how());
+  assert.doesNotMatch(quiet, /docker-hub-login|DOCKERHUB/, 'a workflow that pulls nothing is left alone');
+});
+
 test('a cache is saved from master only', () => {
   assert.match(foldedWorkflow(WORKFLOW, how()), /- uses: Swatinem\/rust-cache@v2\n {8}with:\n {10}save-if: \$\{\{ github\.ref == 'refs\/heads\/master' \}\}\n/);
 });

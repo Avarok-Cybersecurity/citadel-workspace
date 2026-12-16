@@ -106,6 +106,7 @@ there is judged as sampled and named.
 | `check-doc-commands.mjs` | Fails if the docs tell you to run something that does not exist. |
 | `check-doc-file-refs.mjs` | Fails when a doc points at a source file that no longer exists. |
 | `check-doc-setup-steps.mjs` | Fails if the stack REQUIRES configuration the quickstart never tells you to create. |
+| `check-docker-hub-pulls-log-in.mjs` | Every workflow job that pulls from Docker Hub logs in as our account first (.github/actions/docker-hub-login), and every workflow_call on the way passes it the secrets. |
 | `check-docker-manifest-matches-the-crate.mjs` | A Docker build that REPLACES a crate's Cargo.toml must declare the same runtime dependencies it does. |
 | `check-docker-workspace-manifest.mjs` | The production server image builds against a SUBSTITUTE root manifest. |
 | `check-dockerfiles-copy-every-crate.mjs` | Every Rust workspace member must be COPY'd into every image that runs cargo. |
