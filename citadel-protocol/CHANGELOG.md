@@ -31,8 +31,28 @@
   `ObjectGroups`, a bounded `tokio::sync::mpsc::Receiver<Vec<u8>>`, in place of an unbounded one.
   A backend drains it as before; what feeds it now waits while the backend is behind.
 
+- **netbeam: `TcpStream` no longer implements `ReliableOrderedStreamToTarget`; wrap it in
+  `StreamWrapper`.** The impl could not keep the trait's promise: it returned `Ok` after one
+  `try_write` took part of the message (a 4 MiB send over a loopback socket delivered 65,328
+  bytes), and `recv` returned whatever bytes had arrived, splitting and merging messages. A bare
+  `&TcpStream` has nowhere to keep a partial frame or to order two writers, so the impl is gone
+  rather than patched. `StreamWrapper` now frames each message with a 4-byte big-endian length (the
+  framing of `tokio_util`'s `LengthDelimitedCodec` with its defaults, so a codec peer interoperates;
+  frames above `reliable_conn::MAX_FRAME_LEN`, 8 MiB, are refused both ways), and a stream end
+  mid-message is `UnexpectedEof`, not an empty message. Its wire form changes from raw bytes to
+  frames; nothing in the SDK or the agent used either impl (hole-punch signalling runs over the
+  encrypted compat stream, which already carries one message per packet).
+
 ### Fixed
 
+- **netbeam's `StreamWrapper` keeps every message whole.** Each send writes all of its frame,
+  advancing past what each write took; a `recv` returns one whole message; both are cancel-safe
+  (a cancelled send's frame is finished by the next send, a cancelled recv keeps what it read);
+  and a pending `recv` no longer holds the lock a `send_to_peer` needs, which left a sender waiting
+  until a message arrived.
+- **A file transfer whose source fails while the group queue is full ends with the error.** The
+  scrambler dropped the error when the queue had no room (`try_send`), which is most of a transfer
+  since the session waits on the receiver; the channel then closed as if every group had been sent.
 - **A receiver whose store is slower than the network holds at most a few groups for it, and the
   sender goes at the store's pace.** Reassembled groups queued for the store without limit, and
   each was acked before any of it was written. A group's acks now leave once it is with the
