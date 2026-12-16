@@ -78,34 +78,39 @@ const PASSWORD = config.DEFAULT_PASSWORD;
 // ============================================================================
 
 /**
- * Quick single-attempt login. Uses { force: true } on clicks to bypass Playwright's
- * stability checks — the OrphanSessionsNavbar re-renders at high frequency, preventing
- * elements from ever reaching "stable" state for default click behavior.
+ * Quick single-attempt login.
+ *
+ * It opened "Advanced options" with a forced click (no actionability checks) to type a
+ * server address into `input#server`. The sign-in form has had no server field since the
+ * SDK began pinning the server in the account (Login.tsx), so that step reached nothing;
+ * all it did was click the form, unchecked, and grow it, just before the submit.
+ *
+ * A failure here used to be swallowed by a bare `catch`, and the step reported only
+ * "Reconnect success: false". Merge-queue run 49751971799 ended that way: the submit
+ * click waited out Playwright's 30s default and no Connect was ever sent, but which
+ * locator it was waiting on, and why, was thrown away. The error is now logged, with
+ * the step it came from and a screenshot of that moment.
  */
 async function tryLoginQuick(page: Page, username: string, password: string): Promise<boolean> {
+  let step: string = 'open the first screen';
   try {
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 30000 });
     await waitForAppReady(page, 15000);
 
+    step = 'open the sign-in form';
     if (await openSignInForm(page, 5000) === 'absent') {
       console.log('  tryLoginQuick: sign-in form not found');
       return false;
     }
 
+    step = 'type the username';
     await page.locator('input#username').fill(username);
+    step = 'type the password';
     await page.locator('input#password').fill(password);
 
-    const advancedBtn = page.locator('button:has-text("Advanced options")');
-    if (await isVisibleWithin(advancedBtn, 1000)) {
-      await advancedBtn.click({ force: true });
-      await sleep(300);
-      const serverInput = page.locator('input#server');
-      if (await isVisibleWithin(serverInput, 1000)) {
-        await serverInput.fill(config.WORKSPACE_SERVER);
-      }
-    }
-
+    step = 'press Sign in';
     await page.getByTestId('login-submit').click();
+    step = 'wait for the workspace';
     if (!(await waitForWorkspaceLoaded(page, 45000))) return false;
 
     // WHOSE workspace. `waitForWorkspaceLoaded` is satisfied by sidebar labels
@@ -120,7 +125,12 @@ async function tryLoginQuick(page: Page, username: string, password: string): Pr
       return false;
     }
     return true;
-  } catch {
+  } catch (error: unknown) {
+    // Playwright's message names the locator and its call log says what the wait was stuck on
+    // (not visible, not enabled, another element receiving the pointer, detached).
+    const reason: string = error instanceof Error ? error.message : String(error);
+    console.log(`  tryLoginQuick: could not ${step} for ${username}: ${reason.slice(0, 2000)}`);
+    await takeScreenshot(page, `login_failed_${username}`);
     return false;
   }
 }
