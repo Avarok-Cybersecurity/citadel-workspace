@@ -53,7 +53,8 @@
           "name": "Docs engine benchmark",
           "edits": [
             { "why": "only the dropped comment step wrote to the pull request", "find": "\n  pull-requests: write", "replace": "" },
-            { "why": "the base is the folder before this change, which workspace-is-folder.sh leaves at origin/<base branch>; the parent's base commit holds the whole repository", "find": "BASE: ${{ github.event.pull_request.base.sha || github.event.before }}", "replace": "BASE: refs/remotes/origin/${{ github.base_ref || 'master' }}" }
+            { "why": "the base is the folder before this change, which workspace-is-folder.sh leaves at origin/<base branch>; the parent's base commit holds the whole repository", "find": "BASE: ${{ github.event.pull_request.base.sha || github.event.before }}", "replace": "BASE: refs/remotes/origin/${{ github.base_ref || 'master' }}" },
+            {"why": "workspace-is-folder.sh leaves no origin/<base branch> when there is nothing to compare (the folder is new, or the base tree is the head tree): timing the same code twice could only report runner noise", "find": "git worktree add --detach \"$RUNNER_TEMP/base\" \"$BASE\"", "replace": "if ! git rev-parse --verify -q \"$BASE\" >/dev/null; then\n            echo \"no $BASE: workspace-is-folder.sh found no base for citadel-docs (its log says why): nothing to compare with\" \\\n              | tee \"$RUNNER_TEMP/no-base\"\n            exit 0\n          fi\n          git worktree add --detach \"$RUNNER_TEMP/base\" \"$BASE\""}
           ],
           "dropSteps": [{ "step": "name: post the table on the PR (one comment, updated in place)", "why": "the table is in the run's artifact; a called workflow has no pull request to write to in the queue" }]
         }

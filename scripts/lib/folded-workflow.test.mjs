@@ -127,14 +127,51 @@ test('the base is the folder before this change, so its lock file is compared wi
   assert.equal(git('diff', '--name-only', 'origin/master', 'HEAD'), 'Cargo.lock');
 });
 
-test('a folder the parent does not have is compared with itself; a missing parent is an error', () => {
+const BASE = 'refs/remotes/origin/master';
+const hasBase = (git) => { try { git('rev-parse', '--verify', '-q', BASE); return true; } catch { return false; } };
+
+test('the same tree on both sides is no comparison: it says so and leaves no base, not even the checkout\'s', () => {
+  const { root, git } = repo();
+  git('commit', '-q', '--allow-empty', '-m', 'sdk untouched');
+  git('update-ref', BASE, 'HEAD');
+  const run = asFolder(root, 'sdk', 'master');
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /base tree == head tree .*: no comparison/);
+  assert.equal(hasBase(git), false);
+  assert.equal(git('rev-list', '--count', 'HEAD'), '1');
+});
+
+test('a folder neither the parent nor the base branch has is no comparison, and says so', () => {
+  const { root, git } = repo();
+  git('update-ref', BASE, 'HEAD~1');
+  const run = asFolder(root, 'new', 'master');
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /new\/ is new.*: no comparison/);
+  assert.equal(hasBase(git), false);
+});
+
+test('a parent without the folder takes the base branch\'s folder as the base, never the head', () => {
+  const { root, git } = repo();
+  git('update-ref', BASE, 'HEAD');
+  git('checkout', '-q', '-b', 'change', 'HEAD~1');
+  mkdirSync(join(root, 'new'), { recursive: true });
+  writeFileSync(join(root, 'new/file'), 'y\n');
+  git('add', 'new/file'); git('commit', '-q', '-m', 'c');
+  const run = asFolder(root, 'new', 'master');
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /the base is new\/ from refs\/remotes\/origin\/master/);
+  assert.equal(git('diff', '--name-only', BASE, 'HEAD'), 'file');
+});
+
+test('a parent without the folder and no base branch to ask is an error, as is a missing parent', () => {
   const added = repo();
-  assert.equal(asFolder(added.root, 'new', 'master').status, 0);
-  assert.equal(added.git('diff', '--name-only', 'origin/master', 'HEAD'), '');
+  const run = asFolder(added.root, 'new', 'master');
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /no refs\/remotes\/origin\/master/);
   const shallow = repo();
   shallow.git('checkout', '-q', '--orphan', 'alone'); shallow.git('commit', '-q', '-m', 'c');
-  const run = asFolder(shallow.root, 'sdk', 'master');
-  assert.notEqual(run.status, 0);
-  assert.match(run.stderr, /fetch-depth/);
+  const orphan = asFolder(shallow.root, 'sdk', 'master');
+  assert.notEqual(orphan.status, 0);
+  assert.match(orphan.stderr, /fetch-depth/);
   assert.notEqual(asFolder(shallow.root, 'nowhere').status, 0);
 });
