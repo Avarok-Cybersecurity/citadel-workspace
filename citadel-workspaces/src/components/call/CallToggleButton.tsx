@@ -29,20 +29,21 @@ export interface CallToggleButtonProps {
   OnIcon: typeof Mic;
   OffIcon: typeof Mic;
   /**
-   * How "on" should look.
+   * What the two states mean, so how each looks.
    *
-   * `default` is the mic and camera: on is neutral, off is the destructive
-   * fill that universally means muted. `sharing` inverts that reading -- a
-   * screen share being ON is the state worth noticing, because other people can
-   * see it, so it is the one that gets the accent.
+   * `mute` is the mic alone: on is neutral, off is the destructive fill. In a
+   * call red means one thing only, "your mic is muted", so nothing else wears it.
+   * `media` is the camera and screen share: off is their ordinary state (an audio
+   * call has no camera by design), so it is the neutral toggle, and on, the state
+   * others can see, gets the primary fill.
    */
-  activeTone?: 'default' | 'sharing';
+  tone: 'mute' | 'media';
   /** Your own voice activity rings the mic, so you can see you are being heard. */
   speaking?: boolean;
   size: 'desktop' | 'phone';
 }
 
-export function CallToggleButton({ active, onClick, disabled, disabledReason, testId, label, OnIcon, OffIcon, activeTone = 'default', speaking = false, size }: CallToggleButtonProps): JSX.Element {
+export function CallToggleButton({ active, onClick, disabled, disabledReason, testId, label, OnIcon, OffIcon, tone, speaking = false, size }: CallToggleButtonProps): JSX.Element {
   const Icon: typeof Mic = active ? OnIcon : OffIcon;
   // `disabled` removes the button from the tab order AND stops it firing mouse
   // events, so neither a keyboard user nor a hovering one can ever be told why
@@ -83,10 +84,10 @@ export function CallToggleButton({ active, onClick, disabled, disabledReason, te
         // Looks disabled without being disabled.
         explained && 'pointer-events-auto cursor-not-allowed opacity-50',
         speaking && active && 'ring-2 ring-primary-accent/75 ring-offset-2 ring-offset-background',
-        activeTone === 'sharing'
+        tone === 'media'
           ? active
-            // Sharing: accented, and ringed so it reads as live at a glance
-            // rather than as merely selected.
+            // On: accented, and ringed so it reads as live at a glance rather
+            // than as merely selected.
             ? 'bg-primary text-primary-foreground ring-2 ring-ring/40 hover:bg-primary/90'
             : 'bg-surface text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border))] hover:bg-surface/80'
           : active

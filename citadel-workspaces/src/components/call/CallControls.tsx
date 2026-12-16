@@ -88,6 +88,7 @@ export function CallControls({
         label="Microphone"
         OnIcon={Mic}
         OffIcon={MicOff}
+        tone="mute"
         speaking={speaking}
         size={size}
       />
@@ -118,7 +119,7 @@ export function CallControls({
               label="Screen share"
               OnIcon={MonitorX}
               OffIcon={MonitorUp}
-              activeTone="sharing"
+              tone="media"
               size={size}
             />
           )}
@@ -131,6 +132,7 @@ export function CallControls({
             label="Camera"
             OnIcon={Video}
             OffIcon={VideoOff}
+            tone="media"
             size={size}
           />
           {onOpenVideoSettings && (

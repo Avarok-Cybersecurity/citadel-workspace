@@ -29,7 +29,7 @@ interface CallMoreTrayProps {
 
 function Slot({ caption, children }: { caption: string; children: ReactNode }): JSX.Element {
   return (
-    <div className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl bg-surface/60 py-1 text-xs text-foreground">
+    <div className="flex min-h-[64px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface/60 py-1 text-xs text-foreground">
       {children}
       <span aria-hidden="true">{caption}</span>
     </div>
@@ -50,17 +50,18 @@ export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggl
   const after = (act: () => void) => (): void => { act(); onDone(); };
   return (
     <div id={id} className="border-b border-border bg-primary/5 px-3 pb-[10px] pt-2" data-testid="call-more-tray">
-      <div className="grid grid-cols-4 gap-[6px]">
+      {/* One row of equal columns, however many controls this call offers (3 to 5): none is left alone on a second row. */}
+      <div className="flex gap-[6px]" data-testid="call-more-row">
         {outputControlOffered() && (
           <Slot caption="Speaker"><PlainButton label="Speaker" Icon={Volume2} testId="call-output" expanded={outputsOpen} onClick={(): void => setOutputsOpen(!outputsOpen)} /></Slot>
         )}
         <Slot caption="Share">
           <CallToggleButton active={media.screen} onClick={after(onToggleScreenShare)} disabled={!share.usable && !media.screen} disabledReason={share.reason}
-            testId="call-toggle-screen" label="Screen share" OnIcon={MonitorX} OffIcon={MonitorUp} activeTone="sharing" size="phone" />
+            testId="call-toggle-screen" label="Screen share" OnIcon={MonitorX} OffIcon={MonitorUp} tone="media" size="phone" />
         </Slot>
         <Slot caption="Camera">
           <CallToggleButton active={media.video} onClick={after(onToggleCamera)} disabled={!camera.usable} disabledReason={camera.reason}
-            testId="call-toggle-camera" label="Camera" OnIcon={Video} OffIcon={VideoOff} size="phone" />
+            testId="call-toggle-camera" label="Camera" OnIcon={Video} OffIcon={VideoOff} tone="media" size="phone" />
         </Slot>
         <Slot caption="Quality"><PlainButton label="Video quality" Icon={Gauge} testId="call-video-settings" onClick={after(onOpenVideoSettings)} /></Slot>
         {onOpenSettings && <Slot caption="Settings"><PlainButton label="Chat settings" Icon={Settings} testId="call-chat-settings" onClick={after(onOpenSettings)} /></Slot>}

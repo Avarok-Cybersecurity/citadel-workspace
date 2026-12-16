@@ -63,7 +63,7 @@ export function OngoingCallStrip({ call }: { call: CallState }): JSX.Element {
         <span className="shrink-0 text-xs font-semibold text-primary-accent" aria-hidden="true">Return</span>
       </button>
       <CallToggleButton active={call.selfMedia.audio} onClick={(): void => void toggleMic()} disabled={!mic.usable} disabledReason={mic.reason}
-        testId="ongoing-call-mic" label="Microphone" OnIcon={Mic} OffIcon={MicOff} size={phone ? 'phone' : 'desktop'} />
+        testId="ongoing-call-mic" label="Microphone" OnIcon={Mic} OffIcon={MicOff} tone="mute" size={phone ? 'phone' : 'desktop'} />
       <Button size="sm" variant="destructive" aria-label="Leave call" data-testid="ongoing-call-leave" onClick={() => void leave()}
         className={cn('shrink-0 rounded-full px-0', phone ? 'h-[44px] w-[44px]' : 'h-[36px] w-[36px]')}>
         <PhoneOff className="h-4 w-4" aria-hidden="true" />
