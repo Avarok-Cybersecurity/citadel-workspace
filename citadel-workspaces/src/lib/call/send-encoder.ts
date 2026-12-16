@@ -16,6 +16,7 @@ import {
   createAudioEncoder,
   createVideoEncoder,
   type AudioEncoderHandle,
+  type AudioFormat,
   type VideoEncoderHandle,
 } from './media-pipeline';
 import {
@@ -30,7 +31,7 @@ import {
 import type { VideoCodec } from './codec-support';
 import { negotiateGroupVideoCodec } from './codec-negotiation';
 import type { WireFrame } from './frame-codec';
-import { debugLog } from '@/lib/debug-config';
+import { debugLog, warnLog } from '@/lib/debug-config';
 
 export class SendEncoder {
   private videoEncoder: VideoEncoderHandle | null = null;
@@ -76,6 +77,10 @@ export class SendEncoder {
     // keyframe, so the far side can decode from the first frame.
     this.videoEncoder?.close();
     this.videoEncoder = null;
+    // The screen too: peers rebuild EVERY decoder for us on the announcement,
+    // the screen's included, so a share left on the old codec became frames
+    // their new decoder could not parse.
+    this.closeScreen();
     this.codec = next;
     return true;
   }
@@ -175,11 +180,18 @@ export class SendEncoder {
   }
 
   encodeAudio(data: AudioData): void {
+    const format: AudioFormat = { sampleRate: data.sampleRate, numberOfChannels: data.numberOfChannels };
+    // A device change mid-call can change the format; see createAudioEncoder.
+    if (this.audioEncoder && !this.audioEncoder.accepts(format)) {
+      this.audioEncoder.close();
+      this.audioEncoder = null;
+    }
     if (!this.audioEncoder) {
-      // As above; audio has no fallback, so a dead encoder means silence.
+      // As above; audio has no fallback, so a dead encoder means silence --
+      // which is why this one is a warning in every build, not a debug line.
       this.audioEncoder = createAudioEncoder(this.onFrame, (error) => {
-        debugLog('Call', 'audio encode error', error); this.audioEncoder = null;
-      });
+        warnLog('Call', 'audio encode error', error); this.audioEncoder = null;
+      }, format);
     }
     this.audioEncoder.encode(data);
     data.close();
