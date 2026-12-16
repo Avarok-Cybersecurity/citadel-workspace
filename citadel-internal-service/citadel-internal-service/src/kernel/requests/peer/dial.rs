@@ -4,7 +4,7 @@
 
 use super::failure_log::{log_connect_failure, log_failure};
 use super::peer_read::spawn_read_stream;
-use crate::kernel::peer_path::{adopt_restored_udp, PathWatch};
+use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
 use crate::kernel::requests::peer::turn::set_peer_turn;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
@@ -36,10 +36,31 @@ pub(crate) struct Dial {
     pub request_id: Option<Uuid>,
 }
 
-/// `PeerConnectSuccess` or `PeerConnectFailure`; the caller decides who hears it.
+/// What a dial answered, and the forwarding of its path's changes, which the caller starts once
+/// it has delivered the answer (`PathWatch::forward_after_success`).
+pub(crate) struct Dialled {
+    /// `PeerConnectSuccess` or `PeerConnectFailure`; the caller decides who hears it.
+    pub response: InternalServiceResponse,
+    /// `Some` with a success only. Started after the success is delivered, never dropped.
+    pub path_changes: Option<HeldForward>,
+}
+
 pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
+) -> Dialled {
+    let mut path_changes = None;
+    let response = connect(this, request, &mut path_changes).await;
+    Dialled {
+        response,
+        path_changes,
+    }
+}
+
+async fn connect<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    request: Dial,
+    path_changes: &mut Option<HeldForward>,
 ) -> InternalServiceResponse {
     let Dial {
         cid,
@@ -166,6 +187,8 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                     // report below and the notifications that follow it.
                     let cell = peer_connect_success.channel.p2p_path_cell();
                     let path_watch = PathWatch::new(&cell);
+                    #[cfg(feature = "test-seams")]
+                    let seam_path = path_watch.subscription();
                     this.peer_path_up(cid, peer_cid, cell);
                     let (path, upgrading) = path_watch.current();
                     let negotiated = peer_connect_success.channel.session_security_settings();
@@ -220,9 +243,19 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                     }
                     if let Some(route) = path_route {
                         let closed = this.end_when_path_closes(pair, instance);
-                        path_watch.forward(pair, instance, route, this.supervisors.clone(), closed);
+                        *path_changes = Some(path_watch.forward_after_success(
+                            pair,
+                            instance,
+                            route,
+                            this.supervisors.clone(),
+                            closed,
+                        ));
                     }
 
+                    #[cfg(feature = "test-seams")]
+                    this.seams
+                        .before_dial_answer(cid, peer_cid, seam_path)
+                        .await;
                     InternalServiceResponse::PeerConnectSuccess(PeerConnectSuccess {
                         cid,
                         peer_cid,

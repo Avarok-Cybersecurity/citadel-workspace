@@ -20,6 +20,7 @@ use citadel_internal_service_test_common as common;
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, SecurityLevel,
 };
+use citadel_multipath::path::Held;
 use citadel_multipath::server::MailboxStore;
 use citadel_multipath::{Cid, Cursor, DeviceId};
 use std::error::Error;
@@ -74,6 +75,19 @@ pub(crate) async fn send_reliable(
 pub(crate) async fn in_box(svc: &Svc, device: DeviceId) -> Result<usize, Box<dyn Error>> {
     let held = svc.store.take(device, Cursor(0), 64).await;
     Ok(held.map_err(|e| format!("{e:?}"))?.0.len())
+}
+
+/// How many items waiting in `device`'s mailbox woke it: the ones whose kind the server pushes for
+/// (`Kind::wakes_its_device`). An ack the sender's messenger left for it is held, not pushed.
+pub(crate) async fn woken_by_box(svc: &Svc, device: DeviceId) -> Result<usize, Box<dyn Error>> {
+    let held = svc.store.take(device, Cursor(0), 64).await;
+    let held = held.map_err(|e| format!("{e:?}"))?.0;
+    Ok(held
+        .iter()
+        .filter(
+            |(_, item)| matches!(item, Held::Envelope(env) if env.header.kind.wakes_its_device()),
+        )
+        .count())
 }
 
 /// Polls `device`'s mailbox until it holds `count` items, for at most `within`.
