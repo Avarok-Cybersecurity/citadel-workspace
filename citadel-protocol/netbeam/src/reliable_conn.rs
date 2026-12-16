@@ -9,7 +9,8 @@
 //! - `ReliableOrderedStreamToTarget`: Core trait for reliable message delivery
 //! - `ConnAddr`: Trait for connection addressing
 //! - `ReliableOrderedConnectionToTarget`: Combined trait for reliable addressed connections
-//! - `StreamWrapper`: Implementation for AsyncRead + AsyncWrite streams
+//! - `StreamWrapper`: Implementation for AsyncRead + AsyncWrite streams (a raw byte stream keeps
+//!   neither promise: writes can be partial and reads split and merge messages)
 //! - `NetworkConnSimulator`: Network condition simulator for testing
 //!
 //! ## Features
@@ -30,7 +31,7 @@
 //! async fn example() -> Result<()> {
 //!     // This is just an example - replace with your actual connection
 //!     let stream = TcpStream::connect("127.0.0.1:8080").await?;
-//!     let mut reliable_stream = StreamWrapper::from(stream);
+//!     let reliable_stream = StreamWrapper::from(stream);
 //!     
 //!     // Send data with guaranteed ordering
 //!     reliable_stream.send_to_peer(b"Hello").await?;
@@ -43,13 +44,19 @@
 //! ```
 
 use async_trait::async_trait;
-use bytes::{Bytes, BytesMut};
-use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use citadel_io::tokio::sync::Mutex;
+use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::net::SocketAddr;
 use std::sync::Arc;
+
+mod frame;
+mod stream_wrapper;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod stream_wrapper_tests;
+
+pub use frame::MAX_FRAME_LEN;
+pub use stream_wrapper::StreamWrapper;
 
 #[async_trait]
 /// Core trait for reliable, ordered message delivery between network endpoints.
@@ -60,7 +67,8 @@ use std::sync::Arc;
 pub trait ReliableOrderedStreamToTarget: Send + Sync {
     /// Sends plaintext data to the peer.
     ///
-    /// This method accepts raw bytes and handles reliable delivery to the target.
+    /// This method accepts raw bytes and handles reliable delivery to the target. `Ok` means the
+    /// whole of `input` was accepted, as one message.
     /// Implementations may optionally apply encryption or other transformations.
     ///
     /// # Arguments
@@ -70,7 +78,8 @@ pub trait ReliableOrderedStreamToTarget: Send + Sync {
 
     /// Receives plaintext data from the peer.
     ///
-    /// Returns the next message in the ordered sequence from the peer.
+    /// Returns the next message in the ordered sequence from the peer: exactly the bytes of one
+    /// `send_to_peer` call, never part of one and never two merged.
     /// Any encryption or transformation is handled by the implementation.
     async fn recv(&self) -> std::io::Result<Bytes>;
 }
@@ -142,44 +151,6 @@ impl<T: ReliableOrderedStreamToTarget> ReliableOrderedStreamToTargetExt for T {}
 mod native_impls {
     use super::*;
 
-    #[async_trait]
-    impl ReliableOrderedStreamToTarget for citadel_io::tokio::net::TcpStream {
-        async fn send_to_peer(&self, input: &[u8]) -> std::io::Result<()> {
-            loop {
-                self.writable().await?;
-
-                match self.try_write(input) {
-                    Ok(_) => return Ok(()),
-                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        continue;
-                    }
-                    Err(e) => {
-                        return Err(e);
-                    }
-                }
-            }
-        }
-
-        async fn recv(&self) -> std::io::Result<Bytes> {
-            let mut buf = BytesMut::with_capacity(4096);
-            loop {
-                self.readable().await?;
-
-                match self.try_read_buf(&mut buf) {
-                    Ok(0) => return Ok(Bytes::new()),
-
-                    Ok(len) => return Ok(buf.split_to(len).freeze()),
-                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        continue;
-                    }
-                    Err(e) => {
-                        return Err(e);
-                    }
-                }
-            }
-        }
-    }
-
     impl ConnAddr for citadel_io::tokio::net::TcpStream {
         fn local_addr(&self) -> std::io::Result<SocketAddr> {
             citadel_io::tokio::net::TcpStream::local_addr(self)
@@ -202,113 +173,5 @@ impl<T: ReliableOrderedStreamToTarget + ?Sized> ReliableOrderedStreamToTarget fo
     }
 }
 
-pub struct StreamWrapper<T> {
-    inner: Mutex<T>,
-}
-
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> From<T> for StreamWrapper<T> {
-    fn from(this: T) -> Self {
-        StreamWrapper {
-            inner: Mutex::new(this),
-        }
-    }
-}
-
-#[async_trait]
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> ReliableOrderedStreamToTarget for StreamWrapper<T> {
-    async fn send_to_peer(&self, input: &[u8]) -> std::io::Result<()> {
-        self.inner.lock().await.write_all(input).await
-    }
-
-    async fn recv(&self) -> std::io::Result<Bytes> {
-        let mut buf = BytesMut::with_capacity(4096);
-        self.inner
-            .lock()
-            .await
-            .read_buf(&mut buf)
-            .await
-            .map(|r| buf.split_to(r).freeze())
-    }
-}
-
 #[cfg(not(target_family = "wasm"))]
-pub mod simulator {
-    //! Network condition simulation module.
-    //!
-    //! This module provides tools for simulating various network conditions
-    //! such as latency and packet loss, which is useful for testing network
-    //! applications under different scenarios.
-
-    use crate::reliable_conn::{
-        ConnAddr, ReliableOrderedConnectionToTarget, ReliableOrderedStreamToTarget,
-    };
-    use async_trait::async_trait;
-    use bytes::Bytes;
-    use citadel_io::tokio::sync::mpsc::UnboundedSender;
-    use rand::Rng;
-    use std::net::SocketAddr;
-    use std::sync::Arc;
-
-    /// Simulates network conditions for testing.
-    ///
-    /// This struct wraps a reliable connection and adds simulated network
-    /// conditions such as latency, making it useful for testing how
-    /// applications behave under various network scenarios.
-    pub struct NetworkConnSimulator<T> {
-        inner: Arc<T>,
-        fwd: UnboundedSender<Vec<u8>>,
-    }
-
-    impl<T: ReliableOrderedConnectionToTarget + 'static> NetworkConnSimulator<T> {
-        #[cfg_attr(target_family = "wasm", allow(dead_code))]
-        pub(crate) fn new(min_lag: usize, inner: T) -> Self {
-            let inner = Arc::new(inner);
-            let inner_fwd = inner.clone();
-            let (fwd, mut rx) = citadel_io::tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-
-            citadel_io::spawn(async move {
-                while let Some(packet) = rx.recv().await {
-                    if min_lag != 0 {
-                        let rnd = {
-                            let mut rng = rand::thread_rng();
-                            let max = 2 * min_lag;
-                            rng.gen_range(min_lag..max) // 50 -> 150ms ping
-                        };
-
-                        citadel_io::time::sleep(std::time::Duration::from_millis(rnd as u64)).await;
-                    }
-
-                    inner_fwd.send_to_peer(&packet).await.unwrap();
-                }
-            });
-
-            Self { inner, fwd }
-        }
-    }
-
-    #[async_trait]
-    impl<T: ReliableOrderedStreamToTarget + 'static> ReliableOrderedStreamToTarget
-        for NetworkConnSimulator<T>
-    {
-        async fn send_to_peer(&self, input: &[u8]) -> std::io::Result<()> {
-            let heap = input.to_vec();
-            self.fwd
-                .send(heap)
-                .map_err(|err| std::io::Error::new(std::io::ErrorKind::BrokenPipe, err.to_string()))
-        }
-
-        async fn recv(&self) -> std::io::Result<Bytes> {
-            self.inner.recv().await
-        }
-    }
-
-    impl<T: ReliableOrderedConnectionToTarget + 'static> ConnAddr for NetworkConnSimulator<T> {
-        fn local_addr(&self) -> std::io::Result<SocketAddr> {
-            self.inner.local_addr()
-        }
-
-        fn peer_addr(&self) -> std::io::Result<SocketAddr> {
-            self.inner.peer_addr()
-        }
-    }
-}
+pub mod simulator;

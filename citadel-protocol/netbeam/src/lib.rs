@@ -51,7 +51,7 @@
 //!     
 //!     Ok(())
 //! }
-//! # async fn get_connection() -> Result<impl ReliableOrderedStreamToTarget> { Ok(citadel_io::tokio::net::TcpStream::connect("127.0.0.1:8080").await?) }
+//! # async fn get_connection() -> Result<impl ReliableOrderedStreamToTarget> { Ok(netbeam::reliable_conn::StreamWrapper::from(citadel_io::tokio::net::TcpStream::connect("127.0.0.1:8080").await?)) }
 //! ```
 //!
 //! ## Synchronization Example
