@@ -9,7 +9,8 @@ import { parsePeerPathReport } from '@/lib/ice-servers/path';
 import { CONNECTION_PATH_COPY } from '@/lib/ice-servers/path-copy';
 import { routeCopy, routeDetail } from '@/lib/ice-servers/route-copy';
 import { parseIceServersAnswer } from '@/lib/ice-servers/parse';
-import type { PeerPathReport } from '@/types/ice-servers';
+import type { IceServersAnswer, PeerPathReport } from '@/types/ice-servers';
+import type { IceServer } from 'citadel-workspace-client-ts';
 
 const ours: PeerPathReport = { path: 'turn', upgrading: false, relay: { label: 'Avarok relay 1', region: 'US East' } };
 const cloudflare: PeerPathReport = { path: 'turn', upgrading: false, relay: { label: 'Cloudflare TURN', region: null } };
@@ -55,7 +56,7 @@ describe("the chat header's tooltip", () => {
 });
 
 describe('reading the report off the wire', () => {
-  const wire = { path: 'turn', upgrading: false, relayed_both: true, relay: { label: 'Avarok relay 2', region: 'US East' }, rtt_ms: 40 } satisfies PeerPathReport;
+  const wire: PeerPathReport = { path: 'turn', upgrading: false, relayed_both: true, relay: { label: 'Avarok relay 2', region: 'US East' }, rtt_ms: 40 };
 
   it('keeps the relay, relayed_both and the round trip', () => {
     expect(parsePeerPathReport(wire)).toEqual(wire);
@@ -74,7 +75,7 @@ describe('reading the report off the wire', () => {
 
 describe('relay names on the way to the agent', () => {
   it("passes each server's label, region and priority through, and drops a malformed priority", () => {
-    const answer = parseIceServersAnswer({
+    const answer: IceServersAnswer | null = parseIceServersAnswer({
       IceServers: {
         ice_servers: [
           { urls: ['turn:turn1.avarok.net:3478?transport=udp'], username: 'u', credential: 'c', label: 'Avarok relay 1', region: 'US East', priority: 0 },
@@ -85,8 +86,8 @@ describe('relay names on the way to the agent', () => {
       },
     });
     expect(answer?.kind).toBe('granted');
-    const servers = answer?.kind === 'granted' ? answer.grant.ice_servers : [];
-    expect(servers.map((s) => [s.label, s.region, s.priority])).toEqual([
+    const servers: IceServer[] = answer?.kind === 'granted' ? answer.grant.ice_servers : [];
+    expect(servers.map((s: IceServer): unknown[] => [s.label, s.region, s.priority])).toEqual([
       ['Avarok relay 1', 'US East', 0],
       ['Cloudflare TURN', undefined, 10],
       [undefined, undefined, undefined],
