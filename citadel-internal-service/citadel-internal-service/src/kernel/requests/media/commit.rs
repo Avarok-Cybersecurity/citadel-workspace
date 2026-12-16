@@ -56,9 +56,10 @@ fn no_channel<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     peer_cid: u64,
+    transfer: bool,
     request_id: Uuid,
 ) -> InternalServiceResponse {
-    let (reason, refusal) = super::redial::no_channel(this, cid, peer_cid);
+    let (reason, refusal) = super::redial::no_channel(this, cid, peer_cid, transfer);
     super::refused(cid, peer_cid, request_id, reason.to_string(), refusal)
 }
 
@@ -87,6 +88,7 @@ pub(super) fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
     generation: u64,
 ) -> InternalServiceResponse {
     let mut map = this.server_connection_map.write();
+    let transfer = super::redial::transfer_moving(map.get(&cid), peer_cid);
     let Some(peer) = map
         .get_mut(&cid)
         .and_then(|conn| conn.peers.get_mut(&peer_cid))
@@ -110,8 +112,8 @@ pub(super) fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
 
     // Ours only if no close bumped the generation AND no re-handshake replaced
     // the transport out from under our `Opening` marker.
-    if peer.media_generation != generation || !matches!(peer.udp, UdpState::Opening) {
-        if matches!(peer.udp, UdpState::Opening) {
+    if peer.media_generation != generation || !matches!(peer.udp, UdpState::Opening { .. }) {
+        if matches!(peer.udp, UdpState::Opening { .. }) {
             // A close raced this open. The client believes the call is over, so
             // no session may be installed — but the channel must be preserved
             // for the NEXT call, whichever way the wait ended.
@@ -151,7 +153,7 @@ pub(super) fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
         // Every offer withdrawn: no channel, as on a link that never had one (redial.rs).
         Ok(None) => {
             peer.udp = UdpState::Unavailable;
-            no_channel(this, cid, peer_cid, request_id)
+            no_channel(this, cid, peer_cid, transfer, request_id)
         }
         Err(_) => {
             // The receiver survives the timeout (awaited via &mut), so this is
@@ -185,6 +187,7 @@ pub(super) fn rebuild_after_stale<T: IOInterface + Sync, R: Ratchet>(
 ) -> InternalServiceResponse {
     {
         let mut map = this.server_connection_map.write();
+        let transfer = super::redial::transfer_moving(map.get(&cid), peer_cid);
         let Some(peer) = map
             .get_mut(&cid)
             .and_then(|conn| conn.peers.get_mut(&peer_cid))
@@ -200,7 +203,7 @@ pub(super) fn rebuild_after_stale<T: IOInterface + Sync, R: Ratchet>(
         if super::open_may_commit(generation, peer.media_generation, peer.media.is_some()) {
             return match (
                 recovered,
-                std::mem::replace(&mut peer.udp, UdpState::Opening),
+                std::mem::replace(&mut peer.udp, UdpState::opening()),
             ) {
                 (Some(rx), UdpState::Lent { tx }) => start_session(
                     peer,
@@ -217,7 +220,7 @@ pub(super) fn rebuild_after_stale<T: IOInterface + Sync, R: Ratchet>(
                 // The channel ended under the last call: re-dialled for a new one (redial.rs).
                 (None, UdpState::Lent { .. }) => {
                     peer.udp = UdpState::Unavailable;
-                    no_channel(this, cid, peer_cid, request_id)
+                    no_channel(this, cid, peer_cid, transfer, request_id)
                 }
                 // A fresh handshake replaced the transport mid-rebuild; the
                 // recovered half belongs to the old path and is dropped.

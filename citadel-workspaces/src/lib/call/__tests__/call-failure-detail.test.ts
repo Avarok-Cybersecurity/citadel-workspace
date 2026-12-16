@@ -88,4 +88,15 @@ describe('what a failed call says', () => {
     expect(shown.detail).toMatch(/even after reconnecting/i);
     expect(shown.detail).not.toMatch(/clears on its own/i);
   });
+
+  it('says a call waits for a file transfer, by name, without blaming the network', () => {
+    const moving: string =
+      'finishing a file transfer with this person; try the call again when it completes';
+
+    expect(callFailureDetail(moving, 'Sam').detail).toBe(
+      'A file transfer with Sam is still in progress. Try the call again when it completes.',
+    );
+    expect(callFailureDetail(moving, null).detail).toMatch(/with this person is still in progress/);
+    expect(callFailureDetail(moving, null).detail).not.toMatch(/firewall|VPN|clears on its own/i);
+  });
 });

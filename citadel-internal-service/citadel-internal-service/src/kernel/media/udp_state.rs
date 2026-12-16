@@ -20,7 +20,7 @@
 //! time, for that topology.
 
 use citadel_sdk::prelude::{OutboundUdpSender, PeerChannelRecvHalf, Ratchet, UdpChannel};
-use tokio::sync::oneshot::Receiver as OneshotReceiver;
+use tokio::sync::oneshot::{self, Receiver as OneshotReceiver};
 
 /// Where a peer connection's UDP transport currently lives.
 ///
@@ -35,7 +35,8 @@ pub enum UdpState<R: Ratchet> {
     /// A first open is mid-await on the oneshot. Kept distinct from `Lent` so a
     /// concurrent open reports "in progress" instead of the misleading
     /// "UdpMode disabled", and so a raced close knows an open may still land.
-    Opening,
+    /// `late` takes a channel the SDK restores meanwhile into that open's race.
+    Opening { late: LateOffer<UdpChannel<R>> },
     /// Split halves parked between calls, ready for the next open with no wait.
     Idle {
         tx: OutboundUdpSender,
@@ -51,7 +52,44 @@ pub enum UdpState<R: Ratchet> {
     Unavailable,
 }
 
+/// A channel that arrives while an open waits, handed into that open's race.
+///
+/// A route that falls back and recovers mid-open makes the SDK restore the UDP channel, and the
+/// restored one is the live one: the open's own offers belong to the route that ended. With no
+/// way to reach the waiting open the restored channel was dropped, and dropping a channel tears
+/// its path down, so the open timed out on dead offers and the next call found nothing at all.
+pub struct LateOffer<T>(Option<oneshot::Sender<T>>);
+
+impl<T> LateOffer<T> {
+    /// No open waits for one (a transient `Opening` held under the lock alone).
+    pub fn none() -> Self {
+        Self(None)
+    }
+
+    /// A slot, and the receiver the open races beside its offers.
+    pub fn armed() -> (Self, OneshotReceiver<T>) {
+        let (tx, rx) = oneshot::channel();
+        (Self(Some(tx)), rx)
+    }
+
+    /// Hands `value` to the waiting open, or gives it back when none waits on this slot (or it
+    /// was already handed one, or the open has finished).
+    pub fn deliver(&mut self, value: T) -> Result<(), T> {
+        match self.0.take() {
+            Some(tx) => tx.send(value),
+            None => Err(value),
+        }
+    }
+}
+
 impl<R: Ratchet> UdpState<R> {
+    /// `Opening` with no open waiting on a late channel.
+    pub fn opening() -> Self {
+        Self::Opening {
+            late: LateOffer::none(),
+        }
+    }
+
     pub fn from_optional_channel(udp_rx: Option<OneshotReceiver<UdpChannel<R>>>) -> Self {
         match udp_rx {
             Some(rx) => Self::Pending(vec![rx]),
@@ -181,6 +219,22 @@ mod tests {
             Some(7),
             "the withdrawn offer ended the race before the live one delivered"
         );
+    }
+
+    #[tokio::test]
+    async fn a_channel_restored_mid_open_wins_that_opens_race() {
+        // The open waits on an offer from the route that ended; the restored channel arrives.
+        let (_stale_tx, stale_rx) = tokio::sync::oneshot::channel::<u32>();
+        let (mut late, late_rx) = LateOffer::armed();
+        let mut offers = vec![stale_rx, late_rx];
+        assert_eq!(late.deliver(9), Ok(()), "the restored channel was refused");
+        assert_eq!(first_delivered(&mut offers).await, Some(9));
+        assert_eq!(
+            late.deliver(10),
+            Err(10),
+            "a second channel must be given back, not lost"
+        );
+        assert_eq!(LateOffer::none().deliver(11), Err(11));
     }
 
     #[tokio::test]

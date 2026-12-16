@@ -823,7 +823,7 @@ impl<R: Ratchet> Connection<R> {
                 // A fresh UDP offer is adopted only between calls: a live call
                 // keeps the transport it is using, and an open mid-await keeps
                 // its `Opening` marker so its commit logic stays single-owner.
-                if peer.media.is_none() && !matches!(peer.udp, UdpState::Opening) {
+                if peer.media.is_none() && !matches!(peer.udp, UdpState::Opening { .. }) {
                     if let Some(rx) = udp_rx {
                         // APPENDED, not assigned. A simultaneous connect makes
                         // two peer connections and the SDK offers a UDP channel
@@ -855,8 +855,8 @@ impl<R: Ratchet> Connection<R> {
     }
 
     /// The SDK restored this peer's UDP channel after a path recovery. A live call moves to
-    /// it; otherwise it is offered to the peer's next open. `false` when an open is
-    /// mid-await on the transport, which keeps its own.
+    /// it; an open mid-await takes it into its race; otherwise it is offered to the peer's next
+    /// open. `false` when the peer is gone, or an open already took one.
     pub(crate) fn offer_restored_udp(&mut self, peer_cid: u64, channel: UdpChannel<R>) -> bool {
         let session_cid = self.session_cid();
         let Some(peer) = self.peers.get_mut(&peer_cid) else {
@@ -868,9 +868,11 @@ impl<R: Ratchet> Connection<R> {
             call.rebind_transport(tx, rx, session_cid, peer_cid);
             return true;
         }
-        if matches!(peer.udp, UdpState::Opening) {
-            return false;
-        }
+        // An open waiting for a channel takes this one into its race (`LateOffer`).
+        let channel = match &mut peer.udp {
+            UdpState::Opening { late } => return late.deliver(channel).is_ok(),
+            _ => channel,
+        };
         let (tx, rx) = tokio::sync::oneshot::channel();
         if tx.send(channel).is_err() {
             return false;

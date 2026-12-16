@@ -50,6 +50,9 @@ const MEDIA_CHANNEL_LATE: RegExp = /no UDP channel for peer/i;
 const LINK_CANNOT_CARRY_CALLS: RegExp =
   /no usable UDP path|withdrew its UDP channel offer|UDP path to this peer has ended|UdpMode disabled/i;
 
+/** A re-dial for a media channel would cut a file transfer, so the agent waits for it. */
+const TRANSFER_MOVING: RegExp = /finishing a file transfer with this person/i;
+
 /** A current agent re-dialled the link for a media channel, and none came. */
 const MEDIA_CHANNEL_FAILED: RegExp = /media channel to this device could not be set up/i;
 
@@ -67,6 +70,16 @@ export function callFailureDetail(reason: string | null, peerName: string | null
 
   if (isPeerOutdated(reason)) {
     return { detail: peerOutdatedDetail(reason, peerName), raw, recognised: true };
+  }
+
+  if (TRANSFER_MOVING.test(raw)) {
+    return {
+      detail:
+        `A file transfer with ${peerName ?? 'this person'} is still in progress. ` +
+        'Try the call again when it completes.',
+      raw,
+      recognised: true,
+    };
   }
 
   if (MEDIA_CHANNEL_FAILED.test(raw)) {

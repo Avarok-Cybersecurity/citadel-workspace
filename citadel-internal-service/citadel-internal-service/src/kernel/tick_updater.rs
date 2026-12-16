@@ -54,6 +54,10 @@ pub(crate) fn spawn_tick_updater<R: Ratchet>(
         // Held while the task runs, so a page can ask what is still moving
         // (kernel/held_transfers.rs); a stream nobody requested is no page's.
         let mut moving = request_id.map(|id| connection.held_transfers.begin(id));
+        // Counted against the peer's link whoever requested it (kernel/held_transfers.rs).
+        let over_link = peer_cid
+            .filter(|peer| *peer != implicated_cid)
+            .map(|peer| connection.held_transfers.over_link(peer));
         let sender_status_updater = async move {
             let mut on_pulled = on_pulled;
             let mut on_complete = on_complete;
@@ -104,6 +108,7 @@ pub(crate) fn spawn_tick_updater<R: Ratchet>(
             }
             info!(target:"citadel", "Spawned Tick Updater has ended for {implicated_cid:?}");
             drop(moving);
+            drop(over_link);
             if let Some(on_end) = on_end {
                 on_end();
             }

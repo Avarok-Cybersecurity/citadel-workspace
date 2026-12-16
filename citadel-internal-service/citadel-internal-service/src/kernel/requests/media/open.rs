@@ -73,6 +73,7 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
     let path = {
         let hold = super::commit::hold_route(this, cid, peer_cid);
         let mut map = this.server_connection_map.write();
+        let transfer = super::redial::transfer_moving(map.get(&cid), peer_cid);
         let Some(peer) = map
             .get_mut(&cid)
             .and_then(|conn| conn.peers.get_mut(&peer_cid))
@@ -111,8 +112,12 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                 }
             }
         } else {
-            match std::mem::replace(&mut peer.udp, UdpState::Opening) {
-                UdpState::Pending(rxs) => {
+            match std::mem::replace(&mut peer.udp, UdpState::opening()) {
+                UdpState::Pending(mut rxs) => {
+                    // A channel the SDK restores while this open waits joins its race.
+                    let (late, late_rx) = media::LateOffer::armed();
+                    rxs.push(late_rx);
+                    peer.udp = UdpState::Opening { late };
                     // Claimed before the await so a close arriving from a stale
                     // connection can tell whose open it would be cancelling.
                     peer.media_pending_owner = Some(uuid);
@@ -137,7 +142,7 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                 ))),
                 // Distinguished from "no UDP path": the channel exists, it is
                 // just held by a concurrent open or a close still in flight.
-                state @ (UdpState::Opening | UdpState::Lent { .. }) => {
+                state @ (UdpState::Opening { .. } | UdpState::Lent { .. }) => {
                     peer.udp = state;
                     OpenPath::Done(Box::new(failed(
                         cid,
@@ -152,7 +157,8 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                 // per call, and the call waits for it (redial.rs).
                 UdpState::Unavailable => {
                     peer.udp = UdpState::Unavailable;
-                    let (reason, refusal) = super::redial::no_channel(this, cid, peer_cid);
+                    let (reason, refusal) =
+                        super::redial::no_channel(this, cid, peer_cid, transfer);
                     OpenPath::Done(Box::new(super::refused(
                         cid,
                         peer_cid,

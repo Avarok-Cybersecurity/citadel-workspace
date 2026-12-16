@@ -32,7 +32,7 @@ mod udp_state;
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
 pub use outbound::{FragmentSink, MediaOutbound, Outgoing};
 pub use send_queue::Pushed;
-pub use udp_state::{first_delivered, UdpState};
+pub use udp_state::{first_delivered, LateOffer, UdpState};
 
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::MediaConfig;

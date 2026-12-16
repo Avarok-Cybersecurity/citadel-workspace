@@ -39,20 +39,25 @@ pub(crate) enum NoChannel {
     Wait,
     /// This call's re-dial ended and brought no UDP channel: say why.
     Spent,
+    /// A file transfer is moving over the link, and a re-dial would end it: the call is told to
+    /// wait for it, and no re-dial is spent.
+    TransferMoving,
 }
 
-/// The decision for a connection with no UDP channel, given the re-dial a call last made on it.
-pub(crate) fn on_no_channel(prior: Option<Redial>, now: Instant) -> NoChannel {
+/// The decision for a connection with no UDP channel, given the re-dial a call last made on it
+/// and whether a file transfer is moving over the link.
+pub(crate) fn on_no_channel(prior: Option<Redial>, now: Instant, transfer: bool) -> NoChannel {
     match prior {
         Some(r) if !r.ended && now.duration_since(r.at) < REDIAL_BUDGET => NoChannel::Wait,
         Some(r) if now.duration_since(r.at) < REDIAL_COOLDOWN => NoChannel::Spent,
+        _ if transfer => NoChannel::TransferMoving,
         _ => NoChannel::Redial,
     }
 }
 
 /// Whether a re-dial is under way, so an open that finds no connection mid-re-dial waits.
 pub(crate) fn redialling(prior: Option<Redial>, now: Instant) -> bool {
-    on_no_channel(prior, now) == NoChannel::Wait
+    on_no_channel(prior, now, false) == NoChannel::Wait
 }
 
 #[cfg(test)]
@@ -62,19 +67,19 @@ mod tests {
     #[test]
     fn a_connection_without_udp_is_redialled_once_per_call() {
         let t0 = Instant::now();
-        assert_eq!(on_no_channel(None, t0), NoChannel::Redial);
+        assert_eq!(on_no_channel(None, t0, false), NoChannel::Redial);
         let redial = Redial {
             at: t0,
             ended: false,
         };
         let soon = t0 + Duration::from_secs(2);
-        assert_eq!(on_no_channel(Some(redial), soon), NoChannel::Wait);
+        assert_eq!(on_no_channel(Some(redial), soon, false), NoChannel::Wait);
         assert!(redialling(Some(redial), soon));
         let ended = Redial {
             ended: true,
             ..redial
         };
-        assert_eq!(on_no_channel(Some(ended), soon), NoChannel::Spent);
+        assert_eq!(on_no_channel(Some(ended), soon, false), NoChannel::Spent);
         assert!(!redialling(Some(ended), soon));
     }
 
@@ -86,7 +91,7 @@ mod tests {
             ended: false,
         };
         assert_eq!(
-            on_no_channel(Some(stuck), t0 + REDIAL_BUDGET),
+            on_no_channel(Some(stuck), t0 + REDIAL_BUDGET, false),
             NoChannel::Spent,
             "a call waited on a re-dial past its budget"
         );
@@ -100,8 +105,32 @@ mod tests {
             ended: true,
         };
         assert_eq!(
-            on_no_channel(Some(ended), t0 + REDIAL_COOLDOWN),
+            on_no_channel(Some(ended), t0 + REDIAL_COOLDOWN, false),
             NoChannel::Redial
         );
+    }
+
+    #[test]
+    fn a_link_carrying_a_file_transfer_is_not_redialled() {
+        let t0 = Instant::now();
+        assert_eq!(
+            on_no_channel(None, t0, true),
+            NoChannel::TransferMoving,
+            "a call's re-dial would have cut a file transfer"
+        );
+        let ended = Redial {
+            at: t0,
+            ended: true,
+        };
+        assert_eq!(
+            on_no_channel(Some(ended), t0 + REDIAL_COOLDOWN, true),
+            NoChannel::TransferMoving
+        );
+        // One already under way is waited for, as before.
+        let under_way = Redial {
+            at: t0,
+            ended: false,
+        };
+        assert_eq!(on_no_channel(Some(under_way), t0, true), NoChannel::Wait);
     }
 }

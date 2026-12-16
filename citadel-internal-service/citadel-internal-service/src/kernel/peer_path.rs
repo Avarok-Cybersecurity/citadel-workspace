@@ -166,7 +166,7 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
                     .get_mut(&cid)
                     .is_some_and(|conn| conn.offer_restored_udp(peer_cid, channel));
                 if !adopted {
-                    warn!(target: "citadel", "[PeerPath] {cid}: a restored UDP channel for {peer_cid} was not taken (an open is mid-await, or the peer is gone)");
+                    warn!(target: "citadel", "[PeerPath] {cid}: a restored UDP channel for {peer_cid} was not taken (an open already took one, or the peer is gone)");
                 }
             }
         },
