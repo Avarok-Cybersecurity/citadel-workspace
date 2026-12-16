@@ -9,10 +9,12 @@
 # change (the checkout's first parent: a pull request's merge commit and a queue commit both have
 # master there), and the workspace its child, so a check that compares the two sees this change.
 # A parent without the folder takes origin/<base branch>'s folder instead; with no such ref there is
-# no telling whether the folder is new, which is an error. When the base would be the head's own tree
-# (the folder is new, or this change leaves it alone) there is nothing to compare: the script says
-# so and leaves no origin/<base branch> at all, so a check that reads one takes its no-base path
-# instead of timing the same code twice and reporting the runner's noise as a change.
+# no telling whether the folder is new, which is an error. When there is no earlier copy (the folder
+# is new) or it is the head's own tree, the base is the head's tree, so origin/<base branch> stays a
+# parent of the workspace for every step that reads it (merge-base, history and lock-file gates),
+# and the decision is recorded as git config workspace-is-folder.base: "compare" or "none". A check
+# that times base against head reads it and takes its no-base path on "none", instead of timing the
+# same code twice and reporting the runner's noise as a change.
 set -euo pipefail
 folder="$1"
 base_branch="${2:-}"
@@ -31,21 +33,19 @@ if [ -n "$base_branch" ]; then
   elif base_tree=$(git rev-parse --verify -q "$ref:$folder"); then
     from="$ref"
   else
-    base_tree=""
-    echo "workspace-is-folder: $folder/ is new (neither HEAD's parent nor $ref has it): no comparison"
+    base_tree=$tree
+    from="nowhere: $folder/ is new (neither HEAD's parent nor $ref has it)"
   fi
   if [ "$base_tree" = "$tree" ]; then
-    base_tree=""
+    git config workspace-is-folder.base none
     echo "workspace-is-folder: base tree == head tree ($tree, from $from): no comparison"
+  else
+    git config workspace-is-folder.base compare
+    echo "workspace-is-folder: the base is $folder/ from $from, tree $base_tree"
   fi
-  if [ -n "$base_tree" ]; then
-    base=$(commit -m "$folder before this change" "$base_tree")
-    git update-ref "$ref" "$base"
-    parent=(-p "$base")
-    echo "workspace-is-folder: the base is $folder/ from $from, tree $base_tree, at $ref"
-  elif git rev-parse --verify -q "$ref" >/dev/null; then
-    git update-ref -d "$ref"
-  fi
+  base=$(commit -m "$folder before this change" "$base_tree")
+  git update-ref "$ref" "$base"
+  parent=(-p "$base")
 fi
 head=$(commit ${parent[@]+"${parent[@]}"} -m "$folder" "$tree")
 git checkout -q --detach "$head"

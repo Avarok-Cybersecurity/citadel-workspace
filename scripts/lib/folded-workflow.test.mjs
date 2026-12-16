@@ -121,6 +121,7 @@ test('the workspace becomes exactly the folder', () => {
 test('the base is the folder before this change, so its lock file is compared with its own', () => {
   const { root, git } = repo();
   assert.equal(asFolder(root, 'sdk', 'master').status, 0);
+  assert.equal(git('config', '--get', 'workspace-is-folder.base'), 'compare');
   execFileSync('git', ['fetch', '-q', '--no-tags', '.', 'refs/remotes/origin/master'], { cwd: root });
   assert.equal(git('show', 'FETCH_HEAD:Cargo.lock'), 'one');
   assert.equal(git('merge-base', 'HEAD', 'origin/master'), git('rev-parse', 'origin/master'));
@@ -128,26 +129,31 @@ test('the base is the folder before this change, so its lock file is compared wi
 });
 
 const BASE = 'refs/remotes/origin/master';
-const hasBase = (git) => { try { git('rev-parse', '--verify', '-q', BASE); return true; } catch { return false; } };
+const decision = (git) => git('config', '--get', 'workspace-is-folder.base');
+/** origin/master is still there, and a parent of the workspace whose folder is the head's own. */
+const keepsTheBase = (git) => {
+  assert.equal(git('merge-base', 'HEAD', BASE), git('rev-parse', BASE));
+  assert.equal(git('rev-parse', `${BASE}^{tree}`), git('rev-parse', 'HEAD^{tree}'));
+};
 
-test('the same tree on both sides is no comparison: it says so and leaves no base, not even the checkout\'s', () => {
+test('the same tree on both sides is no comparison: it says so and keeps the base for the other gates', () => {
   const { root, git } = repo();
   git('commit', '-q', '--allow-empty', '-m', 'sdk untouched');
-  git('update-ref', BASE, 'HEAD');
   const run = asFolder(root, 'sdk', 'master');
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /base tree == head tree .*: no comparison/);
-  assert.equal(hasBase(git), false);
-  assert.equal(git('rev-list', '--count', 'HEAD'), '1');
+  assert.equal(decision(git), 'none');
+  keepsTheBase(git);
 });
 
-test('a folder neither the parent nor the base branch has is no comparison, and says so', () => {
+test('a folder neither the parent nor the base branch has is no comparison, and keeps a base', () => {
   const { root, git } = repo();
   git('update-ref', BASE, 'HEAD~1');
   const run = asFolder(root, 'new', 'master');
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /new\/ is new.*: no comparison/);
-  assert.equal(hasBase(git), false);
+  assert.equal(decision(git), 'none');
+  keepsTheBase(git);
 });
 
 test('a parent without the folder takes the base branch\'s folder as the base, never the head', () => {
@@ -160,6 +166,7 @@ test('a parent without the folder takes the base branch\'s folder as the base, n
   const run = asFolder(root, 'new', 'master');
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /the base is new\/ from refs\/remotes\/origin\/master/);
+  assert.equal(decision(git), 'compare');
   assert.equal(git('diff', '--name-only', BASE, 'HEAD'), 'file');
 });
 

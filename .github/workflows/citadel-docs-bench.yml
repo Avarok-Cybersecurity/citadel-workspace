@@ -87,11 +87,14 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/base-target
         run: |
           set -euo pipefail
-          if ! git rev-parse --verify -q "$BASE" >/dev/null; then
-            echo "no $BASE: workspace-is-folder.sh found no base for citadel-docs (its log says why): nothing to compare with" \
-              | tee "$RUNNER_TEMP/no-base"
-            exit 0
-          fi
+          case "$(git config --get workspace-is-folder.base)" in
+            compare) ;;
+            none)
+              echo "workspace-is-folder.sh found no earlier citadel-docs to compare with (the base tree is the head tree; its log says why): no comparison" \
+                | tee "$RUNNER_TEMP/no-base"
+              exit 0 ;;
+            *) echo "workspace-is-folder.base is unset or unknown: the base step cannot tell whether to compare" >&2; exit 1 ;;
+          esac
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
           if [ ! -f "$RUNNER_TEMP/base/crates/cdoc-bench/src/compare.rs" ]; then
             echo "main ($BASE) predates the head-against-main comparison: nothing to compare with" \
