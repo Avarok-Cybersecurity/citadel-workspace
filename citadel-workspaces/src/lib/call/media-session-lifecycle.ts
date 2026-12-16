@@ -7,10 +7,11 @@
 
 import type { CallManagerInternals } from './call-manager-internals';
 import type { CallState } from '@/lib/call/call-state';
-import { nextOpenAttempt, PATH_PENDING, PATH_PENDING_POLL_MS, type OpenRetryDecision } from './open-session-retry';
+import { nextOpenAttempt, PATH_NEVER_FOUND, PATH_PENDING, pathPendingDelay, type OpenRetryDecision } from './open-session-retry';
 import { CONNECT_TIMEOUT_MS } from './call-constants';
 import { isPeerOutdated } from './peer-outdated';
 import { LOST_ON_TAKEOVER } from './lost-on-takeover';
+import { warnLog } from '@/lib/debug-config';
 
 /** A delay expressed through the manager's injected timer, so tests own the clock. */
 function pause(m: CallManagerInternals, delayMs: number): Promise<void> {
@@ -61,6 +62,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
   const startedAt: number = m.now();
   let attemptsMade: number = 0;
   let longestAttemptMs: number = 0;
+  let pendingAsks: number = 0;
 
   for (;;) {
     const attemptStartedAt: number = m.now();
@@ -93,7 +95,8 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
     } catch (error) {
       const pending: boolean = error instanceof Error && error.message === PATH_PENDING;
       if (pending && stillOpening(m, cid) && m.now() - startedAt < CONNECT_TIMEOUT_MS) {
-        await pause(m, PATH_PENDING_POLL_MS);
+        pendingAsks += 1;
+        await pause(m, pathPendingDelay(pendingAsks));
         // Looked for again after the wait: hanging up must not cost one more open.
         if (!stillOpening(m, cid)) return;
         continue;
@@ -102,7 +105,8 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
       attemptsMade += 1;
       const lastAttemptMs: number = m.now() - attemptStartedAt;
       longestAttemptMs = Math.max(longestAttemptMs, lastAttemptMs);
-      const reason: string = failureReason ?? (pending ? 'The call could not connect.' : error instanceof Error ? error.message : 'could not open the media session');
+      const reason: string = failureReason ?? (pending ? PATH_NEVER_FOUND : error instanceof Error ? error.message : 'could not open the media session');
+      if (pending) warnLog('Call', `no path to ${cid} after ${pendingAsks + 1} asks over ${m.now() - startedAt} ms`);
 
       const state: CallState | null = m.getState();
       // A call that ended or failed while we were waiting has nothing left to

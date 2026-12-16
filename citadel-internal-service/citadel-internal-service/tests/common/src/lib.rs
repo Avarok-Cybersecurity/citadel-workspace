@@ -4,6 +4,7 @@ pub mod coturn;
 pub mod group;
 pub mod group_rejoin;
 pub mod group_send;
+pub mod media_open;
 pub mod multi_window;
 pub mod node_settings;
 mod ports;
@@ -1226,40 +1227,30 @@ pub async fn open_media_and_measure(
     label: &str,
 ) {
     let started = std::time::Instant::now();
-    tx.send(InternalServiceRequest::MediaOpen {
-        request_id: Uuid::new_v4(),
-        cid,
-        peer_cid,
-    })
-    .unwrap();
-
-    // Bounded: this failure presents as silence, and an unbounded recv
-    // would hang the suite instead of failing it.
-    let response = tokio::time::timeout(Duration::from_secs(30), rx.recv())
-        .await
-        .unwrap_or_else(|_| panic!("{label}: no answer to MediaOpen within 30s"))
-        .expect("channel open");
-
-    match response {
-        InternalServiceResponse::MediaSessionOpened(opened) => {
+    // Bounded: this failure presents as silence, and an unbounded wait would hang the suite
+    // instead of failing it. A path still pending is asked again, as a window does.
+    let asked =
+        media_open::open_media_with(tx, rx, cid, peer_cid, None, Duration::from_secs(30)).await;
+    match asked.result {
+        Ok(opened) => {
             assert_eq!(
                 opened.peer_cid, peer_cid,
                 "{label}: opened against the wrong peer"
             );
             println!(
-                "MEASURED {label}: {:?} (unreliable={})",
+                "MEASURED {label}: {:?} (unreliable={}, {} ask(s))",
                 started.elapsed(),
-                opened.unreliable
+                opened.unreliable,
+                asked.asks
             );
         }
         // The message names WHICH failure: no channel within the budget,
         // or a connection brought up with UDP disabled.
-        InternalServiceResponse::MediaSessionFailed(failed) => panic!(
+        Err(failed) => panic!(
             "{label}: media open failed after {:?}: {}",
             started.elapsed(),
             failed.message
         ),
-        other => panic!("{label}: expected a media session result, got {other:?}"),
     }
 }
 

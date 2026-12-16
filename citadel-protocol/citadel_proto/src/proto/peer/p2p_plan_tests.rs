@@ -130,3 +130,63 @@ fn peer_relay_is_never_executed() {
     ]);
     assert!(execution_plan(Some(&plan), false, None).is_server_only());
 }
+
+fn relay(expires_in: Option<u64>) -> TurnRelayConfig {
+    let at = expires_in.map(|s| std::time::UNIX_EPOCH + Duration::from_secs(1_000 + s));
+    let server = citadel_wire::udp_traversal::turn_relay::TurnServerCredential::new(
+        "turns:turn.example:443?transport=tcp",
+        "u",
+        "c",
+        at,
+    )
+    .expect("a valid TURN URL");
+    TurnRelayConfig::new(vec![server], TurnPolicy::Fallback)
+}
+
+fn turn_expiry(plan: &P2pPlan) -> Vec<Option<std::time::SystemTime>> {
+    plan.steps
+        .iter()
+        .filter_map(|s| match &s.step {
+            PlanStep::Turn(c) => Some(c.servers.first().and_then(|s| s.expires_at)),
+            PlanStep::Direct => None,
+        })
+        .collect()
+}
+
+/// A connection's plan is made at its key exchange, with relay credentials that expire within
+/// the hour. A later attempt (a call re-arming a parked campaign) takes newer credentials when
+/// it is given them, keeps the plan's steps, and never trades for older or empty ones.
+#[test]
+fn a_later_attempt_takes_relay_credentials_that_outlive_the_plans() {
+    let mut plan = plan_p2p(false, Some(relay(Some(10))));
+    let planned = turn_expiry(&plan);
+    assert!(
+        !plan.refresh_turn(&relay(Some(5))),
+        "older credentials taken"
+    );
+    assert!(!plan.refresh_turn(&TurnRelayConfig::new(vec![], TurnPolicy::Fallback)));
+    assert_eq!(turn_expiry(&plan), planned);
+
+    assert!(plan.refresh_turn(&relay(Some(3_600))));
+    assert_eq!(
+        turn_expiry(&plan),
+        turn_expiry(&plan_p2p(false, Some(relay(Some(3_600)))))
+    );
+    assert_eq!(
+        plan.kind(),
+        PathPlanKind::DirectThenTurn,
+        "the steps stay as planned"
+    );
+
+    assert!(
+        plan.refresh_turn(&relay(None)),
+        "no expiry outlives every expiry"
+    );
+    assert!(!plan.refresh_turn(&relay(Some(99_999))));
+
+    let mut direct_only = plan_p2p(false, None);
+    assert!(
+        !direct_only.refresh_turn(&relay(Some(3_600))),
+        "a step not planned is not added"
+    );
+}

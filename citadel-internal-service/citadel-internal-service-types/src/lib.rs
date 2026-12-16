@@ -1755,6 +1755,12 @@ pub enum InternalServiceRequest {
         cid: u64,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         peer_cid: u64,
+        /// The window's current TURN relay servers. A relay's credentials outlive a connection's
+        /// key exchange by an hour at most, so a call long after it would otherwise look for a
+        /// path with none; these replace them for the path attempts the call waits on.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        turn: Option<PeerTurnConfig>,
     },
 
     /// Send one encoded media frame to a peer.

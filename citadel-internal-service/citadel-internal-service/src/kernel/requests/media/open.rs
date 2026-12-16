@@ -43,6 +43,7 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
         request_id,
         cid,
         peer_cid,
+        turn,
     } = request
     else {
         unreachable!("Should never happen if programmed properly")
@@ -58,6 +59,9 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
             uuid,
         });
     };
+    if let Some(turn) = turn.as_ref() {
+        super::relay::refresh(this, cid, peer_cid, turn).await;
+    }
     if let Some((reason, refusal)) = super::path_gate::media_path_refusal(this, cid, peer_cid) {
         let reason = reason.to_string();
         return Some(HandledRequestResult {

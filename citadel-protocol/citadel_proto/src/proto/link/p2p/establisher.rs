@@ -24,6 +24,7 @@ use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::hole_punch_crypt::generate_hole_punch_crypt_container;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
+use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::turn_p2p::open_relayed_path;
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
@@ -108,11 +109,9 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                 Ok(OpenedRoute::Direct(direct))
             }
             PathStage::Turn => {
-                let config = ctx
-                    .turn
-                    .clone()
-                    .ok_or(failed(at, StageFailure::NotConfigured))?;
                 let session = self.session(at)?;
+                let config = stage_turn(&session, ctx.peer_cid, ctx.turn.as_ref())
+                    .ok_or(failed(at, StageFailure::NotConfigured))?;
                 let tls = self
                     .tls(&session)
                     .ok_or(failed(at, StageFailure::Unsupported))?;

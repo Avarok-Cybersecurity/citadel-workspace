@@ -26,6 +26,8 @@ import { TIMEOUT } from '../timeout-constants';
 import { ReconnectBackoff, AGENT_RECONNECT_BACKOFF, systemClock } from '../websocket/reconnect-backoff';
 import { registerCapabilityRoute, type LeaderAnswer } from '../agent-conversations/capabilities';
 import { registerConversationSender } from '../agent-conversations/sender';
+import { registerCallRelaySource } from '../ice-servers/call-relay';
+import type { TurnSource } from '../ice-servers/peer-connect-turn';
 
 export interface ServiceModules {
   localDB: LocalDBOperations;
@@ -77,13 +79,17 @@ export function createServiceModules(
     enqueue: callbacks.enqueue,
   });
 
+  // One relay source for connects and calls alike (ice-servers/call-relay.ts says why calls need it).
+  const turnFor: TurnSource = lazyTurnSource(async () => (await import('../ice-servers/workspace-turn-source')).createWorkspaceTurnSource({
+    send: (cid: bigint, request: 'GetIceServers'): Promise<void> => workspaceOps.sendWorkspaceRequest(cid, request, null),
+    timeoutMs: TIMEOUT.SERVER_REQUEST_MS,
+  }));
+  registerCallRelaySource(turnFor);
+
   const p2pOps: P2POperations = new P2POperations({
     sendMessage: (msg: unknown) => callbacks.sendMessage(msg as Record<string, unknown>),
     isLeader: () => instanceManager.isLeader,
-    turnFor: lazyTurnSource(async () => (await import('../ice-servers/workspace-turn-source')).createWorkspaceTurnSource({
-      send: (cid: bigint, request: 'GetIceServers'): Promise<void> => workspaceOps.sendWorkspaceRequest(cid, request, null),
-      timeoutMs: TIMEOUT.SERVER_REQUEST_MS,
-    })),
+    turnFor,
     // Loaded on the first PeerConnect, like the relay lookup: this module is on
     // the landing page's critical path and the chat settings are not.
     securityFor: async (cid: bigint, peerCid: bigint): Promise<ChatSecurityLevel> =>

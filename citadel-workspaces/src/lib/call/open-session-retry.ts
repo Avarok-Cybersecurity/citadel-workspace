@@ -50,6 +50,22 @@ export const OPEN_RETRY_GAP_MS: 750 = 750;
  */
 export const PATH_PENDING: 'PathPending' = 'PathPending' satisfies MediaRefusal;
 export const PATH_PENDING_POLL_MS: number = 1_000;
+/**
+ * The longest wait between two asks while the path is pending. Asking every
+ * second was some 45 refused opens per call per side, behind a VPN all of them
+ * the same answer; the agent settles the question itself (it wakes a parked
+ * connection once, then says there is no path), so later asks can be sparse.
+ */
+export const PATH_PENDING_POLL_MAX_MS: number = 5_000;
+
+/** The wait before the next ask after `pendingAsks` answers of PathPending. */
+export function pathPendingDelay(pendingAsks: number): number {
+  return Math.min(PATH_PENDING_POLL_MS * 2 ** Math.max(0, pendingAsks - 1), PATH_PENDING_POLL_MAX_MS);
+}
+
+/** What the user is told when the connect deadline passes with the path still pending. */
+export const PATH_NEVER_FOUND: string =
+  'No connection between your devices could be made. A VPN or firewall on either side may be blocking it.';
 
 export interface OpenAttemptOutcome {
   /** Attempts already made, including the one that just failed. */

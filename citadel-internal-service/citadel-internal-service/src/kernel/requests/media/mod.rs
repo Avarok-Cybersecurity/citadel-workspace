@@ -11,6 +11,8 @@
 mod commit;
 mod open;
 mod path_gate;
+mod relay;
+pub(crate) mod wake;
 
 pub use open::handle_open;
 

@@ -38,6 +38,7 @@ function transport(): WebSocketCallTransport {
   return new WebSocketCallTransport({
     selfCid: 1n,
     senderConfig: { getCurrentCid: async (): Promise<bigint> => 1n } as MessageSenderConfig,
+    relayFor: async (): Promise<null> => null,
   });
 }
 

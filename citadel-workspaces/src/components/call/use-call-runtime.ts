@@ -14,6 +14,7 @@ import { rosterPeerName } from '@/lib/roster-peer-name';
 import { debugLog } from '@/lib/debug-config';
 import { CallManager } from '@/lib/call/call-manager';
 import { WebSocketCallTransport } from '@/lib/call/websocket-call-transport';
+import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
 import type { CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
@@ -93,7 +94,7 @@ export function useCallRuntime({
       const { localCapabilities } = await import('@/lib/call/codec-support');
       const capabilities: CallCodecCapabilities = await localCapabilities();
       const manager: CallManager = new CallManager({
-        transport: new WebSocketCallTransport({ selfCid, senderConfig }),
+        transport: new WebSocketCallTransport({ selfCid, senderConfig, relayFor: callRelayFor }),
         selfCid,
         capabilities,
         now: () => Date.now(),
