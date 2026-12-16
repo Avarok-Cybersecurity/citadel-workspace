@@ -149,7 +149,7 @@ function P2PConversation() {
           onAcceptTransfer={nothing} onDeclineTransfer={nothing} onCancelTransfer={nothing} onOpenFile={nothing}
           onEditMessage={nothing} onDeleteMessage={nothing} onReplyMessage={nothing}
           focusComposer={nothing} onReactMessage={nothing} awaitingAcceptFrom={null}
-          frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} unreadFromId={null}
+          frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} unreadFromId={null} typing={[]}
         />
       </div>
     </TooltipProvider>

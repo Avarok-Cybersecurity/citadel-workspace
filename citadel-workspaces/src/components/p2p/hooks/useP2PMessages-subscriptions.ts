@@ -13,7 +13,7 @@ import { readableNow } from './useP2PMessages-read-gate';
 import { debugLog } from '@/lib/debug-config';
 import { retained } from '@/lib/p2p/retention';
 import type { MissingHistory } from '@/lib/chat/transport/missing-history';
-import type { ChatMessage, ChatTransport, HistoryEvent, StatusChange } from '@/lib/chat/transport/chat-transport';
+import type { ChatMessage, ChatTransport, HistoryEvent, StatusChange, Typist } from '@/lib/chat/transport/chat-transport';
 import { appended, replaced } from '@/lib/chat/transport/reconcile-list';
 
 export interface ConversationSubscriptionParams {
@@ -26,7 +26,7 @@ export interface ConversationSubscriptionParams {
   setMissing: Dispatch<SetStateAction<MissingHistory | null>>;
   /** The stored history changed as a whole. */
   onHistoryChanged: () => void;
-  setTyping: Dispatch<SetStateAction<readonly string[]>>;
+  setTyping: Dispatch<SetStateAction<readonly Typist[]>>;
   setIsConnected: Dispatch<SetStateAction<boolean>>;
   setPeerPresence: Dispatch<SetStateAction<PeerPresence | null>>;
   setIsRegistered: Dispatch<SetStateAction<boolean>>;

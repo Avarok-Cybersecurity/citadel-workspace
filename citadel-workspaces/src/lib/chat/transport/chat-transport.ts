@@ -136,17 +136,23 @@ export interface SendPort {
   retry(messageId: string): Promise<void>;
 }
 
+/** Someone typing: the name the chat shows, and the username their picture and colour come from. */
+export interface Typist {
+  readonly username: string;
+  readonly name: string;
+}
+
 export interface StatusSnapshot {
   readonly connected: boolean;
   readonly presence: PeerPresence | null;
-  /** Names of whoever is typing now. */
-  readonly typing: readonly string[];
+  /** Whoever is typing now. */
+  readonly typing: readonly Typist[];
 }
 
 export type StatusChange =
   | { readonly kind: 'connected'; readonly connected: boolean }
   | { readonly kind: 'presence'; readonly presence: PeerPresence }
-  | { readonly kind: 'typing'; readonly typing: readonly string[] };
+  | { readonly kind: 'typing'; readonly typing: readonly Typist[] };
 
 /** A counterpart who has to accept before messages leave (a P2P registration). */
 export interface AcceptancePort {

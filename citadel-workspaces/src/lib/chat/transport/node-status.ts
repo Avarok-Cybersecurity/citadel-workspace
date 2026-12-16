@@ -12,7 +12,7 @@
  */
 import type { Clock } from '@/lib/host-ports/clock';
 import { notifyEach } from '@/lib/notify-listeners';
-import type { StatusChange, StatusPort, StatusProbe, StatusSnapshot } from './chat-transport';
+import type { StatusChange, StatusPort, StatusProbe, StatusSnapshot, Typist } from './chat-transport';
 
 export const TYPING_SEND_GAP_MS: number = 4_000;
 /** Longer than the send gap, so a steady typist stays named between notices. */
@@ -39,7 +39,7 @@ export interface NodeStatusParams {
 export function nodeStatus({ clock, sendTyping, showsTyping, selfUsername, nameOf, listen }: NodeStatusParams): StatusPort {
   const shown: Map<string, () => void> = new Map();
   const listeners: Set<(change: StatusChange) => void> = new Set();
-  const names = (): string[] => [...shown.keys()].map(nameOf);
+  const names = (): Typist[] => [...shown.keys()].map((member: string): Typist => ({ username: member, name: nameOf(member) }));
   const changed = (): void => notifyEach(listeners, 'space typing', { kind: 'typing', typing: names() });
   const drop = (member: string): void => {
     const cancel: (() => void) | undefined = shown.get(member);

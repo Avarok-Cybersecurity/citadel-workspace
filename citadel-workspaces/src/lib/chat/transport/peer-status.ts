@@ -62,7 +62,7 @@ export function peerStatus(messenger: P2PMessengerManager, peer: ChatPeer): Stat
     subscribe: (listener: (change: StatusChange) => void): (() => void) => {
       const stops: (() => void)[] = [
         messenger.onTyping((cid: bigint, typing: boolean): void => {
-          if (cid === peer.cid) listener({ kind: 'typing', typing: typing ? [peer.name] : [] });
+          if (cid === peer.cid) listener({ kind: 'typing', typing: typing ? [{ username: peer.username, name: peer.name }] : [] });
         }),
         messenger.onConnectionChange((cid: bigint, connected: boolean): void => {
           if (cid === peer.cid) listener({ kind: 'connected', connected });

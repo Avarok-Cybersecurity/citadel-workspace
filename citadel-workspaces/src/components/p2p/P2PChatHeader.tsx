@@ -17,7 +17,6 @@ import type { PeerPresence } from '@/lib/p2p';
 import type { PeerPathReport } from '@/types/ice-servers';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import { showsRoute, statusLineOf, type StatusDisplay } from '@/lib/chat-header/status-display';
-import { typingAnnouncement } from '@/lib/chat-header/security-chip';
 import { chatPathLabel, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
 import { useIdentityScreens, type IdentityScreens, type PeerIdentityInput } from './peer-identity/use-identity-screens';
 import { ChatStatusLine } from './status-line/ChatStatusLine';
@@ -108,9 +107,6 @@ export function P2PChatHeader({
         </div>
         <ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />
       </div>
-      {/* Permanently mounted so the region pre-exists its text; a live region created together with
-          its content is announced inconsistently or not at all. The pill is only its picture. */}
-      <span role="status" aria-live="polite" className="sr-only" data-testid="chat-typing-announcement">{typingAnnouncement(peerName, peerTyping)}</span>
       {phone && (
         <ChatDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen} peerName={peerName} status={status} path={path}
           kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} />

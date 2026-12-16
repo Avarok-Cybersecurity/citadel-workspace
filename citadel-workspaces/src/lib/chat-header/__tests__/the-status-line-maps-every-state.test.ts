@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CUSTOM_STATUS_MAX, getStatusDisplay, showsRoute, statusLineOf, type StatusDisplay } from '../status-display';
-import { securityChipOf, typingAnnouncement, type SecurityChipState } from '../security-chip';
+import { securityChipOf, type SecurityChipState } from '../security-chip';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { PeerPresence } from '@/lib/p2p';
 
@@ -75,12 +75,5 @@ describe('the security chip', () => {
     const states: SecurityChipState[] = (['verified', 'unverified', 'changed'] as const).map(securityChipOf);
     expect(new Set(states.map((s) => s.tone)).size).toBe(3);
     expect(new Set(states.map((s) => s.label)).size).toBe(3);
-  });
-});
-
-describe('typing', () => {
-  it('names who is typing for a screen reader, and says nothing otherwise', () => {
-    expect(typingAnnouncement('Ada', true)).toBe('Ada is typing');
-    expect(typingAnnouncement('Ada', false)).toBe('');
   });
 });
