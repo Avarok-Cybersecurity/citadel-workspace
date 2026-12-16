@@ -79,6 +79,10 @@ pub(crate) mod provisional_reservation;
 pub mod remote;
 mod reseal_tests;
 pub(crate) mod seal_identity;
+#[cfg(test)]
+mod seal_order_hook;
+#[cfg(test)]
+mod seal_order_tests;
 pub(crate) mod send_credit;
 mod send_credit_tests;
 /// Each CID gets a session
@@ -87,6 +91,7 @@ pub mod server_probe;
 pub(crate) mod session;
 mod session_abandon;
 pub(crate) mod session_end_devices;
+mod session_inbound_frame;
 pub(crate) mod session_ledger;
 pub(crate) mod session_manager;
 pub(crate) mod session_map;

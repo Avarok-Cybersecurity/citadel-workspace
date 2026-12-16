@@ -35,8 +35,8 @@
     {
       "path": "citadel-protocol",
       "repo": "Avarok-Cybersecurity/Citadel-Protocol",
-      "commit": "76b764343b1e4dd41d1aabfea26231d74a585fa0",
-      "tree": "bca91b5bbeacb79fb12d22507c6e774f26822536",
+      "commit": "2f4279b70638941f14009c0d1128a5efe2cd30ab",
+      "tree": "86e0565c254c8f3b1b0ae5059fc977866b13b9b5",
       "license": "MIT OR Apache-2.0",
       "export": {
         "branch": "master",
