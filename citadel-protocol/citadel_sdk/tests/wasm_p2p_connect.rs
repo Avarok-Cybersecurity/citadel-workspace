@@ -180,6 +180,7 @@ async fn test_wasm_p2p_connect() {
                 "Client B: P2P connected to peer cid={}",
                 conn.channel.get_peer_cid()
             );
+            web_sys::console::log_1(&"B: p2p connected, awaiting the direct path".into());
             assert_eq!(conn.channel.ensure_direct().await?, P2pPath::Direct);
             let chan = conn
                 .udp_channel_rx
@@ -187,6 +188,7 @@ async fn test_wasm_p2p_connect() {
                 .expect("udp rx present")
                 .await
                 .expect("udp channel delivered");
+            web_sys::console::log_1(&"B: udp channel up".into());
             let (tx, mut rx) = chan.split();
             tx.unbounded_send(b"udp over webrtc" as &[u8])
                 .expect("send");

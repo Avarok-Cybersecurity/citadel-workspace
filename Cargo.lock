@@ -998,7 +998,7 @@ dependencies = [
  "tracing-log",
  "tracing-subscriber",
  "uuid",
- "wasmtimer 0.4.3",
+ "wasmtimer 0.4.6",
  "wayland-backend",
  "web-time",
  "windows-sys 0.61.2",
@@ -1349,7 +1349,7 @@ dependencies = [
  "tokio-stream",
  "tokio-util",
  "url",
- "wasmtimer 0.4.3",
+ "wasmtimer 0.4.6",
 ]
 
 [[package]]
@@ -7080,14 +7080,14 @@ dependencies = [
 
 [[package]]
 name = "wasmtimer"
-version = "0.4.3"
+version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c598d6b99ea013e35844697fc4670d08339d5cda15588f193c6beedd12f644b"
+checksum = "40b1426e555d2fbdeabacce5725a6b7e0c2d9c95bd29ef166cd2c513a1539a57"
 dependencies = [
  "futures",
  "js-sys",
  "parking_lot",
- "pin-utils",
+ "pin-project-lite",
  "slab",
  "wasm-bindgen",
 ]
