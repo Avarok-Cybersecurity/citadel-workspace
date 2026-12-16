@@ -2,15 +2,17 @@
 //! serves (the connector's `BrowserInterface`).
 //!
 //! - Default: WebTransport on UDP `127.0.0.1:<port>` for hosted pages, under a certificate this
-//!   agent mints and rotates (kept in `<data dir>/loopback-wt/`). On TCP `<bind>` (loopback
-//!   only): the native path, plain ws for the menu-bar app that refuses any request carrying an
-//!   Origin, and, on the same port, the legacy wss bridge for UIs and agents in the field
-//!   (legacy_wss_bridge.rs).
+//!   agent mints and rotates (kept in `<data dir>/loopback-wt/`). When the system refuses that
+//!   UDP port, one of a few fixed others (wt_port.rs); the link names the one bound. On TCP
+//!   `<bind>` (loopback only, never moved): the native path, plain ws for the menu-bar app that
+//!   refuses any request carrying an Origin, and, on the same port, the legacy wss bridge for UIs
+//!   and agents in the field (legacy_wss_bridge.rs).
 //! - `--no-tls`: plain ws only, for the dev container behind its same-origin proxy, where the
 //!   page is itself on loopback and no WebTransport port is published.
 
 use crate::legacy_wss_bridge;
 use crate::listen_failure::{ListenFailure, Transport};
+use crate::wt_port;
 use citadel_internal_service_connector::io_interface::browser::BrowserInterface;
 use citadel_internal_service_connector::io_interface::legacy_wss_bridge::LegacyWssBridge;
 use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
@@ -121,21 +123,47 @@ pub(crate) async fn bind(
         .tcp(bind, origins.clone(), Some(legacy_wss_bridge::bridge()?))
         .await
         .map_err(|e| ListenFailure::new(Transport::Tcp, bind, e))?;
-    let port = tcp.local_addr()?.port();
-    let (driver, certs) = CertDriver::start(cert_store(backend)?, PRODUCTION, port, now_unix())?;
-    let wt = listeners.udp(port, origins, certs).map_err(|e| {
-        ListenFailure::new(
-            Transport::Udp,
-            SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
-            e,
-        )
-    })?;
+    let tcp_port = tcp.local_addr()?.port();
+    let (prepared, certs) = CertDriver::prepare(cert_store(backend)?, PRODUCTION, now_unix())?;
+    let wt = bind_webtransport(listeners, tcp_port, origins, certs)?;
+    let port = wt.port();
+    // The link carries the port actually bound, so a page opened from the menu bar dials it.
+    let driver = prepared.listening_on(port)?;
     citadel_logging::info!(target: "citadel",
         "Hosted pages: WebTransport on udp 127.0.0.1:{port}; native ws and legacy wss bridge on tcp {bind}");
     Ok(BrowserTransports {
         io: BrowserInterface::new(Some(tcp), Some(wt))?,
         driver: Some(driver),
     })
+}
+
+/// WebTransport on the first of `wt_port::candidates(tcp_port)` the system grants. A refused or
+/// taken port moves on to the next; the last one refused, or any other failure, stops startup
+/// naming that port (listen_failure.rs).
+fn bind_webtransport(
+    listeners: &impl Listeners,
+    tcp_port: u16,
+    origins: OriginPolicy,
+    certs: watch::Receiver<ServedCerts>,
+) -> Result<WebTransportInterface, ListenFailure> {
+    let candidates = wt_port::candidates(tcp_port);
+    let mut refused = Vec::new();
+    for (i, port) in candidates.into_iter().enumerate() {
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        match listeners.udp(port, origins.clone(), certs.clone()) {
+            Ok(wt) => return Ok(wt),
+            Err(e) if wt_port::tries_another(&e) && i + 1 < candidates.len() => {
+                citadel_logging::warn!(target: "citadel",
+                    "WebTransport cannot listen on udp {addr} ({e}); trying udp port {}",
+                    candidates[i + 1]);
+                refused.push(port);
+            }
+            Err(e) => {
+                return Err(ListenFailure::new(Transport::Udp, addr, e).after_refusals(refused))
+            }
+        }
+    }
+    unreachable!("the last candidate either binds or returns its failure")
 }
 
 #[cfg(test)]
