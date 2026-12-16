@@ -116,6 +116,7 @@ pub mod keep_alive_packet;
 pub mod peer;
 pub mod preconnect_packet;
 pub mod primary_group_packet;
+pub(crate) mod raw_primary_awaiting;
 pub mod raw_primary_packet;
 pub(crate) mod recover_packet;
 pub mod register_packet;

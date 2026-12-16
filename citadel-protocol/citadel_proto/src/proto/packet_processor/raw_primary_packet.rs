@@ -38,43 +38,53 @@
 //! - [`session_manager`]: Session management
 
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::packet_processor::peer::peer_cmd_packet;
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 
 use super::includes::*;
+use super::raw_primary_awaiting::{AwaitingCommand, AwaitingPacket};
 use crate::error::NetworkError;
 
-/// For primary-port packet types. NOT for wave ports
+/// What became of a packet read on a primary port (NOT a wave port).
+pub(crate) enum Routed {
+    /// Handled without awaiting, as most packets are (group packets above all).
+    Done(Result<PrimaryProcessorResult, NetworkError>),
+    /// For a handler that awaits ([`super::raw_primary_awaiting`]).
+    Awaiting(AwaitingPacket),
+}
+
+/// Routes a packet read on a primary port, handling it here unless its handler awaits.
+///
+/// Synchronous, so the common case costs the inbound stream no future: one per frame was
+/// allocated and moved into its `FuturesUnordered` (`session_inbound_frame`), though most frames
+/// never awaited.
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
     level = "trace",
     target = "citadel",
     skip_all,
-    ret,
-    err,
     fields(session_cid=this_session_cid, is_server=session.is_server, packet_len=packet.len())
 ))]
-pub async fn process_raw_packet<R: Ratchet, T: PlatformOps>(
+pub(crate) fn route_raw_packet<R: Ratchet, T: PlatformOps>(
     this_session_cid: Option<u64>,
     session: &CitadelSession<R, T>,
     remote_peer: SocketAddr,
     local_primary_port: u16,
     mut packet: BytesMut,
     group_turn: Option<crate::proto::group_lane::Turn>,
-) -> Result<PrimaryProcessorResult, NetworkError> {
-    // Every handler that awaits is boxed: inline, the largest of their states set the size of
-    // this future, which each inbound frame allocates and moves (`session_inbound_frame`), though
-    // most frames are group packets, handled without awaiting.
+) -> Routed {
     //return_if_none!(header_obfuscator.on_packet_received(&mut packet));
     crate::proto::seal_identity::bind_to_session(session.is_server, this_session_cid, &mut packet);
     let packet = HdpPacket::new_recv(packet, remote_peer, local_primary_port);
     if packet.parse().is_none() {
         log::warn!(target: "citadel", "Unable to parse packet {:?} | Len: {}", packet.as_bytes(), packet.get_length());
-        return Ok(PrimaryProcessorResult::Void);
+        return Routed::Done(Ok(PrimaryProcessorResult::Void));
     }
 
     log::trace!(target: "citadel", "RECV Raw packet: {:?}", packet.parse().map(|(header, _)| header));
-    let (header, _payload) = return_if_none!(packet.parse(), "Unable to parse packet");
+    let Some((header, _payload)) = packet.parse() else {
+        log::warn!(target: "citadel", "[X-03] NoneError: Unable to parse packet");
+        return Routed::Done(Ok(PrimaryProcessorResult::Void));
+    };
 
     let target_cid = header.target_cid.get();
     let mut endpoint_cid_info = None;
@@ -88,10 +98,10 @@ pub async fn process_raw_packet<R: Ratchet, T: PlatformOps>(
         && !crate::proto::pq_sign_in::restrict::admits_packet(cmd_primary)
     {
         log::warn!(target: "citadel", "Dropping packet {cmd_primary} from a recovery session");
-        return Ok(PrimaryProcessorResult::Void);
+        return Routed::Done(Ok(PrimaryProcessorResult::Void));
     }
 
-    match check_proxy(
+    let Some(packet) = check_proxy(
         this_session_cid,
         header.cmd_primary,
         header.cmd_aux,
@@ -101,102 +111,47 @@ pub async fn process_raw_packet<R: Ratchet, T: PlatformOps>(
         &mut endpoint_cid_info,
         ReceivePortType::OrderedReliable,
         packet,
-    ) {
-        Some(packet) => match cmd_primary {
-            packet_flags::cmd::primary::DO_REGISTER => {
-                Box::pin(super::register_packet::process_register(
-                    session,
-                    packet,
-                    remote_peer,
-                ))
-                .await
-            }
+    ) else {
+        return Routed::Done(Ok(PrimaryProcessorResult::Void));
+    };
 
-            packet_flags::cmd::primary::DO_CONNECT => {
-                Box::pin(super::connect_packet::process_connect(
-                    session,
-                    packet,
-                    header_entropy_bank_vers,
-                ))
-                .await
-            }
-
-            packet_flags::cmd::primary::KEEP_ALIVE => {
-                Box::pin(super::keep_alive_packet::process_keep_alive(
-                    session,
-                    packet,
-                    header_entropy_bank_vers,
-                ))
-                .await
-            }
-
-            packet_flags::cmd::primary::GROUP_PACKET => {
-                super::primary_group_packet::process_primary_packet(
-                    session,
-                    cmd_aux,
-                    packet,
-                    endpoint_cid_info,
-                )
-            }
-
-            packet_flags::cmd::primary::DO_DISCONNECT => {
-                Box::pin(super::disconnect_packet::process_disconnect(
-                    session,
-                    packet,
-                    header_entropy_bank_vers,
-                ))
-                .await
-            }
-
-            packet_flags::cmd::primary::DO_DEREGISTER => {
-                Box::pin(super::deregister_packet::process_deregister(
-                    session,
-                    packet,
-                    header_entropy_bank_vers,
-                ))
-                .await
-            }
-
-            packet_flags::cmd::primary::DO_PRE_CONNECT => {
-                Box::pin(super::preconnect_packet::process_preconnect(
-                    session,
-                    packet,
-                    header_entropy_bank_vers,
-                ))
-                .await
-            }
-
-            packet_flags::cmd::primary::PEER_CMD => {
-                Box::pin(peer_cmd_packet::process_peer_cmd(
-                    session,
-                    cmd_aux,
-                    packet,
-                    header_entropy_bank_vers,
-                    endpoint_cid_info,
-                    group_turn,
-                ))
-                .await
-            }
-
-            packet_flags::cmd::primary::FILE => {
-                super::file_packet::process_file_packet(session, packet, endpoint_cid_info)
-            }
-
-            packet_flags::cmd::primary::HOLE_PUNCH => super::hole_punch::process_hole_punch(
+    Routed::Done(match cmd_primary {
+        packet_flags::cmd::primary::GROUP_PACKET => {
+            super::primary_group_packet::process_primary_packet(
                 session,
+                cmd_aux,
                 packet,
+                endpoint_cid_info,
+            )
+        }
+
+        packet_flags::cmd::primary::FILE => {
+            super::file_packet::process_file_packet(session, packet, endpoint_cid_info)
+        }
+
+        packet_flags::cmd::primary::HOLE_PUNCH => super::hole_punch::process_hole_punch(
+            session,
+            packet,
+            header_entropy_bank_vers,
+            endpoint_cid_info,
+        ),
+
+        cmd => {
+            let Some(command) = AwaitingCommand::of(cmd) else {
+                warn!(target: "citadel", "The primary port received an invalid packet command. Dropping");
+                return Routed::Done(Ok(PrimaryProcessorResult::Void));
+            };
+            return Routed::Awaiting(AwaitingPacket {
+                command,
+                cmd_aux,
+                packet,
+                remote_peer,
                 header_entropy_bank_vers,
                 endpoint_cid_info,
-            ),
-
-            _ => {
-                warn!(target: "citadel", "The primary port received an invalid packet command. Dropping");
-                Ok(PrimaryProcessorResult::Void)
-            }
-        },
-
-        None => Ok(PrimaryProcessorResult::Void),
-    }
+                group_turn,
+            });
+        }
+    })
 }
 
 #[derive(Copy, Clone, Debug)]

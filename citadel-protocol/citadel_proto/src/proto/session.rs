@@ -61,7 +61,9 @@ use crate::proto::misc;
 use crate::proto::misc::dual_cell::DualCell;
 use crate::proto::misc::dual_late_init::DualLateInit;
 use crate::proto::misc::dual_rwlock::DualRwLock;
-use crate::proto::session_inbound_frame::{handle_frame, InboundContext, InboundFrame};
+use crate::proto::session_inbound_frame::{
+    finish_frame, handle_frame, Handled, InboundContext, InboundFrame,
+};
 use crate::proto::session_resume::HeldSessionResume;
 use crate::proto::session_send::{reject_pending_message, send_ratchet_message};
 use crate::proto::session_unsent::stop_sender;
@@ -1382,8 +1384,10 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             is_server,
         };
         let context = &context;
+        // Each frame is handled as the reader yields it; only one whose handler awaits goes on
+        // to the concurrent set (`session_inbound_frame`).
         let res = reader
-            .try_for_each_concurrent(Some(INBOUND_CONCURRENCY_LIMIT), |mut packet| {
+            .try_filter_map(|mut packet| {
                 let deobfuscated = header_obfuscator.on_packet_received(&mut packet);
                 // Counted here, in arrival order, for the C2S journal; a frame read after a
                 // reattach fenced this stream is neither counted nor handled.
@@ -1403,7 +1407,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
                     ack,
                     turn,
                 };
-                handle_frame(context, frame)
+                std::future::ready(match handle_frame(context, frame) {
+                    Handled::Done(done) => done.map(|()| None),
+                    Handled::Pending(pending) => Ok(Some(pending)),
+                })
+            })
+            .try_for_each_concurrent(Some(INBOUND_CONCURRENCY_LIMIT), |pending| {
+                finish_frame(context, pending)
             })
             .map_err(|err| handle_session_terminating_error(this_main, err, is_server, peer));
         let res = citadel_io::tokio::select! {
