@@ -22,6 +22,10 @@ use std::num::NonZeroUsize;
 /// on the 16-core machine measured) by 5-19 % for messages of 1150 bytes and more. Sixteen won
 /// only for 64-byte messages, by 7 %. A session's work does not spread usefully over more threads
 /// than that; the extra workers mostly steal tasks from each other.
+///
+/// Servers (the workspace server kernel, the example server) intentionally keep Tokio's
+/// one-per-core default: this bench measured one session, and a server's many-session load is
+/// not yet benchmarked.
 pub const DEFAULT_WORKER_THREADS: usize = 4;
 
 /// How many worker threads a node's multi-threaded runtime runs. Never zero: a request for none
