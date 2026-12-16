@@ -35,6 +35,8 @@ const AGENT_INPUTS = new Function('listedPaths', 'posix', `return ${/export cons
 
 const HERE = 'citadel-internal-service';
 const CLIENT = `${HERE}/typescript-client`;
+/** The messaging layer, an SDK crate the agent compiles. */
+const ILM = 'citadel-protocol/citadel_ilm';
 /** Whether a new file at `path`, and then an edit of it, is a change to the agent. */
 function isAgentChange(path) {
   commit('README.md', `before ${path}`);
@@ -54,10 +56,10 @@ test('what an agent is built from moves its version', () => {
   for (const path of [
     `${CLIENT}/src/types/SessionInformation.ts`,
     `${HERE}/citadel-internal-service/src/kernel/mod.rs`,
-    `${HERE}/intersession-layer-messaging/src/lib.rs`,
-    `${HERE}/intersession-layer-messaging/src/tests/mod.rs`,
-    `${HERE}/intersession-layer-messaging/Cargo.toml`,
-    `${HERE}/intersession-layer-messaging/build.rs`,
+    `${ILM}/src/lib.rs`,
+    `${ILM}/src/tests/mod.rs`,
+    `${ILM}/Cargo.toml`,
+    `${ILM}/build.rs`,
     `${HERE}/citadel-internal-service-wasm-agent/src/lib.rs`,
     `${HERE}/citadel-internal-service-wasm-agent/worker/agent-worker.js`,
     `${HERE}/citadel-internal-service-wasm-agent/Cargo.toml`,
@@ -84,7 +86,7 @@ test('the rest of citadel-internal-service does too, whatever is added to it', (
     `${HERE}/a-new-crate/src/transport/mod.rs`,
     `${HERE}/a-new-crate/tests/file.rs`,
     `${HERE}/citadel-internal-service/tests/file.rs`,
-    `${HERE}/intersession-layer-messaging/a-new-folder/file.rs`,
+    `${ILM}/a-new-folder/file.rs`,
   ]) assert.ok(isAgentChange(path), path);
 });
 
@@ -94,8 +96,8 @@ test('the page-only client sources, the E2E page and the messaging layer\'s test
     `${CLIENT}/src/transport/worker-agent.ts`,
     `${CLIENT}/src/transport/worker-agent.test.ts`,
     `${HERE}/citadel-internal-service-wasm-agent/e2e/page.js`,
-    `${HERE}/intersession-layer-messaging/tests/piggybacked_acks.rs`,
-    `${HERE}/intersession-layer-messaging/tests/support/mod.rs`,
+    `${ILM}/tests/piggybacked_acks.rs`,
+    `${ILM}/tests/support/mod.rs`,
     'citadel-workspaces/src/App.tsx',
     'citadel-docs/crates/cdoc-model/src/lib.rs',
   ]) assert.ok(!isAgentChange(path), path);
@@ -108,7 +110,7 @@ test('the one thing the builds read of the client is where they read it', () => 
 });
 
 test('no source takes a file out of the messaging layer\'s tests', () => {
-  const TESTS = `${HERE}/intersession-layer-messaging/tests/`;
+  const TESTS = `${ILM}/tests/`;
   const takes = git(SCRATCH, `--git-dir=${gitDir}`, 'grep', '-E', String.raw`(include(_str|_bytes)?!\(|#\[path *= *)"[^"]+"`, 'HEAD', '--', '*.rs')
     .split('\n')
     .map((line) => /^HEAD:([^:]+):.*(?:include\w*!\(|path *= *)"([^"]+)"/.exec(line))

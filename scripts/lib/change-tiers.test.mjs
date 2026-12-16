@@ -17,8 +17,9 @@ test('Rust in a root crate, and the root manifests, are rust:root', () => {
   assert.deepEqual([...tiersFor(['Cargo.lock'], CRATES)], ['rust:root']);
 });
 
-test("the agent's workspace, ILM inside it included, is rust:agent", () => {
-  assert.deepEqual([...tiersFor(['citadel-internal-service/src/lib.rs', 'citadel-internal-service/intersession-layer-messaging/src/lib.rs'], CRATES)], ['rust:agent']);
+test("the agent's workspace is rust:agent; ILM, an SDK crate since it moved, is the SDK's tier", () => {
+  assert.deepEqual([...tiersFor(['citadel-internal-service/src/lib.rs'], CRATES)], ['rust:agent']);
+  assert.deepEqual([...tiersFor(['citadel-protocol/citadel_ilm/src/lib.rs'], CRATES)], [...tiersFor(['citadel-protocol/citadel_wire/src/lib.rs'], CRATES)]);
 });
 
 test('anything unrecognised checks more, never nothing', () => {

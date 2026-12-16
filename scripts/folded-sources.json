@@ -22,17 +22,6 @@
       "license": "MIT"
     },
     {
-      "path": "citadel-internal-service/intersession-layer-messaging",
-      "repo": "Avarok-Cybersecurity/intersession-layer-messaging",
-      "commit": "60b7f44ee1fe12e69cc9ecfd2971e92d46489fe5",
-      "tree": "58e11db0199439658fb04bd61448886f58607f43",
-      "license": "Apache-2.0",
-      "export": {
-        "branch": "master",
-        "parent": null
-      }
-    },
-    {
       "path": "citadel-protocol",
       "repo": "Avarok-Cybersecurity/Citadel-Protocol",
       "commit": "1dcbbb81c0b195200930bce84b4a2d29c044b96a",

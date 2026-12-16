@@ -14,7 +14,8 @@ on:
 #     citadel_sdk, citadel_proto in both thread models, citadel_link, the security-key backend;
 #     doc tests on Linux; macOS's single-threaded citadel_sdk run), one `citadel_sdk` job per
 #     (Linux or Windows, thread model) (Linux adds the ratchet stability loop and the wasm32 tests to
-#     single-threaded, io_uring to multi-threaded), the release-semantics SDK run, coverage, and the
+#     single-threaded, io_uring to multi-threaded), the release-semantics SDK run, one `citadel_ilm`
+#     job per OS (the messaging layer; its codecs and wasm32 build on Linux), coverage, and the
 #     docker NAT and wasm P2P compositions
 #
 # Every test step after setup runs `if: !cancelled()`, so one failing suite neither skips the
@@ -570,6 +571,72 @@ jobs:
           CITADEL_OFFLINE: "1"
         run: cargo nextest run --locked --package citadel_sdk --features=multi-threaded,localhost-testing --release
 
+  # The messaging layer, citadel_ilm (it was its own repository, then a folder of the agent's): its
+  # suite on every OS, run in its folder with its own nextest config, which runs the timing tests
+  # one at a time. On Linux also its codecs: they are off by default, so without these steps the
+  # compression module, its bomb guard and every test that negotiates a codec would be green by
+  # never having been built. Each codec alone too: `DynamicCompression::All` and the codec tables
+  # are cfg-gated per feature, and one-feature builds are where those break.
+  citadel_ilm:
+    name: citadel_ilm (${{ matrix.os }})
+    needs: [static_gates, clippy]
+    strategy:
+      # Each platform finishes on its own, so its measurement gets uploaded.
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      RUST_LOG: "ism=trace"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: t2-ilm-${{ matrix.os }}
+          cache-on-failure: "false"
+          targets: ${{ matrix.os == 'ubuntu-latest' && 'wasm32-unknown-unknown' || '' }}
+          components: ${{ matrix.os == 'ubuntu-latest' && 'clippy' || '' }}
+          tools: nextest
+      - name: Tests
+        working-directory: citadel_ilm
+        run: cargo nextest run --locked --config-file .config/nextest.toml --features=testing
+      # The idle-send timing test writes its measurement to a file, because nextest truncates
+      # captured stdout before the panic. Uploaded on failure, so the bound is judged against a value.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: idle-send-measurement-${{ matrix.os }}
+          path: citadel_ilm/target/idle-send-measurement.txt
+          if-no-files-found: ignore
+      - name: Clippy
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        working-directory: citadel_ilm
+        run: cargo clippy --locked --tests --features=testing -- -D warnings
+      - name: Tests, every codec
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        working-directory: citadel_ilm
+        run: cargo nextest run --locked --config-file .config/nextest.toml --features=testing,compression-brotli,compression-deflate,compression-zstd
+      - name: Clippy, every codec, and each codec alone
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        working-directory: citadel_ilm
+        run: |
+          cargo clippy --locked --tests --features=testing,compression-brotli,compression-deflate,compression-zstd -- -D warnings
+          cargo clippy --locked --tests --features=testing,compression-brotli -- -D warnings
+          cargo clippy --locked --tests --features=testing,compression-deflate -- -D warnings
+          cargo clippy --locked --tests --features=testing,compression-zstd -- -D warnings
+      # The browser's set: zstd and deflate, no brotli.
+      - name: Tests, the browser's codecs
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        working-directory: citadel_ilm
+        run: cargo nextest run --locked --config-file .config/nextest.toml --features=testing,compression-zstd,compression-deflate
+      # The browser is the reason the codecs are pure Rust.
+      - name: wasm32 build, every codec
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        working-directory: citadel_ilm
+        run: cargo build --locked --target wasm32-unknown-unknown --features=compression-brotli,compression-deflate,compression-zstd
+
   coverage:
     needs: [static_gates, clippy]
     uses: ./.github/workflows/coverage.yml
@@ -804,10 +871,11 @@ jobs:
       - name: The check fails on 0.14.0
         run: python3 ci/consumer_gate_control.py "$RUNNER_TEMP/control"
       # Without a lock file: a package's is never used by a consumer, and writing it needs every
-      # dependency to be on crates.io already.
+      # dependency to be on crates.io already. The two excluded are `publish = false`, so no consumer
+      # can depend on them (ci/consumer_gate.py compares the packages with what is published).
       - name: Package every crate
         id: package
-        run: cargo package --locked --workspace --exclude citadel-examples --no-verify --exclude-lockfile
+        run: cargo package --locked --workspace --exclude citadel-examples --exclude citadel_ilm --no-verify --exclude-lockfile
       - name: Stable Rust
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: python3 ci/consumer_gate.py packaged --crates target/package --toolchain stable --work "$RUNNER_TEMP/work"
@@ -833,6 +901,7 @@ jobs:
       - citadel_sdk
       - browser_stores
       - citadel_sdk_release
+      - citadel_ilm
       - coverage
       - docker
       - consumers

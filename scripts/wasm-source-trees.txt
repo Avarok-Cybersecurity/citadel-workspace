@@ -22,18 +22,16 @@ citadel-app-sdk-types/src
 # version grammar its signed message is built with: both compiled INTO the binary.
 citadel-app-signature/src
 citadel-app-id/src
-# ILM, for the same reason as the connector and by the same route.
+# ILM (citadel-protocol/citadel_ilm), for the same reason as the connector and by the same route.
 #
-# The wasm-client depends on the connector, and the connector depends on
-# intersession-layer-messaging -- so ILM's source is compiled INTO the binary the
-# browser runs. Omitting it meant a change to the reliability layer (the delivery
-# frontier, the ack and retransmit logic, the gap tracker) left the stamp
-# unchanged, and the gate reported a freshly-built binary that contained none of
-# it: precisely the failure described above for the connector, one dependency
-# further down.
-#
-# The whole folder rather than its src/: its manifest decides which of it is compiled.
-intersession-layer-messaging
+# The wasm-client depends on the connector, and the connector depends on the
+# messaging layer -- so ILM's source is compiled INTO the binary the browser runs.
+# Omitting it meant a change to the reliability layer (the delivery frontier, the
+# ack and retransmit logic, the gap tracker) left the stamp unchanged, and the gate
+# reported a freshly-built binary that contained none of it: precisely the failure
+# described above for the connector, one dependency further down. It is listed
+# with the other SDK crates below, as a whole folder: its manifest decides which of
+# it is compiled.
 # The manifests and the lockfile, as FILES (their ids are blobs).
 #
 # The trees above are only the agent's source. The binary also compiles in every dependency its
@@ -46,6 +44,7 @@ citadel-internal-service-wasm-client/Cargo.toml
 # manifest decides what is compiled, and the workspace manifest their versions are inherited from.
 ../citadel-protocol/Cargo.toml
 ../citadel-protocol/citadel_crypt
+../citadel-protocol/citadel_ilm
 ../citadel-protocol/citadel_io
 ../citadel-protocol/citadel_io_macros
 ../citadel-protocol/citadel_kv

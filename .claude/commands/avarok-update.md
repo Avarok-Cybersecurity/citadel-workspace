@@ -5,7 +5,7 @@ Update Avarok Citadel SDK dependencies across all FOUR Cargo.toml locations in t
 The citadel deps exist in FOUR Cargo.toml files:
 1. **Root**: `./Cargo.toml` — citadel_sdk, citadel_types, citadel_logging
 2. **Internal Service**: `./citadel-internal-service/Cargo.toml` — citadel_sdk, citadel_logging, citadel_types, citadel_crypt, citadel_io
-3. **ILM**: `./citadel-internal-service/intersession-layer-messaging/Cargo.toml` — citadel_logging, citadel_io
+3. **ILM**: `./citadel-protocol/citadel_ilm/Cargo.toml` — citadel_logging, citadel_io (`workspace = true`: the SDK's own crates)
 4. **Workspace Server**: `./docker/workspace-server/Cargo.docker.toml` — citadel_sdk, citadel_logging, citadel_types
 
 ## Flags

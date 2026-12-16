@@ -61,7 +61,7 @@ const session = connectionManager.getTabSelectedSession();  // Returns Promise!
 
 ## Repository Structure
 
-**One repository, one commit.** The UI (`citadel-workspaces/`), the agent (`citadel-internal-service/`) and its messaging layer (`citadel-internal-service/intersession-layer-messaging/`) were submodules, and the Citadel SDK (`citadel-protocol/`) and the document engine (`citadel-docs/`) were dependencies pinned to a commit; all are now ordinary folders: a change across all of them is one commit, one PR, one CI run. `scripts/folded-sources.json` records the repository and commit each folder came from; `scripts/check-folded-dirs-are-not-nested-repos.mjs` refuses a submodule coming back.
+**One repository, one commit.** The UI (`citadel-workspaces/`), the agent (`citadel-internal-service/`) and its messaging layer (then `citadel-internal-service/intersession-layer-messaging/`, now the SDK crate `citadel-protocol/citadel_ilm/`) were submodules, and the Citadel SDK (`citadel-protocol/`) and the document engine (`citadel-docs/`) were dependencies pinned to a commit; all are now ordinary folders: a change across all of them is one commit, one PR, one CI run. `scripts/folded-sources.json` records the repository and commit each folder came from; `scripts/check-folded-dirs-are-not-nested-repos.mjs` refuses a submodule coming back.
 
 ```mermaid
 graph TB
@@ -75,12 +75,11 @@ graph TB
         subgraph agent["citadel-internal-service (its own cargo workspace, MIT)"]
             TSC["typescript-client<br/>(WASM bindings + types)"]
             RUST_CIS["Rust Internal Service"]
-            ILM["intersession-layer-messaging<br/>(P2P messaging layer, Apache-2.0)"]
-            RUST_CIS --> ILM
         end
 
         subgraph sdk["citadel-protocol (the SDK, its own cargo workspace, MIT or Apache-2.0)"]
             SDK["citadel_sdk and its crates"]
+            ILM["citadel_ilm<br/>(P2P messaging layer)"]
         end
 
         subgraph docs["citadel-docs (the document engine, its own cargo workspace, MIT or Apache-2.0)"]
@@ -90,6 +89,7 @@ graph TB
         UI -->|"imports"| CWC
         UI -->|"vendored WASM build"| ENGINE
         RUST_CIS --> SDK
+        RUST_CIS --> ILM
         ILM --> SDK
         CWC -->|"imports"| TSC
     end

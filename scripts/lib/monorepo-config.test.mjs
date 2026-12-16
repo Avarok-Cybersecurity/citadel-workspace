@@ -26,6 +26,12 @@ test('a null parent is the fold itself; a missing one is refused', () => {
   assert.throws(() => parseConfig(JSON.stringify(config)), /branch and parent/);
 });
 
+test('a folder beside an exported one, sharing its name as a prefix, is not inside it', () => {
+  const config = good();
+  config.folded.push({ ...config.folded[0], path: 'sdk-extras', repo: 'Org/Extras' });
+  assert.deepEqual(parseConfig(JSON.stringify(config)).folders.map((f) => f.folder), ['sdk', 'sdk-extras']);
+});
+
 test('the committed file parses, and exports something', () => {
   assert.ok(parseConfig(readFileSync(new URL('../folded-sources.json', import.meta.url), 'utf8')).folders.length > 0);
 });
@@ -50,6 +56,7 @@ const broken = {
   'a folder that leaves the repository': (c) => { c.folded[0].path = '../sdk'; },
   'a misspelt key': (c) => { c.folded[0].export.brnach = 'main'; },
   'one folder twice': (c) => { c.folded.push(c.folded[0]); },
+  'an exported folder inside another': (c) => { c.folded.push({ ...c.folded[0], path: 'sdk/messaging', repo: 'Org/Messaging' }); },
 };
 for (const [name, damage] of Object.entries(broken)) {
   test(`refused: ${name}`, () => {

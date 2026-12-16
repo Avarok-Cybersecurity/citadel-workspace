@@ -692,7 +692,7 @@ stale either — `strings` on the shipped
 `ILM-INBOUND` site compiled in, matching the source exactly.
 
 The real finding is sharper: across the entire run, the ONLY Rust file that logs
-is `intersession-layer-messaging/src/lib.rs` (2600 lines).
+was `intersession-layer-messaging/src/lib.rs` (2600 lines; now `citadel-protocol/citadel_ilm/src/lib.rs`).
 `citadel-internal-service-connector/src/messenger/mod.rs` logs **zero** lines,
 though its code is linked and ILM — which it wraps — is plainly running.
 

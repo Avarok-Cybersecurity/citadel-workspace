@@ -21,6 +21,7 @@ members = [
     "citadel_phrase",
     "citadel_link",
     "citadel_kv",
+    "citadel_ilm",
     "example-library",
 ]
 

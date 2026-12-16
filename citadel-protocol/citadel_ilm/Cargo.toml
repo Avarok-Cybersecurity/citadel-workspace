@@ -1,16 +1,21 @@
 [package]
-name = "intersession-layer-messaging"
+name = "citadel_ilm"
 version = "0.2.2"
 edition = "2021"
 publish = false
-license = "Apache-2.0"
+license = "MIT OR Apache-2.0"
 authors = ["Thomas Braun"]
 description = "A metastable messenger that allows reliability between peers when peers go offline, are unreliable, and facing intermittent network conditions between sessions"
 homepage = "https://avarok.net"
-repository = "https://github.com/Avarok-Cybersecurity/intersession-layer-messaging"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
 readme = "README.md"
 keywords = ["messaging", "networking", "reliability", "intermittent", "peer"]
 categories = ["network-programming", "asynchronous"]
+
+# The library keeps the name it had as its own repository, so every `use intersession_layer_messaging::`
+# (its tests, the agent) is unchanged by the move into the SDK; renaming it is a later, separate step.
+[lib]
+name = "intersession_layer_messaging"
 
 [features]
 testing = []
@@ -23,10 +28,8 @@ compression-deflate = ["dep:flate2"]
 compression-zstd = ["dep:zstd-rs"]
 
 [dependencies]
-# Versions, not paths, so that its own repository builds; here each workspace that compiles this
-# crate patches both to citadel-protocol/ (scripts/check-cargo-patches-reach-every-workspace.mjs).
-citadel_logging = { version = "0.15.0", default-features = false }
-citadel_io = { version = "0.15.0", default-features = false }
+citadel_logging = { workspace = true }
+citadel_io = { workspace = true }
 serde = { version = "1.0.104", default-features = false, features = ["derive"] }
 bincode2 = { version = "2.0.1", default-features = false }
 tokio = { version = "1.28.1", default-features = false, features = ["sync", "rt", "macros"] }

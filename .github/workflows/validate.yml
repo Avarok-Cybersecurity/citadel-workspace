@@ -2118,7 +2118,8 @@ jobs:
     # The citadel-internal-service workspace got a dedicated LINT job and its
     # tests were never brought with it, so `cargo fmt` and `cargo clippy` ran on
     # eight crates whose tests ran nowhere at all — including the media lane and
-    # intersession-layer-messaging. `rust-tests` below is the ROOT workspace
+    # intersession-layer-messaging (now the SDK's citadel_ilm, tested in the SDK
+    # suite). `rust-tests` below is the ROOT workspace
     # only; `-p <crate>` cannot reach a separate workspace.
     #
     # This is also the Linux leg of the agent suite (agent.yml has macOS and Windows), and it
@@ -4097,7 +4098,7 @@ jobs:
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
-  # The own suites of the agent, its messaging layer, the SDK and the docs engine, which ran in
+  # The own suites of the agent, the SDK (with the messaging layer, citadel_ilm) and the docs engine, which ran in
   # their own repositories until those were folded in: each runs when the change touches what it tests, in every tier. Skipped
   # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
@@ -4106,11 +4107,6 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'agent-suite') }}
     uses: ./.github/workflows/agent.yml
-  ilm-suite:
-    name: ILM suite
-    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'ilm-suite') }}
-    uses: ./.github/workflows/ilm.yml
   # Generated from the folders' own workflows (scripts/build-folded-workflows.mjs).
   sdk-suite:
     name: SDK suite
@@ -4154,7 +4150,6 @@ jobs:
       - tenant-worker-tests
       - turn-relay-tests
       - agent-suite
-      - ilm-suite
       - sdk-suite
       - docs-engine-suite
       - docs-engine-bench

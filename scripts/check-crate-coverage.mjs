@@ -3,8 +3,8 @@
  * Fails if a Cargo workspace member has no cargo-fmt, cargo-clippy or test job.
  *
  * A gate that exists but does not run against a path is indistinguishable from
- * a gate that passes. `intersession-layer-messaging` is a member of
- * citadel-internal-service's workspace and was named by NEITHER matrix, so a
+ * a gate that passes. `intersession-layer-messaging` (now the SDK's citadel_ilm) was a
+ * member of citadel-internal-service's workspace and was named by NEITHER matrix, so a
  * committed file sat there failing `cargo fmt --check` while every CI run was
  * green. Nobody had removed a check; the check simply never looked.
  *

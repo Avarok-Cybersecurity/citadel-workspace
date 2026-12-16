@@ -6,7 +6,7 @@
  *
  *   ui         anything under citadel-workspaces/, or the client-ts package it imports
  *   rust:root  a .rs / Cargo file of the parent's cargo workspace
- *   rust:agent the agent's cargo workspace, ILM inside it included
+ *   rust:agent the agent's cargo workspace (ILM is the SDK's citadel_ilm now: a parent path, as the SDK)
  *   parent     the parent's own scripts, workflows, docs, package files
  *
  * A path that matches nothing is not dropped: it lands in `parent`, whose gates are the ones

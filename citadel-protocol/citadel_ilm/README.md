@@ -1,9 +1,7 @@
 # 📨 Intersession Layer Messaging (ILM)
 
-[![Crates.io](https://img.shields.io/crates/v/intersession-layer-messaging.svg)](https://crates.io/crates/intersession-layer-messaging)
-[![Documentation](https://docs.rs/intersession-layer-messaging/badge.svg)](https://docs.rs/intersession-layer-messaging)
-[![Validate PR](https://github.com/Avarok-Cybersecurity/intersession-layer-messaging/actions/workflows/validate.yml/badge.svg)](https://github.com/Avarok-Cybersecurity/intersession-layer-messaging/actions/workflows/validate.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE-MIT)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE-APACHE)
 
 ## 📋 Table of Contents
 
@@ -201,7 +199,7 @@ Before running WASM tests, you need to install the following tools:
 1. **Build the tests** for WASM target:
    ```bash
    WASI_SDK_PATH=/path/to/wasi-sdk cargo test \
-     --package intersession-layer-messaging \
+     --package citadel_ilm \
      --target=wasm32-wasip2 \
      --features=testing \
      --no-run
@@ -236,3 +234,8 @@ The test infrastructure (`src/testing.rs`) includes:
 
 All tests are designed to work seamlessly across both standard and WASM environments.
 
+## ⚖️ License
+
+Dual-licensed under either of, at your option:
+- [MIT License](LICENSE-MIT)
+- [Apache License 2.0](LICENSE-APACHE)

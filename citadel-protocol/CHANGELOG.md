@@ -4,6 +4,11 @@
 
 ### Added
 
+- **`citadel_ilm`, the intersession layer messaging crate, is a workspace member.** It delivers
+  messages across sessions and restarts while either end is offline, and was its own repository
+  (`Avarok-Cybersecurity/intersession-layer-messaging`). It is licensed MIT OR Apache-2.0 as the
+  rest of the SDK, is not published to crates.io yet, and is unchanged by the move
+  (`citadel_ilm/CHANGELOG.md`).
 - **A browser node sends, receives and keeps files.** A node whose accounts are in OPFS or
   IndexedDB takes file transfers and holds RE-VFS objects as one on a filesystem does; it had
   refused both. `BackendType::file_store()` gives an application the store and the directory its

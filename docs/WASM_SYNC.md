@@ -188,7 +188,8 @@ unrelated bugs at once.
 
 ## Changing what the WASM clients are built from
 
-Two things stop a PR that changes the agent (`citadel-internal-service/`, ILM included) before the
+Two things stop a PR that changes the agent (`citadel-internal-service/`, or an SDK crate it compiles,
+ILM's `citadel-protocol/citadel_ilm/` included) before the
 release it belongs to is ready. Neither is a flake; both are expected.
 
 ### The committed packages are CI's Linux build

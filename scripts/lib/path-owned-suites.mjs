@@ -1,7 +1,7 @@
 /**
  * The suites a run owes only when its change touches what they test, in EVERY tier: the own jobs of
- * the agent, its messaging layer, the SDK and the docs engine, which ran in their own repositories
- * until those were folded in.
+ * the agent, the SDK (with the messaging layer, citadel_ilm) and the docs engine, which ran in their
+ * own repositories until those were folded in.
  *
  * This is not the fast tier (lib/fast-tier-plan.mjs), whose skipped jobs are still owed and run in
  * the merge queue. A suite named here as not needed is owed by nobody: the change cannot alter its
@@ -14,8 +14,8 @@
 
 /** How this is decided: a change here runs every suite. */
 const PLAN = /^scripts\/(fast-tier-plan\.mjs|lib\/path-owned-suites(\.test)?\.mjs)$/;
-/** How the agent's and ILM's jobs run. */
-const CI = /^\.github\/(workflows\/(validate|agent|ilm)\.yml|actions\/)/;
+/** How the agent's jobs run. */
+const CI = /^\.github\/(workflows\/(validate|agent)\.yml|actions\/)/;
 /**
  * How the generated suites' jobs run (scripts/build-folded-workflows.mjs). Not validate.yml: it only
  * calls them, and an edit to it would otherwise cost the SDK's eleven jobs, five of them the
@@ -26,15 +26,11 @@ const GENERATED = /^(\.github\/(workflows\/citadel-(protocol|docs)[\w-]*\.yml|ac
 /**
  * validate.yml job id -> its `name:` (what the API calls the job when it is skipped) and the paths
  * that own it. The agent's workspace compiles the SDK by path, so a change there runs the agent's
- * suite too. ILM builds inside the agent's workspace, from its lock file, on two SDK crates. The SDK
- * and the docs engine depend on nothing above their own folders.
+ * suite too; the messaging layer (citadel-protocol/citadel_ilm) is an SDK crate the agent compiles,
+ * so a change to it runs both. The SDK and the docs engine depend on nothing above their own folders.
  */
 export const PATH_OWNED = {
   'agent-suite': { name: 'Agent suite', paths: [PLAN, CI, /^citadel-(internal-service|protocol)\//] },
-  'ilm-suite': {
-    name: 'ILM suite',
-    paths: [PLAN, CI, /^citadel-internal-service\/(intersession-layer-messaging\/|Cargo\.(toml|lock)$|\.cargo\/)/, /^citadel-protocol\/(Cargo\.toml$|citadel_(io|io_macros|logging)\/)/],
-  },
   'sdk-suite': { name: 'SDK suite', paths: [PLAN, GENERATED, /^citadel-protocol\//] },
   'docs-engine-suite': { name: 'Docs engine suite', paths: [PLAN, GENERATED, /^citadel-docs\//] },
   'docs-engine-bench': { name: 'Docs engine benchmark', paths: [PLAN, GENERATED, /^citadel-docs\//] },

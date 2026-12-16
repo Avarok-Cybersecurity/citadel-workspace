@@ -412,7 +412,7 @@ format; `benches/` compare it with `yrs`.
 ## Licensing
 
 `MIT OR Apache-2.0`, matching the Citadel SDK (`citadel_sdk` is `MIT OR Apache-2.0`;
-`citadel-internal-service` is MIT; `intersession-layer-messaging` is Apache-2.0; the
+`citadel-internal-service` is MIT; its messaging layer, the SDK's `citadel_ilm`, is `MIT OR Apache-2.0`; the
 `citadel-workspace` parent and the UI carry no licence file). Dual licensing is the superset
 that every one of those can consume.
 

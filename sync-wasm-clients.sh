@@ -91,7 +91,6 @@ if [ ! -d "$INTERNAL_SERVICE_ROOT" ]; then
     print_error "It is a folder of this repository: git checkout HEAD -- citadel-internal-service"
     print_error "  ├── citadel-workspace/"
     print_error "     └── citadel-internal-service/"
-    print_error "       └── intersession-layer-messaging/"
     exit 1
 fi
 

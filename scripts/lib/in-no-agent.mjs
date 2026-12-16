@@ -13,5 +13,5 @@ export const IN_NO_AGENT = [
   ":(exclude,glob)citadel-internal-service/typescript-client/src/*.ts", // not its folders
   ":(exclude)citadel-internal-service/typescript-client/src/transport",
   ":(exclude)citadel-internal-service/citadel-internal-service-wasm-agent/e2e",
-  ":(exclude)citadel-internal-service/intersession-layer-messaging/tests",
+  ":(exclude)citadel-protocol/citadel_ilm/tests",
 ];

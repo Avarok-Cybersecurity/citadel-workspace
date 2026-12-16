@@ -7,10 +7,12 @@
 #
 # Paths are relative to citadel-internal-service/, the whole of which is the agent's source.
 .
-# The Citadel SDK: path dependencies, of which no lockfile records a revision.
+# The Citadel SDK: path dependencies, of which no lockfile records a revision. citadel_ilm is the
+# messaging layer, which was a folder of citadel-internal-service until it moved into the SDK.
 ../citadel-protocol/Cargo.toml
 ../citadel-protocol/async_ip
 ../citadel-protocol/citadel_crypt
+../citadel-protocol/citadel_ilm
 ../citadel-protocol/citadel_io
 ../citadel-protocol/citadel_io_macros
 ../citadel-protocol/citadel_kv

@@ -36,6 +36,11 @@ export function parseConfig(text) {
     return { folder, repo, branch: to.branch, base: { parent: to.parent, upstream: commit, tree } };
   });
   must(new Set(folders.map((f) => f.folder)).size === folders.length, 'a folder is listed twice');
+  // A folder inside another exported folder would reach two repositories, each export carrying it.
+  for (const { folder } of folders) {
+    const outer = folders.find((f) => folder.startsWith(`${f.folder}/`));
+    must(!outer, `${folder} is inside ${outer?.folder}, which is exported too: one folder, one repository`);
+  }
   return { parentRepo: settings.parentRepo, substantial: settings.substantial, folders };
 }
 

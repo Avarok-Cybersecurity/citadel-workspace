@@ -17,7 +17,6 @@ members = [
     "citadel-ihttp-types",
     "citadel-app-sdk-types",
     "citadel-app-abi-inspect",
-    "intersession-layer-messaging", 
     "citadel-internal-service-wasm-client",
     "citadel-internal-service-wasm-agent",
     "citadel-multipath",
@@ -67,7 +66,8 @@ citadel-internal-service-types = { path = "./citadel-internal-service-types", de
 citadel-internal-service = { path = "./citadel-internal-service", default-features = false, version = "0.1.0" }
 citadel-internal-service-connector = { path = "./citadel-internal-service-connector", default-features = false, version = "0.1.0" }
 citadel-internal-service-macros = { path = "./citadel-internal-service-macros", default-features = false, version = "0.1.0" }
-intersession-layer-messaging = { path = "intersession-layer-messaging", default-features = false, version = "0.2.0" }
+# The messaging layer is the SDK's `citadel_ilm`; the alias keeps every `intersession_layer_messaging` name here.
+intersession-layer-messaging = { package = "citadel_ilm", path = "../citadel-protocol/citadel_ilm", default-features = false, version = "0.2.2" }
 citadel-internal-service-wasm-client = { path = "citadel-internal-service-wasm-client", default-features = false, version = "0.1.0" }
 citadel-multipath = { path = "citadel-multipath", default-features = false, version = "0.1.0" }
 citadel-kem-seal = { path = "citadel-kem-seal", version = "0.1.0" }
@@ -136,6 +136,3 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # (native_wt_split_settings_tests.rs) and the same patch; drop both once a wtransport release has it.
 citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
 citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-# The messaging layer names these two by version, for its own repository; here they are the folder.
-citadel_io = { path = "../citadel-protocol/citadel_io" }
-citadel_logging = { path = "../citadel-protocol/citadel_logging" }

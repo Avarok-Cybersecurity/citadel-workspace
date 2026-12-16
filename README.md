@@ -60,7 +60,6 @@ One repository; every folder below is plain files in it:
 |------|------------|
 | `citadel-workspaces/` | React + TypeScript UI |
 | `citadel-internal-service/` | Rust internal service, the local agent |
-| `citadel-internal-service/intersession-layer-messaging/` | Reliable offline-capable messaging |
 | `citadel-workspace-client-ts/` | TypeScript/WASM client bindings |
 | `citadel-workspace-server-kernel/` | Rust workspace server |
 | `citadel-workspace-types/` | Shared Rust protocol types |
@@ -223,8 +222,7 @@ Citadel Workspace is licensed under the GNU Affero General Public License v3.0
 or later (AGPL-3.0-or-later). See [LICENSE](LICENSE).
 
 Folders that were repositories of their own keep their own licenses: the Citadel agent,
-[`citadel-internal-service/`](citadel-internal-service/LICENSE), is MIT, and
-[`intersession-layer-messaging/`](citadel-internal-service/intersession-layer-messaging/LICENSE)
-inside it is Apache-2.0. The Citadel Protocol, [`citadel-protocol/`](citadel-protocol/LICENSE-MIT),
-and the document engine, [`citadel-docs/`](citadel-docs/LICENSE-MIT), are each MIT or Apache-2.0,
-at your choice.
+[`citadel-internal-service/`](citadel-internal-service/LICENSE), is MIT. The Citadel Protocol,
+[`citadel-protocol/`](citadel-protocol/LICENSE-MIT), with its messaging layer
+[`citadel_ilm/`](citadel-protocol/citadel_ilm/LICENSE-MIT), and the document engine,
+[`citadel-docs/`](citadel-docs/LICENSE-MIT), are each MIT or Apache-2.0, at your choice.

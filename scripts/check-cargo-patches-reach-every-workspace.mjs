@@ -12,8 +12,8 @@
  *
  * The root manifest is the source; each other workspace is checked for an identical entry for
  * every patched crate its lock resolves, and its lock for resolving that crate from the patched
- * source. A crate that is a folder here (the messaging layer names the SDK's `citadel_io` and
- * `citadel_logging` by version) must come from a folder: cargo says nothing where such a patch is
+ * source. A crate that is a folder here (as the SDK's `citadel_io` and `citadel_logging` were, named
+ * by version by the messaging layer before it moved into the SDK) must come from a folder: cargo says nothing where such a patch is
  * missing, and takes the published crate.
  */
 import { readFileSync, existsSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// A path-owned suite (the agent's, ILM's) may be skipped only because the path plan says the change
+// A path-owned suite (the agent's, the SDK's) may be skipped only because the path plan says the change
 // does not need it, and only that skip gets past the aggregate and Publish. The aggregate's own
 // shell is run as validate.yml holds it, so these judge the step CI runs, not a copy of its rule.
 import { test } from 'node:test';
@@ -19,16 +19,15 @@ const OTHERS = ['sdk-suite', 'docs-engine-suite', 'docs-engine-bench'];
 
 test("each suite runs for what it tests: its own folder, and the folders that one is built from", () => {
   assert.deepEqual(suitesNotNeeded(['citadel-workspaces/src/App.tsx', 'docs/GATES.md']), ALL);
-  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/citadel-internal-service/src/lib.rs']), ['ilm-suite', ...OTHERS]);
-  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/intersession-layer-messaging/src/lib.rs']), OTHERS);
+  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/citadel-internal-service/src/lib.rs']), OTHERS);
+  assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_ilm/src/lib.rs']), ['docs-engine-suite', 'docs-engine-bench']);
   assert.deepEqual(suitesNotNeeded(['citadel-internal-service/Cargo.lock']), OTHERS);
-  assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_wire/src/lib.rs']), ['ilm-suite', 'docs-engine-suite', 'docs-engine-bench']);
-  assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_io/src/lib.rs']), ['docs-engine-suite', 'docs-engine-bench']);
-  assert.deepEqual(suitesNotNeeded(['citadel-docs/crates/cdoc-edit/src/lib.rs']), ['agent-suite', 'ilm-suite', 'sdk-suite']);
+  assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_wire/src/lib.rs']), ['docs-engine-suite', 'docs-engine-bench']);
+  assert.deepEqual(suitesNotNeeded(['citadel-docs/crates/cdoc-edit/src/lib.rs']), ['agent-suite', 'sdk-suite']);
 });
 
 test('a change to how a suite runs needs it; a change to the plan, or one that cannot be read, needs all', () => {
-  for (const path of ['.github/workflows/validate.yml', '.github/workflows/agent.yml', '.github/workflows/ilm.yml', '.github/actions/rust-toolchain/action.yml']) {
+  for (const path of ['.github/workflows/validate.yml', '.github/workflows/agent.yml', '.github/actions/rust-toolchain/action.yml']) {
     assert.deepEqual(suitesNotNeeded(['README.md', path]), OTHERS, path);
   }
   for (const path of ['.github/workflows/citadel-protocol.yml', '.github/workflows/citadel-docs-bench.yml', 'scripts/ci/workspace-is-folder.sh']) {
@@ -65,11 +64,11 @@ test('the aggregate accepts a skip the plan recorded, in the queue as on a pull 
 });
 
 test('the aggregate refuses the same skip unrecorded, a failure the plan called unneeded, and any other skipped job', () => {
-  const env = { EVENT: 'merge_group', NOT_NEEDED: '["ilm-suite"]' };
-  assert.match(verdict({ 'agent-suite': 'skipped', 'ilm-suite': 'skipped' }, env).out, /did not pass::agent-suite=skipped/);
-  assert.equal(verdict({ 'ilm-suite': 'failure' }, env).ok, false);
-  assert.equal(verdict({ 'ilm-suite': 'cancelled' }, env).ok, false);
-  assert.equal(verdict({ clippy: 'skipped', 'ilm-suite': 'skipped' }, env).ok, false);
+  const env = { EVENT: 'merge_group', NOT_NEEDED: '["sdk-suite"]' };
+  assert.match(verdict({ 'agent-suite': 'skipped', 'sdk-suite': 'skipped' }, env).out, /did not pass::agent-suite=skipped/);
+  assert.equal(verdict({ 'sdk-suite': 'failure' }, env).ok, false);
+  assert.equal(verdict({ 'sdk-suite': 'cancelled' }, env).ok, false);
+  assert.equal(verdict({ clippy: 'skipped', 'sdk-suite': 'skipped' }, env).ok, false);
 });
 
 const TREE = 'a'.repeat(40);
@@ -85,7 +84,7 @@ test('Publish accepts the recorded skip of a path-owned suite', () => {
 
 test('Publish refuses every other skip: unrecorded, recorded for another suite, or recorded for a job no path plan owns', () => {
   const skipped = jobs({ name: 'Agent suite', conclusion: 'skipped' });
-  for (const rec of [record([]), record(undefined), record(['ilm-suite']), record(['Agent suite'])]) {
+  for (const rec of [record([]), record(undefined), record(['sdk-suite']), record(['Agent suite'])]) {
     assert.match(why(rec, skipped), /Agent suite=skipped/, JSON.stringify(rec.not_needed));
   }
   assert.match(why(record(['unit-tests', 'toString']), jobs({ name: 'unit-tests', conclusion: 'skipped' })), /unit-tests=skipped/);

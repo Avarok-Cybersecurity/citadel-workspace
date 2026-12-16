@@ -23,7 +23,7 @@ test('the agent release check is derived, run behind the sign-in wrapper, and no
 
 test("pre-push runs it when the agent's workspace, ILM, the SDK or the agent crate changes", () => {
   assert.ok(selects('pre-push', ['citadel-internal-service/citadel-internal-service/src/lib.rs']), 'the agent workspace');
-  assert.ok(selects('pre-push', ['citadel-internal-service/intersession-layer-messaging/src/lib.rs']), 'ILM');
+  assert.ok(selects('pre-push', ['citadel-protocol/citadel_ilm/src/lib.rs']), 'ILM, compiled into the agent');
   assert.ok(selects('pre-push', ['citadel-protocol/citadel_wire/src/lib.rs']), 'the SDK');
   assert.ok(selects('pre-push', ['citadel-workspace-internal-service/src/run.rs']), 'the agent crate');
   assert.ok(selects('pre-push', ['citadel-workspace-internal-service/Cargo.toml']), 'its version');

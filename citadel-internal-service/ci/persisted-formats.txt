@@ -53,8 +53,8 @@ opaque DeviceId
 opaque Box
 
 # ILM's fan-out record (which device streams carry each message to an account), in LocalDB under
-# `ilm_fanouts` and read back by every later build (intersession-layer-messaging/src/
-# fanout_stored.rs). The first format was bare bincode of `FanoutBook`, with no envelope: it wrote
+# `ilm_fanouts` and read back by every later build (citadel-protocol/citadel_ilm/src/
+# fanout_stored.rs; paths here are relative to citadel-internal-service/). The first format was bare bincode of `FanoutBook`, with no envelope: it wrote
 # devices in the wire form, which drops the device, and is still read, never written. Devices are
 # stored as `MessageMetadata::stored_peer` bytes; the message template is the queue's `M`.
-root StoredFanoutBook intersession-layer-messaging/src/fanout_stored.rs FANOUT_FORMAT_V
+root StoredFanoutBook ../citadel-protocol/citadel_ilm/src/fanout_stored.rs FANOUT_FORMAT_V

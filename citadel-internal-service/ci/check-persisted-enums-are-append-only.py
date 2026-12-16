@@ -13,9 +13,9 @@ or reordered, or a field is added, removed, retyped or reordered. That is the
 
 ci/persisted-formats.txt names the ROOTS (the types such bytes are encoded
 as). This walks every type reachable from each root through the source --
-field types, variant fields, type aliases, across this workspace,
-intersession-layer-messaging included -- and compares each with its
-definition at the base revision:
+field types, variant fields, type aliases, across this workspace and the
+messaging layer it compiles (the SDK's citadel_ilm) -- and compares each with
+its definition at the base revision:
 
   * an enum's variants at the base must be a prefix of its variants now, each
     with identical fields (so a NEW variant may only be appended);
@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -45,6 +46,11 @@ CONFIG = os.path.join(ROOT_DIR, "ci", "persisted-formats.txt")
 TOP = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=ROOT_DIR, check=True, capture_output=True, text=True).stdout.strip()
 AGENT = os.path.relpath(ROOT_DIR, os.path.realpath(TOP)).replace(os.sep, "/")
 FOLDED = "scripts/folded-sources.json"
+# Trees outside this workspace whose types are persisted, relative to it: the messaging layer.
+OUTSIDE = ["../citadel-protocol/citadel_ilm"]
+# Where a tree was at an earlier base, keyed by where it is now, so a base before the move
+# compares each type with itself at its new path.
+MOVED = {"intersession-layer-messaging/": "../citadel-protocol/citadel_ilm/"}
 IDENT = re.compile(r"\b[A-Z][A-Za-z0-9_]*\b")
 DECL = re.compile(r"\b(enum|struct|type)\s+([A-Z][A-Za-z0-9_]*)")
 
@@ -71,7 +77,7 @@ def is_source(path: str) -> bool:
 
 def worktree_sources() -> dict[str, str]:
     out: dict[str, str] = {}
-    for path in git("ls-files").decode().splitlines():
+    for path in git("ls-files", "--", ".", *OUTSIDE).decode().splitlines():
         full = os.path.join(ROOT_DIR, path)
         if is_source(path) and os.path.isfile(full):
             with open(full, encoding="utf-8") as f:
@@ -98,7 +104,7 @@ def folded_repo(path: str) -> str:
 def base_sources(base: str) -> dict[str, str]:
     """This workspace's sources at `base`. A base from before the fold records the agent, and ILM
     inside it, as submodule commits: their objects are fetched from the repositories they were."""
-    found = entries_at(base, AGENT)
+    found = entries_at(base, AGENT, *(posixpath.normpath(f"{AGENT}/{tree}") for tree in OUTSIDE))
     blobs: list[tuple[str, str]] = []
     while found:
         kind, sha, path = found.pop()
@@ -110,7 +116,10 @@ def base_sources(base: str) -> dict[str, str]:
                 git("fetch", "--quiet", "--no-tags", repo, sha)  # fails loudly if it cannot
             found += [(k, s, f"{path}/{p}") for k, s, p in entries_at(sha)]
         elif is_source(path):
-            blobs.append((sha, path[len(AGENT) + 1 :]))
+            rel = posixpath.relpath(path, AGENT)
+            for old, new in MOVED.items():
+                rel = new + rel[len(old) :] if rel.startswith(old) else rel
+            blobs.append((sha, rel))
     if not blobs:
         raise RuntimeError(f"{AGENT} holds no Rust source at {base}, so this check would compare nothing")
     raw = git("cat-file", "--batch", data="".join(f"{sha}\n" for sha, _ in blobs).encode())

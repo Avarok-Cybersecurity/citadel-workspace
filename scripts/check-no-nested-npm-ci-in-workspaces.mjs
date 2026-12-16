@@ -23,7 +23,7 @@ const workspaces = new Set(
 if (workspaces.size === 0) throw new Error('root package.json declares no workspaces');
 
 /**
- * Every workflow file: agent.yml's and ilm.yml's jobs install into the SAME tree.
+ * Every workflow file: agent.yml's jobs install into the SAME tree.
  *
  * This once read only one repository's `.github/workflows`, while the UI's own lint
  * job carried the exact pattern above — a nested `npm ci` in

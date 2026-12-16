@@ -967,6 +967,7 @@ dependencies = [
  "citadel-multipath",
  "citadel-release-signature",
  "citadel_crypt",
+ "citadel_ilm",
  "citadel_io",
  "citadel_proto",
  "citadel_sdk",
@@ -977,7 +978,6 @@ dependencies = [
  "hmac",
  "if-watch",
  "image",
- "intersession-layer-messaging",
  "libc",
  "log",
  "parking_lot",
@@ -1013,12 +1013,12 @@ dependencies = [
  "bincode2",
  "bytes",
  "citadel-internal-service-types",
+ "citadel_ilm",
  "citadel_io",
  "citadel_logging",
  "citadel_user",
  "futures",
  "futures-util",
- "intersession-layer-messaging",
  "log",
  "parking_lot",
  "rustls-pemfile",
@@ -1331,6 +1331,30 @@ dependencies = [
  "sysinfo",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "citadel_ilm"
+version = "0.2.2"
+dependencies = [
+ "async-trait",
+ "auto_impl",
+ "bincode2",
+ "brotli",
+ "citadel_io",
+ "citadel_logging",
+ "dashmap",
+ "flate2",
+ "futures",
+ "itertools 0.14.0",
+ "js-sys",
+ "log",
+ "num",
+ "serde",
+ "tokio",
+ "wasm-bindgen-futures",
+ "wasmtimer 0.2.1",
+ "zstd-rs",
 ]
 
 [[package]]
@@ -3348,30 +3372,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "hybrid-array",
-]
-
-[[package]]
-name = "intersession-layer-messaging"
-version = "0.2.2"
-dependencies = [
- "async-trait",
- "auto_impl",
- "bincode2",
- "brotli",
- "citadel_io",
- "citadel_logging",
- "dashmap",
- "flate2",
- "futures",
- "itertools 0.14.0",
- "js-sys",
- "log",
- "num",
- "serde",
- "tokio",
- "wasm-bindgen-futures",
- "wasmtimer 0.2.1",
- "zstd-rs",
 ]
 
 [[package]]
