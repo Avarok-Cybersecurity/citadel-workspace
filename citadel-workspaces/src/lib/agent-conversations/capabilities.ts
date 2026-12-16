@@ -190,7 +190,7 @@ export function agentCapabilities(): Promise<AgentOffers> {
   // Bounded: a leader with no socket that will declare answers "not connected" (agent-not-connected.ts).
   if (route.isLeader()) {
     let wake: (answer: Promise<AgentOffers>) => void = (): void => undefined;
-    const declared: Promise<AgentOffers> = new Promise<AgentOffers>((resolve, reject) => { wake = (a) => { a.then(resolve, reject); }; leaderWaiters.push(wake); });
+    const declared: Promise<AgentOffers> = new Promise<AgentOffers>((resolve, reject) => { wake = (a: Promise<AgentOffers>): void => { a.then(resolve, reject); }; leaderWaiters.push(wake); });
     return untilDeclaredWithin(declared, LEADER_DECLARATION_WAIT_MS, (): void => { leaderWaiters = leaderWaiters.filter((w) => w !== wake); });
   }
   const asked: Promise<AgentOffers> = route.askLeader().then(
