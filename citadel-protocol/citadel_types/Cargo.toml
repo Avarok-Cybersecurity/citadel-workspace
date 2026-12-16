@@ -39,6 +39,8 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_
 [dev-dependencies]
 # A self-describing format, to check `SecBuffer`'s serde form against `BytesMut`'s.
 serde_json = { workspace = true, features = ["std"] }
+# The guarantee algebra's compile-fail cases (tests/guarantees_ui.rs).
+trybuild = { workspace = true }
 
 [features]
 typescript = ["ts-rs"]

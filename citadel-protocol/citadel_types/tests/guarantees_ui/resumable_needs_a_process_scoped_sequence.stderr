@@ -1,0 +1,59 @@
+error[E0277]: the trait bound `Tcp: citadel_types::guarantees::AtMostOnce<citadel_types::guarantees::scope::Process>` is not satisfied
+  --> tests/guarantees_ui/resumable_needs_a_process_scoped_sequence.rs:23:20
+   |
+23 | impl Resumable for Tcp {
+   |                    ^^^ unsatisfied trait bound
+   |
+help: the trait `AtMostOnce<citadel_types::guarantees::scope::Process>` is not implemented for `Tcp`
+      but trait `AtMostOnce<citadel_types::guarantees::scope::Connection>` is implemented for it
+  --> tests/guarantees_ui/resumable_needs_a_process_scoped_sequence.rs:8:1
+   |
+ 8 | guarantees! { Tcp => Checksum, Ordered, Reliable, AtMostOnce; }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `citadel_types::guarantees::scope::Connection`, found `citadel_types::guarantees::scope::Process`
+note: required by a bound in `citadel_types::guarantees::Resumable`
+  --> src/guarantees/nature.rs
+   |
+   | pub trait Resumable: Ordered<Process> + Reliable<Process> + AtMostOnce<Process> {
+   |                                                             ^^^^^^^^^^^^^^^^^^^ required by this bound in `Resumable`
+   = note: this error originates in the macro `$crate::__guarantee_impl` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Tcp: citadel_types::guarantees::Reliable<citadel_types::guarantees::scope::Process>` is not satisfied
+  --> tests/guarantees_ui/resumable_needs_a_process_scoped_sequence.rs:23:20
+   |
+23 | impl Resumable for Tcp {
+   |                    ^^^ unsatisfied trait bound
+   |
+help: the trait `Reliable<citadel_types::guarantees::scope::Process>` is not implemented for `Tcp`
+      but trait `Reliable<citadel_types::guarantees::scope::Connection>` is implemented for it
+  --> tests/guarantees_ui/resumable_needs_a_process_scoped_sequence.rs:8:1
+   |
+ 8 | guarantees! { Tcp => Checksum, Ordered, Reliable, AtMostOnce; }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `citadel_types::guarantees::scope::Connection`, found `citadel_types::guarantees::scope::Process`
+note: required by a bound in `citadel_types::guarantees::Resumable`
+  --> src/guarantees/nature.rs
+   |
+   | pub trait Resumable: Ordered<Process> + Reliable<Process> + AtMostOnce<Process> {
+   |                                         ^^^^^^^^^^^^^^^^^ required by this bound in `Resumable`
+   = note: this error originates in the macro `$crate::__guarantee_impl` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Tcp: citadel_types::guarantees::Ordered<citadel_types::guarantees::scope::Process>` is not satisfied
+  --> tests/guarantees_ui/resumable_needs_a_process_scoped_sequence.rs:23:20
+   |
+23 | impl Resumable for Tcp {
+   |                    ^^^ unsatisfied trait bound
+   |
+help: the trait `Ordered<citadel_types::guarantees::scope::Process>` is not implemented for `Tcp`
+      but trait `Ordered<citadel_types::guarantees::scope::Connection>` is implemented for it
+  --> tests/guarantees_ui/resumable_needs_a_process_scoped_sequence.rs:8:1
+   |
+ 8 | guarantees! { Tcp => Checksum, Ordered, Reliable, AtMostOnce; }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `citadel_types::guarantees::scope::Connection`, found `citadel_types::guarantees::scope::Process`
+note: required by a bound in `citadel_types::guarantees::Resumable`
+  --> src/guarantees/nature.rs
+   |
+   | pub trait Resumable: Ordered<Process> + Reliable<Process> + AtMostOnce<Process> {
+   |                      ^^^^^^^^^^^^^^^^ required by this bound in `Resumable`
+   = note: this error originates in the macro `$crate::__guarantee_impl` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)

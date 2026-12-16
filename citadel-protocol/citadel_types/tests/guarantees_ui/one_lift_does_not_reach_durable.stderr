@@ -1,0 +1,101 @@
+error[E0277]: the trait bound `Tcp: citadel_types::guarantees::Ordered<citadel_types::guarantees::scope::Process>` is not satisfied
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:17:15
+   |
+17 |     durable::<Resuming<Tcp>>();
+   |               ^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Ordered<citadel_types::guarantees::scope::Process>` is not implemented for `Tcp`
+      but trait `Ordered<citadel_types::guarantees::scope::Connection>` is implemented for it
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:9:1
+   |
+ 9 | / guarantees! {
+10 | |     Tcp => Checksum, Ordered, Reliable, AtMostOnce;
+11 | |     Resuming<C> where [C] => over C: keep(Checksum) lift(Ordered, Reliable, AtMostOnce) add();
+12 | | }
+   | |_^
+   = help: for that trait implementation, expected `citadel_types::guarantees::scope::Connection`, found `citadel_types::guarantees::scope::Process`
+note: required for `Resuming<Tcp>` to implement `citadel_types::guarantees::Ordered<citadel_types::guarantees::scope::Durable>`
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:9:1
+   |
+ 9 | / guarantees! {
+10 | |     Tcp => Checksum, Ordered, Reliable, AtMostOnce;
+11 | |     Resuming<C> where [C] => over C: keep(Checksum) lift(Ordered, Reliable, AtMostOnce) add();
+   | |     ^^^^^^^^^^^
+12 | | }
+   | |_^ unsatisfied trait bound introduced here
+   = note: required for `Resuming<Tcp>` to implement `StreamLike<citadel_types::guarantees::scope::Durable>`
+   = note: required for `Resuming<Tcp>` to implement `citadel_types::guarantees::DurableStream`
+note: required by a bound in `durable`
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:14:15
+   |
+14 | fn durable<T: DurableStream>() {}
+   |               ^^^^^^^^^^^^^ required by this bound in `durable`
+   = note: this error originates in the macro `$crate::__guarantee_impl` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Tcp: citadel_types::guarantees::Reliable<citadel_types::guarantees::scope::Process>` is not satisfied
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:17:15
+   |
+17 |     durable::<Resuming<Tcp>>();
+   |               ^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Reliable<citadel_types::guarantees::scope::Process>` is not implemented for `Tcp`
+      but trait `Reliable<citadel_types::guarantees::scope::Connection>` is implemented for it
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:9:1
+   |
+ 9 | / guarantees! {
+10 | |     Tcp => Checksum, Ordered, Reliable, AtMostOnce;
+11 | |     Resuming<C> where [C] => over C: keep(Checksum) lift(Ordered, Reliable, AtMostOnce) add();
+12 | | }
+   | |_^
+   = help: for that trait implementation, expected `citadel_types::guarantees::scope::Connection`, found `citadel_types::guarantees::scope::Process`
+note: required for `Resuming<Tcp>` to implement `citadel_types::guarantees::Reliable<citadel_types::guarantees::scope::Durable>`
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:9:1
+   |
+ 9 | / guarantees! {
+10 | |     Tcp => Checksum, Ordered, Reliable, AtMostOnce;
+11 | |     Resuming<C> where [C] => over C: keep(Checksum) lift(Ordered, Reliable, AtMostOnce) add();
+   | |     ^^^^^^^^^^^
+12 | | }
+   | |_^ unsatisfied trait bound introduced here
+   = note: required for `Resuming<Tcp>` to implement `StreamLike<citadel_types::guarantees::scope::Durable>`
+   = note: required for `Resuming<Tcp>` to implement `citadel_types::guarantees::DurableStream`
+note: required by a bound in `durable`
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:14:15
+   |
+14 | fn durable<T: DurableStream>() {}
+   |               ^^^^^^^^^^^^^ required by this bound in `durable`
+   = note: this error originates in the macro `$crate::__guarantee_impl` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Tcp: citadel_types::guarantees::AtMostOnce<citadel_types::guarantees::scope::Process>` is not satisfied
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:17:15
+   |
+17 |     durable::<Resuming<Tcp>>();
+   |               ^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `AtMostOnce<citadel_types::guarantees::scope::Process>` is not implemented for `Tcp`
+      but trait `AtMostOnce<citadel_types::guarantees::scope::Connection>` is implemented for it
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:9:1
+   |
+ 9 | / guarantees! {
+10 | |     Tcp => Checksum, Ordered, Reliable, AtMostOnce;
+11 | |     Resuming<C> where [C] => over C: keep(Checksum) lift(Ordered, Reliable, AtMostOnce) add();
+12 | | }
+   | |_^
+   = help: for that trait implementation, expected `citadel_types::guarantees::scope::Connection`, found `citadel_types::guarantees::scope::Process`
+note: required for `Resuming<Tcp>` to implement `citadel_types::guarantees::AtMostOnce<citadel_types::guarantees::scope::Durable>`
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:9:1
+   |
+ 9 | / guarantees! {
+10 | |     Tcp => Checksum, Ordered, Reliable, AtMostOnce;
+11 | |     Resuming<C> where [C] => over C: keep(Checksum) lift(Ordered, Reliable, AtMostOnce) add();
+   | |     ^^^^^^^^^^^
+12 | | }
+   | |_^ unsatisfied trait bound introduced here
+   = note: required for `Resuming<Tcp>` to implement `StreamLike<citadel_types::guarantees::scope::Durable>`
+   = note: required for `Resuming<Tcp>` to implement `citadel_types::guarantees::DurableStream`
+note: required by a bound in `durable`
+  --> tests/guarantees_ui/one_lift_does_not_reach_durable.rs:14:15
+   |
+14 | fn durable<T: DurableStream>() {}
+   |               ^^^^^^^^^^^^^ required by this bound in `durable`
+   = note: this error originates in the macro `$crate::__guarantee_impl` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)

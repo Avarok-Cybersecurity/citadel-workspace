@@ -1,0 +1,18 @@
+error[E0080]: evaluation panicked: a journal longer than the replay window resends frames the window refuses
+  --> tests/guarantees_ui/journal_longer_than_the_replay_window.rs:10:15
+   |
+10 | const _: () = assert_journal_fits::<Session>(8192);
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `_` failed inside this call
+   |
+note: inside `citadel_types::guarantees::assert_journal_fits::<Session>`
+  --> $RUST/core/src/panic.rs
+   |
+   = note: the failure occurred here
+   |
+  ::: src/guarantees/mod.rs
+   |
+   | /     assert!(
+   | |         max_frames <= C::WINDOW,
+   | |         "a journal longer than the replay window resends frames the window refuses"
+   | |     );
+   | |_____- in this macro invocation

@@ -1,0 +1,16 @@
+error[E0277]: the trait bound `Session: citadel_types::guarantees::Checksum` is not satisfied
+ --> tests/guarantees_ui/authenticated_without_checksum.rs:7:15
+  |
+7 | guarantees! { Session => Confidential, Authenticated; }
+  |               ^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `citadel_types::guarantees::Checksum` is not implemented for `Session`
+ --> tests/guarantees_ui/authenticated_without_checksum.rs:6:1
+  |
+6 | pub struct Session;
+  | ^^^^^^^^^^^^^^^^^^
+note: required by a bound in `citadel_types::guarantees::Authenticated`
+ --> src/guarantees/markers.rs
+  |
+  | pub trait Authenticated: Checksum {}
+  |                          ^^^^^^^^ required by this bound in `Authenticated`

@@ -73,6 +73,9 @@ pub mod crypto;
 /// Error types and handling.
 pub mod errors;
 
+/// What each transport and layer guarantees, as marker traits checked by the compiler.
+pub mod guarantees;
+
 /// Protocol-specific message and data types.
 pub mod proto;
 

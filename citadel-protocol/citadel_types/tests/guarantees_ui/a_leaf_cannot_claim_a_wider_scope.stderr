@@ -1,0 +1,25 @@
+error: no rules expected `(`
+ --> tests/guarantees_ui/a_leaf_cannot_claim_a_wider_scope.rs:7:1
+  |
+7 | guarantees! { Tcp => Checksum, Reliable(Process); }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no rules expected this token in macro call
+  |
+note: while trying to match meta-variable `$g:ident`
+ --> src/guarantees/label.rs
+  |
+  |     ($set:ident; $g:ident) => {
+  |                  ^^^^^^^^
+  = note: this error originates in the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: no rules expected `(`
+ --> tests/guarantees_ui/a_leaf_cannot_claim_a_wider_scope.rs:7:1
+  |
+7 | guarantees! { Tcp => Checksum, Reliable(Process); }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no rules expected this token in macro call
+  |
+note: while trying to match `Reliable`
+ --> src/guarantees/label.rs
+  |
+  |     ([$($gen:tt)*] $ty:ty; [$($w:tt)*]; Reliable) => { $crate::__guarantee_impl!(@at_connection [$($gen)*] $ty; [$($w)*]; Reliable)...
+  |                                         ^^^^^^^^
+  = note: this error originates in the macro `$crate::__guarantee_each` which comes from the expansion of the macro `guarantees` (in Nightly builds, run with -Z macro-backtrace for more info)
