@@ -19,6 +19,7 @@ import { MobileDrawerHeader } from "./MobileDrawerHeader";
 import { NoticeShelf } from './notice-shelf/NoticeShelf';
 import { DrawerWorkspaceName } from './DrawerWorkspaceName';
 import { WorkspaceNoticeContext } from './workspace-notice';
+import { OngoingCallBar } from '@/components/call/OngoingCallBar';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -99,6 +100,8 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           // lines at 375px. A workspace notice is a row above the page, which takes what is left.
           className="min-h-0 has-[>[data-notice]]:flex has-[>[data-notice]]:flex-col [&:has(>[data-notice])>:not([data-notice])]:min-h-0 [&:has(>[data-notice])>:not([data-notice])]:flex-1 flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] peer-data-[shown=true]:pt-0 pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
         >
+          {/* A call whose header is not on screen: a row above the page, like a notice. */}
+          <OngoingCallBar placement="shell" />
           {notice}
           {children}
         </main>

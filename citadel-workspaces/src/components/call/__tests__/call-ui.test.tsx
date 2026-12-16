@@ -105,7 +105,7 @@ describe('CallControls', () => {
     // control is the worst possible direction to be wrong in.
     const onToggleMic: Mock = vi.fn();
     const { rerender } = render(
-      <CallControls media={VIDEO} canToggleVideo canToggleMic onToggleMic={onToggleMic} onToggleCamera={noop} onLeave={noop} running={false} />,
+      <CallControls media={VIDEO} canToggleVideo canToggleMic onToggleMic={onToggleMic} onToggleCamera={noop} onLeave={noop} />,
     );
 
     const mic: HTMLElement = screen.getByRole('button', { name: 'Microphone' });
@@ -114,7 +114,7 @@ describe('CallControls', () => {
     expect(onToggleMic).toHaveBeenCalled();
 
     rerender(
-      <CallControls media={MUTED} canToggleVideo canToggleMic onToggleMic={onToggleMic} onToggleCamera={noop} onLeave={noop} running={false} />,
+      <CallControls media={MUTED} canToggleVideo canToggleMic onToggleMic={onToggleMic} onToggleCamera={noop} onLeave={noop} />,
     );
 
     // Same name, different state. That is the whole contract.
@@ -124,23 +124,14 @@ describe('CallControls', () => {
     );
   });
 
-  it('keeps Leave available even while connecting', () => {
+  it('keeps End available even while connecting', () => {
     // Being unable to abandon a call that is still connecting is the worst
     // version of this component.
     render(
-      <CallControls media={AUDIO_ONLY} canToggleVideo={false} canToggleMic={false} micBlockedReason="Available once the call connects" onToggleMic={noop} onToggleCamera={noop} onLeave={noop} running={false} />,
+      <CallControls media={AUDIO_ONLY} canToggleVideo={false} canToggleMic={false} micBlockedReason="Available once the call connects" onToggleMic={noop} onToggleCamera={noop} onLeave={noop} />,
     );
 
-    expect(screen.getByRole('button', { name: /leave/i })).toBeEnabled();
-  });
-
-  it('hides the timer from screen readers', () => {
-    // Announcing it every second would make the call unusable with a reader.
-    render(
-      <CallControls media={VIDEO} canToggleVideo canToggleMic onToggleMic={noop} onToggleCamera={noop} onLeave={noop} running={false} />,
-    );
-
-    expect(screen.getByTestId('call-duration')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('button', { name: 'End call' })).toBeEnabled();
   });
 });
 
@@ -190,9 +181,6 @@ describe('CallStage', () => {
     selfUsername: 'Me',
     localStream: null,
     remoteStreams: new Map<bigint, MediaStream>(),
-    onToggleMic: vi.fn(),
-    onToggleCamera: vi.fn(),
-    onLeave: vi.fn(),
   };
 
   it('renders a tile for each participant plus ourselves', () => {
@@ -235,13 +223,6 @@ describe('CallStage', () => {
     expect(screen.queryByTestId('participant-tile--1')).not.toBeInTheDocument();
   });
 
-  it('shows a ringing state rather than an empty grid before anyone answers', () => {
-    render(<CallStage call={callState({ status: 'ringing-out' })} {...props} />);
-
-    expect(screen.getByTestId('call-ringing')).toBeInTheDocument();
-    expect(screen.queryByTestId('call-participants')).not.toBeInTheDocument();
-  });
-
   it('explains a failure instead of showing a dead call surface', () => {
     render(
       <CallStage call={callState({ status: 'failed', reason: 'this peer connected without UDP' })} {...props} />,
@@ -274,7 +255,7 @@ describe('CallStage', () => {
     });
     render(<CallStage call={call} {...props} />);
 
-    expect(screen.getByRole('region', { name: /call in progress with 2 people/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Call video, 2 people' })).toBeInTheDocument();
   });
 });
 
@@ -284,7 +265,7 @@ describe('CallEntryButtons', () => {
   it('offers audio and video separately', async () => {
     const onStartCall: Mock = vi.fn();
     render(
-      <CallEntryButtons video targetName="Alice" canCall inCall={false} capability={supported} onStartCall={onStartCall} onLeave={vi.fn()} />,
+      <CallEntryButtons video targetName="Alice" canCall capability={supported} onStartCall={onStartCall} />,
     );
 
     await userEvent.click(screen.getByRole('button', { name: /start audio call with alice/i }));
@@ -298,7 +279,7 @@ describe('CallEntryButtons', () => {
     // A control that disappears teaches the user the feature does not exist;
     // one that explains itself teaches them what to fix.
     render(
-      <CallEntryButtons video targetName="Alice" canCall={false} inCall={false} capability={supported} onStartCall={vi.fn()} onLeave={vi.fn()} />,
+      <CallEntryButtons video targetName="Alice" canCall={false} capability={supported} onStartCall={vi.fn()} />,
     );
 
     expect(screen.getByTestId('call-unavailable')).toBeInTheDocument();
@@ -311,25 +292,11 @@ describe('CallEntryButtons', () => {
         video
         targetName="Alice"
         canCall
-        inCall={false}
         capability={{ supported: false, reason: 'This browser does not support WebCodecs, which calls require.' }}
         onStartCall={vi.fn()}
-        onLeave={vi.fn()}
       />,
     );
 
     expect(screen.getByTestId('call-unavailable')).toBeInTheDocument();
-  });
-
-  it('replaces both buttons with a single leave control during a call', async () => {
-    // Offering "call" during a call is how people start a second one by mistake.
-    const onLeave: Mock = vi.fn();
-    render(
-      <CallEntryButtons video targetName="Alice" canCall inCall capability={supported} onStartCall={vi.fn()} onLeave={onLeave} />,
-    );
-
-    expect(screen.queryByTestId('call-start-audio')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /leave call with alice/i }));
-    expect(onLeave).toHaveBeenCalled();
   });
 });

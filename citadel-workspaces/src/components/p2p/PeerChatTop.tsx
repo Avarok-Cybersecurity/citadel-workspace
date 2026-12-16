@@ -3,7 +3,9 @@
  * Citadel session (paused, waiting for their acceptance) and the docked call. These are
  * properties of the session, not of a chat, so they stay out of the shared pane.
  */
+import { useEffect } from 'react';
 import { P2PChatHeader } from './P2PChatHeader';
+import { registerViewedPeerChat } from '@/components/call/call-stage-presence';
 import { PausedBanner } from './PausedBanner';
 import { ConnectRequestBanner } from './ConnectRequestBanner';
 import { DockedCall } from './DockedCall';
@@ -36,6 +38,8 @@ interface PeerChatTopProps {
 }
 
 export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, call, share, route, supervisor, onBack }: PeerChatTopProps): JSX.Element {
+  // A call ringing from this peer rings in this header; the app-wide card stands down (RingingCall).
+  useEffect(() => registerViewedPeerChat(peer.cid), [peer.cid]);
   const openFiles: (() => void) | null = usePeerFilesOpener(peer.cid, status.accepted);
   const identity: PeerIdentityBinding = usePeerIdentity(sessionCid, peer.cid);
   const acceptKey = async (fingerprint: string): Promise<void> => {
@@ -65,11 +69,10 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         onBack={onBack}
         call={{
           canCall: status.connected,
-          inCall: call.active,
           capability: callCapabilityWhile(pause.status, call.capability),
           onStartCall: call.startCall,
-          onLeave: call.leave,
         }}
+        liveCall={call.call}
       />
       {share.dialog}
       {paused && <PausedBanner busy={pause.busy} onResume={pause.resume} />}

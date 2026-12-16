@@ -12,7 +12,7 @@
  * is a fake: it is the manager's one I/O boundary (signals and media sessions),
  * and nothing here is about what crosses it.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import userEvent from '@testing-library/user-event';
@@ -85,7 +85,7 @@ async function pressReturn(call: CallState): Promise<string> {
     <CallContext.Provider value={{ call, leave: vi.fn() } as unknown as CallContextValue}>
       <ConfirmDialogProvider>
         <MemoryRouter initialEntries={['/files']}>
-          <OngoingCallBar />
+          <OngoingCallBar placement="shell" />
           <Routes>
             <Route path="*" element={<Where />} />
           </Routes>
@@ -93,13 +93,16 @@ async function pressReturn(call: CallState): Promise<string> {
       </ConfirmDialogProvider>
     </CallContext.Provider>,
   );
-  await userEvent.click(screen.getByRole('button', { name: 'Return' }));
+  await userEvent.click(await screen.findByTestId('ongoing-call-return'));
   // Return is guarded (it may ask about an unsaved edit first), so it lands a tick later.
   await waitFor((): void => { expect(screen.getByTestId('where').textContent).not.toBe('/files'); });
   return screen.getByTestId('where').textContent ?? '';
 }
 
 describe('Return on the ongoing-call bar', () => {
+  // The strip is loaded lazily; transformed here, outside any wait, so a loaded worker cannot time out the first test.
+  beforeAll(async (): Promise<void> => { await import('../OngoingCallStrip'); });
+
   beforeEach(() => {
     cleanup();
     forgetAllTabs();

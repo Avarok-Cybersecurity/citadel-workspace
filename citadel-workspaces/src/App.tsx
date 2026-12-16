@@ -93,12 +93,12 @@ const App: () => JSX.Element = (): JSX.Element => {
             <BrowserRouter>
               <DocumentTitle />
               <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher /><InstalledAgentUpdates /></Suspense>
-              {/* Inside the router because its Return button navigates, above
-                  the routes because a running call has to stay visible on all
-                  of them. It lived in CallLayer, which is above the router --
-                  so its useNavigate() threw on every render and took the whole
-                  app down to the error boundary. */}
-              <OngoingCallBar />
+              {/* Inside the router because its Return button navigates. It lived in
+                  CallLayer, above the router, so its useNavigate() threw on every
+                  render and took the whole app down to the error boundary. This
+                  copy covers the pages outside the signed-in shell; the shell
+                  draws its own at the top of its content area (AppLayout). */}
+              <OngoingCallBar placement="page" />
               <Suspense fallback={null}><RecoveryPortsProvider /></Suspense>
               <FileOpenersProvider><AppRoutes /></FileOpenersProvider>
             </BrowserRouter>

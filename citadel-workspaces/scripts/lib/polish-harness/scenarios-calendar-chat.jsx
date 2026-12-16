@@ -177,7 +177,7 @@ function Header() {
             connectionRoute={{ path: 'server_relay', upgrading: false }} supervisor={null}
             onSettingsClick={() => {}} onOpenFiles={() => {}} onShare={() => {}}
             calendar={{ kind: 'peer_chat', peer: LONG_PEER }}
-            call={{ canCall: true, inCall: false, capability: { supported: true }, onStartCall: () => {}, onLeave: () => {} }}
+            call={{ canCall: true, capability: { supported: true }, onStartCall: () => {} }}
           />
           </PermissionsProvider>
         </WorkspaceContext.Provider>

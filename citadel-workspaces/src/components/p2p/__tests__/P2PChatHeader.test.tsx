@@ -19,10 +19,8 @@ const ONLINE: PeerPresence = { status: MessagingLayerType.Online, lastUpdate: 0 
 
 const callProps: ComponentProps<typeof P2PChatHeader>['call'] = {
   canCall: true,
-  inCall: false,
   capability: { supported: true },
   onStartCall: vi.fn(),
-  onLeave: vi.fn(),
 };
 
 function renderHeader(): RenderResult {
@@ -86,7 +84,7 @@ describe('the shared files row, in the header\'s menu', () => {
     render(
       <P2PChatHeader onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
         isConnected={false} isRegistered={false} connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null}
-        call={{ canCall: false, inCall: false, capability: { supported: true }, onStartCall: vi.fn(), onLeave: vi.fn() }} />,
+        call={{ canCall: false, capability: { supported: true }, onStartCall: vi.fn() }} />,
     );
     await userEvent.click(screen.getByTestId('chat-more-actions'));
     expect(screen.getByTestId('chat-files-button')).toHaveAttribute('aria-disabled', 'true');
