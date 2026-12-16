@@ -128,6 +128,10 @@ pub(crate) mod platform_ops;
 pub(crate) mod route_race;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod route_race_tests;
+#[cfg(any(target_family = "wasm", test))]
+pub(crate) mod rtc_candidates;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod rtc_candidates_tests;
 pub(crate) mod server_endpoint_store;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance;

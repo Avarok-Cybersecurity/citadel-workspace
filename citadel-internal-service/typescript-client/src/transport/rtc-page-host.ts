@@ -11,12 +11,13 @@ import type {
     PageToWorker,
     PeerConnectionLike,
     RtcPageHostDeps,
+    WireCandidate,
     WireChannel,
     WireDescription,
     WireRoute,
     WorkerToPage,
 } from './rtc-page-types.js';
-import { field, gatherCandidates, isArrayBuffer, selectedRoute, toBrowserCandidate } from './rtc-page-util.js';
+import { addCandidates, field, gatherCandidates, isArrayBuffer, selectedRoute } from './rtc-page-util.js';
 
 /** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
 const RELIABLE_LABEL = 'citadel';
@@ -148,14 +149,14 @@ export class RtcPageHost {
             case 'accept': {
                 const gathered = gatherCandidates(pc);
                 await pc.setRemoteDescription({ type: 'offer', sdp: m.offer.sdp });
-                for (const c of m.offer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
+                await addRemote(m.peer, pc, m.offer.ice_candidates);
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription({ type: 'answer', sdp: answer.sdp ?? '' });
                 return { description: { sdp: answer.sdp ?? '', ice_candidates: await gathered } };
             }
             case 'answer': {
                 await pc.setRemoteDescription({ type: 'answer', sdp: m.answer.sdp });
-                for (const c of m.answer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
+                await addRemote(m.peer, pc, m.answer.ice_candidates);
                 return {};
             }
             case 'open': {
@@ -189,6 +190,14 @@ export class RtcPageHost {
         const peer = this.peers.get(id);
         this.peers.delete(id);
         if (peer !== undefined && 'pc' in peer) peer.pc.close();
+    }
+}
+
+/** Adds the peer's candidates to `pc`, saying which the browser refused and skipped (never where). */
+async function addRemote(peer: number, pc: PeerConnectionLike, candidates: WireCandidate[]): Promise<void> {
+    const refused = await addCandidates(pc, candidates);
+    if (refused.length > 0) {
+        console.warn(`[rtc page host] peer connection ${peer}: skipped ${refused.length} of ${candidates.length} remote candidates the browser refused: ${refused.join(', ')}`);
     }
 }
 
