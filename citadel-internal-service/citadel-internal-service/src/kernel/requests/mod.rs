@@ -221,17 +221,24 @@ where
         return refusal_response(&command, uuid, REFUSED);
     }
 
+    // A handler whose future is over 1 KiB is boxed. Inline, the largest of them set the size of
+    // this future (12 KB), which every request allocates and moves into its own task: each chat
+    // message, each call's media frame, each LocalDB read ILM makes (`dispatch_size_tests`).
     match &command {
         InternalServiceRequest::GetAccountInformation { .. } => {
-            get_account_information::handle(this, uuid, command).await
+            Box::pin(get_account_information::handle(this, uuid, command)).await
         }
         InternalServiceRequest::GetSessions { .. } => {
             get_sessions::handle(this, uuid, command).await
         }
-        InternalServiceRequest::Connect { .. } => connect::handle(this, uuid, command).await,
-        InternalServiceRequest::Register { .. } => register::handle(this, uuid, command).await,
+        InternalServiceRequest::Connect { .. } => {
+            Box::pin(connect::handle(this, uuid, command)).await
+        }
+        InternalServiceRequest::Register { .. } => {
+            Box::pin(register::handle(this, uuid, command)).await
+        }
         InternalServiceRequest::RecoverAccount { .. } => {
-            recover_account::handle(this, uuid, command).await
+            Box::pin(recover_account::handle(this, uuid, command)).await
         }
         InternalServiceRequest::IdentityStatus { .. }
         | InternalServiceRequest::IdentityCreate { .. }
@@ -241,28 +248,30 @@ where
         | InternalServiceRequest::IdentitySignChallenge { .. }
         | InternalServiceRequest::IdentityImport { .. }
         | InternalServiceRequest::IdentityBinding { .. } => {
-            identity::lifecycle(this, uuid, command).await
+            Box::pin(identity::lifecycle(this, uuid, command)).await
         }
         InternalServiceRequest::ServerDiscovery { .. } => {
             identity::discover(this, uuid, command).await
         }
         InternalServiceRequest::RegisterIdentity { .. } => {
-            identity::register::handle(this, uuid, command).await
+            Box::pin(identity::register::handle(this, uuid, command)).await
         }
         InternalServiceRequest::ConnectIdentity { .. } => {
-            identity::connect::handle(this, uuid, command).await
+            Box::pin(identity::connect::handle(this, uuid, command)).await
         }
-        InternalServiceRequest::Message { .. } => message::handle(this, uuid, command).await,
+        InternalServiceRequest::Message { .. } => {
+            Box::pin(message::handle(this, uuid, command)).await
+        }
         InternalServiceRequest::NoticeSubscribe { .. }
         | InternalServiceRequest::NoticeSetMuted { .. } => {
-            notices::handle(this, uuid, command).await
+            Box::pin(notices::handle(this, uuid, command)).await
         }
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
         | InternalServiceRequest::GetWriterLease { .. }
         | InternalServiceRequest::KeptFiles { .. }
         | InternalServiceRequest::KeptMessages { .. } => {
-            handover::handle(this, uuid, command).await
+            Box::pin(handover::handle(this, uuid, command)).await
         }
         InternalServiceRequest::UpdateGetStatus { .. }
         | InternalServiceRequest::UpdateCheckNow { .. }
@@ -270,10 +279,10 @@ where
         | InternalServiceRequest::UpdateSetSettings { .. }
         | InternalServiceRequest::UpdateSetActivity { .. }
         | InternalServiceRequest::UpdateInstallResult { .. } => {
-            update::handle(this, uuid, command).await
+            Box::pin(update::handle(this, uuid, command)).await
         }
         InternalServiceRequest::SendReliable { .. } => {
-            send_reliable::handle(this, uuid, command).await
+            Box::pin(send_reliable::handle(this, uuid, command)).await
         }
         InternalServiceRequest::ConversationSend { .. }
         | InternalServiceRequest::ConversationResend { .. }
@@ -288,33 +297,39 @@ where
         | InternalServiceRequest::ConversationPage { .. }
         | InternalServiceRequest::SetAccountPreferences { .. }
         | InternalServiceRequest::GetAccountPreferences { .. } => {
-            conversation::handle(this, uuid, command).await
+            Box::pin(conversation::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::MediaOpen { .. } => media::handle_open(this, uuid, command).await,
         InternalServiceRequest::MediaSend { .. } => media::handle_send(this, uuid, command).await,
         InternalServiceRequest::MediaClose { .. } => media::handle_close(this, uuid, command).await,
 
-        InternalServiceRequest::Disconnect { .. } => disconnect::handle(this, uuid, command).await,
+        InternalServiceRequest::Disconnect { .. } => {
+            Box::pin(disconnect::handle(this, uuid, command)).await
+        }
 
-        InternalServiceRequest::Deregister { .. } => deregister::handle(this, uuid, command).await,
+        InternalServiceRequest::Deregister { .. } => {
+            Box::pin(deregister::handle(this, uuid, command)).await
+        }
 
         InternalServiceRequest::RemoveLocalAccount { .. } => {
             remove_local_account::handle(this, uuid, command).await
         }
 
-        InternalServiceRequest::SendFile { .. } => file::upload::handle(this, uuid, command).await,
+        InternalServiceRequest::SendFile { .. } => {
+            Box::pin(file::upload::handle(this, uuid, command)).await
+        }
 
         InternalServiceRequest::RespondFileTransfer { .. } => {
             file::respond_file_transfer::handle(this, uuid, command).await
         }
 
         InternalServiceRequest::DownloadFile { .. } => {
-            file::download::handle(this, uuid, command).await
+            Box::pin(file::download::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::DeleteVirtualFile { .. } => {
-            file::delete_virtual_file::handle(this, uuid, command).await
+            Box::pin(file::delete_virtual_file::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::PickFile { .. } => {
@@ -322,11 +337,11 @@ where
         }
 
         InternalServiceRequest::StageUploadChunk { .. } => {
-            file::staged_upload::handle(this, uuid, command).await
+            Box::pin(file::staged_upload::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::ReadPulledFileChunk { .. } => {
-            file::read_pulled::handle(this, uuid, command).await
+            Box::pin(file::read_pulled::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::HeldFileTransfers { .. } => {
@@ -334,11 +349,11 @@ where
         }
 
         InternalServiceRequest::ReceivedFileAction { .. } => {
-            file::received_action::handle(this, uuid, command).await
+            Box::pin(file::received_action::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::ListRegisteredPeers { .. } => {
-            peer::list_registered::handle(this, uuid, command).await
+            Box::pin(peer::list_registered::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::GetPeerIdentity { .. }
@@ -350,7 +365,7 @@ where
         | InternalServiceRequest::ListAccountDevices { .. }
         | InternalServiceRequest::RevokeAccountDevice { .. }
         | InternalServiceRequest::WithdrawOwnDevice { .. } => {
-            account_devices::handle(this, uuid, command).await
+            Box::pin(account_devices::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::MailboxSend { .. }
@@ -363,7 +378,7 @@ where
 
         InternalServiceRequest::GetDeviceCertificate { .. }
         | InternalServiceRequest::CertifyWakeKey { .. } => {
-            device_certificate::handle(this, uuid, command).await
+            Box::pin(device_certificate::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::DeviceJoinBegin { .. }
@@ -373,31 +388,31 @@ where
         | InternalServiceRequest::DeviceApproveBegin { .. }
         | InternalServiceRequest::DeviceApproveConfirm { .. }
         | InternalServiceRequest::DeviceHandoverComplete { .. } => {
-            device_pairing::handle(this, uuid, command).await
+            Box::pin(device_pairing::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::ListAllPeers { .. } => {
-            peer::list_all::handle(this, uuid, command).await
+            Box::pin(peer::list_all::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::PeerRegister { .. } => {
-            peer::register::handle(this, uuid, command).await
+            Box::pin(peer::register::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::PeerRegisterRespond { .. } => {
-            peer::respond_register::handle(this, uuid, command).await
+            Box::pin(peer::respond_register::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::PeerConnect { .. } => {
-            peer::connect::handle(this, uuid, command).await
+            Box::pin(peer::connect::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::PeerConnectAccept { .. } => {
-            peer::accept::handle(this, uuid, command).await
+            Box::pin(peer::accept::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::PeerDisconnect { .. } => {
-            peer::disconnect::handle(this, uuid, command).await
+            Box::pin(peer::disconnect::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::LocalDBGetKV { .. } => {
@@ -431,20 +446,24 @@ where
         }
 
         InternalServiceRequest::GroupLeave { .. } => {
-            group::leave::handle(this, uuid, command).await
+            Box::pin(group::leave::handle(this, uuid, command)).await
         }
 
-        InternalServiceRequest::GroupEnd { .. } => group::end::handle(this, uuid, command).await,
+        InternalServiceRequest::GroupEnd { .. } => {
+            Box::pin(group::end::handle(this, uuid, command)).await
+        }
 
         InternalServiceRequest::GroupMessage { .. } => {
-            group::message::handle(this, uuid, command).await
+            Box::pin(group::message::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::GroupInvite { .. } => {
-            group::invite::handle(this, uuid, command).await
+            Box::pin(group::invite::handle(this, uuid, command)).await
         }
 
-        InternalServiceRequest::GroupKick { .. } => group::kick::handle(this, uuid, command).await,
+        InternalServiceRequest::GroupKick { .. } => {
+            Box::pin(group::kick::handle(this, uuid, command)).await
+        }
 
         InternalServiceRequest::GroupListGroupsFor { .. } => {
             group::group_list_groups::handle(this, uuid, command).await
@@ -454,15 +473,15 @@ where
         }
 
         InternalServiceRequest::GroupRespondRequest { .. } => {
-            group::respond_request::handle(this, uuid, command).await
+            Box::pin(group::respond_request::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::GroupRequestJoin { .. } => {
-            group::request_join::handle(this, uuid, command).await
+            Box::pin(group::request_join::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::ConnectionManagement { .. } => {
-            connection_management::handle(this, uuid, command).await
+            Box::pin(connection_management::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::SecurityKeyAnswer { .. }
@@ -471,7 +490,7 @@ where
         }
 
         InternalServiceRequest::SignInManagement { .. } => {
-            sign_in_management::handle(this, uuid, command).await
+            Box::pin(sign_in_management::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::BrowserConsole { .. } => browser_console::handle(this, command),
@@ -483,22 +502,26 @@ where
         | InternalServiceRequest::AppFetchCredit { .. }
         | InternalServiceRequest::AppFetchCancel { .. }
         | InternalServiceRequest::GetAppNetUsage { .. } => {
-            apps_net::handle(this, uuid, command).await
+            Box::pin(apps_net::handle(this, uuid, command)).await
         }
-        InternalServiceRequest::AppKv { .. } => apps_kv::handle(this, uuid, command).await,
+        InternalServiceRequest::AppKv { .. } => {
+            Box::pin(apps_kv::handle(this, uuid, command)).await
+        }
         InternalServiceRequest::AppsGetAgentSettings { .. }
         | InternalServiceRequest::AppsSetAgentSettings { .. } => {
-            apps_settings::handle(this, uuid, command).await
+            Box::pin(apps_settings::handle(this, uuid, command)).await
         }
         InternalServiceRequest::AppNoticePost { .. }
         | InternalServiceRequest::AppRemindersSync { .. } => {
-            app_notices::handle(this, uuid, command).await
+            Box::pin(app_notices::handle(this, uuid, command)).await
         }
-        InternalServiceRequest::IhttpSend { .. } => apps_ihttp::handle(this, uuid, command).await,
+        InternalServiceRequest::IhttpSend { .. } => {
+            Box::pin(apps_ihttp::handle(this, uuid, command)).await
+        }
         InternalServiceRequest::AppSessionOpen { .. }
         | InternalServiceRequest::AppSessionSend { .. }
         | InternalServiceRequest::AppSessionClose { .. } => {
-            app_session::handle(this, uuid, command).await
+            Box::pin(app_session::handle(this, uuid, command)).await
         }
 
         InternalServiceRequest::Batched {
@@ -1415,5 +1438,7 @@ fn is_ilm_key_for(key: &str, cid: u64) -> bool {
     })
 }
 
+#[cfg(test)]
+mod dispatch_size_tests;
 #[cfg(test)]
 mod ownership_gate_tests;
