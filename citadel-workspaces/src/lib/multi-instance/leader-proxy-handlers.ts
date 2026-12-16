@@ -7,6 +7,7 @@
  */
 
 import type { ProxyResponseData } from './outbound-queue-types';
+import type { AgentOffers } from '../agent-conversations/capabilities';
 import type { WorkspaceProtocolRequest, WorkspaceClient } from 'citadel-workspace-client-ts';
 import { debugLog } from '@/lib/debug-config';
 
@@ -57,5 +58,15 @@ export async function handleAgentCapabilitiesProxy(
   sendAck: SendAckFn
 ): Promise<void> {
   const { agentCapabilities, noticesHeard, appNotices } = await import('../agent-conversations/capabilities');
-  sendAck(request.senderInstanceId, request.requestId, 'processed', undefined, { ...(await agentCapabilities()), noticesHeard: noticesHeard.get(), appNotices: appNotices.get() });
+  const { AgentNotConnectedError, AGENT_NOT_CONNECTED } = await import('../agent-conversations/agent-not-connected');
+  let offers: AgentOffers;
+  try {
+    offers = await agentCapabilities();
+  } catch (error: unknown) {
+    // Said as such, so the follower can say it too, rather than a generic failure (or nothing).
+    if (!(error instanceof AgentNotConnectedError)) throw error;
+    sendAck(request.senderInstanceId, request.requestId, 'error', error.message, { code: AGENT_NOT_CONNECTED });
+    return;
+  }
+  sendAck(request.senderInstanceId, request.requestId, 'processed', undefined, { ...offers, noticesHeard: noticesHeard.get(), appNotices: appNotices.get() });
 }

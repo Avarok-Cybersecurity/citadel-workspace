@@ -15,6 +15,7 @@
  * A follower has no socket; it asks the leader what its socket was told.
  */
 import { TIMEOUT } from '../timeout-constants';
+import { LEADER_DECLARATION_WAIT_MS, untilDeclaredWithin } from './agent-not-connected';
 import { greetingSupervises } from '@/types/agent-supervisor';
 import { eventEmitter } from '../event-emitter';
 import { createValueStore, type ValueStore } from '../value-store';
@@ -186,7 +187,12 @@ export function agentCapabilities(): Promise<AgentOffers> {
   // No websocket service in this context (a test, a page without one): no agent offers anything.
   if (!route) return Promise.resolve({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false });
   // The leader's own socket has not declared yet: its answer is the one.
-  if (route.isLeader()) return new Promise<AgentOffers>((resolve, reject) => { leaderWaiters.push((a) => a.then(resolve, reject)); });
+  // Bounded: a leader with no socket that will declare answers "not connected" (agent-not-connected.ts).
+  if (route.isLeader()) {
+    let wake: (answer: Promise<AgentOffers>) => void = (): void => undefined;
+    const declared: Promise<AgentOffers> = new Promise<AgentOffers>((resolve, reject) => { wake = (a: Promise<AgentOffers>): void => { a.then(resolve, reject); }; leaderWaiters.push(wake); });
+    return untilDeclaredWithin(declared, LEADER_DECLARATION_WAIT_MS, (): void => { leaderWaiters = leaderWaiters.filter((w) => w !== wake); });
+  }
   const asked: Promise<AgentOffers> = route.askLeader().then(
     ({ noticesHeard: heard, appNotices: takesAppNotices, ...caps }: LeaderAnswer): AgentOffers => {
       supervision.set(caps.supervisesP2p);
