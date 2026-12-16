@@ -7,6 +7,7 @@ const A = 'citadel-internal-service/';
 const NET = `${A}citadel-internal-service/src/kernel/apps/net/tests/`;
 const UPDATER = `${A}citadel-internal-service/src/updater/`;
 
+const RECORDED = 'the address recorded with an account registered straight into the account manager; nothing binds or dials it';
 const REFUSED = 'the address the egress policy must refuse, decided as a pure verdict; no connector';
 const NET_WORLD = 'the host egress world under test, with a fake resolver and connector: the agent port is what its policy refuses';
 const URL_TEXT = 'a URL or command parsed or rendered as text; no socket';
@@ -27,6 +28,8 @@ const entries = [
   [`${A}citadel-internal-service/tests/updater_launch_settings.rs`, 4, "the old agent's command, given to a shell-script stand-in that writes its plan down and exits; nothing is supervised or probed"],
   [`${A}citadel-internal-service/tests/updater_platforms.rs`, 1, 'an UpdaterConfig the installer choice reads; nothing is started'],
   [`${A}citadel-internal-service/tests/common/src/ports.rs`, 2, 'the compile-time guard that refuses a test port range containing the agent port; nothing binds or dials it'],
+  ['citadel-protocol/citadel_user/tests/common/server_accounts.rs', 1, RECORDED],
+  ['citadel-protocol/citadel_user/tests/primary.rs', 1, RECORDED],
   ['citadel-workspace-internal-service/src/app_net.rs', 1, 'a pure config function, asserted on'],
   ['citadel-workspace-internal-service/src/update_setup.rs', 3, 'a pure config function, asserted on'],
   ['citadel-workspace-server-kernel/src/web_listener_tests.rs', 1, "the server's [web] bind that must be refused as the agent's port, decided as a pure verdict; nothing binds or dials it"],

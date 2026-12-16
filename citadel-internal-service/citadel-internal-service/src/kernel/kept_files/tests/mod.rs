@@ -18,11 +18,12 @@ use citadel_internal_service_types::{
     KeptFile, KeptFileName, KeptFileSettled, KeptFileTaken, KeptFilesAnswer, KeptFilesStep,
     LeaseHolder, ObjectId, TransferType,
 };
-use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use citadel_io::tokio::sync::mpsc::{channel, unbounded_channel, UnboundedSender};
 use citadel_sdk::prelude::{
     AccountManager, BackendType, ObjectTransferStatus, PersistenceHandler, StackedRatchet,
     VirtualObjectMetadata,
 };
+use citadel_user::backend::ObjectGroups;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -48,7 +49,7 @@ impl Accounts for OneAccount {
     }
     async fn store(
         &self,
-        groups: UnboundedReceiver<Vec<u8>>,
+        groups: ObjectGroups,
         metadata: &VirtualObjectMetadata,
         at: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), String> {
@@ -119,12 +120,13 @@ impl Side {
     }
 
     async fn stores(&self, name: &str, transfer_type: TransferType, bytes: &[u8]) -> PathBuf {
-        let (groups, coming) = unbounded_channel();
+        // Room for every group: this sends the whole file before the store starts to drain it.
+        let (groups, coming) = channel(bytes.len().div_ceil(CHUNK).max(1));
         for group in bytes.chunks(CHUNK) {
-            groups.send(group.to_vec()).unwrap();
+            groups.send(group.to_vec()).await.unwrap();
         }
         if bytes.is_empty() {
-            groups.send(Vec::new()).unwrap(); // Nothing at all still comes as one group.
+            groups.send(Vec::new()).await.unwrap(); // Nothing at all still comes as one group.
         }
         drop(groups);
         let metadata = VirtualObjectMetadata {

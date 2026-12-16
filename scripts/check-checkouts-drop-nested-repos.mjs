@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const WORKFLOWS = ['validate', 'agent', 'ilm'].map((name) => `.github/workflows/${name}.yml`);
+const WORKFLOWS = ['validate', 'agent', 'ilm', 'citadel-protocol', 'citadel-protocol-coverage', 'citadel-docs', 'citadel-docs-bench'].map((name) => `.github/workflows/${name}.yml`);
 const CLEANUP = './.github/actions/no-nested-repos';
 
 const problems = [];

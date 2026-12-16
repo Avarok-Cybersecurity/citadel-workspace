@@ -40,9 +40,9 @@ const SW_WORD = /^citadel-workspaces\/src\/(.*\/)?(([^/]*[^A-Za-z])?sw([^A-Za-z]
 
 /** The source areas each group's jobs exercise, which their workflow steps do not name. */
 export const HAND_OWNERS = {
-  agents: [/^citadel-internal-service(\/|$)/, PARENT_CRATES, RUST_ROOT, /^packaging\//, /^scripts\/lib\/(agent-|certificate-)/],
-  browser: [/^citadel-workspaces\/vendor\//, /^scripts\/(build-cdoc-engine\.mjs|lib\/cdoc-engine-)/, /^citadel-workspaces\/scripts\/ci\/install-chromium/, MANIFESTS],
-  stack: [/^citadel-internal-service(\/|$)/, PARENT_CRATES, RUST_ROOT, /^citadel-workspaces\/integration-tests\//, /^docker\//,
+  agents: [/^citadel-(internal-service|protocol)(\/|$)/, PARENT_CRATES, RUST_ROOT, /^packaging\//, /^scripts\/lib\/(agent-|certificate-)/],
+  browser: [/^citadel-workspaces\/vendor\//, /^citadel-docs\//, /^scripts\/(build-cdoc-engine\.mjs|lib\/cdoc-engine-)/, /^citadel-workspaces\/scripts\/ci\/install-chromium/, MANIFESTS],
+  stack: [/^citadel-(internal-service|protocol)(\/|$)/, PARENT_CRATES, RUST_ROOT, /^citadel-workspaces\/integration-tests\//, /^docker\//,
     /^docker-compose[^/]*\.yml$/, /^Tiltfile$/, /^apps\/first-party\//, MANIFESTS],
   bundle: [PWA_WORD, SW_WORD, /^citadel-workspaces\/(public\/|index\.html$|vite\.config\.[^/]+$)/, /^citadel-wake-seal\//, /^docker\//,
     /^docker-compose\.production\.yml$/, MANIFESTS],

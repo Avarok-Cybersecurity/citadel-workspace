@@ -1,0 +1,97 @@
+# Citadel Protocol Post-Quantum Cryptography Library
+#
+# This crate provides the core cryptographic functionality for the Citadel Protocol,
+# implementing post-quantum cryptographic algorithms and protocols. It is designed
+# to be resistant to both classical and quantum computer attacks.
+#
+# Features:
+# - Post-quantum key exchange (ML-KEM, FIPS 203)
+# - Post-quantum signatures (Falcon)
+# - Hybrid classical/post-quantum encryption
+# - AEAD encryption (AES-GCM, ChaCha20-Poly1305, Ascon)
+# - Zero-knowledge proofs
+# - Anti-replay attack protection
+#
+# Security:
+# - All sensitive data uses zeroize for secure cleanup
+# - No unsafe code allowed
+# - Constant-time operations where possible
+# - Memory-safe implementations
+
+[package]
+name = "citadel_pqcrypto"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "Lower-level cryptographic library for the Citadel Protocol"
+edition = "2021"
+rust-version.workspace = true
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+exclude = ["./target/*"]
+
+# Feature flags for different compilation targets and configurations
+[features]
+# Default features include standard library support
+default = ["std"]
+
+# Standard library support with all optimizations
+std = [
+    "serde/std",              # Serialization support
+    "bytes/std",              # Byte buffer operations
+    "rand/std",               # Random number generation
+    "sha3/std",               # Hash functions
+]
+
+# Dependencies with specific version requirements and features
+[dependencies]
+# Core functionality
+citadel_io = { workspace = true }                          # I/O operations
+generic-array = { workspace = true, features = ["serde"] } # Fixed-size arrays
+serde = { workspace = true, features = ["derive", "rc"] }  # Serialization
+bincode = { workspace = true }                             # Binary encoding
+
+# Cryptographic algorithms
+# `zeroize` wipes the AES key schedule and the GHASH key, and the ChaCha key, on drop.
+aes-gcm = { workspace = true, features = ["aes", "alloc", "zeroize"] }
+chacha20 = { workspace = true }
+poly1305 = { workspace = true }
+# ChaCha20-Poly1305 itself where chacha20 computes a block per call (chacha_batched.rs), and the
+# reference the batched composition is checked against.
+chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"] }
+libcrux-ml-kem = { workspace = true } # Post-quantum key exchange
+ascon-aead = { workspace = true, features = ["default", "zeroize"] } # Lightweight AEAD; "default" brings the zeroize dependency its "zeroize" feature needs
+
+# Utility libraries
+bytes = { workspace = true } # Byte buffer operations
+parking_lot = { workspace = true, features = [
+    "serde",
+] } # Synchronization primitives
+log = { workspace = true } # Logging support
+sha3 = { workspace = true } # Hash functions
+# The crate draws from `rand::thread_rng` in every build, so `std` and `std_rng` are not optional.
+rand = { workspace = true, features = ["std", "std_rng"] } # Random number generation
+serde-big-array = { workspace = true } # Large array serialization
+zeroize = { workspace = true, features = [
+    "zeroize_derive",
+    "alloc",
+    "serde",
+] } # Secure memory wiping
+citadel_types = { workspace = true }
+
+ml-dsa = { workspace = true }
+fn-dsa = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+
+[dev-dependencies]
+citadel_logging = { workspace = true }
+lazy_static = { workspace = true }
+
+[lib]
+doctest = false

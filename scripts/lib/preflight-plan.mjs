@@ -23,6 +23,7 @@ const BUNDLE_AREA = 'citadel-workspaces';
  */
 export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
   ['scripts/check-production-image.mjs', 'drives a real browser against a built production Docker image'],
+  ['scripts/build-cdoc-engine.mjs', 'the committed engine is the Linux x86_64 build, made with tools its job installs'],
   ['scripts/lib/assert-pe-subsystem.mjs', 'inspects the Windows release binary, which only the cross-compile job produces'],
 ]);
 

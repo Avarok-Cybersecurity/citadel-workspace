@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { IN_NO_AGENT } from './in-no-agent.mjs';
 import { ROOT } from './remap-paths.mjs';
 import { adoptScratchEnv, scratchGit } from './scratch-git.mjs';
+import { listedPaths } from './source-trees.mjs';
 
 adoptScratchEnv(process.env);
 const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), 'in-no-agent-')));
@@ -28,7 +29,9 @@ function commit(path, text) {
 
 // The script's own list, read from its source: running it asks GitHub.
 const script = readFileSync(join(ROOT, 'scripts/agent-release-state.mjs'), 'utf8');
-const AGENT_INPUTS = new Function(`return ${/export const AGENT_INPUTS = (\[[\s\S]*?\n\]);/.exec(script)[1]}`)();
+// It names the SDK crates through the list the WASM stamp reads; that list is read from this checkout.
+const AGENT_INPUTS = new Function('listedPaths', 'posix', `return ${/export const AGENT_INPUTS = (\[[\s\S]*?\n\]);/.exec(script)[1]}`)(
+  (file) => listedPaths(join(ROOT, file)), posix);
 
 const HERE = 'citadel-internal-service';
 const CLIENT = `${HERE}/typescript-client`;
@@ -61,6 +64,9 @@ test('what an agent is built from moves its version', () => {
     `${HERE}/Cargo.toml`,
     `${HERE}/Cargo.lock`,
     'Cargo.toml',
+    'citadel-protocol/Cargo.toml',
+    'citadel-protocol/citadel_proto/src/lib.rs',
+    'citadel-protocol/citadel_user/src/backend/mod.rs',
     'citadel-workspace-internal-service/src/main.rs',
     'packaging/windows/agent.wxs',
   ]) assert.ok(isAgentChange(path), path);
@@ -91,6 +97,7 @@ test('the page-only client sources, the E2E page and the messaging layer\'s test
     `${HERE}/intersession-layer-messaging/tests/piggybacked_acks.rs`,
     `${HERE}/intersession-layer-messaging/tests/support/mod.rs`,
     'citadel-workspaces/src/App.tsx',
+    'citadel-docs/crates/cdoc-model/src/lib.rs',
   ]) assert.ok(!isAgentChange(path), path);
 });
 

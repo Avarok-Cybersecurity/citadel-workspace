@@ -1,11 +1,11 @@
 /**
- * What the UI vendors of the document engine, from one build of citadel-docs (its
- * scripts/build-wasm.sh output and PROVENANCE.json) and the source tree that build was of.
+ * What the UI vendors of the document engine, from one build of citadel-docs/ (its
+ * scripts/build-wasm.sh output and PROVENANCE.json) and the source that build was of.
  *
  * Pure: `read(dir, file)` is the only way it sees either tree, so build-cdoc-engine.mjs can hand it
- * a CI artifact, its own build, or (in tests) a map. It returns `{ <path under the UI>: Buffer }`
- * and the vendored PROVENANCE, and fails (throws) on a build that does not name a clean commit of
- * that source or whose files disagree with its own record.
+ * its build and a test a map. It returns `{ <path under the UI>: Buffer }` and the vendored
+ * PROVENANCE, and fails (throws) on a build whose files disagree with its own record. The record
+ * names no commit: the source is in the same commit as what is vendored from it.
  *
  * Two artefacts are vendored: the `editor` (loaded when a document opens) and the `pdf` (loaded on
  * the first PDF export). Each glue is coupled to its binary by export tables, so both halves come
@@ -61,13 +61,11 @@ const typedModule = (from, typeImport, declaration) => Buffer.from([
 ].join('\n'));
 
 /**
- * @param {{ read: (dir: string, file: string) => Buffer, commit: string }} input
- *   `read('built', f)` reads the build output, `read('<path>', f)` the source tree at `commit`.
+ * @param {{ read: (dir: string, file: string) => Buffer }} input
+ *   `read('built', f)` reads the build output, `read('<path>', f)` the source it was built from.
  */
-export function vendoredEngine({ read, commit }) {
+export function vendoredEngine({ read }) {
   const built = JSON.parse(read('built', 'PROVENANCE.json').toString('utf8'));
-  if (built.citadel_docs_commit !== commit) throw new Error(`the build is of citadel-docs ${built.citadel_docs_commit}, not ${commit}`);
-  if (built.clean !== true) throw new Error(`the build of ${commit} was of a checkout with uncommitted changes`);
   const files = {};
   const artefacts = {};
   for (const name of ARTEFACTS) {
@@ -113,7 +111,6 @@ export function vendoredEngine({ read, commit }) {
     `export const FONT_MANIFEST: FontManifest = ${JSON.stringify(reducedFonts, null, 2)}`);
 
   const provenance = {
-    citadel_docs_commit: commit,
     wasm_bindgen_version: built.wasm_bindgen_version,
     wasm_opt_version: built.wasm_opt_version,
     rustc: built.rustc,

@@ -5,11 +5,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ARTEFACTS, PLACES, vendoredEngine } from './cdoc-engine-vendor.mjs';
 
-const COMMIT = 'a'.repeat(40);
 const sha = (s) => createHash('sha256').update(Buffer.from(s)).digest('hex');
 const glueOf = (name) => `init(new URL('cdoc_wasm_${name}_bg.wasm', import.meta.url));`;
 
-/** A build of COMMIT and its source tree, with `change` applied to the build's PROVENANCE. */
+/** A build and the source it is of, with `change` applied to the build's PROVENANCE. */
 function tree(change = (p) => p) {
   const built = {};
   const artefacts = {};
@@ -20,7 +19,7 @@ function tree(change = (p) => p) {
     artefacts[name] = { wasm_sha256: sha(`wasm ${name}`), glue_sha256: sha(glueOf(name)), dts_sha256: sha(`dts ${name}`) };
   }
   built['PROVENANCE.json'] = JSON.stringify(change({
-    citadel_docs_commit: COMMIT, clean: true, rustc: 'rustc 1.99.0', wasm_bindgen_version: '0.2.129',
+    citadel_docs_commit: 'a'.repeat(40), clean: true, rustc: 'rustc 1.99.0', wasm_bindgen_version: '0.2.129',
     wasm_opt_version: '123', remapped_to: ['/citadel-docs'], artefacts,
   }));
   const files = {
@@ -43,19 +42,19 @@ function tree(change = (p) => p) {
 }
 
 test('vendors both artefacts, each glue pinned to its served binary URL', () => {
-  const { files, provenance } = vendoredEngine({ read: tree(), commit: COMMIT });
+  const { files, provenance } = vendoredEngine({ read: tree() });
   for (const name of ARTEFACTS) {
     assert.equal(files[PLACES.glue(name)].toString(), `init("/cdoc/cdoc_wasm_${name}_bg.wasm");`);
     assert.equal(files[PLACES.wasm(name)].toString(), `wasm ${name}`);
     assert.equal(provenance.artefacts[name].glue_sha256, sha(`init("/cdoc/cdoc_wasm_${name}_bg.wasm");`));
   }
-  assert.equal(provenance.citadel_docs_commit, COMMIT);
+  assert.equal(Object.hasOwn(provenance, 'citadel_docs_commit'), false, 'a commit of this repository would change it on every commit');
   assert.equal(provenance.rustc, 'rustc 1.99.0');
   assert.deepEqual(JSON.parse(files[PLACES.provenance].toString()), provenance);
 });
 
 test('vendors the served faces, their licence and the patterns, with typed manifests', () => {
-  const { files } = vendoredEngine({ read: tree(), commit: COMMIT });
+  const { files } = vendoredEngine({ read: tree() });
   assert.equal(files[PLACES.font('R.ttf')].toString(), 'R');
   assert.equal(files[PLACES.font('OFL.txt')].toString(), 'licence');
   assert.equal(files[PLACES.pattern('hyph-en-us.tex')].toString(), 'en');
@@ -64,21 +63,13 @@ test('vendors the served faces, their licence and the patterns, with typed manif
   assert.doesNotMatch(patterns, /extra/);
 });
 
-test('refuses a build of another commit', () => {
-  assert.throws(() => vendoredEngine({ read: tree(), commit: 'b'.repeat(40) }), /not b{40}/);
-});
-
-test('refuses a build of a checkout with uncommitted changes', () => {
-  assert.throws(() => vendoredEngine({ read: tree((p) => ({ ...p, clean: false })), commit: COMMIT }), /uncommitted/);
-});
-
 test("refuses a build whose files are not the ones its PROVENANCE records", () => {
   const read = tree((p) => ({ ...p, artefacts: { ...p.artefacts, editor: { ...p.artefacts.editor, wasm_sha256: sha('other') } } }));
-  assert.throws(() => vendoredEngine({ read, commit: COMMIT }), /editor files are not/);
+  assert.throws(() => vendoredEngine({ read }), /editor files are not/);
 });
 
 test('refuses a pattern file its manifest does not pin', () => {
   const base = tree();
   const read = (dir, file) => (file === 'hyph-en-us.tex' ? Buffer.from('changed') : base(dir, file));
-  assert.throws(() => vendoredEngine({ read, commit: COMMIT }), /is not the manifest's/);
+  assert.throws(() => vendoredEngine({ read }), /is not the manifest's/);
 });

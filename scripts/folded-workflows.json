@@ -1,0 +1,67 @@
+{
+  "about": "How each workflow of an exported folder (scripts/folded-sources.json) runs here. `generated`: scripts/build-folded-workflows.mjs writes `to` from the folder's `from`, with the edits listed; validate.yml calls it. `upstream`: it runs in the public repository only, and why. Every workflow of the folder is in one of the two.",
+  "folders": [
+    {
+      "folder": "citadel-protocol",
+      "generated": [
+        {
+          "from": "validate.yml",
+          "to": "citadel-protocol.yml",
+          "name": "SDK suite",
+          "edits": [
+            { "why": "what a lock file entry's age is judged against: the folder before this change, not the parent's lock file", "find": "run: git fetch --no-tags --depth=1 origin \"$BASE\"", "replace": "run: git fetch --no-tags . refs/remotes/origin/master" },
+            { "why": "the called workflow is the one generated here", "find": "uses: ./.github/workflows/coverage.yml", "replace": "uses: ./.github/workflows/citadel-protocol-coverage.yml" },
+            { "why": "coverage is uploaded from the public repository; here its tests only run", "find": "\n    secrets: inherit", "replace": "" }
+          ],
+          "dropSteps": []
+        },
+        {
+          "from": "coverage.yml",
+          "to": "citadel-protocol-coverage.yml",
+          "name": "SDK coverage build",
+          "edits": [],
+          "dropSteps": [{ "step": "uses: codecov/codecov-action@v5", "why": "uploaded from the public repository" }]
+        }
+      ],
+      "upstream": {
+        "exec.yml": "calls validate.yml for the repository's own pull requests",
+        "upload_cov.yaml": "uploads master's coverage",
+        "deploy.yml": "publishes the API docs site",
+        "bump_proto_version.yml": "a release step, started by hand",
+        "publish_crates.yml": "a release step, started by hand",
+        "typescript-publish.yml": "publishes the npm types when an export reaches master",
+        "fuzz.yml": "weekly and non-blocking by design",
+        "live-network.yml": "weekly, judges the public internet and not the code",
+        "published-crates.yml": "daily, judges what crates.io serves and not this source",
+        "release-optimized.yml": "weekly and non-blocking by design",
+        "bench.yml": "the regression benches compare a pull request with its merge-base in the SDK's own history, and nightly runs with a history kept in that repository's runner cache"
+      }
+    },
+    {
+      "folder": "citadel-docs",
+      "generated": [
+        {
+          "from": "ci.yml",
+          "to": "citadel-docs.yml",
+          "name": "Docs engine suite",
+          "edits": [],
+          "dropSteps": [{ "step": "name: the shipped artefacts and their provenance, which the UI vendors (its build-cdoc-engine.mjs)", "why": "the UI's engine is built and compared by scripts/build-cdoc-engine.mjs" }]
+        },
+        {
+          "from": "bench.yml",
+          "to": "citadel-docs-bench.yml",
+          "name": "Docs engine benchmark",
+          "edits": [
+            { "why": "only the dropped comment step wrote to the pull request", "find": "\n  pull-requests: write", "replace": "" },
+            { "why": "the base is the folder before this change, which workspace-is-folder.sh leaves at origin/<base branch>; the parent's base commit holds the whole repository", "find": "BASE: ${{ github.event.pull_request.base.sha || github.event.before }}", "replace": "BASE: refs/remotes/origin/${{ github.base_ref || 'master' }}" },
+            {"why": "workspace-is-folder.sh records workspace-is-folder.base = none when the base tree is the head tree (the folder is new, or this change leaves it alone): timing the same code twice could only report runner noise. It keeps origin/<base branch> either way, for the steps that read it", "find": "git worktree add --detach \"$RUNNER_TEMP/base\" \"$BASE\"", "replace": "case \"$(git config --get workspace-is-folder.base)\" in\n            compare) ;;\n            none)\n              echo \"workspace-is-folder.sh found no earlier citadel-docs to compare with (the base tree is the head tree; its log says why): no comparison\" \\\n                | tee \"$RUNNER_TEMP/no-base\"\n              exit 0 ;;\n            *) echo \"workspace-is-folder.base is unset or unknown: the base step cannot tell whether to compare\" >&2; exit 1 ;;\n          esac\n          git worktree add --detach \"$RUNNER_TEMP/base\" \"$BASE\""}
+          ],
+          "dropSteps": [{ "step": "name: post the table on the PR (one comment, updated in place)", "why": "the table is in the run's artifact; a called workflow has no pull request to write to in the queue" }]
+        }
+      ],
+      "upstream": {
+        "competitors.yml": "weekly, measures other products in a browser"
+      }
+    }
+  ]
+}

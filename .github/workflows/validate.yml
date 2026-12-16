@@ -747,8 +747,8 @@ jobs:
       - name: Every tracked Cargo.lock resolves with --locked
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
-        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
-        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
+        # dependency added to it elsewhere left their locks stale, and only their own build jobs
+        # said so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
         # cache, all of it crate downloads.
         run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
       # Every tracked lock against deny.toml: advisories, licences, bans and sources. The tool's
@@ -771,6 +771,9 @@ jobs:
       - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
+      - name: The WASM stamps and the agent's release check name every crate cargo compiles
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
       - name: Run Type Check - citadel-workspaces
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Run from root for bundler moduleResolution (needs hoisted react)
@@ -873,6 +876,14 @@ jobs:
       - name: The tracking-identifier check's own tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/tracking-ids.test.mjs
+      - name: The SDK's and the docs engine's jobs here are their own workflows'
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/folded-workflow.test.mjs && node scripts/build-folded-workflows.mjs --check
+      # scripts/monorepo-export.mjs: a folder goes back to its public repository as a branch, and its
+      # crates' publish plan is computed. Nothing here reaches a remote: the tests build their own.
+      - name: A folder's export matches its tree, hides nothing it drops, and never pushes or publishes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/monorepo-config.test.mjs scripts/lib/export-report.test.mjs scripts/lib/export-message.test.mjs scripts/lib/export-manifest.test.mjs scripts/lib/export-io.test.mjs scripts/lib/publish-plan.test.mjs scripts/lib/publish-io.test.mjs
       - name: No fork's pull request can reach the self-hosted Mac
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-mac-runner-is-fork-safe.mjs
@@ -1423,12 +1434,13 @@ jobs:
         # per push, and about a minute on every job's critical path.
         run: node scripts/check-setup-node-restores-the-npm-cache.mjs
 
-      - name: The server and the agent build against the same SDK
+      - name: Every workspace builds against the same forks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # They are separate cargo workspaces with separate lockfiles, so `cargo update`
         # in one moved that half of the system forward and left the other behind. When
         # this was added they were nine SDK commits apart, and the gap held a P2P
-        # connect fix, two hang fixes and a session-binding fix. A skew is invisible in
+        # connect fix, two hang fixes and a session-binding fix. The SDK is a folder now; the
+        # quinn and wtransport forks are still pinned once per workspace. A skew is invisible in
         # every log -- each side builds a valid dependency successfully.
         run: node scripts/check-git-deps-agree-across-lockfiles.mjs
 
@@ -2619,23 +2631,32 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
-      # The vendored document engine: citadel-workspaces/vendor/cdoc/PROVENANCE.json names a
-      # citadel-docs commit and toolchain; that commit is rebuilt with its own pinned recipe and every
+      # The vendored document engine: citadel-docs/ is built with its own pinned recipe and every
       # vendored file must be byte-identical. After the gates, so its toolchain install touches none of them.
-      - name: The citadel-docs commit the engine records
-        id: recorded
+      - id: cdoc-tools
         if: ${{ matrix.shard == 'b' && !cancelled() }}
-        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
-      - id: cdoc-source
-        if: ${{ matrix.shard == 'b' && !cancelled() && steps.recorded.outcome == 'success' }}
-        uses: ./.github/actions/cdoc-engine-source
-        with:
-          commit: ${{ steps.recorded.outputs.commit }}
+        uses: ./.github/actions/cdoc-engine-tools
       - id: cdoc-vendor-tests
-        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-source.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-tools.outcome == 'success' }}
         run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
-      - if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
+      - name: The vendored document engine is what citadel-docs builds
+        id: cdoc-check
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
         run: node scripts/build-cdoc-engine.mjs --check
+      - name: The engine this source builds, to commit
+        id: cdoc-rebuilt
+        if: ${{ matrix.shard == 'b' && failure() && steps.cdoc-check.outcome == 'failure' }}
+        run: node scripts/build-cdoc-engine.mjs --rebuild
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.shard == 'b' && failure() && steps.cdoc-rebuilt.outcome == 'success' }}
+        with:
+          name: cdoc-engine-vendored
+          path: |
+            citadel-workspaces/public/cdoc/
+            citadel-workspaces/public/fonts/cdoc/
+            citadel-workspaces/vendor/cdoc/
+            citadel-workspaces/src/lib/cdoc/generated/
+          if-no-files-found: error
       # Tests that wait on real time run here, on a GitHub-hosted runner, not in Tier 0, which can
       # land on the shared Mac: the owner's rule, after a loaded Mac failed the deadline test (run
       # 47751253234). This job already has the checkout and Node, so they cost no job of their own.
@@ -4076,8 +4097,8 @@ jobs:
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
-  # The agent's and its messaging layer's own suites, which ran in their own repositories until
-  # those were folded in: each runs when the change touches what it tests, in every tier. Skipped
+  # The own suites of the agent, its messaging layer, the SDK and the docs engine, which ran in
+  # their own repositories until those were folded in: each runs when the change touches what it tests, in every tier. Skipped
   # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
@@ -4090,6 +4111,22 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'ilm-suite') }}
     uses: ./.github/workflows/ilm.yml
+  # Generated from the folders' own workflows (scripts/build-folded-workflows.mjs).
+  sdk-suite:
+    name: SDK suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'sdk-suite') }}
+    uses: ./.github/workflows/citadel-protocol.yml
+  docs-engine-suite:
+    name: Docs engine suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-suite') }}
+    uses: ./.github/workflows/citadel-docs.yml
+  docs-engine-bench:
+    name: Docs engine benchmark
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-bench') }}
+    uses: ./.github/workflows/citadel-docs-bench.yml
 
   all-green:
     name: Validation passed
@@ -4118,6 +4155,9 @@ jobs:
       - turn-relay-tests
       - agent-suite
       - ilm-suite
+      - sdk-suite
+      - docs-engine-suite
+      - docs-engine-bench
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
     # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and
