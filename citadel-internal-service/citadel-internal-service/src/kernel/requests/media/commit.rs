@@ -11,12 +11,12 @@ use citadel_internal_service_types::InternalServiceResponse;
 use citadel_io::time::error::Elapsed;
 use citadel_sdk::prelude::{OutboundUdpSender, PathHold, PeerChannelRecvHalf, Ratchet, UdpChannel};
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::oneshot::error::RecvError;
 use tokio::sync::oneshot::Receiver as OneshotReceiver;
 use uuid::Uuid;
 
 pub(super) type ClientSender = UnboundedSender<InternalServiceResponse>;
-pub(super) type ChannelOutcome<R> = Result<Result<UdpChannel<R>, RecvError>, Elapsed>;
+/// The first offer's channel, `None` when every offer was withdrawn, or the wait's timeout.
+pub(super) type ChannelOutcome<R> = Result<Option<UdpChannel<R>>, Elapsed>;
 
 /// Commits a session from halves already in hand. Runs under the map lock —
 /// spawning the pump and building the packetizer are both synchronous.
@@ -51,6 +51,17 @@ pub(super) fn start_session<R: Ratchet>(
     }
 }
 
+/// The answer for a link found with no UDP channel: re-dialled, once per call (redial.rs).
+fn no_channel<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    peer_cid: u64,
+    request_id: Uuid,
+) -> InternalServiceResponse {
+    let (reason, refusal) = super::redial::no_channel(this, cid, peer_cid);
+    super::refused(cid, peer_cid, request_id, reason.to_string(), refusal)
+}
+
 /// A hold on the peer's route for the call about to start (see `PeerConnection::media_hold`).
 pub(super) fn hold_route<T: IOInterface, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
@@ -63,7 +74,7 @@ pub(super) fn hold_route<T: IOInterface, R: Ratchet>(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn finish_first_open<T: IOInterface, R: Ratchet>(
+pub(super) fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     peer_cid: u64,
@@ -105,11 +116,11 @@ pub(super) fn finish_first_open<T: IOInterface, R: Ratchet>(
             // no session may be installed — but the channel must be preserved
             // for the NEXT call, whichever way the wait ended.
             peer.udp = match outcome {
-                Ok(Ok(channel)) => {
+                Ok(Some(channel)) => {
                     let (tx, rx) = channel.split();
                     UdpState::Idle { tx, rx }
                 }
-                Ok(Err(_)) => UdpState::Unavailable,
+                Ok(None) => UdpState::Unavailable,
                 Err(_) => UdpState::Pending(rxs),
             };
         }
@@ -122,7 +133,7 @@ pub(super) fn finish_first_open<T: IOInterface, R: Ratchet>(
     }
 
     match outcome {
-        Ok(Ok(channel)) => {
+        Ok(Some(channel)) => {
             let (tx, rx) = channel.split();
             start_session(
                 peer,
@@ -137,16 +148,10 @@ pub(super) fn finish_first_open<T: IOInterface, R: Ratchet>(
                 hold_route(this, cid, peer_cid),
             )
         }
-        Ok(Err(_)) => {
+        // Every offer withdrawn: no channel, as on a link that never had one (redial.rs).
+        Ok(None) => {
             peer.udp = UdpState::Unavailable;
-            failed(
-                cid,
-                peer_cid,
-                request_id,
-                "the peer connection withdrew its UDP channel offer; reconnect to the peer \
-                 with UDP enabled to place a call"
-                    .to_string(),
-            )
+            no_channel(this, cid, peer_cid, request_id)
         }
         Err(_) => {
             // The receiver survives the timeout (awaited via &mut), so this is
@@ -167,7 +172,7 @@ pub(super) fn finish_first_open<T: IOInterface, R: Ratchet>(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn rebuild_after_stale<T: IOInterface, R: Ratchet>(
+pub(super) fn rebuild_after_stale<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     peer_cid: u64,
@@ -209,16 +214,10 @@ pub(super) fn rebuild_after_stale<T: IOInterface, R: Ratchet>(
                     media_lane,
                     hold_route(this, cid, peer_cid),
                 ),
+                // The channel ended under the last call: re-dialled for a new one (redial.rs).
                 (None, UdpState::Lent { .. }) => {
                     peer.udp = UdpState::Unavailable;
-                    failed(
-                        cid,
-                        peer_cid,
-                        request_id,
-                        "the UDP path to this peer has ended; reconnect to the peer to place \
-                         a call"
-                            .to_string(),
-                    )
+                    no_channel(this, cid, peer_cid, request_id)
                 }
                 // A fresh handshake replaced the transport mid-rebuild; the
                 // recovered half belongs to the old path and is dropped.

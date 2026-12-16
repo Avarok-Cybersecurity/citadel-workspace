@@ -3,6 +3,7 @@
 //! (telemetry/turn_ledger). Registered once per connection, where it comes up, on both the
 //! dialling and the accepting side; a session's go when it ends.
 
+use super::requests::media::renegotiate::Redial;
 use super::requests::media::wake::Wake;
 use super::CitadelWorkspaceService;
 use citadel_sdk::prelude::{P2pPath, P2pPathCell, P2pPathStatus, PathClass, Ratchet};
@@ -14,6 +15,9 @@ pub(crate) struct PeerPaths {
     cells: RwLock<HashMap<(u64, u64), P2pPathCell>>,
     /// The wake a call last made on each connection parked on the relay (requests/media/wake.rs).
     wakes: Mutex<HashMap<(u64, u64), Wake>>,
+    /// The re-dial a call last made for a UDP channel (requests/media/renegotiate.rs). Outlives
+    /// the connection it replaced, which is the point.
+    redials: Mutex<HashMap<(u64, u64), Redial>>,
 }
 
 impl PeerPaths {
@@ -68,10 +72,19 @@ impl PeerPaths {
         self.wakes.lock()
     }
 
+    /// The re-dial a call last made on `cid`'s link to `peer_cid`, and room to record the next.
+    pub(crate) fn redials(&self) -> parking_lot::MutexGuard<'_, HashMap<(u64, u64), Redial>> {
+        self.redials.lock()
+    }
+
     /// Every connection of `cid`, or only the one to `peer_cid`.
     fn forget(&self, cid: u64, peer_cid: Option<u64>) {
         forget(&mut self.cells.write(), cid, peer_cid);
         forget(&mut self.wakes.lock(), cid, peer_cid);
+        // A link's end is what a re-dial is made of; only the session's end forgets it.
+        if peer_cid.is_none() {
+            forget(&mut self.redials.lock(), cid, None);
+        }
     }
 }
 

@@ -44,9 +44,10 @@ pub enum UdpState<R: Ratchet> {
     /// The receive half is inside a live session's pump. The send half is
     /// retained here (it is Clone) so the pair can be re-parked on close.
     Lent { tx: OutboundUdpSender },
-    /// No usable UDP path: the peer connected with UdpMode disabled, the offer
-    /// was withdrawn, or the stream ended. Only a fresh peer handshake
-    /// (which installs a new `Pending`) can recover from this.
+    /// No usable UDP path: the peer connected with UdpMode disabled, every offer
+    /// was withdrawn, or the stream ended. Not terminal: the next open re-dials
+    /// the link with UDP (requests/media/redial.rs), and the fresh handshake
+    /// installs a new `Pending`.
     Unavailable,
 }
 
@@ -84,6 +85,31 @@ impl<R: Ratchet> UdpState<R> {
             _ => 0,
         }
     }
+}
+
+/// The first channel any of `offers` delivers, or `None` once every offer is withdrawn.
+///
+/// An offer whose sender was dropped resolves at once, with an error. Racing the offers with
+/// `select_all` let that error end the race while a live offer was still on its way: a crossed
+/// dial (two sessions in one browser, or two agents redialling each other after a network drop)
+/// leaves the losing connection's offer withdrawn beside the winner's, and every such open
+/// declared the peer to have no UDP path, for the lifetime of the connection. A withdrawn offer
+/// is discarded and the race goes on. Awaited through `&mut`, so on a timeout the live offers stay
+/// for the next open.
+pub async fn first_delivered<T>(offers: &mut Vec<OneshotReceiver<T>>) -> Option<T> {
+    while !offers.is_empty() {
+        let (result, index, _) = futures::future::select_all(offers.iter_mut()).await;
+        match result {
+            Ok(delivered) => {
+                offers.remove(index);
+                return Some(delivered);
+            }
+            Err(_) => {
+                offers.remove(index);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -136,5 +162,55 @@ mod tests {
 
         assert!(matches!(state, UdpState::Unavailable));
         assert_eq!(state.pending_offers(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_withdrawn_offer_does_not_end_the_race_for_a_live_one() {
+        // The field's shape: a crossed dial left one offer withdrawn (its sender dropped) beside
+        // the winner's, which delivers a moment later.
+        let (dead_tx, dead_rx) = tokio::sync::oneshot::channel::<u32>();
+        drop(dead_tx);
+        let (live_tx, live_rx) = tokio::sync::oneshot::channel::<u32>();
+        let mut offers = vec![dead_rx, live_rx];
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let _ = live_tx.send(7);
+        });
+        assert_eq!(
+            first_delivered(&mut offers).await,
+            Some(7),
+            "the withdrawn offer ended the race before the live one delivered"
+        );
+    }
+
+    #[tokio::test]
+    async fn every_offer_withdrawn_is_no_channel() {
+        let offers_of = |n: usize| {
+            (0..n)
+                .map(|_| tokio::sync::oneshot::channel::<u32>().1)
+                .collect::<Vec<_>>()
+        };
+        let mut offers = offers_of(2);
+        assert_eq!(first_delivered(&mut offers).await, None);
+        assert!(offers.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_timed_out_race_keeps_its_live_offers() {
+        let (_live_tx, live_rx) = tokio::sync::oneshot::channel::<u32>();
+        let (dead_tx, dead_rx) = tokio::sync::oneshot::channel::<u32>();
+        drop(dead_tx);
+        let mut offers = vec![live_rx, dead_rx];
+        let waited = tokio::time::timeout(
+            std::time::Duration::from_millis(20),
+            first_delivered(&mut offers),
+        )
+        .await;
+        assert!(waited.is_err(), "nothing was delivered, yet the race ended");
+        assert_eq!(
+            offers.len(),
+            1,
+            "the live offer was not kept for the next open"
+        );
     }
 }
