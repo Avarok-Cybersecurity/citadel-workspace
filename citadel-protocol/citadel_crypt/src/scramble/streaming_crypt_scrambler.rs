@@ -293,8 +293,11 @@ pub fn scramble_encrypt_source<
             res1 = file_streamer(group_sender.clone(), file_scrambler) => res1
         };
 
+        // The queue is full whenever the session waits on the receiver; wait for room, since a
+        // dropped error closes the channel as if every group had been sent. The send fails only
+        // once the session has dropped the receiver, when nobody is left to tell.
         if let Err(err) = res {
-            let _ = group_sender.try_send(Err(err));
+            let _ = group_sender.send(Err(err)).await;
         }
     });
 
