@@ -76,7 +76,10 @@ pub fn validate_crypto_params(params: &CryptoParameters) -> Result<(), Error> {
         ));
     }
 
-    // NOTE: it's okay to have a sig scheme defined with no Kyber. That just means every packet gets non-repudiation endowed onto its security
+    // A signature scheme without hybrid encryption is allowed. It does not give non-repudiation:
+    // packets are signed only under `MlKemHybrid`, and then with a key pair made fresh for each
+    // ratchet and bound to no identity, so a signature proves nothing to a third party. See
+    // `crate::guarantees::NonRepudiable` and `SigningMode`.
 
     Ok(())
 }

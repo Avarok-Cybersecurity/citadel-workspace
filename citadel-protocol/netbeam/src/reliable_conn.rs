@@ -57,6 +57,13 @@ use std::sync::Arc;
 /// This trait represents a connection that guarantees message ordering and delivery,
 /// typically implemented over TCP or similar reliable protocols. It can be used for
 /// both direct connections and NAT-traversed peer-to-peer connections.
+///
+/// The name promises ordered, reliable delivery for the connection's lifetime only; it does not
+/// promise whole messages (`Framed` in `citadel_types::guarantees`). The `TcpStream` impl and
+/// [`StreamWrapper`] do not give them today: a partial `try_write` is taken as the whole
+/// message, and `recv` returns whatever bytes one read yields, not one message. Until the
+/// whole-write fix (branch `fix/netbeam-whole-writes`) lands, rely on message boundaries only
+/// from an impl that frames them itself.
 pub trait ReliableOrderedStreamToTarget: Send + Sync {
     /// Sends plaintext data to the peer.
     ///
@@ -70,7 +77,8 @@ pub trait ReliableOrderedStreamToTarget: Send + Sync {
 
     /// Receives plaintext data from the peer.
     ///
-    /// Returns the next message in the ordered sequence from the peer.
+    /// Returns the next message in the ordered sequence from the peer. Over the `TcpStream` impl
+    /// and [`StreamWrapper`], it returns the next bytes read, which need not be one whole message.
     /// Any encryption or transformation is handled by the implementation.
     async fn recv(&self) -> std::io::Result<Bytes>;
 }

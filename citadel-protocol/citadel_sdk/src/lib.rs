@@ -43,7 +43,7 @@
 //!
 //! Whereas AES-GCM and ChaCha are only quantum resistant (as opposed to post-quantum), a novel method of encryption may be used that
 //! combines the post-quantum asymmetric encryption algorithm Kyber coupled with AES. When Kyber Hybrid Encryption is used, several modifications to the protocol outlined in the whitepaper
-//! is applied. The first modification is the use of Falcon-1024 to sign each message to ensure non-repudiation. The second modification is more complex. Ciphertext is first encrypted by AES-GCM, then, randomly shifted using modular arithmetic
+//! is applied. The first modification is that each packet is signed (with the negotiated `SigAlgorithm`, ML-DSA-65 or FN-DSA-512) under a key pair made fresh for each ratchet. That authenticates the packet within the session; the key is bound to no identity, so it does not give non-repudiation (see `citadel_types::guarantees::NonRepudiable`). The second modification is more complex. Ciphertext is first encrypted by AES-GCM, then, randomly shifted using modular arithmetic
 //! in 32-byte blocks using a 32-byte long quasi one-time pad (OTP). The OTP is unique for each ciphertext, and, is appended at the end of the ciphertext in encrypted form (using Kyber1024 encryption). Even if the attacker uses Grover's algorithm to
 //! discover the AES key, the attacker would also have to break the lattice-based Kyber cryptography in order to properly order
 //! the ciphertext before using the AES key. Since every 32 bytes of input into the Kyber encryption scheme produces over a 1KB output ciphertext, and, each quasi-OTP is 32 bytes long,

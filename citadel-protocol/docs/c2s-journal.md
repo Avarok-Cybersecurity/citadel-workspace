@@ -26,8 +26,11 @@ group-level messages.
   the server's own writer can send them again.
 - **Frames are sent again as they were first sealed.** They never reached the other end, so
   its anti-replay window has not seen them, and its ratchet still holds the key version they
-  were sealed under. The window keeps 1024 positions, and the journal's bound sits far
-  inside it (below).
+  were sealed under. The window keeps 65,536 positions (`HISTORY_LEN`), and the journal's
+  bound of 8,192 frames (below) sits inside it. Before #453 the window kept 1,024, which a full
+  journal overran: a resend reaching back more than 1,024 frames was refused as a replay. The
+  build now checks the bound against the window (`assert_journal_fits` in
+  `link/production.rs`), so a larger bound or a smaller window fails to compile.
 - **No sequence number crosses the wire.** Both ends count frames per session, across every
   stream it runs on. The sender counts each frame its writer takes
   (`LinkJournal::record`); flush barriers are not frames. The receiver counts each frame its
