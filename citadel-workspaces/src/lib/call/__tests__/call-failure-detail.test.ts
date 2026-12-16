@@ -55,4 +55,48 @@ describe('what a failed call says', () => {
     expect(shown.detail).toMatch(/audio or video format/i);
     expect(shown.detail).not.toMatch(/try the call again/i);
   });
+
+  // The field report (2026-12-16): an agent answered this four times and the
+  // alert said it "often clears on its own". It never does.
+  const STUCK: string =
+    'this peer connection has no usable UDP path, either because it was established with ' +
+    'UdpMode disabled or because the UDP channel ended; reconnect to the peer to place a call';
+
+  it('does not promise that a link which cannot carry calls clears on its own', () => {
+    const shown: CallFailureDetail = callFailureDetail(STUCK, null);
+
+    expect(shown.recognised).toBe(true);
+    expect(shown.detail).not.toMatch(/clears on its own\./i);
+    expect(shown.detail).toMatch(/will not clear on its own/i);
+    expect(shown.detail).toMatch(/restart the citadel agent/i);
+    expect(shown.detail).not.toMatch(/UdpMode|reconnect to the peer/i);
+  });
+
+  it('still calls a late channel transient, though its text names UdpMode too', () => {
+    // The negative control for the order of the checks: the late-channel text
+    // contains "UdpMode disabled", which alone would read as the stuck case.
+    expect(callFailureDetail(UDP, null).detail).toMatch(/often clears on its own/i);
+  });
+
+  it('says a re-dial that brought no media channel is a network matter', () => {
+    const failed: string =
+      'a media channel to this device could not be set up, even after reconnecting to it; a ' +
+      'firewall or VPN on either side may be blocking it. Try again later, or from another network';
+    const shown: CallFailureDetail = callFailureDetail(failed, null);
+
+    expect(shown.recognised).toBe(true);
+    expect(shown.detail).toMatch(/even after reconnecting/i);
+    expect(shown.detail).not.toMatch(/clears on its own/i);
+  });
+
+  it('says a call waits for a file transfer, by name, without blaming the network', () => {
+    const moving: string =
+      'finishing a file transfer with this person; try the call again when it completes';
+
+    expect(callFailureDetail(moving, 'Sam').detail).toBe(
+      'A file transfer with Sam is still in progress. Try the call again when it completes.',
+    );
+    expect(callFailureDetail(moving, null).detail).toMatch(/with this person is still in progress/);
+    expect(callFailureDetail(moving, null).detail).not.toMatch(/firewall|VPN|clears on its own/i);
+  });
 });

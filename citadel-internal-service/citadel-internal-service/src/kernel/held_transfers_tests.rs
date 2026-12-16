@@ -56,3 +56,20 @@ fn the_finished_record_is_bounded_and_keeps_the_newest() {
     assert_eq!(finished.last().map(|f| f.request_id), ids.last().copied());
     assert_eq!(finished.first().map(|f| f.request_id), Some(ids[3]));
 }
+
+#[test]
+fn a_stream_over_a_peers_link_is_counted_until_it_ends() {
+    let log = HeldTransfers::default();
+    assert!(!log.moving_with(7));
+    let first = log.over_link(7);
+    let second = log.over_link(7);
+    assert!(log.moving_with(7));
+    assert!(
+        !log.moving_with(8),
+        "a stream with one peer was counted for another"
+    );
+    drop(first);
+    assert!(log.moving_with(7), "one stream ending cleared the other");
+    drop(second);
+    assert!(!log.moving_with(7), "an ended stream still holds the link");
+}

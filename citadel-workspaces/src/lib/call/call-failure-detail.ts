@@ -34,10 +34,27 @@ export interface CallFailureDetail {
 }
 
 /**
- * The media path could not be negotiated. The service's own message says this
+ * The media channel did not arrive in time. The service's own message says this
  * "may still be negotiating (retry shortly)", which is the actionable half.
+ * Matched first: its text also names "UdpMode disabled", as one possibility.
  */
-const NO_MEDIA_PATH: RegExp = /no UDP channel|UdpMode disabled|udp channel ended/i;
+const MEDIA_CHANNEL_LATE: RegExp = /no UDP channel for peer/i;
+
+/**
+ * A link that cannot carry a call and will not recover by itself: what an agent
+ * before 2026-12-16 answers when the link has no UDP channel ("reconnect to the
+ * peer to place a call"). It never clears on its own, so saying it "often
+ * clears" sent people round the same failure; what does clear it is the link
+ * being made again, which restarting the agent or reloading the page does.
+ */
+const LINK_CANNOT_CARRY_CALLS: RegExp =
+  /no usable UDP path|withdrew its UDP channel offer|UDP path to this peer has ended|UdpMode disabled/i;
+
+/** A re-dial for a media channel would cut a file transfer, so the agent waits for it. */
+const TRANSFER_MOVING: RegExp = /finishing a file transfer with this person/i;
+
+/** A current agent re-dialled the link for a media channel, and none came. */
+const MEDIA_CHANNEL_FAILED: RegExp = /media channel to this device could not be set up/i;
 
 /** The peer's client answered but could not agree on a codec. */
 const NO_CODEC: RegExp = /no (?:shared |common )?codec|codec mismatch/i;
@@ -55,7 +72,38 @@ export function callFailureDetail(reason: string | null, peerName: string | null
     return { detail: peerOutdatedDetail(reason, peerName), raw, recognised: true };
   }
 
-  if (NO_MEDIA_PATH.test(raw)) {
+  if (TRANSFER_MOVING.test(raw)) {
+    return {
+      detail:
+        `A file transfer with ${peerName ?? 'this person'} is still in progress. ` +
+        'Try the call again when it completes.',
+      raw,
+      recognised: true,
+    };
+  }
+
+  if (MEDIA_CHANNEL_FAILED.test(raw)) {
+    return {
+      detail:
+        'A media connection could not be set up, even after reconnecting. A firewall or VPN ' +
+        'on either side may be blocking it. Try again later, or from another network.',
+      raw,
+      recognised: true,
+    };
+  }
+
+  if (!MEDIA_CHANNEL_LATE.test(raw) && LINK_CANNOT_CARRY_CALLS.test(raw)) {
+    return {
+      detail:
+        'The connection to this person cannot carry a call as it is, and this will not clear ' +
+        'on its own. Restart the Citadel Agent (or reload Citadel, if it runs in this browser) ' +
+        'to reconnect, then call again.',
+      raw,
+      recognised: true,
+    };
+  }
+
+  if (MEDIA_CHANNEL_LATE.test(raw)) {
     return {
       detail:
         'A direct media connection could not be opened. This often clears on its own. ' +
