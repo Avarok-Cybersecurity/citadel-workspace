@@ -63,11 +63,13 @@ for (const policy of policies) {
   if (!same(loopback, expected)) problems.push(`${NGINX}: connect-src's loopback sources are\n      ${loopback.join(' ')}\n    not\n      ${expected.join(' ')}`);
 }
 
-// The Worker, called: with the released agent's origin, with one on a fallback port, and with none.
+// The Worker, called: with an agent origin on a port not in the list (any --bind port; not the
+// released one, which no gate may name: check-tests-never-use-the-agent-port), with one on a
+// fallback port, and with none.
 const { contentSecurityPolicy } = await import(pathToFileURL(join(ROOT, WORKER)).href);
-const released = 'https://127.0.0.1:12345';
+const configured = 'https://127.0.0.1:4433';
 const cases = [
-  [released, [released, ...origins]],
+  [configured, [configured, ...origins]],
   [origins[0], origins],
   ['', []],
 ];
@@ -76,7 +78,7 @@ for (const [agent, expected] of cases) {
   if (!same(loopback, expected)) problems.push(`${WORKER}: with agent origin '${agent}', connect-src's loopback sources are [${loopback.join(' ')}], not [${expected.join(' ')}]`);
 }
 
-for (const [where, text] of [[NGINX, read(NGINX)], [WORKER, contentSecurityPolicy(released, '', '')]]) {
+for (const [where, text] of [[NGINX, read(NGINX)], [WORKER, contentSecurityPolicy(configured, '', '')]]) {
   if (/127\.0\.0\.1:\*|localhost:\*/.test(text)) problems.push(`${where}: a loopback port wildcard; name the ports.`);
 }
 
