@@ -92,6 +92,28 @@ pub enum SealRefusal {
     BadCredentials,
 }
 
+/// Why a packet was refused on a reliable, ordered transport. Nothing arrives out of order or
+/// twice there, so a refusal leaves a hole every later message waits behind: the connection is
+/// degenerate, or under attack, and ends at once rather than hang. The refusing end tells the
+/// sending end this value before it closes, so both report the same one. Ids and categories
+/// only: never key material or plaintext.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum IntegrityFailure {
+    /// The anti-replay window refused packet `packet_id`: a replay, or a genuine packet
+    /// overtaken by more than the window. Told apart from neither, and fatal either way.
+    /// `lowest_accepted` is the lowest packet id the window accepted at the time.
+    Replay {
+        packet_id: u64,
+        lowest_accepted: u64,
+    },
+    /// It did not authenticate under the key its header names.
+    Undecryptable,
+    /// Its header names a key version the receiver does not hold.
+    UnknownRatchetVersion { version: u32 },
+    /// Its message group had already arrived: nothing resends one.
+    DuplicateGroup { group_id: u64 },
+}
+
 /// Why a P2P connection was closed on purpose. The one definition: `citadel_proto` re-exports
 /// it, and it rides `PeerSignal::Disconnect.reason` and the negotiation lane in the serde shape
 /// it had there (`disconnect_wire_tests` pins the bytes). `None` in that field means a lost link
@@ -104,6 +126,10 @@ pub enum DisconnectReason {
         setting: SettingId,
         reason: RenegotiationReason,
     },
+    /// One end refused one of this connection's packets (appended: the variants before it keep
+    /// their encoding). Reported to both ends' applications; the refusing end tells the other
+    /// in band, not in `PeerSignal::Disconnect`, so an older server or peer still decodes that.
+    Integrity(IntegrityFailure),
 }
 
 /// Why a link truly closed (§7.3).
@@ -113,6 +139,9 @@ pub enum CloseReason {
     /// The peer closed on purpose; `None` when it gave no reason.
     Peer(Option<DisconnectReason>),
     Refused(SealRefusal),
+    /// This node refused one of the link's packets and ended it. The peer that sent the packet
+    /// closes with `Peer(Some(DisconnectReason::Integrity(..)))`, the same failure.
+    Integrity(IntegrityFailure),
     /// The heal policy gave up on a link that was up before.
     GaveUp {
         after: Duration,

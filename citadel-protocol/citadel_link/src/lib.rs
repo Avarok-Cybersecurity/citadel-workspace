@@ -37,8 +37,8 @@ pub use establisher::{
     StableHandle,
 };
 pub use event::{
-    CloseReason, CloseSummary, DisconnectReason, LinkDegraded, LinkEvent, LossCause,
-    PathAttemptOutcome, SealRefusal, ShutdownReason,
+    CloseReason, CloseSummary, DisconnectReason, IntegrityFailure, LinkDegraded, LinkEvent,
+    LossCause, PathAttemptOutcome, SealRefusal, ShutdownReason,
 };
 pub use kind::{
     Cid, ConnectionId, Epoch, Incarnation, LinkKind, Millis, Role, RouteId, SettingId, Ticket,

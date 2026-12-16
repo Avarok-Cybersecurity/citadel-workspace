@@ -101,6 +101,7 @@ mod a_reconnected_peer_can_send_files_again;
 mod a_refused_accept_is_not_left_as_a_dial;
 mod a_refused_connect_reads_the_same;
 mod a_refused_login_can_be_retried_at_once;
+mod a_refused_packet_ends_its_connection;
 mod a_registration_above_the_servers_maximum_is_refused;
 mod a_released_turn_route_frees_its_allocation;
 mod a_replaced_udp_channel_spares_its_successor;

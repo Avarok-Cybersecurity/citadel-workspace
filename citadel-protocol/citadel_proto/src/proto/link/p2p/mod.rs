@@ -17,6 +17,7 @@ pub(crate) mod attach;
 pub(crate) mod context;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod direct;
+pub(crate) mod disconnect_report;
 #[cfg(not(target_family = "wasm"))]
 mod disconnect_task;
 #[cfg(not(target_family = "wasm"))]

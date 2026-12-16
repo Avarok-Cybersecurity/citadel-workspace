@@ -33,6 +33,10 @@ pub use window::*;
 mod session_end;
 pub use session_end::*;
 
+#[path = "test_hooks_refusal.rs"]
+mod refusal;
+pub use refusal::*;
+
 struct Hold {
     arrived: watch::Sender<bool>,
     released: watch::Receiver<bool>,

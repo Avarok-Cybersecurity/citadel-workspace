@@ -10,13 +10,23 @@ const WORD_BITS: u64 = u64::BITS as u64;
 const WORDS: usize = (HISTORY_LEN / WORD_BITS) as usize;
 const _: () = assert!(HISTORY_LEN.is_multiple_of(WORD_BITS) && HISTORY_LEN > 0);
 
+/// Why the window refused a packet: what an `AntiReplayInvalid` error carries as its detail.
+/// Ids only, never key material or plaintext.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ReplayRefusal {
+    /// The refused packet's id (its PID).
+    pub packet_id: u64,
+    /// The lowest id the window accepted when it refused the packet.
+    pub lowest_accepted: u64,
+}
+
 /// What [`ReplayWindow::accept`] made of a PID.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
     /// Not seen before, and within the window: now recorded.
     Fresh,
-    /// Seen before, within the window.
-    Duplicate,
+    /// Seen before, within the window; `floor` is the lowest accepted.
+    Duplicate { floor: u64 },
     /// More than [`HISTORY_LEN`] below the highest PID accepted; `floor` is the lowest accepted.
     BelowFloor { floor: u64 },
 }
@@ -62,7 +72,7 @@ impl ReplayWindow {
         }
         let (word, bit) = Self::slot(pid);
         if self.seen[word] & bit != 0 {
-            return Verdict::Duplicate;
+            return Verdict::Duplicate { floor };
         }
         self.seen[word] |= bit;
         Verdict::Fresh

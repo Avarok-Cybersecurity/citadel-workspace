@@ -35,7 +35,7 @@ fn the_floor_is_exactly_history_len_below_the_highest() {
     let floor = highest + 1 - HISTORY_LEN;
     assert_eq!(window.accept(floor - 1), Verdict::BelowFloor { floor });
     assert_eq!(window.accept(floor), Verdict::Fresh);
-    assert_eq!(window.accept(floor), Verdict::Duplicate);
+    assert_eq!(window.accept(floor), Verdict::Duplicate { floor });
 }
 
 /// The bits of PIDs that fall below the floor are cleared as the window moves, so a PID that
@@ -65,9 +65,32 @@ fn advancing_clears_exactly_the_bits_that_left_the_window() {
             .collect();
         assert_eq!(window.seen().collect::<Vec<_>>(), expected, "step {step}");
         for seen in expected {
-            assert_eq!(window.accept(seen), Verdict::Duplicate, "step {step}");
+            assert_eq!(
+                window.accept(seen),
+                Verdict::Duplicate { floor },
+                "step {step}"
+            );
         }
     }
+}
+
+/// A refused PID's error names the PID and the window's lowest accepted id, whether the PID is
+/// below the window or already seen inside it.
+#[test]
+fn a_refusal_names_the_packet_and_the_lowest_accepted_id() {
+    use crate::ReplayRefusal;
+    let ara = AntiReplayAttackContainer::default();
+    let highest = HISTORY_LEN + 9;
+    assert_eq!(ara.check_pid(highest), Ok(()));
+    let floor = highest + 1 - HISTORY_LEN;
+    let refused = |packet_id| {
+        Err(ReplayRefusal {
+            packet_id,
+            lowest_accepted: floor,
+        })
+    };
+    assert_eq!(ara.check_pid(floor - 1), refused(floor - 1));
+    assert_eq!(ara.check_pid(highest), refused(highest));
 }
 
 /// The container as it was stored while the window was a set of PIDs.

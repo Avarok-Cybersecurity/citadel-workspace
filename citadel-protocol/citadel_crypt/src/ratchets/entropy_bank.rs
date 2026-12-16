@@ -174,7 +174,11 @@ impl EntropyBank {
         self.wrap_with_unique_nonce_dex(payload, move |payload, nonce| {
             quantum_container
                 .validate_packet_in_place(header, payload, nonce)
-                .map_err(|err| CryptError::encrypt(err.to_string()))
+                .map_err(|err| match err.code() {
+                    // Kept by code: the receiver tells a refused replay from a failed decryption.
+                    citadel_io::ErrorCode::AntiReplayInvalid => err,
+                    _ => CryptError::encrypt(err.to_string()),
+                })
         })
     }
 

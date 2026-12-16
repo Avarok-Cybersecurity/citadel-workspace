@@ -32,7 +32,6 @@
 use super::includes::*;
 use crate::constants::GROUP_EXPIRE_TIME_MS;
 use crate::error::NetworkError;
-use crate::functional::IfTrueConditional;
 use crate::inner_arg::ExpectedInnerTarget;
 use crate::prelude::InternalServerError;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -42,6 +41,7 @@ use crate::proto::state_container::transfer_pins::get_transfer_safe_ratchet;
 use crate::proto::state_container::{GroupKey, StateContainerInner};
 use crate::proto::validation::group::{GroupHeader, GroupHeaderAck, WaveAck};
 use citadel_crypt::ratchets::Ratchet;
+use citadel_link::IntegrityFailure;
 use citadel_types::proto::UdpMode;
 use std::ops::Deref;
 
@@ -109,14 +109,21 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
     }
     // A file transfer's packets carry the version it started under, which only its pin may
     // still hold (`state_container::transfer_pins`).
-    let (ratchet, opened_by_pin) = return_if_none!(
-        get_transfer_safe_ratchet(
-            header.entropy_bank_version.get(),
-            &state_container,
-            proxy_cid_info
-        ),
-        "Unable to get proper StackedRatchet [PGP]"
-    );
+    let Some((ratchet, opened_by_pin)) = get_transfer_safe_ratchet(
+        header.entropy_bank_version.get(),
+        &state_container,
+        proxy_cid_info,
+    ) else {
+        drop(state_container);
+        let version = header.entropy_bank_version.get();
+        return Ok(super::refusal::on_refused(
+            session,
+            state_container_wrapper,
+            proxy_cid_info,
+            &header,
+            IntegrityFailure::UnknownRatchetVersion { version },
+        ));
+    };
     let security_level = header.security_level.into();
     //log::trace!(target: "citadel", "[Peer StackedRatchet] Obtained version {} w/ CID {} (local CID: {})", ratchet.version(), ratchet.get_cid(), header.session_cid.get());
     match header.cmd_aux {
@@ -171,8 +178,16 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
         }
 
         _ => {
-            match validation::aead::validate_custom(&ratchet, &*header, payload) {
-                Some((header, payload)) => {
+            #[cfg(feature = "localhost-testing")]
+            if crate::test_hooks::refuses_group_packet(
+                session.is_server,
+                session.session_cid.get(),
+                ordered_channel_cid(proxy_cid_info),
+            ) {
+                let _ = validation::aead::validate_or_refusal(&ratchet, &*header, payload.clone());
+            }
+            match validation::aead::validate_or_refusal(&ratchet, &*header, payload) {
+                Ok((header, payload)) => {
                     state_container.meta_expiry_state.on_event_confirmation();
                     match cmd_aux {
                         packet_flags::cmd::aux::group::GROUP_HEADER => {
@@ -199,6 +214,17 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
                                     // we call this to ensure a flood of these packets doesn't cause ordinary groups from being dropped
                                     // let v_conn = get_v_conn_from_header(&header);
                                     let target_cid = ordered_channel_cid(proxy_cid_info);
+                                    let group_id = header.group.get();
+                                    if state_container.message_has_arrived(target_cid, group_id) {
+                                        drop(state_container);
+                                        return Ok(super::refusal::on_refused(
+                                            session,
+                                            state_container_wrapper,
+                                            proxy_cid_info,
+                                            &header,
+                                            IntegrityFailure::DuplicateGroup { group_id },
+                                        ));
+                                    }
 
                                     if let Err(err) = state_container
                                         .forward_data_to_ordered_channel(
@@ -446,6 +472,16 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
                             }
                         }
 
+                        packet_flags::cmd::aux::group::INTEGRITY_REFUSAL => {
+                            drop(state_container);
+                            Ok(super::refusal_notice::on_notice(
+                                session,
+                                state_container_wrapper,
+                                proxy_cid_info,
+                                &payload,
+                            ))
+                        }
+
                         _ => {
                             log::trace!(target: "citadel", "Primary port GROUP packet has an invalid auxiliary command. Dropping");
                             Ok(PrimaryProcessorResult::Void)
@@ -453,9 +489,15 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
                     }
                 }
 
-                _ => {
-                    log::warn!(target: "citadel", "Packet failed AES-GCM validation stage (self node: {})", session.is_server.if_true("server").if_false("client"));
-                    Ok(PrimaryProcessorResult::Void)
+                Err(err) => {
+                    drop(state_container);
+                    Ok(super::refusal::on_refused(
+                        session,
+                        state_container_wrapper,
+                        proxy_cid_info,
+                        &header,
+                        super::refusal::failure_of(&err),
+                    ))
                 }
             }
         }

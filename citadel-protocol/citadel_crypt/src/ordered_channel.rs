@@ -130,6 +130,13 @@ impl<T> OrderedChannel<T> {
         }
     }
 
+    /// Whether `id` already reached this channel: delivered in order, or held waiting for an
+    /// earlier id. Another copy of it would be dropped here as a duplicate.
+    pub fn has_arrived(&self, id: u64) -> bool {
+        let state = self.state.lock();
+        Self::is_already_delivered(state.last_message_received, id) || state.map.contains_key(&id)
+    }
+
     /// Number of out-of-order packets currently held in the reorder buffer. Exposed for tests that
     /// assert the buffer does not retain duplicates.
     #[cfg(test)]

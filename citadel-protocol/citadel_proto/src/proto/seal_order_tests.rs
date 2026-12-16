@@ -30,7 +30,11 @@ const NO_PROGRESS: Duration = Duration::from_secs(1);
 /// The most packets that overtook a genuine one in the captured stalls.
 const WORST_OVERTAKE_SEEN: u64 = 6_339;
 
-fn send_message(stream: &OutboundPrimaryStreamSender, sender: &StackedRatchet, group: u64) {
+pub(crate) fn send_message(
+    stream: &OutboundPrimaryStreamSender,
+    sender: &StackedRatchet,
+    group: u64,
+) {
     let target = VirtualTargetType::LocalGroupServer {
         session_cid: sender.get_cid(),
     };

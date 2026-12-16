@@ -672,7 +672,7 @@ pub mod prelude {
     pub use citadel_link::{
         Backoff, FlapPolicy, HealPolicy, JournalPolicy, LinkPolicy, PolicyError,
     };
-    pub use citadel_link::{CloseReason, ShutdownReason};
+    pub use citadel_link::{CloseReason, IntegrityFailure, ShutdownReason};
     pub use citadel_types::crypto::SecrecyMode;
     pub use citadel_types::proto::ClientConnectionType;
     pub use citadel_types::proto::ConnectMode;

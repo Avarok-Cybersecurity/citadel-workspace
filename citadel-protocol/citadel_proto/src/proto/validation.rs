@@ -59,16 +59,19 @@ pub(crate) mod group {
     use serde::{Deserialize, Serialize};
 
     /// First-pass validation. Ensures header integrity through AAD-services in AES-GCM
+    /// `Err` keeps why the packet was refused (`packet_processor::refusal`).
     pub(crate) fn validate<'a, 'b: 'a, R: Ratchet>(
         ratchet: &R,
         security_level: SecurityLevel,
         header: &'b [u8],
         mut payload: BytesMut,
-    ) -> Option<Bytes> {
-        ratchet
-            .validate_message_packet_in_place_split(Some(security_level), header, &mut payload)
-            .ok()?;
-        Some(payload.freeze())
+    ) -> Result<Bytes, crate::error::NetworkError> {
+        ratchet.validate_message_packet_in_place_split(
+            Some(security_level),
+            header,
+            &mut payload,
+        )?;
+        Ok(payload.freeze())
     }
 
     #[derive(Serialize, Deserialize)]
@@ -423,6 +426,8 @@ pub(crate) mod aead {
     use bytes::{Bytes, BytesMut};
     use zerocopy::Ref;
 
+    use crate::error::NetworkError;
+
     use crate::proto::packet::HdpHeader;
     use citadel_crypt::ratchets::Ratchet;
 
@@ -460,20 +465,37 @@ pub(crate) mod aead {
     pub(crate) fn validate_custom_trying<'a, 'b: 'a, H: AsRef<[u8]> + 'b, R: Ratchet>(
         ratchet: &R,
         header: &'b H,
-        mut payload: BytesMut,
+        payload: BytesMut,
         level: log::Level,
     ) -> Option<(Ref<&'a [u8], HdpHeader>, BytesMut)> {
         let header_bytes = header.as_ref();
-        let header = Ref::new(header_bytes)? as Ref<&[u8], HdpHeader>;
-        if let Err(err) = ratchet.validate_message_packet_in_place_split(
+        let parsed = Ref::new(header_bytes)? as Ref<&[u8], HdpHeader>;
+        match validate_or_refusal(ratchet, header, payload) {
+            Ok(opened) => Some(opened),
+            Err(err) => {
+                log::log!(target: "citadel", level, "AES-GCM stage failed: {:?}. Supplied Ratchet Version: {} | Expected Ratchet Version: {} | Header CID: {} | Target CID: {}\nPacket: {:?}", err, ratchet.version(), parsed.entropy_bank_version.get(), parsed.session_cid.get(), parsed.target_cid.get(), parsed);
+                None
+            }
+        }
+    }
+
+    /// As [`validate_custom`], keeping why the packet was refused: the anti-replay window's
+    /// refusal carries a `ReplayRefusal` detail; any other error is a packet that did not
+    /// authenticate (`packet_processor::refusal::failure_of`).
+    pub(crate) fn validate_or_refusal<'a, 'b: 'a, H: AsRef<[u8]> + 'b, R: Ratchet>(
+        ratchet: &R,
+        header: &'b H,
+        mut payload: BytesMut,
+    ) -> Result<(Ref<&'a [u8], HdpHeader>, BytesMut), NetworkError> {
+        let header_bytes = header.as_ref();
+        let header = Ref::new(header_bytes)
+            .ok_or_else(|| NetworkError::msg("a header too short to parse"))?
+            as Ref<&[u8], HdpHeader>;
+        ratchet.validate_message_packet_in_place_split(
             Some(header.security_level.into()),
             header_bytes,
             &mut payload,
-        ) {
-            log::log!(target: "citadel", level, "AES-GCM stage failed: {:?}. Supplied Ratchet Version: {} | Expected Ratchet Version: {} | Header CID: {} | Target CID: {}\nPacket: {:?}\nPayload len: {}", err, ratchet.version(), header.entropy_bank_version.get(), header.session_cid.get(), header.target_cid.get(), header, payload.len());
-            return None;
-        }
-
-        Some((header, payload))
+        )?;
+        Ok((header, payload))
     }
 }

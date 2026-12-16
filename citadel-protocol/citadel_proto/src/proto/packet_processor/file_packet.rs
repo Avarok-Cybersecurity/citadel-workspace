@@ -67,20 +67,26 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
     let header_bytes = &header[..];
     let header = return_if_none!(Ref::new(header_bytes), "Unable to validate header layout")
         as Ref<&[u8], HdpHeader>;
+    let version = header.entropy_bank_version.get();
     let ratchet = {
         let state_container = inner_state!(session.state_container);
-        let version = header.entropy_bank_version.get();
         // A transfer's later packets may carry a version only its pin still holds; a new
         // transfer's header is sealed under the latest ratchet, so it never needs one.
-        return_if_none!(
-            if header.cmd_aux == packet_flags::cmd::aux::file::FILE_HEADER {
-                get_orientation_safe_ratchet(version, &state_container, proxy_cid_info)
-            } else {
-                get_transfer_safe_ratchet(version, &state_container, proxy_cid_info)
-                    .map(|(ratchet, _)| ratchet)
-            },
-            "Unable to get proper HR"
-        )
+        if header.cmd_aux == packet_flags::cmd::aux::file::FILE_HEADER {
+            get_orientation_safe_ratchet(version, &state_container, proxy_cid_info)
+        } else {
+            get_transfer_safe_ratchet(version, &state_container, proxy_cid_info)
+                .map(|(ratchet, _)| ratchet)
+        }
+    };
+    let Some(ratchet) = ratchet else {
+        return Ok(super::refusal::on_refused(
+            session,
+            &session.state_container,
+            proxy_cid_info,
+            &header,
+            citadel_link::IntegrityFailure::UnknownRatchetVersion { version },
+        ));
     };
     let security_level = header.security_level.into();
     let ticket: Ticket = header.context_info.get().into();
@@ -88,7 +94,7 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
 
     // ALL FILE packets must be authenticated
     match validation::group::validate(&ratchet, security_level, header_bytes, payload) {
-        Some(payload) => {
+        Ok(payload) => {
             match header.cmd_aux {
                 packet_flags::cmd::aux::file::FILE_ERROR => {
                     log::error!(target: "citadel", "RECV FILE ERROR");
@@ -513,9 +519,12 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
             }
         }
 
-        _ => {
-            log::error!(target: "citadel", "Unable to AES-GCM validate FILE packet");
-            Ok(PrimaryProcessorResult::Void)
-        }
+        Err(err) => Ok(super::refusal::on_refused(
+            session,
+            &session.state_container,
+            proxy_cid_info,
+            &header,
+            super::refusal::failure_of(&err),
+        )),
     }
 }

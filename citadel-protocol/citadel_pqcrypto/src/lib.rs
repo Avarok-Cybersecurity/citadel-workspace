@@ -68,6 +68,7 @@ pub use crate::functions::signature_sign;
 /// Verifies a detached signature (ML-DSA pure mode, empty context) by an encoded public key.
 pub use crate::functions::signature_verify;
 pub use crate::replay_attack_container::AntiReplayAttackContainer;
+pub use crate::replay_window::ReplayRefusal;
 pub use crate::seeded_signature::{
     ml_dsa65_keypair_from_seed, ml_dsa65_prepared_keypair_from_seed,
 };
@@ -698,15 +699,16 @@ impl PostQuantumContainer {
                     if end_idx - start_idx == 8 {
                         let mut array: [u8; 8] = Default::default();
                         array.copy_from_slice(payload.subset(start_idx..end_idx));
-                        if self
-                            .anti_replay_attack
-                            .on_pid_received(u64::from_be_bytes(array))
-                        {
-                            // remove the PID from the payload
-                            payload.truncate(start_idx);
-                            Ok(())
-                        } else {
-                            Err(citadel_io::error!(citadel_io::ErrorCode::AntiReplayInvalid))
+                        match self.anti_replay_attack.check_pid(u64::from_be_bytes(array)) {
+                            Ok(()) => {
+                                // remove the PID from the payload
+                                payload.truncate(start_idx);
+                                Ok(())
+                            }
+                            Err(refusal) => {
+                                Err(citadel_io::error!(citadel_io::ErrorCode::AntiReplayInvalid)
+                                    .with_detail(refusal))
+                            }
                         }
                     } else {
                         Err(citadel_io::error!(

@@ -161,6 +161,7 @@ mod monitoring;
 mod outbound_group_expiry;
 mod outbound_transfer;
 pub(crate) mod peer_keys;
+mod refusal_end;
 mod rekey_and_groups;
 pub(crate) mod relay_route;
 mod revfs_open;
@@ -407,6 +408,20 @@ pub enum P2PDisconnectReason {
     ExplicitDisconnect,
     /// C2S session is ending (hard disconnect)
     SessionShutdown,
+    /// This side refused one of the connection's packets (`packet_processor::refusal`).
+    Integrity(citadel_link::IntegrityFailure),
+}
+
+impl P2PDisconnectReason {
+    /// The reason this side's application is told, when this side has one to give. The peer
+    /// learns an integrity failure in band (`packet_processor::refusal_notice`), never from
+    /// `PeerSignal::Disconnect`, which an older server or peer could not decode with it.
+    pub(crate) fn reported(self) -> Option<citadel_link::DisconnectReason> {
+        match self {
+            Self::Integrity(failure) => Some(citadel_link::DisconnectReason::Integrity(failure)),
+            Self::StreamEnded | Self::ExplicitDisconnect | Self::SessionShutdown => None,
+        }
+    }
 }
 
 /// For keeping track of connections

@@ -51,7 +51,7 @@
 //! - [`citadel_pqcrypto::key_store`] - Key management
 //! - [`citadel_types::crypto`] - Cryptographic types
 
-use crate::replay_window::{ReplayWindow, Verdict};
+use crate::replay_window::{ReplayRefusal, ReplayWindow, Verdict};
 use parking_lot::Mutex;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -89,15 +89,24 @@ impl AntiReplayAttackContainer {
     /// Returns `true` if the PID is fresh (and records it), or `false` if it is a replay
     /// (already seen) or too old (more than [`HISTORY_LEN`] below the highest PID accepted).
     pub fn on_pid_received(&self, pid_received: u64) -> bool {
+        self.check_pid(pid_received).is_ok()
+    }
+
+    /// Records `pid_received`, or says why the window refuses it.
+    pub fn check_pid(&self, pid_received: u64) -> Result<(), ReplayRefusal> {
+        let refused = |lowest_accepted| ReplayRefusal {
+            packet_id: pid_received,
+            lowest_accepted,
+        };
         match self.history.lock().accept(pid_received) {
-            Verdict::Fresh => true,
-            Verdict::Duplicate => {
+            Verdict::Fresh => Ok(()),
+            Verdict::Duplicate { floor } => {
                 log::error!(target: "citadel", "[ARA] packet {pid_received} already arrived!");
-                false
+                Err(refused(floor))
             }
             Verdict::BelowFloor { floor } => {
                 log::error!(target: "citadel", "[ARA] out of window! Recv: {pid_received}. Floor: {floor}");
-                false
+                Err(refused(floor))
             }
         }
     }

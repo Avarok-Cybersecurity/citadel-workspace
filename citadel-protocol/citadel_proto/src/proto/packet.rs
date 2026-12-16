@@ -77,6 +77,9 @@ pub(crate) mod packet_flags {
                 pub(crate) const GROUP_PAYLOAD: u8 = 2;
                 /// Bob sends this to Alice once he reconstructs a wave. This allows alice to free memory on her side
                 pub(crate) const WAVE_ACK: u8 = 3;
+                /// Why the sender's packet was refused, just before the connection closes
+                /// (`packet_processor::refusal_notice`)
+                pub(crate) const INTEGRITY_REFUSAL: u8 = 4;
             }
 
             pub(crate) mod do_connect {
