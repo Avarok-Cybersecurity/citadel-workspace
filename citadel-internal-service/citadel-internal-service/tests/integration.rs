@@ -77,6 +77,7 @@ mod a_device_offline_receives_its_mailbox;
 mod a_device_takes_over_as_primary;
 mod a_devices_wake_key_is_certified;
 mod a_dial_after_an_accept_still_connects;
+mod a_dialled_peer_is_reported_before_its_path_changes;
 mod a_dropped_link_tells_its_windows_its_peers_are_gone;
 mod a_frame_waiting_for_a_window_survives_a_switch;
 mod a_give_up_nobody_heard_is_reported;

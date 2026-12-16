@@ -52,7 +52,7 @@ impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
             };
             let session_security_settings = chat_dial_settings(opened, minimum);
             info!(target: "citadel::supervisor", "{cid}: dialling {peer}");
-            let response = dial(
+            let dialled = dial(
                 &this,
                 Dial {
                     cid,
@@ -65,6 +65,7 @@ impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
                 },
             )
             .await;
+            let response = dialled.response;
             let outcome = outcome_of(&response);
             info!(target: "citadel::supervisor", "{cid}: dialling {peer}: {outcome:?}");
             if outcome == DialOutcome::Connected {
@@ -72,6 +73,10 @@ impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
                 SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone()).send(response);
             } else {
                 debug!(target: "citadel::supervisor", "{cid}: dialling {peer}: {response:?}");
+            }
+            // After the success above: no change to the path reaches a window before it.
+            if let Some(path_changes) = dialled.path_changes {
+                path_changes.start();
             }
             outcome
         }
