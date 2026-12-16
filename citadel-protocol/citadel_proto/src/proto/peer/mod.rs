@@ -116,6 +116,7 @@ pub mod kex_path;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
 pub mod p2p_path;
+pub(crate) mod p2p_path_quality;
 pub(crate) mod p2p_plan;
 pub(crate) mod p2p_plan_refresh;
 pub(crate) mod p2p_seal_binding;

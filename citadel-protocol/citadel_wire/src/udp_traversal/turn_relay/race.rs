@@ -20,7 +20,7 @@ use super::transport;
 /// How long an attempt runs alone before the next joins it. An allocation is two or three round
 /// trips (the unauthenticated request, then the authenticated one), so a reachable server
 /// usually answers first and no second allocation is opened.
-const STAGGER: Duration = Duration::from_millis(500);
+pub(super) const STAGGER: Duration = Duration::from_millis(500);
 
 /// Which transports lead, among servers that could all be tried.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -42,7 +42,7 @@ impl TransportOrder {
 }
 
 /// One server of each transport in turn, keeping the configured order within a transport.
-fn interleaved<'a>(
+pub(super) fn interleaved<'a>(
     servers: &[&'a TurnServerCredential],
     order: TransportOrder,
 ) -> Vec<&'a TurnServerCredential> {
@@ -109,7 +109,7 @@ fn no_server() -> io::Error {
 /// once when every started one has failed. `None` when there are no attempts; otherwise, when
 /// all fail, the failure of the first: the preferred one, whose reason says most. The attempts
 /// still running when one succeeds are dropped.
-async fn staggered<T, F: Future<Output = io::Result<T>>>(
+pub(super) async fn staggered<T, F: Future<Output = io::Result<T>>>(
     attempts: impl Iterator<Item = F>,
     stagger: Duration,
 ) -> Option<io::Result<T>> {

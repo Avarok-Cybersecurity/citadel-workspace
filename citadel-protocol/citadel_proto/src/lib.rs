@@ -679,15 +679,16 @@ pub mod prelude {
     pub use citadel_types::proto::MessageGroupKey;
     pub use citadel_types::proto::{
         EffectivePlan, PathClass, PathClasses, PathKind, PathOffer, PathPolicy, PathPolicyError,
-        PathRestrictions, PathRule, PlannedPath, MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
+        PathRestrictions, PathRule, PathSwitchConfig, PlannedPath, SmoothedRtt, TurnPreference,
+        MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
     };
     pub use citadel_user::backend::utils::{ObjectTransferHandler, ObjectTransferHandlerInner};
     pub use citadel_user::device_cert::{DeviceCertificate, DeviceId, RevocationList};
     pub use citadel_user::serialization::SyncIO;
     pub use citadel_wire::nat_class::{IpTranslationClass, NatClass, PortTranslationClass};
     pub use citadel_wire::udp_traversal::turn_relay::{
-        all_turn_allocations_released, TurnPolicy, TurnRelayConfig, TurnServerCredential,
-        TurnTransport, TurnUrl, TURN_RELEASE_TIMEOUT,
+        all_turn_allocations_released, AllocationSample, RelayChoice, TurnPolicy, TurnRelayConfig,
+        TurnRelayIdentity, TurnServerCredential, TurnTransport, TurnUrl, TURN_RELEASE_TIMEOUT,
     };
 
     pub use crate::proto::node_request::*;

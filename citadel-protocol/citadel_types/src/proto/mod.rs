@@ -23,8 +23,11 @@ mod path_policy;
 mod path_policy_error;
 #[cfg(test)]
 mod path_policy_tests;
+mod path_switch;
+mod smoothed_rtt;
 pub mod timing;
 mod transfer_failure;
+mod turn_preference;
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};
 pub use group_end::{GroupEndReason, GroupStateSource};
 pub use group_limits::{GroupMessageLimits, GroupMessageLimitsError, GroupMessageRefusal};
@@ -41,7 +44,10 @@ pub use path_policy::{
     PathClass, PathClasses, PathKind, PathPolicy, PathPolicyError, PathRule, MAX_ATTEMPT_TIMEOUT,
     MIN_ATTEMPT_TIMEOUT,
 };
+pub use path_switch::PathSwitchConfig;
+pub use smoothed_rtt::SmoothedRtt;
 pub use transfer_failure::TransferFailure;
+pub use turn_preference::TurnPreference;
 
 #[derive(Copy, Clone, Serialize, Deserialize, Debug)]
 #[cfg_attr(feature = "typescript", derive(TS))]

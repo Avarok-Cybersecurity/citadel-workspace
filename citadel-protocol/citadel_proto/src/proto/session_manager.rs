@@ -204,6 +204,10 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
     /// Server side, when managed: each session's reattach state (`proto::link::reattach`).
     pub(crate) reattach_holds: Option<crate::proto::link::reattach::ReattachHolds>,
+    /// When a connection may switch to a better path (`PathSwitchConfig`; P3 acts on it).
+    path_switch: citadel_types::proto::PathSwitchConfig,
+    /// How relays of different priority are chosen among; stamped on every attempt's config.
+    turn_preference: citadel_types::proto::TurnPreference,
 }
 
 use crate::proto::server_limits::{admit_provisional, ServerLoad};
@@ -259,6 +263,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         revfs_keys: Option<citadel_crypt::revfs_seal::RevfsKeys>,
         p2p_kex_identity: Option<crate::proto::peer::kex_auth::P2pKexIdentities>,
         server_load: Option<ServerLoad>,
+        path_switch: citadel_types::proto::PathSwitchConfig,
+        turn_preference: citadel_types::proto::TurnPreference,
     ) -> Self {
         let incoming_cxn_count = 0;
         let reattach_holds = link_mode
@@ -297,9 +303,18 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             direct_transports,
             server_load,
             reattach_holds,
+            path_switch,
+            turn_preference,
         };
 
         Self::from(inner)
+    }
+
+    /// When a connection may switch to a better path. Read by P3's switching; nothing acts on
+    /// it yet.
+    #[allow(dead_code)]
+    pub(crate) fn path_switch_config(&self) -> citadel_types::proto::PathSwitchConfig {
+        inner!(self).path_switch.clone()
     }
 
     /// A server's limits and the state they keep; `None` on a node that is not a server.
@@ -1488,7 +1503,10 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .1;
         let mut state_container = inner_mut_state!(sess.state_container);
         match config {
-            Some(config) => state_container.peer_turn_configs.insert(peer_cid, config),
+            Some(mut config) => {
+                config.preference = this.turn_preference.clone();
+                state_container.peer_turn_configs.insert(peer_cid, config)
+            }
             None => state_container.peer_turn_configs.remove(&peer_cid),
         };
         Ok(())

@@ -81,6 +81,8 @@ pub struct NodeBuilder<R: Ratchet = StackedRatchet, T: PlatformOps = DefaultTran
     injected_listener: Option<T::Listener>,
     link_mode: Option<LinkManagerMode>,
     direct_transports: citadel_proto::prelude::DirectTransports,
+    path_switch: Option<citadel_proto::prelude::PathSwitchConfig>,
+    turn_preference: Option<citadel_proto::prelude::TurnPreference>,
     #[cfg(target_family = "wasm")]
     serverless_config: Option<ServerlessConfig>,
     _ratchet: PhantomData<R>,
@@ -122,6 +124,8 @@ impl<R: Ratchet, T: PlatformOps> Default for NodeBuilder<R, T> {
             injected_listener: None,
             link_mode: None,
             direct_transports: citadel_proto::prelude::DirectTransports::PLATFORM,
+            path_switch: None,
+            turn_preference: None,
             #[cfg(target_family = "wasm")]
             serverless_config: None,
             _ratchet: Default::default(),
@@ -219,6 +223,8 @@ impl<R: Ratchet + ContextRequirements, T: PlatformOps> NodeBuilder<R, T> {
         let injected_listener = self.injected_listener.take();
         let link_mode = required_link_mode(self.link_mode.take())?;
         let direct_transports = self.direct_transports;
+        let path_switch = resolved_path_switch(self.path_switch.take());
+        let turn_preference = resolved_turn_preference(self.turn_preference.take());
         #[cfg(target_family = "wasm")]
         let serverless_config = self.serverless_config.take();
 
@@ -299,6 +305,8 @@ impl<R: Ratchet + ContextRequirements, T: PlatformOps> NodeBuilder<R, T> {
                     pre_built_listener,
                     link_mode,
                     direct_transports,
+                    path_switch,
+                    turn_preference,
                 };
 
                 log::trace!(target: "citadel", "[NodeBuilder] Creating KernelExecutor ...");
@@ -714,3 +722,6 @@ use transient::{check_transient_accounts, with_transient_accounts};
 #[path = "node_builder_link_mode.rs"]
 mod link_mode;
 use link_mode::required_link_mode;
+#[path = "node_builder_path_switch.rs"]
+mod path_switch;
+use path_switch::{resolved_path_switch, resolved_turn_preference};

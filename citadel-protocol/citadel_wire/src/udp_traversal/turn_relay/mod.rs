@@ -21,8 +21,11 @@ mod codec;
 #[cfg(not(target_family = "wasm"))]
 mod driver;
 #[cfg(not(target_family = "wasm"))]
+mod preferred;
+#[cfg(not(target_family = "wasm"))]
 mod race;
 
+mod relay_identity;
 mod release;
 #[cfg(not(target_family = "wasm"))]
 mod socket;
@@ -32,11 +35,14 @@ mod transaction;
 mod transport;
 
 pub use config::{TurnPolicy, TurnRelayConfig, TurnServerCredential, TurnTransport, TurnUrl};
+pub use relay_identity::{AllocationSample, RelayChoice, TurnRelayIdentity};
 
 #[cfg(not(target_family = "wasm"))]
 pub use client::TurnAllocation;
 #[cfg(not(target_family = "wasm"))]
 pub use codec::CHANNEL_DATA_HEADER_LEN;
+#[cfg(not(target_family = "wasm"))]
+pub use preferred::{allocate_ranked, RankedAllocation};
 #[cfg(not(target_family = "wasm"))]
 pub use race::{allocate_first, TransportOrder};
 pub use release::{all_turn_allocations_released, TURN_RELEASE_TIMEOUT};

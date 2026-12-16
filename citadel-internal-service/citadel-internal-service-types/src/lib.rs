@@ -146,7 +146,7 @@ pub use sign_in_wire::{
     FactorKind, SignInCredential, SignInManagementOp, SignInManagementOutcome, SignInPolicy,
 };
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
-pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, TurnPolicy};
+pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
 pub use updates::{UpdateAvailable, UpdateInstall, UpdateStatus};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
@@ -933,6 +933,21 @@ pub struct PeerPathChangedNotification {
     pub upgrading: bool,
     /// Always `None`: path changes are not answers to a request.
     pub request_id: Option<Uuid>,
+    /// On a `turn` path, whether each peer relays through its own allocation, so every packet
+    /// crosses two relays. Absent (false) from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>", optional))]
+    pub relayed_both: bool,
+    /// On a `turn` path, the relay this end allocated on, when it knows it: absent when the peer
+    /// allocated (this end then sends to the peer's relay without learning its name), when the
+    /// relay's entry named none, and from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub relay: Option<RelayReport>,
+    /// The path's smoothed round-trip time in milliseconds, when one was measured.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub rtt_ms: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

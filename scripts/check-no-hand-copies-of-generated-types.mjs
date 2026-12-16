@@ -91,6 +91,7 @@ const ALLOW = new Map(Object.entries({
   'citadel-workspaces/src/lib/group-conversations/group-file-delivery-state.ts#MemberDeliveryRow': 'one member\'s row of a group file delivery summary, not a signed-out session',
   'citadel-workspaces/src/lib/websocket/session-management.ts#SessionManagementResult': 'the outcome a session-management call returns to the UI, not a group-leave notification',
   'citadel-workspaces/src/lib/calendar/invite-notices.ts#Notice': 'a calendar invitation notice with its told-marker key, before it is posted; not the agent\'s NativeNotice',
+  'deploy/tenant-worker/control/turn/cloudflare.mjs#CLOUDFLARE_IDENTITY': 'the value (not a type) the Worker stamps on each Cloudflare IceServer entry; plain JS has no type to hold it to, and ice.test.mjs reads the entries back',
   'citadel-workspaces/src/lib/citadel-apps/host/wire-schemas.ts#rect': 'the schema fragment that validates DrawCommand\'s rect fields; it is typed by Schema<DrawCommand>',
 }));
 

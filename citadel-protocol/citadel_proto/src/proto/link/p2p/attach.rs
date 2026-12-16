@@ -38,6 +38,7 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         inbound_handle,
         remote,
         stopper_rx,
+        handshake_rtt,
     } = wrapped;
     let implcid = session_cid.get().unwrap_or(0);
     let writer_future = CitadelSession::<R, T>::outbound_stream(
@@ -72,7 +73,11 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
             .as_ref()
             .is_some_and(|remote| remote.route_id == route_id);
         if is_current {
-            endpoint.p2p_path.set(facts.path);
+            let quality = crate::proto::peer::p2p_path_quality::RouteQuality {
+                relay: facts.relay.clone(),
+                rtt: Some(handshake_rtt),
+            };
+            endpoint.p2p_path.set_attached(facts.path, quality);
         }
     }
 
