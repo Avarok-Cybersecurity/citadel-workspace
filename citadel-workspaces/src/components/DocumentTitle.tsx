@@ -1,9 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
 import ROUTE_PATHS from '@/app-route-paths.json';
 import { LEGAL_DOCUMENT_IDS, LEGAL_SHORT_NAME, legalPath, type LegalDocumentId } from '@/lib/terms/legal-index';
-import { formatDocumentTitle } from '@/lib/document-title';
+import { formatDocumentTitle, tabTitleOverride } from '@/lib/document-title';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useSessionCid, useSessionNotifications } from '@/components/notification/use-session-notifications';
 import { bellUnreadCount } from '@/lib/notification-service/unread-counts';
@@ -100,10 +100,12 @@ export function DocumentTitle(): null {
   const signedIn: boolean = sessionCid !== null;
   // The bell's own source and count (NotificationCenter), so the two cannot disagree.
   const count: number = bellUnreadCount(useSessionNotifications(sessionCid));
+  const override: string | null = useSyncExternalStore(tabTitleOverride.subscribe, tabTitleOverride.get);
 
+  // The only writer of document.title: see tabTitleOverride.
   useEffect(() => {
-    document.title = tabTitleFor({ pathname, signedIn, workspaceName, count });
-  }, [pathname, signedIn, workspaceName, count]);
+    document.title = override ?? tabTitleFor({ pathname, signedIn, workspaceName, count });
+  }, [override, pathname, signedIn, workspaceName, count]);
 
   return null;
 }
