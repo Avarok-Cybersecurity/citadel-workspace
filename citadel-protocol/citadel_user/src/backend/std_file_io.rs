@@ -181,7 +181,7 @@ impl FileIO for StdFileIO {
     }
 
     async fn open_slot(&self, path: &str) -> Result<Box<dyn super::kv::SlotFile>, AccountError> {
-        super::kv::slot::open_file(path)
+        super::kv::slot::open_file(path).await
     }
 
     async fn stat(&self, path: &str) -> Result<FileStat, AccountError> {
