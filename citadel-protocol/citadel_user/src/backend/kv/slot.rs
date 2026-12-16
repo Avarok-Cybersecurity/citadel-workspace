@@ -17,10 +17,16 @@ pub trait SlotFile: BlockIo + Send {
     async fn settle_truncation(&mut self) -> Result<(), AccountError>;
 }
 
-/// The slot file at `path` on the local disk (`StdFileIO::open_slot`).
+/// The slot file at `path` on the local disk (`StdFileIO::open_slot`), opened on the blocking
+/// pool. A slot this creates has its directory entry made durable before it is used: `sync_data`
+/// on the file covers its bytes, not its name, so without it a power cut could take a new
+/// account's store, name and all, after a commit to it had returned.
 #[cfg(all(feature = "filesystem", any(unix, windows)))]
-pub(crate) fn open_file(path: &str) -> Result<Box<dyn SlotFile>, AccountError> {
-    citadel_kv::FileSlot::open(path)
+pub(crate) async fn open_file(path: &str) -> Result<Box<dyn SlotFile>, AccountError> {
+    let owned = path.to_string();
+    citadel_io::spawn_blocking(move || open_durably(&owned))
+        .await
+        .map_err(|err| AccountError::io(format!("open slot task: {err}")))?
         .map(|slot| Box::new(slot) as Box<dyn SlotFile>)
         .map_err(|err| {
             citadel_io::error!(
@@ -28,6 +34,40 @@ pub(crate) fn open_file(path: &str) -> Result<Box<dyn SlotFile>, AccountError> {
                 format!("open slot {path:?}: {err}")
             )
         })
+}
+
+#[cfg(all(feature = "filesystem", any(unix, windows)))]
+fn open_durably(path: &str) -> std::io::Result<citadel_kv::FileSlot> {
+    let created = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(_) => true,
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => false,
+        Err(err) => return Err(err),
+    };
+    let slot = citadel_kv::FileSlot::open(path)?;
+    if created {
+        sync_parent(path)?;
+    }
+    Ok(slot)
+}
+
+#[cfg(all(feature = "filesystem", unix))]
+fn sync_parent(path: &str) -> std::io::Result<()> {
+    let parent = std::path::Path::new(path)
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .ok_or_else(|| std::io::Error::other(format!("{path:?} has no directory")))?;
+    std::fs::File::open(parent)?.sync_all()
+}
+
+/// NTFS journals a new name with the file's metadata, and std opens no directory handle that
+/// could be flushed.
+#[cfg(all(feature = "filesystem", windows))]
+fn sync_parent(_path: &str) -> std::io::Result<()> {
+    Ok(())
 }
 
 #[cfg(all(feature = "filesystem", any(unix, windows)))]
