@@ -400,7 +400,7 @@ jobs:
     timeout-minutes: ${{ startsWith(matrix.os, 'windows') && 110 || 85 }}
     env:
       VENDORED: ${{ startsWith(matrix.os, 'windows') && ',vendored' || '' }}
-      SDK_WASM_TESTS: wasm_basic_p2p wasm_crypto wasm_backend wasm_browser_connection_split
+      SDK_WASM_TESTS: wasm_basic_p2p wasm_crypto wasm_backend wasm_browser_connection_split wasm_timers
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-rust
