@@ -106,6 +106,10 @@ pub async fn process_disconnect<R: Ratchet, T: PlatformOps>(
             {
                 sent?;
             }
+            #[cfg(feature = "localhost-testing")]
+            if let (true, Some(cid)) = (session.is_server, session.session_cid.get()) {
+                crate::test_hooks::signed_out_session_held(cid).await;
+            }
             Ok(PrimaryProcessorResult::EndSession(SUCCESS_DISCONNECT))
         }
 

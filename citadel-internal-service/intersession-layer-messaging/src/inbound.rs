@@ -60,6 +60,10 @@ where
         };
         for (peer_id, group) in by_peer {
             for (position, message) in group.into_iter().enumerate() {
+                // Stopped: nothing more is handed over; what is, is recorded (recording.rs).
+                if !self.can_run() {
+                    return;
+                }
                 if !self
                     .deliver_one(delivery, peer_id, message, position == 0)
                     .await
@@ -113,6 +117,13 @@ where
             return false;
         }
 
+        let _recording = self.recording.begin();
+        #[cfg(feature = "test-seams")]
+        crate::test_seams::recording_held(
+            M::account_of(&self.network.local_id()),
+            &self.is_running,
+        )
+        .await;
         // The application has it. The store records that -- row removed,
         // frontier advanced -- in ONE operation, and only then is the sender
         // told. The handoff itself is outside any store, so a crash between it

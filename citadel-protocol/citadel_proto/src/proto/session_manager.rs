@@ -142,6 +142,9 @@ impl ProvisionalKey {
     }
 }
 
+/// An admitted session as the map holds it, with its stopper.
+type SessionEntry<'a, R, T> = (SessionKey, &'a (Sender<()>, CitadelSession<R, T>));
+
 /// Used for handling stateful connections between two peer
 #[allow(clippy::type_complexity)]
 pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
@@ -2205,8 +2208,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             let this = inner!(self);
             (
                 this.account_manager.clone(),
-                this.sessions
-                    .of_cid(target_cid)
+                this.signed_in(DeviceTarget::AllOf(target_cid))
+                    .into_iter()
                     .map(|(_, r)| r.1.clone())
                     .collect::<Vec<_>>(),
             )
@@ -2717,6 +2720,18 @@ impl<R: Ratchet, T: PlatformOps> HdpSessionManagerInner<R, T> {
         });
     }
 
+    /// The sessions `target` names that are signed in. One that is disconnecting has signed out:
+    /// its client was told so by the FINAL sent after it turned `Disconnecting`, but it stays in
+    /// the map until its tasks end, and what is sent to it then is read by nobody. Left out, its
+    /// account is offline, so a signal for it is mailed rather than lost.
+    fn signed_in(&self, target: DeviceTarget) -> Vec<SessionEntry<'_, R, T>> {
+        self.sessions
+            .targets(target)
+            .into_iter()
+            .filter(|(_, (_, session))| session.state.get() != SessionState::Disconnecting)
+            .collect()
+    }
+
     pub fn clear_session(&mut self, key: SessionKey, init_time: Instant) {
         if let Some((_, session)) = self.sessions.get(&key) {
             if session.init_time == init_time {
@@ -2736,7 +2751,7 @@ impl<R: Ratchet, T: PlatformOps> HdpSessionManagerInner<R, T> {
         target: DeviceTarget,
         packet: impl Fn(&R) -> Result<BytesMut, NetworkError>,
     ) -> Result<(), NetworkError> {
-        let sessions = self.sessions.targets(target);
+        let sessions = self.signed_in(target);
         if sessions.is_empty() {
             return Err(error!(
                 ErrorCode::SessionManagerPeerSessionNotFound,

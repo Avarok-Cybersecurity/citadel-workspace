@@ -10,7 +10,9 @@
 //! (standing_requests.rs `keep`) -> accepting her after she left is never answered; tell a claiming
 //! window nothing (pending_requests.rs `tell`) -> the second window hears nothing; keep an accepted
 //! request (pending_requests.rs `answered`) -> it is told of a request already accepted; take a late
-//! acceptance for a request (responses/peer_event.rs) -> Alice is asked by him instead.
+//! acceptance for a request (responses/peer_event.rs) -> Alice is asked by him instead; route a
+//! request to a session that is ending (citadel_proto session_manager.rs `route_signal_primary`)
+//! -> Bob, asked just after he signed out, hears nothing.
 
 use crate::agent_mailbox::end_at;
 use crate::identity::p2p::End;
@@ -136,10 +138,14 @@ async fn asked_while_away() -> Result<Pair, Box<dyn Error>> {
     let mut bob = end_at(bobs_agent).await?;
     alice.cid = support::register(&mut alice.sink, &mut alice.stream, &server, "alice").await??;
     bob.cid = support::register(&mut bob.sink, &mut bob.stream, &server, "bob").await??;
+    // Bob's window is told he signed out once the server's FINAL arrives, while the server's
+    // session has yet to end: Alice asks in between, every time.
+    let ending = citadel_proto::test_hooks::hold_signed_out_session(bob.cid);
     disconnect(&mut bob.sink, &mut bob.stream, bob.cid).await?;
     ask(&mut alice, bob.cid).await?;
     ask(&mut alice, bob.cid).await?;
     tokio::time::sleep(SETTLE).await;
+    drop(ending);
     Ok(Pair {
         server,
         alice,
