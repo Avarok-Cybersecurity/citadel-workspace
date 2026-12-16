@@ -418,6 +418,9 @@ where
         Ok(true)
     }
 
+    // These three are reached only through `testing`, which makes this module public; the agent
+    // always built with it, and the SDK workspace lints this crate without it as well.
+    #[cfg_attr(not(feature = "testing"), allow(dead_code))]
     pub async fn mark_received(
         &self,
         peer_id: M::PeerId,
@@ -518,11 +521,13 @@ where
     }
 
     /// Gets the last message ID received from a specific peer (for resync)
+    #[cfg_attr(not(feature = "testing"), allow(dead_code))]
     pub fn get_last_received_from(&self, peer_id: &M::PeerId) -> Option<M::MessageId> {
         self.last_received_from.get(peer_id).map(|v| *v)
     }
 
     /// Updates the last received message ID from a peer
+    #[cfg_attr(not(feature = "testing"), allow(dead_code))]
     pub async fn update_last_received_from(
         &self,
         peer_id: M::PeerId,

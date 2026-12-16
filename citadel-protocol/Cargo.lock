@@ -886,6 +886,7 @@ dependencies = [
  "auto_impl",
  "bincode2",
  "brotli",
+ "citadel_ilm",
  "citadel_io",
  "citadel_logging",
  "dashmap",

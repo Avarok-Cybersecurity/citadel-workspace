@@ -59,3 +59,7 @@ tokio = { version = "1.28.1", default-features = false, features = ["time"] }
 
 [dev-dependencies]
 tokio = { version = "1.28.1", default-features = false, features = ["rt-multi-thread", "time"] }
+# Itself, with `testing`: its tests use that module, and in the SDK workspace no other member turns
+# the feature on (in the agent's, the connector did), so `cargo test` or `clippy --tests` from the
+# workspace root would not compile them. Named as the library is, so no second name appears in them.
+intersession-layer-messaging = { package = "citadel_ilm", path = ".", features = ["testing"] }
