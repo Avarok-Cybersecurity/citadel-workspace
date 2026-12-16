@@ -17,13 +17,15 @@ const MAX_REQUEST_FUTURE_BYTES: usize = 1536;
 #[test]
 fn a_request_s_future_stays_small() {
     let transfers = tempfile::tempdir().expect("temp dir");
-    let (_connector, svc): (_, CitadelWorkspaceService<InMemoryInterface, StackedRatchet>) =
-        CitadelWorkspaceService::new_in_memory(
-            crate::SERVER_RECONNECT,
-            crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
-            crate::kernel::requests::file::os_launcher_fake::recording(),
-            citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
-        );
+    let (_connector, svc): (
+        _,
+        CitadelWorkspaceService<InMemoryInterface, StackedRatchet>,
+    ) = CitadelWorkspaceService::new_in_memory(
+        crate::SERVER_RECONNECT,
+        crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
+        crate::kernel::requests::file::os_launcher_fake::recording(),
+        citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+    );
     let request = InternalServiceRequest::GetSessions {
         request_id: Uuid::new_v4(),
     };
