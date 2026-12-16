@@ -68,6 +68,7 @@ mod a_byte_stream_carries_bytes_between_peers;
 mod a_byte_stream_over_c2s;
 mod a_certified_device_connects_as_its_identity;
 mod a_cleanly_closed_link_frees_its_session;
+mod a_closed_channel_delivers_what_it_holds_before_its_end;
 mod a_dead_path_is_healed_on_request;
 mod a_dial_back_during_the_first_exchange_connects_both_ends;
 mod a_dial_over_a_live_link_is_answered;

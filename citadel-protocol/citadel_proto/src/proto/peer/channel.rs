@@ -580,13 +580,19 @@ impl<R: Ratchet> Debug for PeerChannelRecvHalf<R> {
 impl<R: Ratchet> Stream for PeerChannelRecvHalf<R> {
     type Item = SecBuffer;
 
+    /// Drains, then ends: what reached this half before the connection ended is still read, in
+    /// order. The lane's channel ends by itself once its driver has forwarded all the messenger
+    /// held; the others end at the first poll that finds the connection over and nothing queued.
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if !self.is_alive.load(Ordering::SeqCst) {
-            // close the stream
-            log::trace!(target: "citadel", "[POLL] closing PeerChannel RecvHalf for {:?}", self.receiver);
-            Poll::Ready(None)
-        } else {
-            Pin::new(&mut self.receiver).poll_next(cx)
+        match Pin::new(&mut self.receiver).poll_next(cx) {
+            Poll::Pending
+                if !matches!(self.receiver, ReceiverType::Lane { .. })
+                    && !self.is_alive.load(Ordering::SeqCst) =>
+            {
+                log::trace!(target: "citadel", "[POLL] closing PeerChannel RecvHalf for {:?}", self.receiver);
+                Poll::Ready(None)
+            }
+            polled => polled,
         }
     }
 }
