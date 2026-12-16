@@ -13,6 +13,8 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+#[cfg(test)]
+mod drain_tests;
 mod perfect_queue;
 #[cfg(test)]
 mod perfect_queue_tests;
@@ -161,14 +163,14 @@ where
 
             let ordered_channel = OrderedChannel::new(tx);
 
-            let ordered_receiver = async move {
+            let order = |message: MessengerLayerOrderedMessage<P>| {
+                if let Err(err) = ordered_channel.on_packet_received(message.id, message.message) {
+                    log::error!(target: "citadel", "RatchetManagerMessengerLayer (client: {cid}, mode: {secrecy_mode:?}): Failed to send message: {err:?}");
+                }
+            };
+            let ordered_receiver = async {
                 while let Some(message) = payload_rx.recv().await {
-                    if let Err(err) =
-                        ordered_channel.on_packet_received(message.id, message.message)
-                    {
-                        log::error!(target: "citadel", "RatchetManagerMessengerLayer (client: {cid}, mode: {secrecy_mode:?}): Failed to send message: {err:?}");
-                        // Don't break - continue processing other messages
-                    }
+                    order(message);
                 }
             };
 
@@ -187,6 +189,12 @@ where
                     log::debug!(target: "citadel", "RatchetManagerMessengerLayer (client: {cid}, mode: {secrecy_mode:?}): the rekey process halted");
                 }
             }
+            // What the manager delivered before it halted was received: it is read, in order,
+            // before the stream ends. Dropping the channel's sender is that end.
+            while let Ok(message) = payload_rx.try_recv() {
+                order(message);
+            }
+            drop(ordered_channel);
 
             // Before shutting down, ensure all queued messages are processed
             if secrecy_mode == SecrecyMode::Perfect {
@@ -342,13 +350,11 @@ where
 {
     type Item = P;
 
+    /// Not gated on `is_active`: a message that reached this stream before the connection ended
+    /// is still read. The stream ends when the background task, which ends with the connection's
+    /// manager, drops the sender, so it holds no more than was already received.
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        let this = self.get_mut();
-        if !this.is_active.load(ORDERING) {
-            return Poll::Ready(None);
-        }
-
-        this.rx.poll_recv(cx)
+        self.get_mut().rx.poll_recv(cx)
     }
 }
 
