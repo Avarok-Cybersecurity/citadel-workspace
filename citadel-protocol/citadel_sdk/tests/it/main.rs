@@ -120,6 +120,7 @@ mod an_accept_for_a_withdrawn_dial_is_refused;
 mod an_away_successor_owns_the_group_on_return;
 mod an_ended_p2p_connection_releases_its_keys;
 mod an_expired_outbound_group_fails_the_senders_handle;
+mod an_invitation_just_after_sign_out_waits_in_the_mailbox;
 mod an_owner_accepted_join_receives_its_welcome;
 mod an_unresumable_session_signs_in_afresh;
 mod begin_connect_outlasts_a_slow_punch;

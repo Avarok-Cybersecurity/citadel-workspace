@@ -29,6 +29,10 @@ pub use transfer::*;
 mod window;
 pub use window::*;
 
+#[path = "test_hooks_session_end.rs"]
+mod session_end;
+pub use session_end::*;
+
 struct Hold {
     arrived: watch::Sender<bool>,
     released: watch::Receiver<bool>,
