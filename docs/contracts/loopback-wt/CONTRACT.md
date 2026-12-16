@@ -2,10 +2,13 @@
 
 Endpoint: https://127.0.0.1:<port>/citadel-agent/v1   (UDP, same number as the agent's --bind port)
   - when the system refuses that UDP port (PermissionDenied: a Windows excluded range; AddrInUse),
-    the agent takes the first it is granted of three fixed others, 10000 apart and wrapped into
-    1024..=65535 (12345 -> 22345, 32345, 42345; citadel-workspace-internal-service wt_port.rs).
+    the agent takes the first it is granted of six fixed others, whatever its --bind port:
+    22345, 32345, 42345, 17345, 37345, 47345, in that order (one source:
+    citadel-workspace-internal-service/wt-fallback-ports.json; why these, wt_port.rs).
     The TCP port does not move: a refused TCP port stops the agent. The link names the UDP port
-    actually bound. A hosted page reaches a fallback port only if its connect-src admits it.
+    actually bound. A hosted page's connect-src admits its agent origin and exactly these six
+    on 127.0.0.1; the page dials a fallback port only when the link, or the hashes it stored
+    from an announcement, name that port (it never probes the list).
   - agent refuses any other path (404), any authority other than 127.0.0.1:<port> (403),
     a missing/null/unlisted Origin (403). Exact origin allowlist (the agent's --allowed-origins).
 Page: new WebTransport(url, { serverCertificateHashes: hashes.map(h => ({ algorithm: 'sha-256', value: hexToBytes(h) })) })

@@ -33,8 +33,23 @@ function isStoredHashes(value: unknown): value is StoredHashes {
 
 /** The stored hashes for `port`; none for another port, or a record this version cannot read. */
 export async function storedHashesFor(port: HashRecordPort, agentPort: number): Promise<readonly string[]> {
+  return (await storedHashesAmong(port, [agentPort]))?.hashes ?? [];
+}
+
+/** Where the agent last announced, and what: the port it announced on is one of `agentPorts`. */
+export interface StoredSighting {
+  readonly port: number;
+  readonly hashes: readonly string[];
+}
+
+/**
+ * The stored hashes and the port they were announced on, when that port is one of `agentPorts`
+ * (wtPortsFor): an agent that fell back to another port is found there again without the link,
+ * and without dialling ports it was never seen on. Null otherwise.
+ */
+export async function storedHashesAmong(port: HashRecordPort, agentPorts: readonly number[]): Promise<StoredSighting | null> {
   const record: unknown = await port.read();
-  return isStoredHashes(record) && record.port === agentPort ? record.hashes : [];
+  return isStoredHashes(record) && agentPorts.includes(record.port) ? { port: record.port, hashes: record.hashes } : null;
 }
 
 /** Replace the set with what the connected agent announced. Refuses a list the agent would never send. */

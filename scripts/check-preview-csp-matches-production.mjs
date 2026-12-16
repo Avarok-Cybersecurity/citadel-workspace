@@ -35,7 +35,12 @@ const VITE = join(ROOT, 'citadel-workspaces', 'vite.config.ts');
 const NGINX = join(ROOT, 'docker', 'ui', 'nginx.conf.template');
 const WORKER_UI = join(ROOT, 'deploy', 'tenant-worker', 'control', 'ui.mjs');
 
+const WT_FALLBACK_PORTS = join(ROOT, 'citadel-workspace-internal-service', 'wt-fallback-ports.json');
+
 const vite = readFileSync(VITE, 'utf8');
+// The agent's WebTransport fallback ports, which nginx names right after `${LOOPBACK_AGENT_ORIGIN}`
+// (check-wt-fallback-origins.mjs holds that line to this list).
+const fallbackOrigins = JSON.parse(readFileSync(WT_FALLBACK_PORTS, 'utf8')).map((port) => `https://127.0.0.1:${port}`).join(' ');
 const nginx = readFileSync(NGINX, 'utf8');
 
 const declared = /const PRODUCTION_CSP\s*=\s*\n?\s*"([^"]+)"/.exec(vite);
@@ -90,8 +95,10 @@ for (const raw of unique) {
   // before comparing and the surrounding whitespace collapsed. Comparing with
   // it present would force vite's PRODUCTION_CSP to name a value that only a
   // hosted deployment sets, and preview would then be more permissive than the
-  // stack it is modelling -- the exact inversion this check exists to prevent.
-  const policy = raw.replace('${LOOPBACK_AGENT_ORIGIN}', '').replace('${LOOPBACK_BRIDGE_ORIGIN}', '').replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
+  // stack it is modelling -- the exact inversion this check exists to prevent. The agent's
+  // fallback ports go with it: they are part of the agent's origins, which the Worker drops whole
+  // when it has none, and nginx's envsubst cannot (they are loopback only, and never dialled then).
+  const policy = raw.replace(`\${LOOPBACK_AGENT_ORIGIN} ${fallbackOrigins}`, '').replace('${LOOPBACK_BRIDGE_ORIGIN}', '').replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
   if (policy !== declared[1]) {
     problems.push(
       'PRODUCTION_CSP does not match the policy nginx serves.\n' +

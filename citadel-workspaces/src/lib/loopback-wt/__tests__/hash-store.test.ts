@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** The stored hash set: replaced by announcements only, read per port, refused when malformed. */
 import { describe, expect, it } from 'vitest';
-import { rememberAnnouncement, storedHashesFor, type HashRecordPort, type StoredHashes } from '../hash-store';
+import { rememberAnnouncement, storedHashesAmong, storedHashesFor, type HashRecordPort, type StoredHashes } from '../hash-store';
 
 const A: string = 'a'.repeat(64);
 const B: string = 'b'.repeat(64);
@@ -28,6 +28,13 @@ describe('the stored hashes', () => {
     const m: ReturnType<typeof memory> = memory();
     await rememberAnnouncement(m, 22345, [A], 1);
     expect(await storedHashesFor(m, 22346)).toEqual([]);
+  });
+
+  it('are found with the port they were announced on, when it is one of the ports asked', async () => {
+    const m: ReturnType<typeof memory> = memory();
+    await rememberAnnouncement(m, 32345, [A], 1);
+    expect(await storedHashesAmong(m, [12345, 22345, 32345])).toEqual({ port: 32345, hashes: [A] });
+    expect(await storedHashesAmong(m, [12345, 22345])).toBeNull();
   });
 
   it('refuse to store a list the agent could not have sent', async () => {

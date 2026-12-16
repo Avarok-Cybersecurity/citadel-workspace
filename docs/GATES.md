@@ -209,6 +209,7 @@ there is judged as sampled and named.
 | `check-workflow-npm-scripts-exist.mjs` | Every `npm run X` in the workflow must name a script that exists where it runs. |
 | `check-workflows-parse.mjs` | Every workflow file must be valid YAML. |
 | `check-workspace-missing-parity.mjs` | "No workspace found" is a sentinel the client matches on, written by a server that does not know it is one. |
+| `check-wt-fallback-origins.mjs` | Every hosted CSP admits exactly the UDP ports the agent may serve WebTransport on. |
 
 ## `citadel-workspaces/scripts/`
 

@@ -99,6 +99,11 @@ map $http_host $ws_host_allowed {
 # removed with the shared certificate. Each value is also written into the page's meta below
 # (citadel-loopback-agent, citadel-loopback-bridge), so what the app dials and what the policy
 # permits cannot disagree. Empty (the default) leaves `connect-src 'self'` alone.
+# The six https://127.0.0.1 origins after ${LOOPBACK_AGENT_ORIGIN} are the UDP ports the agent falls
+# back to when the system refuses its own (a Windows excluded port range; the agent's list,
+# citadel-workspace-internal-service/wt-fallback-ports.json, which scripts/check-wt-fallback-origins.mjs
+# holds this line to). envsubst cannot drop them when the variable is empty; they are loopback only,
+# and the page dials one only when its agent origin is set and the link or its stored hashes name it.
 # 16-validate-runtime-vars.sh admits exactly the shapes the page accepts.
 #
 # https://challenges.cloudflare.com, in script-src and frame-src, is Cloudflare Turnstile: the
@@ -111,7 +116,7 @@ map $http_host $ws_host_allowed {
 # (connect-src) are Cloudflare Web Analytics, which the hosted edge injects into every page;
 # here too they are permitted for the single policy, and used only if a Cloudflare zone injects.
 map $host $csp {
-    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} ${LOOPBACK_BRIDGE_ORIGIN} wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} https://127.0.0.1:22345 https://127.0.0.1:32345 https://127.0.0.1:42345 https://127.0.0.1:17345 https://127.0.0.1:37345 https://127.0.0.1:47345 ${LOOPBACK_BRIDGE_ORIGIN} wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 }
 
 server {

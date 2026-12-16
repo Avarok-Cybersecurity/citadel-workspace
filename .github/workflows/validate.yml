@@ -1594,6 +1594,9 @@ jobs:
       - name: Check the preview CSP matches the one nginx serves
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-preview-csp-matches-production.mjs
+      - name: Every hosted CSP admits exactly the agent's WebTransport fallback ports
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wt-fallback-origins.mjs
       - name: Check every service declares a restart policy
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-restart-policies.mjs

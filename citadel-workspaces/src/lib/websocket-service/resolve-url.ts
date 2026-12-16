@@ -125,7 +125,7 @@ export function loopbackWtPort(origin: string | undefined): number | null {
   return port <= 65_535 ? port : null;
 }
 
-export function webTransportEndpoint(port: number): AgentEndpoint {
+export function webTransportEndpoint(port: number): Extract<AgentEndpoint, { kind: 'webtransport' }> {
   return { id: 'installed-agent-wt', kind: 'webtransport', port, url: `https://127.0.0.1:${port}${AGENT_WT_PATH}` };
 }
 

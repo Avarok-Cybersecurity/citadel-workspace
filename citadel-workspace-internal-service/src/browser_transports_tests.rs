@@ -147,8 +147,9 @@ async fn every_candidate_refused_stops_startup_naming_udp_and_each_port() {
     let failure = listen_failure(error.as_ref());
     assert_eq!(failure.transport, Transport::Udp);
     assert_eq!(failure.addr.ip(), std::net::Ipv4Addr::LOCALHOST);
-    assert_eq!(failure.addr.port(), candidates[wt_port::FALLBACKS]);
-    assert_eq!(failure.refused_first[..], candidates[..wt_port::FALLBACKS]);
+    let last = candidates.len() - 1;
+    assert_eq!(failure.addr.port(), candidates[last]);
+    assert_eq!(failure.refused_first[..], candidates[..last]);
     let said = error.to_string();
     assert!(
         said.contains(&format!("udp port {}", failure.addr.port())),

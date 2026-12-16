@@ -1,8 +1,8 @@
 /**
  * The link hash the menu-bar app opened this page with, held for the page's life in memory only:
- * never stored, never sent (wt-fragment.ts). A link for another port than the agent this page
- * is configured for is not used: the page's CSP admits only that port, and the agent listens on
- * no other.
+ * never stored, never sent (wt-fragment.ts). The link names the UDP port the agent actually bound:
+ * its configured port, or one of its fixed fallbacks when the system refused that (wt-ports.ts).
+ * A link naming any other port is not used: the page's CSP admits only those ports.
  */
 import type { WtLink } from './wt-fragment';
 
@@ -12,7 +12,7 @@ export function keepWtLink(taken: WtLink | null): void {
   link = taken;
 }
 
-/** The link's hash when it names `port`, else null. */
-export function wtLinkHashFor(port: number): string | null {
-  return link !== null && link.port === port ? link.hash : null;
+/** The link when it names one of `ports` (wtPortsFor), else null. */
+export function wtLinkAmong(ports: readonly number[]): WtLink | null {
+  return link !== null && ports.includes(link.port) ? link : null;
 }

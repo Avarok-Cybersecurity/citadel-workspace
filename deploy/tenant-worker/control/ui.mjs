@@ -11,6 +11,7 @@
 
 import { completionOrigins } from "./sign-in-clients.mjs";
 import ROUTE_PATHS from "../../../citadel-workspaces/src/app-route-paths.json" with { type: "json" };
+import WT_FALLBACK_PORTS from "../../../citadel-workspace-internal-service/wt-fallback-ports.json" with { type: "json" };
 import { CONTENT_SIGNAL, ROBOTS_PATH, withContentSignal } from "./content-signal.mjs";
 
 /** Cloudflare Turnstile: its script and its challenge iframe (the creation flow's widget). */
@@ -44,14 +45,26 @@ export const CONTROL_PLANE_PATH = "/api";
 export const FORM_ACTIONS = ["'self'", ...completionOrigins()].join(" ");
 
 /**
- * The policy nginx sends, with Turnstile added. `loopbackAgent` (and, while it lasts, `loopbackBridge`)
- * are the only off-origin sockets the page may open, the very values it dials; scripts/check-preview-
+ * The visitor's agent over WebTransport: `loopbackAgent` (LOOPBACK_AGENT_ORIGIN), then 127.0.0.1 on
+ * each UDP port the agent falls back to when the system refuses that one (the agent's own list,
+ * wt-fallback-ports.json; nginx.conf.template names the same, scripts/check-wt-fallback-origins.mjs).
+ * None without an agent origin.
+ */
+export function loopbackAgentOrigins(loopbackAgent) {
+  if (!loopbackAgent) return [];
+  const fallbacks = WT_FALLBACK_PORTS.map((port) => `https://127.0.0.1:${port}`);
+  return [loopbackAgent, ...fallbacks.filter((origin) => origin !== loopbackAgent)];
+}
+
+/**
+ * The policy nginx sends, with Turnstile added. `loopbackAgent` with its fallback ports (and, while it
+ * lasts, `loopbackBridge`) are the only off-origin sockets the page may open, the very values it dials; scripts/check-preview-
  * csp-matches-production.mjs holds this, nginx's and vite's PRODUCTION_CSP to one policy.
  * `pairingOrigin` is the UI's own site (PUBLIC_ORIGIN): the consent pop-up, served on a workspace's host,
  * pairs through that site's drop box (citadel-pairing-origin). Empty where the page is that site.
  */
 export function contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin) {
-  const connect = ["'self'", pairingOrigin, loopbackAgent, loopbackBridge, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
+  const connect = ["'self'", pairingOrigin, ...loopbackAgentOrigins(loopbackAgent), loopbackBridge, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' ${TURNSTILE_ORIGIN} ${WEB_ANALYTICS_SCRIPT_ORIGIN}`,

@@ -9,9 +9,10 @@ import type { AgentTransportConfig } from 'citadel-internal-service-wasm-client'
 import { openBrowserWebTransport, type LoopbackWebTransportConfig } from 'citadel-internal-service-wasm-client/webtransport-transport';
 import { pageLoopbackDials } from '@/lib/loopback-permission';
 import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
-import { rememberAnnouncement, storedHashesFor, type HashRecordPort } from '@/lib/loopback-wt/hash-store';
+import { rememberAnnouncement, storedHashesAmong, storedHashesFor, type HashRecordPort, type StoredSighting } from '@/lib/loopback-wt/hash-store';
 import { indexedDbHashRecord } from '@/lib/loopback-wt/idb-hash-store';
-import { wtLinkHashFor } from '@/lib/loopback-wt/wt-link';
+import { wtLinkAmong } from '@/lib/loopback-wt/wt-link';
+import { wtPortsFor } from '@/lib/loopback-wt/wt-ports';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import { probeLoopbackAgent, promptingFor, type LoopbackProbeDeps, type ProbeSocket } from './loopback-probe';
 import { probeWebTransportAgent } from './wt-probe';
@@ -47,9 +48,9 @@ function hashes(): HashRecordPort {
   return hashRecord;
 }
 
-/** Whether this browser holds any certificate hash an installed agent announced for `port`. */
+/** Whether this browser holds any certificate hash an installed agent configured for `port` announced, on it or a fallback. */
 export async function hasStoredHashes(port: number): Promise<boolean> {
-  return (await storedHashesFor(hashes(), port)).length > 0;
+  return (await storedHashesAmong(hashes(), wtPortsFor(port))) !== null;
 }
 
 function webTransportConfig(endpoint: WtEndpoint, worked: readonly string[]): AgentTransportConfig {
@@ -112,8 +113,8 @@ export function candidatesOf(endpoints: readonly AgentEndpoint[], whilePrompting
     endpoints,
     attemptWebSocket: pageWsAttempt(prompting),
     attemptWebTransport: pageWtAttempt(prompting),
-    storedHashes: (port: number): Promise<readonly string[]> => storedHashesFor(hashes(), port),
-    linkHash: wtLinkHashFor,
+    storedHashes: (ports: readonly number[]): Promise<StoredSighting | null> => storedHashesAmong(hashes(), ports),
+    link: wtLinkAmong,
     hasWebTransport: typeof (globalThis as { WebTransport?: unknown }).WebTransport === 'function',
     webTransportConfig,
     inPageConfig: source === null ? null : (): Promise<AgentTransportConfig> => inPageConfigOf(source),

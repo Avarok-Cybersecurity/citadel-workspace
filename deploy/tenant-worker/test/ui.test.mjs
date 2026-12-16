@@ -5,11 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
+import WT_FALLBACK_PORTS from "../../../citadel-workspace-internal-service/wt-fallback-ports.json" with { type: "json" };
 import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, OAUTH_CONSENT_PAGE, TENANT_WORKSPACE_SOCKETS } from "../control/ui.mjs";
 import { SIGN_IN_CLIENTS } from "../control/sign-in-clients.mjs";
 import { productionEnv } from "./helpers.mjs";
 
 const AGENT = "https://127.0.0.1:12345";
+const FALLBACKS = WT_FALLBACK_PORTS.map((port) => `https://127.0.0.1:${port}`);
 // BRIDGE: the old wss address, allowed until the bridge ends (wrangler.toml LOOPBACK_BRIDGE_ORIGIN).
 const BRIDGE = "wss://local.avarok.net:12345";
 const UI_SITE = productionEnv().PUBLIC_ORIGIN;
@@ -33,13 +35,21 @@ describe("the CSP", () => {
     const csp = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE);
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com;");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
-    expect(csp.split("; ").find((d) => d.startsWith("connect-src ")).split(" ").slice(1)).toEqual(["'self'", UI_SITE, AGENT, BRIDGE, "wss://*.work.avarok.net", "https://cloudflareinsights.com"]);
+    expect(csp.split("; ").find((d) => d.startsWith("connect-src ")).split(" ").slice(1)).toEqual(["'self'", UI_SITE, AGENT, ...FALLBACKS, BRIDGE, "wss://*.work.avarok.net", "https://cloudflareinsights.com"]);
     expect(TENANT_WORKSPACE_SOCKETS).toBe("wss://*.work.avarok.net"); // the in-page agent's dial (workspace-address.ts TENANT_HOST)
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/(^|\s)(wss?:|\*)(\s|;|$)|wss?:\/\/\*(?!\.work\.avarok\.net[\s;])/); // no bare scheme, no other wildcard
     // The visitor's own agent over WebTransport (connect-src governs it), never another host; no plain ws at all.
-    expect(csp.match(/\bhttps:\/\/127\.\S+/g)).toEqual(["https://127.0.0.1:12345"]);
+    // Its configured port and exactly the UDP ports it falls back to (the agent's own list); no wildcard.
+    expect(csp.match(/\bhttps:\/\/127\.[^\s;]+/g)).toEqual([AGENT, ...FALLBACKS]);
+    expect(csp).not.toContain("127.0.0.1:*");
     expect(csp).not.toMatch(/\bws:\/\//);
+  });
+
+  it("names an agent on a fallback port once, and no agent origin at all without one", () => {
+    const connect = (agent) => contentSecurityPolicy(agent, "", "").split("; ").find((d) => d.startsWith("connect-src ")).split(" ");
+    expect(connect(FALLBACKS[0]).filter((s) => s.startsWith("https://127."))).toEqual(FALLBACKS);
+    expect(connect("").some((s) => s.includes("127.0.0.1"))).toBe(false);
   });
 
   it("lets /sign-in POST its code to every allowlisted return, and to nowhere else", () => {

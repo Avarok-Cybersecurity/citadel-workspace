@@ -148,7 +148,7 @@ fn bind_webtransport(
 ) -> Result<WebTransportInterface, ListenFailure> {
     let candidates = wt_port::candidates(tcp_port);
     let mut refused = Vec::new();
-    for (i, port) in candidates.into_iter().enumerate() {
+    for (i, port) in candidates.iter().copied().enumerate() {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         match listeners.udp(port, origins.clone(), certs.clone()) {
             Ok(wt) => return Ok(wt),
