@@ -79,3 +79,31 @@ async fn ending_one_account_leaves_the_others_running_and_a_new_start_runs_again
     assert_eq!(again.done.load(Ordering::SeqCst), 2);
     look_overs.end(5).await;
 }
+
+/// Each start of an account's ILM begins a look-over, and a second window can start one while the
+/// first still runs. Ending the account has to wait for both: the older one still writing after
+/// the account's conversations are removed puts them back (a_deleted_account_takes_its_...).
+#[tokio::test(start_paused = true)]
+async fn ending_waits_for_an_older_look_over_still_running_beside_a_newer_one() {
+    let look_overs = Arc::new(LookOvers::default());
+    let (older, newer) = (Arc::<Progress>::default(), Arc::<Progress>::default());
+    look_overs.begin(7, slow_look_over(&look_overs, 7, 1000, &older));
+    while older.begun.load(Ordering::SeqCst) == 0 {
+        tokio::task::yield_now().await;
+    }
+    look_overs.begin(7, slow_look_over(&look_overs, 7, 0, &newer));
+
+    look_overs.end(7).await;
+    let begun = older.begun.load(Ordering::SeqCst);
+    assert_eq!(
+        older.done.load(Ordering::SeqCst),
+        begun,
+        "the older look-over's step finished before end returned"
+    );
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    assert_eq!(
+        older.begun.load(Ordering::SeqCst),
+        begun,
+        "the older look-over begins nothing once end returns"
+    );
+}
