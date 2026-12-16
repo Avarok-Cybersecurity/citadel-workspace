@@ -30,7 +30,7 @@ import { debugLog } from '@/lib/debug-config';
 import { requiresILM } from './ilm-policy';
 import { wasExecutedByAnotherLeader } from './executed-requests';
 import { newerTabIsOpen, onNewerTab } from './tab-staleness';
-import { StaleLeaderHandover } from './stale-leader-handover';
+import { HANDOVER_GRACE_MS, StaleLeaderHandover } from './stale-leader-handover';
 import { heldAtLeader } from './group-hold-gate';
 
 interface OutboundRequest {
@@ -94,6 +94,7 @@ class LeaderOutboundHandler {
     busy: (): boolean => this.inFlight.size > 0,
     newerTabIsOpen,
     relinquish: (): void => instanceChannel.relinquishLeadership(),
+    timer: PAGE_WINDOW_TIMER, graceMs: HANDOVER_GRACE_MS,
   });
 
   async handleOutboundRequest(request: OutboundRequest): Promise<void> {

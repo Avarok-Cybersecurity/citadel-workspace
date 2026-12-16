@@ -11,10 +11,13 @@
 # change to the send path left the stamp unchanged and the gate reported a
 # freshly built binary that contained none of it.
 #
-# Paths are relative to citadel-internal-service/.
+# Paths are relative to citadel-internal-service/. scripts/check-wasm-source-lists-are-complete.mjs
+# compares this list with what cargo compiles for the client.
 citadel-internal-service-wasm-client/src
 citadel-internal-service-connector/src
 citadel-internal-service-types/src
+citadel-internal-service-macros/src
+citadel-app-sdk-types/src
 # The app-signature check the page runs (src/app_signature.rs exports it), and the id and
 # version grammar its signed message is built with: both compiled INTO the binary.
 citadel-app-signature/src
@@ -33,12 +36,22 @@ citadel-app-id/src
 intersession-layer-messaging
 # The manifests and the lockfile, as FILES (their ids are blobs).
 #
-# The trees above are only the first-party source. The binary also compiles in
-# every dependency the agent's Cargo.lock resolves -- including the
-# Citadel-Protocol git rev (citadel_types, citadel_io, citadel_logging) -- and the
-# features the wasm-client's Cargo.toml turns on. Without these, an SDK bump moved
-# the lock and left the stamp unchanged, so the gate reported a match over a pkg
-# built against the previous SDK.
+# The trees above are only the agent's source. The binary also compiles in every dependency its
+# Cargo.lock resolves, and the features the wasm-client's Cargo.toml turns on.
 Cargo.toml
 Cargo.lock
 citadel-internal-service-wasm-client/Cargo.toml
+# The Citadel SDK. It is a path dependency, so the lockfile records no revision of it: without
+# these an SDK change would leave the stamp, and the binary, as they were. Whole crates, since each
+# manifest decides what is compiled, and the workspace manifest their versions are inherited from.
+../citadel-protocol/Cargo.toml
+../citadel-protocol/citadel_crypt
+../citadel-protocol/citadel_io
+../citadel-protocol/citadel_io_macros
+../citadel-protocol/citadel_kv
+../citadel-protocol/citadel_logging
+../citadel-protocol/citadel_negotiation
+../citadel-protocol/citadel_phrase
+../citadel-protocol/citadel_pqcrypto
+../citadel-protocol/citadel_types
+../citadel-protocol/citadel_user

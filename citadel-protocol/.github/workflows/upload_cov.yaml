@@ -1,0 +1,12 @@
+name: Upload Coverage Report
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  coverage:
+    uses: ./.github/workflows/coverage.yml
+    secrets: inherit

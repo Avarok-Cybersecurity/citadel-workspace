@@ -143,7 +143,7 @@ export class WebSocketInitialization {
     // socket while the first is still live. closeLeaderClient waits on it too.
     if (this.leaderClient) return this.leaderClient;
     if (this.creating) return this.creating;
-    // A superseded build never opens the browser's socket (tab-staleness.ts).
+    // Not while a newer build is open in another tab, which opens it instead (tab-staleness.ts).
     assertMayOpenSocket((): void => instanceChannel.relinquishLeadership());
     this.creating = this.doCreateWebSocketAsLeader().finally(() => {
       this.creating = null;

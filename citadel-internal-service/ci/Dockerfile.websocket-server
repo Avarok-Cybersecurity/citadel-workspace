@@ -13,7 +13,9 @@ RUN apt-get update && apt-get install -y \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy workspace files
+# Copy workspace files. The SDK sits beside the agent's workspace (its manifests say
+# ../citadel-protocol), so it comes from the compose file's citadel-protocol context.
+COPY --from=citadel-protocol . /citadel-protocol
 COPY Cargo.toml Cargo.lock ./
 COPY citadel-internal-service ./citadel-internal-service
 COPY citadel-internal-service-connector ./citadel-internal-service-connector

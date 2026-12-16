@@ -1,6 +1,7 @@
 /**
- * A tab whose build is superseded never takes leadership, never opens the browser's socket,
- * and -- when another tab's protocol is too new for it -- sends nothing at all.
+ * A tab whose build is superseded by an open newer-build tab never takes leadership and never
+ * opens the browser's socket; one superseded only by a deploy still may; and -- when another
+ * tab's protocol is too new for it -- a tab sends nothing at all.
  *
  * Real: the election, the version admission, the staleness store and sendToLeader, in one tab.
  * Stood in: the channel, as a recorder of what this tab would post.
@@ -72,9 +73,9 @@ describe('a tab that hears another build', () => {
   });
 });
 
-describe('a stale tab', () => {
+describe('a tab with a newer-build tab open', () => {
   it('does not claim leadership, even with no leader anywhere', () => {
-    staleness.markStale('deployed');
+    staleness.noteNewerTab('77');
     election.tryBecomeLeader(state);
     vi.advanceTimersByTime(10_000);
     expect(manager.isLeader).toBe(false);
@@ -82,7 +83,7 @@ describe('a stale tab', () => {
   });
 
   it('does not reclaim leadership against a claim it would otherwise outrank', () => {
-    staleness.markStale('deployed');
+    staleness.noteNewerTab('77');
     const claimer: bigint = manager.instanceIdAsBigInt + 1n;
     election.handleLeaderElection(state, {
       ...from(claimer.toString(), 'leader-election', envelope({})),
@@ -97,9 +98,34 @@ describe('a stale tab', () => {
     staleness.assertMayOpenSocket(relinquish);
     expect(relinquish).not.toHaveBeenCalled();
 
-    staleness.markStale('newer-tab');
+    staleness.noteNewerTab('77');
     expect(() => staleness.assertMayOpenSocket(relinquish)).toThrow(/superseded build/);
     expect(relinquish).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * The safety net: a tab stale only because a newer build is deployed has nobody to defer to.
+ * Refusing there left every tab of the browser refusing once the agent restarted, so nothing
+ * connected until a reload (2026-12-16). It shows the banner and still leads and connects.
+ */
+describe('a tab stale only because a newer build is deployed', () => {
+  it('claims leadership when there is no leader, and may open the socket', () => {
+    staleness.markStale('deployed');
+    const relinquish: Mock = vi.fn();
+    expect(() => staleness.assertMayOpenSocket(relinquish)).not.toThrow();
+    expect(relinquish).not.toHaveBeenCalled();
+    election.tryBecomeLeader(state);
+    expect(manager.isLeader).toBe(true);
+    expect(staleness.getTabStaleness()).toEqual({ stale: true, inert: false, cause: 'deployed' });
+  });
+
+  it('steps aside once a newer-build tab opens, and may lead again once that tab has gone', () => {
+    staleness.markStale('deployed');
+    skew.admitByVersion(from('77', 'instance-announce', envelope({ seq: OWN_SEQ + 1 })));
+    expect(staleness.refusesToLead()).toBe(true);
+    skew.admitByVersion(from('77', 'instance-goodbye', envelope({ seq: OWN_SEQ + 1 })));
+    expect(staleness.refusesToLead()).toBe(false);
   });
 });
 

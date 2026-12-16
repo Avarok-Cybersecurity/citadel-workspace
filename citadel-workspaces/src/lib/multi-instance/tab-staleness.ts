@@ -2,9 +2,16 @@
  * Whether this tab runs a build that another build has superseded, and what it may still do.
  *
  * - STALE: a newer build is deployed (the `/version.json` poll), or another open tab runs a
- *   newer build of a protocol this one speaks. A stale tab never becomes leader and never
- *   opens a socket (initialization.ts refuses), so it never claims sessions either; it sends
- *   its requests through the leader like any follower, and shows the reload banner.
+ *   newer build of a protocol this one speaks. It shows the reload banner either way.
+ *   While a newer-build tab is open, a stale tab never becomes leader and never opens a socket
+ *   (initialization.ts refuses), so it never claims sessions either: that tab leads, and this
+ *   one sends its requests through it like any follower, so two builds never both hold the
+ *   browser's agent socket. With no newer tab open -- the newer build is only deployed -- it
+ *   may lead and connect like any tab. Refusing there left nobody to connect: once the agent
+ *   restarted (its own update, say), every open tab was stale and none would open the socket
+ *   again, so the workspace never opened and sign-in listed no accounts, until a reload that
+ *   could itself be stranded (2026-12-16). An old build that the agent can no longer serve is
+ *   what the kill switch (pwa/kill-switch.ts) and the agent's own "reload" answer are for.
  * - INERT: another tab's protocol is too new for this one to serve or be served by. An inert
  *   tab does not lead and does not send requests at all: it is read-only until reloaded.
  *
@@ -69,10 +76,9 @@ export function onNewerTab(listener: () => void): () => void {
   return (): void => { newerTabListeners.delete(listener); };
 }
 
-/** True when this tab must not take leadership or open a socket. */
+/** True when this tab must not take leadership or open a socket: inert, or a newer-build tab can lead. */
 export function refusesToLead(): boolean {
-  const now: TabStaleness = store.get();
-  return now.stale || now.inert;
+  return store.get().inert || newerTabIsOpen();
 }
 
 /**
@@ -82,7 +88,7 @@ export function refusesToLead(): boolean {
 export function assertMayOpenSocket(relinquish: () => void): void {
   if (!refusesToLead()) return;
   relinquish();
-  throw new Error('This tab runs a superseded build, so it does not open a connection to the agent. Reload it.');
+  throw new Error('This tab runs a superseded build and a newer one is open in another tab, which connects to the agent instead. Reload it.');
 }
 
 export function isInert(): boolean {

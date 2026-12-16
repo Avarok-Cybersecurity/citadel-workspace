@@ -52,16 +52,10 @@ COPY ./docker/workspace-server/documents /usr/src/app/documents
 COPY ./docker/workspace-server/Cargo.docker.toml /usr/src/app/Cargo.toml
 # The lockfile, or this image is not building what the repository says.
 #
-# `citadel_sdk` is a git dependency on `branch = "master"` (Cargo.toml), and
-# without the lock cargo re-resolves it to master's TIP at image build time. So
-# the same workspace commit built twice can produce two different binaries, and
-# a change merged to the protocol repo reaches this image with no change here and
-# no signal anywhere. That is not hypothetical: a protocol merge landed between
-# two CI runs of one unchanged branch and turned an integration test red.
-#
-# With the lock present cargo keeps the recorded revision, so upgrading the
-# protocol becomes what it should be — an explicit, reviewable commit that moves
-# Cargo.lock.
+# Without it cargo resolves every dependency afresh at image build time, so the same
+# commit built twice can produce two different binaries. That happened when the SDK
+# was a git dependency: a merge to its repository landed between two CI runs of one
+# unchanged branch and turned an integration test red.
 COPY ./Cargo.lock /usr/src/app/Cargo.lock
 # Copy kernel without tests directory (tests/common has localhost-testing feature)
 COPY --exclude=tests ./citadel-workspace-server-kernel /usr/src/app/citadel-workspace-server-kernel
@@ -78,6 +72,10 @@ COPY ./citadel-support-signature /usr/src/app/citadel-support-signature
 # with "failed to load manifest for workspace member".
 COPY ./citadel-workspace-executor /usr/src/app/citadel-workspace-executor
 COPY ./citadel-internal-service /usr/src/app/citadel-internal-service
+# Path dependencies in Cargo workspaces of their own: cargo reads each one's root manifest and
+# every member's, whichever crates this image compiles.
+COPY ./citadel-protocol /usr/src/app/citadel-protocol
+COPY ./citadel-docs /usr/src/app/citadel-docs
 # Reads a built kernel for the CI first-party root's key (both builder stages below).
 COPY ./scripts/ci-first-party-key.sh /usr/src/app/scripts/ci-first-party-key.sh
 

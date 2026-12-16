@@ -9,28 +9,38 @@
  * Ignored files (build outputs) are not source and are left out, as they are from a commit.
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
+
+/** The paths a list names (scripts/wasm-source-trees.txt, scripts/agent-source-trees.txt), in order. */
+export function listedPaths(listFile) {
+  const paths = readFileSync(listFile, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+  if (paths.length === 0) throw new Error(`${listFile} names nothing`);
+  return paths;
+}
 
 /**
- * @param {string} root the checkout  @param {string} area the folder holding every path
- * @param {string[]} paths folders or files, relative to `area`; '' is the area itself
+ * @param {string} root the checkout  @param {string} area the folder the paths are relative to
+ * @param {string[]} paths folders or files; '.' is the area itself, '../x' is beside it
  * @returns {string[]} one object id per path. Throws when a path holds no source.
  */
 export function sourceTreeIds(root, area, paths) {
+  const named = paths.map((path) => posix.join(area, path).replace(/\/$/, ''));
+  const missing = named.find((path) => !existsSync(join(root, path)));
+  if (missing !== undefined) throw new Error(`${missing} holds no source in this checkout`);
   const scratch = mkdtempSync(join(tmpdir(), 'source-trees-'));
   try {
     const index = join(scratch, 'index');
     const git = (...args) => execFileSync('git', args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     copyFileSync(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).trim(), index);
-    git('add', '--all', '--', area);
-    const tree = git('write-tree', `--prefix=${area}/`);
-    return paths.map((path) => {
+    git('add', '--all', '--', ...named);
+    const tree = git('write-tree');
+    return named.map((path) => {
       try {
-        return path === '' ? tree : git('rev-parse', '--verify', '--quiet', `${tree}:${path}`);
+        return git('rev-parse', '--verify', '--quiet', `${tree}:${path}`);
       } catch {
-        throw new Error(`${area}/${path} holds no source in this checkout`);
+        throw new Error(`${path} holds no source in this checkout`);
       }
     });
   } finally {

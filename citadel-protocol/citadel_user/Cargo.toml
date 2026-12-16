@@ -1,0 +1,120 @@
+[package]
+name = "citadel_user"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "User backend library for the Citadel Protocol"
+edition = "2021"
+rust-version.workspace = true
+workspace = ".."
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+default = ["filesystem", "std"]
+redis = ["redis-base", "mobc"]
+sql = ["sqlx", "itertools"]
+filesystem = ["citadel_crypt/filesystem", "dirs2", "citadel_kv/std-fs"]
+# The browser's account stores (wasm32 only): OPFS, and IndexedDB where OPFS is not writable.
+# Every browser store keeps accounts in record stores, so it brings the slot files of both.
+browser-storage = ["dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "opfs-sync", "idb-chunks"]
+# Record store slots over OPFS sync access handles (dedicated Workers only).
+opfs-sync = []
+# Record store slots over IndexedDB chunk images.
+idb-chunks = []
+opfs = ["browser-storage"]
+std = ["citadel_crypt/std", "rand/std", "sha3/std", "bstr/std"]
+google-services = ["openssl", "jwt", "firebase-rtdb", "serde_millis"]
+vendored = ["openssl/vendored"]
+
+localhost-testing = []
+jwt-testing = []
+
+[dependencies]
+citadel_io = { workspace = true }
+citadel_kv = { workspace = true }
+itertools = { workspace = true, features = ["use_alloc"], optional = true }
+serde = { workspace = true, features = ["rc", "derive"] }
+async-trait = { workspace = true }
+futures = { workspace = true, features = ["alloc", "executor"] }
+rand = { workspace = true }
+multimap = { workspace = true, features = ["serde_impl"] }
+parking_lot = { workspace = true, features = ["serde"] }
+log = { workspace = true }
+sha3 = { workspace = true }
+citadel_crypt = { workspace = true }
+citadel_negotiation = { workspace = true }
+citadel_phrase = { workspace = true }
+serde_json = { workspace = true, features = ["alloc"] }
+bytes = { workspace = true }
+bstr = { workspace = true, features = ["alloc", "unicode"] }
+sqlx = { workspace = true, features = [
+    "all-databases",
+    "runtime-tokio-native-tls",
+], optional = true }
+redis-base = { workspace = true, features = [
+    "tokio-comp",
+    "tokio-native-tls-comp",
+], optional = true }
+mobc = { workspace = true, optional = true, features = ["tokio"] }
+firebase-rtdb = { workspace = true, optional = true }
+jwt = { workspace = true, features = ["openssl"], optional = true }
+openssl = { workspace = true, optional = true }
+uuid = { workspace = true, features = ["v4"] }
+dirs2 = { workspace = true, optional = true }
+serde_millis = { workspace = true, optional = true }
+bincode = { workspace = true }
+chrono = { workspace = true, features = ["clock"] }
+citadel_types = { workspace = true }
+citadel_pqcrypto = { workspace = true }
+voprf = { workspace = true }
+hkdf = { workspace = true }
+chacha20poly1305 = { workspace = true, features = ["alloc"] }
+hmac = { workspace = true }
+zeroize = { workspace = true, features = ["zeroize_derive", "alloc"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+chrono = { workspace = true, features = ["clock", "wasmbind"] }
+wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }
+web-sys = { workspace = true, optional = true, features = [
+    "Blob", "DomException", "DomStringList", "Event", "File",
+    "FileSystemDirectoryHandle", "FileSystemFileHandle", "FileSystemGetDirectoryOptions",
+    "FileSystemGetFileOptions", "FileSystemHandle", "FileSystemReadWriteOptions",
+    "FileSystemRemoveOptions", "FileSystemSyncAccessHandle",
+    "FileSystemWritableFileStream", "IdbDatabase", "IdbFactory", "IdbKeyRange",
+    "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction",
+    "IdbTransactionMode", "StorageManager", "WritableStream",
+] }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+[dev-dependencies]
+citadel_logging = { workspace = true }
+citadel_io = { workspace = true }
+dirs2 = { workspace = true }
+rstest = { workspace = true }
+lazy_static = { workspace = true }
+
+# Native only: neither builds for wasm32, where the browser store tests run.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+# The host_sql backend's native test host. 0.32 shares libsqlite3-sys 0.30 with sqlx 0.8,
+# which a build with the `sql` feature also links; two versions of it cannot coexist.
+rusqlite = { version = "0.32", features = ["bundled"] }
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "pq_sign_in_server"
+harness = false
+
+[lib]
+doctest = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
