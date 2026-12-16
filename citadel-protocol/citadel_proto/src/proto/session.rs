@@ -1177,8 +1177,19 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             journal.as_ref().is_some_and(|j| !j.took(packet))
         };
 
+        // A journaled frame is kept by reference, not copied: it is shared with the writer.
+        let journaled = journal.is_some();
+        let share = |packet: crate::proto::outbound_sender::OutboundPacket| {
+            if journaled {
+                packet.into_shared()
+            } else {
+                packet
+            }
+        };
+
         let rx = &mut primary_outbound_rx.0;
         while let Some(packet) = rx.next().await {
+            let packet = share(packet);
             if fenced(&packet) {
                 return std::future::pending().await;
             }
@@ -1193,6 +1204,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             while burst < OUTBOUND_FLUSH_BURST {
                 match rx.next().now_or_never() {
                     Some(Some(next)) => {
+                        let next = share(next);
                         if fenced(&next) {
                             // The frames of this burst taken before the fence go out, as they
                             // did when each frame was written as it was taken.

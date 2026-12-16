@@ -30,6 +30,7 @@ pub(crate) use stream::{StreamJournal, WriterJournal};
 enum Frame {
     Contiguous(BytesMut),
     Split { header: BytesMut, payload: Bytes },
+    Shared(Bytes),
 }
 
 impl Frame {
@@ -40,6 +41,7 @@ impl Frame {
                 header: header.clone(),
                 payload: payload.clone(),
             }),
+            OutboundPacket::Shared(bytes) => Some(Frame::Shared(bytes.clone())),
             OutboundPacket::Flush(_) => None,
         }
     }
@@ -48,6 +50,7 @@ impl Frame {
         match self {
             Frame::Contiguous(buf) => buf.len(),
             Frame::Split { header, payload } => header.len() + payload.len(),
+            Frame::Shared(bytes) => bytes.len(),
         }
     }
 
@@ -55,6 +58,7 @@ impl Frame {
         match self.clone() {
             Frame::Contiguous(buf) => OutboundPacket::Contiguous(buf),
             Frame::Split { header, payload } => OutboundPacket::Split { header, payload },
+            Frame::Shared(bytes) => OutboundPacket::Shared(bytes),
         }
     }
 }

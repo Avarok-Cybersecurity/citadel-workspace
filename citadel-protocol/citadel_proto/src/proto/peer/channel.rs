@@ -69,7 +69,6 @@ use crate::proto::remote::{NodeRemote, Ticket};
 use crate::proto::session::UserMessage;
 use crate::proto::state_container::VirtualConnectionType;
 use crate::{ProtocolMessenger, ProtocolMessengerRx};
-use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::macros::support::Pin;
 use citadel_types::crypto::SecBuffer;
@@ -142,6 +141,7 @@ impl<R: Ratchet> PeerChannel<R> {
             channel_id,
             connection_id: disconnect_token.map(|token| token.connection_id),
             security_level: security_settings.security_level,
+            crypto_params: security_settings.crypto_params,
             path: path.clone(),
         };
 
@@ -403,6 +403,8 @@ pub struct PeerChannelSendHalf<R: Ratchet> {
     channel_id: Ticket,
     connection_id: Option<Ticket>,
     security_level: SecurityLevel,
+    /// The session's ciphers: what sizes a message buffer's seal room.
+    crypto_params: citadel_types::crypto::CryptoParameters,
     /// Gates each message by the class gates of the path it would take.
     path: P2pPathCell,
 }
@@ -438,15 +440,29 @@ impl<R: Ratchet> PeerChannelSendHalf<R> {
             .map_err(|err| NetworkError::generic(err.to_string()))
     }
 
-    /// Fill-in-place send. Hands `fill` a mutable, zero-initialized buffer of exactly
-    /// `payload_len` bytes that becomes this message's payload, then seals and sends it.
-    /// This lets the caller serialize directly into the message buffer instead of staging
-    /// the payload in a separate allocation and handing it to [`Self::send`] — the bytes
-    /// are born in the buffer that gets encrypted.
+    /// A zeroed buffer for a `len`-byte message, to write the payload into and pass to
+    /// [`Self::send`]. It is one allocation (a kept, locked one when it fits a class), sized once
+    /// for the packet header, the ordering envelope, the payload and every layer's seal: the
+    /// message is framed and sealed in it, and its bytes are not copied on the way to the socket.
     ///
-    /// Note: on the ordered-reliable channel the payload is still serialized once into the
-    /// sealed packet (the sequencing envelope that guarantees in-order delivery). This API
-    /// removes the caller-side staging copy, not that envelope.
+    /// A buffer of any other origin (a `Vec`, `Bytes`, `&[u8]`, a received message) has no room
+    /// for the headers and is copied once, into the packet. So is a message that rides a rekey
+    /// (every message in Perfect secrecy mode, some in BestEffort), or one sealed at a higher level
+    /// than this half's (a negotiated floor raised it): its headers or seal do not fit the room.
+    pub fn message_buffer(&self, len: usize) -> SecBuffer {
+        let (headroom, tailroom) = crate::proto::message_frame::message_room(
+            &self.vconn_type,
+            self.security_level,
+            self.crypto_params,
+            len,
+        );
+        SecBuffer::with_room(headroom, len, tailroom)
+    }
+
+    /// Fill-in-place send. Hands `fill` a mutable, zero-initialized buffer of exactly
+    /// `payload_len` bytes that becomes this message's payload, then seals and sends it: the
+    /// buffer is [`Self::message_buffer`]'s, so the bytes are born in the buffer that is sealed
+    /// and sent, with no copy after `fill`.
     pub async fn reserve_write<F>(
         &mut self,
         payload_len: usize,
@@ -456,9 +472,9 @@ impl<R: Ratchet> PeerChannelSendHalf<R> {
         F: FnOnce(&mut [u8]) -> std::io::Result<()>,
     {
         // Zero-initialized so a short fill never exposes uninitialized memory (CWE-457).
-        let mut buf = BytesMut::zeroed(payload_len);
-        fill(&mut buf[..]).map_err(|err| NetworkError::generic(err.to_string()))?;
-        self.send(SecBuffer::from(buf)).await
+        let mut buf = self.message_buffer(payload_len);
+        fill(buf.as_mut()).map_err(|err| NetworkError::generic(err.to_string()))?;
+        self.send(buf).await
     }
 
     /// Consumes the send half and returns a socket-like [`futures::Sink`] of `Bytes`, so

@@ -148,23 +148,28 @@ impl<R: Ratchet> ObjectTransmitter<R> {
             time_tracker,
         };
 
-        let header = match direct_journal {
-            // Journaled as plaintext: a re-send is sealed afresh (current ratchet, new
-            // anti-replay id), so it is never refused as stale.
-            Some(journal) => {
-                let plaintext = group::craft_group_header_plaintext(&mut this, virtual_target_type);
-                journal.lock().record(
-                    group_id,
-                    JournaledMessage::new(plaintext.clone(), security_level),
-                );
-                group::seal(&this.ratchet, security_level, plaintext)?
+        use crate::proto::outbound_sender::OutboundPacket;
+        use group::MessagePacket;
+        // A journaled message is kept as plaintext and sealed afresh for a re-send (current
+        // ratchet, new anti-replay id), so it is copied before sealing and not sealed in place.
+        let packet =
+            group::craft_message_packet(&mut this, virtual_target_type, direct_journal.is_some())?;
+        let packet = match packet {
+            MessagePacket::Sealed(packet) => OutboundPacket::Shared(packet),
+            MessagePacket::Plaintext(plaintext) => {
+                if let Some(journal) = direct_journal {
+                    journal.lock().record(
+                        group_id,
+                        JournaledMessage::new(plaintext.clone(), security_level),
+                    );
+                }
+                OutboundPacket::Contiguous(group::seal(&this.ratchet, security_level, plaintext)?)
             }
-            None => this.generate_group_header(virtual_target_type)?,
         };
         #[cfg(test)]
         crate::proto::seal_order_hook::after_seal();
         this.to_primary_stream
-            .unbounded_send(header)
+            .send_control(packet)
             .map_err(|err| error!(ErrorCode::GroupHeaderTransmitFailed, format!("{err:?}")))
     }
 
@@ -270,14 +275,56 @@ pub(crate) mod group {
         seal(ratchet, security_level, packet)
     }
 
-    /// The HDP header and serialized group header, before AEAD protection.
-    pub(crate) fn craft_group_header_plaintext<R: Ratchet>(
+    /// A message's packet: sealed in its payload's own buffer when that buffer has the room
+    /// (`proto::message_frame`), otherwise crafted into a new buffer and left for the caller to
+    /// seal. `keep_plaintext` asks for the latter, for a journal that must keep the plaintext.
+    pub(crate) fn craft_message_packet<R: Ratchet>(
         processor: &mut ObjectTransmitter<R>,
         virtual_target: VirtualTargetType,
-    ) -> BytesMut {
-        let target_cid = virtual_target.get_target_cid();
+        keep_plaintext: bool,
+    ) -> Result<MessagePacket, NetworkError> {
+        if let Some(message) = processor.is_message.take_if(|_| !keep_plaintext) {
+            let header = group_header_hdp(processor, virtual_target);
+            match crate::proto::message_frame::frame_in_place(
+                message,
+                &header,
+                processor.object_id,
+                &processor.ratchet,
+                processor.security_level,
+            ) {
+                Ok(mut frame) => {
+                    processor.ratchet.protect_message_packet(
+                        Some(processor.security_level),
+                        HDP_HEADER_BYTE_LEN,
+                        frame.buffer_mut(),
+                    )?;
+                    let sealed = frame.sealed().map_err(|_| {
+                        NetworkError::msg("a message outgrew the buffer it was sealed in")
+                    })?;
+                    return Ok(MessagePacket::Sealed(sealed.into_bytes()));
+                }
+                Err(message) => processor.is_message = Some(*message),
+            }
+        }
+        Ok(MessagePacket::Plaintext(craft_group_header_plaintext(
+            processor,
+            virtual_target,
+        )))
+    }
 
-        let header = HdpHeader {
+    /// A message packet as [`craft_message_packet`] returns it.
+    pub(crate) enum MessagePacket {
+        Sealed(bytes::Bytes),
+        Plaintext(BytesMut),
+    }
+
+    /// The HDP header of a group header packet.
+    fn group_header_hdp<R: Ratchet>(
+        processor: &ObjectTransmitter<R>,
+        virtual_target: VirtualTargetType,
+    ) -> HdpHeader {
+        let target_cid = virtual_target.get_target_cid();
+        HdpHeader {
             protocol_version: (*crate::constants::PROTOCOL_VERSION).into(),
             cmd_primary: packet_flags::cmd::primary::GROUP_PACKET,
             cmd_aux: packet_flags::cmd::aux::group::GROUP_HEADER,
@@ -290,7 +337,15 @@ pub(crate) mod group {
             entropy_bank_version: U32::new(processor.ratchet.version()),
             timestamp: I64::new(processor.time_tracker.get_global_time_ns()),
             target_cid: U64::new(target_cid),
-        };
+        }
+    }
+
+    /// The HDP header and serialized group header, before AEAD protection.
+    pub(crate) fn craft_group_header_plaintext<R: Ratchet>(
+        processor: &mut ObjectTransmitter<R>,
+        virtual_target: VirtualTargetType,
+    ) -> BytesMut {
+        let header = group_header_hdp(processor, virtual_target);
 
         // For messages, the RatchetManager/Messenger provides SecureMessagePackets, stored in the
         // field below; otherwise we send the Standard group config. Either way the HDP header is

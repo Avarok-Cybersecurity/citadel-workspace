@@ -25,7 +25,8 @@ impl SecureBufMutHandle<'_> {
     /// Shortens the buffer. The bytes past the new length stay in the allocation until the
     /// buffer drops, which wipes them.
     pub fn truncate(&mut self, len: usize) {
-        self.inner.inner.truncate(len);
+        let start = self.inner.start;
+        self.inner.inner.truncate(start.saturating_add(len));
     }
 
     pub fn clear(&mut self) {
@@ -37,12 +38,12 @@ impl Deref for SecureBufMutHandle<'_> {
     type Target = [u8];
 
     fn deref(&self) -> &Self::Target {
-        &self.inner.inner[..]
+        self.inner.as_ref()
     }
 }
 
 impl DerefMut for SecureBufMutHandle<'_> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner.inner[..]
+        self.inner.as_mut()
     }
 }

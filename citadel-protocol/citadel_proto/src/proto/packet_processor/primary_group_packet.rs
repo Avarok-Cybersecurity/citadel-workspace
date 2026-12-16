@@ -178,7 +178,7 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
                         packet_flags::cmd::aux::group::GROUP_HEADER => {
                             log::trace!(target: "citadel", "RECV GROUP HEADER");
                             let group_header = return_if_none!(
-                                validation::group::validate_header(&payload),
+                                crate::proto::message_view::take_group_header(payload),
                                 "Bad non-message group header"
                             );
 

@@ -442,6 +442,17 @@ impl HeaderObfuscator {
     /// buffer). Used directly by the vectored wire writer, which keeps the header in its
     /// own buffer rather than concatenated with the payload.
     pub fn obfuscate_header(&self, packet: &mut BytesMut) {
+        self.obfuscate_header_bytes(packet)
+    }
+
+    /// Whether [`Self::obfuscate_header`] would change a header now: a writer that shares a
+    /// packet's bytes copies the header out to cipher it only then.
+    pub fn is_obfuscating(&self) -> bool {
+        !(self.client_intends_disable.get() && self.disabled.get()) && self.load().is_some()
+    }
+
+    /// [`Self::obfuscate_header`] over a packet's leading bytes.
+    pub fn obfuscate_header_bytes(&self, packet: &mut [u8]) {
         if self.client_intends_disable.get() && self.disabled.get() {
             return;
         }
@@ -574,7 +585,7 @@ fn hash_u128(key: u128) -> u128 {
 /// # Panics
 ///  If packet is not of proper length
 #[inline]
-fn apply_cipher(val: u128, inverse: bool, packet: &mut BytesMut) {
+fn apply_cipher(val: u128, inverse: bool, packet: &mut [u8]) {
     let bytes = val.to_be_bytes();
     let (bytes0, bytes1) = bytes.split_at(8);
     let packet_len = packet.len().min(HDP_HEADER_BYTE_LEN);

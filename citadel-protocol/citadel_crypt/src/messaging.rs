@@ -256,6 +256,13 @@ pub struct MessengerLayerOrderedMessage<P> {
     pub message: P,
 }
 
+impl<P> MessengerLayerOrderedMessage<P> {
+    /// The message with sequence id `id`.
+    pub fn new(id: u64, message: P) -> Self {
+        Self { id, message }
+    }
+}
+
 impl<E, R, P> RatchetManagerMessengerLayerTx<E, R, P>
 where
     E: Send + Sync + 'static,

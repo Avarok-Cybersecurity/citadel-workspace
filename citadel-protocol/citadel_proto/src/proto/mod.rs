@@ -51,6 +51,8 @@ pub(crate) mod group_lane;
 pub mod keep_alive_policy;
 /// The RobustConnectionManager's protocol side
 pub mod link;
+pub(crate) mod message_frame;
+pub(crate) mod message_view;
 pub(crate) mod misc;
 /// Used at each HyperNode
 pub mod node;

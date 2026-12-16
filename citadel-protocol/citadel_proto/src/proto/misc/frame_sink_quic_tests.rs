@@ -27,7 +27,7 @@ const STREAM_WINDOW: usize = 8 * 1024 * 1024;
 const FRAMES: usize = 3 * STREAM_WINDOW / FRAME_BODY;
 const FRAME_BODY: usize = 4096 + 66;
 /// Every 16th frame's payload is past the staging buffer, so it is handed to quinn as a chunk.
-const LARGE_PAYLOAD: usize = super::direct_frame_writer::GATHER_MIN_LEN + 4464;
+const LARGE_PAYLOAD: usize = super::direct_frame_writer::STAGE_CAPACITY + 4464;
 /// Test bound: a stalled stream fails the test instead of hanging it.
 const PATIENCE: Duration = Duration::from_secs(60);
 

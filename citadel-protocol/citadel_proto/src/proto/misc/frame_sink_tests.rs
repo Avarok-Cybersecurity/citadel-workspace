@@ -1,7 +1,7 @@
 //! Writing a burst held in several buffers (`frame_sink`): every byte, in order, past short writes,
 //! and large bodies handed to the transport without a copy.
 
-use super::direct_frame_writer::{DirectFrameWriter, GATHER_MIN_LEN};
+use super::direct_frame_writer::{DirectFrameWriter, STAGE_CAPACITY};
 use super::direct_frame_writer_tests::{body, frames, local, obfuscators, packet, reference};
 use super::frame_sink::{write_all_vectored, FrameSink, Gather};
 use bytes::{Buf, Bytes};
@@ -119,11 +119,11 @@ fn mixed_frames() -> Vec<(Vec<u8>, Option<Vec<u8>>)> {
     let mut mixed = frames();
     for i in 0..24u8 {
         let len = [
-            GATHER_MIN_LEN - 1,
-            GATHER_MIN_LEN,
+            STAGE_CAPACITY - 1,
+            STAGE_CAPACITY,
             1150,
             4096,
-            GATHER_MIN_LEN + 3,
+            STAGE_CAPACITY + 3,
         ][i as usize % 5];
         mixed.push((body(66, i), Some(body(len, i))));
         mixed.push((body(len + 66, i), None));
@@ -169,21 +169,28 @@ async fn the_vectored_loop_writes_every_byte_past_short_writes() {
 async fn the_wire_bytes_are_the_same_whichever_way_the_transport_gathers() {
     local(async {
         let frames = mixed_frames();
-        for obfuscator in obfuscators() {
+        // A packet sealed in its message's buffer is queued shared, and never ciphered in place.
+        for (obfuscator, shared) in obfuscators()
+            .into_iter()
+            .flat_map(|o| [(o.clone(), false), (o, true)])
+        {
             for gather in GATHERS {
                 for max_per_write in [usize::MAX, 4, 1000, 7] {
                     let transport = ShortWriter::new(gather, max_per_write);
                     let mut writer = DirectFrameWriter::new(transport.clone());
                     assert_eq!(writer.gather(), gather);
                     for (head, tail) in &frames {
-                        let packet = packet(head, tail);
+                        let packet = match shared {
+                            true => packet(head, tail).into_shared(),
+                            false => packet(head, tail),
+                        };
                         writer.write_packet(packet, &obfuscator).await.unwrap();
                     }
                     writer.flush().await.unwrap();
                     let wire = transport.wire();
                     assert!(
                         wire == reference(&frames, &obfuscator),
-                        "{gather:?}, {max_per_write}"
+                        "{gather:?}, {max_per_write}, shared {shared}"
                     );
                 }
             }
@@ -199,7 +206,7 @@ async fn a_large_body_reaches_a_gathering_transport_uncopied() {
         for gather in GATHERS {
             let transport = ShortWriter::new(gather, usize::MAX);
             let mut writer = DirectFrameWriter::new(transport.clone());
-            let payload = Bytes::from(body(GATHER_MIN_LEN, 7));
+            let payload = Bytes::from(body(STAGE_CAPACITY, 7));
             let start = payload.as_ptr() as usize;
             let packet = crate::proto::outbound_sender::OutboundPacket::Split {
                 header: bytes::BytesMut::from(&body(66, 7)[..]),
@@ -230,7 +237,7 @@ async fn a_large_body_leaves_with_what_is_staged_in_one_write_on_a_gathering_tra
                 let packet = packet(&body(66, i), &tail);
                 writer.write_packet(packet, &obfuscator).await.unwrap();
             }
-            let large = Some(body(GATHER_MIN_LEN, 9));
+            let large = Some(body(STAGE_CAPACITY, 9));
             let packet = packet(&body(66, 9), &large);
             writer.write_packet(packet, &obfuscator).await.unwrap();
             writer.flush().await.unwrap();

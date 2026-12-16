@@ -58,7 +58,15 @@ impl Decoder for PrimaryFrameDecoder {
             return Ok(None);
         }
         src.advance(LEN_PREFIX_LEN);
-        Ok(Some(src.split_to(declared)))
+        let frame = src.split_to(declared);
+        // The frame goes on as a view of this buffer (a message's payload is handed over in place),
+        // so the buffer is not reclaimed once it is read. Room for the next reads is made now, a
+        // read-ahead at once, rather than by the reader's small default and a regrowth that would
+        // copy what it had read of a frame.
+        if src.capacity() - src.len() < LEN_PREFIX_LEN + declared {
+            src.reserve(READ_AHEAD);
+        }
+        Ok(Some(frame))
     }
 }
 

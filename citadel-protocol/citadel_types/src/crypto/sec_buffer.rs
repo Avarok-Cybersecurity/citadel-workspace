@@ -9,20 +9,30 @@
 //! every buffer (`utils::page_locks`), so one buffer releasing a page never unlocks a neighbour's.
 //! A buffer copied from bytes it fits in a small allocation kept locked by its thread
 //! (`sec_buffer_pool`), and goes back there, wiped, when it drops.
+//!
+//! A buffer may lead with headroom: bytes of its allocation before its contents, which a protocol
+//! writes its headers into so a message is sealed in the allocation its bytes were born in
+//! (`sec_buffer_room`).
 
 use crate::utils;
-use bytes::{Bytes, BytesMut};
+use bytes::BytesMut;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicBool, Ordering};
 use zeroize::Zeroize;
 
 /// A memory-secure wrapper for shipping around Bytes
 pub struct SecBuffer {
+    /// The allocation from its first byte: the headroom, then the contents.
     inner: BytesMut,
+    /// The headroom: how many leading bytes of `inner` come before the contents.
+    start: usize,
     /// How many leading bytes of the allocation may hold written bytes: what a wipe covers.
     written: usize,
     /// Whether `inner` came from `sec_buffer_pool`, and goes back there when this drops.
     pooled: bool,
+    /// Whether this buffer holds a lock on its allocation's pages: false only for a view of a
+    /// received frame ([`SecBuffer::from_received`]), until it grows into an allocation of its own.
+    locked: bool,
 }
 
 /// Set once the OS first refuses to lock a buffer, so the refusal is reported once, not per buffer.
@@ -42,8 +52,10 @@ impl SecBuffer {
     fn locked(inner: BytesMut, written: usize) -> Self {
         let this = Self {
             inner,
+            start: 0,
             written,
             pooled: false,
+            locked: true,
         };
         this.lock();
         this
@@ -54,12 +66,15 @@ impl SecBuffer {
         self.written = self.written.max(self.inner.len());
     }
 
-    /// Returns the inner element without wiping it: the caller takes over its secrecy.
+    /// Returns the inner element without wiping it: the caller takes over its secrecy. Headroom
+    /// is left out (an O(1) advance, nothing is copied).
     pub fn into_buffer(mut self) -> BytesMut {
         self.unlock();
         self.pooled = false;
         self.written = 0;
-        std::mem::take(&mut self.inner)
+        let mut inner = std::mem::take(&mut self.inner);
+        bytes::Buf::advance(&mut inner, std::mem::take(&mut self.start));
+        inner
     }
 
     /// A copy of `bytes`, in a kept allocation when one fits them (see `sec_buffer_pool`).
@@ -69,8 +84,10 @@ impl SecBuffer {
         };
         let mut this = Self {
             inner,
+            start: 0,
             written: 0,
             pooled: true,
+            locked: true,
         };
         if fresh {
             this.lock();
@@ -87,7 +104,7 @@ impl SecBuffer {
 
     /// returns the length of the buffer
     pub fn len(&self) -> usize {
-        self.inner.len()
+        self.inner.len() - self.start
     }
 
     pub fn is_empty(&self) -> bool {
@@ -99,15 +116,20 @@ impl SecBuffer {
         (self.inner.as_ptr(), self.inner.capacity())
     }
 
-    /// Locks the allocation's pages out of swap (see [`lock_region`]).
+    /// Locks the allocation's pages out of swap (see [`lock_region`]). An empty allocation has
+    /// no pages, and costs nothing.
     fn lock(&self) {
         let (ptr, capacity) = self.region();
-        lock_region(ptr, capacity)
+        if capacity > 0 {
+            lock_region(ptr, capacity)
+        }
     }
 
     fn unlock(&self) {
         let (ptr, capacity) = self.region();
-        utils::mem::unlock(ptr, capacity)
+        if capacity > 0 && self.locked {
+            utils::mem::unlock(ptr, capacity)
+        }
     }
 
     /// Wipes every byte the buffer may have written, including any past the current length.
@@ -129,14 +151,17 @@ impl SecBuffer {
         //
         // Grow with amortized headroom (at least double the current capacity) rather than to the
         // exact size, so a sequence of incremental reservations stays amortized O(1).
+        // The headroom is not carried over: a grown buffer starts at its contents.
         let new_capacity = required.max(self.inner.capacity().saturating_mul(2));
         let mut grown = BytesMut::with_capacity(new_capacity);
-        grown.extend_from_slice(&self.inner[..]);
+        grown.extend_from_slice(&self.inner[self.start..]);
         self.unlock();
         self.wipe();
         self.inner = grown;
+        self.start = 0;
         self.note_written();
         self.pooled = false;
+        self.locked = true;
         self.lock();
     }
 }
@@ -155,53 +180,13 @@ fn lock_region(ptr: *const u8, capacity: usize) {
 
 impl AsRef<[u8]> for SecBuffer {
     fn as_ref(&self) -> &[u8] {
-        &self.inner[..]
+        &self.inner[self.start..]
     }
 }
 
 impl AsMut<[u8]> for SecBuffer {
     fn as_mut(&mut self) -> &mut [u8] {
-        self.inner.as_mut()
-    }
-}
-
-impl From<Vec<u8>> for SecBuffer {
-    fn from(inner: Vec<u8>) -> Self {
-        Self::from(BytesMut::from(Bytes::from(inner)))
-    }
-}
-
-impl From<BytesMut> for SecBuffer {
-    /// Adopts `inner` whole: its spare capacity may hold what its last owner truncated away.
-    fn from(inner: BytesMut) -> Self {
-        let written = inner.capacity();
-        Self::locked(inner, written)
-    }
-}
-
-impl From<Bytes> for SecBuffer {
-    fn from(inner: Bytes) -> Self {
-        // Zero-copy when the `Bytes` uniquely owns its allocation (e.g. came from a
-        // `Vec`/`BytesMut`); otherwise reclaims by copying. Mirrors the `Vec<u8>` path.
-        Self::from(BytesMut::from(inner))
-    }
-}
-
-impl<const N: usize> From<[u8; N]> for SecBuffer {
-    fn from(this: [u8; N]) -> Self {
-        Self::from(&this as &[u8])
-    }
-}
-
-impl From<&[u8]> for SecBuffer {
-    fn from(this: &[u8]) -> Self {
-        Self::copied(this)
-    }
-}
-
-impl From<&str> for SecBuffer {
-    fn from(this: &str) -> Self {
-        Self::copied(this.as_bytes())
+        &mut self.inner[self.start..]
     }
 }
 
@@ -235,13 +220,20 @@ impl<T: AsRef<[u8]>> PartialEq<T> for SecBuffer {
 
 impl Clone for SecBuffer {
     fn clone(&self) -> Self {
-        Self::copied(&self.inner[..])
+        Self::copied(self.as_ref())
     }
 }
 
 #[path = "sec_buffer_handle.rs"]
 mod handle;
 pub use handle::SecureBufMutHandle;
+
+#[path = "sec_buffer_from.rs"]
+mod from;
+
+#[path = "sec_buffer_room.rs"]
+mod room;
+pub use room::{SealFrame, SealFrameMoved, SealedFrame};
 
 #[cfg(test)]
 #[path = "sec_buffer_tests.rs"]

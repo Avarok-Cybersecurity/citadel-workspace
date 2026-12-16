@@ -1368,6 +1368,7 @@ dependencies = [
  "async-trait",
  "atomic",
  "auto_impl",
+ "bincode",
  "bytemuck",
  "byteorder",
  "bytes",

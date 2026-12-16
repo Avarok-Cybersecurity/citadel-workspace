@@ -16,15 +16,17 @@
 //! header and writes its payload directly, so a large payload is never copied.
 //!
 //! On a transport that takes several buffers in one write ([`Gather::Vectored`]: TCP, TLS) or
-//! keeps `Bytes` chunks uncopied ([`Gather::Chunks`]: QUIC), a body of [`GATHER_MIN_LEN`] bytes or
-//! more is not copied, and it leaves in the same write as what is staged before it: one vectored
-//! write or one `write_chunks` call, where the copying path makes two writes. On QUIC that also
-//! skips the copy quinn's `poll_write` makes of every byte it is given.
+//! keeps `Bytes` chunks uncopied ([`Gather::Chunks`]: QUIC), no body is copied: it leaves in the
+//! same write as what is staged before it, one vectored write or one `write_chunks` call, so a
+//! message goes from the buffer it was sealed in to the transport whatever its size. Only the
+//! 4-byte length prefixes (and a ciphered header copied out of a shared packet) are staged. On
+//! QUIC that also skips the copy quinn's `poll_write` makes of every byte it is given.
 //!
-//! A smaller body is copied into the staging buffer, as before. Gathering bodies down to 1 KiB was
-//! measured against copying them (TCP and QUIC, 64 B to 16 KiB, 1 and 16 workers, 5 runs) and
-//! changed nothing outside run-to-run noise: the copy is about 1% of a message's cost, and a
-//! gathered body costs a second buffer in the write.
+//! That has a measured cost for small bodies: against staging bodies under 16 KiB (AES-GCM,
+//! BestEffort, 3 alternating runs, 2026-12-16), gathering them was 3-5% slower at one worker on
+//! TCP (64 B to 4 KiB) and 4-10% on QUIC (64 B to 1150 B); at four workers and at 16 KiB and
+//! above it was level or faster. A body copied into the staging buffer is one `memcpy`; a gathered
+//! one is a slot in the write's buffer list and, on QUIC, a chunk quinn tracks on its own.
 //!
 //! Every write goes through a loop that advances past exactly what each call wrote
 //! ([`super::frame_sink`]). An earlier note here said quinn's `poll_write_vectored` stalled QUIC
@@ -33,6 +35,7 @@
 //! prefix. A caller that took that as the whole frame lost the body, and the reader waited for it
 //! forever. `frame_sink_tests` reproduces that and shows the loop writing the rest.
 
+use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::macros::ContextRequirements;
 use crate::proto::outbound_sender::OutboundPacket;
 use crate::proto::packet::HeaderObfuscator;
@@ -46,10 +49,6 @@ use super::primary_frame::LEN_PREFIX_LEN;
 /// The most bytes staged before they are written: four TLS records, and within the 64 KiB a
 /// peer's reader takes in one read.
 pub const STAGE_CAPACITY: usize = 64 * 1024;
-
-/// The smallest body written from its own buffer on a transport that gathers: one that does not
-/// fit the staging buffer. A smaller one is copied into it.
-pub const GATHER_MIN_LEN: usize = STAGE_CAPACITY;
 
 /// Writes length-delimited frames to `W`, coalescing a burst into one write.
 pub struct DirectFrameWriter<W: FrameSink + ContextRequirements + 'static> {
@@ -101,6 +100,20 @@ impl<W: FrameSink + ContextRequirements + 'static> DirectFrameWriter<W> {
                 header_obfuscator.obfuscate_header(&mut header);
                 self.stage_frame(&header, payload).await
             }
+            OutboundPacket::Shared(bytes) => {
+                // Held by reference (a message sealed in its own buffer, or a frame a journal
+                // keeps), so never ciphered in place: the header is copied out only when a cipher
+                // is in force, and the rest is sent as it is.
+                if header_obfuscator.is_obfuscating() && bytes.len() >= HDP_HEADER_BYTE_LEN {
+                    let mut header = [0u8; HDP_HEADER_BYTE_LEN];
+                    header.copy_from_slice(&bytes[..HDP_HEADER_BYTE_LEN]);
+                    header_obfuscator.obfuscate_header_bytes(&mut header);
+                    self.stage_frame(&header, bytes.slice(HDP_HEADER_BYTE_LEN..))
+                        .await
+                } else {
+                    self.stage_frame(&[], bytes).await
+                }
+            }
             OutboundPacket::Flush(ack) => {
                 // Flush-barrier: push everything staged before this marker to the socket, then signal.
                 // BEST-EFFORT — a flush error on a closing socket is swallowed (returns Ok) so it can
@@ -129,15 +142,15 @@ impl<W: FrameSink + ContextRequirements + 'static> DirectFrameWriter<W> {
         self.writer().flush().await
     }
 
-    /// Stages `[len | head | tail]`. `tail` is not copied when the transport gathers and it is at
-    /// least [`GATHER_MIN_LEN`] bytes, or when the frame is larger than the staging buffer.
+    /// Stages `[len | head | tail]`. `tail` is not copied when the transport gathers, or when the
+    /// frame is larger than the staging buffer.
     async fn stage_frame(&mut self, head: &[u8], tail: Bytes) -> io::Result<()> {
         let body_len = head.len() + tail.len();
         let prefix = u32::try_from(body_len)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "frame exceeds u32"))?
             .to_be_bytes();
         let frame_len = LEN_PREFIX_LEN + body_len;
-        let gathered = self.gather != Gather::Copy && tail.len() >= GATHER_MIN_LEN;
+        let gathered = self.gather != Gather::Copy;
         if !gathered && self.pending_len() + frame_len > STAGE_CAPACITY {
             self.write_staged().await?;
         }

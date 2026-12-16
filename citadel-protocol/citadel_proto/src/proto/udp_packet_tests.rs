@@ -12,7 +12,17 @@ use citadel_pqcrypto::constructor_opts::ConstructorOpts;
 use citadel_types::crypto::{CryptoParameters, EncryptionAlgorithm, KemAlgorithm, SecurityLevel};
 
 pub(crate) fn connected_pair(max_level: SecurityLevel) -> (StackedRatchet, StackedRatchet) {
-    let params: CryptoParameters = KemAlgorithm::MlKem768Fips203 + EncryptionAlgorithm::AES_GCM_256;
+    connected_pair_with(
+        KemAlgorithm::MlKem768Fips203 + EncryptionAlgorithm::AES_GCM_256,
+        max_level,
+    )
+}
+
+/// [`connected_pair`] under `params`.
+pub(crate) fn connected_pair_with(
+    params: CryptoParameters,
+    max_level: SecurityLevel,
+) -> (StackedRatchet, StackedRatchet) {
     let psks = vec![b"udp".to_vec(), b"test".to_vec()];
     let mut alice = <StackedRatchet as Ratchet>::Constructor::new_alice(
         ConstructorOpts::new_vec_init(params, max_level),

@@ -65,9 +65,10 @@ pub(crate) fn poll_write_first_chunk<W: AsyncWrite + Unpin + ?Sized>(
     Poll::Ready(Ok(written))
 }
 
-/// The most buffers one vectored write is offered. `IOV_MAX` is 1024 on Linux and macOS; a burst
-/// holds far fewer, and 64 keeps the slice array on the stack small.
-pub(crate) const MAX_SLICES: usize = 64;
+/// The most buffers one vectored write is offered. `IOV_MAX` is 1024 on Linux and macOS (16 on
+/// some others: a shorter write is advanced past like any other). A burst of 33 frames is at
+/// most 66 buffers (a staged prefix run and a body each), so one burst is one write.
+pub(crate) const MAX_SLICES: usize = 128;
 
 /// Writes every byte of `parts`, in order, as `gather` says the half takes them.
 pub(crate) async fn write_all_parts<W: FrameSink>(

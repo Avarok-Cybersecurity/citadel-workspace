@@ -131,6 +131,9 @@ pub enum OutboundPacket {
         header: BytesMut,
         payload: Bytes,
     },
+    /// A sealed packet whose bytes are shared (a journal holds them for a re-send): the writer
+    /// sends them as they are, and copies out only the header when it must cipher it.
+    Shared(Bytes),
     /// A flush-barrier (carries no wire bytes): the writer flushes everything queued before it, then
     /// signals `ack`. Used on the graceful-disconnect path to deterministically wait for the FINAL
     /// packet to reach the socket BEFORE the session ends (and the writer is dropped), replacing a
@@ -140,12 +143,22 @@ pub enum OutboundPacket {
 }
 
 impl OutboundPacket {
+    /// The packet with its bytes shareable: a contiguous one is frozen in place (nothing is
+    /// copied), so a journal can keep it by reference while the writer sends it.
+    pub fn into_shared(self) -> Self {
+        match self {
+            OutboundPacket::Contiguous(buf) => OutboundPacket::Shared(buf.freeze()),
+            other => other,
+        }
+    }
+
     /// Total on-wire body length (the value written into the length-delimited frame prefix).
     #[inline]
     pub fn body_len(&self) -> usize {
         match self {
             OutboundPacket::Contiguous(buf) => buf.len(),
             OutboundPacket::Split { header, payload } => header.len() + payload.len(),
+            OutboundPacket::Shared(bytes) => bytes.len(),
             OutboundPacket::Flush(_) => 0,
         }
     }

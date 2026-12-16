@@ -961,6 +961,7 @@ dependencies = [
  "atomic",
  "authenticator",
  "auto_impl",
+ "bincode",
  "bytemuck",
  "byteorder",
  "bytes",

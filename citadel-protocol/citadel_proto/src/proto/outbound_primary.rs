@@ -36,6 +36,15 @@ impl OutboundPrimaryStreamSender {
         self.send(OutboundPacket::Contiguous(item), Class::Control)
     }
 
+    /// Queues a packet of any shape ahead of file payload, as [`Self::unbounded_send`] does.
+    #[inline]
+    pub(crate) fn send_control(
+        &self,
+        packet: OutboundPacket,
+    ) -> Result<(), SendError<OutboundPacket>> {
+        self.send(packet, Class::Control)
+    }
+
     /// Queues a file payload packet this node relays: it waits behind every other packet.
     #[inline]
     pub(crate) fn relay_file_payload(

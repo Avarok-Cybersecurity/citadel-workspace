@@ -100,6 +100,7 @@ impl StreamMeter {
             OutboundPacket::Split { header, payload } => {
                 (&header[..], header.len() + payload.len())
             }
+            OutboundPacket::Shared(bytes) => (&bytes[..], bytes.len()),
             OutboundPacket::Flush(_) => return,
         };
         match self {

@@ -129,7 +129,7 @@ fn with_kem<R: AlgorithmsExt>(kem: KemAlgorithm, rhs: R) -> CryptoParameters {
 mod sec_buffer;
 mod sec_buffer_pool;
 mod sec_buffer_serde;
-pub use sec_buffer::{SecBuffer, SecureBufMutHandle};
+pub use sec_buffer::{SealFrame, SealFrameMoved, SealedFrame, SecBuffer, SecureBufMutHandle};
 
 #[derive(PackedStruct, Serialize, Deserialize, Copy, Clone, Debug)]
 #[cfg_attr(feature = "typescript", derive(TS))]

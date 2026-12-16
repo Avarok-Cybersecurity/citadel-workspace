@@ -37,10 +37,12 @@ pub struct Outcome {
 
 type Slot = Arc<citadel_io::Mutex<Option<Outcome>>>;
 
-fn payload(len: usize, idx: u64) -> SecBuffer {
-    let mut v = vec![0u8; len];
-    v[..8].copy_from_slice(&idx.to_be_bytes());
-    v.into()
+/// A message written into the channel's message buffer, where it is sealed: never copied.
+fn payload<R: Ratchet>(tx: &PeerChannelSendHalf<R>, len: usize, idx: u64) -> SecBuffer {
+    let mut message = tx.message_buffer(len);
+    let n = len.min(8);
+    message.as_mut()[..n].copy_from_slice(&idx.to_be_bytes()[..n]);
+    message
 }
 
 /// Echoes exactly `total` messages; a count, not channel close, ends it (a peer's close does not
@@ -97,7 +99,7 @@ async fn exchange<R: Ratchet>(
                 .await
                 .expect("the window stays open")
                 .forget();
-            tx.send(payload(len, idx as u64)).await?;
+            tx.send(payload(&tx, len, idx as u64)).await?;
         }
         Ok::<_, NetworkError>(tx)
     };
@@ -118,7 +120,7 @@ async fn exchange<R: Ratchet>(
     let mut rtts = Vec::with_capacity(counts.lat_rounds);
     for idx in 0..counts.lat_rounds {
         let t = Instant::now();
-        tx.send(payload(len, idx as u64)).await?;
+        tx.send(payload(&tx, len, idx as u64)).await?;
         let _ = rx
             .next()
             .await
