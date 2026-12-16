@@ -23,7 +23,7 @@ const LEADER_TIMEOUT_MS: number = INTERVAL.LEADER_TIMEOUT_MS;
 
 /**
  * Every rule below compares builds before tabs: a newer build leads (`outranks`, version-skew.ts),
- * and a tab whose build is superseded never takes leadership (tab-staleness.ts). A message with
+ * and a tab never takes leadership while a newer-build tab is open (tab-staleness.ts). A message with
  * no envelope is from a protocol-1 build and is never admitted (version-skew.ts).
  */
 export function handleLeaderElection(state: LeaderElectionState, message: ChannelMessage): void {
@@ -184,7 +184,7 @@ export function tryBecomeLeader(state: LeaderElectionState): void {
     return;
   }
   if (refusesToLead()) {
-    debugLog('InstanceChannel', '[InstanceChannel] Not claiming leadership: this tab runs a superseded build');
+    debugLog('InstanceChannel', '[InstanceChannel] Not claiming leadership: a newer build is open in another tab, or this one is inert');
     return;
   }
 
