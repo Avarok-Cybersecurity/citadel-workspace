@@ -131,7 +131,7 @@ pub(crate) async fn finish_frame<R: Ratchet, T: PlatformOps>(
             awaiting,
             session_cid,
         } => {
-            let result = process_awaiting(context.session, awaiting).await;
+            let result = Box::pin(process_awaiting(context.session, awaiting)).await;
             match evaluate_result(result, context, session_cid) {
                 Evaluated::Done(done) => return done,
                 Evaluated::FinalReply { packet, reason } => (packet, reason),

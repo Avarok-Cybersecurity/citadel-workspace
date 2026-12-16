@@ -8,6 +8,7 @@ use std::future::Future;
 
 /// The largest the awaiting frame's future may be. The per-frame future was 9.4 KB while the
 /// packet processor carried every handler's state inline, and 544 bytes once they were boxed.
+/// With the packet handler boxed in `finish_frame` it is under 400 bytes, built for tests or not.
 const MAX_FRAME_FUTURE_BYTES: usize = 1024;
 
 /// The size of the future `handler` returns, without making one.

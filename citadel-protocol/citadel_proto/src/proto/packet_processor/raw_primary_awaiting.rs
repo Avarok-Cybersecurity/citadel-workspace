@@ -2,8 +2,9 @@
 //! deregister, preconnect and peer commands.
 //!
 //! [`super::raw_primary_packet::route_raw_packet`] handles every other packet without a future,
-//! and hands these over as an [`AwaitingPacket`]. Each handler is boxed: inline, the largest of
-//! their states would set the size of every awaiting frame's future.
+//! and hands these over as an [`AwaitingPacket`]. The caller boxes [`process_awaiting`]: its
+//! largest handler's state is kilobytes, and inline it would set the size of every awaiting
+//! frame's future.
 
 use super::includes::*;
 use crate::error::NetworkError;
@@ -74,52 +75,32 @@ pub(crate) async fn process_awaiting<R: Ratchet, T: PlatformOps>(
     } = awaiting;
     match command {
         AwaitingCommand::Register => {
-            Box::pin(super::register_packet::process_register(
-                session,
-                packet,
-                remote_peer,
-            ))
-            .await
+            super::register_packet::process_register(session, packet, remote_peer).await
         }
         AwaitingCommand::Connect => {
-            Box::pin(super::connect_packet::process_connect(
-                session, packet, vers,
-            ))
-            .await
+            super::connect_packet::process_connect(session, packet, vers).await
         }
         AwaitingCommand::KeepAlive => {
-            Box::pin(super::keep_alive_packet::process_keep_alive(
-                session, packet, vers,
-            ))
-            .await
+            super::keep_alive_packet::process_keep_alive(session, packet, vers).await
         }
         AwaitingCommand::Disconnect => {
-            Box::pin(super::disconnect_packet::process_disconnect(
-                session, packet, vers,
-            ))
-            .await
+            super::disconnect_packet::process_disconnect(session, packet, vers).await
         }
         AwaitingCommand::Deregister => {
-            Box::pin(super::deregister_packet::process_deregister(
-                session, packet, vers,
-            ))
-            .await
+            super::deregister_packet::process_deregister(session, packet, vers).await
         }
         AwaitingCommand::PreConnect => {
-            Box::pin(super::preconnect_packet::process_preconnect(
-                session, packet, vers,
-            ))
-            .await
+            super::preconnect_packet::process_preconnect(session, packet, vers).await
         }
         AwaitingCommand::PeerCmd => {
-            Box::pin(super::peer::peer_cmd_packet::process_peer_cmd(
+            super::peer::peer_cmd_packet::process_peer_cmd(
                 session,
                 cmd_aux,
                 packet,
                 vers,
                 endpoint_cid_info,
                 group_turn,
-            ))
+            )
             .await
         }
     }
