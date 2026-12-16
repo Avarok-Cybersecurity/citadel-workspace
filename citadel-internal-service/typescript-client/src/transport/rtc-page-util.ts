@@ -18,6 +18,38 @@ export function toBrowserCandidate(c: WireCandidate): IceCandidateLike {
     return { candidate: c.candidate, sdpMid: c.sdp_mid, sdpMLineIndex: c.sdp_mline_index };
 }
 
+const PROTOCOLS = new Set(['udp', 'tcp']);
+const TYPES = new Set(['host', 'srflx', 'prflx', 'relay']);
+
+/**
+ * What a candidate is, never where: its transport and its type, each from a fixed list ('other'
+ * for anything else), so an unreadable line cannot carry an address into a log.
+ */
+export function candidateKind(candidate: string): string {
+    const fields = candidate.trim().split(/\s+/);
+    const protocol = (fields[2] ?? '').toLowerCase();
+    const type = fields[fields.indexOf('typ') + 1] ?? '';
+    return `${PROTOCOLS.has(protocol) ? protocol : 'other'} ${fields.includes('typ') && TYPES.has(type) ? type : 'other'}`;
+}
+
+/**
+ * Adds each of `candidates` to `pc`. A browser may refuse one it cannot use (WebKitGTK refused a
+ * port it called invalid) while the rest are good, and ICE needs only one pair: the refused one is
+ * skipped, not the whole description. Returns what was refused, by kind and error name only.
+ */
+export async function addCandidates(pc: PeerConnectionLike, candidates: WireCandidate[]): Promise<string[]> {
+    const refused: string[] = [];
+    for (const c of candidates) {
+        try {
+            await pc.addIceCandidate(toBrowserCandidate(c));
+        } catch (err) {
+            const name = field(err, 'name');
+            refused.push(`${candidateKind(c.candidate)} (${typeof name === 'string' ? name : 'error'})`);
+        }
+    }
+    return refused;
+}
+
 /**
  * How long gathering may run once it has something to offer, as the SDK's own page host allows
  * (`wasm_rtc.rs` GATHER_PATIENCE). A relay that never answers keeps a browser gathering for many

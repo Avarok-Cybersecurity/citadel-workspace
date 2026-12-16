@@ -131,7 +131,7 @@ impl PagePeer {
     async fn accept(&self, offer: SessionDescription) -> io::Result<SessionDescription> {
         let remote = description(RtcSdpType::Offer, &offer.sdp);
         wasm_rtc::set_remote_description(&self.pc, &remote).await?;
-        wasm_rtc::add_ice_candidates(&self.pc, &offer.ice_candidates).await?;
+        wasm_rtc::add_ice_candidates(&self.pc, &offer.ice_candidates).await;
         let sdp = sdp_of(&await_js_promise(self.pc.create_answer()).await?)?;
         wasm_rtc::set_local_description(&self.pc, &description(RtcSdpType::Answer, &sdp)).await?;
         let ice_candidates = wasm_rtc::gather_ice_candidates(&self.pc).await?;
@@ -144,7 +144,8 @@ impl PagePeer {
     async fn apply(&self, answer: SessionDescription) -> io::Result<()> {
         let remote = description(RtcSdpType::Answer, &answer.sdp);
         wasm_rtc::set_remote_description(&self.pc, &remote).await?;
-        wasm_rtc::add_ice_candidates(&self.pc, &answer.ice_candidates).await
+        wasm_rtc::add_ice_candidates(&self.pc, &answer.ice_candidates).await;
+        Ok(())
     }
 
     async fn open(&self, kind: RtcChannelKind) -> io::Result<RtcChannel> {

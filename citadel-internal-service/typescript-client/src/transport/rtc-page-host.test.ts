@@ -52,7 +52,10 @@ class FakePeer extends Target {
         }, 1);
     }
     async setRemoteDescription(d: { type: string; sdp: string }) { this.calls.push(`remote ${d.type} ${d.sdp}`); }
-    async addIceCandidate(c: unknown) { this.added.push(c); }
+    refuse = new Set<string>(); // what this browser refuses, as WebKitGTK refused a port it called invalid
+    async addIceCandidate(c: { candidate: string }) {
+        if (this.refuse.has(c.candidate)) throw new DOMException('The port number is invalid', 'OperationError'); else this.added.push(c);
+    }
     stats: Record<string, unknown>[] = [];
     async getStats() { return new Map(this.stats.map((stat) => [stat.id, stat])); }
     close(): void { this.calls.push('close'); }
@@ -116,6 +119,18 @@ describe('WebRTC page host', () => {
         assert.deepEqual(peers[0].added, [{ candidate: 'c', sdpMid: '0', sdpMLineIndex: 0 }]);
         assert.equal((fromHost[0].description as { sdp: string }).sdp, 'answer-sdp');
         assert.equal(peers[0].channels.length, 0, 'a responder makes no reliable channel of its own');
+    });
+
+    it('applies an answer whose one candidate the browser refuses, adding every other', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(2, 'initiator'));
+        await until('the connection', () => peers.length > 0);
+        const [good, bad, also] = ['candidate:1 1 udp 9 10.0.0.1 5000 typ host', 'candidate:2 1 tcp 9 10.0.0.1 0 typ host', 'candidate:3 1 udp 9 10.0.0.2 5001 typ srflx'];
+        peers[0].refuse.add(bad);
+        send({ op: 'answer', id: 8, peer: 2, answer: { sdp: 'a', ice_candidates: [good, bad, also].map((candidate) => ({ candidate, sdp_mid: '0', sdp_mline_index: 0 })) } });
+        await until('the reply to the answer', () => fromHost.length > 0);
+        assert.equal(fromHost[0].error, null, 'one refused candidate does not abandon the answer');
+        assert.deepEqual(peers[0].added.map((c) => (c as { candidate: string }).candidate), [good, also]);
     });
 
     it('pre-negotiates the unordered channel when asked, with the id the SDK uses', async () => {
