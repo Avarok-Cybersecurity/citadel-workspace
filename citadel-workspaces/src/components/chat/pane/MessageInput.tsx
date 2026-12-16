@@ -125,13 +125,6 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
 
     return (
       <div className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer" data-composer="">
-        <MarkdownToolbar
-          visible={isMarkdownMode}
-          onFormat={onFormat}
-          showPreview={showMarkdownPreview}
-          onTogglePreview={onTogglePreview}
-        />
-
         {isMarkdownMode && showMarkdownPreview && inputMessage.trim() && (
           <div className="p-4 border-b border-border bg-background">
             <p className="text-xs text-muted-foreground mb-2">Preview:</p>
@@ -144,7 +137,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
         <div className="p-4 max-md:px-2 max-md:py-2" data-composer-row="">
           <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
           {linkCard !== null && <LinkCardToSend {...placeCard(linkCard, linkCard.url)} onRemove={onRemoveLinkCard} />}
-          <form onSubmit={handleSubmit} className="flex items-end gap-2 max-md:gap-1">
+          <form onSubmit={handleSubmit} className="flex items-end gap-[12px] max-md:gap-[10px]">
             <ComposerAddMenu
               file={features.files ? { onClick: onFileClick, disabled: paused || awaitingAcceptFrom !== null, title: paused ? PAUSE_COPY.fileReason : 'Send a file', describedBy: showsDestination ? destinationId : undefined } : null}
               offered={offered} messageType={messageType} onMessageTypeChange={onMessageTypeChange} recent={recent}
@@ -155,6 +148,14 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
                 so the first time somebody pasted a log excerpt or wrote two
                 paragraphs to a DM, the product flattened it, while the SAME
                 product handled it correctly one screen away. */}
+            {/* One frame holds the formatting bar and the text, with one focus ring: the bar is the box's top row. */}
+            <div className="flex min-w-0 flex-1 flex-col rounded-md border border-control-border bg-background focus-within:border-ring focus-within:ring-1 focus-within:ring-ring" data-composer-frame="">
+            <MarkdownToolbar
+              visible={isMarkdownMode}
+              onFormat={onFormat}
+              showPreview={showMarkdownPreview}
+              onTogglePreview={onTogglePreview}
+            />
             <Textarea
               ref={textareaRef}
               value={inputMessage}
@@ -176,9 +177,11 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
               // reported as "not delivered", which reads as a protocol fault.
               data-testid={testId}
               rows={1}
-              // One line on a phone, growing with the text to a cap (auto-grow.ts); desktop keeps its 80px.
-              className="flex-1 resize-none max-h-[160px] min-h-[44px] py-[9px] bg-background text-foreground placeholder:text-muted-foreground focus:border-primary"
+              // One line, growing with the text to a cap (auto-grow.ts). The frame draws the border and the
+              // ring; the right padding keeps text out from under an overlay scrollbar.
+              className="resize-none max-h-[160px] min-h-[42px] border-0 py-[9px] pl-[12px] pr-[16px] [scrollbar-gutter:stable] bg-transparent text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
             />
+            </div>
             <Button
               type="submit"
               size="icon"
@@ -200,7 +203,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
           {showsDestination && (
             // Who can read what is sent here, under the message box at every width and read out with the
             // attach row. A phone once only announced it for a direct chat; it wraps instead.
-            <p id={destinationId} className="mt-1 flex min-w-0 items-start gap-[6px] text-xs text-muted-foreground" data-testid="attach-destination" data-while-typing="away">
+            <p id={destinationId} className="mt-[8px] flex min-w-0 items-start gap-[6px] text-xs text-muted-foreground" data-testid="attach-destination" data-while-typing="away">
               {destinationEndToEnd
                 ? <Lock className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="end-to-end" />
                 : <Server className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="server" />}

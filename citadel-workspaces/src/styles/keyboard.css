@@ -59,6 +59,10 @@
   max-height: var(--row) !important;
   padding-block: 2px !important;
 }
+/* The text's frame (MessageInput.tsx) gives its border's 2px to the row; its focus ring, a shadow, still draws its edge. */
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-frame] {
+  border-width: 0 !important;
+}
 :root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] form > button,
 :root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] form > * > button {
   height: var(--row) !important;
