@@ -1704,7 +1704,7 @@ jobs:
         # None did, so every pull read the runner image's own Docker config, whose Docker Hub
         # credential is refused; the refusals locked the runners' IPs out and all of CI went red,
         # master's Publish included (run 49895454093).
-        run: node --test scripts/lib/docker-hub-login.test.mjs && node scripts/check-docker-hub-pulls-log-in.mjs
+        run: node --test scripts/lib/docker-hub-login.test.mjs scripts/lib/folded-local-actions.test.mjs && node scripts/check-docker-hub-pulls-log-in.mjs
       - name: The workspace-missing sentinel is a string the kernel sends
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # useMessageEventSetup decides whether to offer workspace initialization
