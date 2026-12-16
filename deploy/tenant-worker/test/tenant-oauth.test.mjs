@@ -6,15 +6,32 @@
  * answers come back intact.
  */
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DISCOVERY_MAX_AGE, wellKnownResponse } from "../control/discovery.mjs";
 import { config } from "../control/http.mjs";
 import { OAUTH_CONSENT_PAGE, pageMeta } from "../control/ui.mjs";
-import { CONSENT_ENTRY, OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
+import { CONSENT_ENTRY, OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, OAUTH_RATE_WINDOW_MS, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
 import { freeTenant } from "./helpers.mjs";
 
 const CFG = config(env);
 const at = (slug, path, init) => SELF.fetch(`https://${slug}.${CFG.controlHost}${path}`, init);
+
+/**
+ * `calls` made with the clock the limiter reads (Date.now, in the object, which shares this
+ * isolate) held at `ms`. Its windows are fixed and start on the minute, so a run of requests that
+ * crossed a boundary restarted the count and its last one was admitted ("expected 200 to be 429",
+ * job 153867912191). Held inside one window, the count is the only thing that decides.
+ */
+async function atClock(ms, calls) {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(ms);
+  try {
+    return await calls();
+  } finally {
+    clock.mockRestore();
+  }
+}
+/** A moment in the middle of the current window. */
+const midWindow = () => Math.floor(Date.now() / OAUTH_RATE_WINDOW_MS) * OAUTH_RATE_WINDOW_MS + OAUTH_RATE_WINDOW_MS / 2;
 
 describe("the routes", () => {
   it("are the endpoints, the discovery documents and the consent page, nothing else", () => {
@@ -134,11 +151,13 @@ describe("on a tenant's host", () => {
   it("limits one caller's rate", async () => {
     const { slug } = await freeTenant("oa");
     const headers = { "cf-connecting-ip": "203.0.113.9" };
-    let last = null;
-    for (let i = 0; i <= OAUTH_RATE_LIMIT; i += 1) last = await at(slug, "/.well-known/citadel-oauth", { headers });
-    expect(last.status).toBe(429);
-    expect((await last.json()).error).toBe("rate_limited");
-    expect((await at(slug, "/.well-known/citadel-oauth", { headers: { "cf-connecting-ip": "203.0.113.10" } })).status).toBe(200);
+    await atClock(midWindow(), async () => {
+      let last = null;
+      for (let i = 0; i <= OAUTH_RATE_LIMIT; i += 1) last = await at(slug, "/.well-known/citadel-oauth", { headers });
+      expect(last.status).toBe(429);
+      expect((await last.json()).error).toBe("rate_limited");
+      expect((await at(slug, "/.well-known/citadel-oauth", { headers: { "cf-connecting-ip": "203.0.113.10" } })).status).toBe(200);
+    });
   });
 
   it("tells the consent page whether this workspace asks for a check, as the control host does", async () => {
@@ -159,9 +178,11 @@ describe("on a tenant's host", () => {
     const { slug: other } = await freeTenant("oa");
     expect((await at(slug, `/api/admission/${other}`)).status).toBe(404);
     const headers = { "cf-connecting-ip": "203.0.113.21" };
-    let last = null;
-    for (let i = 0; i <= OAUTH_RATE_LIMIT; i += 1) last = await at(slug, `/api/admission/${slug}`, { headers });
-    expect(last.status).toBe(429);
+    await atClock(midWindow(), async () => {
+      let last = null;
+      for (let i = 0; i <= OAUTH_RATE_LIMIT; i += 1) last = await at(slug, `/api/admission/${slug}`, { headers });
+      expect(last.status).toBe(429);
+    });
   });
 
   it("is refused for an unknown workspace", async () => {
