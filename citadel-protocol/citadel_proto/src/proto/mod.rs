@@ -47,6 +47,9 @@ mod crafter_sizing_tests;
 pub(crate) mod disconnect_tracker;
 pub(crate) mod endpoint_crypto_accessor;
 pub(crate) mod group_lane;
+mod guarantee_labels;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod guarantee_labels_tests;
 /// How a server learns that a client has gone (required server configuration).
 pub mod keep_alive_policy;
 /// The RobustConnectionManager's protocol side

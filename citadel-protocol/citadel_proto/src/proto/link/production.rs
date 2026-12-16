@@ -58,6 +58,12 @@ pub const PRODUCTION_LINK_POLICY: LinkPolicy = LinkPolicy {
     },
 };
 
+// The journal resends frames as first sealed, into the session's anti-replay window: a bound
+// longer than that window would resend frames the window refuses. Checked when this builds.
+const _: () = citadel_types::guarantees::assert_journal_fits::<
+    crate::proto::peer::channel::PeerChannel<citadel_crypt::ratchets::stacked::StackedRatchet>,
+>(PRODUCTION_LINK_POLICY.journal.max_frames as u64);
+
 impl LinkManagerMode {
     /// The mode of a production node: managed, on the runtime's clock, under
     /// [`PRODUCTION_LINK_POLICY`].

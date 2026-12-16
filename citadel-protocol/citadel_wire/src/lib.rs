@@ -85,6 +85,8 @@ pub mod exports {
 }
 
 pub mod error;
+#[cfg(not(target_family = "wasm"))]
+mod guarantee_labels;
 pub mod udp_traversal;
 
 pub mod hypernode_type;

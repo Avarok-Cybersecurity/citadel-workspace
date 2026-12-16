@@ -101,7 +101,7 @@ pub(crate) mod native_io_platform;
 #[cfg(not(target_family = "wasm"))]
 mod native_rtc;
 #[cfg(not(target_family = "wasm"))]
-mod native_rtc_stream;
+pub(crate) mod native_rtc_stream;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod native_twin_ports;
 #[cfg(not(target_family = "wasm"))]
