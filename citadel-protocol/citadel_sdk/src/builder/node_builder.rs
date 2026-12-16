@@ -81,6 +81,8 @@ pub struct NodeBuilder<R: Ratchet = StackedRatchet, T: PlatformOps = DefaultTran
     injected_listener: Option<T::Listener>,
     link_mode: Option<LinkManagerMode>,
     direct_transports: citadel_proto::prelude::DirectTransports,
+    #[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
+    worker_threads: crate::runtime::WorkerThreads,
     #[cfg(target_family = "wasm")]
     serverless_config: Option<ServerlessConfig>,
     _ratchet: PhantomData<R>,
@@ -122,6 +124,8 @@ impl<R: Ratchet, T: PlatformOps> Default for NodeBuilder<R, T> {
             injected_listener: None,
             link_mode: None,
             direct_transports: citadel_proto::prelude::DirectTransports::PLATFORM,
+            #[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
+            worker_threads: crate::runtime::WorkerThreads::DEFAULT,
             #[cfg(target_family = "wasm")]
             serverless_config: None,
             _ratchet: Default::default(),
@@ -703,6 +707,9 @@ mod kex_identity;
 mod level_cap;
 #[path = "node_builder_revfs.rs"]
 mod revfs;
+#[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
+#[path = "node_builder_runtime.rs"]
+mod runtime;
 #[path = "node_builder_transient.rs"]
 mod transient;
 #[path = "node_builder_web_endpoint.rs"]

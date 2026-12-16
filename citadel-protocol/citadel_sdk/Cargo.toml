@@ -15,7 +15,8 @@ license = "MIT OR Apache-2.0"
 
 [features]
 # Multi-threaded by default: one session's work spreads across the runtime's worker threads
-# (measured 13.3k -> 30.5k msgs/s from 1 to 16 threads). The single-threaded build (spawn_local
+# (measured 13.3k -> 30.5k msgs/s from 1 to 16 threads; a runtime from `citadel_sdk::runtime` runs
+# 4, which measured faster than 16 for all but the smallest messages). The single-threaded build (spawn_local
 # inside a LocalSet) is the opt-out: `default-features = false, features = ["std", "filesystem"]`.
 # On wasm32 the feature is inert (citadel_proto gates it on `not(target_arch = "wasm32")`), so a
 # browser build that takes the defaults still runs single-threaded; ci/sdk_threading_gate.py holds

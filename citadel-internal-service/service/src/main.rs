@@ -5,6 +5,7 @@ use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::store_lock::StoreLock;
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
+use citadel_internal_service::worker_threads::{self, WORKER_THREADS_ENV};
 use citadel_internal_service::{
     sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
 };
@@ -20,8 +21,14 @@ use structopt::StructOpt;
 /// is a separate build (the parent repository's binary) and verifies the certificate.
 const SERVER_CERTIFICATE: CertVerification = CertVerification::SelfSignedAccepted;
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+/// The runtime has the SDK's default worker count unless `INTERNAL_SERVICE_WORKER_THREADS` names
+/// another (citadel_internal_service::worker_threads).
+fn main() -> Result<(), Box<dyn Error>> {
+    let workers = worker_threads::resolve(std::env::var(WORKER_THREADS_ENV).ok().as_deref())?;
+    workers.runtime()?.block_on(serve())
+}
+
+async fn serve() -> Result<(), Box<dyn Error>> {
     citadel_sdk::logging::setup_log();
 
     // One-shot startup sweep of the shared browser-transfer temp root. Per-request cleanup tasks

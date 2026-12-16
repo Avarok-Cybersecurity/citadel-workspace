@@ -356,6 +356,8 @@ pub mod prefabs;
 pub mod remote_ext;
 /// For easy construction of replies to common message types
 pub mod responses;
+#[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
+pub mod runtime;
 
 pub mod devices;
 pub mod enrol;

@@ -19,6 +19,8 @@ pub mod stun;
 pub mod telemetry;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updater;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod worker_threads;
 
 pub use stun::StunServers;
 #[cfg(not(target_arch = "wasm32"))]
