@@ -37,23 +37,31 @@ export function line({ messages }) {
     return messages.map((m) => `${m.content}${m.edited_at ? '*' : ''}${(m.reactions ?? []).filter((r) => r.active).map((r) => r.emoji).join('')}`).join(' | ');
 }
 
-/** `from` says `content`; resolves once `to` has it, to the message's id. */
+/** What `from`'s own copy says once `to`'s agent acknowledged it (kernel/conversations/acknowledged.rs). */
+const ACKNOWLEDGED = ['delivered', 'read'];
+
+/**
+ * `from` says `content`; resolves once `to` has it and `from` was told so, to the message's id.
+ * Until then `from`'s agent repeats it: an agent of `to`'s stopped in between leaves it to be
+ * delivered again to the agent `to` goes on with, which then has it too.
+ */
 export async function says(from, to, content, ms) {
     await act(from.page, `() => ({ ConversationSend: { request_id: crypto.randomUUID(), cid: ${from.cid}n, peer_cid: ${to.cid}n,
         content: ${JSON.stringify(content)}, message_type: 'text', reply_to: null, mentions: null, attachments: null,
         document_id: null, document_title: null, security_level: 'Standard' } })`);
-    const got = await arrives(to, from, content, ms);
+    const got = await arrives(to, from, (m) => m.content === content, `${to.name} never got "${content}"`, ms);
+    await arrives(from, to, (m) => m.id === got.id && ACKNOWLEDGED.includes(m.status), `${from.name} was never told "${content}" arrived`, ms);
     step(to.name, `has "${content}"`);
     return got.id;
 }
 
-/** The message `content` of `from`'s, once `who` has it. */
-async function arrives(who, from, content, ms) {
+/** The first message of `who`'s conversation with `peer` that is `wanted`, once there is one. */
+async function arrives(who, peer, wanted, what, ms) {
     const deadline = Date.now() + ms;
     for (;;) {
-        const found = (await conversation(who, from, ms)).messages.find((m) => m.content === content);
+        const found = (await conversation(who, peer, ms)).messages.find(wanted);
         if (found) return found;
-        if (Date.now() > deadline) throw new Error(`${who.name} never got "${content}"`);
+        if (Date.now() > deadline) throw new Error(what);
         await new Promise((r) => setTimeout(r, 250));
     }
 }
