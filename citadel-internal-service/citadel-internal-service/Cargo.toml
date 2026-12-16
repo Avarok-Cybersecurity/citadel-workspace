@@ -19,8 +19,9 @@ js = ["uuid/js"]
 native-dialogs = ["rfd", "dep:wayland-backend"]
 # Enable parking_lot deadlock detection for debugging lock contention
 deadlock-detection = []
-# The hooks a test holds the agent at (kernel/test_seams.rs). Only the test crate turns it on.
-test-seams = []
+# The hooks a test holds the agent at (kernel/test_seams.rs, and its ILM's). Only the test crate
+# turns it on.
+test-seams = ["intersession-layer-messaging/test-seams"]
 
 [dependencies]
 # The supervisor's NetworkWatch (kernel/supervisor/adapters/network.rs): route sockets on

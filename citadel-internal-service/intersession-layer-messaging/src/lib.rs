@@ -71,9 +71,18 @@ pub(crate) mod peer_backoff;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+mod recording;
+#[cfg(feature = "test-seams")]
+pub mod test_seams;
+
 /// How long a stopping instance may take to save its counters. Past it the save is abandoned and
 /// reported: nothing waits on it, and the next start reads the numbers off the queue.
 const STOP_SAVE_LIMIT: Duration = Duration::from_secs(10);
+
+/// How long a stopping instance waits for the deliveries the application already has to be
+/// recorded and acknowledged (recording.rs). Each is one store write; one that takes longer is
+/// stuck, and is left to be delivered again by the sender, as before.
+const RECORDING_LIMIT: Duration = Duration::from_secs(5);
 const OUTBOUND_POLL: Duration = Duration::from_millis(200);
 const INBOUND_POLL: Duration = Duration::from_millis(200);
 
@@ -496,6 +505,8 @@ where
     /// Rows in the inbound queue: set from each full read, counted up per
     /// stored arrival in between, so the total cap costs no extra read.
     inbound_queued: Arc<AtomicUsize>,
+    /// Deliveries handed to the application and not yet recorded (recording.rs).
+    recording: Arc<recording::Recording>,
 }
 
 impl<M, B, L, N> Drop for ILM<M, B, L, N>
@@ -572,6 +583,7 @@ where
             fanouts: Arc::new(Mutex::new(None)),
             reporting: Arc::default(),
             inbound_queued: Arc::new(AtomicUsize::new(0)),
+            recording: Arc::default(),
         };
 
         this.finish_moves().await?;
@@ -605,6 +617,7 @@ where
             fanouts: self.fanouts.clone(),
             reporting: self.reporting.clone(),
             inbound_queued: self.inbound_queued.clone(),
+            recording: self.recording.clone(),
         }
     }
 
@@ -736,6 +749,11 @@ where
                         continue;
                     }
 
+                    // Stopped meanwhile: the nudge was to say so, and nothing more is taken in.
+                    if !this.can_run() {
+                        break;
+                    }
+
                     this.process_inbound().await;
                 }
             };
@@ -810,6 +828,25 @@ where
                 // The loops run on while this saves: one may be in the middle of a write, and a store
                 // that takes one at a time gives this its turn only once that write is done.
                 this.toggle_off();
+                // A message the application already has is recorded and acknowledged before the
+                // loops are let go: cut short there, it was shown here and sent again by its sender.
+                let recorded = platform_timeout(RECORDING_LIMIT, this.recording.drained()).fuse();
+                pin_mut!(recorded);
+                loop {
+                    select! {
+                        recorded = recorded => {
+                            if recorded.is_err() {
+                                log::error!(target: "ism", "A delivery was not recorded within {RECORDING_LIMIT:?} of the stop; its sender will send it again");
+                            }
+                            break;
+                        },
+                        _ = outbound_handle_fused => {},
+                        _ = inbound_handle_fused => {},
+                        _ = network_io_handle_fused => {},
+                        _ = peer_polling_handle_fused => {},
+                        _ = expiry_handle_fused => {},
+                    }
+                }
                 // Unless another instance has taken over the store: these are no longer its
                 // state. The turn is let go before the write, so a write that never ends cannot
                 // keep the next instance from starting.
