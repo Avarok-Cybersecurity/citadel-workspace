@@ -32,6 +32,9 @@ pub(crate) const RELEASED: Topic = Topic::new(0x5032_0008);
 /// The exchange of each end's link-manager mode, once per pair, before any path work
 /// (`link::p2p::agree`).
 pub(crate) const LINK_MODE: Topic = Topic::new(0x5032_0009);
+/// Both ends of a P2P QUIC connection name the certificates they see (`quic_binding`).
+#[cfg(not(target_family = "wasm"))]
+pub(crate) const QUIC_CERT_BINDING: Topic = Topic::new(0x5032_000A);
 /// [`LINK_MODE`] as a node before protocol 0.12.12 sends it: on [`PATH_LOST`]'s id, which it
 /// shared by mistake. Kept only to meet such a node.
 const LINK_MODE_SHARED_WITH_PATH_LOST: Topic = Topic::new(0x5032_0005);

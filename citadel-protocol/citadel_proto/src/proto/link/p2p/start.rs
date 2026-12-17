@@ -25,6 +25,8 @@ use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
+use crate::proto::peer::webrtc_path::proof::PeerProof;
+use crate::proto::peer::webrtc_path::transports::quic_proof;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
@@ -78,8 +80,9 @@ pub(crate) fn link_plan(plan: &P2pPlan, direct_impossible: bool) -> PathPlan {
 }
 
 impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
-    /// Runs the pair's manager on the registered endpoint until the connection ends.
-    pub(crate) async fn run(self, app: NetworkEndpoint) {
+    /// Runs the pair's manager on the registered endpoint until the connection ends. `quic_proof`
+    /// is what the peer can prove of its QUIC connections' certificates.
+    pub(crate) async fn run(self, app: NetworkEndpoint, quic_proof: PeerProof) {
         let local_cid = self.peer_connection_type.get_original_session_cid();
         let peer_cid = self.peer_connection_type.get_original_target_cid();
         let peer_nat = self.peer_nat_info.peer_nat.class();
@@ -141,6 +144,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             peer_nat,
             app,
             endpoint_ratchet: self.endpoint_ratchet,
+            quic_proof,
             turn: self.turn,
             sync_time: self.sync_time,
             cell: self.cell.clone(),
@@ -165,7 +169,8 @@ pub(crate) async fn hand_over<R: Ratchet, T: PlatformOps>(
     let agreed = super::agree::agree_mode(app, managed.is_some(), peer_protocol_version).await;
     match (agreed, managed) {
         (true, Some(pair)) => {
-            pair.run(app.clone()).await;
+            pair.run(app.clone(), quic_proof(peer_protocol_version))
+                .await;
             true
         }
         _ => false,

@@ -80,6 +80,7 @@ fn failure(failure: citadel_link::StageFailure) -> StageFailure {
         L::ProbeFailed => StageFailure::ProbeFailed,
         L::Signalling => StageFailure::Signalling,
         L::HandshakeFailed => StageFailure::HandshakeFailed,
+        L::CertificateMismatch => StageFailure::CertificateMismatch,
         L::AttachFailed => StageFailure::AttachFailed,
         L::LocalSocket => StageFailure::LocalSocket,
         L::Timeout => StageFailure::Timeout,

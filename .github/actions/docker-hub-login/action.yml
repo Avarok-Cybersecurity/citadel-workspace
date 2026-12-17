@@ -8,6 +8,7 @@ description: >
   never read again: the config written here replaces it whatever happens next.
 
   `as: our-account` logs in with the secrets the caller passes (an action cannot read secrets).
+  It runs no action of its own, only shell steps, so it has no post step: see the login step.
   Where GitHub withholds them -- a pull request from a fork, or one Dependabot opened -- it pulls
   anonymously instead; anywhere else, missing secrets fail the step rather than going anonymous
   unnoticed (a caller that forgot to pass them). `as: a-stranger` is anonymous on purpose: the
@@ -59,10 +60,15 @@ runs:
             echo "::error::as: '$AS' -- expected our-account or a-stranger"
             exit 1 ;;
         esac
+    # `docker login` itself, not docker/login-action: that action has a post step (its logout), and
+    # a post step of an action nested here makes the runner read this action.yml again at the end
+    # of the job. In the folded suites the parent's .github/actions is gone by then (the workspace
+    # became the folder), and the job failed after every test had passed (job 153871821560). The
+    # logout it skips is of a config in $RUNNER_TEMP, which the runner deletes with the job.
     - name: Log in to Docker Hub
       if: steps.config.outputs.login == 'true'
-      uses: docker/login-action@v3
-      with:
-        # No `registry:` - the action's documented default is Docker Hub.
-        username: ${{ inputs.username }}
-        password: ${{ inputs.token }}
+      shell: bash
+      env:
+        DOCKERHUB_USERNAME: ${{ inputs.username }}
+        DOCKERHUB_TOKEN: ${{ inputs.token }}
+      run: printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin

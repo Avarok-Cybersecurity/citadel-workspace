@@ -151,6 +151,8 @@ pub(crate) mod native_p2p {
     use crate::proto::peer::p2p_path::P2pRoute;
     use crate::proto::peer::peer_crypt::PeerNatInfo;
     use crate::proto::peer::peer_layer::PeerConnectionType;
+    use crate::proto::peer::quic_binding::QuicBinding;
+    use crate::proto::peer::webrtc_path::proof::PeerProof;
     use crate::proto::session::{CitadelSession, SessionAliveTracker};
     use crate::proto::state_container::VirtualConnectionType;
     use citadel_types::prelude::{SessionSecuritySettings, UdpMode};
@@ -194,7 +196,8 @@ pub(crate) mod native_p2p {
     }
 
     /// One upgrade attempt: hole punch (unless the plan skips it), then TURN when a relay is
-    /// configured and the punch did not succeed. Both sides begin at `sync_time`. Reports each
+    /// configured and the punch did not succeed, each QUIC connection held to `quic_proof`
+    /// (`quic_binding`). Both sides begin at `sync_time`. Reports each
     /// stage it ran, with the reason for any that failed, and the route it attached. The caller
     /// cancels by dropping the future (the campaign does, on session shutdown).
     #[cfg_attr(feature = "localhost-testing", tracing::instrument(
@@ -222,6 +225,7 @@ pub(crate) mod native_p2p {
         session_security_settings: SessionSecuritySettings,
         session_alive: SessionAliveTracker<R, T>,
         steps: Vec<crate::proto::peer::p2p_plan::TimedStep>,
+        quic_proof: PeerProof,
     ) -> AttemptReport {
         let Some(client_config) = T::client_config_to_any(&client_config)
             .and_then(|c| c.downcast::<Arc<rustls::ClientConfig>>().ok())
@@ -252,7 +256,7 @@ pub(crate) mod native_p2p {
         let relay_app = app.clone();
         let relay_session = session.clone();
         let relay_session_cid = session_cid.clone();
-        let relay_nat_info = peer_nat_info.clone();
+        let relay_nat_info = peer_nat_info;
         let relay_tls = client_config.clone();
 
         let process = move |punch_budget: PunchBudget| async move {
@@ -269,7 +273,7 @@ pub(crate) mod native_p2p {
                 stun_servers,
                 tls: client_config,
                 liveness,
-                peer_nat_info,
+                binding: QuicBinding::new(quic_proof)?,
                 budget: punch_budget,
             })
             .await?;
@@ -333,18 +337,22 @@ pub(crate) mod native_p2p {
                     (PathStage::Direct, result)
                 }
                 PlanStep::Turn(relay) => {
-                    let relayed = crate::proto::link::p2p::turn::establish_relayed_p2p(
-                        &relay_app,
-                        relay,
-                        relay_session.clone(),
-                        relay_session_cid.clone(),
-                        &relay_nat_info,
-                        v_conn,
-                        ticket,
-                        udp_mode,
-                        session_security_settings,
-                        relay_tls.clone(),
-                    );
+                    let relayed = async {
+                        crate::proto::link::p2p::turn::establish_relayed_p2p(
+                            &relay_app,
+                            relay,
+                            relay_session.clone(),
+                            relay_session_cid.clone(),
+                            &relay_nat_info,
+                            v_conn,
+                            ticket,
+                            udp_mode,
+                            session_security_settings,
+                            relay_tls.clone(),
+                            QuicBinding::new(quic_proof)?,
+                        )
+                        .await
+                    };
                     let result = match citadel_io::time::timeout(timeout, relayed).await {
                         Ok(Ok(relayed_route)) => {
                             route = Some(relayed_route);

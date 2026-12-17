@@ -16,7 +16,8 @@
 //!
 //! The digests cover what the sender wrote, never what the server adds: Stage0's KEM transfer,
 //! security settings, UDP mode and connection id; Stage1's KEM transfer, file-transfer flag and
-//! echoed connection id (the server fills in Stage1's NAT info).
+//! echoed connection id (the server fills in Stage1's NAT info). Each KEM transfer ends with its
+//! sender's protocol version (`kex_version`), so the signature covers that too.
 //!
 //! A device other than the one holding the identity key signs with its own key and presents the
 //! identity key's certificate for it (`citadel_user::device_cert`). Its signature is made under

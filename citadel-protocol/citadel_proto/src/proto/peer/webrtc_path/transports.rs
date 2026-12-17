@@ -7,7 +7,9 @@ use netbeam::sync::network_endpoint::NetworkEndpoint;
 use serde::{Deserialize, Serialize};
 
 use super::proof::PeerProof;
-use crate::constants::{protocol_version_at_least, DIRECT_TRANSPORTS_SINCE};
+use crate::constants::{
+    protocol_version_at_least, DIRECT_TRANSPORTS_SINCE, QUIC_CERT_BINDING_SINCE,
+};
 use crate::proto::peer::coordination::DIRECT_TRANSPORTS;
 
 /// The transports a node can open a direct path on. Bits this version does not know are ignored.
@@ -44,7 +46,9 @@ impl DirectTransports {
 /// What a pair opens its direct path on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PathTransport {
-    Quic,
+    /// QUIC, its connections held to their certificates as far as the peer can prove them
+    /// (`quic_binding`).
+    Quic { proof: PeerProof },
     WebRtc {
         proof: PeerProof,
         /// Files keep to the server relay. A browser and a native node send them there; on the
@@ -56,14 +60,19 @@ pub(crate) enum PathTransport {
 }
 
 /// The pair's transport, the same on both ends. A `peer` that predates the exchange says nothing
-/// and is taken for this end's own kind: what the pair did before there was a choice.
-pub(crate) fn choose(local: DirectTransports, peer: Option<DirectTransports>) -> PathTransport {
+/// and is taken for this end's own kind: what the pair did before there was a choice. `quic` is
+/// what a QUIC path's peer can prove ([`quic_proof`]).
+pub(crate) fn choose(
+    local: DirectTransports,
+    peer: Option<DirectTransports>,
+    quic: PeerProof,
+) -> PathTransport {
     let (shared, proof) = match peer {
         Some(peer) => (local.and(peer), PeerProof::Certificates),
         None => (local, PeerProof::PredatesCertificates),
     };
     if shared.has(DirectTransports::QUIC) {
-        PathTransport::Quic
+        PathTransport::Quic { proof: quic }
     } else if shared.has(DirectTransports::WEBRTC) {
         PathTransport::WebRtc {
             proof,
@@ -79,6 +88,14 @@ pub(crate) fn can_choose(peer_protocol_version: Option<u32>) -> bool {
     protocol_version_at_least(peer_protocol_version, DIRECT_TRANSPORTS_SINCE)
 }
 
+/// What a peer of this version can prove of a QUIC connection's certificates.
+pub(crate) fn quic_proof(peer_protocol_version: Option<u32>) -> PeerProof {
+    match protocol_version_at_least(peer_protocol_version, QUIC_CERT_BINDING_SINCE) {
+        true => PeerProof::Certificates,
+        false => PeerProof::PredatesCertificates,
+    }
+}
+
 /// Agrees the pair's transport, once per pair. `None` when the coordination stream failed or the
 /// peer did not answer.
 pub(crate) async fn agree(
@@ -86,12 +103,13 @@ pub(crate) async fn agree(
     local: DirectTransports,
     peer_protocol_version: Option<u32>,
 ) -> Option<PathTransport> {
+    let quic = quic_proof(peer_protocol_version);
     if !can_choose(peer_protocol_version) {
-        return Some(choose(local, None));
+        return Some(choose(local, None, quic));
     }
     let topic = app.on(DIRECT_TRANSPORTS);
     match timeout(P2P_STAGE_TIMEOUT, topic.sync_exchange_payload(local)).await {
-        Ok(Ok(peer)) => Some(choose(local, Some(peer))),
+        Ok(Ok(peer)) => Some(choose(local, Some(peer), quic)),
         Ok(Err(err)) => {
             log::warn!(target: "citadel", "The peers could not agree on a direct transport: {err}");
             None

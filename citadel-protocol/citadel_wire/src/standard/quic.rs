@@ -222,12 +222,15 @@ impl Debug for QuicNode {
 
 #[path = "quic_certs.rs"]
 mod certs;
+#[path = "quic_identity.rs"]
+mod identity;
 #[path = "quic_nodes.rs"]
 mod nodes;
 #[path = "quic_transport.rs"]
 mod transport;
 
 pub use certs::{insecure, secure};
+pub use identity::{certificate_digest, peer_certificate_digest, QuicIdentity};
 use transport::{configure_server_self_signed, load_hole_punch_friendly_quic_transport_config};
 pub use transport::{
     direct_client_config, generate_self_signed_cert, relayed_client_config,

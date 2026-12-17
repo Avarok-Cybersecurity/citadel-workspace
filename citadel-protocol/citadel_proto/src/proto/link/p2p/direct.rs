@@ -20,7 +20,7 @@ use crate::proto::misc::native_connect::{p2p_connect_from_socket, p2p_listener_f
 use crate::proto::misc::net::{GenericNetworkListener, GenericNetworkStream};
 use crate::proto::peer::coordination::DIRECT_READY;
 use crate::proto::peer::p2p_outcome::{AtStage, StageError, StageFailure};
-use crate::proto::peer::peer_crypt::PeerNatInfo;
+use crate::proto::peer::quic_binding::QuicBinding;
 
 /// What one direct stage needs.
 pub(crate) struct DirectStage {
@@ -31,11 +31,13 @@ pub(crate) struct DirectStage {
     pub(crate) tls: Arc<rustls::ClientConfig>,
     /// How the direct path is held once open (the node's direct-path policy).
     pub(crate) liveness: PathLiveness,
-    pub(crate) peer_nat_info: PeerNatInfo,
+    /// What this end presents on the QUIC connection, and holds the peer to.
+    pub(crate) binding: QuicBinding,
     pub(crate) budget: PunchBudget,
 }
 
-/// A direct path: a QUIC connection over a punched socket, not yet sealed.
+/// A direct path: a QUIC connection over a punched socket, bound to the pair's session
+/// (`quic_binding`), not yet sealed.
 pub(crate) struct DirectPath {
     pub(crate) stream: GenericNetworkStream,
     pub(crate) addr: TargettedSocketAddr,
@@ -44,7 +46,8 @@ pub(crate) struct DirectPath {
     pub(crate) punch: PunchReport,
 }
 
-/// Opens the direct path: punch, then dial (initiator) or accept (the other side).
+/// Opens the direct path: punch, then dial (initiator) or accept (the other side), then confirm
+/// the connection's certificates with the peer.
 pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, StageError> {
     let DirectStage {
         app,
@@ -53,7 +56,7 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
         stun_servers,
         tls,
         liveness,
-        peer_nat_info,
+        binding,
         budget,
     } = stage;
     let is_initiator = app.is_initiator();
@@ -86,13 +89,14 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
         let stream = p2p_connect_from_socket(
             socket,
             remote_connect_addr,
-            peer_nat_info.tls_domain,
             tls,
+            &binding.identity,
             liveness,
             None,
         )
         .await
         .at(StageFailure::HandshakeFailed)?;
+        binding.confirm(&app, &stream).await?;
         log::trace!(target: "citadel", "~!@ P2P UDP Hole-punch + QUIC finished successfully for INITIATOR @!~");
         return Ok(DirectPath {
             stream,
@@ -103,11 +107,12 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
     }
 
     log::trace!(target: "citadel", "Non-initiator: creating listener before signaling ready");
-    let (listener, _) =
-        p2p_listener_from_socket(socket, liveness, local_addr).at(StageFailure::LocalSocket)?;
+    let (listener, _) = p2p_listener_from_socket(socket, liveness, local_addr, &binding.identity)
+        .at(StageFailure::LocalSocket)?;
     log::trace!(target: "citadel", "Non-initiator: listener created (socket reused) on {:?}, signaling ready", local_addr);
     let ready = async { direct_ready.sync().await.at(StageFailure::Signalling) };
     let stream = accept_while_signalling(listener, ready).await?;
+    binding.confirm(&app, &stream).await?;
     Ok(DirectPath {
         stream,
         addr,

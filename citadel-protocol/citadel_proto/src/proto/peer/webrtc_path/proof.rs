@@ -20,12 +20,14 @@ const CAN_PROVE_CERTIFICATES: u32 = 0x4345_5254;
 const NONCE: usize = size_of::<u64>();
 const CERTIFICATE: usize = 32;
 
-/// What the peer can prove.
+/// What the peer can prove of the certificates its path's transport is bound to: a WebRTC
+/// path's DTLS (here), or a P2P QUIC connection's TLS (`peer::quic_binding`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PeerProof {
-    /// It names the certificates in every probe, and must.
+    /// It names the certificates it sees, and must.
     Certificates,
-    /// It is too old to (a browser on protocol 0.12.11 or before).
+    /// It is too old to: over WebRTC a browser on protocol 0.12.11 or before, over QUIC a node
+    /// before `QUIC_CERT_BINDING_SINCE`.
     PredatesCertificates,
 }
 
@@ -90,7 +92,11 @@ impl RouteProof {
             (0, PeerProof::Certificates) => return Err(Refused::CertificatesMissing),
             (len, _) if len == 2 * CERTIFICATE => {
                 let (theirs, ours) = named.split_at(CERTIFICATE);
-                if theirs != self.certificates.remote || ours != self.certificates.local {
+                let peer = Fingerprints {
+                    local: theirs.try_into().map_err(|_| Refused::Malformed)?,
+                    remote: ours.try_into().map_err(|_| Refused::Malformed)?,
+                };
+                if !self.certificates.confirmed_by(&peer) {
                     return Err(Refused::CertificatesDiffer);
                 }
             }
