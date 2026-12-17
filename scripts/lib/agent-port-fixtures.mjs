@@ -41,6 +41,7 @@ const entries = [
   ['deploy/tenant-worker/test/ui.test.mjs', 3, 'the published loopback origin and bridge rendered into a page and its CSP; text'],
   ['scripts/check-the-loopback-agent-origin-is-wired.mjs', 5, 'values rendered into the nginx template and handed to its shape validator (16-validate-runtime-vars.sh), which dials nothing'],
   ['scripts/prove-mistakes-are-explained.mjs', 1, 'an instruction it prints'],
+  ['scripts/lib/ui-image-tenant-domain.test.mjs', 1, "the image's AGENT_UPSTREAM value handed to its shape validator (16-validate-runtime-vars.sh), which dials nothing"],
 ];
 
 export const ALLOWED = new Map(entries.map(([path, uses, why]) => [path, { uses, why }]));
