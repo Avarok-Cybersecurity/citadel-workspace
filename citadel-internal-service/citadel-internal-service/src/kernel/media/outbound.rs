@@ -5,7 +5,7 @@ use super::send_queue::{Frame, Next, Pushed, Room, SendQueue};
 use bytes::BytesMut;
 use citadel_internal_service_types::MediaDelivery;
 use citadel_sdk::citadel_media::{FrameFlags, TrackKind};
-use citadel_sdk::logging::info;
+use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::{NetworkError, OutboundUdpSender};
 use parking_lot::Mutex;
 use std::future::Future;
@@ -74,9 +74,14 @@ impl MediaOutbound {
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));
     }
 
+    /// Whether frames still leave: false once the sink failed and the sender ended.
+    pub fn is_sending(&self) -> bool {
+        !self.sending.is_finished()
+    }
+
     /// Queues one encoded frame, or says why the link has no place for it.
     pub fn send_frame(&self, frame: Outgoing) -> Result<Pushed, NetworkError> {
-        if self.sending.is_finished() {
+        if !self.is_sending() {
             return Err(NetworkError::msg("the call's channel to this peer ended"));
         }
         let frame = Frame {
@@ -135,7 +140,9 @@ async fn send_all(outbox: Arc<Outbox>, sink: impl FragmentSink) {
             Err(err) => break err,
         }
     };
-    info!(target: "citadel", "[Media] outbound channel ended: {ended}");
+    // Warn: the peer stops hearing this end while it still hears them, and telemetry keeps only
+    // warnings.
+    warn!(target: "citadel", "[Media] outbound channel ended: {ended}");
 }
 
 fn track_kind(kind: u8) -> TrackKind {

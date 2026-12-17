@@ -94,11 +94,12 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
         };
 
         if let Some(session) = peer.media.as_ref() {
-            // Idempotent only when the existing session can still deliver. After
-            // a WebSocket reconnect the pump has exited (its client sender died)
-            // and/or the requester holds a fresh uuid; confirming such a session
-            // would produce a one-way call, so it is torn down and rebuilt.
-            if session.pump_alive() && session.owner() == uuid {
+            // Idempotent only when the existing session can still deliver both ways. After
+            // a WebSocket reconnect the pump has exited (its client sender died), the
+            // outbound sender may have ended with its route, and/or the requester holds a
+            // fresh uuid; confirming such a session would produce a one-way call, so it is
+            // torn down and rebuilt.
+            if session.can_deliver() && session.owner() == uuid {
                 info!(target: "citadel", "[Media] session already open cid={cid} peer_cid={peer_cid}");
                 OpenPath::Done(Box::new(opened(cid, peer_cid, request_id)))
             } else {
