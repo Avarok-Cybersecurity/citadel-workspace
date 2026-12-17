@@ -4,7 +4,7 @@ use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::InternalServiceRequest;
 use citadel_sdk::logging::{info, warn};
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{Ratchet, TrafficClass};
 use uuid::Uuid;
 
 pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
@@ -42,6 +42,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             session_security_settings,
             peer_session_password,
             turn,
+            // A window's PeerConnect opens the chat; a call's own dial says so (media/redial.rs).
+            intent: TrafficClass::Reliable,
             request_id: Some(request_id),
         },
     )

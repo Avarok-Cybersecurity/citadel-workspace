@@ -12,7 +12,7 @@ use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::MediaRefusal;
 use citadel_sdk::logging::{info, warn};
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{Ratchet, TrafficClass};
 use web_time::Instant;
 
 /// The refusal while a call's re-dial is under way. With `PathPending`, so the window asks again.
@@ -111,7 +111,7 @@ async fn redial<T: IOInterface + Sync, R: Ratchet>(
                 warn!(target: "citadel", "[Media] {cid}: ending the link to {peer_cid} before re-dialling: {err:?}");
             }
         }
-        dial_as_agent(this.clone(), cid, peer_cid).await
+        dial_as_agent(this.clone(), cid, peer_cid, TrafficClass::Unreliable).await
     };
     match citadel_io::time::timeout(REDIAL_BUDGET, ended).await {
         Ok(outcome) => {

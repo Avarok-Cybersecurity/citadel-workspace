@@ -106,7 +106,7 @@ fn transport_rank(transport: TurnTransport) -> u8 {
 
 /// The name an entry gives its relay, for the path an allocation on it settles. An entry without
 /// a label, or with one the SDK refuses to carry, names nothing.
-fn relay_identity(ice: &IceServer) -> Option<TurnRelayIdentity> {
+pub(crate) fn relay_identity(ice: &IceServer) -> Option<TurnRelayIdentity> {
     TurnRelayIdentity::new(ice.label.clone()?, ice.region.clone())
 }
 
