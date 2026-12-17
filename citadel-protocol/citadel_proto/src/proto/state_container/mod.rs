@@ -571,6 +571,8 @@ pub(super) struct NetworkStats {
     pub(super) ping_ns: Option<i64>,
     pub(super) jitter_ns: Option<i64>,
     pub(super) rtt_ns: Option<i64>,
+    /// The C2S link's round trip, smoothed over every keep-alive measurement.
+    pub(super) srtt: citadel_types::proto::SmoothedRtt,
 }
 
 pub(crate) struct OutboundTransmitterContainer<R: Ratchet> {

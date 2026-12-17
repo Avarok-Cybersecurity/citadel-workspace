@@ -116,9 +116,12 @@ pub mod kex_path;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
 pub mod p2p_path;
+pub(crate) mod p2p_path_quality;
+pub mod p2p_path_select;
 pub(crate) mod p2p_plan;
 pub(crate) mod p2p_plan_refresh;
 pub(crate) mod p2p_seal_binding;
+pub(crate) mod p2p_select_driver;
 
 /// Per-attempt outcomes of the P2P path campaign (which path won, and why the others did not)
 pub mod p2p_outcome;

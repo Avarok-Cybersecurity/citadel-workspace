@@ -111,6 +111,9 @@ regex = "1"
 if-watch = { version = "3.2.2", features = ["tokio"] }
 citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded"] }
 tokio = { workspace = true, features = ["net", "rt", "macros", "time", "fs", "process", "io-util", "signal"] }
+# "Test connection" for a workspace's own TURN server (kernel/workspace_relays/probe.rs): one
+# TURN Allocate per URL, which the SDK's prelude does not export. Native only, as TURN sockets are.
+citadel_wire = { workspace = true }
 # The agent's updater (src/updater): the GitHub release check and downloads, over rustls with
 # the ring provider already in the tree and Mozilla's roots (no platform store to differ by host).
 # Native only: an in-page agent is updated by the web deploy that serves it.

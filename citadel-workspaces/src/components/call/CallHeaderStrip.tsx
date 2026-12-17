@@ -43,9 +43,11 @@ export interface CallHeaderStripProps {
   trailing?: ReactNode;
   /** The conversation's settings from the phone's tray; absent where there are none. */
   onOpenSettings?: () => void;
+  /** Opens the network path dialog from a 1:1 call's path; absent where it is not wired up. */
+  onOpenPath?: () => void;
 }
 
-export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSettings }: CallHeaderStripProps): JSX.Element {
+export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSettings, onOpenPath }: CallHeaderStripProps): JSX.Element {
   const { qualities, localStream, remoteScreenStreams, screenStream, toggleMic, toggleCamera, toggleScreenShare, leave, accept, decline, videoQuality, setVideoQuality } = useCall();
   const phone: boolean = useIsMobile();
   const trayId: string = useId();
@@ -80,7 +82,7 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
           )}
           <div className="flex min-w-0 flex-col gap-[3px]">
             <h3 className="truncate text-[15px] font-semibold leading-tight text-foreground md:text-[16px]" data-testid="call-title">{title}</h3>
-            <CallStripStatus phase={phase} title={title} group={group} count={inCallCount(call)} video={peer?.media.video ?? false} path={group ? null : path} muted={muted} phone={phone} />
+            <CallStripStatus phase={phase} title={title} group={group} count={inCallCount(call)} video={peer?.media.video ?? false} path={group ? null : path} muted={muted} phone={phone} onOpenPath={onOpenPath} />
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -123,7 +125,7 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
       {phone && trayOpen && phase !== 'incoming' && (
         <CallMoreTray id={trayId} media={call.selfMedia} camera={controls.camera} share={controls.share}
           onToggleCamera={(): void => void toggleCamera()} onToggleScreenShare={(): void => void toggleScreenShare()}
-          onOpenVideoSettings={(): void => setQualityOpen(true)} onOpenSettings={onOpenSettings} path={group ? null : path} onDone={(): void => setTrayOpen(false)} />
+          onOpenVideoSettings={(): void => setQualityOpen(true)} onOpenSettings={onOpenSettings} path={group ? null : path} onOpenPath={onOpenPath} onDone={(): void => setTrayOpen(false)} />
       )}
       {group && peopleOpen && <CallParticipantsTray id={`${trayId}-people`} people={others} />}
       <VideoSettingsModal open={qualityOpen} onOpenChange={setQualityOpen} quality={videoQuality} onQualityChange={setVideoQuality} />

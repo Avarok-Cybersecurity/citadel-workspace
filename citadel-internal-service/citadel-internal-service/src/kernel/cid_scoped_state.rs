@@ -55,6 +55,9 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             if let Some(net) = &self.apps.net {
                 net.grants.session_ended(cid);
             }
+            if let Some(relays) = &self.workspace_relays {
+                relays.forget(cid);
+            }
         }
         self.peer_paths_forget(cid, peer_cid);
         self.prune_cid_keyed_maps(cid, peer_cid)

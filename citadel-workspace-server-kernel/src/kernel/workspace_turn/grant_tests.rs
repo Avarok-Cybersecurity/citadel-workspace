@@ -1,0 +1,137 @@
+use super::grant::*;
+use super::records::StoredTurnServer;
+use super::seal::AtRestKey;
+use citadel_workspace_types::workspace_turn::WorkspaceTurnCredentialKind;
+use citadel_workspace_types::workspace_turn::{WorkspaceTurnCredentials, WorkspaceTurnPriority};
+
+fn stored(
+    key: &AtRestKey,
+    id: &str,
+    priority: WorkspaceTurnPriority,
+    credentials: WorkspaceTurnCredentials,
+    lifetime: Option<u32>,
+) -> StoredTurnServer {
+    let sealed = key
+        .seal(&serde_json::to_vec(&credentials).unwrap(), id.as_bytes())
+        .unwrap();
+    StoredTurnServer {
+        id: id.into(),
+        label: format!("{id} label"),
+        urls: vec!["turn:turn.example.org:3478?transport=udp".into()],
+        region: "EU-West".into(),
+        priority,
+        enabled: true,
+        credential_kind: credentials.kind(),
+        credential_lifetime_secs: lifetime,
+        sealed_credentials: sealed,
+        rotate_advised: false,
+    }
+}
+
+fn secret() -> WorkspaceTurnCredentials {
+    WorkspaceTurnCredentials::SharedSecret {
+        secret: "north-star-shared-secret".into(),
+    }
+}
+
+fn pair() -> WorkspaceTurnCredentials {
+    WorkspaceTurnCredentials::Static {
+        username: "office".into(),
+        password: "hunter2hunter2".into(),
+    }
+}
+
+#[test]
+fn a_shared_secret_is_minted_per_member_and_never_handed_out() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let rest = stored(
+        &key,
+        "a",
+        WorkspaceTurnPriority::BeforeCitadel,
+        secret(),
+        Some(600),
+    );
+    let (grant, failures) = grant(&key, [&rest], "alice", 1_433_895_318);
+    assert!(failures.is_empty());
+    let grant = grant.expect("a grant");
+    let ice = &grant.ice_servers[0];
+    assert_eq!(ice.username.as_deref(), Some("1433895918:alice"));
+    assert_eq!(
+        ice.credential.as_deref(),
+        Some("9pmoqMcEtyOg8XyOTroEg52Rkl4=")
+    );
+    assert_eq!(grant.expires_at, 1_433_895_918);
+    let wire = serde_json::to_string(&grant).unwrap();
+    assert!(
+        !wire.contains("north-star"),
+        "the secret left the server: {wire}"
+    );
+}
+
+#[test]
+fn a_static_pair_is_handed_to_the_agent_and_reasked_hourly() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let fixed = stored(&key, "s", WorkspaceTurnPriority::AfterCitadel, pair(), None);
+    let (grant, _) = grant(&key, [&fixed], "alice", 1_000);
+    let grant = grant.unwrap();
+    assert_eq!(grant.ice_servers[0].username.as_deref(), Some("office"));
+    assert_eq!(
+        grant.ice_servers[0].credential.as_deref(),
+        Some("hunter2hunter2")
+    );
+    assert_eq!(grant.expires_at, 1_000 + STATIC_REASK_SECS);
+    assert_eq!(grant.ice_servers[0].priority, Some(20));
+    assert!(!grant.only_ours);
+}
+
+#[test]
+fn the_grant_lasts_as_long_as_its_shortest_credential() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let rest = stored(
+        &key,
+        "a",
+        WorkspaceTurnPriority::BeforeCitadel,
+        secret(),
+        Some(120),
+    );
+    let fixed = stored(&key, "s", WorkspaceTurnPriority::OnlyOurs, pair(), None);
+    let (grant, _) = grant(&key, [&rest, &fixed], "alice", 1_000);
+    let grant = grant.unwrap();
+    assert_eq!(grant.expires_at, 1_120);
+    assert!(grant.only_ours);
+    assert_eq!(
+        grant
+            .ice_servers
+            .iter()
+            .map(|s| s.priority)
+            .collect::<Vec<_>>(),
+        vec![Some(0), Some(0)]
+    );
+}
+
+#[test]
+fn a_server_sealed_under_another_key_is_left_out_and_reported_by_id() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let foreign = stored(
+        &AtRestKey::from_identity_seed(&[2; 32]),
+        "moved",
+        WorkspaceTurnPriority::BeforeCitadel,
+        pair(),
+        None,
+    );
+    let (grant, failures) = grant(&key, [&foreign], "alice", 1_000);
+    assert!(grant.is_none());
+    assert_eq!(failures.len(), 1);
+    assert!(failures[0].contains("moved"), "{failures:?}");
+    assert!(!failures[0].contains("example.org"), "{failures:?}");
+}
+
+#[test]
+fn only_ours_counts_enabled_servers() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let mut ours = stored(&key, "o", WorkspaceTurnPriority::OnlyOurs, pair(), None);
+    assert!(only_ours(std::slice::from_ref(&ours)));
+    ours.enabled = false;
+    assert!(!only_ours(&[ours]));
+    assert_eq!(pair().kind(), WorkspaceTurnCredentialKind::Static);
+}

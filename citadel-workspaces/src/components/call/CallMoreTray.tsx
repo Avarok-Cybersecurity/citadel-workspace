@@ -23,6 +23,8 @@ interface CallMoreTrayProps {
   /** The conversation's settings; absent where there are none to open. */
   onOpenSettings?: () => void;
   path: ChatPathLabel | null;
+  /** Opens the network path dialog from the path line; absent where it is not wired up. */
+  onOpenPath?: () => void;
   /** Closes the tray: any choice made here is the end of the errand. */
   onDone: () => void;
 }
@@ -45,7 +47,7 @@ function PlainButton({ label, onClick, Icon, testId, expanded }: { label: string
   );
 }
 
-export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggleScreenShare, onOpenVideoSettings, onOpenSettings, path, onDone }: CallMoreTrayProps): JSX.Element {
+export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggleScreenShare, onOpenVideoSettings, onOpenSettings, path, onOpenPath, onDone }: CallMoreTrayProps): JSX.Element {
   const [outputsOpen, setOutputsOpen] = useState<boolean>(false);
   const after = (act: () => void) => (): void => { act(); onDone(); };
   return (
@@ -67,10 +69,16 @@ export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggl
         {onOpenSettings && <Slot caption="Settings"><PlainButton label="Chat settings" Icon={Settings} testId="call-chat-settings" onClick={after(onOpenSettings)} /></Slot>}
       </div>
       {outputsOpen && <CallOutputList onChosen={onDone} />}
-      {path !== null && (
+      {path !== null && onOpenPath === undefined && (
         <p className="mt-2 text-xs text-muted-foreground" data-testid="call-tray-path">
           {path.text}{path.kind === 'relayed' ? ', still end-to-end encrypted' : ''}
         </p>
+      )}
+      {path !== null && onOpenPath !== undefined && (
+        <button type="button" onClick={after(onOpenPath)} aria-haspopup="dialog" data-testid="call-tray-path"
+          className="mt-2 min-h-[44px] text-left text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {path.text}{path.kind === 'relayed' ? ', still end-to-end encrypted' : ''} · Show the network path
+        </button>
       )}
     </div>
   );

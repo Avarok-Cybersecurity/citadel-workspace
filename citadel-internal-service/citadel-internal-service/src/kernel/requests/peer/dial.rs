@@ -159,7 +159,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
             // Before connecting: the peer's own PeerConnect / PeerConnectAccept supplies the
             // other half.
             super::answer::remember_window_relay(this, cid, turn.as_ref());
-            if let Err(err) = set_peer_turn(remote, cid, peer_cid, turn.as_ref()).await {
+            if let Err(err) = set_peer_turn(this, cid, peer_cid, turn.as_ref()).await {
                 let err_str = log_failure("[PeerConnect] set_peer_turn FAILED", err);
                 return InternalServiceResponse::PeerConnectFailure(PeerConnectFailure {
                     cid,

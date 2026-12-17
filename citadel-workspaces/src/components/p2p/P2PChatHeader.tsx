@@ -49,6 +49,8 @@ interface P2PChatHeaderProps {
   calendar?: ChatPlace;
   /** Omitted where calling is not wired up, so the header stays usable. */
   call?: ChatHeaderCall;
+  /** Opens the network path dialog from the route chip (or, on a phone, the details sheet); omitted where not wired up. */
+  onOpenPath?: () => void;
   /** Back to the conversation list, drawn on a phone (where the list is hidden); null where there is none. */
   onBack: (() => void) | null;
   /** The call this conversation owns, or null: while there is one, the header is the call (CallHeaderStrip). */
@@ -71,6 +73,7 @@ export function P2PChatHeader({
   onShare,
   calendar,
   call,
+  onOpenPath,
   onBack,
   liveCall = null,
 }: P2PChatHeaderProps): JSX.Element {
@@ -80,7 +83,7 @@ export function P2PChatHeader({
   const status: StatusDisplay | null = statusLineOf(paused, peerPresence, isConnected, isRegistered);
   const path: ChatPathLabel | null = showsRoute(paused, isConnected, supervisor === 'healing') ? chatPathLabel(connectionRoute, supervisor) : null;
   const line: JSX.Element = (
-    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} />
+    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} onOpenPath={onOpenPath} />
   );
 
   const back: JSX.Element | null = phone && onBack !== null ? (
@@ -93,7 +96,7 @@ export function P2PChatHeader({
   if (liveCall !== null) {
     return (
       <div className="bg-background" data-testid="p2p-chat-header" data-in-call="true" data-while-typing="slim">
-        <CallHeaderStrip call={liveCall} title={peerName} path={path} leading={back ?? undefined} onOpenSettings={onSettingsClick}
+        <CallHeaderStrip call={liveCall} title={peerName} path={path} leading={back ?? undefined} onOpenSettings={onSettingsClick} onOpenPath={onOpenPath}
           trailing={<ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} />} />
         {ids.screens}
       </div>
@@ -126,7 +129,7 @@ export function P2PChatHeader({
       </div>
       {phone && (
         <ChatDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen} peerName={peerName} status={status} path={path}
-          kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} />
+          kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} onOpenPath={onOpenPath} />
       )}
       {ids.screens}
     </div>

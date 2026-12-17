@@ -176,6 +176,7 @@ pub(crate) mod native_p2p {
         udp_mode: UdpMode,
         session_security_settings: SessionSecuritySettings,
         path: P2pRoute,
+        relay: citadel_wire::udp_traversal::turn_relay::RelayChoice,
     ) -> std::io::Result<()> {
         let facts = RouteFacts {
             route_id: super::next_route_id(),
@@ -186,6 +187,7 @@ pub(crate) mod native_p2p {
             udp_mode,
             session_security_settings,
             path,
+            relay,
         };
         let wrapped = wrap_p2p_stream(p2p_stream, session_cid, session, kernel_tx, facts)?;
         attach_p2p_stream(wrapped)
@@ -285,6 +287,7 @@ pub(crate) mod native_p2p {
                 udp_mode,
                 session_security_settings,
                 P2pRoute::Direct,
+                Default::default(),
             )
             .at(StageFailure::AttachFailed)
         };

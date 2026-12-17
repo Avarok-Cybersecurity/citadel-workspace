@@ -21,6 +21,30 @@ interface CallStripStatusProps {
   path: ChatPathLabel | null;
   muted: string | null;
   phone: boolean;
+  /** Opens the network path dialog from the chip; without it the chip only explains. */
+  onOpenPath?: () => void;
+}
+
+const CHIP: string = 'inline-flex items-center gap-1 rounded-full border border-border bg-background/60 py-px pl-[6px] pr-[7px] text-[11.5px]';
+
+/** Direct or Relayed; with `onOpenPath` it is the button that opens the network path dialog. */
+function PathChip({ path, onOpenPath }: { path: ChatPathLabel; onOpenPath?: () => void }): JSX.Element {
+  const explained: string | undefined = path.kind === 'relayed' ? `${path.tooltip ?? path.text}. Still end-to-end encrypted.` : path.tooltip ?? undefined;
+  const words: JSX.Element = (
+    <>
+      {path.kind === 'relayed' ? <Radio className="h-3 w-3" aria-hidden="true" /> : <Route className="h-3 w-3" aria-hidden="true" />}
+      {path.kind === 'relayed' ? 'Relayed' : 'Direct'}
+    </>
+  );
+  const className: string = cn(CHIP, path.kind === 'relayed' && 'border-dashed');
+  if (onOpenPath === undefined) return <span title={explained} className={className} data-testid="call-path-chip">{words}</span>;
+  return (
+    <button type="button" title={explained} onClick={onOpenPath} aria-haspopup="dialog" data-testid="call-path-chip"
+      aria-label={`${path.kind === 'relayed' ? 'Relayed' : 'Direct'}. Show the network path`}
+      className={cn(className, 'hover:border-primary-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
+      {words}
+    </button>
+  );
 }
 
 const TESTID: Readonly<Record<CallPhase, string>> = {
@@ -68,7 +92,7 @@ function Indicator({ phase }: { phase: CallPhase }): JSX.Element | null {
   return null;
 }
 
-export function CallStripStatus({ phase, title, group, count, video, path, muted, phone }: CallStripStatusProps): JSX.Element {
+export function CallStripStatus({ phase, title, group, count, video, path, muted, phone, onOpenPath }: CallStripStatusProps): JSX.Element {
   const slow: boolean = useSlow(phase === 'connecting');
   const timing: boolean = phase === 'active' || phase === 'reconnecting';
   // The clock keeps running through a reconnect: the call has not ended.
@@ -90,12 +114,7 @@ export function CallStripStatus({ phase, title, group, count, video, path, muted
       {!phone && path !== null && path.kind !== 'reconnecting' && timing && (
         <>
           <span aria-hidden="true" className="opacity-60">·</span>
-          <span title={path.kind === 'relayed' ? `${path.tooltip ?? path.text}. Still end-to-end encrypted.` : path.tooltip ?? undefined}
-            className={cn('inline-flex items-center gap-1 rounded-full border border-border bg-background/60 py-px pl-[6px] pr-[7px] text-[11.5px]', path.kind === 'relayed' && 'border-dashed')}
-            data-testid="call-path-chip">
-            {path.kind === 'relayed' ? <Radio className="h-3 w-3" aria-hidden="true" /> : <Route className="h-3 w-3" aria-hidden="true" />}
-            {path.kind === 'relayed' ? 'Relayed' : 'Direct'}
-          </span>
+          <PathChip path={path} onOpenPath={onOpenPath} />
         </>
       )}
       {!phone && muted !== null && (

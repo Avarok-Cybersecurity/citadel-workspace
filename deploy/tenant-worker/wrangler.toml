@@ -157,13 +157,13 @@ TENANT_PATH_ROUTING = "off"
 TENANT_DIAGNOSTICS = "off"
 # How long a Stripe Checkout stays open (Stripe allows 1800..86400).
 CHECKOUT_TTL_SECONDS = "7200"
-# Our own TURN servers (deploy/turn), as a JSON array of {"id", "host"}. Members are given two of
-# them, in an order that differs per member, leaving out one the every-minute check finds down
-# (control/turn). "[]" is none, and leaves Cloudflare's relay as it was. A listed server's secret is
-# TURN_SECRET_<ID> above, and must be set before it is listed: deploy.sh refuses otherwise. Ready to
-# list once deploy/turn/README.md "First time" is done:
-#   TURN_POOL = '[{"id": "turn1", "host": "turn1.avarok.net"}, {"id": "turn2", "host": "turn2.avarok.net"}]'
-TURN_POOL = "[]"
+# Our own TURN servers (deploy/turn), as a JSON array of {"id", "host"}; what a member's app calls
+# each (label, region) is read from deploy/turn/inventory.json. Members are given two of them, in an
+# order that differs per member, leaving out one the every-minute check finds down (control/turn).
+# "[]" is none, and leaves Cloudflare's relay as it was. A listed server's secret is TURN_SECRET_<ID>
+# above, and must be set before it is listed: deploy.sh refuses otherwise (the turn-secrets workflow
+# puts them). Both listed by owner decision 1 (2026-12-16); Cloudflare's relay stays the fallback.
+TURN_POOL = '[{"id": "turn1", "host": "turn1.avarok.net"}, {"id": "turn2", "host": "turn2.avarok.net"}]'
 # How long a member's minted TURN credentials work (60..86400). Their app asks again after 80% of
 # it; a call already relayed is not cut when they expire.
 TURN_CREDENTIAL_TTL_SECONDS = "3600"

@@ -7,7 +7,7 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use citadel_wire::exports::tokio_rustls::rustls;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
-use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
+use citadel_wire::udp_traversal::turn_relay::{RelayChoice, TurnRelayConfig};
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
 use crate::proto::misc::dual_rwlock::DualRwLock;
@@ -63,6 +63,7 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
         udp_mode,
         session_security_settings,
         relayed.route,
+        relayed.relay,
     )
     .at(StageFailure::AttachFailed)?;
     Ok(relayed.route)
@@ -74,4 +75,6 @@ pub(crate) struct RelayedPath {
     pub(crate) addr: TargettedSocketAddr,
     pub(crate) from_listener: bool,
     pub(crate) route: P2pRoute,
+    /// The relay this end allocated on, by name, and what the race that chose it measured.
+    pub(crate) relay: RelayChoice,
 }

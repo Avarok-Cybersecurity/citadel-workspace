@@ -27,7 +27,7 @@ pub(super) async fn refresh<T: IOInterface, R: Ratchet>(
         return;
     }
     remember_window_relay(this, cid, Some(turn));
-    if let Err(err) = set_peer_turn(this.remote(), cid, peer_cid, Some(turn)).await {
+    if let Err(err) = set_peer_turn(this, cid, peer_cid, Some(turn)).await {
         warn!(target: "citadel", "[Media] the relay for {cid} -> {peer_cid} could not be refreshed: {err}");
     }
 }

@@ -32,6 +32,8 @@ mod tests_rearm_reports;
 #[cfg(test)]
 mod tests_relay_rearm;
 #[cfg(test)]
+mod tests_server_rtt;
+#[cfg(test)]
 mod tests_stale_drop;
 #[cfg(test)]
 mod tests_unreachable;
@@ -66,6 +68,9 @@ pub struct Core {
     forcing: bool,
     /// The network changed and no probe has since shown the link alive.
     after_change: bool,
+    /// The server link's round trip, smoothed over every answered probe since the network last
+    /// changed.
+    server_rtt: citadel_sdk::prelude::SmoothedRtt,
 }
 
 impl Core {
@@ -81,7 +86,15 @@ impl Core {
             healing: false,
             forcing: false,
             after_change: false,
+            server_rtt: Default::default(),
         }
+    }
+
+    /// The server link's smoothed round trip from the probes; `None` until one is answered on the
+    /// current network.
+    #[allow(dead_code)] // Read by the topology graph (P2); kept from here on so it has history.
+    pub fn server_rtt(&self) -> Option<std::time::Duration> {
+        self.server_rtt.get()
     }
 
     pub fn step(&mut self, input: Input) -> Vec<Command> {

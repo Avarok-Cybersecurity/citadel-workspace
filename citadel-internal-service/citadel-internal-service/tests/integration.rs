@@ -179,6 +179,7 @@ mod service;
 mod session_takeover;
 mod the_agent_says_which_transfers_it_holds;
 mod the_c2s_suites_hold_on_every_route;
+mod the_network_view_shows_peers_and_holds_pins;
 mod the_phrase_recovers_the_files;
 mod the_phrase_recovers_the_groups;
 mod transfer_ticks_name_their_request;
@@ -189,6 +190,7 @@ mod updater_platforms;
 mod updater_signature;
 mod updater_watchdog;
 mod what_an_account_received_goes_with_it;
+mod workspace_turn_probe;
 
 /// Every file under tests/ is a module above: with autotests off, one left out would silently
 /// never compile, let alone run.

@@ -652,6 +652,7 @@ pub mod prelude {
         PathAttemptOutcome, PathPlanKind, PathStage, PeerPathOutcome, StageFailure, StageOutcome,
     };
     pub use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
+    pub use crate::proto::peer::p2p_path_select::PathSelections;
     pub use crate::proto::peer::p2p_rearm::PathControl;
     pub use crate::proto::peer::p2p_release::{PathHold, TURN_IDLE_RELEASE};
     pub use crate::proto::peer::peer_crypt::{IceCandidateData, WebRtcSignalingPayload};
@@ -678,16 +679,26 @@ pub mod prelude {
     pub use citadel_types::proto::ConnectMode;
     pub use citadel_types::proto::MessageGroupKey;
     pub use citadel_types::proto::{
-        EffectivePlan, PathClass, PathClasses, PathKind, PathOffer, PathPolicy, PathPolicyError,
-        PathRestrictions, PathRule, PlannedPath, MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
+        hop_rank, HopCost, LinkSample, PathMeasurement, PathSelector, PathView, SelectReason,
+        SelectWarning, Selection,
+    };
+    pub use citadel_types::proto::{
+        rank as rank_paths, Candidate, EffectivePlan, MeasuredQuality, PathClass, PathClasses,
+        PathKind, PathOffer, PathPolicy, PathPolicyError, PathRanking, PathRankingError,
+        PathRestrictions, PathRule, PathSwitchConfig, PlannedPath, RankedPath, SmoothedRtt,
+        TrafficClass, TurnPreference, MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
+    };
+    pub use citadel_types::proto::{
+        should_switch, CurrentPath, Decision, DrainReason, FloorBreaches, PathHealth, PathState,
+        QualityFloor, QualityFloors, SwitchReason,
     };
     pub use citadel_user::backend::utils::{ObjectTransferHandler, ObjectTransferHandlerInner};
     pub use citadel_user::device_cert::{DeviceCertificate, DeviceId, RevocationList};
     pub use citadel_user::serialization::SyncIO;
     pub use citadel_wire::nat_class::{IpTranslationClass, NatClass, PortTranslationClass};
     pub use citadel_wire::udp_traversal::turn_relay::{
-        all_turn_allocations_released, TurnPolicy, TurnRelayConfig, TurnServerCredential,
-        TurnTransport, TurnUrl, TURN_RELEASE_TIMEOUT,
+        all_turn_allocations_released, AllocationSample, RelayChoice, TurnPolicy, TurnRelayConfig,
+        TurnRelayIdentity, TurnServerCredential, TurnTransport, TurnUrl, TURN_RELEASE_TIMEOUT,
     };
 
     pub use crate::proto::node_request::*;

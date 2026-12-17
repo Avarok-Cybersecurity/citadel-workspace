@@ -26,6 +26,7 @@ pub struct TurnAllocation {
     mapped_addr: SocketAddr,
     server_addr: SocketAddr,
     transport: TurnTransport,
+    pub(super) relay: Option<super::TurnRelayIdentity>,
     data_rx: citadel_io::Mutex<mpsc::Receiver<(SocketAddr, Vec<u8>)>>,
     tasks: Option<(transport::Link, AbortOnDrop<()>, AbortOnDrop<()>)>,
 }
@@ -96,6 +97,7 @@ impl TurnAllocation {
             mapped_addr,
             server_addr: link.server_addr,
             transport: server.url.transport,
+            relay: server.relay.clone(),
             data_rx: citadel_io::Mutex::new(data_rx),
             tasks: Some((link, demux, maintenance)),
         })

@@ -50,6 +50,14 @@ subtle = "2.6"
 cdoc-crdt = { workspace = true }
 # Secure-link tokens (kernel::secure_links::token): 32 bytes from the OS CSPRNG.
 getrandom = "0.3"
+# Workspace TURN servers (kernel::workspace_turn): their credentials are sealed at rest with
+# XChaCha20-Poly1305 (a 256-bit symmetric AEAD; no public-key primitive, so nothing a quantum
+# computer breaks), and a shared secret derives TURN REST credentials with HMAC-SHA1, the MAC
+# every TURN server that implements the scheme (coturn's use-auth-secret) checks.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+hmac = "0.12"
+sha1 = "0.10"
+sha3 = "0.10"
 chrono = { workspace = true }
 # Citadel Apps (kernel::apps): the publisher's signature over a manifest and its wasm, the app
 # id and version grammar, and the egress policy's URL and address rules for artifact fetches.

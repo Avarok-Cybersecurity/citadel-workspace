@@ -49,6 +49,9 @@ pub fn may_have_ice_servers(role: Option<&RoleDefinition>) -> bool {
 /// UI shows every `Error` as a failed operation, and a guest connecting peer-to-peer without a
 /// relay has not failed at anything. It is still a refusal: nothing is minted.
 pub(crate) const REFUSED: &str = "relay servers are not available for your role";
+/// An admin set one of the workspace's own TURN servers to be the only relays used
+/// (`workspace_turn`): Citadel's are not minted, and members' agents race the workspace's.
+pub(crate) const ONLY_OURS: &str = "this workspace relays only through its own TURN servers";
 pub(crate) const NOT_CONFIGURED: &str = "this workspace server has no relay servers to offer";
 
 /// The answer, once eligibility is known.

@@ -5,5 +5,14 @@
  *
  * `credential` is a TURN password: it is redacted from `Debug`, since the kernel logs
  * responses at debug level.
+ *
+ * `label` and `region` name the relay as a member's app shows it ("Avarok relay 1", "US East";
+ * Cloudflare's relay has a label and no region). Never a host or an address. Absent from an older
+ * host, and ignored by WebRTC, which takes only the three fields before them.
  */
-export type IceServer = { urls: Array<string>, username: string | null, credential: string | null, };
+export type IceServer = { urls: Array<string>, username: string | null, credential: string | null, label?: string | null, region?: string | null, 
+/**
+ * This relay's rank among the entries: lower is preferred (ours 0, Cloudflare's 10), so an
+ * agent picks ours unless measurably slower. Absent ranks below every number.
+ */
+priority?: number | null, };

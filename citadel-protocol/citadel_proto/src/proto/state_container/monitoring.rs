@@ -39,9 +39,14 @@ impl<R: Ratchet> StateContainerInner<R> {
                     .replace(current_timestamp_ns);
                 // We subtract two keep alive intervals, since it pauses that long on each end. We multiply by 1 million to convert ms to ns
                 const PROCESS_TIME_NS: i64 = 2 * KEEP_ALIVE_INTERVAL_MS as i64 * 1_000_000;
-                self.network_stats
-                    .rtt_ns
-                    .replace(current_timestamp_ns - last_ka - PROCESS_TIME_NS);
+                let rtt_ns = current_timestamp_ns - last_ka - PROCESS_TIME_NS;
+                self.network_stats.rtt_ns.replace(rtt_ns);
+                if let Ok(sample) = u64::try_from(rtt_ns) {
+                    let _ = self
+                        .network_stats
+                        .srtt
+                        .observe(std::time::Duration::from_nanos(sample));
+                }
                 true
             }
         } else {
@@ -51,6 +56,11 @@ impl<R: Ratchet> StateContainerInner<R> {
                 .replace(current_timestamp_ns);
             true
         }
+    }
+
+    /// The C2S link's smoothed round trip from its keep-alives; `None` until two have arrived.
+    pub fn smoothed_rtt(&self) -> Option<std::time::Duration> {
+        self.network_stats.srtt.get()
     }
 
     /// Takes the one slot for a scheduled keep-alive reply: false if a reply is already pending.

@@ -85,3 +85,23 @@ fn expired_credentials_are_not_usable_and_debug_redacts() {
     assert_eq!(hosts, ["a", "c"]);
     assert!(!format!("{cfg:?}").contains("secret-pass"));
 }
+
+#[test]
+fn stamping_takes_the_node_s_preference_and_derives_owned_first_from_its_ranking() {
+    use citadel_types::proto::{PathRanking, RankedPath::*, TurnPreference};
+    let mut cfg = TurnRelayConfig::new(Vec::new(), TurnPolicy::Fallback);
+    assert!(cfg.owned_first);
+    let cf_first = [CloudflareTurn, OwnedRelay, Direct, Volunteer, ServerRelay];
+    let preference = TurnPreference {
+        slower_margin: Duration::from_millis(5),
+        ..TurnPreference::OWNER_DEFAULT
+    };
+    cfg.stamp(
+        &preference,
+        &PathRanking::new(&cf_first, &cf_first).unwrap(),
+    );
+    assert!(!cfg.owned_first);
+    assert_eq!(cfg.preference, preference);
+    cfg.stamp(&preference, &PathRanking::OWNER_DEFAULT);
+    assert!(cfg.owned_first);
+}

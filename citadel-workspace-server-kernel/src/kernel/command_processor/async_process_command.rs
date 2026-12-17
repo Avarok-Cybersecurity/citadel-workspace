@@ -497,9 +497,14 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 .remove_user_from_domain(actor_user_id, user_id, domain_id)
                 .await
             {
-                Ok(_) => Ok(WorkspaceProtocolResponse::Success(
-                    "Member removed successfully".to_string(),
-                )),
+                Ok(_) => {
+                    if domain_id == crate::WORKSPACE_ROOT_ID {
+                        crate::kernel::workspace_turn::advise_rotation(kernel).await?;
+                    }
+                    Ok(WorkspaceProtocolResponse::Success(
+                        "Member removed successfully".to_string(),
+                    ))
+                }
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
                     "Failed to remove member: {}",
                     e
@@ -1522,6 +1527,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
         // No connection facts on this path: consent is refused as stale (contract §2.3).
         WorkspaceProtocolRequest::ExternalApps(request) => {
             super::external_apps::process(kernel, actor_user_id, None, request).await
+        }
+
+        WorkspaceProtocolRequest::WorkspaceTurn(request) => {
+            crate::kernel::workspace_turn::process(kernel, actor_user_id, request).await
         }
 
         WorkspaceProtocolRequest::DeleteNode { node_id, cascade } => {

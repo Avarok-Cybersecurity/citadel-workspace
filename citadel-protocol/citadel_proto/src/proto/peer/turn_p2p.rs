@@ -53,7 +53,9 @@ use crate::proto::peer::turn_rendezvous::{
     permission_candidates, probe_until_acked, unspecified_like, ProbeLeg, PROBE_TIMEOUT,
     UDP_PROBE_TIMEOUT,
 };
-use citadel_wire::udp_traversal::turn_relay::{TransportOrder, TurnAllocation};
+use citadel_wire::udp_traversal::turn_relay::{
+    RankedAllocation, RelayChoice, TransportOrder, TurnAllocation,
+};
 
 #[derive(Serialize, Deserialize, Debug)]
 enum RelaySignal {
@@ -111,7 +113,7 @@ pub(crate) async fn open_relayed_path(
     let hole_punched_like = TargettedSocketAddr::new_invariant;
 
     if crate::proto::peer::pair_role::leads(local_cid, peer_cid) {
-        let allocation = match allocate_first_usable(&config, tls, TransportOrder::UdpFirst).await {
+        let ranked = match allocate_first_usable(&config, tls, TransportOrder::UdpFirst).await {
             Ok(a) => a,
             Err(err) => {
                 let _ = stream
@@ -120,6 +122,8 @@ pub(crate) async fn open_relayed_path(
                 return Err(err).at(AllocationFailed);
             }
         };
+        let relay = ranked.choice();
+        let allocation = ranked.allocation;
         let relayed = allocation.relayed_addr();
         let mut nonce = [0u8; 16];
         citadel_io::thread_rng().fill(&mut nonce);
@@ -188,6 +192,7 @@ pub(crate) async fn open_relayed_path(
             addr: hole_punched_like(dialer),
             from_listener: true,
             route,
+            relay,
         })
     } else {
         let (relayed, nonce) = match recv(&stream).await.at(Signalling)? {
@@ -220,15 +225,26 @@ pub(crate) async fn open_relayed_path(
             log::info!(target: "citadel", "[TURN] UDP unavailable here; relaying through our own allocation");
             own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
         }
-        let (dialer_socket, relayed_both) = match own_relay {
-            Some(allocation) => {
+        // Only a relay this end allocated is known by name: the allocator's is only an address.
+        let (dialer_socket, relayed_both, relay) = match own_relay {
+            Some(ranked) => {
+                let relay = ranked.choice();
+                let allocation = ranked.allocation;
                 let leg = ProbeLeg::OwnRelay(&allocation);
                 probe_until_acked(leg, relayed, &nonce, PROBE_TIMEOUT)
                     .await
                     .at(ProbeFailed)?;
-                (RelayDialerSocket::OwnRelay(Arc::new(allocation)), true)
+                (
+                    RelayDialerSocket::OwnRelay(Arc::new(allocation)),
+                    true,
+                    relay,
+                )
             }
-            None => (RelayDialerSocket::Udp(socket), false),
+            None => (
+                RelayDialerSocket::Udp(socket),
+                false,
+                RelayChoice::default(),
+            ),
         };
         stream
             .send_serialized(RelaySignal::ProbeAcked)
@@ -254,6 +270,7 @@ pub(crate) async fn open_relayed_path(
             addr: hole_punched_like(relayed),
             from_listener: false,
             route,
+            relay,
         })
     }
 }
@@ -272,11 +289,12 @@ async fn own_relay_facing<S: ReliableOrderedStreamToTarget>(
     config: &TurnRelayConfig,
     tls: Arc<rustls::ClientConfig>,
     peer_relayed: SocketAddr,
-) -> Result<TurnAllocation, StageError> {
-    let allocation = allocate_first_usable(config, tls, TransportOrder::StreamFirst)
+) -> Result<RankedAllocation, StageError> {
+    let ranked = allocate_first_usable(config, tls, TransportOrder::StreamFirst)
         .await
         .at(StageFailure::AllocationFailed)?;
-    face_peer_relay(&allocation, peer_relayed)
+    let allocation = &ranked.allocation;
+    face_peer_relay(allocation, peer_relayed)
         .await
         .at(StageFailure::PermissionFailed)?;
     stream
@@ -288,5 +306,5 @@ async fn own_relay_facing<S: ReliableOrderedStreamToTarget>(
     expect_permissions(stream)
         .await
         .at(StageFailure::Signalling)?;
-    Ok(allocation)
+    Ok(ranked)
 }

@@ -130,6 +130,11 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   // tab would hear them. An open's answer is cid-routed too, and reaches the tab of that session.
   'AppSessionState',
   'AppSessionMessage',
+  // cid = the session whose network view or peer path selection changed. Unsolicited
+  // (request_id null): without cid routing no tab would draw the network path dialog, or another
+  // session's would.
+  'NetworkTopologyNotification',
+  'PathSelectionNotification',
 ]);
 
 /**

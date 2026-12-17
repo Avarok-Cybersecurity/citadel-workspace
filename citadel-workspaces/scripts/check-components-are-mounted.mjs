@@ -37,6 +37,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * the component is actually mounted, so the claim can be checked.
  */
 const RENDERED_INDIRECTLY = new Map([
+  // React Flow custom types: TopologyCanvas.tsx registers them as nodeTypes/edgeTypes `topology`, and React Flow renders one per graph node and edge.
+  ['TopologyNodeCard', 'TopologyCanvas.tsx NODE_TYPES, rendered by React Flow for each node of type topology'],
+  ['NetworkSection', 'settings/page/section-panels.tsx lazy(() => import(...NetworkSection)), rendered as the Network section panel'],
+  ['TopologyEdgeLine', 'TopologyCanvas.tsx EDGE_TYPES, rendered by React Flow for each edge of type topology'],
   // A first-party glue app's tab: src/lib/citadel-apps/first-party/registry.ts GLUE_TABS loads it
   // by import() under its app id, and AppTabPane.tsx's GlueTabHost renders it as `<loaded.Tab`.
   ['CalendarMount', 'first-party/registry.ts GLUE_TABS, rendered by AppTabPane.tsx as <loaded.Tab'],

@@ -125,6 +125,13 @@ pub struct TurnServerCredential {
     /// When the credential stops being valid. `None` means the application asserts the
     /// credential does not expire (static coturn users); ephemeral providers must set it.
     pub expires_at: Option<SystemTime>,
+    /// What the application calls this server, carried to the path an allocation on it settles
+    /// ([`super::TurnAllocation::relay`]). `None` when the application named none.
+    pub relay: Option<super::TurnRelayIdentity>,
+    /// This server's rank: lower is preferred (DNS SRV order), `None` ranks below every number.
+    /// Read only when the attempt's [`TurnPreference`](citadel_types::proto::TurnPreference)
+    /// prefers owned relays (`preferred`).
+    pub priority: Option<u8>,
 }
 
 impl TurnServerCredential {
@@ -139,7 +146,21 @@ impl TurnServerCredential {
             username: username.into(),
             credential: credential.into(),
             expires_at,
+            relay: None,
+            priority: None,
         })
+    }
+
+    /// This server, ranked `priority` (lower is preferred).
+    pub fn with_priority(mut self, priority: u8) -> Self {
+        self.priority = Some(priority);
+        self
+    }
+
+    /// This server, named `relay` for the path an allocation on it settles.
+    pub fn with_relay(mut self, relay: super::TurnRelayIdentity) -> Self {
+        self.relay = Some(relay);
+        self
     }
 
     pub fn is_expired_at(&self, now: SystemTime) -> bool {
@@ -154,6 +175,8 @@ impl Debug for TurnServerCredential {
             .field("username", &"<redacted>")
             .field("credential", &"<redacted>")
             .field("expires_at", &self.expires_at)
+            .field("relay", &self.relay)
+            .field("priority", &self.priority)
             .finish()
     }
 }
@@ -177,11 +200,36 @@ pub struct TurnRelayConfig {
     /// (`race`). Expired credentials are skipped.
     pub servers: Vec<TurnServerCredential>,
     pub policy: TurnPolicy,
+    /// How servers of different priority are chosen among: the node's (`NodeBuilder::
+    /// with_turn_preference`), set when the node takes the config for an attempt.
+    pub preference: citadel_types::proto::TurnPreference,
+    /// Whether servers are ranked by priority at all, our relays first: the node's
+    /// `PathRanking::prefers_owned_relay`, stamped with [`Self::preference`].
+    pub owned_first: bool,
 }
 
 impl TurnRelayConfig {
+    /// A config ranking servers by [`TurnPreference::OWNER_DEFAULT`](citadel_types::proto::
+    /// TurnPreference::OWNER_DEFAULT) and [`PathRanking::OWNER_DEFAULT`](citadel_types::proto::
+    /// PathRanking::OWNER_DEFAULT) until the node stamps its own.
     pub fn new(servers: Vec<TurnServerCredential>, policy: TurnPolicy) -> Self {
-        Self { servers, policy }
+        Self {
+            servers,
+            policy,
+            preference: citadel_types::proto::TurnPreference::OWNER_DEFAULT,
+            owned_first: citadel_types::proto::PathRanking::OWNER_DEFAULT.prefers_owned_relay(),
+        }
+    }
+
+    /// Takes the node's relay settings for this attempt: its preference, and from its path
+    /// ranking whether our relays are raced first.
+    pub fn stamp(
+        &mut self,
+        preference: &citadel_types::proto::TurnPreference,
+        ranking: &citadel_types::proto::PathRanking,
+    ) {
+        self.preference = preference.clone();
+        self.owned_first = ranking.prefers_owned_relay();
     }
 
     /// Servers whose credentials are still valid at `now`, in configured order.

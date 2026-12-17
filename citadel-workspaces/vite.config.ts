@@ -121,9 +121,15 @@ const BUILD_SEQ: number = Math.floor(Date.now() / 1000);
  * Read at build time only; the production Docker build copies it in (docker/ui/Dockerfile).
  */
 /** The icons only the Calendar draws: their own chunk, loaded with it (src/build/lazy-icons.ts). */
+const LUCIDE_BARREL: string = readFileSync(path.join(createRequire(path.resolve(__dirname, 'package.json')).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8');
 const CALENDAR_ICON_FILES: readonly string[] = lucideIconFiles(
   readFileSync(path.resolve(__dirname, 'src/components/calendar/calendar-icons.ts'), 'utf8'),
-  readFileSync(path.join(createRequire(path.resolve(__dirname, 'package.json')).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8'),
+  LUCIDE_BARREL,
+);
+/** The icons only the network path dialog and the Network settings section draw (same mechanism). */
+const NETWORK_PATH_ICON_FILES: readonly string[] = lucideIconFiles(
+  readFileSync(path.resolve(__dirname, 'src/components/network-path/network-path-icons.ts'), 'utf8'),
+  LUCIDE_BARREL,
 );
 const AGENT_CRATE_MANIFEST: string = path.resolve(__dirname, '../citadel-workspace-internal-service/Cargo.toml');
 
@@ -412,6 +418,9 @@ export default defineConfig(({ mode }) => {
               // Icons
               if (isLazyIcon(id, CALENDAR_ICON_FILES)) {
                 return 'calendar-icons';
+              }
+              if (isLazyIcon(id, NETWORK_PATH_ICON_FILES)) {
+                return 'network-path-icons';
               }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';

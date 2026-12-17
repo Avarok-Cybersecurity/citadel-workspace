@@ -38,6 +38,9 @@ pub fn config(
             urls,
             username: Some(user.to_string()),
             credential: Some(pass.to_string()),
+            label: None,
+            region: None,
+            priority: None,
         }],
         expires_at,
     }

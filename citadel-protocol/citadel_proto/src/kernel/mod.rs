@@ -99,4 +99,11 @@ pub struct KernelExecutorArguments<K, R: Ratchet, T: PlatformOps> {
     pub link_mode: crate::proto::link::LinkManagerMode,
     /// What the node opens a direct path to a peer on.
     pub direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
+    /// When a connection may switch to a better path (P3; carried, not yet acted on).
+    pub path_switch: citadel_types::proto::PathSwitchConfig,
+    /// How relays of different priority are chosen among (`turn_relay::preferred`).
+    pub turn_preference: citadel_types::proto::TurnPreference,
+    /// Which kind of path each traffic class prefers (P3; carried, and the source of whether TURN
+    /// races our relays first).
+    pub path_ranking: citadel_types::proto::PathRanking,
 }

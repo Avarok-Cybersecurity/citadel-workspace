@@ -51,6 +51,8 @@ pub(crate) mod remove_local_account;
 mod security_key;
 mod send_reliable;
 mod sign_in_management;
+pub(crate) mod topology;
+mod turn_test;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
 #[cfg(target_arch = "wasm32")]
@@ -399,6 +401,9 @@ where
         InternalServiceRequest::PeerDisconnect { .. } => {
             peer::disconnect::handle(this, uuid, command).await
         }
+        InternalServiceRequest::GetNetworkTopology { .. }
+        | InternalServiceRequest::PinPath { .. }
+        | InternalServiceRequest::UnpinPath { .. } => topology::handle(this, uuid, command).await,
 
         InternalServiceRequest::LocalDBGetKV { .. } => {
             local_db::get_kv::handle(this, uuid, command).await
@@ -478,6 +483,9 @@ where
 
         InternalServiceRequest::FetchLinkPreview { .. } => {
             link_preview::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::TestTurnServer { .. } => {
+            turn_test::handle(this, uuid, command).await
         }
         InternalServiceRequest::AppFetch { .. }
         | InternalServiceRequest::AppFetchCredit { .. }
@@ -878,6 +886,9 @@ fn refusal_response(
     if let Some(response) = crate::kernel::multipath::live::refusal(command, message) {
         return Some(HandledRequestResult { response, uuid });
     }
+    if let Some(response) = topology::refusal(command, message) {
+        return Some(HandledRequestResult { response, uuid });
+    }
     let response = match command {
         InternalServiceRequest::LocalDBSetKV {
             request_id,
@@ -1231,6 +1242,16 @@ fn refusal_response(
         InternalServiceRequest::FetchLinkPreview {
             request_id, cid, ..
         } => link_preview::failure(*cid, *request_id, LinkPreviewRefusal::Session),
+        InternalServiceRequest::TestTurnServer {
+            request_id,
+            cid,
+            server_id,
+        } => turn_test::failure(
+            *cid,
+            *request_id,
+            server_id.clone(),
+            citadel_internal_service_types::TurnTestRefusal::Session,
+        ),
         InternalServiceRequest::AppFetch {
             request_id, cid, ..
         }
@@ -1375,6 +1396,8 @@ pub(crate) fn requires_owned_session(command: &InternalServiceRequest) -> bool {
             | InternalServiceRequest::BrowserConsole { .. }
             // Asks a site on the account's behalf: only for its own windows.
             | InternalServiceRequest::FetchLinkPreview { .. }
+            // Tests a TURN server from this computer with the account's credentials: own windows only.
+            | InternalServiceRequest::TestTurnServer { .. }
             // Apps act only for a session the caller is attached to (kernel/apps).
             | InternalServiceRequest::AppFetch { .. }
             | InternalServiceRequest::AppFetchCredit { .. }

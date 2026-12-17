@@ -33,6 +33,9 @@ mod telemetry;
 mod update_setup;
 #[cfg(windows)]
 mod windows_shell;
+mod workspace_relays;
+#[cfg(test)]
+mod workspace_relays_tests;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {

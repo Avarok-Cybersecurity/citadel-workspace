@@ -228,6 +228,9 @@ pub enum Permission {
     /// Sign in to outside apps with this workspace account and keep what they were granted;
     /// needed at consent and at every use, so taking it away cuts every grant at once
     UseExternalApps,
+    /// Add, edit, disable and delete the workspace's own TURN servers (Workspace settings →
+    /// Network) and test them; their credentials are write-only, even to this permission
+    ManageNetwork,
 }
 
 impl Permission {
@@ -238,7 +241,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 54] = [
+    pub const ALL_VARIANTS: [Permission; 55] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -293,6 +296,7 @@ impl Permission {
         Self::AppInstallAllowGroupTopics,
         Self::ManageExternalApps,
         Self::UseExternalApps,
+        Self::ManageNetwork,
     ];
 
     /// Not called at runtime. Adding a variant to `Permission` fails to compile
@@ -354,6 +358,7 @@ impl Permission {
             Self::AppInstallAllowGroupTopics => (),
             Self::ManageExternalApps => (),
             Self::UseExternalApps => (),
+            Self::ManageNetwork => (),
         }
     }
 
@@ -687,6 +692,8 @@ impl DomainPermissions {
             // Workspace-wide: which outside apps exist, and whether a member may sign in to them,
             // are their standing in the workspace; no node's defaults hand either out.
             Permission::ManageExternalApps | Permission::UseExternalApps => false,
+            // Workspace-wide: the workspace's relays serve every member, not one node.
+            Permission::ManageNetwork => false,
         }
     }
 }

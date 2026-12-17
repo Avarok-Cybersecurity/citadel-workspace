@@ -14,8 +14,11 @@ mod group_delivery;
 mod group_end;
 mod group_limits;
 mod group_order;
+mod link_estimator;
+mod link_rank;
 mod nat_class;
 mod offer_strength;
+mod path_decision;
 mod path_plan;
 #[cfg(test)]
 mod path_plan_tests;
@@ -23,8 +26,16 @@ mod path_policy;
 mod path_policy_error;
 #[cfg(test)]
 mod path_policy_tests;
+mod path_rank;
+mod path_ranking;
+mod path_selection;
+mod path_selector;
+mod path_switch;
+mod quality_floor;
+mod smoothed_rtt;
 pub mod timing;
 mod transfer_failure;
+mod turn_preference;
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};
 pub use group_end::{GroupEndReason, GroupStateSource};
 pub use group_limits::{GroupMessageLimits, GroupMessageLimitsError, GroupMessageRefusal};
@@ -32,8 +43,13 @@ pub use group_order::{
     GroupLogLimits, GroupMessageId, GroupOrderBroken, GroupOrderInfo, GroupPosition,
     GroupReplayRefusal, MAX_SEALING_OVERHEAD_BYTES, MIN_REPLAY_BODY_BYTES,
 };
+pub use link_estimator::{LinkEstimator, LinkSample, PathMeasurement};
+pub use link_rank::{hop_rank, HopCost, LOSS_WEIGHT_MS};
 pub use nat_class::{IpTranslationClass, NatClass, PortTranslationClass};
 pub use offer_strength::{falls_short_of, stronger_offer};
+pub use path_decision::{
+    should_switch, CurrentPath, Decision, DrainReason, PathHealth, PathState, SwitchReason,
+};
 pub use path_plan::{
     effective_plan, EffectivePlan, PairFeasibility, PathOffer, PathRestrictions, PlannedPath,
 };
@@ -41,7 +57,15 @@ pub use path_policy::{
     PathClass, PathClasses, PathKind, PathPolicy, PathPolicyError, PathRule, MAX_ATTEMPT_TIMEOUT,
     MIN_ATTEMPT_TIMEOUT,
 };
+pub use path_rank::{rank, Candidate, MeasuredQuality};
+pub use path_ranking::{PathRanking, PathRankingError, RankedPath, TrafficClass};
+pub use path_selection::{PathView, SelectReason, SelectWarning, Selection, Step};
+pub use path_selector::PathSelector;
+pub use path_switch::PathSwitchConfig;
+pub use quality_floor::{FloorBreaches, QualityFloor, QualityFloors};
+pub use smoothed_rtt::SmoothedRtt;
 pub use transfer_failure::TransferFailure;
+pub use turn_preference::TurnPreference;
 
 #[derive(Copy, Clone, Serialize, Deserialize, Debug)]
 #[cfg_attr(feature = "typescript", derive(TS))]
