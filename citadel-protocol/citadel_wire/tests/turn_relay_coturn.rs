@@ -189,8 +189,10 @@ async fn quic_runs_over_the_relay(#[case] transport: &str) {
     alloc.bind_channel(dialer_addr).await.unwrap();
     let relayed = alloc.relayed_addr();
 
+    let identity = citadel_wire::quic::QuicIdentity::generate().unwrap();
     let mut listener =
-        QuicServer::new_self_signed_relayed(Arc::new(TurnRelaySocket::new(alloc))).unwrap();
+        QuicServer::new_self_signed_relayed(Arc::new(TurnRelaySocket::new(alloc)), &identity)
+            .unwrap();
     let client = citadel_wire::quic::QuicClient::new_no_verify(dialer).unwrap();
     let cfg = relayed_client_config(citadel_wire::quic::insecure::configure_client());
 

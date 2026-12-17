@@ -3,6 +3,8 @@
 
 #[cfg(all(test, feature = "localhost-testing", unix))]
 mod kill;
+#[cfg(all(test, feature = "localhost-testing"))]
+pub mod moves;
 
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod pair {

@@ -12,6 +12,7 @@ mod respond;
 mod seal;
 mod settings;
 mod side;
+mod side_meet;
 mod stages;
 mod state;
 mod up;
@@ -97,6 +98,8 @@ pub(crate) struct Held {
 pub(crate) struct Side {
     pub(crate) attempt: Attempt,
     pub(crate) deadline: Millis,
+    /// Waiting on the meeting that comes before its first stage (`side_meet`).
+    pub(crate) meeting: bool,
 }
 
 /// One link's pure state machine.

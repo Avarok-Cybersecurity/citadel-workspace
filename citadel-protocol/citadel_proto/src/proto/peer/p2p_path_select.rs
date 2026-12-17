@@ -77,6 +77,11 @@ impl SelectSlot {
         self.pinned.notified().await
     }
 
+    /// Wakes the driver for a step now (a drain was asked for).
+    pub(crate) fn nudge(&self) {
+        self.pinned.notify_one();
+    }
+
     pub(crate) fn set_policy(&self, ranking: PathRanking, cfg: PathSwitchConfig) {
         *self.policy.lock() = Some((ranking, cfg));
     }

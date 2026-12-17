@@ -1,6 +1,7 @@
 //! What both ends of a WebRTC peer connection agree on, whether a browser holds it or a native
 //! node does (`webrtc`).
 
+use serde::{Deserialize, Serialize};
 use std::io;
 
 /// Which end of the exchange a peer connection is.
@@ -38,17 +39,25 @@ pub const UDP_DATACHANNEL_LABEL: &str = "citadel-udp";
 /// channel), so a fixed high id never collides with them.
 pub const UDP_DATACHANNEL_ID: u16 = 101;
 
-/// The SHA-256 digests of the certificates the two ends' DTLS is bound to.
+/// The SHA-256 digests of the certificates the two ends' DTLS (WebRTC) or TLS (P2P QUIC) is
+/// bound to, as one end sees them.
 ///
-/// Each end of a connection checks the other's certificate against the description it was given,
-/// so the two ends are who they think only once they have confirmed these to each other.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Each end checks only that the other holds the key of the certificate it presented, so the two
+/// ends are who they think only once they have confirmed these to each other over their
+/// authenticated session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fingerprints {
     pub local: [u8; 32],
     pub remote: [u8; 32],
 }
 
 impl Fingerprints {
+    /// Whether `peer`, what the other end sees, is the mirror of what this end sees: nothing
+    /// presented a certificate of its own to either end.
+    pub fn confirmed_by(&self, peer: &Fingerprints) -> bool {
+        peer.local == self.remote && peer.remote == self.local
+    }
+
     /// The certificates named by this end's description and the peer's.
     pub fn of(local_sdp: &str, remote_sdp: &str) -> io::Result<Self> {
         Ok(Self {
@@ -102,6 +111,29 @@ mod tests {
             .iter()
             .map(|f| format!("a=fingerprint:{f}\r\n"));
         format!("v=0\r\n{}m=application 9\r\n", lines.collect::<String>())
+    }
+
+    #[test]
+    fn only_the_mirror_of_what_an_end_sees_confirms_it() {
+        let seen = Fingerprints {
+            local: [1; 32],
+            remote: [2; 32],
+        };
+        let mirror = Fingerprints {
+            local: [2; 32],
+            remote: [1; 32],
+        };
+        assert!(seen.confirmed_by(&mirror));
+        assert!(!seen.confirmed_by(&seen));
+        let interposed = Fingerprints {
+            local: [3; 32],
+            ..mirror
+        };
+        assert!(!seen.confirmed_by(&interposed));
+        assert!(!seen.confirmed_by(&Fingerprints {
+            remote: [3; 32],
+            ..mirror
+        }));
     }
 
     #[test]

@@ -16,16 +16,17 @@ use citadel_types::crypto::{SecBuffer, SecurityLevel};
 use citadel_wire::exports::tokio_rustls::rustls;
 use citadel_wire::udp_traversal::udp_hole_puncher::PunchBudget;
 
-use super::context::{P2pLinkContext, WeakSession};
+use super::context::P2pLinkContext;
 use super::direct::{open_direct_path, DirectStage};
 use super::failure::link_failure;
 use super::handles::{OpenedRoute, P2pChannel, P2pPath, P2pSeal, P2pTarget};
+use super::turn::open_bound_relayed_path;
 use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::hole_punch_crypt::generate_hole_punch_crypt_container;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
-use crate::proto::peer::turn_p2p::open_relayed_path;
+use crate::proto::peer::quic_binding::QuicBinding;
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
 
@@ -41,7 +42,8 @@ fn failed(stage: PathStage, failure: StageFailure) -> PathFailure {
 
 impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
     fn session(&self, stage: PathStage) -> Result<CitadelSession<R, T>, PathFailure> {
-        upgrade(&self.ctx.session).ok_or(failed(stage, StageFailure::SessionGone))
+        CitadelSession::upgrade_weak(&self.ctx.session)
+            .ok_or(failed(stage, StageFailure::SessionGone))
     }
 
     fn tls(&self, session: &CitadelSession<R, T>) -> Option<Arc<rustls::ClientConfig>> {
@@ -79,6 +81,20 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         // A P2P stage is an upgrade in progress, as a campaign's attempt is.
         ctx.cell.resume_upgrading();
         let sync_time = self.meet(trigger, at).await?;
+        self.open_stage(stage, sync_time).await
+    }
+
+    /// Opens one P2P stage both ends begin at `sync_time`: the punch or the relay, its QUIC
+    /// connection bound to the pair's session (`quic_binding`). A sideways move
+    /// (`link::p2p::moves`) runs it outside the core's attempts.
+    pub(crate) async fn open_stage(
+        &self,
+        stage: TimedStage,
+        sync_time: Instant,
+    ) -> Result<OpenedRoute, PathFailure> {
+        let ctx = &self.ctx;
+        let at = stage.stage;
+        let binding = QuicBinding::new(ctx.quic_proof).map_err(|e| failed(at, link_failure(e)))?;
         match at {
             PathStage::Direct => {
                 let session = self.session(at)?;
@@ -99,7 +115,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                         .liveness()
                         .map_err(|_| failed(at, StageFailure::Unsupported))?,
                     tls,
-                    peer_nat_info: ctx.peer_nat_info.clone(),
+                    binding,
                     budget: PunchBudget::within_stage(stage.timeout),
                 };
                 drop(session);
@@ -116,13 +132,14 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                     .tls(&session)
                     .ok_or(failed(at, StageFailure::Unsupported))?;
                 drop(session);
-                open_relayed_path(
+                open_bound_relayed_path(
                     &ctx.app,
                     &config,
                     ctx.local_cid,
                     ctx.peer_cid,
                     &ctx.peer_nat_info,
                     tls,
+                    &binding,
                 )
                 .await
                 .map(OpenedRoute::Turn)
@@ -131,10 +148,6 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
             _ => Err(failed(at, StageFailure::Unsupported)),
         }
     }
-}
-
-fn upgrade<R: Ratchet, T: PlatformOps>(weak: &WeakSession<R, T>) -> Option<CitadelSession<R, T>> {
-    CitadelSession::upgrade_weak(weak)
 }
 
 impl<R: Ratchet, T: PlatformOps> LinkEstablisher for P2pEstablisher<R, T> {
@@ -174,7 +187,8 @@ impl<R: Ratchet, T: PlatformOps> LinkEstablisher for P2pEstablisher<R, T> {
     ) -> Fut<'a, Result<Link<Self, Sealed>, SealFailure>> {
         Box::pin(async move {
             let ctx = &self.ctx;
-            let session = upgrade(&ctx.session).ok_or(SealFailure::PathLost)?;
+            let session =
+                CitadelSession::upgrade_weak(&ctx.session).ok_or(SealFailure::PathLost)?;
             let route_id = citadel_link::PathHandle::route_id(link.path());
             let opened = link.path().take_route();
             let facts = opened.and_then(|o| o.into_facts(route_id, ctx, params.settings.udp_mode));

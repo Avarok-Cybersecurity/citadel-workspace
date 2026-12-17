@@ -72,6 +72,7 @@ pub(super) fn config(local_cid: u64, peer_cid: u64, settings: LinkSettings) -> L
         in_band: true,
         reseal: true,
         reattach: false,
+        ordered_by_traffic: false,
     };
     LinkConfig {
         kind: LinkKind::Peer {

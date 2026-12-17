@@ -143,8 +143,8 @@ impl PlatformOps for NativeIO {
             if plan.is_server_only() {
                 return AttemptReport::nothing_attached(vec![]);
             }
-            match transport {
-                PathTransport::Quic => {}
+            let quic_proof = match transport {
+                PathTransport::Quic { proof } => proof,
                 PathTransport::Nothing => return AttemptReport::nothing_attached(vec![]),
                 PathTransport::WebRtc {
                     proof: peer_proof, ..
@@ -166,7 +166,7 @@ impl PlatformOps for NativeIO {
                     };
                     return super::native_rtc::run(attempt, &plan, tls).await;
                 }
-            }
+            };
             let encrypted_config_container = generate_hole_punch_crypt_container(
                 endpoint_ratchet,
                 SecurityLevel::Standard,
@@ -193,6 +193,7 @@ impl PlatformOps for NativeIO {
                 session_security_settings,
                 session_alive,
                 plan.steps,
+                quic_proof,
             )
             .await
         }

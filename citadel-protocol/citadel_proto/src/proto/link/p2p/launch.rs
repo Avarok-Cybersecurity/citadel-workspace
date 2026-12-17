@@ -16,6 +16,7 @@ use crate::proto::node_result::{NodeResult, PeerChannelCreated};
 use crate::proto::peer::channel::{PeerChannel, UdpChannel};
 use crate::proto::peer::class_gates::ClassGates;
 use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
+use crate::proto::peer::kex_order;
 use crate::proto::peer::kex_path::{self, KexPath};
 use crate::proto::peer::p2p_campaign;
 use crate::proto::peer::p2p_path::CampaignEndGuard;
@@ -117,6 +118,11 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
         channel: channel.into(),
         udp_rx_opt,
     });
+    // The order both ends asked for in their signed stages, when both signed (`kex_order`).
+    let ranking = session.session_manager.path_ranking();
+    let terms = guard.cell().move_slot().kex_terms();
+    let orders = kex_order::agreed(&ranking, terms.own_signed, terms.peer);
+    guard.cell().move_slot().set_orders(orders);
     let stamped = kex_path::stamped_plan(kex_path.as_ref());
     guard
         .cell()
@@ -127,7 +133,7 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn);
     crate::proto::peer::p2p_select_driver::spawn(
         guard.cell().clone(),
-        session.session_manager.path_ranking(),
+        ranking,
         session.session_manager.path_switch_config(),
         crate::proto::peer::p2p_select_driver::SelectFacts::of(&plan),
     );
@@ -207,6 +213,10 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
         direct_impossible: false,
         sync_time,
         cell: channel.p2p_path_cell(),
+        relay_keepalive_until_call_end: session
+            .session_manager
+            .path_switch_config()
+            .relay_keepalive_until_call_end,
     }))
 }
 

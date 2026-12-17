@@ -686,7 +686,8 @@ pub mod prelude {
         rank as rank_paths, Candidate, EffectivePlan, MeasuredQuality, PathClass, PathClasses,
         PathKind, PathOffer, PathPolicy, PathPolicyError, PathRanking, PathRankingError,
         PathRestrictions, PathRule, PathSwitchConfig, PlannedPath, RankedPath, SmoothedRtt,
-        TrafficClass, TurnPreference, MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
+        StageOrder, StageOrders, TrafficClass, TurnPreference, MAX_ATTEMPT_TIMEOUT,
+        MIN_ATTEMPT_TIMEOUT,
     };
     pub use citadel_types::proto::{
         should_switch, CurrentPath, Decision, DrainReason, FloorBreaches, PathHealth, PathState,

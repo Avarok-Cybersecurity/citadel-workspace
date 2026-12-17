@@ -2,6 +2,7 @@
 //! `native_connect.rs`).
 
 use super::*;
+use citadel_wire::quic::QuicIdentity;
 
 /// The kind of path a P2P QUIC connection runs over, and what tunes its transport.
 #[derive(Copy, Clone, Debug)]
@@ -12,32 +13,21 @@ pub enum P2pQuicPath {
     Relayed,
 }
 
-/// Connect to a QUIC peer using an existing endpoint.
+/// Connect to a QUIC peer using an existing endpoint, presenting `identity`.
 ///
-/// Shared helper used by both the C2S connect path (via
-/// [`TcpToQuicUpgrade`]) and the P2P hole-punch initiator path.
-pub async fn quic_p2p_connect(
+/// The peer's certificate is held only to proving it holds the key; which certificate it must be
+/// is confirmed over the pair's session afterwards (`peer::quic_binding`). A P2P peer has no CA,
+/// and the TLS domain a key exchange carries names the server's C2S certificate, never the
+/// peer's, so neither takes part.
+async fn quic_p2p_connect(
     quic_endpoint: citadel_wire::exports::Endpoint,
     timeout: Option<Duration>,
-    domain: TlsDomain,
     remote: SocketAddr,
-    secure_client_config: Arc<ClientConfig>,
-    require_cert_verification: bool,
+    identity: &QuicIdentity,
     path: P2pQuicPath,
 ) -> io::Result<GenericNetworkStream> {
     log::trace!(target: "citadel", "Connecting to QUIC node {remote:?} over {path:?} path");
-    let cfg = if domain.is_some() {
-        citadel_wire::quic::rustls_client_config_to_quinn_config(secure_client_config)?
-    } else if require_cert_verification {
-        // Strict client policy: a peer that supplies no domain would force the accept-any-cert QUIC
-        // path. Refuse rather than silently downgrade to no verification.
-        return Err(generic_error(
-            "Certificate verification is required, but the peer advertised no domain (would force an insecure QUIC connection)",
-        ));
-    } else {
-        citadel_wire::quic::insecure::configure_client()
-    };
-
+    let cfg = identity.client_config().map_err(generic_error)?;
     let cfg = match path {
         P2pQuicPath::Direct(liveness) => citadel_wire::quic::direct_client_config(cfg, liveness),
         P2pQuicPath::Relayed => citadel_wire::quic::relayed_client_config(cfg),
@@ -46,11 +36,7 @@ pub async fn quic_p2p_connect(
 
     let (conn, sink, stream) = citadel_io::time::timeout(
         timeout.unwrap_or(TCP_CONN_TIMEOUT),
-        quic_endpoint.connect_biconn_with(
-            remote,
-            domain.as_deref().unwrap_or(SELF_SIGNED_DOMAIN),
-            Some(cfg),
-        ),
+        quic_endpoint.connect_biconn_with(remote, SELF_SIGNED_DOMAIN, Some(cfg)),
     )
     .await?
     .map_err(generic_error)?;
@@ -63,14 +49,16 @@ pub async fn quic_p2p_connect(
     ))
 }
 
-/// Create a QUIC listener from a hole-punched UDP socket (non-initiator), holding the path with
-/// `liveness`.
+/// Create a QUIC listener presenting `identity` from a hole-punched UDP socket (non-initiator),
+/// holding the path with `liveness`.
 pub fn p2p_listener_from_socket(
     socket: citadel_io::tokio::net::UdpSocket,
     liveness: PathLiveness,
     local_addr: SocketAddr,
+    identity: &QuicIdentity,
 ) -> io::Result<(GenericNetworkListener, SocketAddr)> {
-    let node = QuicServer::new_self_signed_direct(socket, liveness).map_err(generic_error)?;
+    let node =
+        QuicServer::new_self_signed_direct(socket, liveness, identity).map_err(generic_error)?;
     crate::proto::misc::native_bind::create_listener(
         ServerMode::P2P(NativeP2PConfig::self_signed()),
         None,
@@ -79,40 +67,32 @@ pub fn p2p_listener_from_socket(
     )
 }
 
-/// Connect to a peer via QUIC using a hole-punched UDP socket (initiator), holding the path with
-/// `liveness`.
+/// Connect to a peer via QUIC using a hole-punched UDP socket (initiator), presenting `identity`
+/// and holding the path with `liveness`.
 pub async fn p2p_connect_from_socket(
     socket: citadel_io::tokio::net::UdpSocket,
     remote_addr: SocketAddr,
-    domain: TlsDomain,
     client_config: Arc<ClientConfig>,
+    identity: &QuicIdentity,
     liveness: PathLiveness,
     timeout: Option<Duration>,
 ) -> io::Result<GenericNetworkStream> {
     let quic_endpoint =
-        QuicClient::new_with_rustls_config(socket, client_config.clone()).map_err(generic_error)?;
-    quic_p2p_connect(
-        quic_endpoint.endpoint,
-        timeout,
-        domain,
-        remote_addr,
-        client_config,
-        // P2P hole-punched peers use ephemeral self-signed certs (no CA exists for them); the
-        // ratchet layer authenticates the peer, so cert verification is not applicable here.
-        false,
-        P2pQuicPath::Direct(liveness),
-    )
-    .await
+        QuicClient::new_with_rustls_config(socket, client_config).map_err(generic_error)?;
+    let path = P2pQuicPath::Direct(liveness);
+    quic_p2p_connect(quic_endpoint.endpoint, timeout, remote_addr, identity, path).await
 }
 
-/// Create a QUIC listener over a TURN allocation (the relay's allocating peer).
+/// Create a QUIC listener presenting `identity` over a TURN allocation (the relay's allocating
+/// peer).
 pub fn p2p_listener_from_relay(
     allocation: Arc<citadel_wire::udp_traversal::turn_relay::TurnAllocation>,
+    identity: &QuicIdentity,
 ) -> io::Result<GenericNetworkListener> {
     let relayed_addr = allocation.relayed_addr();
     let socket =
         Arc::new(citadel_wire::udp_traversal::turn_relay::TurnRelaySocket::new(allocation));
-    let node = QuicServer::new_self_signed_relayed(socket).map_err(generic_error)?;
+    let node = QuicServer::new_self_signed_relayed(socket, identity).map_err(generic_error)?;
     crate::proto::misc::native_bind::create_listener(
         ServerMode::P2P(NativeP2PConfig::self_signed()),
         None,
@@ -133,30 +113,25 @@ pub enum RelayDialerSocket {
 pub async fn p2p_connect_relayed(
     socket: RelayDialerSocket,
     relayed_addr: SocketAddr,
-    domain: TlsDomain,
     client_config: Arc<ClientConfig>,
+    identity: &QuicIdentity,
     timeout: Option<Duration>,
 ) -> io::Result<GenericNetworkStream> {
     let quic_endpoint = match socket {
-        RelayDialerSocket::Udp(socket) => {
-            QuicClient::new_with_rustls_config(socket, client_config.clone())
-        }
+        RelayDialerSocket::Udp(socket) => QuicClient::new_with_rustls_config(socket, client_config),
         RelayDialerSocket::OwnRelay(allocation) => QuicClient::new_relayed_over(
             Arc::new(citadel_wire::udp_traversal::turn_relay::TurnRelaySocket::new(allocation)),
-            client_config.clone(),
+            client_config,
         ),
     }
     .map_err(generic_error)?;
+    let path = P2pQuicPath::Relayed;
     quic_p2p_connect(
         quic_endpoint.endpoint,
         timeout,
-        domain,
         relayed_addr,
-        client_config,
-        // Same as the hole-punched path: the peer's certificate is ephemeral and self-signed; the
-        // ratchet layer authenticates the peer.
-        false,
-        P2pQuicPath::Relayed,
+        identity,
+        path,
     )
     .await
 }

@@ -1,0 +1,78 @@
+use super::*;
+
+fn terms(to: Option<Leg>, on: Leg) -> Terms {
+    Terms { to, on }
+}
+
+/// Both ends compute the same move from the same two terms, passing opposite `leads`.
+fn both(a: Terms, b: Terms) -> Option<PathStage> {
+    let at_a = agree(a, b, true);
+    assert_eq!(
+        at_a,
+        agree(b, a, false),
+        "the two ends must agree on {a:?} / {b:?}"
+    );
+    at_a
+}
+
+#[test]
+fn either_end_s_ask_moves_the_pair_both_ways() {
+    use Leg::*;
+    assert_eq!(
+        both(terms(Some(Turn), Direct), terms(None, Direct)),
+        Some(PathStage::Turn)
+    );
+    assert_eq!(
+        both(terms(None, Direct), terms(Some(Turn), Direct)),
+        Some(PathStage::Turn)
+    );
+    assert_eq!(
+        both(terms(Some(Direct), Turn), terms(None, Turn)),
+        Some(PathStage::Direct)
+    );
+    assert_eq!(
+        both(terms(None, Turn), terms(Some(Direct), Turn)),
+        Some(PathStage::Direct)
+    );
+}
+
+#[test]
+fn crossing_asks_follow_the_leading_end() {
+    use Leg::*;
+    // On Direct, the leader asks for TURN and the follower for Direct (already there): TURN.
+    assert_eq!(
+        both(terms(Some(Turn), Direct), terms(Some(Direct), Direct)),
+        Some(PathStage::Turn)
+    );
+    // The other way round: the leader's ask names where the pair is, so nothing moves.
+    assert_eq!(
+        both(terms(Some(Direct), Direct), terms(Some(Turn), Direct)),
+        None
+    );
+}
+
+#[test]
+fn no_move_unless_both_ends_are_on_the_same_p2p_path() {
+    use Leg::*;
+    // One end already fell back to the server relay: the heal, not a move, brings it back.
+    assert_eq!(
+        both(terms(Some(Turn), Direct), terms(None, ServerRelay)),
+        None
+    );
+    assert_eq!(both(terms(Some(Direct), Turn), terms(None, Direct)), None);
+    // Never a move onto, or off, the server relay; and no ask, no move.
+    assert_eq!(
+        both(terms(Some(ServerRelay), Turn), terms(None, Turn)),
+        None
+    );
+    assert_eq!(
+        both(terms(Some(Direct), ServerRelay), terms(None, ServerRelay)),
+        None
+    );
+    assert_eq!(both(terms(None, Turn), terms(None, Turn)), None);
+    // Control: the same ask from a shared P2P path does move.
+    assert_eq!(
+        both(terms(Some(Direct), Turn), terms(None, Turn)),
+        Some(PathStage::Direct)
+    );
+}

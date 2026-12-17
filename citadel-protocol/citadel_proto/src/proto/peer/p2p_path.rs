@@ -88,6 +88,8 @@ struct PathShared {
     quality: super::p2p_path_quality::PathQuality,
     /// Each traffic class's selection and pin (`p2p_path_select`).
     select: super::p2p_path_select::SelectSlot,
+    /// The agreed stage order and sideways moves (`p2p_move_slot`).
+    moves: super::p2p_move_slot::MoveSlot,
 }
 
 impl P2pPathCell {
@@ -111,6 +113,7 @@ impl P2pPathCell {
             files_on_relay: AtomicBool::new(false),
             quality: Default::default(),
             select: Default::default(),
+            moves: Default::default(),
         }))
     }
 
@@ -120,6 +123,10 @@ impl P2pPathCell {
 
     pub(crate) fn select_slot(&self) -> &super::p2p_path_select::SelectSlot {
         &self.0.select
+    }
+
+    pub(crate) fn move_slot(&self) -> &super::p2p_move_slot::MoveSlot {
+        &self.0.moves
     }
 
     pub fn get(&self) -> P2pPath {

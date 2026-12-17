@@ -29,6 +29,10 @@ pub(crate) mod launch;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod managed;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod moves;
+#[cfg(not(target_family = "wasm"))]
+mod order;
+#[cfg(not(target_family = "wasm"))]
 mod outcome;
 #[cfg(not(target_family = "wasm"))]
 mod release;
