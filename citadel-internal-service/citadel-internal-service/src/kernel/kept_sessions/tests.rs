@@ -76,6 +76,7 @@ async fn a_session_whose_time_ran_out_while_closed_is_reported_signed_out() {
         crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
         crate::kernel::requests::file::os_launcher_fake::recording(),
         CertVerification::SelfSignedAccepted,
+        crate::tenant_host::for_tests(),
     );
     let svc = svc.with_kept_sessions(shelf.clone());
     restore_kept_sessions(&svc);

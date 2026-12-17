@@ -12,7 +12,7 @@
 //   [--ignore-tls-errors]  (WebKit has neither of the two above: this turns certificate checks off
 //                           for the whole context, so a WebKit run proves the dial, not the check)
 import { parseArgs } from 'node:util';
-import { DIRECT_PATH, account, act, expect, openAgent, pair, playwrightFrom, step, waitFor as waitForWithin } from './drive.mjs';
+import { DIRECT_PATH, TENANT_HOST_SUFFIX, account, act, expect, openAgent, pair, playwrightFrom, step, waitFor as waitForWithin } from './drive.mjs';
 
 const { positionals, values: opt } = parseArgs({
     allowPositionals: true,
@@ -46,7 +46,7 @@ const PATH_MS = 60_000;
 // Memory holds no lock (so the wait is never reached), and the only agent's lease is claimed over
 // a store memory never shares.
 const AGENT = { stun_servers: opt.stun.split(','), backend: { kind: 'in_memory' }, server_certificate: certificate,
-    store_lock_wait_ms: 1000, role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc, direct_path: DIRECT_PATH };
+    store_lock_wait_ms: 1000, role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc, direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX };
 const stamp = Date.now();
 const waitFor = (page, kinds) => waitForWithin(page, kinds, STEP_MS);
 const tryEval = (page, fn, arg) => page.evaluate(fn, arg);

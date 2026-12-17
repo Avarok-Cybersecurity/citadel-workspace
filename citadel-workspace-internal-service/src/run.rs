@@ -121,6 +121,8 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         std::env::var(DIRECT_PATH_ENV).ok().as_deref(),
         opts.direct_path.as_deref(),
     )?;
+    // Which hosts are hosted workspaces: after the settings above, so their refusals come first.
+    let tenant_hosts = opts.tenant_hosts()?;
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -192,6 +194,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         browser_transfers,
         SystemLauncher::shared(),
         server_certificate::SERVER_CERTIFICATE,
+        tenant_hosts,
     )
     .with_supervisor(AGENT_SUPERVISOR)
     .with_stop_on_signal()

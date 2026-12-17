@@ -11,6 +11,7 @@ import { createControlPlane, type ControlPlane } from '@/lib/onboarding/control-
 import { forgetIssuedClaim } from '@/lib/onboarding/claim-handoff';
 import { clearDraft } from '@/lib/onboarding/create-flow';
 import type { ContractFake } from '@/lib/onboarding/__tests__/contract-fake';
+import type { Billing } from '@/lib/deployment/page-meta';
 
 let tokens: number = 0;
 export const resets: string[] = [];
@@ -36,13 +37,16 @@ declare global {
   }
 }
 
-export function renderFlow(fake: ContractFake, at: string = '/create', redirect: (url: string) => void = vi.fn()): RenderResult {
+// `billing` defaults to production's 'enabled': every spec but the billing-off one drives paid plans.
+export function renderFlow(
+  fake: ContractFake, at: string = '/create', redirect: (url: string) => void = vi.fn(), billing: Billing = 'enabled',
+): RenderResult {
   const api: ControlPlane = createControlPlane(fake.fetch, '/api');
   return render(
     <MemoryRouter initialEntries={[at]}>
       <Routes>
-        <Route path="/create" element={<CreateWorkspaceFlow api={api} redirect={redirect} />} />
-        <Route path="/create/done" element={<CreateWorkspaceFlow api={api} redirect={redirect} />} />
+        <Route path="/create" element={<CreateWorkspaceFlow api={api} redirect={redirect} billing={billing} />} />
+        <Route path="/create/done" element={<CreateWorkspaceFlow api={api} redirect={redirect} billing={billing} />} />
         <Route path="/" element={<p>landing</p>} />
       </Routes>
     </MemoryRouter>,

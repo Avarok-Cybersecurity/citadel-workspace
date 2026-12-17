@@ -19,6 +19,8 @@ import { handleWebhook } from "./webhook.mjs";
 import { admissionAnywhere, admissionOf, reachable, WELL_KNOWN_PATH, wellKnownOf } from "./discovery.mjs";
 import { slugHost } from "./tenant-domains.mjs";
 import { serveUi } from "./ui.mjs";
+import { ROBOTS_PATH } from "./content-signal.mjs";
+import { noindexed, robotsDisallowAll } from "./deployment.mjs";
 import { serveSupport, supportRoute } from "./support.mjs";
 import { SupportStore } from "./support-store.mjs";
 import { BugReportStore } from "./bug-report-store.mjs";
@@ -90,6 +92,13 @@ export async function dispatch(request, env) {
   const io = ioFor(env);
   const tenant = await routeOf(io, cfg, url);
   if (tenant !== null) return toTenant(io, cfg, tenant, request, env);
+  if (cfg.deployment.indexable) return controlHost(io, cfg, env, request, url);
+  // A deployment kept out of search results: its own robots.txt, and the header on every answer.
+  if (url.pathname === ROBOTS_PATH) return noindexed(robotsDisallowAll());
+  return noindexed(await controlHost(io, cfg, env, request, url));
+}
+
+async function controlHost(io, cfg, env, request, url) {
   if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url, turnConfig(env));
   if (request.method === "GET" && url.pathname === WELL_KNOWN_PATH) return serveControlWellKnown(cfg);
   if (url.pathname.startsWith(SIGN_IN_PREFIX)) return signIn(io, cfg, request, url);

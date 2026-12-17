@@ -1,5 +1,6 @@
 import { agentRunCommand, type AgentPlatform } from '@/lib/agent-download';
 import { readLoopbackAgentOrigin } from '@/lib/websocket-service/resolve-url';
+import { pageTenantDomain } from '@/lib/deployment/page-meta';
 
 /**
  * The command that starts the agent for this page. Derived from the page, so the command is right
@@ -12,5 +13,6 @@ export function runCommandForThisPage(candidates: readonly AgentPlatform[]): str
     platform: candidates[0] ?? 'linux-x64',
     pageOrigin: window.location.origin,
     loopbackOrigin: readLoopbackAgentOrigin(document),
+    tenantDomain: pageTenantDomain(),
   });
 }

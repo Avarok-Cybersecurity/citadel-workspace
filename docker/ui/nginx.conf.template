@@ -111,7 +111,7 @@ map $http_host $ws_host_allowed {
 # (connect-src) are Cloudflare Web Analytics, which the hosted edge injects into every page;
 # here too they are permitted for the single policy, and used only if a Cloudflare zone injects.
 map $host $csp {
-    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} ${LOOPBACK_BRIDGE_ORIGIN} wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} ${LOOPBACK_BRIDGE_ORIGIN} wss://*.${CITADEL_TENANT_DOMAIN} https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 }
 
 server {
@@ -431,6 +431,10 @@ server {
         # for a local build. NOT part of the CSP - it is a Citadel protocol address, not an origin
         # the browser ever connects to; the agent dials it, from the user's own machine.
         sub_filter 'name="citadel-default-server" content=""' 'name="citadel-default-server" content="${DEFAULT_WORKSPACE_SERVER}"';
+
+        # ...and the domain hosted workspaces live under, which the page needs to tell
+        # `acme.work.avarok.net` (dialled over wss on 443) from a server with a port of its own.
+        sub_filter 'name="citadel-tenant-domain" content=""' 'name="citadel-tenant-domain" content="${CITADEL_TENANT_DOMAIN}"';
 
         # `once` is per-STRING, not per-location: each sub_filter above still replaces its
         # own first match. Kept `on` so nginx stops scanning the body after each hit.

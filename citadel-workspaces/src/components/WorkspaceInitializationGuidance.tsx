@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { pageTenantDomain } from '@/lib/deployment/page-meta';
 
 /**
  * What the initialization prompt is actually asking for, in words.
@@ -32,7 +33,7 @@ export function WorkspaceInitializationGuidance(): JSX.Element {
   return (
     <div className="space-y-2 text-sm text-muted-foreground">
       <p>
-        <span className="font-medium text-foreground">Created this workspace at work.avarok.net?</span>{' '}
+        <span className="font-medium text-foreground">Created this workspace at {pageTenantDomain()}?</span>{' '}
         Enter the <span className="font-medium text-foreground">claim code</span> you were shown
         when you created it. It makes you the workspace&rsquo;s owner.
       </p>

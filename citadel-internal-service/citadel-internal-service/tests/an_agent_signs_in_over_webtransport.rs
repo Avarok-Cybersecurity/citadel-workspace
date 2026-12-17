@@ -34,6 +34,7 @@ async fn spawn_agent(
         common::test_transfers(),
         common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
+        common::test_tenant_hosts(),
     )
     .await?;
     let mut builder = NodeBuilder::default();

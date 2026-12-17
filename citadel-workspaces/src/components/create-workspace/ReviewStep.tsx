@@ -7,7 +7,11 @@ import { STORAGE_ADDON, formatUsd, isPaid, quote, tierById, type PlanSelection, 
 import { INTERVAL_NAME } from './PlanStep';
 import { StepHeading } from './StepHeading';
 import { TurnstileWidget } from './TurnstileWidget';
-import { TURNSTILE_ACTION, TURNSTILE_SITEKEY } from '@/lib/onboarding/turnstile';
+import { TURNSTILE_ACTION } from '@/lib/onboarding/turnstile';
+import { readTurnstileSiteKey, stagingProofOffer } from '@/lib/deployment/page-meta';
+import { stagingProofToken } from '@/lib/onboarding/staging-proof';
+import type { HumanCheck } from '@/lib/onboarding/tenant-request';
+import { StagingPasswordField } from './StagingPasswordField';
 import { TermsAcceptanceModal } from '@/components/terms/TermsAcceptanceModal';
 import { CUSTOMER_TERMS_DOCUMENT, PLATFORM_TERMS_DOCUMENT } from '@/lib/terms/legal-documents';
 import { COVERED_BY_CODE, couponSummary, trialCopy } from '@/lib/onboarding/coupon-copy';
@@ -22,10 +26,11 @@ export interface ReviewStepProps {
   readonly coupon: AppliedCoupon | undefined;
   readonly onBack: () => void;
   /**
-   * Spend the token. Resolves to an error message when the request was refused,
-   * or `undefined` when it succeeded (and the page has moved on).
+   * Spend the human check: Turnstile's token, or on staging the password proof. Resolves to an
+   * error message when the request was refused, or `undefined` when it succeeded (and the page has
+   * moved on).
    */
-  readonly onSubmit: (turnstileToken: string) => Promise<string | undefined>;
+  readonly onSubmit: (check: HumanCheck) => Promise<string | undefined>;
 }
 
 interface RowProps { readonly label: string; readonly value: string; readonly testId?: string; readonly words?: true }
@@ -52,6 +57,10 @@ export function ReviewStep({ displayName, slug, plan, coupon, onBack, onSubmit }
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const [asking, setAsking] = useState<boolean>(false);
+  // Staging only (page-meta.ts stagingProofOffer): the salt, or undefined where no proof is offered.
+  const [proofSalt] = useState<string | undefined>(() => stagingProofOffer(document));
+  const [stagingPassword, setStagingPassword] = useState<string>('');
+  const proving: boolean = proofSalt !== undefined && stagingPassword !== '';
   const paid: boolean = isPaid(plan.tier);
   const q: Quote = quote(plan);
   const priced: PricedQuote = applyCoupon(q, paid && coupon ? coupon.preview : null, plan.interval);
@@ -60,6 +69,16 @@ export function ReviewStep({ displayName, slug, plan, coupon, onBack, onSubmit }
 
   const submit = async (): Promise<void> => {
     if (busy) return;
+    if (proving && proofSalt !== undefined) {
+      setBusy(true);
+      setError(undefined);
+      const refusal: string | undefined = await onSubmit({ kind: 'staging-proof', token: stagingProofToken(stagingPassword, proofSalt) });
+      if (refusal !== undefined) {
+        setError(refusal);
+        setBusy(false);
+      }
+      return;
+    }
     if (!token) {
       setError('The human check expired while you were reading. Wait for it to refresh, then press the button again.');
       return;
@@ -70,7 +89,7 @@ export function ReviewStep({ displayName, slug, plan, coupon, onBack, onSubmit }
     setToken(undefined);
     setBusy(true);
     setError(undefined);
-    const refusal: string | undefined = await onSubmit(spent);
+    const refusal: string | undefined = await onSubmit({ kind: 'turnstile', token: spent });
     if (refusal !== undefined) {
       setError(refusal);
       setBusy(false);
@@ -104,7 +123,8 @@ export function ReviewStep({ displayName, slug, plan, coupon, onBack, onSubmit }
 
       <div className="mt-6">
         <p className="mb-2 text-sm font-medium text-foreground">Verify you are human</p>
-        <TurnstileWidget sitekey={TURNSTILE_SITEKEY} action={TURNSTILE_ACTION} cData={null} onToken={setToken} resetSignal={resetSignal} />
+        <TurnstileWidget sitekey={readTurnstileSiteKey(document)} action={TURNSTILE_ACTION} cData={null} onToken={setToken} resetSignal={resetSignal} />
+        {proofSalt !== undefined && <StagingPasswordField value={stagingPassword} onChange={setStagingPassword} disabled={busy} />}
       </div>
 
       {error && (
@@ -122,7 +142,7 @@ export function ReviewStep({ displayName, slug, plan, coupon, onBack, onSubmit }
         <Button
           type="button"
           size="lg"
-          disabled={!token || busy}
+          disabled={(!token && !proving) || busy}
           onClick={() => setAsking(true)}
           data-testid="create-submit"
           className="h-11 gap-2"

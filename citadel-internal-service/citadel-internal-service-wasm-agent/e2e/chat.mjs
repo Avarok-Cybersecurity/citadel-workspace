@@ -3,7 +3,7 @@
 // agent has to outlive that, and hear the next message.
 //
 // Usage: PLAYWRIGHT_FROM=... node chat.mjs <origin> <ws server> <engine>
-import { account, DIRECT_PATH, openAgent, pair, playwrightFrom, step, stunServers } from './drive.mjs';
+import { account, DIRECT_PATH, TENANT_HOST_SUFFIX, openAgent, pair, playwrightFrom, step, stunServers } from './drive.mjs';
 import { says } from './chat-steps.mjs';
 
 const [origin, ws, engine] = process.argv.slice(2);
@@ -16,7 +16,7 @@ const STEP_MS = 60_000;
 const ROUNDS = 3;
 const AGENT = { stun_servers: stunServers(), backend: { kind: 'in_memory' },
     server_certificate: 'self_signed_accepted', store_lock_wait_ms: 1_000, role: { kind: 'active', lease_ttl_ms: 15_000 },
-    webrtc: 'none', direct_path: DIRECT_PATH };
+    webrtc: 'none', direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX };
 const stamp = Date.now();
 const browser = await playwright[engine].launch({ headless: true });
 

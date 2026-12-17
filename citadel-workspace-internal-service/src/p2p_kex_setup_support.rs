@@ -38,6 +38,7 @@ pub(super) async fn agent(data: &std::path::Path) -> SocketAddr {
         common::test_transfers(),
         common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
+        common::test_tenant_hosts(),
     )
     .await
     .unwrap();

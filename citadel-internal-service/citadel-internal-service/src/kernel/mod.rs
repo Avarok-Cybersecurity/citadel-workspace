@@ -7,6 +7,7 @@ pub use crate::kernel::requests::file::transfer_root::BrowserTransferRoot;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::session_route::Clients;
 use crate::kernel::session_subscribers::SessionSubscribers;
+use crate::tenant_host::TenantHostSuffix;
 use citadel_internal_service_connector::connector::{
     InternalServiceConnector, WrappedSink, WrappedStream,
 };
@@ -205,6 +206,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What every connection this service makes to a workspace server demands of the server's
     /// certificate. The binary states it (each build has one value); there is no default.
     pub(crate) server_certificate: CertVerification,
+    /// The domain hosted workspaces live one label under (tenant_host.rs), which a typed
+    /// address is classified by. The binary states it; there is no default.
+    pub(crate) tenant_hosts: TenantHostSuffix,
     /// Each session's server-operation frames, for its multipath server path
     /// (kernel/multipath/c2s_demux.rs).
     pub(crate) server_frames: Arc<multipath::ServerFrameRoutes>,
@@ -295,6 +299,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             gathering: self.gathering.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
+            tenant_hosts: self.tenant_hosts.clone(),
             server_frames: self.server_frames.clone(),
             telemetry: self.telemetry.clone(),
             apps: self.apps.clone(),
@@ -321,13 +326,15 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// `reconnect_policy` is how a session its server dropped is brought back; the
     /// agent's is `SERVER_RECONNECT`. Required, so every caller states it; so is
     /// `browser_transfers`, where browser uploads are written, and `os_launcher`, how a
-    /// received file is opened.
+    /// received file is opened, and `tenant_hosts`, the domain whose one-label hosts are dialled
+    /// as hosted workspaces.
     pub fn new(
         io: T,
         reconnect_policy: ReconnectPolicy,
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> Self {
         let clients: Clients = Arc::new(RwLock::new(Default::default()));
         CitadelWorkspaceService {
@@ -365,6 +372,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             gathering: Arc::default(),
             os_launcher,
             server_certificate,
+            tenant_hosts,
             server_frames: Arc::new(multipath::ServerFrameRoutes::new(
                 multipath::SERVER_FRAMES_HELD,
             )),
@@ -531,6 +539,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> std::io::Result<CitadelWorkspaceService<TcpIOInterface, R>> {
         let io = TcpIOInterface::new(bind_address).await?;
         Ok(CitadelWorkspaceService::new(
@@ -539,6 +548,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
             browser_transfers,
             os_launcher,
             server_certificate,
+            tenant_hosts,
         ))
     }
 
@@ -553,6 +563,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
         let ws_server_io = WebSocketInterface::new(bind_address, origins).await?;
         Ok(CitadelWorkspaceService::new(
@@ -561,6 +572,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
             browser_transfers,
             os_launcher,
             server_certificate,
+            tenant_hosts,
         ))
     }
 }
@@ -573,6 +585,7 @@ impl<R: Ratchet> CitadelWorkspaceService<InMemoryInterface, R> {
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> (
         InternalServiceConnector<InMemoryInterface>,
         CitadelWorkspaceService<InMemoryInterface, R>,
@@ -595,6 +608,7 @@ impl<R: Ratchet> CitadelWorkspaceService<InMemoryInterface, R> {
             browser_transfers,
             os_launcher,
             server_certificate,
+            tenant_hosts,
         );
         (connector, kernel)
     }

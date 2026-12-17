@@ -92,7 +92,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     };
     let refuse = |message: String| refuse_held(message, None);
 
-    let address = match crate::kernel::server_address::classify(&server_addr) {
+    let address = match crate::kernel::server_address::classify(&server_addr, &this.tenant_hosts) {
         Err(err) => return refuse(format!("invalid server address {server_addr}: {err}")),
         Ok(address) => address,
     };
@@ -114,7 +114,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     // Registering a name this agent holds for another server would erase that account
     // here, so it is refused before anything is dialled. The same server is the
     // server's to decide (a username it already has is refused there).
-    match crate::kernel::account_server::check(remote, &username, &server_addr).await {
+    match crate::kernel::account_server::check(remote, &username, &server_addr, &this.tenant_hosts).await {
         Ok(()) | Err(Refusal::NoSuchAccount) => {}
         Err(Refusal::OnAnotherServer(held)) => {
             return refuse_held(

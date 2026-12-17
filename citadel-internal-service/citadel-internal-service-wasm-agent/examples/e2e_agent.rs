@@ -80,6 +80,8 @@ async fn serve<T: IOInterface + Sync>(
         BrowserTransferRoot::at(dir.join("transfers")),
         citadel_internal_service::SystemLauncher::shared(),
         CertVerification::SelfSignedAccepted,
+        // The e2e servers are reached by address; no hosted workspace is dialled here.
+        citadel_internal_service::TenantHostSuffix::parse(".work.avarok.net")?,
     )
     .with_supervisor(AGENT_SUPERVISOR)
     .with_stop_on_signal();

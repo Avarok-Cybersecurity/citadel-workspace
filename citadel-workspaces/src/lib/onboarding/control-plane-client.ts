@@ -25,7 +25,17 @@ export type SlugAvailability =
   | { readonly available: true }
   | { readonly available: false; readonly reason: UnavailableReason | undefined };
 
-export interface CreateTenantRequest {
+/**
+ * The human check a creation carries: Turnstile's token, or -- on staging only -- the staging
+ * password proof (staging-proof.ts). Exactly one; the control plane refuses a body with neither.
+ */
+export type HumanCheckFields =
+  | { readonly turnstile_token: string; readonly staging_proof?: never }
+  | { readonly staging_proof: string; readonly turnstile_token?: never };
+
+export type CreateTenantRequest = CreateTenantFields & HumanCheckFields;
+
+export interface CreateTenantFields {
   readonly slug: string;
   readonly display_name: string;
   readonly tier: TierId;
@@ -36,7 +46,6 @@ export interface CreateTenantRequest {
   readonly link_packs?: number;
   /** 5000-document packs for the workspace's chat documents; Business only. */
   readonly chat_document_packs?: number;
-  readonly turnstile_token: string;
   /** The Customer Terms version the person accepted; the control plane refuses any but the current one. */
   readonly accepted_customer_terms_version: number;
   readonly reservation_token?: string;

@@ -243,7 +243,7 @@ ENV LISTEN_ADDR=0.0.0.0
 # That makes this an injection guard: whoever can set env vars on the container could
 # otherwise alter the proxy's behaviour, including the headers it forwards. The smoke
 # test asserts the property directly by starting the image with a colliding variable.
-ENV NGINX_ENVSUBST_FILTER=^(AGENT_UPSTREAM|WS_PROXY_ENABLED|LISTEN_ADDR|LOOPBACK_AGENT_ORIGIN|LOOPBACK_BRIDGE_ORIGIN|DEFAULT_WORKSPACE_SERVER)$
+ENV NGINX_ENVSUBST_FILTER=^(AGENT_UPSTREAM|WS_PROXY_ENABLED|LISTEN_ADDR|LOOPBACK_AGENT_ORIGIN|LOOPBACK_BRIDGE_ORIGIN|DEFAULT_WORKSPACE_SERVER|CITADEL_TENANT_DOMAIN)$
 
 # The off-origin socket a hosted page opens to the agent on the VISITOR'S own machine:
 # exactly https://127.0.0.1:<port> (WebTransport, pinned by certificate hash).
@@ -265,6 +265,13 @@ ENV LOOPBACK_BRIDGE_ORIGIN=
 # for a local build. Unlike LOOPBACK_AGENT_ORIGIN this is NOT in the CSP: the
 # browser never connects to it -- the agent does, from the user's own machine.
 ENV DEFAULT_WORKSPACE_SERVER=
+# The domain Avarok's hosted workspaces live under (`<slug>.work.avarok.net`), which the page
+# reaches over wss on 443 rather than at a port of their own: the page's citadel-tenant-domain
+# meta tag and the CSP's wss:// source. A fact about Avarok's hosting, not about the deployment
+# running this image, so the image states it; the hosted Worker fills the same tag from its own
+# CONTROL_HOST (staging: staging.avarok.net). Required and checked by 16-validate-runtime-vars.sh:
+# the page refuses to guess one.
+ENV CITADEL_TENANT_DOMAIN=work.avarok.net
 
 # The entrypoint renders templates into /etc/nginx/conf.d at start-up, and we run as
 # the unprivileged `nginx` user - so that directory must be writable by it. Without

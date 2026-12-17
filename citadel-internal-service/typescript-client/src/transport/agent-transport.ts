@@ -82,6 +82,12 @@ export interface InPageAgentConfig {
      * `probe_interval_ms` must be below `probe_timeout_ms`.
      */
     direct_path: { probe_interval_ms: number; probe_timeout_ms: number; ack_timeout_ms: number };
+    /**
+     * The domain, with a leading dot, whose one-label hosts are hosted workspaces, as the
+     * installed agent's `--tenant-host-suffix` (`.work.avarok.net`, `.staging.avarok.net`). The
+     * page states its own deployment's; the agent refuses a malformed one and has no default.
+     */
+    tenant_host_suffix: string;
 }
 
 /**
