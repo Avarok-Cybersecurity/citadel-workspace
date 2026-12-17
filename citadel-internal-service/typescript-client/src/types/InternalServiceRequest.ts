@@ -21,10 +21,12 @@ import type { MailboxPosition } from "./MailboxPosition";
 import type { MediaDelivery } from "./MediaDelivery";
 import type { MessagePatch } from "./MessagePatch";
 import type { MessageType } from "./MessageType";
+import type { PathCategory } from "./PathCategory";
 import type { PeerTurnConfig } from "./PeerTurnConfig";
 import type { ReceivedFileActionKind } from "./ReceivedFileActionKind";
 import type { SignInManagementOp } from "./SignInManagementOp";
 import type { StepUp } from "./StepUp";
+import type { TrafficClassReport } from "./TrafficClassReport";
 
 export type InternalServiceRequest = { "Connect": { request_id: string, username: string, 
 /**
@@ -271,4 +273,4 @@ renew_lease_for_ms: bigint | null,
  * Include the window's values (`AccountRecordKey::PageValues`). Asked by a page whose
  * importer reads them; absent from an older page, which then never receives the kind.
  */
-with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } };
+with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } } | { "GetNetworkTopology": { request_id: string, cid: bigint, } } | { "PinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, path: PathCategory, } } | { "UnpinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, } };

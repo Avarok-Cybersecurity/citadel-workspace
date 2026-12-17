@@ -84,6 +84,7 @@ const ALLOW = new Map(Object.entries({
   'citadel-workspaces/src/lib/calendar/__tests__/tree-rig.ts#Member': 'a calendar tree-rig participant, not the SDK Member',
   'citadel-workspaces/src/lib/calendar/notify-prefs.ts#NoticeKind': 'the calendar\'s own reminder kinds (reminders, invitations, bookings, polls); none is an agent NoticeKind',
   'citadel-workspaces/integration-tests/src/lib/apps.ts#Transport': 'a spec helper\'s request transport, not the SDK Transport enum',
+  'citadel-internal-service/typescript-client/src/transport/rtc-page-types.ts#WireChannel': 'which of the in-page agent\'s two WebRTC data channels a frame rides; TrafficClassReport names what a peer\'s traffic needs of its network path',
   // UI shapes whose few field names (cid, username, name, success...) a generated type also uses.
   'citadel-workspaces/src/hooks/use-self-name.ts#SelfName': 'this tab\'s own resolved name, each part undefined until loaded; not a peer listing',
   'citadel-workspaces/src/lib/chat/chat-peer.ts#ChatPeer': 'a 1:1 chat\'s resolved other person (name always set) for its header, transports and carets; not a peer listing',

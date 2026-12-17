@@ -51,6 +51,7 @@ pub(crate) mod remove_local_account;
 mod security_key;
 mod send_reliable;
 mod sign_in_management;
+pub(crate) mod topology;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
 #[cfg(target_arch = "wasm32")]
@@ -399,6 +400,9 @@ where
         InternalServiceRequest::PeerDisconnect { .. } => {
             peer::disconnect::handle(this, uuid, command).await
         }
+        InternalServiceRequest::GetNetworkTopology { .. }
+        | InternalServiceRequest::PinPath { .. }
+        | InternalServiceRequest::UnpinPath { .. } => topology::handle(this, uuid, command).await,
 
         InternalServiceRequest::LocalDBGetKV { .. } => {
             local_db::get_kv::handle(this, uuid, command).await
@@ -876,6 +880,9 @@ fn refusal_response(
         return Some(HandledRequestResult { response, uuid });
     }
     if let Some(response) = crate::kernel::multipath::live::refusal(command, message) {
+        return Some(HandledRequestResult { response, uuid });
+    }
+    if let Some(response) = topology::refusal(command, message) {
         return Some(HandledRequestResult { response, uuid });
     }
     let response = match command {

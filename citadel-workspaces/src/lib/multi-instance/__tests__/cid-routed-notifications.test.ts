@@ -89,6 +89,10 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     // agent-held account's on the external server, which must never be read as the route.
     AppSessionState: { cid: targetCid, request_id: null, install_id: 'inst-1', session: 7, server_cid: sender_cid, state: 'connected' },
     AppSessionMessage: { cid: targetCid, request_id: null, install_id: 'inst-1', session: 7, body: [1, 2, 3] },
+    // The generated bindings (agent types topology/selection.rs): unsolicited, so `cid` is the
+    // only route; a peer_cid inside the selection must never be read as the route.
+    NetworkTopologyNotification: { cid: targetCid, topology: { schema_version: 1, seq: 1n, my_node: { x: 32768, y: 32768, z: 0, inbound_edges: [], outbound_edges: [], kind: 'me', label: 'This device', cid: targetCid, nat_behaviour: 'unknown', presence: 'online' }, nodes: [], timestamp: 0n, omitted_peers: 0 }, request_id: null },
+    PathSelectionNotification: { cid: targetCid, selection: { peer_cid: sender_cid, peer: { x: 1, y: 2, z: 1 }, traffic_class: 'unreliable', category: 'owned_relay', hops: [], pinned: false, reason: 'initial', warning: null }, request_id: null },
     AppNoticeNotification: { cid: targetCid, request_id: null, late: false, shown_natively: false, notice: { id: 'reminder:e1:1', app_id: 'net.avarok.calendar', node_id: 'n1', title: 'Standup', body: 'Starts at 9:00' } },
   };
 
@@ -130,6 +134,8 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'MediaFramesDroppedNotification',
         'MessageNotification',
         'MessageSendFailure',
+        'NetworkTopologyNotification',
+        'PathSelectionNotification',
         'PeerConnectNotification',
         'PeerIdentityKeyChangedNotification',
         'PeerPathChangedNotification',
