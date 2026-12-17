@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Phone, PhoneOff, Video } from 'lucide-react';
+import { Phone, Video } from 'lucide-react';
 import { DisabledWithTooltip } from '@/components/ui/DisabledWithTooltip';
 
 interface CallEntryButtonsProps {
@@ -7,12 +7,9 @@ interface CallEntryButtonsProps {
   targetName: string;
   /** False when there is no peer connection to place a call over. */
   canCall: boolean;
-  /** True while a call with this target is already up. */
-  inCall: boolean;
   /** False when this browser cannot do calls at all; carries the reason. */
   capability: { supported: boolean; reason?: string };
   onStartCall: (video: boolean) => void;
-  onLeave: () => void;
   /**
    * Whether the video button is here. A phone's chat header has room for one call button; its
    * video call is a row in the header's More menu (ChatHeaderActions), which reads the same reason.
@@ -33,34 +30,17 @@ export function callUnavailableReason(targetName: string, canCall: boolean, capa
  * teaches the user the feature does not exist; one that is present and explains
  * itself teaches them what to fix. That is the whole reason the disabled state
  * carries a reason rather than just being greyed out.
+ *
+ * Not drawn during a call: the header is the call then (CallHeaderStrip), with its own End, and
+ * offering "call" during a call is how people start a second one by accident.
  */
 export function CallEntryButtons({
   targetName,
   canCall,
-  inCall,
   capability,
   onStartCall,
-  onLeave,
   video,
 }: CallEntryButtonsProps): JSX.Element {
-  if (inCall) {
-    // One way out, and no second way in: offering "call" during a call is how
-    // people end up starting a second one by accident.
-    return (
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={onLeave}
-        aria-label={`Leave call with ${targetName}`}
-        title={`Leave call with ${targetName}`}
-        data-testid="call-leave-header"
-        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-      >
-        <PhoneOff className="h-5 w-5" aria-hidden="true" />
-      </Button>
-    );
-  }
-
   const reason: string | null = callUnavailableReason(targetName, canCall, capability);
 
   if (reason) {

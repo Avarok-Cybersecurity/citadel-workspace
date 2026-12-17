@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Phone, PhoneOff, Video } from 'lucide-react';
+import { Phone, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DisabledWithTooltip } from '@/components/ui/DisabledWithTooltip';
 import { useCall } from '@/lib/call/call-context';
@@ -29,25 +29,12 @@ interface GroupCallControlsProps {
  * per-media cap refusals, and "Join call" when this room's call is already
  * ringing so two people cannot end up in two rival calls in one room.
  */
-export function GroupCallControls({ home, roomName, members, notConnected }: GroupCallControlsProps): JSX.Element {
-  const { call, capability, startCall, accept, leave } = useCall();
+export function GroupCallControls({ home, roomName, members, notConnected }: GroupCallControlsProps): JSX.Element | null {
+  const { call, capability, startCall, accept } = useCall();
   const mode: GroupCallEntryMode = groupCallEntryMode(call, home.roomId, members.length, notConnected);
 
-  if (mode.kind === 'in-call') {
-    return (
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => void leave()}
-        aria-label={`Leave call in ${roomName}`}
-        title={`Leave call in ${roomName}`}
-        data-testid="group-call-leave"
-        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-      >
-        <PhoneOff className="h-5 w-5" aria-hidden="true" />
-      </Button>
-    );
-  }
+  // In the call, the header itself is the call (RoomCallStrip): its End is the only way out.
+  if (mode.kind === 'in-call') return null;
 
   if (mode.kind === 'join') {
     return (

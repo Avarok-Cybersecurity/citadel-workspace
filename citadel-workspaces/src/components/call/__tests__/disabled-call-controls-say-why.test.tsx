@@ -15,9 +15,12 @@
  */
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import type { CallState } from '@/lib/call/call-state';
 import userEvent from '@testing-library/user-event';
 import { CallControls } from '../CallControls';
-import { CallStage } from '../CallStage';
+import { CallHeaderStrip } from '../CallHeaderStrip';
+import { CallContext } from '@/lib/call/call-context';
+import { aCall, callContext, callPerson } from '@/test-utils/call-fixtures';
 
 const MEDIA: { audio: boolean; video: boolean; screen: boolean } = {
   audio: true,
@@ -40,7 +43,6 @@ function renderControls(
       onToggleScreenShare={onToggleScreenShare}
       canShareScreen
       onLeave={vi.fn()}
-      running
       {...overrides}
     />,
   );
@@ -107,49 +109,18 @@ describe('an in-call control that cannot be used', () => {
 });
 
 /**
- * And the reason has to reach the button from the real stage, or the prop above
+ * And the reason has to reach the button from the real header, or the prop above
  * is a control that operates on nothing: a string nobody passes, tested against
  * a component nobody renders that way.
  */
-describe('the stage naming who holds the screen', () => {
-  it('tells this tab who is sharing, by name', async (): Promise<void> => {
-    // jsdom has no media pipeline, so `play()` returns undefined where a
-    // browser returns a promise. Stubbed here rather than guarded in the
-    // component: the guard would exist only for this test.
-    HTMLMediaElement.prototype.play = (): Promise<void> => Promise.resolve();
+describe('the header naming who holds the screen', () => {
+  it('tells this tab who is sharing, by name', (): void => {
     const remote: MediaStream = { getTracks: (): unknown[] => [] } as unknown as MediaStream;
-
+    const call: CallState = aCall({}, [callPerson(2n, { username: 'Ada Byron', media: { audio: true, video: false, screen: true } })]);
     render(
-      <CallStage
-        call={{
-          callId: 'c1',
-          status: 'active',
-          home: { kind: 'direct' },
-          outgoing: true,
-          caller: null,
-          selfMedia: { audio: true, video: false, screen: false },
-          selfSpeaking: false,
-          participants: new Map([[
-            2n,
-            {
-              cid: 2n,
-              username: 'Ada Byron',
-              status: 'active' as const,
-              media: { audio: true, video: false, screen: true },
-              speaking: false,
-            },
-          ]]),
-          reason: null,
-        }}
-        selfUsername="Me"
-        localStream={null}
-        remoteStreams={new Map<bigint, MediaStream>()}
-        remoteScreenStreams={new Map<bigint, MediaStream>([[2n, remote]])}
-        onToggleMic={vi.fn()}
-        onToggleCamera={vi.fn()}
-        onToggleScreenShare={vi.fn()}
-        onLeave={vi.fn()}
-      />,
+      <CallContext.Provider value={callContext({ call, remoteScreenStreams: new Map<bigint, MediaStream>([[2n, remote]]) })}>
+        <CallHeaderStrip call={call} title="Ada Byron" path={null} />
+      </CallContext.Provider>,
     );
 
     const button: HTMLElement = screen.getByTestId('call-toggle-screen');

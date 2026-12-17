@@ -99,8 +99,8 @@ export const CALL_LAUNCH_ARGS: string[] = [
 /**
  * A live call, not merely a stage.
  *
- * `call-stage` is visible for a call that could NOT start: the same panel
- * renders an error, a Leave button and a clock frozen at 00:00. Three specs
+ * `call-stage` (the call's header) is visible for a call that could NOT start:
+ * it shows an End button beside the failure panel, and no running clock. Three specs
  * used stage visibility as their setup assertion, so a call that never got a
  * UDP channel was indistinguishable from one that worked -- and the first
  * assertion to notice was a screen-share element thirty seconds later, whose
@@ -129,13 +129,13 @@ export async function expectCallLive(page: Page, timeout: number = 60_000): Prom
         // Name the STATE, not only the symptom.
         //
         // "clock at 00:00" is true of a call that is ringing, one that is
-        // connecting, and one whose stage is not on screen at all — three
-        // different failures that took a run each to tell apart. The stage's
-        // own aria-label says which: "Outgoing call, ringing", "Call
-        // connecting", "Call in progress".
+        // connecting, and one whose header is not on screen at all — three
+        // different failures that took a run each to tell apart. `call-stage`
+        // is the call's header since collapsed mode, and its data-phase says
+        // which: ringing, connecting, active, reconnecting, failed.
         const stage: Locator = page.getByTestId('call-stage');
         if ((await stage.count()) === 0) return `clock at ${clock || '(absent)'}, no stage`;
-        const state: string | null = await stage.first().getAttribute('aria-label');
+        const state: string | null = await stage.first().getAttribute('data-phase');
 
         // And for how long. `Call connecting` is true of a call whose 30s
         // connect deadline never armed AND of one that keeps re-entering the

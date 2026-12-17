@@ -49,7 +49,7 @@ const NAVIGATES_ONLY_THROUGH_THE_GUARD: string[] = [
   'components/notification/NotificationCenter.tsx',
   'components/layout/sidebar/GroupConversationRow.tsx',
   'components/layout/sidebar/MembersSectionModals.tsx',
-  'components/call/OngoingCallBar.tsx',
+  'components/call/OngoingCallStrip.tsx',
   'components/layout/sidebar/use-open-conversation.ts',
   'hooks/use-select-node.ts',
 ];

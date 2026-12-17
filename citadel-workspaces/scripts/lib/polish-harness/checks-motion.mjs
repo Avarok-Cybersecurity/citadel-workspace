@@ -33,4 +33,33 @@ async function theTypingLinePulsesOnlyUnderFullMotion({ page, url }) {
   }
 }
 
-export const MOTION_CHECKS = { theTypingLinePulsesOnlyUnderFullMotion };
+/** The names of the animations running on the call header's live row and its glow layer (a pseudo-element). */
+async function glowAnimations(page) {
+  return page.locator('[data-testid="call-stage"] .call-live').evaluate(async (el) => {
+    await new Promise((done) => requestAnimationFrame(() => done()));
+    return el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.pseudoElement === '::before').map((a) => a.animationName);
+  });
+}
+
+/**
+ * The accent rule under a live call's header glows and breathes, slowly, under Full motion only
+ * (styles/call-strip.css). Lite swaps the keyframe for a still one, as the tier does everywhere
+ * (never by zeroing variables); reduced motion stops it outright.
+ */
+async function theCallGlowBreathesOnlyUnderFullMotion({ page, url }) {
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(url('call-header-connected'));
+    await page.getByTestId('call-stage').waitFor({ state: 'visible' });
+    assert.deepEqual(await glowAnimations(page), ['call-live-glow'], 'under Full motion the call header does not breathe, so this check measures nothing');
+    await page.evaluate(() => document.documentElement.classList.add('lite-motion'));
+    assert.deepEqual(await glowAnimations(page), ['call-live-still'], 'under Lite motion the call header still breathes');
+    await page.evaluate(() => document.documentElement.classList.remove('lite-motion'));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.deepEqual(await glowAnimations(page), [], 'with reduced motion asked for, the call header still moves');
+  } finally {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  }
+}
+
+export const MOTION_CHECKS = { theTypingLinePulsesOnlyUnderFullMotion, theCallGlowBreathesOnlyUnderFullMotion };
