@@ -201,12 +201,12 @@ pub(crate) async fn run_managed<R: Ratchet, T: PlatformOps>(
     let cut = super::release::cut_route(establisher.ctx.clone());
     let handle = Arc::new(StableHandle::new(channel));
     let establisher = Arc::new(establisher);
+    // Typed: without it the `None` arm's output falls back to `()` on older compilers, and the
+    // select's `match never {}` below no longer compiles there (the agent's Docker image).
     let moving = async {
         match moves {
-            Some(settings) => {
-                match super::moves::carry_moves(establisher.clone(), settings).await {}
-            }
-            None => std::future::pending().await,
+            Some(settings) => super::moves::carry_moves(establisher.clone(), settings).await,
+            None => std::future::pending::<std::convert::Infallible>().await,
         }
     };
     let manager = RobustConnectionManager::new(
