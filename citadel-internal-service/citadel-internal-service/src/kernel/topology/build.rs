@@ -1,6 +1,7 @@
 //! This node's view of the network as a graph (P2), from what the agent holds: the session, its
 //! workspace server, and each peer connection's path cell. Pure: the shell (`emit`) reads the
-//! cells and the clock. No address, port or hostname reaches any field.
+//! cells and the clock. No address, port or hostname reaches any field but a relay's own
+//! `relay_address`, read from the entry that listed it.
 
 use super::edges::{c2s_edge, direct_edge, relay_edge, server_relay_edge, turn_edge, Edges};
 use super::layout::{label_identity, Layout, ME};
@@ -50,6 +51,8 @@ pub(crate) struct PeerView {
     pub(crate) relay: Option<RelayReport>,
     /// Which list named `relay` (topology/origin.rs); `None` when neither did.
     pub(crate) relay_origin: Option<super::origin::RelayOrigin>,
+    /// Where that list says `relay` is; unknown when no list named it.
+    pub(crate) relay_place: super::origin::RelayPlace,
     pub(crate) nat: Option<NatClass>,
     pub(crate) failure: Option<String>,
     pub(crate) in_call: bool,
@@ -123,6 +126,7 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
                         at,
                         peer.relay.as_ref(),
                         peer.relay_origin,
+                        &peer.relay_place,
                         peer.current,
                     ));
                     at

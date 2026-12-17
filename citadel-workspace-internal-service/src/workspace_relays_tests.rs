@@ -25,6 +25,7 @@ fn grant() -> WorkspaceRelayGrant {
             label: Some("HQ".into()),
             region: Some("EU".into()),
             priority: Some(0),
+            country: Some("DE".into()),
         }],
         expires_at: 1_700_000_600,
         only_ours: true,
@@ -57,6 +58,8 @@ fn a_relays_answer_is_read_whole() {
         ),
         (Some("1700000600:alice"), Some("derived"), Some(0))
     );
+    // The admin's country reaches the agent's entry, for the network view's flag.
+    assert_eq!(ice.country.as_deref(), Some("DE"));
 }
 
 #[test]

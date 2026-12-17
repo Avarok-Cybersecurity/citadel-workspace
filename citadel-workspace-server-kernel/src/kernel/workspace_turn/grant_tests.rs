@@ -19,6 +19,7 @@ fn stored(
         label: format!("{id} label"),
         urls: vec!["turn:turn.example.org:3478?transport=udp".into()],
         region: Some("Frankfurt".into()),
+        country: Some("DE".into()),
         priority,
         enabled: true,
         credential_kind: credentials.kind(),
@@ -182,4 +183,61 @@ fn a_record_stored_with_a_required_region_still_loads() {
     json["region"] = "EU West".into();
     let record: StoredTurnServer = serde_json::from_value(json).unwrap();
     assert_eq!(record.summary().region.as_deref(), Some("EU West"));
+}
+
+/// A member's agent is handed the country the admin chose, and none when none was chosen; a list
+/// stored before countries existed loads with none rather than failing.
+#[test]
+fn the_admins_country_is_granted_as_given_and_an_older_record_has_none() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let lifetime = None;
+    let chosen = stored(
+        &key,
+        "c",
+        WorkspaceTurnPriority::AfterCitadel,
+        pair(),
+        lifetime,
+    );
+    let mut unchosen = stored(
+        &key,
+        "u",
+        WorkspaceTurnPriority::AfterCitadel,
+        pair(),
+        lifetime,
+    );
+    unchosen.country = None;
+    let (grant, _) = grant(&key, [&chosen, &unchosen], "alice", 1_000);
+    let countries: Vec<Option<String>> = grant
+        .unwrap()
+        .ice_servers
+        .into_iter()
+        .map(|s| s.country)
+        .collect();
+    assert_eq!(countries, vec![Some("DE".to_string()), None]);
+    let mut json = serde_json::to_value(&chosen).unwrap();
+    json.as_object_mut().unwrap().remove("country");
+    let older: StoredTurnServer = serde_json::from_value(json).unwrap();
+    assert_eq!(older.summary().country, None);
+}
+
+/// An admin's edit sets the stored country and clears it: the list then says what was saved.
+#[test]
+fn an_edit_sets_and_clears_the_country() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let mut record = stored(&key, "e", WorkspaceTurnPriority::AfterCitadel, pair(), None);
+    let mut draft = citadel_workspace_types::workspace_turn::WorkspaceTurnServerDraft {
+        label: record.label.clone(),
+        urls: record.urls.clone(),
+        region: None,
+        country: Some("FR".into()),
+        priority: record.priority,
+        enabled: true,
+        credential_lifetime_secs: None,
+        credentials: None,
+    };
+    record.apply(&draft);
+    assert_eq!(record.summary().country.as_deref(), Some("FR"));
+    draft.country = None;
+    record.apply(&draft);
+    assert_eq!(record.summary().country, None);
 }

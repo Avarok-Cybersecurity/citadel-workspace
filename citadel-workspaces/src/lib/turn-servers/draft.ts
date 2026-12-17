@@ -7,11 +7,14 @@
  */
 import type { WorkspaceTurnCredentialKind, WorkspaceTurnCredentials, WorkspaceTurnLimits, WorkspaceTurnPriority, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { turnUrlProblem } from './turn-url';
+import { countryName } from '@/lib/country/country-flag';
 
 export interface TurnServerDraft {
   label: string;
   /** As typed; blank is no region, sent as none and shown to members as nothing. */
   region: string;
+  /** As typed (two letters, an ISO 3166-1 alpha-2 code); blank is none, and members see no flag. */
+  country: string;
   /** One URL per line. */
   urlsText: string;
   credentialKind: WorkspaceTurnCredentialKind;
@@ -24,14 +27,14 @@ export interface TurnServerDraft {
   enabled: boolean;
 }
 
-export type DraftField = 'label' | 'region' | 'urls' | 'username' | 'password' | 'sharedSecret' | 'lifetimeSecs';
-export const DRAFT_FIELDS: readonly DraftField[] = ['label', 'region', 'urls', 'username', 'password', 'sharedSecret', 'lifetimeSecs'];
+export type DraftField = 'label' | 'region' | 'country' | 'urls' | 'username' | 'password' | 'sharedSecret' | 'lifetimeSecs';
+export const DRAFT_FIELDS: readonly DraftField[] = ['label', 'region', 'country', 'urls', 'username', 'password', 'sharedSecret', 'lifetimeSecs'];
 /** Every field's error, null where its rule is met: a new field does not compile until it has a rule. */
 export type DraftErrors = { readonly [K in DraftField]: string | null };
 
 /** An empty form: nothing chosen that the admin did not choose, credentials never pre-filled. */
 export const BLANK_DRAFT: Readonly<TurnServerDraft> = Object.freeze({
-  label: '', region: '', urlsText: '', credentialKind: 'Static', username: '', password: '',
+  label: '', region: '', country: '', urlsText: '', credentialKind: 'Static', username: '', password: '',
   sharedSecret: '', lifetimeSecs: '3600', priority: 'BeforeCitadel', enabled: true,
 });
 
@@ -90,12 +93,27 @@ function regionOf(d: TurnServerDraft): string | null {
   return region.length === 0 ? null : region;
 }
 
+/** The country to send: as typed, trimmed and in capitals, or none when blank (never a guess). */
+function countryOf(d: TurnServerDraft): string | null {
+  const code: string = d.country.trim().toUpperCase();
+  return code.length === 0 ? null : code;
+}
+
+/** The server's shape rule (two capital letters), and a code some country has: a flag is drawn from it. */
+function countryProblem(d: TurnServerDraft): string | null {
+  const code: string | null = countryOf(d);
+  if (code === null) return null;
+  if (!/^[A-Z]{2}$/.test(code)) return 'Two letters, the country\'s ISO code (e.g. DE), or leave it blank.';
+  return countryName(code) === null ? 'No country has this code.' : null;
+}
+
 /** Each field's error against the server's served `limits`. */
 export function draftErrors(d: TurnServerDraft, limits: WorkspaceTurnLimits): DraftErrors {
   const isStatic: boolean = d.credentialKind === 'Static';
   return {
     label: textProblem(d.label, limits.max_label_chars, 'Give it a name members will recognise.'),
     region: regionOf(d) === null ? null : textProblem(d.region, limits.max_region_chars, ''),
+    country: countryProblem(d),
     urls: urlsProblem(d.urlsText, limits.max_urls),
     username: isStatic ? usernameProblem(d.username, limits.max_username_chars) : null,
     password: isStatic ? secretProblem(d.password, limits.min_password_chars, limits.max_password_chars) : null,
@@ -124,7 +142,7 @@ export function wireDraft(d: TurnServerDraft, limits: WorkspaceTurnLimits): Work
     ? { Static: { username: d.username, password: d.password } }
     : { SharedSecret: { secret: d.sharedSecret } };
   return {
-    label: d.label.trim(), urls: urlLines(d.urlsText), region: regionOf(d), priority: d.priority, enabled: d.enabled,
+    label: d.label.trim(), urls: urlLines(d.urlsText), region: regionOf(d), country: countryOf(d), priority: d.priority, enabled: d.enabled,
     // A shared secret requires a lifetime; a static pair must send none.
     credential_lifetime_secs: isStatic ? null : Number(d.lifetimeSecs.trim()),
     credentials,
@@ -134,7 +152,7 @@ export function wireDraft(d: TurnServerDraft, limits: WorkspaceTurnLimits): Work
 /** A saved server as a form for new credentials: its fields kept, the credentials blank. */
 export function draftForNewCredentials(s: WorkspaceTurnServer): TurnServerDraft {
   return {
-    ...BLANK_DRAFT, label: s.label, region: s.region ?? '', urlsText: s.urls.join('\n'), priority: s.priority, enabled: s.enabled,
+    ...BLANK_DRAFT, label: s.label, region: s.region ?? '', country: s.country ?? '', urlsText: s.urls.join('\n'), priority: s.priority, enabled: s.enabled,
     credentialKind: s.credential_kind, lifetimeSecs: String(s.credential_lifetime_secs ?? BLANK_DRAFT.lifetimeSecs),
   };
 }
@@ -142,7 +160,7 @@ export function draftForNewCredentials(s: WorkspaceTurnServer): TurnServerDraft 
 /** The Update that switches a saved server on or off and changes nothing else: credentials kept. */
 export function enabledDraft(s: WorkspaceTurnServer, enabled: boolean): WorkspaceTurnServerDraft {
   return {
-    label: s.label, urls: [...s.urls], region: s.region, priority: s.priority, enabled,
+    label: s.label, urls: [...s.urls], region: s.region, country: s.country, priority: s.priority, enabled,
     credential_lifetime_secs: s.credential_lifetime_secs, credentials: null,
   };
 }

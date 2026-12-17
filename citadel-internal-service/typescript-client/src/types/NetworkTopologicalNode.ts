@@ -21,7 +21,7 @@ export type NetworkTopologicalNode<W> = {
 inbound_edges: Array<NetworkEdge<W>>, outbound_edges: Array<NetworkEdge<W>>, x: number, y: number, z: number, kind: NodeKind, 
 /**
  * A display name safe for the UI: a peer's username, "Workspace server", a relay's public
- * label. Never a hostname or an address.
+ * label. Never a hostname or an address (a relay's is `relay_address`).
  */
 label: string, 
 /**
@@ -43,4 +43,15 @@ region?: string | null, operator?: NodeOperator | null, presence: NodePresence,
 /**
  * A peer's connection path: peers only.
  */
-peer_path?: PeerPathSummary | null, };
+peer_path?: PeerPathSummary | null, 
+/**
+ * A relay's country, ISO 3166-1 alpha-2 ("US"), as the entry that listed it declares it
+ * (deploy/turn/inventory.json, or the admin's server). `None` for an anycast relay, for an
+ * entry that gives none, and for every other kind: never guessed, never looked up.
+ */
+country?: string | null, 
+/**
+ * A relay's address as the entry that listed it gives it: the host of its TURN URL, a name
+ * or an IP. Relays only.
+ */
+relay_address?: string | null, };

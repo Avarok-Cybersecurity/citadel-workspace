@@ -7,7 +7,7 @@
 use super::build::{build, Built, MeView, PeerView, ServerView, Snapshot};
 use super::facts::{c2s_transport, current, platform};
 use super::map;
-use super::origin::{named, origin_of};
+use super::origin::{located, named, origin_of};
 use super::state::TopologyState;
 use crate::kernel::peer_paths::PeerPaths;
 use crate::kernel::session_route::{Clients, SessionRoute};
@@ -94,6 +94,7 @@ impl<R: Ratchet> Sources<R> {
                 relay_origin: cell
                     .relay()
                     .and_then(|r| origin_of(&r, &citadel, &workspace)),
+                relay_place: located(cell.relay().as_ref(), &citadel, &workspace),
                 nat: cell.last_outcome().map(|o| o.peer_nat),
                 failure: (cell.get() == P2pPath::ServerRelay)
                     .then(|| cell.last_outcome())

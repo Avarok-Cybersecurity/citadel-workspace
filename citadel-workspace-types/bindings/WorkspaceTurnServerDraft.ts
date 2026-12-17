@@ -12,4 +12,9 @@ export type WorkspaceTurnServerDraft = { label: string, urls: Array<string>,
  * Where the server is, as the admin names it; `None` when not given, and then members are
  * shown no region for it (never a guess).
  */
-region: string | null, priority: WorkspaceTurnPriority, enabled: boolean, credential_lifetime_secs: number | null, credentials: WorkspaceTurnCredentials | null, };
+region: string | null, 
+/**
+ * The country the server is in, ISO 3166-1 alpha-2 ("DE"), as the admin chooses it; `None`
+ * when not given, and then members are shown no flag for it (never a guess).
+ */
+country: string | null, priority: WorkspaceTurnPriority, enabled: boolean, credential_lifetime_secs: number | null, credentials: WorkspaceTurnCredentials | null, };

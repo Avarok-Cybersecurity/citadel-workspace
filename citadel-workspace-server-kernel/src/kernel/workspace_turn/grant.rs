@@ -50,6 +50,7 @@ fn ice_server(
         label: Some(server.label.clone()),
         region: server.region.clone(),
         priority: Some(server.priority.relay_rank()),
+        country: server.country.clone(),
     };
     Ok((ice, expires_at))
 }

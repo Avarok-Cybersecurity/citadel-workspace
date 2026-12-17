@@ -31,6 +31,8 @@ struct FlatRef<'a, W> {
     operator: Option<NodeOperator>,
     presence: NodePresence,
     peer_path: Option<&'a PeerPathSummary>,
+    country: Option<&'a str>,
+    relay_address: Option<&'a str>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +58,10 @@ struct Flat<W> {
     presence: NodePresence,
     #[serde(default)]
     peer_path: Option<PeerPathSummary>,
+    #[serde(default)]
+    country: Option<String>,
+    #[serde(default)]
+    relay_address: Option<String>,
 }
 
 impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
@@ -76,6 +82,8 @@ impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
                     operator,
                     presence,
                     peer_path,
+                    country,
+                    relay_address,
                 },
         } = self;
         FlatRef {
@@ -94,6 +102,8 @@ impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
             operator: *operator,
             presence: *presence,
             peer_path: peer_path.as_ref(),
+            country: country.as_deref(),
+            relay_address: relay_address.as_deref(),
         }
         .serialize(serializer)
     }
@@ -117,6 +127,8 @@ impl<'de, W: Deserialize<'de>> Deserialize<'de> for NetworkTopologicalNode<W> {
             operator,
             presence,
             peer_path,
+            country,
+            relay_address,
         } = Flat::deserialize(deserializer)?;
         Ok(NetworkTopologicalNode {
             point: Coordinate { x, y, z },
@@ -133,6 +145,8 @@ impl<'de, W: Deserialize<'de>> Deserialize<'de> for NetworkTopologicalNode<W> {
                 operator,
                 presence,
                 peer_path,
+                country,
+                relay_address,
             },
         })
     }

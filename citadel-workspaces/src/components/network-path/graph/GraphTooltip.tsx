@@ -1,9 +1,12 @@
 /**
  * The card a node or a link opens: on hover or focus, and pinned by a tap or click (a finger has
  * no hover, so nothing here is reachable only by hovering). A node says what it is, its NAT and
- * links; a link its transport, state, figures, what it carries and who can read it.
+ * links (a relay also its country and address); a link its transport, state, figures, what it
+ * carries and who can read it.
  */
 import { Lock, ShieldCheck } from 'lucide-react';
+import { CountryFlag } from '@/components/network-path/CountryFlag';
+import { countryName } from '@/lib/country/country-flag';
 import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, throughput, TRANSPORT_COPY, USAGE_COPY } from '@/lib/network-path/copy';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
 
@@ -27,6 +30,10 @@ function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JS
         <span>NAT</span><span>{nat.label}</span>
         {node.platform !== null && <><span>Platform</span><span>{PLATFORM_COPY[node.platform]}</span></>}
         {node.region !== null && <><span>Region</span><span>{node.region}</span></>}
+        {countryName(node.country) !== null && (
+          <><span>Country</span><span className="inline-flex items-center justify-end gap-[4px]"><CountryFlag code={node.country} />{countryName(node.country)}</span></>
+        )}
+        {node.address !== null && <><span>Address</span><span className="break-all font-mono" data-testid="np-relay-address">{node.address}</span></>}
         <span>Links</span><span>{links.filter((e: GraphEdge): boolean => e.state === 'active').length} active · {links.length} total</span>
       </div>
       <p className="mt-[6px] text-muted-foreground">{nat.detail}</p>

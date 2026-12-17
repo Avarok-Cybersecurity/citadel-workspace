@@ -25,8 +25,8 @@ pub enum TurnPolicy {
 
 /// One `RTCIceServer` entry. `credential` is a TURN password: redacted from `Debug`.
 ///
-/// `label` and `region` name the relay as the app shows it (the workspace server's
-/// `GetIceServers` answer carries them); absent from an older server. Never a host or address.
+/// `label`, `region` and `country` (ISO 3166-1 alpha-2) name the relay as the app shows it (the
+/// workspace server's `GetIceServers` answer carries them); absent from an older server.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -46,6 +46,11 @@ pub struct IceServer {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub priority: Option<u8>,
+    /// Where the relay is, as whoever listed it declares it; `None` for an anycast relay or when
+    /// not given. Shown as a flag, never looked up from an address.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub country: Option<String>,
 }
 
 fn secret_opt_debug_fmt(value: &Option<String>, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -109,6 +114,7 @@ mod tests {
                 label: None,
                 region: None,
                 priority: None,
+                country: None,
             }],
             expires_at: 1,
         };
@@ -154,7 +160,7 @@ mod tests {
     fn a_peer_connect_with_turn_round_trips_in_the_agreed_shape() {
         let json = serde_json::json!({
             "policy": "relay_only",
-            "ice_servers": [{"urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c", "label": "Avarok relay 1", "region": "US East", "priority": 0}],
+            "ice_servers": [{"urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c", "label": "Avarok relay 1", "region": "US East", "priority": 0, "country": "US"}],
             "expires_at": 1_800_000_000u64,
         });
         let parsed: PeerTurnConfig = serde_json::from_value(json.clone()).unwrap();
@@ -168,8 +174,8 @@ mod tests {
         let json = serde_json::json!({"urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c"});
         let parsed: IceServer = serde_json::from_value(json).unwrap();
         assert_eq!(
-            (parsed.label, parsed.region, parsed.priority),
-            (None, None, None)
+            (parsed.label, parsed.region, parsed.priority, parsed.country),
+            (None, None, None, None)
         );
     }
 }

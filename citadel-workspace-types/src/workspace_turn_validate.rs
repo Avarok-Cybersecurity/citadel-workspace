@@ -87,6 +87,12 @@ fn valid_host(host: &str) -> bool {
     labels_ok && !numeric
 }
 
+/// An ISO 3166-1 alpha-2 code's shape: two ASCII capital letters. Which codes are assigned is the
+/// UI's to show (it names the country); the server only refuses what cannot be one.
+pub fn is_country_code(code: &str) -> bool {
+    code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase())
+}
+
 fn text_ok(text: &str, max: usize) -> bool {
     let trimmed = text.trim();
     !trimmed.is_empty()
@@ -116,6 +122,14 @@ pub fn validate_turn_draft(
             return Err(format!(
                 "region: 1 to {MAX_TURN_REGION_CHARS} characters, no leading or trailing spaces, or none"
             ));
+        }
+    }
+    if let Some(country) = &draft.country {
+        if !is_country_code(country) {
+            return Err(
+                "country: two capital letters, an ISO 3166-1 alpha-2 code (e.g. DE), or none"
+                    .to_string(),
+            );
         }
     }
     if draft.urls.is_empty() || draft.urls.len() > MAX_TURN_URLS {

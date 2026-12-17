@@ -6,6 +6,7 @@ fn credentials_are_never_printed() {
         label: "Office TURN".into(),
         urls: vec!["turn:t.example:3478".into()],
         region: None,
+        country: None,
         priority: WorkspaceTurnPriority::OnlyOurs,
         enabled: true,
         credential_lifetime_secs: None,
@@ -61,6 +62,8 @@ fn a_region_in_the_earlier_string_shape_still_reads() {
         "priority":"BeforeCitadel","enabled":true,"credential_lifetime_secs":null,"credentials":null}"#;
     let draft: WorkspaceTurnServerDraft = serde_json::from_str(draft).unwrap();
     assert_eq!(draft.region.as_deref(), Some("EU West"));
+    // Sent before countries existed: none, never a guess.
+    assert_eq!(draft.country, None);
     let server = r#"{"id":"a","label":"Office TURN","urls":["turn:t.example:3478"],
         "priority":"AfterCitadel","enabled":true,"credential_kind":"Static","credential_lifetime_secs":null,
         "has_credentials":true,"rotate_advised":false}"#;

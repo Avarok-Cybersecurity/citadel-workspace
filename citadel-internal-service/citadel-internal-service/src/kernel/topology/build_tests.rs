@@ -37,6 +37,7 @@ fn peer(peer_cid: u64, current: RankedPath, relay: Option<&str>) -> PeerView {
             region: Some("us-east".into()),
         }),
         relay_origin: relay.map(|_| super::super::origin::RelayOrigin::Citadel),
+        relay_place: super::super::origin::RelayPlace::UNKNOWN,
         nat: None,
         failure: (current == RankedPath::ServerRelay).then(|| "Timeout".to_string()),
         in_call: false,
@@ -214,7 +215,8 @@ fn the_graph_names_no_address() {
     let mut found = Vec::new();
     keys(&value, &mut found);
     assert!(found.len() > 50, "the walk saw the graph");
-    for key in &found {
+    // A relay's own address is the one exception (place_tests.rs: no other node carries one).
+    for key in found.iter().filter(|k| *k != "relay_address") {
         assert!(!key.split('_').any(|part| banned.contains(&part)), "{key}");
     }
 }

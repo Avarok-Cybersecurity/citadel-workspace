@@ -8,7 +8,8 @@ use ts_rs::TS;
 use super::PathCategory;
 
 /// A node's metadata. Flattened beside the node's coordinate on the wire, so no field may be
-/// named `x`, `y`, `z`, `inbound_edges` or `outbound_edges`.
+/// named `x`, `y`, `z`, `inbound_edges` or `outbound_edges`. Only a relay names an address
+/// (`relay_address`); a peer's or this device's never reaches any field.
 ///
 /// Not exported on its own: it reaches TypeScript only flattened into `NetworkTopologicalNode`.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -16,7 +17,7 @@ use super::PathCategory;
 pub struct NodeMetadata {
     pub kind: NodeKind,
     /// A display name safe for the UI: a peer's username, "Workspace server", a relay's public
-    /// label. Never a hostname or an address.
+    /// label. Never a hostname or an address (a relay's is `relay_address`).
     pub label: String,
     /// The node's CID: this device and peers only.
     #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
@@ -37,6 +38,15 @@ pub struct NodeMetadata {
     /// A peer's connection path: peers only.
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub peer_path: Option<PeerPathSummary>,
+    /// A relay's country, ISO 3166-1 alpha-2 ("US"), as the entry that listed it declares it
+    /// (deploy/turn/inventory.json, or the admin's server). `None` for an anycast relay, for an
+    /// entry that gives none, and for every other kind: never guessed, never looked up.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub country: Option<String>,
+    /// A relay's address as the entry that listed it gives it: the host of its TURN URL, a name
+    /// or an IP. Relays only.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub relay_address: Option<String>,
 }
 
 /// What a node is.

@@ -40,4 +40,8 @@ pub use weight::{Cost, CostClass, LinkWeight, WeightSource};
 pub const TOPOLOGY_SCHEMA_VERSION: u16 = 1;
 
 #[cfg(test)]
+mod node_tests;
+#[cfg(test)]
+mod wire_address_tests;
+#[cfg(test)]
 mod wire_tests;

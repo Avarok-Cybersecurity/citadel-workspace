@@ -109,6 +109,9 @@ pub struct WorkspaceTurnServerDraft {
     /// Where the server is, as the admin names it; `None` when not given, and then members are
     /// shown no region for it (never a guess).
     pub region: Option<String>,
+    /// The country the server is in, ISO 3166-1 alpha-2 ("DE"), as the admin chooses it; `None`
+    /// when not given, and then members are shown no flag for it (never a guess).
+    pub country: Option<String>,
     pub priority: WorkspaceTurnPriority,
     pub enabled: bool,
     pub credential_lifetime_secs: Option<u32>,
@@ -125,6 +128,9 @@ pub struct WorkspaceTurnServer {
     /// Where the server is, as the admin names it; `None` when not given, and then members are
     /// shown no region for it (never a guess).
     pub region: Option<String>,
+    /// The country the server is in, ISO 3166-1 alpha-2 ("DE"), as the admin chooses it; `None`
+    /// when not given, and then members are shown no flag for it (never a guess).
+    pub country: Option<String>,
     pub priority: WorkspaceTurnPriority,
     pub enabled: bool,
     pub credential_kind: WorkspaceTurnCredentialKind,

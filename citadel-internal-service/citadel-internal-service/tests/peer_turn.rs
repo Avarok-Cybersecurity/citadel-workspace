@@ -202,6 +202,7 @@ mod tests {
                     label: None,
                     region: None,
                     priority: None,
+                    country: None,
                 },
                 IceServer {
                     urls: vec![
@@ -214,6 +215,7 @@ mod tests {
                     label: None,
                     region: None,
                     priority: None,
+                    country: None,
                 },
             ],
             expires_at: unix_now() + 300,

@@ -115,6 +115,7 @@ fn add(
         label: String::new(),
         urls: Vec::new(),
         region: None,
+        country: None,
         priority: draft.priority,
         enabled: draft.enabled,
         credential_kind: WorkspaceTurnCredentialKind::Static,

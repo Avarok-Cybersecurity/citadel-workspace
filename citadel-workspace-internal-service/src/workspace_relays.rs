@@ -32,6 +32,7 @@ fn ice_server(ice: citadel_workspace_types::ice::IceServer) -> IceServer {
         label: ice.label,
         region: ice.region,
         priority: ice.priority,
+        country: ice.country,
     }
 }
 

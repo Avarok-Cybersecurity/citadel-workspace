@@ -44,7 +44,7 @@ describe('the Add TURN server form', () => {
     fireEvent.click(save());
     await waitFor(() => expect(api.added).toHaveLength(1));
     expect(api.added[0]).toEqual({
-      label: 'Office TURN (backup)', region: 'Frankfurt', urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'],
+      label: 'Office TURN (backup)', region: 'Frankfurt', country: null, urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'],
       priority: 'BeforeCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'citadel-office', password: 'correct-horse' } },
     });
     // The form closes and the new row is listed, with no credential anywhere on the page.
@@ -155,7 +155,7 @@ describe('the Add TURN server form', () => {
     render(<TurnServersCard api={api} />);
     fireEvent.click(await screen.findByTestId('network-turn-add'));
     fillValidStatic();
-    await api.add({ label: 'Theirs', urls: ['turn:theirs.example.org'], region: 'EU-West', priority: 'AfterCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'u', password: 'password1' } } });
+    await api.add({ label: 'Theirs', urls: ['turn:theirs.example.org'], region: 'EU-West', country: null, priority: 'AfterCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'u', password: 'password1' } } });
     fireEvent.click(save());
     const notice: HTMLElement = await screen.findByTestId('recovery-turn-server.limit');
     expect(notice.textContent).toContain('A workspace may have at most 2 TURN servers. Delete a server you no longer use, then add this one.');

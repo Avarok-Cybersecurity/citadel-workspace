@@ -22,6 +22,7 @@ fn named(label: &str) -> IceServer {
         label: Some(label.into()),
         region: None,
         priority: None,
+        country: None,
     }
 }
 
@@ -236,7 +237,11 @@ async fn the_granted_relays_are_read_from_memory_without_asking() {
         cache.member_relays(7, &link, now()),
         answer_first(&cache, &link, 7, "relays=office")
     );
-    let labels: Vec<String> = cache.granted(7).into_iter().map(|r| r.label).collect();
+    let labels: Vec<String> = cache
+        .granted(7)
+        .into_iter()
+        .map(|r| r.relay.label)
+        .collect();
     assert_eq!(labels, ["office"]);
     assert!(cache.granted(8).is_empty());
     assert_eq!(link.sent.lock().unwrap().len(), 1, "granted asks nothing");

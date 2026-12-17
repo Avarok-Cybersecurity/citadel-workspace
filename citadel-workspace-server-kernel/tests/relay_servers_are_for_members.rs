@@ -55,6 +55,7 @@ fn server() -> IceServer {
         label: Some("Avarok relay 1".to_string()),
         region: Some("US East".to_string()),
         priority: Some(0),
+        country: Some("US".to_string()),
     }
 }
 

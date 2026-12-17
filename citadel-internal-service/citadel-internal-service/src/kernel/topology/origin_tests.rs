@@ -3,12 +3,20 @@
 //! workspace's, not Avarok's.
 
 use super::{graph, peer};
-use crate::kernel::topology::origin::{origin_of, RelayOrigin};
+use crate::kernel::topology::origin::{origin_of, Listed, RelayOrigin};
 use citadel_internal_service_types::{NodeKind, NodeOperator};
 use citadel_sdk::prelude::{RankedPath, TurnRelayIdentity};
 
+#[path = "place_tests.rs"]
+mod place;
+
 fn named(label: &str) -> TurnRelayIdentity {
     TurnRelayIdentity::new(label, Some("us-east".into())).unwrap()
+}
+
+/// `label`'s entry in a list, as the agent reads one off an `IceServer`.
+fn listed(label: &str) -> Listed {
+    place::listed(label, None, "turn:relay.example:3478")
 }
 
 fn operator_of(
@@ -53,14 +61,14 @@ fn an_admins_relay_ranked_before_citadel_is_the_workspaces_not_avaroks() {
 
 #[test]
 fn origin_is_the_list_that_named_the_relay() {
-    let citadel = [named("Avarok relay 1")];
-    let workspace = [named("Office TURN")];
+    let citadel = [listed("Avarok relay 1")];
+    let workspace = [listed("Office TURN")];
     let of = |label: &str| origin_of(&named(label), &citadel, &workspace);
     assert_eq!(of("Office TURN"), Some(RelayOrigin::Workspace));
     assert_eq!(of("Avarok relay 1"), Some(RelayOrigin::Citadel));
     assert_eq!(of("Unlisted"), None);
     // Named alike in both lists: it cannot be told apart, so it is claimed for neither.
-    let both = [named("Avarok relay 1")];
+    let both = [listed("Avarok relay 1")];
     assert_eq!(origin_of(&named("Avarok relay 1"), &citadel, &both), None);
     // Same label, other region: another relay.
     let elsewhere = TurnRelayIdentity::new("Office TURN", Some("eu".into())).unwrap();

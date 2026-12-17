@@ -24,6 +24,7 @@ mod tests {
                 label: None,
                 region: None,
                 priority: None,
+                country: None,
             }],
             expires_at: unix_now() + 600,
             only_ours: false,

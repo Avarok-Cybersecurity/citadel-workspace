@@ -52,7 +52,7 @@ describe('a draft', () => {
   it('that meets every rule becomes the wire draft, a static pair with no lifetime', () => {
     expect(failingFields(errorsOf(VALID))).toEqual([]);
     expect(wireOf({ ...VALID, label: '  Office TURN ' })).toEqual({
-      label: 'Office TURN', region: 'Frankfurt', urls: ['turns:turn.example.org:5349?transport=tcp', 'turn:turn.example.org:3478?transport=udp'],
+      label: 'Office TURN', region: 'Frankfurt', country: null, urls: ['turns:turn.example.org:5349?transport=tcp', 'turn:turn.example.org:3478?transport=udp'],
       priority: 'BeforeCitadel', enabled: true, credential_lifetime_secs: null,
       credentials: { Static: { username: 'citadel-office', password: 'correct-horse' } },
     });
@@ -64,6 +64,19 @@ describe('a draft', () => {
       expect(errorsOf({ ...VALID, region }).region).toBeNull();
       expect(wireOf({ ...VALID, region })?.region).toBeNull();
     }
+  });
+
+  it('sends the country as two capitals, none when blank, and refuses what no country is', () => {
+    for (const typed of ['DE', ' de ', 'De']) expect(wireOf({ ...VALID, country: typed })?.country).toBe('DE');
+    for (const country of ['', '  ']) {
+      expect(errorsOf({ ...VALID, country }).country).toBeNull();
+      expect(wireOf({ ...VALID, country })?.country).toBeNull();
+    }
+    for (const country of ['D', 'DEU', 'D1', '\u{1F1E9}\u{1F1EA}']) {
+      expect(errorsOf({ ...VALID, country }).country, country).toBe('Two letters, the country\'s ISO code (e.g. DE), or leave it blank.');
+      expect(wireOf({ ...VALID, country }), country).toBeNull();
+    }
+    expect(errorsOf({ ...VALID, country: 'QZ' }).country).toBe('No country has this code.');
   });
 
   it('with a shared secret sends its lifetime', () => {
@@ -118,13 +131,14 @@ describe('a draft', () => {
 describe('a change to a saved server', () => {
   it('switching it sends its own fields with enabled flipped and no credentials, so the stored ones stay', () => {
     expect(enabledDraft(OFFICE_TURN, false)).toEqual({
-      label: 'Office TURN', urls: OFFICE_TURN.urls, region: 'Frankfurt', priority: 'BeforeCitadel', enabled: false, credential_lifetime_secs: 3600, credentials: null,
+      label: 'Office TURN', urls: OFFICE_TURN.urls, region: 'Frankfurt', country: 'DE', priority: 'BeforeCitadel', enabled: false, credential_lifetime_secs: 3600, credentials: null,
     });
   });
 
   it('new credentials keep its fields and kind and start with every credential blank', () => {
     const d: TurnServerDraft = draftForNewCredentials(BRANCH_TURN);
     expect([d.label, d.region, d.urlsText, d.priority, d.credentialKind, d.username, d.password]).toEqual(['Branch office', '', 'turn:198.51.100.7:3478?transport=udp', 'AfterCitadel', 'Static', '', '']);
+    expect([d.country, draftForNewCredentials(OFFICE_TURN).country]).toEqual(['', 'DE']);
     expect(wireOf({ ...d, username: 'branch-2', password: 'new-password' })?.credentials).toEqual({ Static: { username: 'branch-2', password: 'new-password' } });
   });
 });

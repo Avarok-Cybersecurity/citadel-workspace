@@ -11,6 +11,7 @@ fn server(label: Option<&str>, region: Option<&str>) -> IceServer {
         label: label.map(Into::into),
         region: region.map(Into::into),
         priority: None,
+        country: None,
     }
 }
 
