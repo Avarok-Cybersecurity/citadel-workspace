@@ -1,8 +1,9 @@
-/* The chat header's typing pill (components/p2p/status-line/TypingPill). Three dots in a staggered
+/* The typing dots: the chat header's pill (components/p2p/status-line/TypingPill) and the bubble at
+ * the foot of the conversation (components/chat/pane/TypingBubble). Three dots in a staggered
  * wave, eased, soft opacity and a small lift, 1.2s a loop; only while someone is typing, so a hidden
- * pill costs nothing. Lite motion swaps the keyframe for an opacity-only pulse (never zeroes the
- * transform: see index.css); reduced motion, from the OS or the Animations switch, stops the dots
- * and shows the word beside them (a phone's compact pill: the word alone). */
+ * pill or bubble costs nothing. Lite motion swaps the keyframe for an opacity-only pulse (never
+ * zeroes the transform: see index.css); reduced motion, from the OS or the Animations switch, stops
+ * the dots and shows the word beside them (a phone's compact pill: the word alone). */
 .typing-pill {
   transition: opacity 180ms ease-out, transform 180ms ease-out;
 }
@@ -56,5 +57,57 @@
   }
   [data-compact='true'] .typing-dots {
     display: none;
+  }
+}
+
+/* The bubble opens into its place rather than appearing in one jump: its row grows from nothing
+ * (so the list's stick-to-bottom follows it down, frame by frame, for a reader at the bottom), it
+ * fades in, and the bubble rises a little from its tail corner. Lite keeps the fade alone: the row
+ * is there at once and nothing moves (a swapped property list, not zeroed variables). Reduced
+ * motion and Animations off clamp every transition (index.css). */
+.typing-bubble-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+}
+.typing-bubble-slot[data-typing='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.typing-bubble {
+  transform: translateY(6px) scale(0.94);
+  transform-origin: left bottom;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.typing-bubble-slot[data-typing='true'] .typing-bubble {
+  transform: none;
+}
+.typing-bubble-box {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+.typing-bubble-box .typing-dots {
+  gap: 4px;
+}
+.typing-bubble-box .typing-dot {
+  width: 7px;
+  height: 7px;
+}
+.lite-motion .typing-bubble-slot {
+  transition-property: opacity;
+}
+.lite-motion .typing-bubble {
+  transform: none;
+  transition-property: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-bubble-slot,
+  .typing-bubble {
+    transition: none;
+  }
+  .typing-bubble {
+    transform: none;
   }
 }

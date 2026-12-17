@@ -28,7 +28,8 @@ const { eventEmitter } = await import('@/lib/event-emitter');
 const { markChannelOpen } = await import('../open-channel');
 const { startGroupNotificationBindings } = await import('../group-notifications');
 
-startGroupNotificationBindings((): string | undefined => usernameRef.current);
+const groupNames: Record<string, string> = { g1: 'Design' };
+startGroupNotificationBindings((): string | undefined => usernameRef.current, (id: string): string | undefined => groupNames[id]);
 
 function receive(senderId: string, content: string = 'hello', groupId: string = 'g1'): void {
   eventEmitter.emit('group:message-received', {
@@ -53,8 +54,13 @@ describe('an incoming group message', () => {
     expect(addMessageNotification).toHaveBeenCalledTimes(1);
   });
 
-  it('names the sender, so the bell says who it is from', () => {
+  it('names the sender and the group, so the notification says who and where', () => {
     receive('200');
+    expect(addMessageNotification.mock.calls[0][0]).toBe('Ana in Design');
+  });
+
+  it('names the sender alone in a channel the group store does not name', () => {
+    receive('200', 'hello', 'chan-unnamed');
     expect(addMessageNotification.mock.calls[0][0]).toBe('Ana');
   });
 

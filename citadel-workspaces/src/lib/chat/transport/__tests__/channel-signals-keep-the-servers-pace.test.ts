@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { ManualClock } from '@/lib/cdoc/collab/__tests__/doubles/manual-clock';
 import { readCursor, READ_CURSOR_GAP_MS, type ReadCursor } from '../node-read-cursor';
 import { nodeStatus, TYPING_SEND_GAP_MS, TYPING_SHOWN_MS } from '../node-status';
-import type { StatusChange, StatusPort } from '../chat-transport';
+import type { StatusChange, StatusPort, Typist } from '../chat-transport';
 
 function cursorWith(clock: ManualClock, newest: { id: string | null }, receipts: { on: boolean }, writes: string[], fail: { next: boolean }): ReadCursor {
   return readCursor({
@@ -67,7 +67,7 @@ function typingWith(clock: ManualClock, sent: number[], shows: { on: boolean }):
     listen: (heard, wrote): (() => void) => { hooks.heard = heard; hooks.wrote = wrote; return (): void => undefined; },
   });
   const seen: string[][] = [];
-  port.subscribe((change: StatusChange): void => { if (change.kind === 'typing') seen.push([...change.typing]); });
+  port.subscribe((change: StatusChange): void => { if (change.kind === 'typing') seen.push(change.typing.map((t: Typist): string => t.name)); });
   return { port, heard: (m: string): void => hooks.heard(m), wrote: (m: string): void => hooks.wrote(m), seen };
 }
 
@@ -99,11 +99,12 @@ describe('typing in a node channel', () => {
 
   it('names a member until their notices stop or their message lands, never the reader', () => {
     const clock: ManualClock = new ManualClock();
-    const { heard, wrote, seen } = typingWith(clock, [], { on: true });
+    const { port, heard, wrote, seen } = typingWith(clock, [], { on: true });
     heard('ada');
     heard('bob');
     heard('cy');
     expect(seen.at(-1)).toEqual(['BOB', 'CY']);
+    expect(port.snapshot().typing).toEqual([{ username: 'bob', name: 'BOB' }, { username: 'cy', name: 'CY' }]);
     clock.advance(TYPING_SHOWN_MS - 1);
     heard('bob');
     clock.advance(1);

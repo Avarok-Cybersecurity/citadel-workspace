@@ -45,7 +45,7 @@ export function Conversation({ messages = MESSAGES }) {
           isLoadingMore={false} isLoadingHistory={false} hasMorePages={false} missing={null} onLoadOlder={nothing} olderPagesError={null}
           onScroll={nothing} onRetryMessage={nothing} onOpenDocument={nothing} onAcceptTransfer={async () => {}} onDeclineTransfer={async () => {}}
           onCancelTransfer={async () => {}} onOpenFile={nothing} onEditMessage={nothing} onDeleteMessage={nothing} onReplyMessage={nothing}
-          focusComposer={nothing} onReactMessage={nothing} frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} awaitingAcceptFrom={null} unreadFromId={null}
+          focusComposer={nothing} onReactMessage={nothing} frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} awaitingAcceptFrom={null} unreadFromId={null} typing={[]}
         />
       </div>
     </TooltipProvider></MemoryRouter>

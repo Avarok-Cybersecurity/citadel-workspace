@@ -14,7 +14,7 @@ import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { toast } from 'sonner';
 import { debugLog } from '@/lib/debug-config';
 import type { PeerPresence } from '@/lib/p2p';
-import type { ChatMessage, HistoryCursor, HistoryPage, StatusProbe, StatusSnapshot } from '@/lib/chat/transport/chat-transport';
+import type { ChatMessage, HistoryCursor, HistoryPage, StatusProbe, StatusSnapshot, Typist } from '@/lib/chat/transport/chat-transport';
 import type { MissingHistory } from '@/lib/chat/transport/missing-history';
 import type { UseP2PMessagesProps, UseP2PMessagesReturn } from './useP2PMessages-types';
 import { mergeMessages, prependMessages } from './useP2PMessages-types';
@@ -36,7 +36,7 @@ export function useP2PMessages({
   const { history, send, status } = transport;
   const initial: StatusSnapshot | null = status?.snapshot() ?? null;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [typing, setTyping] = useState<readonly string[]>([]);
+  const [typing, setTyping] = useState<readonly Typist[]>([]);
   const [peerPresence, setPeerPresence] = useState<PeerPresence | null>(initial?.presence ?? null);
   const [isConnected, setIsConnected] = useState<boolean>(initial?.connected ?? false);
   // Read now, not after the first effect: a contact's chat otherwise opens as unregistered and

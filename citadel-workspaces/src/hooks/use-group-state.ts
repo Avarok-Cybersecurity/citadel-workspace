@@ -18,6 +18,7 @@ import {
   updateGroups,
   startGroupEventBindings,
   restorePersistedGroups,
+  groupName,
 } from '@/lib/group-conversations/group-store';
 import { startGroupNotificationBindings } from '@/lib/group-conversations/group-notifications';
 import { sessionUsername } from '@/lib/group-conversations/session-username';
@@ -52,7 +53,7 @@ export function useGroupState(): GroupState {
     // Beside the store's, because a group message has to do two things: move
     // the sidebar badge (the store) and interrupt someone who is elsewhere
     // (this). Only the first was ever wired.
-    startGroupNotificationBindings(sessionUsername);
+    startGroupNotificationBindings(sessionUsername, groupName);
     // Bindings FIRST, then the restore. An invite landing while the read is in
     // flight is merged under the snapshot rather than lost behind it.
     void restorePersistedGroups();

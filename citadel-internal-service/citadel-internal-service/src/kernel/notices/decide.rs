@@ -45,6 +45,38 @@ pub(crate) enum NoticeSource {
     },
 }
 
+impl NoticeSource {
+    pub(crate) fn peer(&self) -> u64 {
+        kind_and_peer(self).1
+    }
+
+    fn name_slot(&mut self) -> &mut Option<String> {
+        match self {
+            NoticeSource::Message { peer_username, .. }
+            | NoticeSource::PeerRequest { peer_username, .. }
+            | NoticeSource::GroupInvite { peer_username, .. }
+            | NoticeSource::FileOffer { peer_username, .. }
+            | NoticeSource::IncomingCall { peer_username, .. } => peer_username,
+        }
+    }
+
+    pub(crate) fn peer_username(&self) -> Option<&str> {
+        match self {
+            NoticeSource::Message { peer_username, .. }
+            | NoticeSource::PeerRequest { peer_username, .. }
+            | NoticeSource::GroupInvite { peer_username, .. }
+            | NoticeSource::FileOffer { peer_username, .. }
+            | NoticeSource::IncomingCall { peer_username, .. } => peer_username.as_deref(),
+        }
+        .filter(|n| !n.trim().is_empty())
+    }
+
+    pub(crate) fn with_peer_username(mut self, name: Option<String>) -> Self {
+        *self.name_slot() = name;
+        self
+    }
+}
+
 /// The account a notice is for, as the agent knows it now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NoticeContext {
@@ -160,6 +192,7 @@ fn kind_and_peer(source: &NoticeSource) -> (NoticeKind, u64) {
     }
 }
 
+/// The last resort only: raise.rs looks the name up first and logs when nothing knows it.
 fn who(peer_username: &Option<String>) -> String {
     peer_username
         .clone()

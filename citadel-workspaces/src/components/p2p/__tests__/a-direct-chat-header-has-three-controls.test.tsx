@@ -83,19 +83,19 @@ describe("a direct chat's header", () => {
     expect(within(sheet).getByTestId('chat-details-route').textContent).toContain('TURN');
   });
 
-  it('says who is typing in the live region, and only draws the pill', () => {
+  it('only draws the pill: the pane, not the header, says who is typing (TypingAnnouncer)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     const { rerender } = render(
       <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping={false} paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.queryByTestId('chat-typing-announcement')).toBeNull();
     expect(screen.getByTestId('chat-typing-pill').dataset.typing).toBe('false');
     rerender(
       <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Teo Vance is typing');
+    expect(screen.queryByTestId('chat-typing-announcement')).toBeNull();
     expect(screen.getByTestId('chat-typing-pill')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('chat-typing-pill').dataset.typing).toBe('true');
   });
@@ -135,8 +135,6 @@ describe("a direct chat's header", () => {
     );
     expect(screen.queryByTestId('chat-peer-status')).toBeNull();
     expect(screen.queryByText('Status unknown')).toBeNull();
-    // The typing line's live region is still there for when it has something to say.
-    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
   it('says a status once there is one', () => {

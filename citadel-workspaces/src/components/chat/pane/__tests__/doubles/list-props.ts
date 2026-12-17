@@ -45,6 +45,7 @@ export function listProps(messages: ChatMessage[]): ListProps {
     onReactionAdded: vi.fn(),
     awaitingAcceptFrom: null,
     unreadFromId: null,
+    typing: [],
   };
 }
 
