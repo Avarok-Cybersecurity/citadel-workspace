@@ -9,7 +9,7 @@ import type { WorkspaceTurnPriority } from "./WorkspaceTurnPriority";
  */
 export type WorkspaceTurnServerDraft = { label: string, urls: Array<string>, 
 /**
- * Where the server is, as the admin names it; empty when not given, and then members are
+ * Where the server is, as the admin names it; `None` when not given, and then members are
  * shown no region for it (never a guess).
  */
-region: string, priority: WorkspaceTurnPriority, enabled: boolean, credential_lifetime_secs: number | null, credentials: WorkspaceTurnCredentials | null, };
+region: string | null, priority: WorkspaceTurnPriority, enabled: boolean, credential_lifetime_secs: number | null, credentials: WorkspaceTurnCredentials | null, };

@@ -58,11 +58,11 @@ describe('a draft', () => {
     });
   });
 
-  it('sends the region as typed, trimmed, and a blank one as empty (not given), never padded', () => {
+  it('sends the region as typed, trimmed, and an empty one as none, never as a blank name', () => {
     expect(wireOf({ ...VALID, region: ' Frankfurt ' })?.region).toBe('Frankfurt');
     for (const region of ['', '   ']) {
       expect(errorsOf({ ...VALID, region }).region).toBeNull();
-      expect(wireOf({ ...VALID, region })?.region).toBe('');
+      expect(wireOf({ ...VALID, region })?.region).toBeNull();
     }
   });
 

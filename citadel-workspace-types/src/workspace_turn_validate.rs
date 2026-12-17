@@ -111,11 +111,12 @@ pub fn validate_turn_draft(
             "label: 1 to {MAX_TURN_LABEL_CHARS} characters, no leading or trailing spaces"
         ));
     }
-    // Empty is "not given"; anything else is held to a label's rules.
-    if !draft.region.is_empty() && !text_ok(&draft.region, MAX_TURN_REGION_CHARS) {
-        return Err(format!(
-            "region: 1 to {MAX_TURN_REGION_CHARS} characters, no leading or trailing spaces, or empty"
-        ));
+    if let Some(region) = &draft.region {
+        if !text_ok(region, MAX_TURN_REGION_CHARS) {
+            return Err(format!(
+                "region: 1 to {MAX_TURN_REGION_CHARS} characters, no leading or trailing spaces, or none"
+            ));
+        }
     }
     if draft.urls.is_empty() || draft.urls.len() > MAX_TURN_URLS {
         return Err(format!("urls: 1 to {MAX_TURN_URLS} URLs"));

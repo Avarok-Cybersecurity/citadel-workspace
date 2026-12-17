@@ -11,7 +11,7 @@ fn draft(
             "turns:turn.example.org:5349?transport=tcp".into(),
             "turn:turn.example.org:3478?transport=udp".into(),
         ],
-        region: "Frankfurt".into(),
+        region: Some("Frankfurt".into()),
         priority: WorkspaceTurnPriority::BeforeCitadel,
         enabled: true,
         credential_lifetime_secs: lifetime,
@@ -166,23 +166,23 @@ fn credentials_are_bounded() {
     assert!(validate_turn_draft(&draft(nameless, None), None).is_err());
 }
 
-/// The region is the admin's to give or leave out: empty is "not given" and is shown as nothing,
-/// but a region that is given is held to a label's rules, so a padded or blank-looking one is refused.
+/// The region is the admin's to give or leave out: unset is valid and is shown as nothing, but a
+/// region that is given is held to a label's rules, so a blank one is never stored or granted.
 #[test]
 fn a_region_is_optional_but_never_blank() {
     let mut d = draft(secret(), Some(600));
-    d.region = String::new();
+    d.region = None;
     assert!(validate_turn_draft(&d, None).is_ok());
-    d.region = "x".repeat(MAX_TURN_REGION_CHARS);
+    d.region = Some("x".repeat(MAX_TURN_REGION_CHARS));
     assert!(validate_turn_draft(&d, None).is_ok());
     for region in [
-        " ".to_string(),
+        String::new(),
         " lead".into(),
         "trail ".into(),
         "a\u{7}b".into(),
         "x".repeat(MAX_TURN_REGION_CHARS + 1),
     ] {
-        d.region = region;
-        assert!(validate_turn_draft(&d, None).is_err(), "{:?}", d.region);
+        d.region = Some(region.clone());
+        assert!(validate_turn_draft(&d, None).is_err(), "{region:?}");
     }
 }

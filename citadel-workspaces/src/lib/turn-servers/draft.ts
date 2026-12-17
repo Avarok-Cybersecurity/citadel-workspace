@@ -10,7 +10,7 @@ import { turnUrlProblem } from './turn-url';
 
 export interface TurnServerDraft {
   label: string;
-  /** As typed; blank is no region, sent empty and shown to members as nothing. */
+  /** As typed; blank is no region, sent as none and shown to members as nothing. */
   region: string;
   /** One URL per line. */
   urlsText: string;
@@ -84,13 +84,18 @@ function usernameProblem(text: string, max: number): string | null {
   return CONTROL_CHAR.test(text) ? 'No control characters.' : null;
 }
 
+/** The region to send: as typed, trimmed, or none when blank (never a blank name). */
+function regionOf(d: TurnServerDraft): string | null {
+  const region: string = d.region.trim();
+  return region.length === 0 ? null : region;
+}
+
 /** Each field's error against the server's served `limits`. */
 export function draftErrors(d: TurnServerDraft, limits: WorkspaceTurnLimits): DraftErrors {
   const isStatic: boolean = d.credentialKind === 'Static';
   return {
     label: textProblem(d.label, limits.max_label_chars, 'Give it a name members will recognise.'),
-    // Optional: blank is "not given" (sent empty); a region that is typed meets the label's rules.
-    region: d.region.trim() === '' ? null : textProblem(d.region, limits.max_region_chars, ''),
+    region: regionOf(d) === null ? null : textProblem(d.region, limits.max_region_chars, ''),
     urls: urlsProblem(d.urlsText, limits.max_urls),
     username: isStatic ? usernameProblem(d.username, limits.max_username_chars) : null,
     password: isStatic ? secretProblem(d.password, limits.min_password_chars, limits.max_password_chars) : null,
@@ -119,7 +124,7 @@ export function wireDraft(d: TurnServerDraft, limits: WorkspaceTurnLimits): Work
     ? { Static: { username: d.username, password: d.password } }
     : { SharedSecret: { secret: d.sharedSecret } };
   return {
-    label: d.label.trim(), urls: urlLines(d.urlsText), region: d.region.trim(), priority: d.priority, enabled: d.enabled,
+    label: d.label.trim(), urls: urlLines(d.urlsText), region: regionOf(d), priority: d.priority, enabled: d.enabled,
     // A shared secret requires a lifetime; a static pair must send none.
     credential_lifetime_secs: isStatic ? null : Number(d.lifetimeSecs.trim()),
     credentials,
@@ -129,7 +134,7 @@ export function wireDraft(d: TurnServerDraft, limits: WorkspaceTurnLimits): Work
 /** A saved server as a form for new credentials: its fields kept, the credentials blank. */
 export function draftForNewCredentials(s: WorkspaceTurnServer): TurnServerDraft {
   return {
-    ...BLANK_DRAFT, label: s.label, region: s.region, urlsText: s.urls.join('\n'), priority: s.priority, enabled: s.enabled,
+    ...BLANK_DRAFT, label: s.label, region: s.region ?? '', urlsText: s.urls.join('\n'), priority: s.priority, enabled: s.enabled,
     credentialKind: s.credential_kind, lifetimeSecs: String(s.credential_lifetime_secs ?? BLANK_DRAFT.lifetimeSecs),
   };
 }

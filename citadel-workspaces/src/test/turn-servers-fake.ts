@@ -61,7 +61,7 @@ export const OFFICE_TURN: WorkspaceTurnServer = {
 /** A static pair a removed member may still hold. */
 export const BRANCH_TURN: WorkspaceTurnServer = {
   id: 'branch', label: 'Branch office', urls: ['turn:198.51.100.7:3478?transport=udp'],
-  region: '', priority: 'AfterCitadel', enabled: true, credential_kind: 'Static', credential_lifetime_secs: null,
+  region: null, priority: 'AfterCitadel', enabled: true, credential_kind: 'Static', credential_lifetime_secs: null,
   has_credentials: true, rotate_advised: true,
 };
 

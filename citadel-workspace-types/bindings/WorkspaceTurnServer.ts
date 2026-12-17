@@ -7,10 +7,10 @@ import type { WorkspaceTurnPriority } from "./WorkspaceTurnPriority";
  */
 export type WorkspaceTurnServer = { id: string, label: string, urls: Array<string>, 
 /**
- * Where the server is, as the admin names it; empty when not given, and then members are
+ * Where the server is, as the admin names it; `None` when not given, and then members are
  * shown no region for it (never a guess).
  */
-region: string, priority: WorkspaceTurnPriority, enabled: boolean, credential_kind: WorkspaceTurnCredentialKind, credential_lifetime_secs: number | null, has_credentials: boolean, 
+region: string | null, priority: WorkspaceTurnPriority, enabled: boolean, credential_kind: WorkspaceTurnCredentialKind, credential_lifetime_secs: number | null, has_credentials: boolean, 
 /**
  * A member was removed while this server held a static pair, which that member's agent
  * may still hold: rotate the pair on the TURN server and enter the new one. Cleared when

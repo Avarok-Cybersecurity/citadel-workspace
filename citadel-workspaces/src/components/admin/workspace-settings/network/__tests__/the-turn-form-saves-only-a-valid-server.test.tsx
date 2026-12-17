@@ -53,14 +53,14 @@ describe('the Add TURN server form', () => {
     expect(document.body.textContent).not.toContain('correct-horse');
   });
 
-  it('saves a server with no region as empty, and lists it with none', async () => {
+  it('saves a server with no region as none, and lists it with none', async () => {
     const api: FakeTurnServers = fakeTurnServers([]);
     await openForm(api);
     fillValidStatic();
     type('turn-region', '');
     fireEvent.click(save());
     await waitFor(() => expect(api.added).toHaveLength(1));
-    expect(api.added[0].region).toBe('');
+    expect(api.added[0].region).toBeNull();
     const row: HTMLElement = (await screen.findByText('Office TURN (backup)')).closest('[data-testid="network-turn-row"]') as HTMLElement;
     // The last URL runs straight into the credential kind: no region, and no separator left for one.
     expect(row.textContent).toMatch(/5349Username \+ password/);
