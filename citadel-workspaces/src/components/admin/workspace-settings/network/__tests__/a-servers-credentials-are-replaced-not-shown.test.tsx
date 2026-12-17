@@ -40,7 +40,7 @@ describe("a saved server's credentials", () => {
 
   it('asks again for credentials the server could not keep, and empties them when it refuses', async () => {
     const api: FakeTurnServers = fakeTurnServers([{ ...OFFICE_TURN, has_credentials: false }]);
-    api.refuseNext.update = 'shared secret: 16 to 512 characters';
+    api.refuseNext.update = { refusal: 'Invalid', reason: 'shared secret: 16 to 512 characters' };
     show(api);
     expect((await screen.findByTestId('network-turn-credentials-notice')).textContent).toContain("Members can't use it until you enter them again.");
     expect(screen.getByTestId('network-turn-row').textContent).not.toContain('Credentials stored');

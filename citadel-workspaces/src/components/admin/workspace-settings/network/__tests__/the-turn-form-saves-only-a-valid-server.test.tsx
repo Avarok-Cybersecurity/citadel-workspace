@@ -1,8 +1,9 @@
 /**
  * Add TURN server, as an admin uses it: Save stays off until every rule the server applies is met,
  * an error appears once its field is left (not while typing the first character), the credential
- * fields follow the kind chosen, a refusal is shown in the server's words with a way back, and
- * after a save or a refusal no password or secret is left in the form.
+ * fields follow the kind chosen, every bound is the one the server served, a refusal is shown in
+ * the server's words with a way back, and after a save or a refusal no password or secret is left
+ * in the form.
  *
  * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
  */
@@ -10,7 +11,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TurnServersCard } from '../TurnServersCard';
 import { fakeTurnServers, OFFICE_TURN, type FakeTurnServers } from '@/test/turn-servers-fake';
-import { MAX_WORKSPACE_TURN_SERVERS } from '@/lib/turn-servers/draft';
 import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 
 afterEach(cleanup);
@@ -84,11 +84,11 @@ describe('the Add TURN server form', () => {
 
   it("empties every credential field when the server refuses, says why in its words, and leads back to the password", async () => {
     const api: FakeTurnServers = fakeTurnServers([]);
-    api.refuseNext.add = 'credentials: required for a new server';
+    api.refuseNext.add = { refusal: 'Invalid', reason: 'credentials: required for a new server' };
     await openForm(api);
     fillValidStatic();
     fireEvent.click(save());
-    expect((await screen.findByTestId('recovery-turn-server.save-refused')).textContent).toContain('Credentials: required for a new server.');
+    expect((await screen.findByTestId('recovery-turn-server.save-refused')).textContent).toContain('Credentials: required for a new server. Type the password again, then save.');
     expect((document.getElementById('turn-password') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('turn-username') as HTMLInputElement).value).toBe('citadel-office');
     expect(save().disabled).toBe(true);
@@ -103,10 +103,50 @@ describe('the Add TURN server form', () => {
     expect(screen.getByTestId('turn-only-warning').textContent).toContain('strict NATs');
   });
 
-  it('offers no Add once the workspace holds as many servers as the server allows, and says why', async () => {
-    const many: WorkspaceTurnServer[] = Array.from({ length: MAX_WORKSPACE_TURN_SERVERS }, (_: unknown, i: number): WorkspaceTurnServer => ({ ...OFFICE_TURN, id: `t${i}`, label: `Relay ${i}` }));
-    render(<TurnServersCard api={fakeTurnServers(many)} />);
-    expect((await screen.findByTestId('network-turn-full')).textContent).toContain(`at most ${MAX_WORKSPACE_TURN_SERVERS} TURN servers`);
+  it('refuses a URL past the served max_urls, and a label past the served max_label_chars', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    api.limits = { ...api.limits, max_urls: 2, max_label_chars: 24 };
+    await openForm(api);
+    fillValidStatic();
+    expect(save().disabled).toBe(false);
+    type('turn-urls', 'turn:a.example.org\nturn:b.example.org\nturn:c.example.org');
+    leave('turn-urls');
+    expect(screen.getByTestId('turn-urls-error').textContent).toBe('At most 2 URLs.');
+    expect(save().disabled).toBe(true);
+    expect(document.getElementById('turn-label')?.getAttribute('maxlength')).toBe('24');
+  });
+
+  it("takes the lifetime's range from the served limits", async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    api.limits = { ...api.limits, min_rest_lifetime_secs: 300, max_rest_lifetime_secs: 7200 };
+    await openForm(api);
+    fireEvent.click(screen.getByTestId('turn-credential-SharedSecret'));
+    const lifetime: HTMLElement = document.getElementById('turn-lifetime') as HTMLElement;
+    expect([lifetime.getAttribute('min'), lifetime.getAttribute('max')]).toEqual(['300', '7200']);
+    type('turn-lifetime', '120');
+    leave('turn-lifetime');
+    expect(screen.getByTestId('turn-lifetime-error').textContent).toBe('Between 300 and 7200 seconds.');
+  });
+
+  it('offers no Add once the workspace holds the served max_servers, and says why', async () => {
+    const api: FakeTurnServers = fakeTurnServers(Array.from({ length: 3 }, (_: unknown, i: number): WorkspaceTurnServer => ({ ...OFFICE_TURN, id: `t${i}`, label: `Relay ${i}` })));
+    api.limits = { ...api.limits, max_servers: 3 };
+    render(<TurnServersCard api={api} />);
+    expect((await screen.findByTestId('network-turn-full')).textContent).toContain('at most 3 TURN servers');
     expect(screen.queryByTestId('network-turn-add')).toBeNull();
+  });
+
+  it('points to the limit when another admin filled the last place first, and reading again shows it', async () => {
+    const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
+    api.limits = { ...api.limits, max_servers: 2 };
+    render(<TurnServersCard api={api} />);
+    fireEvent.click(await screen.findByTestId('network-turn-add'));
+    fillValidStatic();
+    await api.add({ label: 'Theirs', urls: ['turn:theirs.example.org'], region: 'EU-West', priority: 'AfterCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'u', password: 'password1' } } });
+    fireEvent.click(save());
+    const notice: HTMLElement = await screen.findByTestId('recovery-turn-server.limit');
+    expect(notice.textContent).toContain('A workspace may have at most 2 TURN servers. Delete a server you no longer use, then add this one.');
+    fireEvent.click(screen.getByTestId('recovery-control-retry'));
+    expect((await screen.findByTestId('network-turn-full')).textContent).toContain('at most 2 TURN servers');
   });
 });

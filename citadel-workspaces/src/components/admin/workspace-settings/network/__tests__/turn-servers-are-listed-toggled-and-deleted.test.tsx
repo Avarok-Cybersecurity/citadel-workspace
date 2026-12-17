@@ -1,7 +1,8 @@
 /**
  * The workspace's TURN servers and Citadel's relays as an admin sees them: rows as the server sent
  * them, a switch that shows the server's answer and keeps the stored credentials, a delete that
- * asks first, an empty state, a failed read with a way back, and Citadel's relays read-only.
+ * asks first, an empty state, a failed read with a way back (and, until a list arrives, no
+ * limits, so no form), and Citadel's relays read-only.
  *
  * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
  */
@@ -36,23 +37,42 @@ describe('Settings → Network', () => {
 
   it('keeps a server switched on when the server refuses to switch it off', async () => {
     const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
-    api.refuseNext.update = 'Permission denied: managing TURN servers needs ManageNetwork';
+    api.refuseNext.update = { refusal: 'Permission', reason: 'Permission denied: managing TURN servers needs ManageNetwork' };
     show(api);
     fireEvent.click(await screen.findByRole('switch', { name: 'Enable Office TURN' }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Enable Office TURN' }).hasAttribute('disabled')).toBe(false));
+    const notice: HTMLElement = await within(screen.getByTestId('network-turn-row')).findByTestId('recovery-turn-server.permission');
+    expect(notice.textContent).toContain('Office TURN was not disabled');
+    expect(notice.textContent).toContain("You can't manage network settings");
     expect(screen.getByRole('switch', { name: 'Enable Office TURN' }).getAttribute('aria-checked')).toBe('true');
   });
 
-  it('says when the list could not be read, never an empty list, and reads it again on Try again', async () => {
+  it('says a refused delete under its row and deletes it on Try again', async () => {
     const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
-    api.refuseNext.list = 'Permission denied: managing TURN servers needs ManageNetwork';
+    api.refuseNext.remove = { refusal: 'Internal', reason: 'the server could not answer; try again' };
     show(api);
-    const notice: HTMLElement = await screen.findByTestId('recovery-list.load-failed');
-    expect(notice.textContent).toContain('needs ManageNetwork');
-    expect(screen.queryByTestId('network-turn-empty')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Office TURN' }));
+    fireEvent.click(screen.getByTestId('network-turn-confirm-delete'));
+    const notice: HTMLElement = await screen.findByTestId('recovery-turn-server.refused');
+    expect(notice.textContent).toContain('Office TURN was not deleted');
+    expect(within(notice).getByTestId('recovery-control-report-bug')).toBeTruthy();
     fireEvent.click(within(notice).getByTestId('recovery-control-retry'));
-    expect(await screen.findByTestId('network-turn-row')).toBeTruthy();
-    expect(screen.queryByTestId('recovery-list.load-failed')).toBeNull();
+    expect((await screen.findByTestId('network-turn-empty')).textContent).toContain('No TURN servers yet');
+  });
+
+  it('with no list answered has no limits, so no Add and no form: only the load error, and Try again reads it', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    api.refuseNext.list = { silent: 'The workspace server did not answer within 30 s.' };
+    show(api);
+    const notice: HTMLElement = await screen.findByTestId('recovery-turn-server.no-answer');
+    expect(notice.textContent).toContain('TURN servers could not be loaded');
+    expect(notice.textContent).toContain('did not answer within 30 s');
+    expect(screen.queryByTestId('network-turn-empty')).toBeNull();
+    expect(screen.queryByTestId('network-turn-add')).toBeNull();
+    expect(screen.queryByTestId('turn-server-form')).toBeNull();
+    fireEvent.click(within(notice).getByTestId('recovery-control-retry'));
+    fireEvent.click(await screen.findByTestId('network-turn-add'));
+    expect(screen.getByTestId('turn-server-form')).toBeTruthy();
+    expect(screen.queryByTestId('recovery-turn-server.no-answer')).toBeNull();
   });
 
   it('asks before deleting, can be cancelled, and empties to the empty state', async () => {

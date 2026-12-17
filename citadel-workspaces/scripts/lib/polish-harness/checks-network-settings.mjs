@@ -7,8 +7,8 @@ import { newParityContext } from '../ci-parity.mjs';
  * Settings → Network, measured by bounding box (scenarios-network-settings): nothing scrolls sideways
  * at any width, no two things in a row overlap (a wrapped status sitting on the switch is the defect
  * this exists for: no viewport check sees a sibling collision), every control is 44px under a finger,
- * the forms' errors are on screen and inside their card, and axe finds nothing serious once the page's
- * animations have settled.
+ * the forms' errors are on screen and inside their card, a list never answered draws no form (no
+ * limits, no rules) but its way out, and axe finds nothing serious once the page's animations have settled.
  */
 const PHONE = 600;
 const TOUCH_TARGET = 44;
@@ -24,6 +24,22 @@ const open = async (page, url, scenario) => {
   await page.goto(url(scenario));
   await page.getByTestId('network-settings').waitFor();
   await page.getByTestId('network-citadel-relay').first().waitFor();
+  await settled(page);
+};
+
+/** The scenarios drawn as they load, with nothing pressed. */
+const AS_LOADED = ['network-settings', 'network-settings-empty', 'network-settings-refused', 'network-settings-no-answer', 'network-settings-full'];
+
+/** Fills Add TURN server validly and saves it, in the scenario whose save is refused as Invalid. */
+const refuseSave = async (page) => {
+  await page.getByTestId('network-turn-add').click();
+  await page.locator('#turn-label').fill('Office TURN (backup)');
+  await page.locator('#turn-region').selectOption('EU-West');
+  await page.locator('#turn-urls').fill('turn:turn.example.org:3478?transport=udp\nturns:turn.example.org:5349');
+  await page.locator('#turn-username').fill('citadel-office');
+  await page.locator('#turn-password').fill('correct-horse');
+  await page.getByTestId('turn-save').click();
+  await page.getByTestId('recovery-turn-server.save-refused').waitFor();
   await settled(page);
 };
 
@@ -58,7 +74,7 @@ const sideways = () => {
 };
 
 async function networkRowsNeverCollide({ page, url }) {
-  for (const scenario of ['network-settings', 'network-settings-empty', 'network-settings-refused']) {
+  for (const scenario of AS_LOADED) {
     await open(page, url, scenario);
     assert.ok(await page.evaluate(sideways) <= 1, `${scenario} scrolls sideways`);
     const found = await page.evaluate(collisions);
@@ -85,6 +101,35 @@ async function networkRowsNeverCollide({ page, url }) {
   }
 }
 networkRowsNeverCollide.colourBlind = true;
+
+async function aListNeverAnsweredDrawsNoForm({ page, url }) {
+  await open(page, url, 'network-settings-no-answer');
+  const notice = page.getByTestId('recovery-turn-server.no-answer');
+  await notice.waitFor();
+  assert.equal(await page.getByTestId('network-turn-add').count(), 0, 'Add is offered with no limits served');
+  assert.equal(await page.getByTestId('turn-server-form').count(), 0, 'a form is drawn with no limits served');
+  assert.equal(await page.getByTestId('network-turn-empty').count(), 0, 'an untrue empty state is drawn');
+  await notice.getByTestId('recovery-control-retry').click();
+  await page.getByTestId('network-turn-add').waitFor();
+  assert.equal(await notice.count(), 0, 'the load error outlives the list');
+  // Refused for want of ManageNetwork: said so, and the way out asks the admins.
+  await open(page, url, 'network-settings-refused');
+  const refused = page.getByTestId('recovery-turn-server.permission');
+  await refused.getByTestId('recovery-control-ask-admin').waitFor();
+  assert.match(await refused.innerText(), /You can't manage network settings/);
+  // A refused save is said under the form, inside the card, colliding with nothing.
+  await open(page, url, 'network-settings-save-refused');
+  await refuseSave(page);
+  const m = await page.evaluate(() => {
+    const card = document.querySelector('[data-testid="network-turn-servers"]').getBoundingClientRect();
+    const b = document.querySelector('[data-testid="recovery-turn-server.save-refused"]').getBoundingClientRect();
+    return { inside: b.left >= card.left - 0.5 && b.right <= card.right + 0.5, h: b.height };
+  });
+  assert.ok(m.inside && m.h >= 24, `the save refusal is not inside its card (${JSON.stringify(m)})`);
+  assert.ok(await page.evaluate(sideways) <= 1, 'the refused save scrolls sideways');
+  assert.deepEqual(await page.evaluate(collisions), []);
+}
+aListNeverAnsweredDrawsNoForm.colourBlind = true;
 
 async function theTurnFormShowsItsErrorsInsideItsCard({ page, url }) {
   await open(page, url, 'network-settings');
@@ -128,6 +173,12 @@ async function networkControlsAre44pxUnderAFinger({ page, url, viewport }) {
       .filter(({ r }) => r.width < min || r.height < min)
       .map(({ el, r }) => `${el.tagName.toLowerCase()}[${el.dataset.testid ?? el.id ?? ''}] ${Math.round(r.width)}x${Math.round(r.height)}`), { min: TOUCH_TARGET, skip: DRAWN_AT_THEIR_SIZE });
     assert.deepEqual(small, [], small.join(', '));
+    await open(touch, url, 'network-settings-save-refused');
+    await refuseSave(touch);
+    const smallRefused = await touch.evaluate(({ min }) => [...document.querySelectorAll('[data-testid="recovery-turn-server.save-refused"] :is(button, a)')]
+      .map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width < min || r.height < min)
+      .map(({ el, r }) => `${el.dataset.testid ?? el.textContent} ${Math.round(r.width)}x${Math.round(r.height)}`), { min: TOUCH_TARGET });
+    assert.deepEqual(smallRefused, [], smallRefused.join(', '));
   } finally {
     await context.close();
   }
@@ -136,8 +187,9 @@ networkControlsAre44pxUnderAFinger.colourBlind = true;
 
 async function networkSettingsPassAxe({ page, url }) {
   const found = [];
-  for (const scenario of ['network-settings', 'network-settings-empty', 'network-settings-refused']) {
+  for (const scenario of [...AS_LOADED, 'network-settings-save-refused']) {
     await open(page, url, scenario);
+    if (scenario === 'network-settings-save-refused') await refuseSave(page);
     if (scenario === 'network-settings') { await page.getByTestId('network-turn-add').click(); await page.getByTestId('turn-server-form').waitFor(); await settled(page); }
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-settings"]').withTags(WCAG).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
@@ -151,4 +203,4 @@ async function networkSettingsPassAxe({ page, url }) {
   assert.deepEqual(found, [], found.join(' | '));
 }
 
-export const NETWORK_SETTINGS_CHECKS = { networkRowsNeverCollide, theTurnFormShowsItsErrorsInsideItsCard, networkControlsAre44pxUnderAFinger, networkSettingsPassAxe };
+export const NETWORK_SETTINGS_CHECKS = { networkRowsNeverCollide, aListNeverAnsweredDrawsNoForm, theTurnFormShowsItsErrorsInsideItsCard, networkControlsAre44pxUnderAFinger, networkSettingsPassAxe };

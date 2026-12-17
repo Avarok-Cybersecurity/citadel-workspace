@@ -1,10 +1,11 @@
 /**
  * The Add TURN server form's fields as typed, the rules they must meet, and the wire draft they
- * become. The rules are the server's (citadel-workspace-types/src/workspace_turn_validate.rs and
- * the limits in workspace_turn.rs), checked here only so the form can say so before sending; the
- * server stays the authority and its refusal is shown as it words it. Pure: no I/O, no clock.
+ * become. The rules are the server's (citadel-workspace-types/src/workspace_turn_validate.rs),
+ * and every bound is the WorkspaceTurnLimits its last `Servers` answer carried: none is restated
+ * here. Checked only so the form can say so before sending; the server stays the authority and
+ * its refusal is shown as it words it. Pure: no I/O, no clock.
  */
-import type { WorkspaceTurnCredentialKind, WorkspaceTurnCredentials, WorkspaceTurnPriority, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import type { WorkspaceTurnCredentialKind, WorkspaceTurnCredentials, WorkspaceTurnLimits, WorkspaceTurnPriority, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { turnUrlProblem } from './turn-url';
 
 export interface TurnServerDraft {
@@ -26,19 +27,6 @@ export type DraftField = 'label' | 'region' | 'urls' | 'username' | 'password' |
 export const DRAFT_FIELDS: readonly DraftField[] = ['label', 'region', 'urls', 'username', 'password', 'sharedSecret', 'lifetimeSecs'];
 /** Every field's error, null where its rule is met: a new field does not compile until it has a rule. */
 export type DraftErrors = { readonly [K in DraftField]: string | null };
-
-// The server's limits (citadel-workspace-types/src/workspace_turn.rs).
-export const MAX_LABEL_CHARS: number = 40;
-export const MAX_REGION_CHARS: number = 40;
-export const MAX_URLS: number = 8;
-export const MAX_WORKSPACE_TURN_SERVERS: number = 16;
-export const MIN_LIFETIME_SECS: number = 60;
-export const MAX_LIFETIME_SECS: number = 86_400;
-export const MIN_SECRET_CHARS: number = 16;
-export const MAX_SECRET_CHARS: number = 512;
-export const MIN_PASSWORD_CHARS: number = 8;
-export const MAX_PASSWORD_CHARS: number = 256;
-export const MAX_USERNAME_CHARS: number = 256;
 
 /** An empty form: nothing chosen that the admin did not choose, credentials never pre-filled. */
 export const BLANK_DRAFT: Readonly<TurnServerDraft> = Object.freeze({
@@ -71,10 +59,10 @@ export function urlLines(text: string): string[] {
   return text.split(/\r?\n/).map((s: string): string => s.trim()).filter((s: string): boolean => s.length > 0);
 }
 
-function urlsProblem(text: string): string | null {
+function urlsProblem(text: string, max: number): string | null {
   const urls: string[] = urlLines(text);
   if (urls.length === 0) return 'Add at least one URL.';
-  if (urls.length > MAX_URLS) return `At most ${MAX_URLS} URLs.`;
+  if (urls.length > max) return `At most ${max} URLs.`;
   for (const [i, url] of urls.entries()) {
     const why: string | null = turnUrlProblem(url);
     if (why !== null) return `URL ${i + 1} ${why} (e.g. turns:turn.example.org:5349?transport=tcp).`;
@@ -82,29 +70,30 @@ function urlsProblem(text: string): string | null {
   return null;
 }
 
-function lifetimeProblem(text: string): string | null {
+function lifetimeProblem(text: string, min: number, max: number): string | null {
   const secs: number = Number(text.trim());
-  const ok: boolean = text.trim() !== '' && Number.isInteger(secs) && secs >= MIN_LIFETIME_SECS && secs <= MAX_LIFETIME_SECS;
-  return ok ? null : `Between ${MIN_LIFETIME_SECS} and ${MAX_LIFETIME_SECS} seconds.`;
+  const ok: boolean = text.trim() !== '' && Number.isInteger(secs) && secs >= min && secs <= max;
+  return ok ? null : `Between ${min} and ${max} seconds.`;
 }
 
-function usernameProblem(text: string): string | null {
+function usernameProblem(text: string, max: number): string | null {
   if (text.trim().length === 0) return 'Required.';
   if (text.trim() !== text) return 'No spaces at the start or end.';
-  if (chars(text) > MAX_USERNAME_CHARS) return `At most ${MAX_USERNAME_CHARS} characters.`;
+  if (chars(text) > max) return `At most ${max} characters.`;
   return CONTROL_CHAR.test(text) ? 'No control characters.' : null;
 }
 
-export function draftErrors(d: TurnServerDraft): DraftErrors {
+/** Each field's error against the server's served `limits`. */
+export function draftErrors(d: TurnServerDraft, limits: WorkspaceTurnLimits): DraftErrors {
   const isStatic: boolean = d.credentialKind === 'Static';
   return {
-    label: textProblem(d.label, MAX_LABEL_CHARS, 'Give it a name members will recognise.'),
-    region: textProblem(d.region, MAX_REGION_CHARS, 'Choose the region closest to the server.'),
-    urls: urlsProblem(d.urlsText),
-    username: isStatic ? usernameProblem(d.username) : null,
-    password: isStatic ? secretProblem(d.password, MIN_PASSWORD_CHARS, MAX_PASSWORD_CHARS) : null,
-    sharedSecret: isStatic ? null : secretProblem(d.sharedSecret, MIN_SECRET_CHARS, MAX_SECRET_CHARS),
-    lifetimeSecs: isStatic ? null : lifetimeProblem(d.lifetimeSecs),
+    label: textProblem(d.label, limits.max_label_chars, 'Give it a name members will recognise.'),
+    region: textProblem(d.region, limits.max_region_chars, 'Choose the region closest to the server.'),
+    urls: urlsProblem(d.urlsText, limits.max_urls),
+    username: isStatic ? usernameProblem(d.username, limits.max_username_chars) : null,
+    password: isStatic ? secretProblem(d.password, limits.min_password_chars, limits.max_password_chars) : null,
+    sharedSecret: isStatic ? null : secretProblem(d.sharedSecret, limits.min_shared_secret_chars, limits.max_shared_secret_chars),
+    lifetimeSecs: isStatic ? null : lifetimeProblem(d.lifetimeSecs, limits.min_rest_lifetime_secs, limits.max_rest_lifetime_secs),
   };
 }
 
@@ -121,8 +110,8 @@ export function touchedErrors(e: DraftErrors, touched: ReadonlySet<DraftField>):
 }
 
 /** The wire draft a valid form becomes, credentials included; null while any rule is unmet. */
-export function wireDraft(d: TurnServerDraft): WorkspaceTurnServerDraft | null {
-  if (failingFields(draftErrors(d)).length > 0) return null;
+export function wireDraft(d: TurnServerDraft, limits: WorkspaceTurnLimits): WorkspaceTurnServerDraft | null {
+  if (failingFields(draftErrors(d, limits)).length > 0) return null;
   const isStatic: boolean = d.credentialKind === 'Static';
   const credentials: WorkspaceTurnCredentials = isStatic
     ? { Static: { username: d.username, password: d.password } }

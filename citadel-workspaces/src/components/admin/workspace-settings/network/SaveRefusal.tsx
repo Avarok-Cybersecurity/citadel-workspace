@@ -1,34 +1,29 @@
 /**
- * A save the server refused, drawn with its RecoveryRoute surface: the server's reason, and the
- * way back, which focuses the credential field the save emptied, since a save is never retried
- * without the secret typed again.
+ * A save that failed, under the form that sent it: the words for its refusal kind, and the way
+ * back. A save is never retried without the secret typed again, so trying again focuses the
+ * credential field the save emptied; the limit and a deleted server read the list again, and a
+ * missing permission asks the admins.
  */
 import type { RefObject } from 'react';
 import type { WorkspaceTurnCredentialKind } from 'citadel-workspace-client-ts';
-import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
-import { recovery } from '@/lib/recovery-route/recovery';
 import { CREDENTIAL_COPY } from '@/lib/turn-servers/copy';
+import type { TurnFailure } from '@/lib/turn-servers/refusal';
+import { TurnFailureNotice } from './TurnFailureNotice';
 
 /** The credential field a refused save emptied. */
 export const SECRET_FIELD: { readonly [K in WorkspaceTurnCredentialKind]: string } = { Static: 'turn-password', SharedSecret: 'turn-secret' };
 
-/** The server's reason as a sentence: its reasons start lowercase and carry no full stop. */
-function asSentence(text: string): string {
-  const t: string = text.trim();
-  const capital: string = t.charAt(0).toUpperCase() + t.slice(1);
-  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
-}
-
 interface SaveRefusalProps {
-  problem: string;
+  failure: TurnFailure;
   kind: WorkspaceTurnCredentialKind;
   form: RefObject<HTMLFormElement>;
+  reList: () => Promise<void>;
 }
 
-export function SaveRefusal({ problem, kind, form }: SaveRefusalProps): JSX.Element {
+export function SaveRefusal({ failure, kind, form, reList }: SaveRefusalProps): JSX.Element {
   const focus = (): void => form.current?.querySelector<HTMLInputElement>(`#${SECRET_FIELD[kind]}`)?.focus();
   return (
-    <RecoveryNotice className="text-[13px]" title="This TURN server was not saved" recovery={recovery('turn-server.save-refused', { focus })}
-      message={`${asSentence(problem)} Type the ${CREDENTIAL_COPY[kind].secretWord} again, then save.`} />
+    <TurnFailureNotice className="text-[13px]" title="This TURN server was not saved" failure={failure} reList={reList}
+      again={{ focus, secretWord: CREDENTIAL_COPY[kind].secretWord }} />
   );
 }

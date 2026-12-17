@@ -4,8 +4,8 @@
  * every credential field afterwards, saved or refused (they are write-only).
  */
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
-import type { WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
-import { describeFailure } from '@/lib/failure-message';
+import type { WorkspaceTurnLimits, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import { turnFailureOf, type TurnFailure } from '@/lib/turn-servers/refusal';
 import { draftErrors, touchedErrors, wireDraft, withoutSecrets, type DraftErrors, type DraftField, type TurnServerDraft } from '@/lib/turn-servers/draft';
 
 export interface TurnDraftForm {
@@ -13,8 +13,8 @@ export interface TurnDraftForm {
   shown: DraftErrors;
   wire: WorkspaceTurnServerDraft | null;
   saving: boolean;
-  /** The server's refusal of the last save, in its words. */
-  problem: string | null;
+  /** Why the last save failed: the server's refusal, or no answer. */
+  problem: TurnFailure | null;
   form: RefObject<HTMLFormElement>;
   change: (patch: Partial<TurnServerDraft>) => void;
   touch: (field: DraftField) => void;
@@ -23,13 +23,14 @@ export interface TurnDraftForm {
   saveWith: (save: (draft: WorkspaceTurnServerDraft) => Promise<void>) => Promise<void>;
 }
 
-export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: WorkspaceTurnServerDraft) => Promise<void>): TurnDraftForm {
+/** `limits`: the served WorkspaceTurnLimits every rule is checked against. */
+export function useTurnDraft(initial: TurnServerDraft, limits: WorkspaceTurnLimits, onSave: (draft: WorkspaceTurnServerDraft) => Promise<void>): TurnDraftForm {
   const [draft, setDraft] = useState<TurnServerDraft>(initial);
   const [touched, setTouched] = useState<ReadonlySet<DraftField>>(new Set());
   const [saving, setSaving] = useState<boolean>(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<TurnFailure | null>(null);
   const form: RefObject<HTMLFormElement> = useRef<HTMLFormElement>(null);
-  const wire: WorkspaceTurnServerDraft | null = wireDraft(draft);
+  const wire: WorkspaceTurnServerDraft | null = wireDraft(draft, limits);
 
   const saveWith = async (save: (draft: WorkspaceTurnServerDraft) => Promise<void>): Promise<void> => {
     if (wire === null || saving) return;
@@ -38,7 +39,7 @@ export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: Workspace
     try {
       await save(wire);
     } catch (error: unknown) {
-      setProblem(describeFailure(error, 'The server did not accept this TURN server.'));
+      setProblem(turnFailureOf(error));
     } finally {
       // Kept or refused, the secrets typed are not held: a refusal asks for them again.
       setDraft(withoutSecrets);
@@ -52,7 +53,7 @@ export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: Workspace
 
   return {
     draft, wire, saving, problem, form, submit, saveWith,
-    shown: touchedErrors(draftErrors(draft), touched),
+    shown: touchedErrors(draftErrors(draft, limits), touched),
     change: (patch: Partial<TurnServerDraft>): void => setDraft((d: TurnServerDraft): TurnServerDraft => ({ ...d, ...patch })),
     touch: (field: DraftField): void => setTouched((t: ReadonlySet<DraftField>): ReadonlySet<DraftField> => new Set([...t, field])),
   };

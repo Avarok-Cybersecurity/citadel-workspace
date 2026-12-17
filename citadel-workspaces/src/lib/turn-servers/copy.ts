@@ -1,7 +1,6 @@
 /** What Settings → Network calls each TURN server choice, and how a row's state reads. Pure. */
 import type { WorkspaceTurnCredentialKind, WorkspaceTurnPriority, WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 import type { TurnTestResponse, TurnTestTransport } from 'citadel-internal-service-wasm-client';
-import { MAX_WORKSPACE_TURN_SERVERS } from './draft';
 
 export const PRIORITY_COPY: { readonly [K in WorkspaceTurnPriority]: { name: string; hint: string } } = {
   // Raced alongside Citadel's own relays, ahead of the third-party fallback: not strictly first.
@@ -34,7 +33,10 @@ export function testSummary(report: TurnTestResponse): string {
   return `Allocated in ${report.allocation_ms} ms · reachable over ${over}`;
 }
 
-export const AT_THE_LIMIT: string = `A workspace can have at most ${MAX_WORKSPACE_TURN_SERVERS} TURN servers. Delete one to add another.`;
+/** Shown instead of Add once the list holds the served `max_servers`. */
+export function atTheLimit(maxServers: number): string {
+  return `A workspace can have at most ${maxServers} TURN servers. Delete one to add another.`;
+}
 
 /** "1 h", "90 s", "15 min": a shared secret's credential lifetime. */
 export function lifetimeText(secs: number): string {

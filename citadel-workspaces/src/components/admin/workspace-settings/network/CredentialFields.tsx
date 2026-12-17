@@ -5,21 +5,23 @@
 import type { ChangeEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { CREDENTIAL_COPY } from '@/lib/turn-servers/copy';
-import type { WorkspaceTurnCredentialKind } from 'citadel-workspace-client-ts';
-import { MAX_LIFETIME_SECS, MIN_LIFETIME_SECS, type DraftErrors, type DraftField, type TurnServerDraft } from '@/lib/turn-servers/draft';
+import type { WorkspaceTurnCredentialKind, WorkspaceTurnLimits } from 'citadel-workspace-client-ts';
+import type { DraftErrors, DraftField, TurnServerDraft } from '@/lib/turn-servers/draft';
 import { fieldA11y, FormField } from './FormField';
 import { CONTROL, FIELD, LABEL, OPTION_CARD } from './network-styles';
 
 interface CredentialFieldsProps {
   draft: TurnServerDraft;
   errors: DraftErrors;
+  /** The served limits; the lifetime's range is theirs. */
+  limits: WorkspaceTurnLimits;
   change: (patch: Partial<TurnServerDraft>) => void;
   touch: (field: DraftField) => void;
 }
 
 const KINDS: readonly WorkspaceTurnCredentialKind[] = ['Static', 'SharedSecret'];
 
-export function CredentialFields({ draft, errors, change, touch }: CredentialFieldsProps): JSX.Element {
+export function CredentialFields({ draft, errors, limits, change, touch }: CredentialFieldsProps): JSX.Element {
   return (
     <fieldset className={`${FIELD} border-0 p-0`}>
       <legend className={`${LABEL} mb-[5px] p-0`}>Credentials</legend>
@@ -50,7 +52,7 @@ export function CredentialFields({ draft, errors, change, touch }: CredentialFie
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ sharedSecret: e.target.value })} onBlur={(): void => touch('sharedSecret')} />
           </FormField>
           <FormField id="turn-lifetime" label="Credential lifetime (seconds)" error={errors.lifetimeSecs}>
-            <input {...fieldA11y('turn-lifetime', errors.lifetimeSecs)} className={CONTROL} type="number" inputMode="numeric" min={MIN_LIFETIME_SECS} max={MAX_LIFETIME_SECS} value={draft.lifetimeSecs}
+            <input {...fieldA11y('turn-lifetime', errors.lifetimeSecs)} className={CONTROL} type="number" inputMode="numeric" min={limits.min_rest_lifetime_secs} max={limits.max_rest_lifetime_secs} value={draft.lifetimeSecs}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ lifetimeSecs: e.target.value })} onBlur={(): void => touch('lifetimeSecs')} />
           </FormField>
         </div>

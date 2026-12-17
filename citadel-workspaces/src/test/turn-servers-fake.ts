@@ -4,21 +4,37 @@
  * of any production code: every component, hook, rule and toast under test is the shipped one. It
  * keeps the kernel's credential rules (workspace_turn/manage.rs, records.rs): an add needs
  * credentials, an update without any keeps the stored ones, new ones clear `rotate_advised`, and
- * every answer is the whole list without a credential. Test connection answers like the agent:
+ * every answer is the whole list without a credential, with the limits it serves (`limits`, which
+ * a test may change) and the typed refusal the kernel sends. Test connection answers like the agent:
  * a per-URL report for a saved server, enabled or not. It records what it was sent so a test can
  * check credentials went in and never came back out.
  */
-import type { WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import type { WorkspaceTurnLimits, WorkspaceTurnRefusal, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import type { TurnTestAttempt, TurnTestTransport } from 'citadel-internal-service-wasm-client';
-import type { TurnServersApi, TurnTestOutcome } from '@/lib/turn-servers/types';
+import { TurnRefusedError } from '@/lib/turn-servers/refusal';
+import type { TurnServersAnswer, TurnServersApi, TurnTestOutcome } from '@/lib/turn-servers/types';
 
 export type RefusableCall = 'list' | 'add' | 'update' | 'remove';
+
+/** A call's failure: a typed `Refused` answer, or no answer at all (the port's timeout). */
+export type FakeFailure = { refusal: WorkspaceTurnRefusal; reason: string } | { silent: string };
+
+/**
+ * What this build's kernel serves (WorkspaceTurnLimits::current, workspace_turn.rs), so fixtures
+ * look like a real answer; a test that is about a limit serves its own through `limits`.
+ */
+export const SERVED_LIMITS: Readonly<WorkspaceTurnLimits> = Object.freeze({
+  max_servers: 16, max_urls: 8, max_label_chars: 40, max_region_chars: 40, min_rest_lifetime_secs: 60, max_rest_lifetime_secs: 86_400,
+  min_shared_secret_chars: 16, max_shared_secret_chars: 512, min_password_chars: 8, max_password_chars: 256, max_username_chars: 256,
+});
 
 export interface FakeTurnServers extends TurnServersApi {
   added: WorkspaceTurnServerDraft[];
   updated: { id: string; draft: WorkspaceTurnServerDraft }[];
-  /** The next call of this name is refused with this reason, as `Refused { reason }`; null lets it through. */
-  refuseNext: { [K in RefusableCall]: string | null };
+  /** The limits every answer carries. */
+  limits: WorkspaceTurnLimits;
+  /** The next call of this name fails so; null lets it through. */
+  refuseNext: { [K in RefusableCall]: FakeFailure | null };
   /** The ids Test connection was asked about, in order. */
   tested: string[];
   /** The next test's answer; null answers with every URL allocated (`allocatedReport`). */
@@ -57,34 +73,38 @@ function applied(row: WorkspaceTurnServer, d: WorkspaceTurnServerDraft): Workspa
 
 export function fakeTurnServers(initial: readonly WorkspaceTurnServer[]): FakeTurnServers {
   let rows: WorkspaceTurnServer[] = initial.map((r: WorkspaceTurnServer): WorkspaceTurnServer => ({ ...r }));
-  const answer = (): WorkspaceTurnServer[] => rows.map((r: WorkspaceTurnServer): WorkspaceTurnServer => ({ ...r, urls: [...r.urls] }));
+  const answer = (): TurnServersAnswer => ({ servers: rows.map((r: WorkspaceTurnServer): WorkspaceTurnServer => ({ ...r, urls: [...r.urls] })), limits: { ...api.limits } });
   const refuse = (name: RefusableCall): void => {
-    const reason: string | null = api.refuseNext[name];
-    if (reason === null) return;
+    const failure: FakeFailure | null = api.refuseNext[name];
+    if (failure === null) return;
     api.refuseNext[name] = null;
-    throw new Error(reason);
+    throw 'silent' in failure ? new Error(failure.silent) : new TurnRefusedError(failure.refusal, failure.reason);
+  };
+  const mustExist = (id: string): void => {
+    if (!rows.some((r: WorkspaceTurnServer): boolean => r.id === id)) throw new TurnRefusedError('NotFound', 'no TURN server has that id');
   };
   const api: FakeTurnServers = {
-    added: [], updated: [], tested: [], nextTest: null, nextTestUnanswered: null, refuseNext: { list: null, add: null, update: null, remove: null },
-    list: async (): Promise<WorkspaceTurnServer[]> => { refuse('list'); return answer(); },
-    add: async (draft: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => {
+    added: [], updated: [], tested: [], nextTest: null, nextTestUnanswered: null, limits: { ...SERVED_LIMITS }, refuseNext: { list: null, add: null, update: null, remove: null },
+    list: async (): Promise<TurnServersAnswer> => { refuse('list'); return answer(); },
+    add: async (draft: WorkspaceTurnServerDraft): Promise<TurnServersAnswer> => {
       refuse('add');
-      if (draft.credentials === null) throw new Error('credentials: required for a new server');
+      if (draft.credentials === null) throw new TurnRefusedError('Invalid', 'credentials: required for a new server');
+      if (rows.length >= api.limits.max_servers) throw new TurnRefusedError('Limit', `a workspace may have at most ${api.limits.max_servers} TURN servers`);
       api.added.push(draft);
       const blank: WorkspaceTurnServer = { ...OFFICE_TURN, id: `t${rows.length + 1}`, rotate_advised: false };
       rows = [...rows, applied(blank, draft)];
       return answer();
     },
-    update: async (id: string, draft: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => {
+    update: async (id: string, draft: WorkspaceTurnServerDraft): Promise<TurnServersAnswer> => {
       refuse('update');
-      if (!rows.some((r: WorkspaceTurnServer): boolean => r.id === id)) throw new Error('no TURN server has that id');
+      mustExist(id);
       api.updated.push({ id, draft });
       rows = rows.map((r: WorkspaceTurnServer): WorkspaceTurnServer => (r.id === id ? applied(r, draft) : r));
       return answer();
     },
-    remove: async (id: string): Promise<WorkspaceTurnServer[]> => {
+    remove: async (id: string): Promise<TurnServersAnswer> => {
       refuse('remove');
-      if (!rows.some((r: WorkspaceTurnServer): boolean => r.id === id)) throw new Error('no TURN server has that id');
+      mustExist(id);
       rows = rows.filter((r: WorkspaceTurnServer): boolean => r.id !== id);
       return answer();
     },

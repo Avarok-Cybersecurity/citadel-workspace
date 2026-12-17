@@ -14,14 +14,15 @@ import { extractWorkspaceResponse } from '@/lib/workspace-response-handler/messa
 import { getVariant, narrowWebSocketMessage } from '@/lib/ws-message-boundary';
 import { LEADER_WIRE_EVENT } from '@/lib/websocket/leader-inbound-handler';
 import type { WebSocketMessage } from '@/types/ws-message-types';
-import type { WorkspaceProtocolRequest, WorkspaceProtocolResponse, WorkspaceTurnRequest, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
-import type { TurnServersApi } from './types';
+import type { WorkspaceProtocolRequest, WorkspaceProtocolResponse, WorkspaceTurnRefusal, WorkspaceTurnRequest, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import { TurnRefusedError } from './refusal';
+import type { TurnServersAnswer, TurnServersApi } from './types';
 
 /** The workspace server's half of the port; Test connection is the agent's (turn-test-port.ts). */
 export type TurnServersCrud = Omit<TurnServersApi, 'test'>;
 
 export type TurnWireRequest = Extract<WorkspaceProtocolRequest, { WorkspaceTurn: unknown }>;
-type TurnAnswer = { kind: 'servers'; servers: WorkspaceTurnServer[] } | { kind: 'refused'; reason: string };
+type TurnAnswer = { kind: 'servers'; answer: TurnServersAnswer } | { kind: 'refused'; refusal: WorkspaceTurnRefusal; reason: string };
 
 export interface TurnServersPortDeps {
   /** `websocketService.sendWorkspaceRequest`, with no wire request id. */
@@ -40,13 +41,17 @@ function envelopeCid(raw: unknown): bigint | null {
 export function readTurnAnswer(response: WorkspaceProtocolResponse | null): TurnAnswer | null {
   if (response === null || typeof response !== 'object' || !('WorkspaceTurn' in response)) return null;
   const answer: Extract<WorkspaceProtocolResponse, { WorkspaceTurn: unknown }>['WorkspaceTurn'] = response.WorkspaceTurn;
-  if ('Servers' in answer && Array.isArray(answer.Servers.servers)) return { kind: 'servers', servers: answer.Servers.servers };
-  if ('Refused' in answer && typeof answer.Refused.reason === 'string') return { kind: 'refused', reason: answer.Refused.reason };
+  if ('Servers' in answer && Array.isArray(answer.Servers.servers) && typeof answer.Servers.limits === 'object' && answer.Servers.limits !== null) {
+    return { kind: 'servers', answer: { servers: answer.Servers.servers, limits: answer.Servers.limits } };
+  }
+  if ('Refused' in answer && typeof answer.Refused.reason === 'string' && typeof answer.Refused.refusal === 'string') {
+    return { kind: 'refused', refusal: answer.Refused.refusal, reason: answer.Refused.reason };
+  }
   return null;
 }
 
-function ask(cid: bigint, deps: TurnServersPortDeps, request: WorkspaceTurnRequest): Promise<WorkspaceTurnServer[]> {
-  return new Promise<WorkspaceTurnServer[]>((resolve: (s: WorkspaceTurnServer[]) => void, reject: (e: Error) => void): void => {
+function ask(cid: bigint, deps: TurnServersPortDeps, request: WorkspaceTurnRequest): Promise<TurnServersAnswer> {
+  return new Promise<TurnServersAnswer>((resolve: (a: TurnServersAnswer) => void, reject: (e: Error) => void): void => {
     const cleanup = (): void => {
       clearTimeout(timer);
       eventEmitter.off('websocket-message', onMessage);
@@ -57,10 +62,11 @@ function ask(cid: bigint, deps: TurnServersPortDeps, request: WorkspaceTurnReque
       const answer: TurnAnswer | null = readTurnAnswer(extractWorkspaceResponse(raw));
       if (answer === null) return;
       cleanup();
-      if (answer.kind === 'servers') resolve(answer.servers); else reject(new Error(answer.reason));
+      if (answer.kind === 'servers') resolve(answer.answer); else reject(new TurnRefusedError(answer.refusal, answer.reason));
     };
     const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
       cleanup();
+      // Silence only: every refusal arrives as a typed Refused answer.
       reject(new Error(`The workspace server did not answer within ${deps.timeoutMs / 1000} s.`));
     }, deps.timeoutMs);
     // Subscribed before sending: a warm socket can answer in the same tick. Both buses: the
@@ -77,15 +83,15 @@ function ask(cid: bigint, deps: TurnServersPortDeps, request: WorkspaceTurnReque
 export function turnServersPort(cid: bigint, deps: TurnServersPortDeps): TurnServersCrud {
   let queue: Promise<unknown> = Promise.resolve();
   // One at a time: the next request waits for the last one's answer or failure.
-  const one = (request: WorkspaceTurnRequest): Promise<WorkspaceTurnServer[]> => {
-    const next: Promise<WorkspaceTurnServer[]> = queue.then((): Promise<WorkspaceTurnServer[]> => ask(cid, deps, request));
+  const one = (request: WorkspaceTurnRequest): Promise<TurnServersAnswer> => {
+    const next: Promise<TurnServersAnswer> = queue.then((): Promise<TurnServersAnswer> => ask(cid, deps, request));
     queue = next.catch((): void => undefined);
     return next;
   };
   return {
-    list: (): Promise<WorkspaceTurnServer[]> => one('List'),
-    add: (server: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => one({ Add: { server } }),
-    update: (id: string, server: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => one({ Update: { id, server } }),
-    remove: (id: string): Promise<WorkspaceTurnServer[]> => one({ Delete: { id } }),
+    list: (): Promise<TurnServersAnswer> => one('List'),
+    add: (server: WorkspaceTurnServerDraft): Promise<TurnServersAnswer> => one({ Add: { server } }),
+    update: (id: string, server: WorkspaceTurnServerDraft): Promise<TurnServersAnswer> => one({ Update: { id, server } }),
+    remove: (id: string): Promise<TurnServersAnswer> => one({ Delete: { id } }),
   };
 }
