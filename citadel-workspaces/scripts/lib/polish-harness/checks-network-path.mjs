@@ -1,0 +1,105 @@
+import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
+import { settled } from './checks-controls.mjs';
+import { newParityContext } from '../ci-parity.mjs';
+
+/**
+ * The network path dialog, measured by bounding box (scenarios-network-path). It fits the window at
+ * every width and nothing in it scrolls sideways. No two things in a path row, the mode line or the
+ * header overlap; a wrapped badge landing on the row's title is the defect no viewport check sees.
+ * The graph's on-path labels stay inside the canvas. Every control is 44px under a finger, and axe
+ * finds nothing serious once the dialog's animations have settled.
+ */
+const PHONE = 768;
+const TOUCH_TARGET = 44;
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer'];
+
+const open = async (page, url, scenario) => {
+  await page.goto(url(scenario));
+  await page.getByTestId('network-path-dialog').waitFor();
+  await settled(page);
+};
+
+/** Pairs of visible children of one row whose boxes intersect by more than a pixel either way, and children that leave their row. */
+const collisions = () => {
+  const box = (el) => el.getBoundingClientRect();
+  const found = [];
+  const one = (id) => document.querySelector(`[data-testid="${id}"]`);
+  const rows = [...document.querySelectorAll('[data-testid="np-path-row"] > *, [data-testid="np-summary"] > *'), one('np-mode-auto')?.parentElement?.parentElement, one('np-peer')?.parentElement]
+    .filter((el) => el !== null && el !== undefined);
+  for (const row of rows) {
+    const kids = [...row.children].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).position !== 'absolute');
+    for (let i = 0; i < kids.length; i += 1) for (let j = i + 1; j < kids.length; j += 1) {
+      const a = box(kids[i]); const b = box(kids[j]);
+      const x = Math.min(a.right, b.right) - Math.max(a.left, b.left); const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (x > 1 && y > 1) found.push(`${row.dataset.testid ?? row.parentElement?.dataset.testid}: <${kids[i].tagName.toLowerCase()}> "${kids[i].textContent.slice(0, 20)}" and <${kids[j].tagName.toLowerCase()}> "${kids[j].textContent.slice(0, 20)}" overlap ${Math.round(x)}x${Math.round(y)}`);
+    }
+    const r = box(row);
+    for (const k of kids) { const b = box(k); if (b.right > r.right + 1 || b.left < r.left - 1) found.push(`<${k.tagName.toLowerCase()}> "${k.textContent.slice(0, 20)}" leaves its row`); }
+  }
+  return found;
+};
+
+const fits = () => {
+  const d = document.querySelector('[data-testid="network-path-dialog"]').getBoundingClientRect();
+  const panel = document.querySelector('[data-testid="np-panel"]');
+  const doc = document.documentElement;
+  return {
+    inside: d.left >= -0.5 && d.top >= -0.5 && d.right <= innerWidth + 0.5 && d.bottom <= innerHeight + 0.5,
+    sideways: Math.max(doc.scrollWidth - doc.clientWidth, panel === null ? 0 : panel.scrollWidth - panel.clientWidth),
+  };
+};
+
+/** On-path labels drawn over the graph, with the canvas they belong to. */
+const labelsOutsideTheCanvas = () => {
+  const c = document.querySelector('[data-testid="np-canvas"]').getBoundingClientRect();
+  return [...document.querySelectorAll('[data-testid="np-edge-label"]')].map((l) => ({ t: l.textContent, b: l.getBoundingClientRect() }))
+    .filter(({ b }) => b.left < c.left - 1 || b.right > c.right + 1 || b.top < c.top - 1 || b.bottom > c.bottom + 1).map(({ t }) => t);
+};
+
+async function networkPathFitsAndNothingCollides({ page, url }) {
+  for (const scenario of SCENARIOS) {
+    await open(page, url, scenario);
+    const f = await page.evaluate(fits);
+    assert.ok(f.inside, `${scenario}: the dialog leaves the window`);
+    assert.ok(f.sideways <= 1, `${scenario} scrolls sideways by ${f.sideways}px`);
+    const found = await page.evaluate(collisions);
+    assert.deepEqual(found, [], `${scenario}: ${found.join(' | ')}`);
+    const out = await page.evaluate(labelsOutsideTheCanvas);
+    assert.deepEqual(out, [], `${scenario}: labels outside the canvas: ${out.join(', ')}`);
+  }
+}
+networkPathFitsAndNothingCollides.colourBlind = true;
+
+async function networkPathControlsAre44pxUnderAFinger({ page, url, viewport }) {
+  if (viewport.width >= PHONE) return;
+  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true });
+  try {
+    const touch = await context.newPage();
+    for (const scenario of ['network-path', 'network-path-pinned-failing']) {
+      await open(touch, url, scenario);
+      const small = await touch.evaluate((min) => [...document.querySelectorAll('[data-testid="network-path-dialog"] :is(button, a, summary, [role="tab"])')]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width < min || r.height < min)
+        .map(({ el, r }) => `${el.tagName.toLowerCase()}[${el.dataset.testid ?? el.getAttribute('aria-label') ?? el.textContent.slice(0, 16)}] ${Math.round(r.width)}x${Math.round(r.height)}`), TOUCH_TARGET);
+      assert.deepEqual(small, [], `${scenario}: ${small.join(', ')}`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+networkPathControlsAre44pxUnderAFinger.colourBlind = true;
+
+async function networkPathPassesAxe({ page, url }) {
+  const found = [];
+  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map']) {
+    await open(page, url, scenario);
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-path-dialog"]').withTags(WCAG).analyze();
+    for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
+  }
+  assert.deepEqual(found, [], found.join(' | '));
+}
+
+export const NETWORK_PATH_CHECKS = { networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe };

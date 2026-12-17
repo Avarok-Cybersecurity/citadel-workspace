@@ -1,0 +1,80 @@
+/**
+ * One of the agent's paths: its place (best rank first), kind, status (below the quality floor in
+ * red), the hops it takes (a green heart for a volunteer, the Transformer mark for our relays), its
+ * live figures (a figure not measured is left out, never shown as zero), and the one thing it
+ * offers: "Use this path" or, in use under Auto, "Pin this path".
+ */
+import { HeartHandshake, Pin, Waypoints } from '@/components/network-path/network-path-icons';
+import { Fragment } from 'react';
+import { cn } from '@/lib/utils';
+import { CATEGORY_COPY, hopName, ms, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
+import type { GraphNode } from '@/lib/network-path/model';
+import type { PathRowView } from '@/lib/network-path/selection';
+import { PILL_MANUAL, SMALL_BUTTON } from './panel-styles';
+
+const STATUS_TONE: Readonly<{ [K in PathRowView['status'] | 'use']: string }> = {
+  use: 'bg-success/10 text-success-emphasis',
+  failed: 'bg-destructive/12 text-destructive-emphasis',
+  floor: 'bg-destructive/12 text-destructive-emphasis',
+  ok: 'bg-surface text-muted-foreground',
+  candidate: 'bg-surface text-muted-foreground',
+};
+const BADGE: string = 'whitespace-nowrap rounded-full px-[6px] text-[11px] font-semibold leading-[17px]';
+
+function Hop({ node }: { node: GraphNode }): JSX.Element {
+  return (
+    <span className="inline-flex items-center gap-[3px]">
+      {node.kind === 'transformer' && <Waypoints className="h-[12px] w-[12px]" aria-label="Transformer" />}
+      {node.kind === 'volunteer' && <HeartHandshake className="h-[12px] w-[12px] text-success-emphasis" aria-label="Volunteer" />}
+      {hopName(node.kind, node.label)}
+    </span>
+  );
+}
+
+function Figures({ row }: { row: PathRowView }): JSX.Element {
+  if (row.down) return <span>{row.status === 'failed' ? 'No connection' : 'Not established yet'}</span>;
+  const m = row.metrics;
+  const jitter: string | null = ms(m.jitterMs);
+  const figures: string[] = [
+    ms(m.rttMs), jitter === null ? null : `${jitter} jitter`, m.lossPct === null ? null : `${m.lossPct.toFixed(1)}% loss`, throughput(m.throughputKbps),
+  ].filter((f: string | null): f is string => f !== null);
+  return (
+    <span data-testid="np-row-figures" className={cn(row.status === 'floor' && 'font-semibold text-destructive-emphasis')}>
+      {figures.length === 0 ? 'Not measured yet' : figures.join(' · ')}
+    </span>
+  );
+}
+
+interface PathRowItemProps {
+  row: PathRowView;
+  /** Null while nothing can be asked. */
+  onAct: ((row: PathRowView) => void) | null;
+}
+
+export function PathRowItem({ row, onAct }: PathRowItemProps): JSX.Element {
+  const showStatus: boolean = !row.inUse || row.status !== 'ok';
+  return (
+    <li data-testid="np-path-row" data-in-use={row.inUse} data-status={row.status} data-pinned={row.pinned}
+      className={cn('grid gap-[3px] rounded-[10px] border px-[10px] py-[8px] text-[12px]', row.inUse ? 'border-primary-accent bg-primary/5' : 'border-border')}>
+      <div className="flex flex-wrap items-center gap-[6px]">
+        <span className="min-w-[20px] font-semibold tabular-nums text-muted-foreground">#{row.place}</span>
+        <b className="mr-auto text-[13px] font-semibold text-foreground">{CATEGORY_COPY[row.category]}</b>
+        {row.inUse && <span className={cn(BADGE, STATUS_TONE.use)}>{STATUS_COPY.use}</span>}
+        {showStatus && <span className={cn(BADGE, STATUS_TONE[row.status])}>{STATUS_COPY[row.status]}</span>}
+        {row.pinned && <span className={PILL_MANUAL}><Pin className="h-[12px] w-[12px]" aria-hidden="true" />pinned by you</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-[4px] text-muted-foreground">
+        {row.hops.map((n: GraphNode, i: number) => <Fragment key={n.id}>{i > 0 && <span aria-hidden="true">→</span>}<Hop node={n} /></Fragment>)}
+        <span>· {row.transports.map((t) => TRANSPORT_COPY[t]).join(' + ')}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-[8px] tabular-nums text-muted-foreground">
+        <Figures row={row} />
+        {row.action !== null && (
+          <button type="button" className={cn(SMALL_BUTTON, 'ml-auto')} disabled={onAct === null} onClick={(): void => onAct?.(row)} data-testid={`np-row-${row.action}`}>
+            {row.action === 'pin' ? <><Pin className="h-[12px] w-[12px]" aria-hidden="true" />Pin this path</> : 'Use this path'}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

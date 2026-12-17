@@ -3,7 +3,9 @@
  * Citadel session (paused, waiting for their acceptance) and the docked call. These are
  * properties of the session, not of a chat, so they stay out of the shared pane.
  */
+import { useState } from 'react';
 import { P2PChatHeader } from './P2PChatHeader';
+import { LazyNetworkPathDialog } from '@/components/network-path/LazyNetworkPathDialog';
 import { PausedBanner } from './PausedBanner';
 import { ConnectRequestBanner } from './ConnectRequestBanner';
 import { DockedCall } from './DockedCall';
@@ -45,6 +47,9 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
     await peerLink.reconnect(peer.cid);
   };
   const paused: boolean = pause.status === 'paused';
+  // The route chip opens the network path dialog: on the call's media tab while a call with this
+  // peer is on, on the messaging tab otherwise.
+  const [pathOpen, setPathOpen] = useState<boolean>(false);
   return (
     <>
       <P2PChatHeader
@@ -63,6 +68,7 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         onShare={knowsUsername ? (): void => share.open({ kind: 'peer-chat', peerUsername: peer.username, peerName: peer.name }) : undefined}
         calendar={knowsUsername ? { kind: 'peer_chat', peer: peer.username } : undefined}
         onBack={onBack}
+        onOpenPath={sessionCid === null ? undefined : (): void => setPathOpen(true)}
         call={{
           canCall: status.connected,
           inCall: call.active,
@@ -71,6 +77,7 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
           onLeave: call.leave,
         }}
       />
+      <LazyNetworkPathDialog open={pathOpen} onOpenChange={setPathOpen} sessionCid={sessionCid} peerCid={peer.cid} initialClass={call.active ? 'media' : 'messaging'} />
       {share.dialog}
       {paused && <PausedBanner busy={pause.busy} onResume={pause.resume} />}
       <ConnectRequestBanner peerCid={peer.cid} peerName={peer.name} peerUsername={knowsUsername ? peer.username : undefined} registered={status.accepted} />

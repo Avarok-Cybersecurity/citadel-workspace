@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { toChoice, toGraph } from '../graph';
+import { commandFor, panelView, peerNodeId, selectablePeers, type PanelView } from '../selection';
+import { DOWN, sampleLinks, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, W, type Link } from '@/test/network-topology-sample';
+import { coordinateKey, type PathChoice, type PathChoices, type TopologyGraph, type TrafficClass } from '../model';
+import type { WireSelection } from '../wire';
+
+const id = (name: string): string => coordinateKey(SPEC[name].p);
+const SAM = SAMPLE_CIDS.sam;
+
+function world(selections: WireSelection[], links: Link[] = sampleLinks()): { graph: TopologyGraph; choices: PathChoices } {
+  const graph = toGraph(sampleTopology(1n, 0, links));
+  const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map();
+  for (const s of selections) {
+    const { peerId, cls, choice } = toChoice(s);
+    choices.set(peerId, (choices.get(peerId) ?? new Map()).set(cls, choice));
+  }
+  return { graph, choices };
+}
+
+const withLink = (from: string, to: string, change: (l: Link) => Link): Link[] => sampleLinks().map((l) => (l[0] === from && l[1] === to ? change(l) : l));
+const failed = (l: Link): Link => [l[0], l[1], DOWN, { ...l[3], state: 'failed' }];
+
+describe('panelView', () => {
+  it('lists the agent\'s routes to the peer, best rank first, each named by kind', () => {
+    const { graph, choices } = world([]);
+    expect(panelView(graph, choices, id('sam'), 'media').rows.map((r) => r.category)).toEqual(['direct', 'owned_relay', 'cloudflare_turn', 'server_relay']);
+    expect(panelView(graph, choices, id('priya'), 'media').rows.map((r) => r.category)).toEqual(['volunteer', 'owned_relay', 'server_relay', 'direct']);
+  });
+
+  it('marks the path the agent reported as in use, with end-to-end figures', () => {
+    const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)]);
+    const v: PanelView = panelView(graph, choices, id('sam'), 'media');
+    expect(v.mode).toBe('auto');
+    const used = v.rows.filter((r) => r.inUse);
+    expect(used).toHaveLength(1);
+    expect(used[0]).toMatchObject({ category: 'owned_relay', status: 'ok', action: 'pin', pinned: false });
+    expect(used[0].metrics).toMatchObject({ rttMs: 84, jitterMs: 12, throughputKbps: 12000, cost: 'operated' });
+    expect(used[0].metrics.lossPct).toBeCloseTo(0.9, 1);
+    expect(v.rows.filter((r) => !r.inUse).every((r) => r.action === 'use')).toBe(true);
+  });
+
+  it('shows each tab its own path in use', () => {
+    const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false), sampleSelection('sam', 'reliable', 'direct', [], false)]);
+    expect(panelView(graph, choices, id('sam'), 'media').rows.find((r) => r.inUse)?.category).toBe('owned_relay');
+    expect(panelView(graph, choices, id('sam'), 'messaging').rows.find((r) => r.inUse)?.category).toBe('direct');
+  });
+
+  it('with no selection yet, shows nothing in use and stays in Auto', () => {
+    const { graph, choices } = world([]);
+    const v = panelView(graph, choices, id('sam'), 'media');
+    expect(v.inUse).toBeNull();
+    expect(v.mode).toBe('auto');
+    expect(v.rows.some((r) => r.inUse)).toBe(false);
+  });
+
+  it('leaves a figure no hop measured unknown, never zero', () => {
+    const links = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, { ...w, jitter_ms: null }, a]);
+    const { graph, choices } = world([], links);
+    const relay = panelView(graph, choices, id('sam'), 'media').rows.find((r) => r.category === 'owned_relay');
+    expect(relay?.metrics.jitterMs).toBeNull();
+    expect(relay?.metrics.rttMs).toBe(84);
+  });
+
+  it('marks a path below the floor where a hop is degraded, a failed path down, and one being set up as a candidate', () => {
+    const links = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, w, { ...a, state: 'degraded' }]);
+    const sam = world([], links);
+    expect(panelView(sam.graph, sam.choices, id('sam'), 'media').rows.find((r) => r.category === 'owned_relay')?.status).toBe('floor');
+    const { graph, choices } = world([]);
+    const rows = panelView(graph, choices, id('priya'), 'messaging').rows;
+    expect(rows.find((r) => r.category === 'direct')).toMatchObject({ status: 'failed', down: true });
+    expect(rows.find((r) => r.category === 'owned_relay')).toMatchObject({ status: 'candidate', down: true });
+    expect(rows.find((r) => r.category === 'volunteer')).toMatchObject({ status: 'ok', down: false });
+  });
+
+  it('shows a pin as Manual with no action on the pinned row, and carries the agent\'s warning', () => {
+    const links = withLink('me', 'sam', failed);
+    const { graph, choices } = world([sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')], links);
+    const v = panelView(graph, choices, id('sam'), 'messaging');
+    expect(v.mode).toBe('manual');
+    expect(v.warning).toBe('pinned_path_failing');
+    expect(v.rows.find((r) => r.pinned)).toMatchObject({ category: 'direct', inUse: true, action: null, status: 'failed' });
+  });
+
+  it('warns only when the agent does', () => {
+    const quiet = world([sampleSelection('sam', 'reliable', 'direct', [], true)], withLink('me', 'sam', failed));
+    expect(panelView(quiet.graph, quiet.choices, id('sam'), 'messaging').warning).toBeNull();
+  });
+
+  it('offers no action on another route of the kind already in use: a pin names a kind, not a route', () => {
+    // A second of our relays reaches Sam too: two routes of one kind.
+    const links: Link[] = [
+      ...sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'txu' ? [l[0], l[1], l[2], { ...l[3], state: 'active', routes: [...l[3].routes, [11, 'sam', 1, 2]] }] : l)),
+      ['txu', 'sam', W(60, 6, 0.3, 9000, 'operated'), { transport: 'turn_udp', path_kind: 'turn', state: 'standby', in_use_by: [], routes: [[11, 'sam', 2, 2]] }],
+    ];
+    const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)], links);
+    const rows = panelView(graph, choices, id('sam'), 'media').rows;
+    expect(rows.filter((r) => r.category === 'owned_relay')).toHaveLength(2);
+    expect(rows.find((r) => r.inUse)?.action).toBe('pin');
+    expect(rows.find((r) => !r.inUse && r.category === 'owned_relay')?.action).toBeNull();
+    expect(rows.filter((r) => r.category !== 'owned_relay').every((r) => r.action === 'use')).toBe(true);
+  });
+
+  it('shows a path the agent uses that it named no route for, drawn along its nodes', () => {
+    const links = sampleLinks().map((l): Link => [l[0], l[1], l[2], { ...l[3], routes: [] }]);
+    const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)], links);
+    const v = panelView(graph, choices, id('sam'), 'media');
+    expect(v.rows).toHaveLength(1);
+    expect(v.rows[0]).toMatchObject({ inUse: true, category: 'owned_relay' });
+    expect(v.rows[0].hops.map((n) => n.label)).toEqual(['This Mac', 'Avarok relay 1', 'Sam']);
+  });
+
+  it('keeps the classes apart: a messaging pin leaves media in Auto', () => {
+    const { graph, choices } = world([sampleSelection('sam', 'reliable', 'direct', [], true), sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)]);
+    expect(panelView(graph, choices, id('sam'), 'messaging').mode).toBe('manual');
+    expect(panelView(graph, choices, id('sam'), 'media').mode).toBe('auto');
+  });
+});
+
+describe('commandFor', () => {
+  const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)]);
+  const auto: PanelView = panelView(graph, choices, id('sam'), 'media');
+
+  it('"Use this path" pins that kind of path', () => {
+    const direct = auto.rows.find((r) => r.category === 'direct');
+    if (!direct) throw new Error('no direct row');
+    expect(commandFor(auto, SAM, 'media', { row: direct })).toEqual({ kind: 'pin', peerCid: SAM, cls: 'media', category: 'direct' });
+  });
+
+  it('Manual pins the kind in use; Auto again unpins; choosing the current mode sends nothing', () => {
+    expect(commandFor(auto, SAM, 'media', { mode: 'manual' })).toEqual({ kind: 'pin', peerCid: SAM, cls: 'media', category: 'owned_relay' });
+    expect(commandFor(auto, SAM, 'media', { mode: 'auto' })).toBeNull();
+    const pinned = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true)]);
+    const manual = panelView(pinned.graph, pinned.choices, id('sam'), 'media');
+    expect(commandFor(manual, SAM, 'media', { mode: 'auto' })).toEqual({ kind: 'unpin', peerCid: SAM, cls: 'media' });
+    expect(commandFor(manual, SAM, 'media', { row: manual.rows.find((r) => r.pinned)! })).toBeNull();
+  });
+
+  it('cannot go Manual with no path in use', () => {
+    const none = world([]);
+    expect(commandFor(panelView(none.graph, none.choices, id('sam'), 'media'), SAM, 'media', { mode: 'manual' })).toBeNull();
+  });
+});
+
+describe('peers', () => {
+  it('finds a peer by bigint CID and lists the selectable peers top to bottom', () => {
+    const { graph } = world([]);
+    expect(peerNodeId(graph, SAMPLE_CIDS.sam)).toBe(id('sam'));
+    expect(peerNodeId(graph, 999n)).toBeNull();
+    expect(selectablePeers(graph).map((n) => n.label)).toEqual(['Alex', 'Sam', 'Priya']);
+  });
+});

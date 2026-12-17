@@ -33,4 +33,10 @@ describe('the icons a lazy surface keeps to itself', () => {
     const calendar: string = readFileSync(join(process.cwd(), 'src', 'components', 'calendar', 'calendar-icons.ts'), 'utf8');
     expect(lucideIconFiles(calendar, barrel)).toHaveLength(9);
   });
+
+  it("reads the network path's own list against the installed lucide-react", () => {
+    const barrel: string = readFileSync(join(createRequire(import.meta.url).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8');
+    const network: string = readFileSync(join(process.cwd(), 'src', 'components', 'network-path', 'network-path-icons.ts'), 'utf8');
+    expect(lucideIconFiles(network, barrel)).toHaveLength(6);
+  });
 });

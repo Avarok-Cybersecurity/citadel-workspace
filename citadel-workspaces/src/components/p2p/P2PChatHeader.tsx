@@ -48,6 +48,8 @@ interface P2PChatHeaderProps {
   calendar?: ChatPlace;
   /** Omitted where calling is not wired up, so the header stays usable. */
   call?: ChatHeaderCall;
+  /** Opens the network path dialog from the route chip (or, on a phone, the details sheet); omitted where not wired up. */
+  onOpenPath?: () => void;
   /** Back to the conversation list, drawn on a phone (where the list is hidden); null where there is none. */
   onBack: (() => void) | null;
 }
@@ -68,6 +70,7 @@ export function P2PChatHeader({
   onShare,
   calendar,
   call,
+  onOpenPath,
   onBack,
 }: P2PChatHeaderProps): JSX.Element {
   const phone: boolean = useIsMobile();
@@ -76,7 +79,7 @@ export function P2PChatHeader({
   const status: StatusDisplay | null = statusLineOf(paused, peerPresence, isConnected, isRegistered);
   const path: ChatPathLabel | null = showsRoute(paused, isConnected, supervisor === 'healing') ? chatPathLabel(connectionRoute, supervisor) : null;
   const line: JSX.Element = (
-    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} />
+    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} onOpenPath={onOpenPath} />
   );
 
   return (
@@ -113,7 +116,7 @@ export function P2PChatHeader({
       <span role="status" aria-live="polite" className="sr-only" data-testid="chat-typing-announcement">{typingAnnouncement(peerName, peerTyping)}</span>
       {phone && (
         <ChatDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen} peerName={peerName} status={status} path={path}
-          kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} />
+          kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} onOpenPath={onOpenPath} />
       )}
       {ids.screens}
     </div>
