@@ -36,6 +36,8 @@ impl RelayPlace {
 pub(crate) struct Listed {
     pub(crate) relay: TurnRelayIdentity,
     pub(crate) place: RelayPlace,
+    /// The class a route on it races in, by the entry's priority (`RankedPath::of_turn_relay`).
+    pub(crate) class: RankedPath,
 }
 
 /// The relays `servers` name (an entry with no usable label names none), one per entry.
@@ -49,7 +51,11 @@ pub(crate) fn named(servers: &[IceServer]) -> Vec<Listed> {
                 country: ice.country.clone(),
                 address: address.map(|u| u.host),
             };
-            Some(Listed { relay, place })
+            Some(Listed {
+                relay,
+                place,
+                class: RankedPath::of_turn_relay(ice.priority),
+            })
         })
         .collect()
 }

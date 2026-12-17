@@ -21,6 +21,8 @@
 //! resource of the peer connection: sessions borrow them and hand them back,
 //! so the second and every later call on the same connection can still open.
 
+#[cfg(test)]
+mod delivers_tests;
 pub(crate) mod lane;
 mod outbound;
 pub(crate) mod pump;
@@ -168,6 +170,12 @@ where
     /// even though outbound still works.
     pub fn pump_alive(&self) -> bool {
         self.pump.as_ref().is_some_and(|pump| !pump.is_finished())
+    }
+
+    /// Whether both directions still run: the inbound pump and the outbound sender. A re-open
+    /// confirms a session only when this holds.
+    pub fn can_deliver(&self) -> bool {
+        self.pump_alive() && self.outbound.lock().is_sending()
     }
 
     /// Shared handle for per-frame sends, so senders never touch the global map

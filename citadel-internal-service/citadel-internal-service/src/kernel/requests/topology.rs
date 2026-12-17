@@ -18,6 +18,16 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     uuid: Uuid,
     request: InternalServiceRequest,
 ) -> Option<HandledRequestResult> {
+    if let InternalServiceRequest::GetNetworkTopology { cid, .. } = request {
+        // The view labels peers from the name cache, which a restart empties.
+        let peers: Vec<u64> = this
+            .peer_paths
+            .cells_of(cid)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect();
+        crate::kernel::notices::names::remember_all(this, cid, &peers).await;
+    }
     let response = match answer(this, &request) {
         Ok(response) => response,
         Err(message) => refusal(&request, message)?,

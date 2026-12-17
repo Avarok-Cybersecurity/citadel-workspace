@@ -5,7 +5,8 @@
 //! neither, and nothing arrives ahead of the connection reports they describe.
 
 use super::build::{build, Built, MeView, PeerView, ServerView, Snapshot};
-use super::facts::{c2s_transport, current, platform};
+pub(crate) use super::facts::unix_ms;
+use super::facts::{c2s_transport, current, local_nat, platform};
 use super::map;
 use super::origin::{located, named, origin_of};
 use super::state::TopologyState;
@@ -109,6 +110,7 @@ impl<R: Ratchet> Sources<R> {
             cid,
             username,
             platform: platform(),
+            nat: local_nat(&cells),
         };
         let policy = cells.iter().find_map(|(_, cell)| cell.path_policy());
         let snapshot = Snapshot {
@@ -120,6 +122,7 @@ impl<R: Ratchet> Sources<R> {
                 transport: c2s_transport(),
             },
             peers,
+            standby: super::standby::granted(&citadel, &workspace),
         };
         let built = build(snapshot);
         let selections = cells
@@ -230,7 +233,7 @@ fn selection_of(
     Some(map::selection(
         peer_cid,
         route.peer,
-        route.hops.clone(),
+        route.walk(),
         class,
         all.of(class)?,
     ))
@@ -241,10 +244,4 @@ fn selections_of(built: &Built, peer_cid: u64, all: PathSelections) -> Vec<PathS
         .into_iter()
         .filter_map(|class| selection_of(built, peer_cid, class, all))
         .collect()
-}
-
-pub(crate) fn unix_ms() -> i64 {
-    crate::rt::system_now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
