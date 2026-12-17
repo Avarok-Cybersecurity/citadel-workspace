@@ -315,15 +315,12 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         Self::from(inner)
     }
 
-    /// When a connection may switch to a better path. Read by P3's switching; nothing acts on
-    /// it yet.
-    #[allow(dead_code)]
+    /// When a connection may switch to a better path (`p2p_select_driver`).
     pub(crate) fn path_switch_config(&self) -> citadel_types::proto::PathSwitchConfig {
         inner!(self).path_switch.clone()
     }
 
-    /// Which kind of path each traffic class prefers. Read by P3's switching through `rank`.
-    #[allow(dead_code)]
+    /// Which kind of path each traffic class prefers (`p2p_select_driver`).
     pub(crate) fn path_ranking(&self) -> citadel_types::proto::PathRanking {
         inner!(self).path_ranking.clone()
     }

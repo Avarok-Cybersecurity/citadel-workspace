@@ -57,9 +57,33 @@ mod tests {
             .expect("the peer's node");
         assert_eq!(node.metadata.kind, NodeKind::Peer);
         assert_eq!(
-            node.metadata.peer_path.map(|p| p.current),
+            node.metadata.peer_path.as_ref().map(|p| p.current),
             Some(PathCategory::Direct)
         );
+        // The node's own policy, per class: media starts on our relay, messaging on Direct.
+        let policy = view.topology.policy.as_ref().expect("the session's policy");
+        let first = |class| {
+            policy
+                .classes
+                .iter()
+                .find(|c| c.traffic_class == class)
+                .map(|c| c.order[0])
+        };
+        assert_eq!(
+            first(TrafficClassReport::Unreliable),
+            Some(PathCategory::OwnedRelay)
+        );
+        assert_eq!(
+            first(TrafficClassReport::Reliable),
+            Some(PathCategory::Direct)
+        );
+        let breaches = &node
+            .metadata
+            .peer_path
+            .as_ref()
+            .expect("the peer's path")
+            .breaches;
+        assert_eq!(breaches.len(), 2, "one per traffic class");
         let reliable = view
             .selections
             .iter()

@@ -689,8 +689,8 @@ pub mod prelude {
         TrafficClass, TurnPreference, MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
     };
     pub use citadel_types::proto::{
-        should_switch, CurrentPath, Decision, DrainReason, PathHealth, PathState, QualityFloor,
-        QualityFloors, SwitchReason,
+        should_switch, CurrentPath, Decision, DrainReason, FloorBreaches, PathHealth, PathState,
+        QualityFloor, QualityFloors, SwitchReason,
     };
     pub use citadel_user::backend::utils::{ObjectTransferHandler, ObjectTransferHandlerInner};
     pub use citadel_user::device_cert::{DeviceCertificate, DeviceId, RevocationList};
