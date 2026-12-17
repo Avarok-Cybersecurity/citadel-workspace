@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { KeyRound, Lock, Trash2 } from 'lucide-react';
 import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 import { Repeat } from '@/components/network-path/network-path-icons';
+import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { CREDENTIALS_STORED, credentialText, NO_CREDENTIALS, PRIORITY_COPY, ROTATE_ADVICE, rowStatus, type RowStatus } from '@/lib/turn-servers/copy';
@@ -53,7 +54,7 @@ export function TurnServerRow({ server, busy, open, onOpen, onToggle, onConfirmD
         <b className="block text-[13.5px] font-semibold text-foreground">{server.label}</b>
         {server.urls.map((url: string): JSX.Element => <code key={url} className={cn(MONO, 'block')}>{url}</code>)}
         <span className={cn(MUTED, 'inline-flex flex-wrap items-center gap-x-[4px]')}>
-          {server.region !== null && `${server.region} · `}{credentialText(server)} ·
+          <CountryFlag code={server.country} />{server.region !== null && `${server.region} · `}{credentialText(server)} ·
           {server.has_credentials && <span className="inline-flex items-center gap-[3px]"><Lock className="h-[12px] w-[12px]" aria-hidden="true" />{CREDENTIALS_STORED} ·</span>}
           {' '}{PRIORITY_COPY[server.priority].name}
         </span>

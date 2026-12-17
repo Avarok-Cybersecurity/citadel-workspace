@@ -8,7 +8,7 @@
  * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TurnServersCard } from '../TurnServersCard';
 import { fakeTurnServers, OFFICE_TURN, type FakeTurnServers } from '@/test/turn-servers-fake';
 import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
@@ -64,6 +64,19 @@ describe('the Add TURN server form', () => {
     const row: HTMLElement = (await screen.findByText('Office TURN (backup)')).closest('[data-testid="network-turn-row"]') as HTMLElement;
     // The last URL runs straight into the credential kind: no region, and no separator left for one.
     expect(row.textContent).toMatch(/5349Username \+ password/);
+  });
+
+  it('saves the country the admin typed, names it as it is typed, and lists the server with its flag', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    fillValidStatic();
+    type('turn-country', 'de');
+    expect(screen.getByTestId('turn-country-name').textContent).toBe('\u{1F1E9}\u{1F1EA}Germany');
+    fireEvent.click(save());
+    await waitFor(() => expect(api.added).toHaveLength(1));
+    expect(api.added[0].country).toBe('DE');
+    const row: HTMLElement = (await screen.findByText('Office TURN (backup)')).closest('[data-testid="network-turn-row"]') as HTMLElement;
+    expect(within(row).getByRole('img', { name: 'Germany' }).getAttribute('title')).toBe('Germany');
   });
 
   it("shows a field's error only once it has been left, linked to the control", async () => {
