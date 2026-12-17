@@ -1,11 +1,12 @@
 ---
 before: 399.62
-after: 400.36
+after: 400.48
 ---
 One entry for the release that merges the agent-update restart fixes, relay regions, the relay
-flags and addresses, and the staging deployment. It replaces the update-restart branch's entry,
-measured against the master before 0.15.29 (398.17 KB), and the staging branch's entry (399.63 to
-400.37 KB), so that one measured figure describes the tree that ships.
+flags and addresses, the staging deployment and the signed-out silent update. It replaces the
+update-restart branch's entry, measured against the master before 0.15.29 (398.17 KB), the staging
+branch's entry (399.63 to 400.37 KB) and the silent-update branch's (399.66 to 399.77 KB), so that
+one measured figure describes the tree that ships.
 What reaches the landing page, and why each part cannot load later:
 - The update restart: an agent update this page started waits out the restart instead of reading as
   an unreachable agent (AgentRestartingError, lib/mobile-onboarding/installed-agent-recovery.ts), the
@@ -21,7 +22,11 @@ What reaches the landing page, and why each part cannot load later:
   production constant, and the landing page resolves addresses before any route loads. The "Staging"
   banner (components/deployment/StagingBanner.tsx) is mounted above the routes so it shows on every
   screen of staging. The staging password field and its SHA3 code load with /create.
+- The signed-out silent update: with nobody signed in, a newer build is taken without the deploy
+  banner (lib/pwa/silent-update.ts). Only the router installed in watchThisBuild before any notice can
+  be raised stays eager, plus the dynamic import of its page side (silent-update-page.ts, its own
+  chunk): a notice raised before the router existed would have been the banner.
 Measured with `npm run check:bundle` after `npx vite build`, same machine and lockfile, twice each:
-origin/master fc2f85f20 at 399.61 and 399.62 KB; the release branch with all three merges at 400.34
-and 400.34 KB. The entry takes the larger master figure, and the merged figure plus 0.02 KB for the
+origin/master fc2f85f20 at 399.61 and 399.62 KB; the release branch with all four merges at 400.46
+and 400.45 KB. The entry takes the larger master figure, and the merged figure plus 0.02 KB for the
 build-clock jitter the 2026-12-16 handover entry describes.
