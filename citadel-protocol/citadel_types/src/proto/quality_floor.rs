@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use super::TrafficClass;
+use super::{MeasuredQuality, TrafficClass};
 
 /// The acceptable limits for one traffic class. A measured path breaches the floor when ANY
 /// measured figure exceeds its limit; an unmeasured figure never does.
@@ -19,6 +19,13 @@ pub struct QualityFloor {
 }
 
 impl QualityFloor {
+    /// Whether any measured figure of `q` is past this floor; an unmeasured one never is.
+    pub fn breached_by(&self, q: &MeasuredQuality) -> bool {
+        q.rtt.is_some_and(|rtt| rtt > self.max_rtt)
+            || q.loss_pct.is_some_and(|loss| loss > self.max_loss_pct)
+            || q.jitter.is_some_and(|jitter| jitter > self.max_jitter)
+    }
+
     /// Messaging, control and files. These retransmit, so they tolerate loss and jitter far
     /// better than media, and only a grossly sick path should be left:
     /// - 400 ms round trip: beyond it a chat or control exchange reads as stalled (ITU-T G.114

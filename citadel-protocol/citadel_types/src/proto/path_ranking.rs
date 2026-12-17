@@ -41,6 +41,21 @@ impl RankedPath {
         }
     }
 
+    /// The class of a TURN route on a relay of `priority` (the `IceServer` entry's): ours rank
+    /// below [`Self::THIRD_PARTY_RELAY_PRIORITY`] (deploy/turn/inventory.json gives them 0), and
+    /// anything else, or a relay whose priority this end never learnt (the peer allocated), is
+    /// counted as third-party.
+    pub const fn of_turn_relay(priority: Option<u8>) -> Self {
+        match priority {
+            Some(p) if p < Self::THIRD_PARTY_RELAY_PRIORITY => RankedPath::OwnedRelay,
+            _ => RankedPath::CloudflareTurn,
+        }
+    }
+
+    /// The priority the tenant gives Cloudflare's TURN (`CLOUDFLARE_IDENTITY` in
+    /// deploy/tenant-worker/control/turn/cloudflare.mjs).
+    pub const THIRD_PARTY_RELAY_PRIORITY: u8 = 10;
+
     /// Every class, once.
     pub const ALL: [RankedPath; 5] = [
         RankedPath::Direct,

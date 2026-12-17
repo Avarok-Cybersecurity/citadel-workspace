@@ -33,6 +33,8 @@ mod outcome;
 #[cfg(not(target_family = "wasm"))]
 mod release;
 #[cfg(not(target_family = "wasm"))]
+mod sampler;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod start;
 pub(crate) mod stream_end;
 #[cfg(not(target_family = "wasm"))]

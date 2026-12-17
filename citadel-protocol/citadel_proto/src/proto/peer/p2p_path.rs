@@ -86,6 +86,8 @@ struct PathShared {
     files_on_relay: AtomicBool,
     /// The current route's relay name and smoothed round trip (`p2p_path_quality`).
     quality: super::p2p_path_quality::PathQuality,
+    /// Each traffic class's selection and pin (`p2p_path_select`).
+    select: super::p2p_path_select::SelectSlot,
 }
 
 impl P2pPathCell {
@@ -108,11 +110,16 @@ impl P2pPathCell {
             gates: watch::Sender::new(super::class_gates::ClassGates::OPEN),
             files_on_relay: AtomicBool::new(false),
             quality: Default::default(),
+            select: Default::default(),
         }))
     }
 
     pub(super) fn quality(&self) -> &super::p2p_path_quality::PathQuality {
         &self.0.quality
+    }
+
+    pub(crate) fn select_slot(&self) -> &super::p2p_path_select::SelectSlot {
+        &self.0.select
     }
 
     pub fn get(&self) -> P2pPath {

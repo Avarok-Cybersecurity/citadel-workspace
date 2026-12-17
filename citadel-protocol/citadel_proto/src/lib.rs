@@ -652,6 +652,7 @@ pub mod prelude {
         PathAttemptOutcome, PathPlanKind, PathStage, PeerPathOutcome, StageFailure, StageOutcome,
     };
     pub use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
+    pub use crate::proto::peer::p2p_path_select::PathSelections;
     pub use crate::proto::peer::p2p_rearm::PathControl;
     pub use crate::proto::peer::p2p_release::{PathHold, TURN_IDLE_RELEASE};
     pub use crate::proto::peer::peer_crypt::{IceCandidateData, WebRtcSignalingPayload};
@@ -677,6 +678,10 @@ pub mod prelude {
     pub use citadel_types::proto::ClientConnectionType;
     pub use citadel_types::proto::ConnectMode;
     pub use citadel_types::proto::MessageGroupKey;
+    pub use citadel_types::proto::{
+        hop_rank, HopCost, LinkSample, PathMeasurement, PathSelector, PathView, SelectReason,
+        SelectWarning, Selection,
+    };
     pub use citadel_types::proto::{
         rank as rank_paths, Candidate, EffectivePlan, MeasuredQuality, PathClass, PathClasses,
         PathKind, PathOffer, PathPolicy, PathPolicyError, PathRanking, PathRankingError,
