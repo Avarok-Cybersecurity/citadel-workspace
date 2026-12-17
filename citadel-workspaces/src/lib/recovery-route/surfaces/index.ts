@@ -13,6 +13,7 @@ import { PUSH_SURFACES } from './push';
 import { SAVED_FILE_SURFACES } from './saved-file';
 import { SESSION_SURFACES } from './session';
 import { TOPIC_SURFACES } from './topic';
+import { TURN_SERVER_SURFACES } from './turn-servers';
 import { WAVE1_SURFACES } from './wave1';
 
 export const SURFACES = {
@@ -28,6 +29,7 @@ export const SURFACES = {
   ...SAVED_FILE_SURFACES,
   ...GROUP_SURFACES,
   ...OAUTH_SURFACES,
+  ...TURN_SERVER_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

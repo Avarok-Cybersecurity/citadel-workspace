@@ -1,0 +1,112 @@
+/**
+ * Add TURN server, as an admin uses it: Save stays off until every rule is met, an error appears
+ * once its field is left (not while typing the first character), the credential fields follow the
+ * kind chosen, Test connection reports the agent's answer, and after a save — or a refusal — no
+ * password or secret is left in the form.
+ *
+ * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TurnServersCard } from '../TurnServersCard';
+import { fakeTurnServers, type FakeTurnServers } from '@/test/turn-servers-fake';
+
+afterEach(cleanup);
+
+const type = (id: string, value: string): void => { fireEvent.change(document.getElementById(id) as HTMLElement, { target: { value } }); };
+const leave = (id: string): void => { fireEvent.blur(document.getElementById(id) as HTMLElement); };
+const save = (): HTMLButtonElement => screen.getByTestId('turn-save') as HTMLButtonElement;
+
+async function openForm(api: FakeTurnServers): Promise<void> {
+  render(<TurnServersCard api={api} nowMs={0} />);
+  // The list answers first: until then the header's Add is the one drawn, and it is replaced by the empty state's.
+  await screen.findByTestId('network-turn-empty');
+  fireEvent.click(screen.getByTestId('network-turn-add'));
+}
+
+function fillValidStatic(): void {
+  type('turn-label', 'Office TURN (backup)');
+  type('turn-region', 'EU-West');
+  type('turn-urls', 'turn:turn.example.org:3478?transport=udp\nturns:turn.example.org:5349');
+  type('turn-username', 'citadel-office');
+  type('turn-password', 'correct-horse');
+}
+
+describe('the Add TURN server form', () => {
+  it('keeps Save off until every rule is met, then saves exactly what was typed', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    expect(save().disabled).toBe(true);
+    fillValidStatic();
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    await waitFor(() => expect(api.created).toHaveLength(1));
+    expect(api.created[0]).toMatchObject({ label: 'Office TURN (backup)', urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'], credentials: { kind: 'static', username: 'citadel-office', password: 'correct-horse' } });
+    // The form closes and the new row is listed, with no credential anywhere on the page.
+    await screen.findByText('Office TURN (backup)');
+    expect(screen.queryByTestId('turn-server-form')).toBeNull();
+    expect(document.body.textContent).not.toContain('correct-horse');
+  });
+
+  it('shows a field\'s error only once it has been left, linked to the control', async () => {
+    await openForm(fakeTurnServers([]));
+    type('turn-urls', 'turn.example.org:5349');
+    expect(screen.getByTestId('turn-urls-error').textContent).toBe('');
+    expect(document.getElementById('turn-urls')?.getAttribute('aria-invalid')).toBe('false');
+    leave('turn-urls');
+    expect(screen.getByTestId('turn-urls-error').textContent).toContain('must start with turn: or turns:');
+    const urls: HTMLElement = document.getElementById('turn-urls') as HTMLElement;
+    expect(urls.getAttribute('aria-invalid')).toBe('true');
+    expect(urls.getAttribute('aria-describedby')).toBe('turn-urls-error');
+  });
+
+  it('swaps the credential fields with the kind, and holds the secret to its own rule', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    fillValidStatic();
+    fireEvent.click(screen.getByTestId('turn-credential-secret'));
+    expect(document.getElementById('turn-password')).toBeNull();
+    expect(save().disabled).toBe(true);
+    type('turn-secret', 'short');
+    leave('turn-secret');
+    expect(screen.getByTestId('turn-secret-error').textContent).toBe('At least 16 characters.');
+    type('turn-secret', 'a-long-shared-secret');
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    await waitFor(() => expect(api.created[0]?.credentials).toEqual({ kind: 'secret', sharedSecret: 'a-long-shared-secret', ttlSeconds: 3600 }));
+  });
+
+  it('empties every credential field when the server refuses, says why, and leads back to the password', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    api.refuseNext.create = 'Only administrators may add TURN servers.';
+    await openForm(api);
+    fillValidStatic();
+    fireEvent.click(save());
+    expect((await screen.findByTestId('recovery-turn-server.save-refused')).textContent).toContain('Only administrators');
+    expect((document.getElementById('turn-password') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('turn-username') as HTMLInputElement).value).toBe('citadel-office');
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('recovery-control-fix-input'));
+    await waitFor(() => expect(document.activeElement?.id).toBe('turn-password'));
+  });
+
+  it('tests only a valid draft, and reports the agent\'s answer', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    fireEvent.click(screen.getByTestId('turn-test'));
+    expect(screen.getByTestId('turn-test-result').textContent).toBe('Fix the highlighted fields first.');
+    expect(api.tested).toHaveLength(0);
+    expect(document.getElementById('turn-label')?.getAttribute('aria-invalid')).toBe('true');
+    fillValidStatic();
+    fireEvent.click(screen.getByTestId('turn-test'));
+    await waitFor(() => expect(screen.getByTestId('turn-test-result').textContent).toBe('Allocated in 42 ms · reachable from this device over UDP and TLS'));
+    expect(api.tested[0]).toMatchObject({ kind: 'draft' });
+  });
+
+  it('warns that "only ours" leaves strict-NAT members stranded when the servers are down', async () => {
+    await openForm(fakeTurnServers([]));
+    expect(screen.queryByTestId('turn-only-warning')).toBeNull();
+    fireEvent.click(screen.getByTestId('turn-priority-only'));
+    expect(screen.getByTestId('turn-only-warning').textContent).toContain('strict NATs');
+  });
+});

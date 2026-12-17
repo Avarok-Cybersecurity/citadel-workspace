@@ -27,9 +27,9 @@ import { ROLE_TABLE } from './scenarios-permissions.jsx';
 import { workspaceState } from './workspace-state';
 
 const STANDINGS = {
-  owner: { signedIn: true, isAdmin: true, canEditWorkspace: true, offersBilling: true },
-  admin: { signedIn: true, isAdmin: true, canEditWorkspace: false, offersBilling: false },
-  member: { signedIn: true, isAdmin: false, canEditWorkspace: false, offersBilling: false },
+  owner: { signedIn: true, isAdmin: true, canEditWorkspace: true, configuresWorkspace: true, offersBilling: true },
+  admin: { signedIn: true, isAdmin: true, canEditWorkspace: false, configuresWorkspace: false, offersBilling: false },
+  member: { signedIn: true, isAdmin: false, canEditWorkspace: false, configuresWorkspace: false, offersBilling: false },
 };
 /** What the server grants each of them on the workspace: the workspace menu's admin rows ask this. */
 const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace'], admin: ['ManageRoles'], member: [] };

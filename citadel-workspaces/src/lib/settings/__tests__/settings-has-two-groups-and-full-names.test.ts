@@ -7,8 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import { SECTIONS, sectionFromParam, settingsPath, shownSections, type SectionInfo, type SettingsStanding } from '../sections';
 
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, offersBilling: false };
-const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, offersBilling: true };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, configuresWorkspace: false, offersBilling: false };
+const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, configuresWorkspace: true, offersBilling: true };
 const ids = (standing: SettingsStanding): string[] => shownSections(standing).map((s: SectionInfo): string => s.id);
 
 describe('the settings sections', () => {
@@ -16,11 +16,11 @@ describe('the settings sections', () => {
     expect(SECTIONS.filter((s: SectionInfo): boolean => s.group === 'you').map((s: SectionInfo): string => s.label))
       .toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced']);
     expect(SECTIONS.filter((s: SectionInfo): boolean => s.group === 'workspace').map((s: SectionInfo): string => s.label))
-      .toEqual(['General', 'Members and roles', 'Apps', 'Plan and billing']);
+      .toEqual(['General', 'Members and roles', 'Network', 'Apps', 'Plan and billing']);
   });
 
   it('show an owner everything', () => {
-    expect(ids(OWNER)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'security', 'advanced', 'general', 'members', 'apps', 'billing']);
+    expect(ids(OWNER)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'security', 'advanced', 'general', 'members', 'network', 'apps', 'billing']);
   });
 
   it('show a member their own settings and the apps, and no administration', () => {
@@ -31,12 +31,18 @@ describe('the settings sections', () => {
     expect(ids({ ...MEMBER, isAdmin: true })).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'security', 'advanced', 'members', 'apps']);
   });
 
+  it('show Network only to someone who configures the workspace, whatever else they hold', () => {
+    expect(ids({ ...OWNER, configuresWorkspace: false })).not.toContain('network');
+    expect(ids({ ...MEMBER, isAdmin: true, configuresWorkspace: true })).toContain('network');
+    expect(ids({ ...MEMBER, configuresWorkspace: true, signedIn: false })).not.toContain('network');
+  });
+
   it('offer billing only where there is a plan', () => {
     expect(ids({ ...OWNER, offersBilling: false })).not.toContain('billing');
   });
 
   it('show a signed-out device only what is the device\'s', () => {
-    expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, offersBilling: false }))
+    expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, configuresWorkspace: false, offersBilling: false }))
       .toEqual(['appearance', 'notifications', 'privacy', 'security', 'advanced']);
   });
 

@@ -7,7 +7,7 @@
  */
 export type SettingsSection =
   | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'security' | 'advanced'
-  | 'general' | 'members' | 'apps' | 'billing';
+  | 'general' | 'members' | 'network' | 'apps' | 'billing';
 
 export type SettingsGroup = 'you' | 'workspace';
 
@@ -27,6 +27,7 @@ export const SECTIONS: readonly SectionInfo[] = [
   { id: 'advanced', group: 'you', label: 'Advanced' },
   { id: 'general', group: 'workspace', label: 'General' },
   { id: 'members', group: 'workspace', label: 'Members and roles' },
+  { id: 'network', group: 'workspace', label: 'Network' },
   { id: 'apps', group: 'workspace', label: 'Apps' },
   { id: 'billing', group: 'workspace', label: 'Plan and billing' },
 ];
@@ -38,6 +39,8 @@ export interface SettingsStanding {
   readonly isAdmin: boolean;
   /** Holds UpdateWorkspace: the workspace's name, icon and policies are theirs to change. */
   readonly canEditWorkspace: boolean;
+  /** Holds EditWorkspaceConfig: the workspace's relays and TURN servers are theirs to change. */
+  readonly configuresWorkspace: boolean;
   /** A hosted workspace with a plan to manage. */
   readonly offersBilling: boolean;
 }
@@ -48,6 +51,7 @@ function shows(section: SettingsSection, standing: SettingsStanding): boolean {
     case 'profile': return standing.signedIn;
     case 'general': return standing.signedIn && standing.isAdmin && standing.canEditWorkspace;
     case 'members': return standing.signedIn && standing.isAdmin;
+    case 'network': return standing.signedIn && standing.configuresWorkspace;
     // Anyone may install an app for themselves; the marketplace gates each action on its own permission.
     case 'apps': return standing.signedIn;
     case 'billing': return standing.signedIn && standing.isAdmin && standing.offersBilling;

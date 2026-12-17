@@ -17,6 +17,8 @@ export interface AdminStanding {
   /** Manages roles or configures the workspace: the admin rows are theirs. */
   isAdmin: boolean;
   canEditWorkspace: boolean;
+  /** Holds EditWorkspaceConfig at the root, confirmed: Settings → Network is theirs. */
+  configuresWorkspace: boolean;
   /** The hosted workspace's billing address; undefined where there is no plan to manage. */
   billingSlug: string | undefined;
   api: ControlPlane | undefined;
@@ -56,5 +58,5 @@ export function useAdminStanding(): AdminStanding {
   // A permission, not a role name: the same question TopBar's account button and the switcher's shield ask
   // (ManageRoles), plus the workspace's own settings, so nobody is an administrator in two
   // places and not in the third.
-  return { isAdmin: managesRoles || configuresWorkspace, canEditWorkspace, billingSlug, api };
+  return { isAdmin: managesRoles || configuresWorkspace, canEditWorkspace, configuresWorkspace, billingSlug, api };
 }
