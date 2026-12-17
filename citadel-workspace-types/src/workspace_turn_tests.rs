@@ -5,7 +5,7 @@ fn credentials_are_never_printed() {
     let draft = WorkspaceTurnServerDraft {
         label: "Office TURN".into(),
         urls: vec!["turn:t.example:3478".into()],
-        region: "EU-West".into(),
+        region: String::new(),
         priority: WorkspaceTurnPriority::OnlyOurs,
         enabled: true,
         credential_lifetime_secs: None,

@@ -53,7 +53,7 @@ export function TurnServerRow({ server, busy, open, onOpen, onToggle, onConfirmD
         <b className="block text-[13.5px] font-semibold text-foreground">{server.label}</b>
         {server.urls.map((url: string): JSX.Element => <code key={url} className={cn(MONO, 'block')}>{url}</code>)}
         <span className={cn(MUTED, 'inline-flex flex-wrap items-center gap-x-[4px]')}>
-          {server.region} · {credentialText(server)} ·
+          {server.region !== '' && `${server.region} · `}{credentialText(server)} ·
           {server.has_credentials && <span className="inline-flex items-center gap-[3px]"><Lock className="h-[12px] w-[12px]" aria-hidden="true" />{CREDENTIALS_STORED} ·</span>}
           {' '}{PRIORITY_COPY[server.priority].name}
         </span>

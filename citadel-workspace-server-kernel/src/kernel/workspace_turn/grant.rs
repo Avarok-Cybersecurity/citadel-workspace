@@ -48,7 +48,9 @@ fn ice_server(
         username: Some(username),
         credential: Some(credential),
         label: Some(server.label.clone()),
-        region: Some(server.region.clone()),
+        // Empty is "not given": granted as absent, never as an empty name (which the agent's
+        // TurnRelayIdentity refuses, dropping the relay's label with it).
+        region: (!server.region.is_empty()).then(|| server.region.clone()),
         priority: Some(server.priority.relay_rank()),
     };
     Ok((ice, expires_at))

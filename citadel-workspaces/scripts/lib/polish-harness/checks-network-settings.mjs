@@ -34,7 +34,7 @@ const AS_LOADED = ['network-settings', 'network-settings-empty', 'network-settin
 const refuseSave = async (page) => {
   await page.getByTestId('network-turn-add').click();
   await page.locator('#turn-label').fill('Office TURN (backup)');
-  await page.locator('#turn-region').selectOption('EU-West');
+  await page.locator('#turn-region').fill('Frankfurt');
   await page.locator('#turn-urls').fill('turn:turn.example.org:3478?transport=udp\nturns:turn.example.org:5349');
   await page.locator('#turn-username').fill('citadel-office');
   await page.locator('#turn-password').fill('correct-horse');
@@ -135,7 +135,8 @@ async function theTurnFormShowsItsErrorsInsideItsCard({ page, url }) {
   await open(page, url, 'network-settings');
   await page.getByTestId('network-turn-add').click();
   await page.locator('#turn-urls').fill('turn:turn.example.org:3478?transport=udp\nturn.example.org:5349');
-  // Each field shows its error once it is left: visit every one, then leave the last.
+  // Each field shows its error once it is left: visit every one, then leave the last. A blank
+  // region is none, not an error, so it shows none.
   for (const id of ['#turn-label', '#turn-region', '#turn-urls', '#turn-username', '#turn-password']) await page.locator(id).focus();
   await page.locator('#turn-form-title').click();
   const m = await page.evaluate(() => {
@@ -146,7 +147,7 @@ async function theTurnFormShowsItsErrorsInsideItsCard({ page, url }) {
     });
   });
   const ids = m.map((e) => e.id).sort();
-  assert.deepEqual(ids, ['turn-label-error', 'turn-password-error', 'turn-region-error', 'turn-urls-error', 'turn-username-error'], `errors shown: ${ids.join(', ')}`);
+  assert.deepEqual(ids, ['turn-label-error', 'turn-password-error', 'turn-urls-error', 'turn-username-error'], `errors shown: ${ids.join(', ')}`);
   for (const e of m) {
     assert.ok(e.h >= 12 && e.inside && !e.cut && e.opacity === '1', `${e.id} is not fully on screen inside its card (${JSON.stringify(e)})`);
   }

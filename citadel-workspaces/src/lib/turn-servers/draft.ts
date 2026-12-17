@@ -10,6 +10,7 @@ import { turnUrlProblem } from './turn-url';
 
 export interface TurnServerDraft {
   label: string;
+  /** As typed; blank is no region, sent empty and shown to members as nothing. */
   region: string;
   /** One URL per line. */
   urlsText: string;
@@ -88,7 +89,8 @@ export function draftErrors(d: TurnServerDraft, limits: WorkspaceTurnLimits): Dr
   const isStatic: boolean = d.credentialKind === 'Static';
   return {
     label: textProblem(d.label, limits.max_label_chars, 'Give it a name members will recognise.'),
-    region: textProblem(d.region, limits.max_region_chars, 'Choose the region closest to the server.'),
+    // Optional: blank is "not given" (sent empty); a region that is typed meets the label's rules.
+    region: d.region.trim() === '' ? null : textProblem(d.region, limits.max_region_chars, ''),
     urls: urlsProblem(d.urlsText, limits.max_urls),
     username: isStatic ? usernameProblem(d.username, limits.max_username_chars) : null,
     password: isStatic ? secretProblem(d.password, limits.min_password_chars, limits.max_password_chars) : null,

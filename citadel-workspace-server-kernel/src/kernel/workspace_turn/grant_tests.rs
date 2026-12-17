@@ -18,7 +18,7 @@ fn stored(
         id: id.into(),
         label: format!("{id} label"),
         urls: vec!["turn:turn.example.org:3478?transport=udp".into()],
-        region: "EU-West".into(),
+        region: "Frankfurt".into(),
         priority,
         enabled: true,
         credential_kind: credentials.kind(),
@@ -134,4 +134,35 @@ fn only_ours_counts_enabled_servers() {
     ours.enabled = false;
     assert!(!only_ours(&[ours]));
     assert_eq!(pair().kind(), WorkspaceTurnCredentialKind::Static);
+}
+
+/// A member is shown the region the admin gave, and none when none was given: an empty region is
+/// granted as absent, never as an empty name (which the agent's `TurnRelayIdentity` refuses,
+/// dropping the relay's label with it).
+#[test]
+fn the_admins_region_is_granted_as_given_and_never_invented() {
+    let key = AtRestKey::from_identity_seed(&[1; 32]);
+    let named = stored(
+        &key,
+        "n",
+        WorkspaceTurnPriority::BeforeCitadel,
+        pair(),
+        None,
+    );
+    let mut unnamed = stored(
+        &key,
+        "u",
+        WorkspaceTurnPriority::BeforeCitadel,
+        pair(),
+        None,
+    );
+    unnamed.region = String::new();
+    let (grant, _) = grant(&key, [&named, &unnamed], "alice", 1_000);
+    let regions: Vec<Option<String>> = grant
+        .unwrap()
+        .ice_servers
+        .into_iter()
+        .map(|s| s.region)
+        .collect();
+    assert_eq!(regions, vec![Some("Frankfurt".to_string()), None]);
 }

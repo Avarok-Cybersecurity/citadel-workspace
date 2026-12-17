@@ -27,7 +27,7 @@ describe('Test connection', () => {
     expect(screen.getByTestId('turn-save-and-test').getAttribute('aria-describedby')).toBe('turn-save-and-test-hint');
     expect(document.getElementById('turn-save-and-test-hint')?.textContent).toBe('Saves it disabled, then tests');
     type('turn-label', 'Office TURN (backup)');
-    type('turn-region', 'EU-West');
+    type('turn-region', 'Frankfurt');
     type('turn-urls', 'turns:turn.example.org:5349?transport=tcp\nturn:turn.example.org:3478?transport=udp');
     type('turn-username', 'citadel-office');
     type('turn-password', 'correct-horse');

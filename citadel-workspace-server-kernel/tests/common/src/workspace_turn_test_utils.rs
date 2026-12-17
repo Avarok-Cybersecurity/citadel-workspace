@@ -42,7 +42,7 @@ pub fn secret_draft(priority: WorkspaceTurnPriority) -> WorkspaceTurnServerDraft
             "turns:turn.example.org:5349?transport=tcp".into(),
             "turn:turn.example.org:3478?transport=udp".into(),
         ],
-        region: "EU-West".into(),
+        region: "Frankfurt".into(),
         priority,
         enabled: true,
         credential_lifetime_secs: Some(600),
@@ -56,7 +56,7 @@ pub fn static_draft(priority: WorkspaceTurnPriority) -> WorkspaceTurnServerDraft
     WorkspaceTurnServerDraft {
         label: "Branch TURN".into(),
         urls: vec!["turn:192.0.2.10:3478?transport=udp".into()],
-        region: "US-East".into(),
+        region: String::new(),
         priority,
         enabled: true,
         credential_lifetime_secs: None,

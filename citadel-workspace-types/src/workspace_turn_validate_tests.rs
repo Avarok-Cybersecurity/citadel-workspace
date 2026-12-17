@@ -11,7 +11,7 @@ fn draft(
             "turns:turn.example.org:5349?transport=tcp".into(),
             "turn:turn.example.org:3478?transport=udp".into(),
         ],
-        region: "EU-West".into(),
+        region: "Frankfurt".into(),
         priority: WorkspaceTurnPriority::BeforeCitadel,
         enabled: true,
         credential_lifetime_secs: lifetime,
@@ -142,9 +142,6 @@ fn fields_are_bounded() {
         assert!(validate_turn_draft(&d, None).is_err(), "{label:?}");
     }
     let mut d = draft(secret(), Some(600));
-    d.region = String::new();
-    assert!(validate_turn_draft(&d, None).is_err());
-    let mut d = draft(secret(), Some(600));
     d.urls = Vec::new();
     assert!(validate_turn_draft(&d, None).is_err());
     d.urls = vec!["turn:t.example:3478".into(); MAX_TURN_URLS + 1];
@@ -167,4 +164,25 @@ fn credentials_are_bounded() {
         password: "hunter2hunter2".into(),
     });
     assert!(validate_turn_draft(&draft(nameless, None), None).is_err());
+}
+
+/// The region is the admin's to give or leave out: empty is "not given" and is shown as nothing,
+/// but a region that is given is held to a label's rules, so a padded or blank-looking one is refused.
+#[test]
+fn a_region_is_optional_but_never_blank() {
+    let mut d = draft(secret(), Some(600));
+    d.region = String::new();
+    assert!(validate_turn_draft(&d, None).is_ok());
+    d.region = "x".repeat(MAX_TURN_REGION_CHARS);
+    assert!(validate_turn_draft(&d, None).is_ok());
+    for region in [
+        " ".to_string(),
+        " lead".into(),
+        "trail ".into(),
+        "a\u{7}b".into(),
+        "x".repeat(MAX_TURN_REGION_CHARS + 1),
+    ] {
+        d.region = region;
+        assert!(validate_turn_draft(&d, None).is_err(), "{:?}", d.region);
+    }
 }

@@ -7,4 +7,9 @@ import type { WorkspaceTurnPriority } from "./WorkspaceTurnPriority";
  * keeps the stored ones. `credential_lifetime_secs` is required for a shared secret and refused
  * for a static pair.
  */
-export type WorkspaceTurnServerDraft = { label: string, urls: Array<string>, region: string, priority: WorkspaceTurnPriority, enabled: boolean, credential_lifetime_secs: number | null, credentials: WorkspaceTurnCredentials | null, };
+export type WorkspaceTurnServerDraft = { label: string, urls: Array<string>, 
+/**
+ * Where the server is, as the admin names it; empty when not given, and then members are
+ * shown no region for it (never a guess).
+ */
+region: string, priority: WorkspaceTurnPriority, enabled: boolean, credential_lifetime_secs: number | null, credentials: WorkspaceTurnCredentials | null, };
