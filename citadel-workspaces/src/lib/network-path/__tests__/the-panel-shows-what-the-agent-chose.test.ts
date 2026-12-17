@@ -23,10 +23,10 @@ const withLink = (from: string, to: string, change: (l: Link) => Link): Link[] =
 const failed = (l: Link): Link => [l[0], l[1], DOWN, { ...l[3], state: 'failed' }];
 
 describe('panelView', () => {
-  it('lists the agent\'s routes to the peer, best rank first, each named by kind', () => {
+  it('lists the agent\'s routes to the peer in the agent\'s order, never re-ranked, each named by kind', () => {
     const { graph, choices } = world([]);
     expect(panelView(graph, choices, id('sam'), 'media').rows.map((r) => r.category)).toEqual(['direct', 'owned_relay', 'cloudflare_turn', 'server_relay']);
-    expect(panelView(graph, choices, id('priya'), 'media').rows.map((r) => r.category)).toEqual(['volunteer', 'owned_relay', 'server_relay', 'direct']);
+    expect(panelView(graph, choices, id('priya'), 'media').rows.map((r) => r.category)).toEqual(['direct', 'volunteer', 'owned_relay', 'server_relay']);
   });
 
   it('marks the path the agent reported as in use, with end-to-end figures', () => {

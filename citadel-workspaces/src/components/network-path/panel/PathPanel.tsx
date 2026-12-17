@@ -1,6 +1,6 @@
 /**
  * The dialog's side panel: which peer, which class (the two tabs), Auto or Manual, how the class
- * travels now, and every path the agent reports, best first, with what each offers.
+ * travels now, and every path the agent reports, in its order, with what each offers.
  */
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { cn } from '@/lib/utils';
@@ -63,7 +63,7 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, 
       <section role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(cls)} className="grid gap-[10px]" data-testid="np-tabpanel" data-class={cls}>
         <ModeControls view={view} cls={cls} peerLabel={label} onMode={send === null ? null : (mode): void => ask({ mode })} />
         <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} />
-        <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>Paths, best first</h3>
+        <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>Paths the agent reports</h3>
         <ol className="m-0 grid list-none gap-[6px] p-0">
           {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} refusal={row.key === refusedKey && refused !== null ? { reason: refused.reason, dismiss: onDismissRefusal } : null} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
         </ol>

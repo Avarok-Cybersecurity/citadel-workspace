@@ -1,5 +1,5 @@
 /**
- * One of the agent's paths: its place (best rank first), kind, status (below the quality floor in
+ * One of the agent's paths: its place in the agent's order, kind, status (below the quality floor in
  * red), the hops it takes (a green heart for a volunteer, the Transformer mark for our relays), its
  * live figures (a figure not measured is left out, never shown as zero), and the one thing it
  * offers: "Use this path" or, in use under Auto, "Pin this path".

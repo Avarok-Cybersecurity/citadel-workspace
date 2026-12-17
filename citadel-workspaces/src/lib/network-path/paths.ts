@@ -2,7 +2,7 @@
  * The ways from this device to a peer, each with the figures it gets end to end.
  *
  * Display only: the agent chooses (PathSelection) and names its routes on the edges they cross
- * (`routes`); this lists those routes, best rank first (the agent's scorer, lower is better), and
+ * (`routes`); this lists those routes in the agent's order (route_id), and
  * says what kind of path each is. A figure any hop has not measured leaves the path's figure
  * unknown rather than guessed.
  */
@@ -93,7 +93,11 @@ export function pathAlong(graph: TopologyGraph, nodeIds: readonly string[]): Pat
   return option(graph, edges, nodeIds);
 }
 
-/** The agent's routes to this peer, each complete from hop 1 to its last; a route with a gap is left out. */
+/**
+ * The agent's routes to this peer in the agent's own order (route_id), each complete from hop 1 to
+ * its last; a route with a gap is left out. Not re-ranked here: the order a class prefers is the
+ * agent's policy, which the wire does not carry yet, and the UI does not guess it.
+ */
 export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
   const byRoute: Map<number, { hops: number; edges: Map<number, GraphEdge> }> = new Map();
   for (const e of graph.edges.values()) {
@@ -105,7 +109,7 @@ export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
     }
   }
   const out: PathOption[] = [];
-  for (const { hops, edges } of byRoute.values()) {
+  for (const [, { hops, edges }] of [...byRoute.entries()].sort(([a], [b]) => a - b)) {
     const ordered: GraphEdge[] = [];
     for (let h: number = 1; h <= hops; h += 1) { const e: GraphEdge | undefined = edges.get(h); if (e !== undefined) ordered.push(e); }
     if (ordered.length !== hops) continue;
@@ -126,11 +130,6 @@ export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
 export function statusOf(path: PathOption): PathStatus {
   const has = (state: GraphEdge['state']): boolean => path.edges.some((e: GraphEdge): boolean => e.state === state);
   return has('failed') ? 'failed' : has('candidate') ? 'candidate' : has('degraded') ? 'floor' : 'ok';
-}
-
-/** Lower rank first; a path with an unranked hop last; ties by key, so the order is stable. */
-export function byRank(a: PathOption, b: PathOption): number {
-  return (a.metrics.rank ?? Infinity) - (b.metrics.rank ?? Infinity) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 }
 
 export const sameNodes = (p: PathOption, nodeIds: readonly string[]): boolean =>

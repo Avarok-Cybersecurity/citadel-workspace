@@ -9,13 +9,13 @@
  * (PathCommand), and a pin names a kind of path (PinPath's `path`), as the agent takes it.
  */
 import type { EdgeTransport, GraphNode, PathCategory, PathChoice, PathChoices, PathWarning, TopologyGraph, TrafficClass } from './model';
-import { byRank, pathAlong, routesTo, sameNodes, statusOf, type PathMetrics, type PathOption, type PathStatus } from './paths';
+import { pathAlong, routesTo, sameNodes, statusOf, type PathMetrics, type PathOption, type PathStatus } from './paths';
 
 /** "Use this path" on another kind of path; "Pin this path" on the one in use while Auto. */
 export type RowAction = 'use' | 'pin' | null;
 
 export interface PathRowView {
-  /** 1-based place, best rank first. */
+  /** 1-based place in the agent's order. */
   place: number;
   key: string;
   category: PathCategory;
@@ -69,8 +69,8 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
   const routes: PathOption[] = peerCid === null ? [] : routesTo(graph, peerCid);
   const choice: PathChoice | null = choiceOf(choices, peerId, cls);
   const inUse: PathOption | null = choice === null ? null : pathOfChoice(graph, routes, choice);
+  // The agent's routes in its order; a path in use it named no route for comes last.
   const paths: PathOption[] = inUse !== null && !routes.some((p) => p.key === inUse.key) ? [...routes, inUse] : routes;
-  paths.sort(byRank);
   const pinned: boolean = choice !== null && choice.pinned;
   const inUseCategory: PathCategory | null = choice === null ? null : choice.category;
   const rows: PathRowView[] = paths.map((p: PathOption, i: number): PathRowView => {

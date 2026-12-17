@@ -104,7 +104,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
           <DialogPrimitive.Close asChild>
             <button type="button" aria-label="Close" data-testid="np-close"
               className={cn('absolute grid place-items-center rounded-[10px] border border-border bg-card hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                phone ? 'right-[8px] top-[19px] h-[44px] w-[44px]' : 'right-[14px] top-[12px] h-[32px] w-[32px]')}>
+                phone ? 'right-[14px] top-[19px] h-[44px] w-[44px]' : 'right-[14px] top-[12px] h-[32px] w-[32px]')}>
               <X className="h-[16px] w-[16px]" aria-hidden="true" />
             </button>
           </DialogPrimitive.Close>
