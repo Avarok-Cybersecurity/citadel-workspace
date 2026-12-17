@@ -3,10 +3,11 @@
  * (collapsed call mode), the path chip on a desktop, and the path line in the phone's tray, open it
  * as the chat header's route chip does when there is no call. Without the opener they only explain.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { render, screen, within, type RenderResult } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CallContext } from '@/lib/call/call-context';
+import type { CallState } from '@/lib/call/call-state';
 import type { ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
 import { aCall, callContext } from '@/test-utils/call-fixtures';
 import { CallHeaderStrip } from '../CallHeaderStrip';
@@ -14,7 +15,7 @@ import { CallHeaderStrip } from '../CallHeaderStrip';
 const RELAYED: ChatPathLabel = { text: 'Relayed', tooltip: 'Through a TURN relay', kind: 'relayed' };
 
 function strip(onOpenPath?: () => void): RenderResult {
-  const call = aCall();
+  const call: CallState = aCall();
   return render(
     <CallContext.Provider value={{ ...callContext(), call }}>
       <CallHeaderStrip call={call} title="Design lead" path={RELAYED} onOpenPath={onOpenPath} />
@@ -24,7 +25,7 @@ function strip(onOpenPath?: () => void): RenderResult {
 
 describe('the in-call path chip on a desktop', () => {
   it('opens the network path dialog when the opener is wired', async () => {
-    const open = vi.fn();
+    const open: Mock = vi.fn();
     strip(open);
     const chip: HTMLElement = screen.getByRole('button', { name: 'Relayed. Show the network path' });
     expect(chip).toHaveAttribute('data-testid', 'call-path-chip');
@@ -47,7 +48,7 @@ describe('the in-call path line on a phone', () => {
   afterEach((): void => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: width }); });
 
   it('opens the dialog from the tray and closes the tray', async () => {
-    const open = vi.fn();
+    const open: Mock = vi.fn();
     strip(open);
     await userEvent.click(screen.getByTestId('call-more'));
     const line: HTMLElement = within(screen.getByTestId('call-more-tray')).getByTestId('call-tray-path');
