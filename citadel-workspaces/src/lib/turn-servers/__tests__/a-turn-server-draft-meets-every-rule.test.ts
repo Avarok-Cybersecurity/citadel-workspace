@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { IceServer, WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 import { BLANK_DRAFT, draftErrors, draftForNewCredentials, enabledDraft, failingFields, urlLines, wireDraft, withoutSecrets, type TurnServerDraft } from '../draft';
 import { citadelRelayViews, UNNAMED_RELAY } from '../citadel-relays';
-import { credentialText, rowStatus } from '../copy';
+import { credentialText, PRIORITY_COPY, rowStatus } from '../copy';
 import { BRANCH_TURN, OFFICE_TURN } from '@/test/turn-servers-fake';
 
 const VALID: TurnServerDraft = {
@@ -110,6 +110,10 @@ describe('a row', () => {
     expect(rowStatus({ ...s, has_credentials: false, rotate_advised: true })).toEqual({ text: 'Needs credentials', tone: 'bad' });
     expect(rowStatus({ ...s, rotate_advised: true })).toEqual({ text: 'Rotate credentials', tone: 'warn' });
     expect(rowStatus(s)).toEqual({ text: 'Enabled', tone: 'ok' });
+  });
+
+  it('never claims "before Citadel" goes strictly first: it races with Citadel\'s relays', () => {
+    expect(PRIORITY_COPY.BeforeCitadel).toEqual({ name: 'Before Citadel relays', hint: 'Tried together with Citadel relays' });
   });
 
   it("names a shared secret's credential lifetime and a static pair's none", () => {

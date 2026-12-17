@@ -17,7 +17,8 @@ export interface TurnServersState {
   reload: () => Promise<void>;
   /** Ids with a change on its way. */
   busy: ReadonlySet<string>;
-  add: (draft: WorkspaceTurnServerDraft) => Promise<void>;
+  /** Resolves with the server the add created, found as the id the new list holds that the last did not. */
+  add: (draft: WorkspaceTurnServerDraft) => Promise<WorkspaceTurnServer | null>;
   /** An Update with new credentials, for a server whose pair must be rotated or re-entered. */
   replaceCredentials: (id: string, draft: WorkspaceTurnServerDraft) => Promise<void>;
   setEnabled: (server: WorkspaceTurnServer, enabled: boolean) => Promise<void>;
@@ -57,8 +58,13 @@ export function useTurnServers(api: TurnServersApi): TurnServersState {
     try { setServers(await run()); } finally { mark(id, false); }
   }, []);
 
-  const add: TurnServersState['add'] = useCallback(async (draft: WorkspaceTurnServerDraft): Promise<void> => {
-    setServers(await api.add(draft));
+  const shown = useRef<WorkspaceTurnServer[] | undefined>(servers);
+  shown.current = servers;
+  const add: TurnServersState['add'] = useCallback(async (draft: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer | null> => {
+    const before: ReadonlySet<string> = new Set((shown.current ?? []).map((s: WorkspaceTurnServer): string => s.id));
+    const list: WorkspaceTurnServer[] = await api.add(draft);
+    setServers(list);
+    return list.find((s: WorkspaceTurnServer): boolean => !before.has(s.id)) ?? null;
   }, [api]);
   const replaceCredentials: TurnServersState['replaceCredentials'] = useCallback((id: string, draft: WorkspaceTurnServerDraft): Promise<void> =>
     change(id, (): Promise<WorkspaceTurnServer[]> => api.update(id, draft)), [api, change]);

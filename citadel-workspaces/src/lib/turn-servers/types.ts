@@ -1,12 +1,16 @@
 /**
  * The port Settings → Network talks to for the workspace's own TURN servers, in the generated
- * wire types (WorkspaceTurnServer, WorkspaceTurnServerDraft). Credentials travel only INTO the
- * port, inside a draft; no server the port returns carries one.
+ * wire types (WorkspaceTurnServer, WorkspaceTurnServerDraft; TurnTestResponse from the agent).
+ * Credentials travel only INTO the port, inside a draft; nothing the port returns carries one.
  */
 import type { WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import type { TurnTestRefusal, TurnTestResponse } from 'citadel-internal-service-wasm-client';
 
 /** The regions the form offers; the server takes any 1-40 character name. */
 export const TURN_REGIONS: readonly string[] = ['EU-West', 'EU-Central', 'US-East', 'US-West', 'APAC', 'Other'];
+
+/** What Test connection comes back with: the agent's per-URL report, or why it would not test. */
+export type TurnTestOutcome = { kind: 'report'; report: TurnTestResponse } | { kind: 'refused'; refusal: TurnTestRefusal };
 
 /**
  * Every change answers with the whole list as the server now holds it; a refusal rejects with
@@ -19,9 +23,9 @@ export interface TurnServersApi {
   update(id: string, draft: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]>;
   remove(id: string): Promise<WorkspaceTurnServer[]>;
   /**
-   * Test connection. The kernel answers TestRelay only to the admin's agent, which makes the
-   * Allocate; no agent request for it exists yet, so nothing can test and this is null. The
-   * agent request, when it lands, fills this one member.
+   * Test connection on a saved server, enabled or not: this device's agent fetches its
+   * credentials from the workspace server and allocates on each URL. The agent's report or its
+   * refusal resolves; only no answer at all rejects.
    */
-  readonly test: null;
+  test(id: string): Promise<TurnTestOutcome>;
 }

@@ -2,7 +2,7 @@
  * A saved server's credentials, as an admin meets them: a static pair a removed member may still
  * hold asks to be rotated, a server whose credentials could not be kept asks for them again, and
  * new ones go in as an Update with the server's other fields unchanged; nothing typed stays in the
- * form and nothing stored is ever shown. Test connection is a quiet "coming soon" line, not a dead button.
+ * form and nothing stored is ever shown.
  *
  * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
  */
@@ -20,7 +20,7 @@ describe("a saved server's credentials", () => {
     const api: FakeTurnServers = fakeTurnServers([BRANCH_TURN]);
     show(api);
     const notice: HTMLElement = await screen.findByTestId('network-turn-credentials-notice');
-    expect(notice.textContent).toContain('Rotate the pair on the TURN server, then enter the new one here.');
+    expect(notice.textContent).toContain('A member with these credentials was removed — rotate the password');
     expect(screen.getByTestId('network-turn-status').textContent).toBe('Rotate credentials');
     fireEvent.click(within(notice).getByRole('button', { name: 'Enter new credentials' }));
     const form: HTMLElement = screen.getByTestId('turn-new-credentials');
@@ -43,17 +43,11 @@ describe("a saved server's credentials", () => {
     api.refuseNext.update = 'shared secret: 16 to 512 characters';
     show(api);
     expect((await screen.findByTestId('network-turn-credentials-notice')).textContent).toContain("Members can't use it until you enter them again.");
-    expect(screen.getByTestId('network-turn-row').textContent).not.toContain('stored encrypted');
+    expect(screen.getByTestId('network-turn-row').textContent).not.toContain('Credentials stored');
     fireEvent.click(screen.getByRole('button', { name: 'New credentials for Office TURN' }));
     type('turn-secret', 'a-long-shared-secret');
     fireEvent.click(screen.getByTestId('turn-new-credentials-save'));
     expect((await screen.findByTestId('recovery-turn-server.save-refused')).textContent).toContain('Shared secret: 16 to 512 characters.');
     expect((document.getElementById('turn-secret') as HTMLInputElement).value).toBe('');
-  });
-
-  it('says Test connection is coming soon, with no button that would do nothing', async () => {
-    show(fakeTurnServers([OFFICE_TURN]));
-    expect((await screen.findByTestId('network-turn-test-note')).textContent).toBe('Test connection is coming soon: it needs a Citadel agent that can test TURN servers.');
-    expect(screen.queryByRole('button', { name: /test/i })).toBeNull();
   });
 });

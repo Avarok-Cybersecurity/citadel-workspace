@@ -27,6 +27,14 @@ const open = async (page, url, scenario) => {
   await settled(page);
 };
 
+/** The scenarios whose Test answers, and what each draws once Office TURN's Test is pressed. */
+const TESTED = [['network-settings-tested', 'turn-test-report'], ['network-settings-test-refused', 'recovery-turn-test.unsupported']];
+const pressTest = async (page, drawn) => {
+  await page.getByRole('button', { name: 'Test Office TURN' }).click();
+  await page.getByTestId(drawn).waitFor();
+  await settled(page);
+};
+
 /** Pairs of visible children of one row whose boxes intersect by more than a pixel either way. */
 const collisions = () => {
   const box = (el) => el.getBoundingClientRect();
@@ -67,6 +75,14 @@ async function networkRowsNeverCollide({ page, url }) {
   await page.getByTestId('turn-new-credentials').waitFor();
   const withForm = await page.evaluate(collisions);
   assert.deepEqual(withForm, [], `with new credentials open: ${withForm.join(' | ')}`);
+  // A test's result opens under its row, inside it, its URLs wrapping rather than widening the page.
+  for (const [scenario, drawn] of TESTED) {
+    await open(page, url, scenario);
+    await pressTest(page, drawn);
+    assert.ok(await page.evaluate(sideways) <= 1, `${scenario} scrolls sideways once tested`);
+    const tested = await page.evaluate(collisions);
+    assert.deepEqual(tested, [], `${scenario} once tested: ${tested.join(' | ')}`);
+  }
 }
 networkRowsNeverCollide.colourBlind = true;
 
@@ -99,11 +115,13 @@ async function networkControlsAre44pxUnderAFinger({ page, url, viewport }) {
   const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true });
   try {
     const touch = await context.newPage();
-    await open(touch, url, 'network-settings');
+    await open(touch, url, 'network-settings-tested');
     await touch.getByTestId('network-turn-add').click();
     await touch.getByTestId('turn-server-form').waitFor();
     await touch.getByRole('button', { name: 'Enter new credentials' }).click();
     await touch.getByTestId('turn-new-credentials').waitFor();
+    await touch.getByRole('button', { name: 'Test Office TURN' }).click();
+    await touch.getByTestId('turn-test-report').waitFor();
     const small = await touch.evaluate(({ min, skip }) => [...document.querySelectorAll('[data-testid="network-settings"] :is(button, a, input, select, textarea, label:has(input[type="radio"]))')]
       .filter((el) => !el.matches(skip) && el.getClientRects().length > 0)
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
@@ -123,6 +141,12 @@ async function networkSettingsPassAxe({ page, url }) {
     if (scenario === 'network-settings') { await page.getByTestId('network-turn-add').click(); await page.getByTestId('turn-server-form').waitFor(); await settled(page); }
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-settings"]').withTags(WCAG).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
+  }
+  for (const [scenario, drawn] of TESTED) {
+    await open(page, url, scenario);
+    await pressTest(page, drawn);
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-settings"]').withTags(WCAG).analyze();
+    for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario} tested: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
   }
   assert.deepEqual(found, [], found.join(' | '));
 }

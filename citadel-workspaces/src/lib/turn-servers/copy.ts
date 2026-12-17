@@ -1,9 +1,11 @@
 /** What Settings → Network calls each TURN server choice, and how a row's state reads. Pure. */
 import type { WorkspaceTurnCredentialKind, WorkspaceTurnPriority, WorkspaceTurnServer } from 'citadel-workspace-client-ts';
+import type { TurnTestResponse, TurnTestTransport } from 'citadel-internal-service-wasm-client';
 import { MAX_WORKSPACE_TURN_SERVERS } from './draft';
 
 export const PRIORITY_COPY: { readonly [K in WorkspaceTurnPriority]: { name: string; hint: string } } = {
-  BeforeCitadel: { name: 'Before Citadel relays', hint: 'Try yours first.' },
+  // Raced alongside Citadel's own relays, ahead of the third-party fallback: not strictly first.
+  BeforeCitadel: { name: 'Before Citadel relays', hint: 'Tried together with Citadel relays' },
   AfterCitadel: { name: 'After Citadel relays', hint: 'Yours as extra fallback.' },
   OnlyOurs: { name: 'Only use ours', hint: 'Never use Citadel relays.' },
 };
@@ -15,12 +17,22 @@ export const CREDENTIAL_COPY: { readonly [K in WorkspaceTurnCredentialKind]: { n
 
 export const ONLY_OURS_WARNING: string = "If your servers are down, members behind strict NATs can't call or message each other until they're back.";
 
-export const ROTATE_ADVICE: string =
-  'A member who was removed may still hold this username and password. Rotate the pair on the TURN server, then enter the new one here.';
+export const ROTATE_ADVICE: string = 'A member with these credentials was removed — rotate the password';
+
+export const CREDENTIALS_STORED: string = 'Credentials stored';
 
 export const NO_CREDENTIALS: string = "This server's credentials could not be kept. Members can't use it until you enter them again.";
 
-export const TEST_COMING_SOON: string = 'Test connection is coming soon: it needs a Citadel agent that can test TURN servers.';
+export const SAVE_AND_TEST_HINT: string = 'Saves it disabled, then tests';
+
+export const TRANSPORT_COPY: { readonly [K in TurnTestTransport]: string } = { Udp: 'UDP', Tcp: 'TCP', Tls: 'TLS' };
+
+/** "Allocated in 38 ms · reachable over UDP and TLS", or that no URL allocated. */
+export function testSummary(report: TurnTestResponse): string {
+  if (report.allocation_ms === null) return 'No URL allocated: members could not relay through this server from here.';
+  const over: string = report.reachable.map((t: TurnTestTransport): string => TRANSPORT_COPY[t]).join(' and ');
+  return `Allocated in ${report.allocation_ms} ms · reachable over ${over}`;
+}
 
 export const AT_THE_LIMIT: string = `A workspace can have at most ${MAX_WORKSPACE_TURN_SERVERS} TURN servers. Delete one to add another.`;
 

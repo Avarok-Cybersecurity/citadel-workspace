@@ -19,6 +19,8 @@ export interface TurnDraftForm {
   change: (patch: Partial<TurnServerDraft>) => void;
   touch: (field: DraftField) => void;
   submit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  /** The same save, through another action (Add's Test connection saves it disabled first). */
+  saveWith: (save: (draft: WorkspaceTurnServerDraft) => Promise<void>) => Promise<void>;
 }
 
 export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: WorkspaceTurnServerDraft) => Promise<void>): TurnDraftForm {
@@ -29,13 +31,12 @@ export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: Workspace
   const form = useRef<HTMLFormElement>(null);
   const wire: WorkspaceTurnServerDraft | null = wireDraft(draft);
 
-  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
+  const saveWith = async (save: (draft: WorkspaceTurnServerDraft) => Promise<void>): Promise<void> => {
     if (wire === null || saving) return;
     setSaving(true);
     setProblem(null);
     try {
-      await onSave(wire);
+      await save(wire);
     } catch (error: unknown) {
       setProblem(describeFailure(error, 'The server did not accept this TURN server.'));
     } finally {
@@ -44,9 +45,13 @@ export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: Workspace
       setSaving(false);
     }
   };
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    await saveWith(onSave);
+  };
 
   return {
-    draft, wire, saving, problem, form, submit,
+    draft, wire, saving, problem, form, submit, saveWith,
     shown: touchedErrors(draftErrors(draft), touched),
     change: (patch: Partial<TurnServerDraft>): void => setDraft((d: TurnServerDraft): TurnServerDraft => ({ ...d, ...patch })),
     touch: (field: DraftField): void => setTouched((t: ReadonlySet<DraftField>): ReadonlySet<DraftField> => new Set([...t, field])),

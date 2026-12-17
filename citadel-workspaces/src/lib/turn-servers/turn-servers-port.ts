@@ -17,6 +17,9 @@ import type { WebSocketMessage } from '@/types/ws-message-types';
 import type { WorkspaceProtocolRequest, WorkspaceProtocolResponse, WorkspaceTurnRequest, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import type { TurnServersApi } from './types';
 
+/** The workspace server's half of the port; Test connection is the agent's (turn-test-port.ts). */
+export type TurnServersCrud = Omit<TurnServersApi, 'test'>;
+
 export type TurnWireRequest = Extract<WorkspaceProtocolRequest, { WorkspaceTurn: unknown }>;
 type TurnAnswer = { kind: 'servers'; servers: WorkspaceTurnServer[] } | { kind: 'refused'; reason: string };
 
@@ -71,7 +74,7 @@ function ask(cid: bigint, deps: TurnServersPortDeps, request: WorkspaceTurnReque
   });
 }
 
-export function turnServersPort(cid: bigint, deps: TurnServersPortDeps): TurnServersApi {
+export function turnServersPort(cid: bigint, deps: TurnServersPortDeps): TurnServersCrud {
   let queue: Promise<unknown> = Promise.resolve();
   // One at a time: the next request waits for the last one's answer or failure.
   const one = (request: WorkspaceTurnRequest): Promise<WorkspaceTurnServer[]> => {
@@ -84,6 +87,5 @@ export function turnServersPort(cid: bigint, deps: TurnServersPortDeps): TurnSer
     add: (server: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => one({ Add: { server } }),
     update: (id: string, server: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => one({ Update: { id, server } }),
     remove: (id: string): Promise<WorkspaceTurnServer[]> => one({ Delete: { id } }),
-    test: null,
   };
 }

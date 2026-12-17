@@ -6,6 +6,10 @@
  *   network-settings          Office TURN and a branch pair to rotate, Citadel's three relays, two measured
  *   network-settings-empty    no TURN servers yet
  *   network-settings-refused  the list refused (no ManageNetwork), with Try again
+ *   network-settings-tested   the same list; Test on Office TURN answers TLS allocated, UDP not
+ *   network-settings-test-refused  the same list; Test answers that the page's own agent can't test
+ *
+ * A test runs when its row's Test is pressed (the checks and the screenshots press it).
  */
 import { useMemo } from 'react';
 import { SettingsNav } from '@/components/settings/page/SettingsNav';
@@ -25,13 +29,14 @@ const RTTS = new Map([['Avarok relay 1', 31], ['Avarok relay 2', 88], ['Cloudfla
 
 const REFUSAL = 'Permission denied: managing TURN servers needs ManageNetwork';
 
-function NetworkPage({ rows, refuseList = false }) {
+function NetworkPage({ rows, refuseList = false, testAnswer = null }) {
   // The fake is the port; a scenario's rows are what the server would list.
   const api = useMemo(() => {
     const fake = fakeTurnServers(rows);
     if (refuseList) fake.refuseNext.list = REFUSAL;
+    fake.nextTest = testAnswer;
     return fake;
-  }, [rows, refuseList]);
+  }, [rows, refuseList, testAnswer]);
   return (
     <SettingsWorld as="owner" route="/settings/network">
       <div className="grid h-dvh min-h-0 grid-cols-1 bg-background md:grid-cols-[232px_minmax(0,1fr)]" data-testid="settings-page">
@@ -49,10 +54,17 @@ function NetworkPage({ rows, refuseList = false }) {
 }
 
 const LISTED = [OFFICE_TURN, BRANCH_TURN];
+const MIXED = { kind: 'report', report: {
+  cid: 0n, request_id: null, server_id: OFFICE_TURN.id, allocation_ms: 41, reachable: ['Tls'],
+  attempts: [{ url_index: 0, transport: 'Tls', allocated: true, elapsed_ms: 41 }, { url_index: 1, transport: 'Udp', allocated: false, elapsed_ms: 10000 }],
+} };
+const UNSUPPORTED = { kind: 'refused', refusal: 'Unsupported' };
 const NONE = [];
 
 export const NETWORK_SETTINGS_SCENARIOS = {
   'network-settings': () => <NetworkPage rows={LISTED} />,
   'network-settings-empty': () => <NetworkPage rows={NONE} />,
   'network-settings-refused': () => <NetworkPage rows={LISTED} refuseList />,
+  'network-settings-tested': () => <NetworkPage rows={LISTED} testAnswer={MIXED} />,
+  'network-settings-test-refused': () => <NetworkPage rows={LISTED} testAnswer={UNSUPPORTED} />,
 };

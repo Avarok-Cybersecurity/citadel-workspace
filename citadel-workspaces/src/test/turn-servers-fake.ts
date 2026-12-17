@@ -4,11 +4,13 @@
  * of any production code: every component, hook, rule and toast under test is the shipped one. It
  * keeps the kernel's credential rules (workspace_turn/manage.rs, records.rs): an add needs
  * credentials, an update without any keeps the stored ones, new ones clear `rotate_advised`, and
- * every answer is the whole list without a credential. It records what it was sent so a test can
+ * every answer is the whole list without a credential. Test connection answers like the agent:
+ * a per-URL report for a saved server, enabled or not. It records what it was sent so a test can
  * check credentials went in and never came back out.
  */
 import type { WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
-import type { TurnServersApi } from '@/lib/turn-servers/types';
+import type { TurnTestAttempt, TurnTestTransport } from 'citadel-internal-service-wasm-client';
+import type { TurnServersApi, TurnTestOutcome } from '@/lib/turn-servers/types';
 
 export type RefusableCall = 'list' | 'add' | 'update' | 'remove';
 
@@ -17,6 +19,21 @@ export interface FakeTurnServers extends TurnServersApi {
   updated: { id: string; draft: WorkspaceTurnServerDraft }[];
   /** The next call of this name is refused with this reason, as `Refused { reason }`; null lets it through. */
   refuseNext: { [K in RefusableCall]: string | null };
+  /** The ids Test connection was asked about, in order. */
+  tested: string[];
+  /** The next test's answer; null answers with every URL allocated (`allocatedReport`). */
+  nextTest: TurnTestOutcome | null;
+  /** The next test gets no answer at all, failing with this message. */
+  nextTestUnanswered: string | null;
+}
+
+const transportOf = (url: string): TurnTestTransport => (url.startsWith('turns:') ? 'Tls' : url.endsWith('?transport=tcp') ? 'Tcp' : 'Udp');
+
+/** What the agent reports when every one of `server`'s URLs allocates: 38 ms, then 4 ms slower each. */
+export function allocatedReport(server: WorkspaceTurnServer, cid: bigint = 0n): TurnTestOutcome {
+  const attempts: TurnTestAttempt[] = server.urls.map((url: string, i: number): TurnTestAttempt => ({ url_index: i, transport: transportOf(url), allocated: true, elapsed_ms: 38 + 4 * i }));
+  const reachable: TurnTestTransport[] = [...new Set(attempts.map((a: TurnTestAttempt): TurnTestTransport => a.transport ?? 'Udp'))];
+  return { kind: 'report', report: { cid, request_id: null, server_id: server.id, allocation_ms: 38, reachable, attempts } };
 }
 
 export const OFFICE_TURN: WorkspaceTurnServer = {
@@ -48,7 +65,7 @@ export function fakeTurnServers(initial: readonly WorkspaceTurnServer[]): FakeTu
     throw new Error(reason);
   };
   const api: FakeTurnServers = {
-    added: [], updated: [], refuseNext: { list: null, add: null, update: null, remove: null }, test: null,
+    added: [], updated: [], tested: [], nextTest: null, nextTestUnanswered: null, refuseNext: { list: null, add: null, update: null, remove: null },
     list: async (): Promise<WorkspaceTurnServer[]> => { refuse('list'); return answer(); },
     add: async (draft: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer[]> => {
       refuse('add');
@@ -70,6 +87,16 @@ export function fakeTurnServers(initial: readonly WorkspaceTurnServer[]): FakeTu
       if (!rows.some((r: WorkspaceTurnServer): boolean => r.id === id)) throw new Error('no TURN server has that id');
       rows = rows.filter((r: WorkspaceTurnServer): boolean => r.id !== id);
       return answer();
+    },
+    test: async (id: string): Promise<TurnTestOutcome> => {
+      api.tested.push(id);
+      const unanswered: string | null = api.nextTestUnanswered;
+      if (unanswered !== null) { api.nextTestUnanswered = null; throw new Error(unanswered); }
+      const row: WorkspaceTurnServer | undefined = rows.find((r: WorkspaceTurnServer): boolean => r.id === id);
+      if (row === undefined) return { kind: 'refused', refusal: { NoCredentials: { reason: 'no TURN server has that id' } } };
+      const next: TurnTestOutcome | null = api.nextTest;
+      api.nextTest = null;
+      return next ?? allocatedReport(row);
     },
   };
   return api;

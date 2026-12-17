@@ -1,6 +1,6 @@
 /**
  * One of the workspace's TURN servers: its URLs, where it sits beside Citadel's relays, its state,
- * new credentials, an enable switch and a delete that asks first.
+ * Test connection and what it found, new credentials, an enable switch and a delete that asks first.
  * Its credentials are never shown: the server does not send them back.
  */
 import type { ReactNode } from 'react';
@@ -9,7 +9,7 @@ import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 import { Repeat } from '@/components/network-path/network-path-icons';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { credentialText, NO_CREDENTIALS, PRIORITY_COPY, ROTATE_ADVICE, rowStatus, type RowStatus } from '@/lib/turn-servers/copy';
+import { CREDENTIALS_STORED, credentialText, NO_CREDENTIALS, PRIORITY_COPY, ROTATE_ADVICE, rowStatus, type RowStatus } from '@/lib/turn-servers/copy';
 import { BUTTON, BUTTON_DANGER, ICON_BUTTON, ICON_TILE, MONO, MUTED, ROW } from './network-styles';
 
 /** What the row has open beneath it. */
@@ -22,6 +22,11 @@ interface TurnServerRowProps {
   onOpen: (open: RowOpen) => void;
   onToggle: (enabled: boolean) => void;
   onConfirmDelete: () => void;
+  /** Test connection; it works on a disabled server too. */
+  onTest: () => void;
+  testing: boolean;
+  /** What the last test found, drawn under the row. */
+  result: ReactNode;
   /** The new-credentials form, drawn under the row when it is open. */
   children?: ReactNode;
 }
@@ -39,7 +44,7 @@ function CredentialsNotice({ server, onEnter }: { server: WorkspaceTurnServer; o
   );
 }
 
-export function TurnServerRow({ server, busy, open, onOpen, onToggle, onConfirmDelete, children }: TurnServerRowProps): JSX.Element {
+export function TurnServerRow({ server, busy, open, onOpen, onToggle, onConfirmDelete, onTest, testing, result, children }: TurnServerRowProps): JSX.Element {
   const status: RowStatus = rowStatus(server);
   return (
     <div className={ROW} data-testid="network-turn-row" data-id={server.id}>
@@ -49,22 +54,29 @@ export function TurnServerRow({ server, busy, open, onOpen, onToggle, onConfirmD
         {server.urls.map((url: string): JSX.Element => <code key={url} className={cn(MONO, 'block')}>{url}</code>)}
         <span className={cn(MUTED, 'inline-flex flex-wrap items-center gap-x-[4px]')}>
           {server.region} · {credentialText(server)} ·
-          {server.has_credentials && <span className="inline-flex items-center gap-[3px]"><Lock className="h-[12px] w-[12px]" aria-hidden="true" />stored encrypted ·</span>}
+          {server.has_credentials && <span className="inline-flex items-center gap-[3px]"><Lock className="h-[12px] w-[12px]" aria-hidden="true" />{CREDENTIALS_STORED} ·</span>}
           {' '}{PRIORITY_COPY[server.priority].name}
         </span>
       </div>
       <span className="inline-flex shrink-0 items-center gap-[6px] text-[12px] text-foreground" data-testid="network-turn-status">
         <span className={cn('h-[7px] w-[7px] rounded-full', TONE[status.tone])} aria-hidden="true" />{status.text}
       </span>
-      <button type="button" className={ICON_BUTTON} onClick={(): void => onOpen(open === 'new-credentials' ? 'none' : 'new-credentials')} disabled={busy}
-        aria-label={`New credentials for ${server.label}`} aria-expanded={open === 'new-credentials'} data-testid="network-turn-credentials">
-        <KeyRound className="h-[14px] w-[14px]" aria-hidden="true" />
-      </button>
-      <Switch checked={server.enabled} disabled={busy} onCheckedChange={onToggle} aria-label={`Enable ${server.label}`} data-testid="network-turn-enable" />
-      <button type="button" className={cn(ICON_BUTTON, 'text-destructive-emphasis')} onClick={(): void => onOpen('confirm-delete')} disabled={busy}
-        aria-label={`Delete ${server.label}`} data-testid="network-turn-delete">
-        <Trash2 className="h-[14px] w-[14px]" aria-hidden="true" />
-      </button>
+      {/* One group, so the controls wrap together under a narrow row instead of one at a time. */}
+      <div className="flex shrink-0 items-center gap-[8px]">
+        <button type="button" className={BUTTON} onClick={onTest} disabled={testing || busy} aria-label={`Test ${server.label}`} data-testid="network-turn-test">
+          {testing ? 'Testing…' : 'Test'}
+        </button>
+        <button type="button" className={ICON_BUTTON} onClick={(): void => onOpen(open === 'new-credentials' ? 'none' : 'new-credentials')} disabled={busy}
+          aria-label={`New credentials for ${server.label}`} aria-expanded={open === 'new-credentials'} data-testid="network-turn-credentials">
+          <KeyRound className="h-[14px] w-[14px]" aria-hidden="true" />
+        </button>
+        <Switch checked={server.enabled} disabled={busy} onCheckedChange={onToggle} aria-label={`Enable ${server.label}`} data-testid="network-turn-enable" />
+        <button type="button" className={cn(ICON_BUTTON, 'text-destructive-emphasis')} onClick={(): void => onOpen('confirm-delete')} disabled={busy}
+          aria-label={`Delete ${server.label}`} data-testid="network-turn-delete">
+          <Trash2 className="h-[14px] w-[14px]" aria-hidden="true" />
+        </button>
+      </div>
+      {result}
       {open !== 'new-credentials' && <CredentialsNotice server={server} onEnter={(): void => onOpen('new-credentials')} />}
       {open === 'new-credentials' && children}
       {open === 'confirm-delete' && (

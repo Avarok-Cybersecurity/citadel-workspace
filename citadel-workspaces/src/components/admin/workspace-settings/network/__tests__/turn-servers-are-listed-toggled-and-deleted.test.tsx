@@ -18,7 +18,7 @@ describe('Settings → Network', () => {
     const row: HTMLElement = await screen.findByTestId('network-turn-row');
     expect(within(row).getByText('turns:turn.example.org:5349?transport=tcp').tagName).toBe('CODE');
     expect(row.textContent).toContain('Shared secret (REST) · 1 h credentials');
-    expect(row.textContent).toContain('stored encrypted');
+    expect(row.textContent).toContain('Credentials stored');
     expect(row.textContent).toContain('Before Citadel relays');
     expect(within(row).getByTestId('network-turn-status').textContent).toBe('Enabled');
   });

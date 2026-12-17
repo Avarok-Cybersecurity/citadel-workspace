@@ -1,6 +1,7 @@
 /**
- * Add TURN server: name, region, URLs, credentials, priority and enabled, and Save, which stays
- * disabled until every rule the server applies is met. Errors appear once a field has been left;
+ * Add TURN server: name, region, URLs, credentials, priority and enabled, Save, and Test
+ * connection, which saves it disabled and then tests it; both stay off until every rule the
+ * server applies is met. Errors appear once a field has been left;
  * a server refusal appears in its words. After a save every credential field is emptied.
  */
 import { useEffect, useRef, type ChangeEvent, type FormEvent } from 'react';
@@ -9,6 +10,7 @@ import { ChevronDown } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { BLANK_DRAFT, MAX_LABEL_CHARS } from '@/lib/turn-servers/draft';
+import { SAVE_AND_TEST_HINT } from '@/lib/turn-servers/copy';
 import { TURN_REGIONS } from '@/lib/turn-servers/types';
 import { CredentialFields } from './CredentialFields';
 import { PriorityField } from './PriorityField';
@@ -19,10 +21,12 @@ import { BUTTON, BUTTON_PRIMARY, CONTROL } from './network-styles';
 
 interface TurnServerFormProps {
   onSave: (draft: WorkspaceTurnServerDraft) => Promise<void>;
+  /** Saves the server disabled, then tests it: a test runs on a saved server only. */
+  onSaveAndTest: (draft: WorkspaceTurnServerDraft) => Promise<void>;
   onCancel: () => void;
 }
 
-export function TurnServerForm({ onSave, onCancel }: TurnServerFormProps): JSX.Element {
+export function TurnServerForm({ onSave, onSaveAndTest, onCancel }: TurnServerFormProps): JSX.Element {
   const f: TurnDraftForm = useTurnDraft({ ...BLANK_DRAFT }, onSave);
   const { draft, shown, change, touch } = f;
   const first = useRef<HTMLInputElement>(null);
@@ -61,7 +65,11 @@ export function TurnServerForm({ onSave, onCancel }: TurnServerFormProps): JSX.E
         <span id="turn-enabled-label" className="text-[13px] text-foreground">Enabled</span>
       </div>
       {f.problem !== null && <SaveRefusal problem={f.problem} kind={draft.credentialKind} form={f.form} />}
-      <div className="flex flex-wrap items-center justify-end gap-[8px]">
+      <div className="flex flex-wrap items-center gap-[8px]">
+        <button type="button" className={BUTTON} onClick={(): void => { void f.saveWith(onSaveAndTest); }} disabled={f.wire === null || f.saving}
+          aria-describedby="turn-save-and-test-hint" data-testid="turn-save-and-test">Test connection</button>
+        <span id="turn-save-and-test-hint" className="text-[12px] text-muted-foreground">{SAVE_AND_TEST_HINT}</span>
+        <span className="flex-1" />
         <button type="button" className={BUTTON} onClick={onCancel} data-testid="turn-cancel">Cancel</button>
         <button type="submit" className={BUTTON_PRIMARY} disabled={f.wire === null || f.saving} data-testid="turn-save">{f.saving ? 'Saving…' : 'Save server'}</button>
       </div>

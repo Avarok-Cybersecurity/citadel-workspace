@@ -104,8 +104,4 @@ describe('the WorkspaceTurn port', () => {
     pending.shift()?.();
     expect(await second).toEqual(LIST);
   });
-
-  it('cannot test yet: TestRelay is asked by the agent', () => {
-    expect(port(() => null).test).toBeNull();
-  });
 });
