@@ -9,7 +9,7 @@ import type { SessionInformation } from 'citadel-workspace-client-ts';
 import { nobodySignedIn, type SessionReading } from '../silent-update';
 import { formHasEdits } from '../silent-update-page';
 
-const session = { cid: 7n } as unknown as SessionInformation;
+const session: SessionInformation = { cid: 7n } as unknown as SessionInformation;
 const none: SessionReading = { thisTab: null, otherTabs: [null, null], agent: { ok: true, sessions: [], signedOut: [] }, remembered: 0 };
 
 describe('nobody signed in', () => {
