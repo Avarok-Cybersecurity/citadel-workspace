@@ -6,7 +6,7 @@
 
 use super::commit::{finish_first_open, rebuild_after_stale, start_session};
 use super::{failed, opened};
-use crate::kernel::media::{PeerMediaSession, UdpState, UDP_WAIT};
+use crate::kernel::media::{self, PeerMediaSession, UdpState, UDP_WAIT};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -34,7 +34,7 @@ enum OpenPath<R: Ratchet> {
     },
 }
 
-pub async fn handle_open<T: IOInterface, R: Ratchet>(
+pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
@@ -43,6 +43,7 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
         request_id,
         cid,
         peer_cid,
+        turn,
     } = request
     else {
         unreachable!("Should never happen if programmed properly")
@@ -58,6 +59,9 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
             uuid,
         });
     };
+    if let Some(turn) = turn.as_ref() {
+        super::relay::refresh(this, cid, peer_cid, turn).await;
+    }
     if let Some((reason, refusal)) = super::path_gate::media_path_refusal(this, cid, peer_cid) {
         let reason = reason.to_string();
         return Some(HandledRequestResult {
@@ -69,19 +73,24 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
     let path = {
         let hold = super::commit::hold_route(this, cid, peer_cid);
         let mut map = this.server_connection_map.write();
+        let transfer = super::redial::transfer_moving(map.get(&cid), peer_cid);
         let Some(peer) = map
             .get_mut(&cid)
             .and_then(|conn| conn.peers.get_mut(&peer_cid))
         else {
-            return Some(HandledRequestResult {
-                response: failed(
+            // Mid-re-dial for a UDP channel the link is briefly absent: the call waits for it.
+            let response = if super::redial::under_way(this, cid, peer_cid) {
+                let (reason, refusal) = super::redial::refusal_while_under_way();
+                super::refused(cid, peer_cid, request_id, reason.to_string(), refusal)
+            } else {
+                failed(
                     cid,
                     peer_cid,
                     request_id,
                     format!("no peer connection to {peer_cid}; connect before starting a call"),
-                ),
-                uuid,
-            });
+                )
+            };
+            return Some(HandledRequestResult { response, uuid });
         };
 
         if let Some(session) = peer.media.as_ref() {
@@ -103,8 +112,12 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
                 }
             }
         } else {
-            match std::mem::replace(&mut peer.udp, UdpState::Opening) {
-                UdpState::Pending(rxs) => {
+            match std::mem::replace(&mut peer.udp, UdpState::opening()) {
+                UdpState::Pending(mut rxs) => {
+                    // A channel the SDK restores while this open waits joins its race.
+                    let (late, late_rx) = media::LateOffer::armed();
+                    rxs.push(late_rx);
+                    peer.udp = UdpState::Opening { late };
                     // Claimed before the await so a close arriving from a stale
                     // connection can tell whose open it would be cancelling.
                     peer.media_pending_owner = Some(uuid);
@@ -129,7 +142,7 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
                 ))),
                 // Distinguished from "no UDP path": the channel exists, it is
                 // just held by a concurrent open or a close still in flight.
-                state @ (UdpState::Opening | UdpState::Lent { .. }) => {
+                state @ (UdpState::Opening { .. } | UdpState::Lent { .. }) => {
                     peer.udp = state;
                     OpenPath::Done(Box::new(failed(
                         cid,
@@ -140,16 +153,18 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
                             .to_string(),
                     )))
                 }
+                // No UDP channel, however it came to be: the link is re-dialled with one, once
+                // per call, and the call waits for it (redial.rs).
                 UdpState::Unavailable => {
                     peer.udp = UdpState::Unavailable;
-                    OpenPath::Done(Box::new(failed(
+                    let (reason, refusal) =
+                        super::redial::no_channel(this, cid, peer_cid, transfer);
+                    OpenPath::Done(Box::new(super::refused(
                         cid,
                         peer_cid,
                         request_id,
-                        "this peer connection has no usable UDP path, either because it was \
-                         established with UdpMode disabled or because the UDP channel ended; \
-                         reconnect to the peer to place a call"
-                            .to_string(),
+                        reason.to_string(),
+                        refusal,
                     )))
                 }
             }
@@ -179,26 +194,18 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
             // is what turns the next green run into the measurement the
             // constant can be set from, instead of another guess.
             let started = web_time::Instant::now();
-            let outcome = {
-                let pending: Vec<&mut OneshotReceiver<UdpChannel<R>>> = rxs.iter_mut().collect();
-                match citadel_io::time::timeout(UDP_WAIT, futures::future::select_all(pending))
-                    .await
-                {
-                    Ok((result, _index, _rest)) => Ok(result),
-                    Err(elapsed) => Err(elapsed),
-                }
-            };
+            let raced = rxs.len();
+            let outcome =
+                citadel_io::time::timeout(UDP_WAIT, media::first_delivered(&mut rxs)).await;
             let waited = started.elapsed();
             match &outcome {
                 Ok(_) => info!(
                     target: "citadel",
-                    "[UDP-NEGOTIATION] peer {peer_cid}: channel ready after {waited:?} (budget {UDP_WAIT:?}, {} offer(s) raced)",
-                    rxs.len()
+                    "[UDP-NEGOTIATION] peer {peer_cid}: channel ready after {waited:?} (budget {UDP_WAIT:?}, {raced} offer(s) raced)"
                 ),
                 Err(_) => info!(
                     target: "citadel",
-                    "[UDP-NEGOTIATION] peer {peer_cid}: NO channel within {waited:?} (budget {UDP_WAIT:?}, {} offer(s) raced)",
-                    rxs.len()
+                    "[UDP-NEGOTIATION] peer {peer_cid}: NO channel within {waited:?} (budget {UDP_WAIT:?}, {raced} offer(s) raced)"
                 ),
             }
             finish_first_open(
@@ -217,5 +224,9 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
         }
     };
 
+    if matches!(response, InternalServiceResponse::MediaSessionOpened(_)) {
+        // A call that opened spent no re-dial: the next one to find no channel may re-dial.
+        this.peer_paths.redials().remove(&(cid, peer_cid));
+    }
     Some(HandledRequestResult { response, uuid })
 }

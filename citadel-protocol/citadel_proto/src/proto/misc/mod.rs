@@ -49,6 +49,13 @@ mod direct_frame_writer_tests;
 pub mod dual_cell;
 pub mod dual_late_init;
 pub mod dual_rwlock;
+pub mod frame_sink;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod frame_sink_quic_tests;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod frame_sink_tests;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod frame_sink_transport_tests;
 pub mod lock_holder;
 pub mod panic_future;
 pub mod primary_frame;
@@ -121,6 +128,10 @@ pub(crate) mod platform_ops;
 pub(crate) mod route_race;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod route_race_tests;
+#[cfg(any(target_family = "wasm", test))]
+pub(crate) mod rtc_candidates;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod rtc_candidates_tests;
 pub(crate) mod server_endpoint_store;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance;

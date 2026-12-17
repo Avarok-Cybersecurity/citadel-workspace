@@ -28,6 +28,7 @@ for_the_file_backend! {
     mod records_de;
     mod records_ser;
     mod sensitive;
+    mod set_aside;
     mod store_slot;
     mod verify;
     pub(crate) use accounts::KvAccounts;

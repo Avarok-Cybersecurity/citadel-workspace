@@ -125,7 +125,13 @@ resume_lifetime_s?: number | null, } } | { "ConnectIdentity": { request_id: stri
 /**
  * As `Connect::resume_lifetime_s`, for the sign-in this request ends in.
  */
-resume_lifetime_s?: number | null, } } | { "Message": { request_id: string, message: Uint8Array, cid: bigint, peer_cid: bigint | null, security_level: SecurityLevel, } } | { "Disconnect": { request_id: string, cid: bigint, } } | { "MediaOpen": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
+resume_lifetime_s?: number | null, } } | { "Message": { request_id: string, message: Uint8Array, cid: bigint, peer_cid: bigint | null, security_level: SecurityLevel, } } | { "Disconnect": { request_id: string, cid: bigint, } } | { "MediaOpen": { request_id: string, cid: bigint, peer_cid: bigint, 
+/**
+ * The window's current TURN relay servers. A relay's credentials outlive a connection's
+ * key exchange by an hour at most, so a call long after it would otherwise look for a
+ * path with none; these replace them for the path attempts the call waits on.
+ */
+turn?: PeerTurnConfig | null, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
 /**
  * Which stream within the call: audio, main video, or thumbnail video.
  */

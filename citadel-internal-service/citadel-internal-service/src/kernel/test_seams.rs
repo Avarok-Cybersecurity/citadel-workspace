@@ -4,10 +4,11 @@
 
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{P2pPathStatus, Ratchet};
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use std::sync::Arc;
+use tokio::sync::watch;
 
 /// Whether session `cid`'s protocol holds a live connection to `peer_cid`: what the SDK knows,
 /// which the agent's own records learn of later.
@@ -21,6 +22,15 @@ pub trait DialSeam: Send + Sync + 'static {
         cid: u64,
         peer_cid: u64,
         in_protocol: InProtocol,
+    ) -> BoxFuture<'static, ()>;
+
+    /// Held by a dial that connected, after its connection is set up and before its
+    /// `PeerConnectSuccess` leaves `dial`; `path` follows the connection's path.
+    fn before_answer(
+        &self,
+        cid: u64,
+        peer_cid: u64,
+        path: watch::Receiver<P2pPathStatus>,
     ) -> BoxFuture<'static, ()>;
 }
 
@@ -51,6 +61,19 @@ impl Seams {
             .boxed()
         });
         seam.before_post(cid, peer_cid, in_protocol).await;
+    }
+}
+
+impl Seams {
+    pub(crate) async fn before_dial_answer(
+        &self,
+        cid: u64,
+        peer_cid: u64,
+        path: watch::Receiver<P2pPathStatus>,
+    ) {
+        if let Some(seam) = &self.dial {
+            seam.before_answer(cid, peer_cid, path).await;
+        }
     }
 }
 

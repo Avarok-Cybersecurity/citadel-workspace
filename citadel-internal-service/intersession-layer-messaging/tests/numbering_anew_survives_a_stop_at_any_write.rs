@@ -14,8 +14,10 @@ use support::stops::{ended, stopped_after};
 const ALICE: u64 = 1;
 const BOB: u64 = 2;
 const CAROL: u64 = 3;
-/// More writes than either case makes; `stopped_everywhere` checks that it is.
-const WRITES: usize = 40;
+/// More writes than either case makes; `stopped_everywhere` checks that it is. A takeover makes
+/// 35, a frontier past the queue 46: at 40 the check held only while the cases, all on one thread,
+/// were too slow to reach their last writes before they were let go.
+const WRITES: usize = 50;
 
 /// Bob was told a1, and three more were queued when the other agent died.
 async fn a_takeover(stops: &[usize]) -> bool {

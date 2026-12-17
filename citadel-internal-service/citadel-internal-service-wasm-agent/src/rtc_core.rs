@@ -72,6 +72,12 @@ impl<E: ChannelEvents> BridgeCore<E> {
         (peer, receivers)
     }
 
+    /// Whether `peer` was added and has since been removed: ids are handed out in order and
+    /// never reused.
+    fn removed(&self, peer: u32) -> bool {
+        (1..=self.next_peer).contains(&peer) && !self.channels.keys().any(|(p, _)| *p == peer)
+    }
+
     /// The peer is gone: its channels end, and later events for it are dropped.
     pub fn remove_peer(&mut self, peer: u32) {
         self.channels.retain(|(p, _), _| *p != peer);
@@ -90,12 +96,19 @@ impl<E: ChannelEvents> BridgeCore<E> {
         (make(id), rx)
     }
 
-    /// A channel's bytes, as the page reported them.
+    /// A channel's bytes, as the page reported them. The page closes a peer's connection when
+    /// the worker lets it go, and its channels then report closing, after the worker has removed
+    /// them: those echoes, and anything else for a peer this worker has removed, are dropped
+    /// quietly. Only an event for a peer or channel it never opened is refused.
     pub fn deliver(&mut self, peer: u32, channel: WireChannel, event: E) -> Result<(), String> {
-        let tx = self
-            .channels
-            .get(&(peer, channel))
-            .ok_or_else(|| format!("an event for peer {peer} {channel:?}, which is not open"))?;
+        let Some(tx) = self.channels.get(&(peer, channel)) else {
+            if self.removed(peer) {
+                return Ok(());
+            }
+            return Err(format!(
+                "an event for peer {peer} {channel:?}, which is not open"
+            ));
+        };
         // A receiver already dropped means the stream over it ended; nothing to tell.
         let _ = tx.send(event);
         Ok(())

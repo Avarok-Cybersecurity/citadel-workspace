@@ -28,8 +28,19 @@ pub(super) struct KernelDialer<T, R: Ratchet> {
 
 impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
     fn dial(&self, peer: Cid) -> BoxFuture<'static, DialOutcome> {
-        let (this, cid) = (self.this.clone(), self.cid);
-        async move {
+        dial_as_agent(self.this.clone(), self.cid, peer)
+    }
+}
+
+/// Dials `peer` for `cid` as the agent does when no window asks: with UDP, at the chat's level,
+/// with the session's last TURN config, and with the answer sent to the session's windows. The
+/// supervisor's redial and a call's re-dial for a UDP channel (requests/media/redial.rs).
+pub(crate) fn dial_as_agent<T: IOInterface + Sync, R: Ratchet>(
+    this: CitadelWorkspaceService<T, R>,
+    cid: u64,
+    peer: Cid,
+) -> BoxFuture<'static, DialOutcome> {
+    async move {
             // The security settings the session was opened with, at the chat's level: no window
             // is asking, so none is the source of these.
             let opened = this.server_connection_map.read().get(&cid).map(|conn| {
@@ -52,7 +63,7 @@ impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
             };
             let session_security_settings = chat_dial_settings(opened, minimum);
             info!(target: "citadel::supervisor", "{cid}: dialling {peer}");
-            let response = dial(
+            let dialled = dial(
                 &this,
                 Dial {
                     cid,
@@ -65,6 +76,7 @@ impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
                 },
             )
             .await;
+            let response = dialled.response;
             let outcome = outcome_of(&response);
             info!(target: "citadel::supervisor", "{cid}: dialling {peer}: {outcome:?}");
             if outcome == DialOutcome::Connected {
@@ -73,10 +85,13 @@ impl<T: IOInterface + Sync, R: Ratchet> PeerDialer for KernelDialer<T, R> {
             } else {
                 debug!(target: "citadel::supervisor", "{cid}: dialling {peer}: {response:?}");
             }
+            // After the success above: no change to the path reaches a window before it.
+            if let Some(path_changes) = dialled.path_changes {
+                path_changes.start();
+            }
             outcome
         }
         .boxed()
-    }
 }
 
 /// What a supervised dial opens the channel with: the session's settings, at the chat's

@@ -233,10 +233,11 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             return;
         }
 
+        let plan = std::sync::Mutex::new(plan);
         let attempt = |sync_instant: Instant, udp_mode: UdpMode, coordinating_since: Instant| {
             let session = CitadelSession::upgrade_weak(&weak_session);
             let app = app.clone();
-            let plan = plan.clone();
+            let plan = super::p2p_plan_refresh::current_plan(&plan, session.as_ref(), peer_cid);
             let peer_nat_info = peer_nat_info.clone();
             let endpoint_ratchet = endpoint_ratchet.clone();
             let (number, publish, outcomes) = (next_attempt(), &publish, &outcomes);

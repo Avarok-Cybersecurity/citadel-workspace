@@ -17,6 +17,7 @@ mod browser_transports;
 mod fresh_start;
 mod identity_setup;
 mod legacy_wss_bridge;
+mod listen_failure;
 mod log_setup;
 mod notice_token;
 #[cfg(test)]

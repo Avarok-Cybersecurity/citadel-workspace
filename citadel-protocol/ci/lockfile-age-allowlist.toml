@@ -32,3 +32,9 @@ name = "pin-project-lite"
 version = "0.2.19"
 added = 2026-12-10
 reason = "every earlier 0.2 release was yanked for the soundness bug 0.2.19 fixes (PinnedDrop with project_replace); same author, same publishing workflow, source compared with 0.2.17"
+
+[[exception]]
+name = "wasmtimer"
+version = "0.4.6"
+added = 2026-12-16
+reason = "0.4.3 never cleared a superseded setTimeout, so past twenty outstanding a short browser timer waited for the longest pending one (a 1.5 s sleep took 15 s; the wasm P2P test timed out, job 153595583684); 0.4.5 fixed that but leaked each cancelled callback's Arc into the same guard; same maintainer, source compared with 0.4.3"

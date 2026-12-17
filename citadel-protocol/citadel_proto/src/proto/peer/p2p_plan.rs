@@ -80,6 +80,42 @@ impl P2pPlan {
             _ => PathPlanKind::DirectThenTurn,
         }
     }
+
+    /// Gives each Turn step the servers of `fresh` when they outlive the step's own. Relay
+    /// credentials are short-lived and a connection's plan is made once, at its key exchange, so
+    /// an attempt long after it (a re-armed campaign, a retry) would otherwise offer ICE no relay
+    /// at all and fail wherever only a relay connects. The steps, and each one's policy, stay as
+    /// planned. Returns whether any step took them.
+    pub(crate) fn refresh_turn(&mut self, fresh: &TurnRelayConfig) -> bool {
+        let mut refreshed = false;
+        for timed in &mut self.steps {
+            if let PlanStep::Turn(config) = &mut timed.step {
+                if outlives(fresh, config) {
+                    config.servers = fresh.servers.clone();
+                    refreshed = true;
+                }
+            }
+        }
+        refreshed
+    }
+}
+
+/// Whether `fresh` holds a server valid for longer than any of `current`'s: a server without an
+/// expiry outlives every one with one, and an empty `fresh` outlives nothing.
+pub(crate) fn outlives(fresh: &TurnRelayConfig, current: &TurnRelayConfig) -> bool {
+    // (never expires, expiry): `(false, Some(t))` orders by `t`, and below `(true, None)`.
+    let last = |config: &TurnRelayConfig| {
+        config
+            .servers
+            .iter()
+            .map(|server| (server.expires_at.is_none(), server.expires_at))
+            .max()
+    };
+    match (last(fresh), last(current)) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(fresh), Some(current)) => fresh > current,
+    }
 }
 
 fn step(step: PlanStep, timeout: Duration) -> TimedStep {

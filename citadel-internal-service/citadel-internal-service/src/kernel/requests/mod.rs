@@ -42,7 +42,7 @@ mod handover;
 mod identity;
 pub(crate) mod in_page;
 mod link_preview;
-mod media;
+pub(crate) mod media;
 pub(crate) mod message;
 mod notices;
 pub(crate) mod recover_account;

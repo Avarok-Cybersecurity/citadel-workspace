@@ -11,7 +11,9 @@
 //! wake; mail nobody the invitation (group_invitees.rs `send_invitations`), or let go of the mail at
 //! sign-in (responses/mailbox_delivery.rs) → Bob is woken and finds nothing; neither take back a group's unread
 //! invitations when it ends nor mail that it did (group_invitees.rs) → he is offered the one that
-//! ended.
+//! ended; let an ack wake (citadel-multipath wire.rs `Kind::wakes_its_device`) → two pushes in the
+//! second round whenever Bob signs out before Alice's messenger acks his last deposit (CI runs
+//! 49470577571, 49704181162; about one run in four with sixteen in parallel).
 
 use crate::a_member_who_stops_acknowledging_is_woken_once::*;
 use crate::agent_mailbox::*;
@@ -119,7 +121,7 @@ async fn an_invitation_wakes_a_sleeping_member_once_and_is_there_when_they_open_
     until_held(&svc, phone, 1, SETTLE).await?;
     tokio::time::sleep(WAKE_DUE).await;
     assert_eq!(
-        in_box(&svc, phone).await?,
+        woken_by_box(&svc, phone).await?,
         1,
         "woken on top of the held message"
     );
@@ -137,9 +139,14 @@ async fn an_invitation_wakes_a_sleeping_member_once_and_is_there_when_they_open_
     tokio::time::sleep(WAKE_DUE).await;
     // The message telling him is held once Alice's agent sees that no link reaches him; until then
     // it is retried over the link, and this group's invitation has had its wake. Never a wake
-    // beside it: at most the one held message.
-    let held = in_box(&svc, phone).await?;
-    assert!(held <= 1, "{held} items: a wake beside the held message");
+    // beside it: at most the one held message pushed him. Alice's messenger may also have left an
+    // ack of his last deposit, if he signed out before it reached him: held, but it pushes nobody
+    // (citadel-multipath server_an_ack_wakes_nobody.rs).
+    let pushed = woken_by_box(&svc, phone).await?;
+    assert!(
+        pushed <= 1,
+        "{pushed} pushes: a wake beside the held message"
+    );
 
     bob.cid =
         support::sign_in_after_restart(&mut bob.sink, &mut bob.stream, &server, "bob").await?;

@@ -1,0 +1,75 @@
+//! Opening a media session the way a window does: a `PathPending` refusal means the two are
+//! still looking for a path, and is asked again (`MediaRefusal::PathPending`: "Ask again: it
+//! opens once there is one, or is refused with the reason there is none").
+
+use citadel_internal_service_types::{
+    InternalServiceRequest, InternalServiceResponse, MediaRefusal, MediaSessionFailed,
+    MediaSessionOpened, PeerTurnConfig,
+};
+use std::time::Duration;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use uuid::Uuid;
+
+/// How long a window waits between asks while the path is pending.
+pub const PENDING_POLL: Duration = Duration::from_secs(1);
+
+/// What an open came to, and how many times it was asked.
+#[derive(Debug)]
+pub struct Asked<T> {
+    pub result: T,
+    pub asks: u32,
+}
+
+/// Opens a media session with `peer_cid`, carrying `turn`, asking again while the answer is
+/// `PathPending` and `within` has not passed. `Err` is the last refusal.
+pub async fn open_media_with(
+    tx: &UnboundedSender<InternalServiceRequest>,
+    rx: &mut UnboundedReceiver<InternalServiceResponse>,
+    cid: u64,
+    peer_cid: u64,
+    turn: Option<PeerTurnConfig>,
+    within: Duration,
+) -> Asked<Result<MediaSessionOpened, MediaSessionFailed>> {
+    let deadline = tokio::time::Instant::now() + within;
+    let mut asks = 0;
+    loop {
+        asks += 1;
+        let request_id = Uuid::new_v4();
+        tx.send(InternalServiceRequest::MediaOpen {
+            request_id,
+            cid,
+            peer_cid,
+            turn: turn.clone(),
+        })
+        .expect("the service is gone");
+        let answer = tokio::time::timeout_at(deadline, answer_to(rx, request_id))
+            .await
+            .unwrap_or_else(|_| panic!("{cid}: no answer to MediaOpen within {within:?}"));
+        match answer {
+            Err(failed)
+                if failed.refusal == Some(MediaRefusal::PathPending)
+                    && tokio::time::Instant::now() + PENDING_POLL < deadline =>
+            {
+                tokio::time::sleep(PENDING_POLL).await;
+            }
+            result => return Asked { result, asks },
+        }
+    }
+}
+
+async fn answer_to(
+    rx: &mut UnboundedReceiver<InternalServiceResponse>,
+    request_id: Uuid,
+) -> Result<MediaSessionOpened, MediaSessionFailed> {
+    loop {
+        match rx.recv().await.expect("the service is gone") {
+            InternalServiceResponse::MediaSessionOpened(o) if o.request_id == Some(request_id) => {
+                return Ok(o)
+            }
+            InternalServiceResponse::MediaSessionFailed(f) if f.request_id == Some(request_id) => {
+                return Err(f)
+            }
+            _ => {}
+        }
+    }
+}

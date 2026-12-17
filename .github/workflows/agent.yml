@@ -8,6 +8,12 @@ name: Agent suite
 
 on:
   workflow_call:
+    # Docker Hub as our account (.github/actions/docker-hub-login); a caller passes both by name.
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -158,6 +164,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Run integration tests via Docker Compose
         run: |
           cd ci

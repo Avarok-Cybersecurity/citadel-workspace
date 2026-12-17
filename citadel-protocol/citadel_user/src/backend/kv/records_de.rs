@@ -18,6 +18,10 @@ impl RecordSet {
         let _replaced = self.0.insert(key, value);
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&Vec<u8>, &Vec<u8>)> {
         self.0.iter()
     }

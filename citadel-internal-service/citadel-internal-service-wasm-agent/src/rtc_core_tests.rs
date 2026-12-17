@@ -125,16 +125,48 @@ fn a_peer_without_the_unreliable_channel_refuses_its_events() {
 fn a_removed_peer_ends_its_channels_and_takes_no_more_events() {
     let mut core = core();
     let (peer, mut receivers) = core.add_peer(false);
-    let (other, _other_receivers) = core.add_peer(false);
+    let (other, mut other_receivers) = core.add_peer(false);
     core.remove_peer(peer);
     let reliable = receivers.get_mut(&WireChannel::Reliable).unwrap();
     assert!(reliable.try_recv().is_err());
     assert!(reliable.is_closed());
-    assert!(core
-        .deliver(peer, WireChannel::Reliable, Event::Data(vec![1]))
-        .is_err());
-    core.deliver(other, WireChannel::Reliable, Event::Data(vec![1]))
+    core.deliver(peer, WireChannel::Reliable, Event::Data(vec![1]))
         .unwrap();
+    core.deliver(other, WireChannel::Reliable, Event::Data(vec![2]))
+        .unwrap();
+    let other = other_receivers.get_mut(&WireChannel::Reliable).unwrap();
+    assert_eq!(other.try_recv().unwrap(), Event::Data(vec![2]));
+    assert!(other.try_recv().is_err(), "the removed peer's event leaked");
+}
+
+/// The worker lets a failed attempt's peer go (`PeerGuard` drop: removed, then `Close` to the
+/// page), and the page's channels then report closing. Those echoes are the worker's own
+/// teardown, not news: they were logged as "an event for peer 1 Unreliable, which is not open"
+/// for every channel of every failed attempt. An event for a peer never added still is refused.
+#[test]
+fn the_pages_close_echo_for_a_removed_peer_is_taken_quietly() {
+    let mut core = core();
+    let (peer, _receivers) = core.add_peer(true);
+    core.remove_peer(peer);
+    for channel in [WireChannel::Reliable, WireChannel::Unreliable] {
+        core.receive(FromPage::Closed { peer, channel }).unwrap();
+        let reason = "closed".to_string();
+        core.receive(FromPage::Error {
+            peer,
+            channel,
+            reason,
+        })
+        .unwrap();
+    }
+    assert!(core
+        .receive(FromPage::Closed {
+            peer: peer + 1,
+            channel: WireChannel::Reliable
+        })
+        .is_err());
+    assert!(core
+        .deliver(0, WireChannel::Reliable, Event::Data(vec![1]))
+        .is_err());
 }
 
 #[test]

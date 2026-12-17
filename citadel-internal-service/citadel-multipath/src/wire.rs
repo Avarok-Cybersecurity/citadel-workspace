@@ -25,6 +25,16 @@ pub enum Kind {
     Expired,
 }
 
+impl Kind {
+    /// Whether depositing an envelope of this kind for an offline device wakes it. Only data: a
+    /// tombstone says a message expired unread (that message woke the device once), and an ack
+    /// that the device's own messages were delivered. What may be pushed is a direct message or
+    /// an invitation (server/proto.rs `Conversation`), and neither of those is one.
+    pub fn wakes_its_device(self) -> bool {
+        self == Kind::Data
+    }
+}
+
 /// Everything about an envelope except its ciphertext. Sealing binds it as
 /// associated data, so a relay cannot move a ciphertext to another id or seq.
 #[derive(Clone, Debug, PartialEq, Eq, Encode, Decode)]

@@ -173,8 +173,14 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
 
     // WebTransport for hosted pages, the legacy wss bridge for UIs and agents in the field;
     // --no-tls is plain ws only, for the container behind a same-origin proxy.
-    let transports =
-        browser_transports::bind(opts.bind, opts.no_tls, origins, &backend_type).await?;
+    let transports = browser_transports::bind(
+        &browser_transports::SystemListeners,
+        opts.bind,
+        opts.no_tls,
+        origins,
+        &backend_type,
+    )
+    .await?;
     #[cfg(windows)]
     let agent_link = browser_transports::link_file(&backend_type);
     if let Some(driver) = transports.driver {

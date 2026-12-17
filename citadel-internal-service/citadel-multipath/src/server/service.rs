@@ -9,7 +9,7 @@ use crate::ids::{Cid, Cursor, DeviceId, Instant};
 use crate::messenger::Clock;
 use crate::path::{DeviceEntry, DeviceKey, DeviceSet, ForwardOutcome, SignedRevocations};
 use crate::plan::Presence;
-use crate::wire::{Kind, SealedEnvelope};
+use crate::wire::SealedEnvelope;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -181,15 +181,14 @@ impl<S: MailboxStore, R: Router, N: DepositNotifier, K: Clock, V: KeyVerifier>
     ) -> Result<crate::path::Deposit, Refusal> {
         self.expire().await?;
         let at = expires_at(self.clock.now(), ttl, self.limits.max_ttl_ms);
-        // A tombstone says only that a message expired unread: nothing to wake a device for,
-        // and the message it replaces already woke it once.
-        let tombstone = env.header.kind == Kind::Expired;
+        // A tombstone or an ack is held but wakes nobody (`Kind::wakes_its_device`).
+        let wakes = env.header.kind.wakes_its_device();
         let deposit = self
             .store
             .deposit(to, env, at)
             .await
             .map_err(Refusal::Store)?;
-        if !tombstone && !self.router.online(to) {
+        if wakes && !self.router.online(to) {
             self.notifier
                 .deposited(to, deposit.pointer.cursor, deposit.expires_at, conversation)
                 .await;

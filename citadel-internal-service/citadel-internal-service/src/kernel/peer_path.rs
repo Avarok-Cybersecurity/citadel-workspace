@@ -36,6 +36,11 @@ impl PathWatch {
         }
     }
 
+    #[cfg(feature = "test-seams")]
+    pub(crate) fn subscription(&self) -> watch::Receiver<P2pPathStatus> {
+        self.rx.clone()
+    }
+
     /// The path and upgrade state to report with `PeerConnectSuccess`.
     pub(crate) fn current(&self) -> (P2pPathReport, bool) {
         let status = *self.rx.borrow();
@@ -73,6 +78,34 @@ impl PathWatch {
             },
             closed,
         ));
+    }
+
+    /// `forward`, held until the caller has delivered the `PeerConnectSuccess` it follows.
+    ///
+    /// The dialler's success is sent by whoever called `dial`, after it returns; forwarding from
+    /// inside `dial` let a path that settled at once reach the application first, and the success
+    /// that followed set it back to "upgrading" for good (citadel-workspace run 49704181162).
+    pub(crate) fn forward_after_success(
+        self,
+        pair: (u64, u64),
+        connection: Option<Instance>,
+        route: SessionRoute,
+        supervisors: Arc<Supervisors>,
+        closed: impl FnOnce() + Send + 'static,
+    ) -> HeldForward {
+        HeldForward(Box::new(move || {
+            self.forward(pair, connection, route, supervisors, closed)
+        }))
+    }
+}
+
+/// A connection's path forwarding, waiting for its success to be delivered.
+#[must_use = "a connection whose path is never followed is never ended when its path closes"]
+pub(crate) struct HeldForward(Box<dyn FnOnce() + Send>);
+
+impl HeldForward {
+    pub(crate) fn start(self) {
+        (self.0)()
     }
 }
 
@@ -133,7 +166,7 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
                     .get_mut(&cid)
                     .is_some_and(|conn| conn.offer_restored_udp(peer_cid, channel));
                 if !adopted {
-                    warn!(target: "citadel", "[PeerPath] {cid}: a restored UDP channel for {peer_cid} was not taken (an open is mid-await, or the peer is gone)");
+                    warn!(target: "citadel", "[PeerPath] {cid}: a restored UDP channel for {peer_cid} was not taken (an open already took one, or the peer is gone)");
                 }
             }
         },

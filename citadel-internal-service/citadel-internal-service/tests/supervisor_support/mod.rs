@@ -1,6 +1,8 @@
 //! Helpers for `connection_supervisor.rs`: a supervised agent, a hosted peer, and the two
 //! signed in and registered to each other over a server the first reaches through a `Proxy`.
 
+pub mod call;
+
 use crate::agent_process::hold_store;
 use crate::reconnect::Proxy;
 use crate::support::{expect, open, register, temp_store, username, Stream};

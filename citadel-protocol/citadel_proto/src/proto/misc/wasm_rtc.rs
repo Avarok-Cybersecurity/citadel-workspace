@@ -27,6 +27,7 @@ use citadel_wire::udp_traversal::webrtc_types::{
     RELIABLE_DATACHANNEL_LABEL, UDP_DATACHANNEL_ID, UDP_DATACHANNEL_LABEL,
 };
 
+use super::rtc_candidates::add_each;
 use super::wasm_io::IceServerConfig;
 use super::wasm_promise::{settle, DetachOnDrop};
 use crate::proto::peer::peer_crypt::IceCandidateData;
@@ -162,12 +163,10 @@ pub(super) async fn set_remote_description(
     Ok(())
 }
 
-/// Add remote ICE candidates to the peer connection.
-pub(super) async fn add_ice_candidates(
-    pc: &RtcPeerConnection,
-    candidates: &[IceCandidateData],
-) -> io::Result<()> {
-    for cand in candidates {
+/// Add the peer's ICE candidates to the peer connection. One the browser refuses is skipped and
+/// logged by kind, never by address; the rest are still added (`rtc_candidates.rs`).
+pub(super) async fn add_ice_candidates(pc: &RtcPeerConnection, candidates: &[IceCandidateData]) {
+    let refused = add_each(candidates, |cand| {
         let init = RtcIceCandidateInit::new(&cand.candidate);
         if let Some(ref mid) = cand.sdp_mid {
             init.set_sdp_mid(Some(mid));
@@ -175,10 +174,28 @@ pub(super) async fn add_ice_candidates(
         if let Some(idx) = cand.sdp_mline_index {
             init.set_sdp_m_line_index(Some(idx));
         }
-        let ice = RtcIceCandidate::new(&init).map_err(js_err)?;
-        await_js_promise(pc.add_ice_candidate_with_opt_rtc_ice_candidate(Some(&ice))).await?;
+        let added = RtcIceCandidate::new(&init)
+            .map(|ice| settle(pc.add_ice_candidate_with_opt_rtc_ice_candidate(Some(&ice))));
+        async move {
+            match added {
+                Ok(promise) => promise.await.map(drop).map_err(|e| error_name(&e)),
+                Err(e) => Err(error_name(&e)),
+            }
+        }
+    })
+    .await;
+    if !refused.is_empty() {
+        log::warn!(target: "citadel", "[WebRTC P2P] skipped {} of {} remote candidates the browser refused: {}", refused.len(), candidates.len(), refused.join(", "));
     }
-    Ok(())
+}
+
+/// A JS error's `name` (`OperationError`, `TypeError`), never its message, which may hold the
+/// candidate.
+fn error_name(e: &JsValue) -> String {
+    js_sys::Reflect::get(e, &JsValue::from_str("name"))
+        .ok()
+        .and_then(|name| name.as_string())
+        .unwrap_or_else(|| "error".to_string())
 }
 
 // ── DataChannel readiness ───────────────────────────────────────────

@@ -11,16 +11,23 @@ use tokio::task::JoinHandle;
 
 #[derive(Default)]
 pub(crate) struct LookOvers {
-    running: Mutex<HashMap<u64, JoinHandle<()>>>,
+    /// Every look-over of an account still running: a second window starts one while the first
+    /// still runs, and both write.
+    running: Mutex<HashMap<u64, Vec<JoinHandle<()>>>>,
     /// Accounts whose look-over is to stop at its next step.
     stopping: Mutex<HashSet<u64>>,
 }
 
 impl LookOvers {
-    /// `cid`'s look-over is `task`. One already running for it is told to stop and left to.
+    /// `cid`'s look-over is `task`. One already running for it runs on beside it, kept with it:
+    /// `end` stops and waits for every one, not only the newest -- an older one left out of it
+    /// wrote after the account's conversations were removed.
     pub(crate) fn begin(&self, cid: u64, task: JoinHandle<()>) {
         let _ = self.stopping.lock().remove(&cid);
-        let _previous = self.running.lock().insert(cid, task);
+        let mut running = self.running.lock();
+        let tasks = running.entry(cid).or_default();
+        tasks.retain(|task| !task.is_finished());
+        tasks.push(task);
     }
 
     /// Whether `cid`'s look-over is to stop before its next step.
@@ -28,11 +35,11 @@ impl LookOvers {
         self.stopping.lock().contains(&cid)
     }
 
-    /// Stops `cid`'s look-over at its next step, and returns once it has stopped.
+    /// Stops every look-over of `cid` at its next step, and returns once all have stopped.
     pub(crate) async fn end(&self, cid: u64) {
         let _ = self.stopping.lock().insert(cid);
-        let task = self.running.lock().remove(&cid);
-        if let Some(task) = task {
+        let tasks = self.running.lock().remove(&cid).unwrap_or_default();
+        for task in tasks {
             // A look-over that panicked has stopped as surely as one that returned.
             let _ = task.await;
         }

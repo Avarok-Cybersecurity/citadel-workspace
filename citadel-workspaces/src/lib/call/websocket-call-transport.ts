@@ -16,6 +16,8 @@ import type { WireFrame } from './frame-codec';
 import { SIGNAL_QUEUE_MAX_WAIT_MS } from './call-constants';
 import { isPeerOutdated } from './peer-outdated';
 import { PATH_PENDING } from './open-session-retry';
+import { withTurn, type TurnSource } from '@/lib/ice-servers/peer-connect-turn';
+import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
 import { requestResponse } from '@/lib/websocket/request-response';
 import { debugLog, warnLog } from '@/lib/debug-config';
 import { instanceChannel, instanceManager } from '@/lib/multi-instance';
@@ -51,6 +53,8 @@ export interface WebSocketCallTransportOptions {
    * make it untestable without standing up a conversation store.
    */
   senderConfig: Pick<MessageSenderConfig, 'getCurrentCid'>;
+  /** This session's relay servers, carried on every media open (ice-servers/call-relay.ts). */
+  relayFor: TurnSource;
 }
 
 export class WebSocketCallTransport implements CallTransport {
@@ -62,6 +66,7 @@ export class WebSocketCallTransport implements CallTransport {
   async openSession(peerCid: bigint): Promise<void> {
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     debugLog('Call', 'requesting media session', { peerCid: peerCid.toString() });
+    const turn: PeerTurnConfig | null = await this.relay();
 
     // Awaiting the service's verdict is the point: MediaOpen can fail there —
     // no UDP channel, peer gone — and a resolve-on-queue would report success
@@ -70,11 +75,11 @@ export class WebSocketCallTransport implements CallTransport {
     try {
       await requestResponse<true>({
         request: {
-          MediaOpen: {
+          MediaOpen: withTurn({
             request_id: requestId,
             cid: this.options.selfCid,
             peer_cid: peerCid,
-          },
+          }, turn),
         },
         requestId,
         // sendRequest, not the raw client: in a follower tab there is no client,
@@ -103,11 +108,26 @@ export class WebSocketCallTransport implements CallTransport {
       // prints it whole. In a group the manager turns a refused leg into that
       // peer dropping out, and the reason went nowhere: a CI run saw one mesh
       // leg never open, four times, with nothing saying why.
-      warnLog('Call', `media session with ${peerCid} was refused:`, error instanceof Error ? error.message : String(error));
+      //
+      // Not PathPending: that one is asked again every few seconds while the two look for a
+      // path, and it is the lifecycle's to report once it gives up (media-session-lifecycle.ts).
+      const reason: string = error instanceof Error ? error.message : String(error);
+      if (reason === PATH_PENDING) debugLog('Call', `media session with ${peerCid} waits for a path`);
+      else warnLog('Call', `media session with ${peerCid} was refused:`, reason);
       throw error;
     }
 
     debugLog('Call', 'media session opened', { peerCid: peerCid.toString() });
+  }
+
+  /** The relay servers for an open; none when they cannot be had, which a direct path does not need. */
+  private async relay(): Promise<PeerTurnConfig | null> {
+    try {
+      return await this.options.relayFor(this.options.selfCid);
+    } catch (error) {
+      warnLog('Call', 'opening without relay servers:', error instanceof Error ? error.message : String(error));
+      return null;
+    }
   }
 
   async closeSession(peerCid: bigint): Promise<void> {

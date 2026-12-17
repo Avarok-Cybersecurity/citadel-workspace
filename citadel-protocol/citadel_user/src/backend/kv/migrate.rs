@@ -9,7 +9,7 @@
 use super::account_store::AccountStore;
 use super::accounts::{slot_paths, KvAccounts};
 use super::keys::RecordKey;
-use super::records_de::from_records;
+use super::records_de::{from_records, RecordSet};
 use super::records_ser::to_records;
 use super::store_slot::SLOT_EXTENSIONS;
 use super::verify::{equivalent, stored_exactly};
@@ -77,22 +77,13 @@ impl KvAccounts {
         let whole_file = format!("{stem}.{CNAC_SERIALIZED_EXTENSION}");
         if found.store {
             match AccountStore::open(self.io.as_ref(), &slot_paths(stem)).await {
-                Ok((mut store, records)) => {
+                Ok((store, records)) => {
                     let migrated = store.meta(MIGRATED)?.is_some();
                     if migrated || !found.whole_file {
-                        let account: Account<R, Fcm> =
-                            from_records(&records).map_err(AccountError::msg)?;
-                        if migrated {
-                            // The next good start: the old copy goes first, then the mark.
-                            if found.whole_file {
-                                self.io.remove_file(&whole_file).await?;
-                            }
-                            let mut done = Batch::new();
-                            let _ = done.delete(RecordKey::meta(MIGRATED).into_bytes());
-                            store.commit(&done).await?;
-                        }
-                        self.adopt(cid, store).await;
-                        return Ok(Some(account));
+                        let kept = found.whole_file.then_some(whole_file.as_str());
+                        return self
+                            .load_stored(stem, cid, store, records, migrated, kept)
+                            .await;
                     }
                     drop(store);
                     self.discard(stem).await?;
@@ -119,6 +110,55 @@ impl KvAccounts {
                 self.keep_on_whole_file(cid, err.to_string());
             }
         }
+        Ok(Some(account))
+    }
+
+    /// `cid`'s account from its opened store, `migrated` or not, beside its whole-account file at
+    /// `whole_file` if that is still kept.
+    ///
+    /// A store holding no account record is an account whose first write never landed: the store
+    /// is created before that write, a frame lands whole or not at all, and the first write of an
+    /// account holds every field. Its files go, and the account is absent, as it was before that
+    /// write. A store whose records make no account is never what a kill leaves; it is set aside
+    /// with its bytes kept, and the account runs on its whole-account file if one is kept. Either
+    /// way the start goes on with every other account.
+    async fn load_stored<R: Ratchet, Fcm: Ratchet>(
+        &self,
+        stem: &str,
+        cid: u64,
+        mut store: AccountStore,
+        records: RecordSet,
+        migrated: bool,
+        whole_file: Option<&str>,
+    ) -> Result<Option<Account<R, Fcm>>, AccountError> {
+        if records.is_empty() && !migrated {
+            drop(store);
+            self.discard(stem).await?;
+            log::warn!(target: "citadel", "Account {cid}'s record store holds no account: its first write was cut short, so it was never saved. Its empty store is removed");
+            return Ok(None);
+        }
+        let account: Account<R, Fcm> = match from_records(&records) {
+            Ok(account) => account,
+            Err(err) => {
+                drop(store);
+                let kept = self.set_aside(stem).await?;
+                log::error!(target: "citadel", "Account {cid}'s record store does not make an account ({err}), so it is not loaded from it; its files are kept as {kept:?}");
+                return match whole_file {
+                    Some(path) => self.on_whole_file(cid, path, err).await,
+                    None => Ok(None),
+                };
+            }
+        };
+        if migrated {
+            // The next good start: the old copy goes first, then the mark.
+            if let Some(path) = whole_file {
+                self.io.remove_file(path).await?;
+            }
+            let mut done = Batch::new();
+            let _ = done.delete(RecordKey::meta(MIGRATED).into_bytes());
+            store.commit(&done).await?;
+        }
+        self.adopt(cid, store).await;
         Ok(Some(account))
     }
 
