@@ -64,6 +64,8 @@ pub(crate) struct WrappedP2pStream<R: Ratchet, T: PlatformOps> {
     pub(crate) stopper_rx: Receiver<()>,
     /// The QUIC connection's round-trip estimate once its handshake completed.
     pub(crate) handshake_rtt: std::time::Duration,
+    /// The QUIC connection itself, for the route's measurement (`sampler`).
+    pub(crate) quic_conn: citadel_wire::exports::Connection,
 }
 
 /// Wraps `p2p_stream` for the P2P connection to `facts.v_conn`'s peer.
@@ -89,6 +91,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         .take_p2p_connection()
         .ok_or_else(|| generic_error("P2P Stream did not have QUIC connection loaded"))?;
     let handshake_rtt = quic_conn.rtt();
+    let measured_conn = quic_conn.clone();
     let udp_conn = QuicUdpSocketConnector::new(quic_conn, local_bind_addr);
 
     log::trace!(target: "citadel", "[P2P-stream {}] New stream from {:?}", from_listener.if_true("listener").if_false("client"), remote_peer);
@@ -149,5 +152,6 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         remote,
         stopper_rx,
         handshake_rtt,
+        quic_conn: measured_conn,
     })
 }

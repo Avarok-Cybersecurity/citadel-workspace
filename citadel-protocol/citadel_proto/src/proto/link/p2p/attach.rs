@@ -39,6 +39,7 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         remote,
         stopper_rx,
         handshake_rtt,
+        quic_conn,
     } = wrapped;
     let implcid = session_cid.get().unwrap_or(0);
     let writer_future = CitadelSession::<R, T>::outbound_stream(
@@ -78,6 +79,7 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
                 rtt: Some(handshake_rtt),
             };
             endpoint.p2p_path.set_attached(facts.path, quality);
+            super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn);
         }
     }
 

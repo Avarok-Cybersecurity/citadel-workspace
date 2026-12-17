@@ -125,6 +125,12 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn.clone());
     #[cfg(target_family = "wasm")]
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn);
+    crate::proto::peer::p2p_select_driver::spawn(
+        guard.cell().clone(),
+        session.session_manager.path_ranking(),
+        session.session_manager.path_switch_config(),
+        crate::proto::peer::p2p_select_driver::SelectFacts::of(&plan),
+    );
     #[cfg(not(target_family = "wasm"))]
     let managed = managed.map(|pending| pending.with_plan(plan.clone(), needs_turn, turn));
     // The channel is usable over the relay now; the campaign releases it (the receiver at once,

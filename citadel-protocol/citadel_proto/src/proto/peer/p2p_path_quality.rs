@@ -4,8 +4,11 @@
 
 use std::time::Duration;
 
+use citadel_io::time::Instant;
 use citadel_io::Mutex;
-use citadel_types::proto::SmoothedRtt;
+#[cfg(not(target_family = "wasm"))]
+use citadel_types::proto::LinkSample;
+use citadel_types::proto::{LinkEstimator, PathMeasurement};
 use citadel_wire::udp_traversal::turn_relay::{AllocationSample, RelayChoice, TurnRelayIdentity};
 
 use super::p2p_path::P2pPathCell;
@@ -29,16 +32,35 @@ impl RouteQuality {
     };
 }
 
-#[derive(Default)]
-pub(crate) struct PathQuality(Mutex<(RelayChoice, SmoothedRtt)>);
+/// The current route's relay choice and running estimate, and which attach this is.
+pub(crate) struct PathQuality {
+    state: Mutex<RouteState>,
+    /// The estimate's clock: readings are timed from here.
+    origin: Instant,
+}
+
+#[derive(Debug, Default)]
+struct RouteState {
+    relay: RelayChoice,
+    estimate: LinkEstimator,
+    /// Bumped by every attach, so a sampler of an earlier route stops.
+    epoch: u64,
+}
+
+impl Default for PathQuality {
+    fn default() -> Self {
+        Self {
+            state: Mutex::default(),
+            origin: Instant::now(),
+        }
+    }
+}
 
 // By hand: the browser's `Mutex` has no `Debug`.
 impl std::fmt::Debug for PathQuality {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (choice, rtt) = &*self.0.lock();
         f.debug_tuple("PathQuality")
-            .field(choice)
-            .field(rtt)
+            .field(&*self.state.lock())
             .finish()
     }
 }
@@ -46,11 +68,20 @@ impl std::fmt::Debug for PathQuality {
 impl PathQuality {
     /// Forgets the previous route's and starts from `quality`.
     pub(super) fn attach(&self, quality: RouteQuality) {
-        let mut rtt = SmoothedRtt::default();
+        let now = self.now();
+        let mut state = self.state.lock();
+        let mut estimate = LinkEstimator::default();
         if let Some(sample) = quality.rtt {
-            rtt.observe(sample);
+            estimate.observe_rtt(now, sample);
         }
-        *self.0.lock() = (quality.relay, rtt);
+        state.relay = quality.relay;
+        state.estimate = estimate;
+        state.epoch = state.epoch.wrapping_add(1);
+    }
+
+    /// How far the estimate's clock has run.
+    pub(crate) fn now(&self) -> Duration {
+        self.origin.elapsed()
     }
 }
 
@@ -58,25 +89,59 @@ impl P2pPathCell {
     /// The TURN relay carrying the current route, by the name the application gave its server;
     /// `None` off TURN, when the peer allocated, or when the server was given no name.
     pub fn relay(&self) -> Option<TurnRelayIdentity> {
-        self.quality().0.lock().0.relay.clone()
+        self.quality().state.lock().relay.relay.clone()
     }
 
     /// How long each relay took to allocate in the race that chose the current TURN route: kept
     /// for the topology graph. Empty off TURN and when the peer allocated.
     pub fn relay_samples(&self) -> Vec<AllocationSample> {
-        self.quality().0.lock().0.samples.clone()
+        self.quality().state.lock().relay.samples.clone()
     }
 
     /// The current route's smoothed round trip; `None` until one was measured, and on the server
     /// relay.
     pub fn smoothed_rtt(&self) -> Option<Duration> {
-        self.quality().0.lock().1.get()
+        self.measurement().rtt
+    }
+
+    /// What the current route's own traffic says of it (round trip, jitter, loss, delivery
+    /// rate); nothing on the server relay.
+    pub fn measurement(&self) -> PathMeasurement {
+        let quality = self.quality();
+        quality.state.lock().estimate.measurement(quality.now())
     }
 
     /// Folds a round-trip `sample` of the current route into its average.
-    #[allow(dead_code)] // The P1 samplers (DirectProbe, QUIC stats) feed this.
+    #[cfg(test)]
     pub(crate) fn observe_rtt(&self, sample: Duration) -> Duration {
-        self.quality().0.lock().1.observe(sample)
+        let quality = self.quality();
+        let now = quality.now();
+        let mut state = quality.state.lock();
+        state.estimate.observe_rtt(now, sample);
+        state.estimate.measurement(now).rtt.unwrap_or(sample)
+    }
+
+    /// Which attach the current route is; changes with every route.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn route_epoch(&self) -> u64 {
+        self.quality().state.lock().epoch
+    }
+
+    /// Folds a reading of route `epoch`'s transport counters in, unless the route has changed
+    /// since. `false` once it has: the reader should stop.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn observe_link(
+        &self,
+        epoch: u64,
+        reading: impl FnOnce(Duration) -> LinkSample,
+    ) -> bool {
+        let quality = self.quality();
+        let mut state = quality.state.lock();
+        if state.epoch != epoch {
+            return false;
+        }
+        state.estimate.observe(reading(quality.now()));
+        true
     }
 }
 

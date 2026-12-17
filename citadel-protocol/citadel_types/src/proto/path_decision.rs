@@ -129,9 +129,7 @@ fn needed(
 
 /// Whether any measured figure is past the floor.
 fn breaches(q: &MeasuredQuality, floor: &QualityFloor) -> bool {
-    q.rtt.is_some_and(|rtt| rtt > floor.max_rtt)
-        || q.loss_pct.is_some_and(|loss| loss > floor.max_loss_pct)
-        || q.jitter.is_some_and(|jitter| jitter > floor.max_jitter)
+    floor.breached_by(q)
 }
 
 /// The best of `candidates`: those meeting the floor first, then by [`rank`].
