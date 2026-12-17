@@ -69,6 +69,7 @@ mod sign_in_wire;
 mod supervisor;
 mod topology;
 mod turn;
+mod turn_test;
 pub use chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 mod updates;
 pub mod wire_bytes;
@@ -149,6 +150,10 @@ pub use sign_in_wire::{
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
 pub use topology::*;
 pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
+pub use turn_test::{
+    summarize as summarize_turn_test, TurnTestAttempt, TurnTestFailure, TurnTestRefusal,
+    TurnTestResponse, TurnTestTransport,
+};
 pub use updates::{UpdateAvailable, UpdateInstall, UpdateStatus};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
@@ -1466,6 +1471,8 @@ pub enum InternalServiceResponse {
     AppNetUsage(AppNetUsage),
     LinkPreviewResponse(LinkPreviewResponse),
     LinkPreviewFailure(LinkPreviewFailure),
+    TurnTestResponse(TurnTestResponse),
+    TurnTestFailure(TurnTestFailure),
     AppKvResponse(AppKvResponse),
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
@@ -2446,6 +2453,16 @@ pub enum InternalServiceRequest {
         #[debug(with = plaintext_debug_fmt)]
         url: String,
     },
+    /// "Test connection" for one of the workspace's own TURN servers: the agent asks the
+    /// workspace server for its credentials (needs `ManageNetwork`), keeps them, and performs a
+    /// TURN Allocate on each URL from this device. Answered with `TurnTestResponse` or
+    /// `TurnTestFailure`; neither carries a host or a credential.
+    TestTurnServer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        server_id: String,
+    },
     /// An app's host egress (`net.host`), outbound from this agent only; see `apps_net.rs`.
     /// Answered with `AppFetchResponse`, or with `stream` by `AppFetchStreamHead`, chunks
     /// against credit and `AppFetchStreamEnd`; `AppFetchFailure` otherwise.
@@ -3147,6 +3164,7 @@ impl InternalServiceRequest {
             Self::IdentityBinding { cid, .. } => Some(*cid),
             Self::BrowserConsole { cid, .. } => Some(*cid),
             Self::FetchLinkPreview { cid, .. } => Some(*cid),
+            Self::TestTurnServer { cid, .. } => Some(*cid),
             Self::AppFetch { cid, .. }
             | Self::AppFetchCredit { cid, .. }
             | Self::AppFetchCancel { cid, .. }

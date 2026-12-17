@@ -88,6 +88,7 @@ citadel_types = { path = "../citadel-protocol/citadel_types", default-features =
 citadel_crypt = { path = "../citadel-protocol/citadel_crypt", default-features = false }
 citadel_io = { path = "../citadel-protocol/citadel_io", default-features = false }
 citadel_proto = { path = "../citadel-protocol/citadel_proto", default-features = false }
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
 # Tests only: a Flat group's application ciphertext, measured against the topic cap (app_topic.rs).
 citadel_treekem = { path = "../citadel-protocol/citadel_treekem" }
 # The account's device ids (`device_cert`) the ILM peer address names; also the server-side

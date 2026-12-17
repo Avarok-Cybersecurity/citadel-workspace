@@ -117,6 +117,7 @@ pub mod updates;
 pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_handoff;
+pub mod workspace_relays;
 pub(crate) use tick_updater::spawn_tick_updater;
 
 pub type RatchetType = StackedRatchet;
@@ -215,6 +216,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
+    /// The workspace's own TURN servers, held per session in memory, when the binary supplied
+    /// their encoding (kernel/workspace_relays); `None` races Citadel's relays alone.
+    pub(crate) workspace_relays: Option<Arc<workspace_relays::WorkspaceRelayCache>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -295,6 +299,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             apps: self.apps.clone(),
             link_previews: self.link_previews.clone(),
             identity: self.identity.clone(),
+            workspace_relays: self.workspace_relays.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -366,6 +371,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             apps: Default::default(),
             link_previews: None,
             identity: None,
+            workspace_relays: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),
@@ -426,6 +432,17 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
             .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Race the workspace's own TURN servers beside Citadel's, asking each session's server for
+    /// them in `codec`'s encoding (kernel/workspace_relays). A service that never calls this
+    /// races Citadel's relays alone.
+    pub fn with_workspace_relays(
+        mut self,
+        codec: Arc<dyn workspace_relays::WorkspaceRelayCodec>,
+    ) -> Self {
+        self.workspace_relays = Some(Arc::new(workspace_relays::WorkspaceRelayCache::new(codec)));
         self
     }
 
