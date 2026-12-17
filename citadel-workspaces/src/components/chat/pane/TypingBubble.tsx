@@ -10,13 +10,16 @@
  * left where they are. Decoration only: TypingAnnouncer says who started typing, once.
  */
 import '@/styles/typing-pill.css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Typist } from '@/lib/chat/transport/chat-transport';
 import { AvatarGroup, type AvatarGroupPerson } from '@/components/shared/avatar-group/AvatarGroup';
 import type { GroupNoun } from '@/components/shared/avatar-group/avatar-group-layout';
 import { BUBBLE_BOX, getBubbleStyles } from '@/components/p2p/bubbles/types';
 import { BUBBLE_ROW } from '@/components/p2p/bubbles/BubbleColumn';
 import { TYPING_AVATARS_MAX, typistsLabel } from '@/lib/chat/typing/typing-words';
+
+/** How long a closed bubble keeps its contents: the slot's longest transition (typing-pill.css), and a frame. */
+export const TYPING_BUBBLE_CLOSE_MS: number = 240;
 
 const NOUN: GroupNoun = { one: 'person typing', many: 'people typing' };
 
@@ -31,13 +34,20 @@ export function TypingBubble({ typing, namesSenders }: TypingBubbleProps): JSX.E
   const last: React.MutableRefObject<readonly Typist[]> = useRef<readonly Typist[]>(typing);
   useEffect((): void => { if (typing.length > 0) last.current = typing; });
   const on: boolean = typing.length > 0;
+  // Emptied once closed: a collapsed row still holding the bubble is content clipped out of sight.
+  const [held, setHeld] = useState<boolean>(on);
+  useEffect((): (() => void) | void => {
+    if (on) { setHeld(true); return; }
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => setHeld(false), TYPING_BUBBLE_CLOSE_MS);
+    return (): void => clearTimeout(timer);
+  }, [on]);
   const shown: readonly Typist[] = on ? typing : last.current;
   const label: string | null = namesSenders ? typistsLabel(shown) : null;
   const people: AvatarGroupPerson[] = shown.map((t: Typist): AvatarGroupPerson => ({ username: t.username, name: t.name, online: null }));
   return (
     <div aria-hidden="true" className="typing-bubble-slot" data-typing={on} data-testid="chat-typing-bubble">
       <div className="min-h-0 overflow-hidden">
-        <div className={`${BUBBLE_ROW} typing-bubble pt-[14px]`}>
+        {(on || held) && <div className={`${BUBBLE_ROW} typing-bubble pt-[14px]`}>
           {namesSenders && people.length > 0 && (
             <AvatarGroup people={people} total={people.length} layout="stack" size={28} max={TYPING_AVATARS_MAX}
               surface="background" presence={false} noun={NOUN} availablePx={null} onOpen={null} />
@@ -50,7 +60,7 @@ export function TypingBubble({ typing, namesSenders }: TypingBubbleProps): JSX.E
               <span className="typing-dots"><span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" /></span>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

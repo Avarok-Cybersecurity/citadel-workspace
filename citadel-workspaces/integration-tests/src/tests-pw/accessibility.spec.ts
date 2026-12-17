@@ -621,40 +621,32 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
     await expectNoBlockingViolations(page, 'messages');
   });
 
-  // WCAG 2.4.2. Asserted against the RUNNING app, not the component: the unit
-  // tests prove titleForPath maps routes to distinct names, which says nothing
-  // about whether <DocumentTitle /> is actually mounted. Every route shared one
-  // title before this, so a screen reader announced the same page name wherever
-  // you navigated and every history entry looked identical.
+  // WCAG 2.4.2, against the RUNNING app: <DocumentTitle /> must be mounted and
+  // write a real title, not leave index.html's one title in place. Inside a
+  // workspace the tab reads "(N) <Workspace>" on every route, like a mail or
+  // chat tab, by the owner's decision (2026-12-16; DocumentTitle.tsx,
+  // lib/document-title.ts): the workspace name, with the bell's count while
+  // anything waits. Routes outside the workspace keep their own titles, which
+  // the unit tests of titleForPath cover.
   //
-  // Each route asserts its OWN expected title rather than "it changed from the
-  // last one". The relative version passed in isolation and failed in sequence:
-  // it polled for "different from previous" and then read the title again, so a
-  // route still mid-settle was recorded as that route's title and the next
-  // comparison ran against a value that was never real.
-  test('each route has its own page title', async () => {
-    const expected: ReadonlyArray<readonly [string, RegExp]> = [
-      ['/workspace', /^Workspace ·/],
-      ['/messages', /^Messages ·/],
-      ['/directory', /^Directory ·/],
-    ];
-
+  // Each route is polled for the expected shape, not "changed from the last
+  // one": a route still settling must not be recorded as that route's title.
+  test('each workspace route names the workspace in its title', async () => {
+    const workspaceTitle: RegExp = /^(\(\d+\) )?[^·]+$/;
     const seen: string[] = [];
-    for (const [path, pattern] of expected) {
+    for (const path of ['/workspace', '/messages', '/directory']) {
       await page.evaluate((p) => {
         window.history.pushState({}, '', p);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }, path);
 
       await expect
-        .poll(() => page.title(), { timeout: 15_000, message: `${path} should set its own title` })
-        .toMatch(pattern);
-      seen.push(await page.title());
+        .poll(() => page.title(), { timeout: 15_000, message: `${path} should name the workspace` })
+        .toMatch(workspaceTitle);
+      seen.push((await page.title()).replace(/^\(\d+\) /, ''));
     }
 
-    expect(new Set(seen).size, `routes must not share a title, got ${JSON.stringify(seen)}`).toBe(
-      seen.length,
-    );
+    expect(new Set(seen).size, `every workspace route must name the same workspace, got ${JSON.stringify(seen)}`).toBe(1);
   });
 
   // The workspace had NO landmarks at all — no main, no nav, nothing — and 43

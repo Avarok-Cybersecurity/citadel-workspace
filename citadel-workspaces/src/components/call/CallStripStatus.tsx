@@ -79,7 +79,12 @@ function useAnnouncement(phase: CallPhase, title: string): string {
 
 function Indicator({ phase }: { phase: CallPhase }): JSX.Element | null {
   if (phase === 'reconnecting') {
-    return <span aria-hidden="true" className="h-[11px] w-[11px] shrink-0 animate-spin rounded-full border-2 border-warning-emphasis/30 border-t-warning-emphasis" />;
+    // The ring turns inside a still box: a turning square's corners would push the row's edges.
+    return (
+      <span aria-hidden="true" className="block h-[11px] w-[11px] shrink-0">
+        <span className="block h-full w-full animate-spin rounded-full border-2 border-warning-emphasis/30 border-t-warning-emphasis" />
+      </span>
+    );
   }
   if (phase === 'active' || phase === 'connecting') {
     return (
@@ -103,13 +108,14 @@ export function CallStripStatus({ phase, title, group, count, video, path, muted
   return (
     <span className="flex min-w-0 items-center gap-[6px] whitespace-nowrap text-xs text-muted-foreground" data-testid="call-status">
       <Indicator phase={phase} />
-      <span className={cn('font-medium', tone)} data-testid={TESTID[phase]}>{words}</span>
+      <span className={cn('min-w-0 truncate font-medium', tone)} data-testid={TESTID[phase]}>{words}</span>
       {timing && (
-        <>
-          <span aria-hidden="true" className="opacity-60">·</span>
-          {/* Hidden from readers: a live value that ticks once a second makes a reader unusable. */}
-          <span className="tabular-nums" aria-hidden="true" data-testid="call-duration">{duration}</span>
-        </>
+        // Hidden from readers: a live value that ticks once a second makes a reader unusable. The
+        // clock gives way first on a narrow header; the state words truncate only after it is gone.
+        <span aria-hidden="true" className="min-w-0 shrink-[999] truncate">
+          <span className="opacity-60">·</span>
+          <span className="ml-[6px] tabular-nums" aria-hidden="true" data-testid="call-duration">{duration}</span>
+        </span>
       )}
       {!phone && path !== null && path.kind !== 'reconnecting' && timing && (
         <>

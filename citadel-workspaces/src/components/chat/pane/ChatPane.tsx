@@ -142,7 +142,7 @@ function ConversationPane({ transport, header, pause, titleBarNote, apps }: Chat
     <TransferReaderContext.Provider value={readTransfer}>
     <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="They wait above the message box until you press Send." {...fileSend.drop}>
       {header(status)}
-      <TypingAnnouncer typing={list.typing} />
+      {features.typing && <TypingAnnouncer typing={list.typing} />}
       {!documentShown && !tabRowFolded && <div className="contents" data-while-typing="away">{tabBar}</div>}
 
       {shownApp !== null && apps !== null ? <ConversationAppPane key={shownApp} appId={shownApp} place={apps} tabId={CONVERSATION_TAB} /> : (
@@ -177,7 +177,7 @@ function ConversationPane({ transport, header, pause, titleBarNote, apps }: Chat
               onReactMessage={features.reactions ? list.handleReactMessage : null}
               unreadFromId={pane.opening?.kind === 'unread' ? pane.opening.firstUnreadId : null}
               frequentReactions={pane.frequentReactions} onReactionAdded={browserEmojiUsage.record}
-              typing={list.typing}
+              typing={features.typing ? list.typing : null}
             />
             </SeenByContext.Provider>
             <NewMessagesPill count={pane.stick.unseen} onView={pane.stick.reveal} />

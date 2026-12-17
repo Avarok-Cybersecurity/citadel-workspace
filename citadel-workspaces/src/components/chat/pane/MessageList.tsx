@@ -70,8 +70,9 @@ interface MessageListProps {
   awaitingAcceptFrom: string | null;
   /** The first message unread when the chat opened; the "New messages" divider sits above it. */
   unreadFromId: string | null;
-  /** Whoever is typing now: a bubble of dots under the newest message. */
-  typing: readonly Typist[];
+  /** Whoever is typing now: a bubble of dots under the newest message. Null where nobody can type
+   * at the other end (the scratchpad): no bubble is drawn at all. */
+  typing: readonly Typist[] | null;
 }
 
 const authorOf = (m: ChatMessage): string => m.author.name;
@@ -184,7 +185,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
           ))}
         </div>
         {/* Outside the log: the dots are not a message to announce (TypingAnnouncer says who started). */}
-        <TypingBubble typing={typing} namesSenders={namesSenders} />
+        {typing !== null && <TypingBubble typing={typing} namesSenders={namesSenders} />}
       </ScrollArea>
       </DeliveryTicksContext.Provider>
       </AwaitingAcceptContext.Provider>

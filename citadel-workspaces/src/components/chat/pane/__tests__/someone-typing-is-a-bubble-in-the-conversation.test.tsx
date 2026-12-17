@@ -7,10 +7,11 @@
  * bubble and the announcer are production code.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup, act } from '@testing-library/react';
+import { render, screen, cleanup, act, waitFor } from '@testing-library/react';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { clearAllDraftsForTests } from '@/lib/chat/draft-store';
 import { ChatPane } from '../ChatPane';
+import { TYPING_BUBBLE_CLOSE_MS } from '../TypingBubble';
 import { fakeTransport, fakeMessage, type FakeOptions, type Recorded } from '@/lib/chat/transport/__tests__/doubles/fake-transport';
 import type { Typist } from '@/lib/chat/transport/chat-transport';
 
@@ -123,5 +124,24 @@ describe('someone typing in a group', () => {
     typing(recorded, []);
     expect(bubble().dataset.typing).toBe('false');
     expect(screen.getByTestId('chat-typing-who')).toHaveTextContent('Ada');
+  });
+
+  it('empties the closed row once it has closed, so nothing sits clipped out of sight', async () => {
+    const recorded: Recorded = await renderPane(GROUP);
+    expect(bubble().querySelector('.typing-bubble')).toBeNull();
+    typing(recorded, [ada]);
+    typing(recorded, []);
+    expect(bubble().querySelector('.typing-bubble')).not.toBeNull();
+    await waitFor((): void => { expect(bubble().querySelector('.typing-bubble')).toBeNull(); }, { timeout: TYPING_BUBBLE_CLOSE_MS * 4 });
+    typing(recorded, [ada]);
+    expect(screen.getByTestId('chat-typing-who')).toHaveTextContent('Ada');
+  });
+});
+
+describe('a conversation nobody can type into from the other end (the scratchpad)', () => {
+  it('draws no typing bubble and no typing announcer', async () => {
+    await renderPane({ ...PEER, stated: { ...PEER.stated, deliveryTicks: false }, ports: { ...PEER.ports, status: false } });
+    expect(screen.queryByTestId('chat-typing-bubble')).toBeNull();
+    expect(screen.queryByTestId('chat-typing-announcement')).toBeNull();
   });
 });

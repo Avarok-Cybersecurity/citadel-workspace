@@ -51,7 +51,7 @@
 }
 
 .np-canvas .np-minimap { width: 150px; height: 96px; margin: 12px; border-radius: 10px; border: 1px solid hsl(var(--border)); background: hsl(var(--card) / 0.92); overflow: hidden; }
-.np-canvas .np-minimap svg { width: 150px; height: 96px; }
+.np-canvas .np-minimap svg { display: block; width: 100%; height: 100%; }
 .np-canvas .np-minimap .np-mm { fill: hsl(var(--muted-foreground) / 0.45); }
 .np-canvas .np-minimap .np-mm-on { fill: hsl(var(--primary-accent)); }
 .np-canvas .np-minimap .react-flow__minimap-mask { fill: hsl(var(--card) / 0.55); stroke: hsl(var(--primary-accent)); stroke-width: 1.5; }
