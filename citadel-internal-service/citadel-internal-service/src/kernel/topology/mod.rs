@@ -5,11 +5,13 @@ mod change;
 mod edges;
 pub(crate) mod emit;
 mod facts;
+mod hop;
 mod layout;
 pub(crate) mod map;
 mod nodes;
 pub(crate) mod origin;
 mod policy;
+pub(crate) mod standby;
 pub(crate) mod state;
 
 use crate::kernel::CitadelWorkspaceService;
