@@ -14,10 +14,11 @@
 //!    peer has not acknowledged is sent again on it, so no reliable message is lost. A media
 //!    call follows the route's new UDP channel (`PeerChannel::take_restored_udp`), a brief glitch
 //!    rather than an end.
-//! 5. Each end tells the other whether it moved. Both moved: the old route is stopped, or a TURN
-//!    route is kept warm, carrying nothing, while a call holds the connection
-//!    (`PathSwitchConfig::relay_keepalive_until_call_end`). Only one moved: both cut their route
-//!    and the link manager heals the pair from the server relay, as after any loss.
+//! 5. Each end tells the other whether it moved. Both moved: the old route is stopped, or kept
+//!    warm, carrying nothing, while a call holds the connection (`keep::keeps_warm`; a TURN route
+//!    by `PathSwitchConfig::relay_keepalive_until_call_end`), ready to replace the new route at
+//!    once should it be lost (`link::p2p::standby`). Only one moved: both cut their route and the
+//!    link manager heals the pair from the server relay, as after any loss.
 //!
 //! Only a pair whose two ends agreed a stage order at their key exchange runs this (both at or
 //! after `PATH_MOVES_SINCE`, both stages signed): both ends then know the other takes part.
@@ -26,7 +27,6 @@ use std::sync::Arc;
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
-use citadel_io::Mutex;
 use citadel_link::{PathStage, RouteId, TimedStage};
 use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 use citadel_types::proto::UdpMode;
@@ -105,7 +105,6 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
     let ctx = &establisher.ctx;
     let cell = ctx.cell.clone();
     cell.move_slot().enable_moves();
-    let standby: Arc<Mutex<Option<DirectP2PRemote>>> = Arc::default();
     let leads = pair_role::leads(ctx.local_cid, ctx.peer_cid);
     let (waits, steps) = (ctx.app.on(PATH_MOVE), ctx.app.on(PATH_MOVE_STEP));
     let moving = async {
@@ -133,20 +132,12 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
             let Ok(peer_moved) = steps.sync_exchange_payload(moved).await else {
                 return;
             };
-            settle(
-                &establisher,
-                left,
-                moved,
-                peer_moved,
-                mine.on,
-                &settings,
-                &standby,
-            );
+            settle(&establisher, left, moved, peer_moved, mine.on, &settings);
         }
     };
     citadel_io::tokio::select! {
         _ = moving => {}
-        _ = keep::release_when_idle(cell.clone(), standby.clone()) => {}
+        _ = keep::release_when_idle(establisher.ctx.clone()) => {}
     }
     std::future::pending().await
 }
@@ -201,7 +192,6 @@ fn settle<R: Ratchet, T: PlatformOps>(
     peer_moved: bool,
     from: Leg,
     settings: &MoveSettings,
-    standby: &Mutex<Option<DirectP2PRemote>>,
 ) {
     let ctx = &establisher.ctx;
     if moved != peer_moved {
@@ -215,16 +205,20 @@ fn settle<R: Ratchet, T: PlatformOps>(
     let Some(left) = left else {
         return;
     };
-    let keep_warm =
-        from == Leg::Turn && settings.keep_relay_for_calls && ctx.cell.release_slot().is_held();
-    match keep_warm {
-        true => {
-            log::info!(target: "citadel", "Keeping the TURN route to peer {} warm until the call ends", ctx.peer_cid);
-            if let Some(previous) = standby.lock().replace(left) {
-                route_move::stop(previous);
-            }
-        }
+    let drained = from_path(from).is_some_and(|p| ctx.cell.move_slot().draining(p).is_some());
+    let held = ctx.cell.release_slot().is_held();
+    match keep::keeps_warm(from, held, settings.keep_relay_for_calls, drained) {
+        true => keep::keep_warm(ctx, left),
         false => route_move::stop(left),
+    }
+}
+
+/// The path a leg names, for a P2P leg.
+fn from_path(leg: Leg) -> Option<P2pPath> {
+    match leg {
+        Leg::Direct => Some(P2pPath::Direct),
+        Leg::Turn => Some(P2pPath::Turn),
+        Leg::ServerRelay => None,
     }
 }
 

@@ -1520,6 +1520,27 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         Ok(())
     }
 
+    /// Records what the next P2P connection with `peer_cid` is for (`SetPeerConnectIntent`).
+    pub fn set_peer_connect_intent(
+        &self,
+        session_cid: u64,
+        peer_cid: u64,
+        traffic: citadel_types::proto::TrafficClass,
+    ) -> Result<(), NetworkError> {
+        let this = inner!(self);
+        let sess = &this
+            .sessions
+            .sole(session_cid)
+            .ok_or_else(|| error!(ErrorCode::SessionManagerNotActiveSession, session_cid))?
+            .1;
+        crate::proto::peer::connect_intent::record(
+            &mut inner_mut_state!(sess.state_container),
+            peer_cid,
+            traffic,
+        );
+        Ok(())
+    }
+
     /// Probes the server of `session_cid` now; the outcome reaches the kernel under `ticket` as
     /// [`NodeResult::ServerProbe`], an `Error` one when there is no such session.
     pub fn probe_server(&self, session_cid: u64, ticket: Ticket, timeout: std::time::Duration) {

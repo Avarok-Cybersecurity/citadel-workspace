@@ -15,6 +15,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, PeerChannelCreated};
 use crate::proto::peer::channel::{PeerChannel, UdpChannel};
 use crate::proto::peer::class_gates::ClassGates;
+use crate::proto::peer::connect_intent;
 use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
 use crate::proto::peer::kex_order;
 use crate::proto::peer::kex_path::{self, KexPath};
@@ -123,6 +124,11 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     let terms = guard.cell().move_slot().kex_terms();
     let orders = kex_order::agreed(&ranking, terms.own_signed, terms.peer);
     guard.cell().move_slot().set_orders(orders);
+    let for_call =
+        connect_intent::take_for_call(&mut inner_mut_state!(session.state_container), peer_cid);
+    if for_call {
+        guard.cell().move_slot().ask_media_attempt();
+    }
     let stamped = kex_path::stamped_plan(kex_path.as_ref());
     guard
         .cell()

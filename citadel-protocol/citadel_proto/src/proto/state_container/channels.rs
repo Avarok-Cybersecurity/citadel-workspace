@@ -192,6 +192,7 @@ impl<R: Ratchet> StateContainerInner<R> {
                 .expect("Should be set at beginning of session or on first SYN packet"),
             from_listener: false,
             route_id: crate::proto::peer::p2p_conn_handler::next_route_id(),
+            revival: None,
         };
 
         // C2S connections don't have simultaneous connect races, so pass implcid=0

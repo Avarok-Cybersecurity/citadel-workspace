@@ -108,4 +108,10 @@ pub(crate) struct RelayedPath {
     pub(crate) route: P2pRoute,
     /// The relay this end allocated on, by name, and what the race that chose it measured.
     pub(crate) relay: RelayChoice,
+    /// Whether this end's allocation is going away (`TurnAllocation::renewal`), when it
+    /// allocated one.
+    pub(crate) renewal: Option<Renewal>,
 }
+
+/// An allocation's renewal state as it changes: `true` once it is going away.
+pub(crate) type Renewal = citadel_io::tokio::sync::watch::Receiver<bool>;

@@ -173,6 +173,8 @@ mod transfer_error;
 pub(crate) mod transfer_pins;
 mod vconn_end;
 pub(crate) mod virtual_connections;
+#[cfg(not(target_family = "wasm"))]
+mod warm_standby;
 pub(crate) use monitoring::server_keep_alive_timeout_ns;
 pub(crate) use virtual_connections::RouteEnd;
 
@@ -218,6 +220,9 @@ pub struct StateContainerInner<R: Ratchet> {
     /// TURN relay configuration the application supplied for the next P2P attempt with a peer.
     /// Taken (not cloned) when that attempt decides its plan, so credentials never outlive it.
     pub(crate) peer_turn_configs: HashMap<u64, TurnRelayConfig>,
+    /// What the next P2P connection with each peer is for, when it is for a call
+    /// (`peer::connect_intent`).
+    pub(crate) peer_connect_intents: HashMap<u64, citadel_types::proto::TrafficClass>,
     pub(super) udp_primary_outbound_tx: Option<OutboundUdpSender>,
     pub(super) kernel_tx: UnboundedSender<NodeResult<R>>,
     pub(super) active_virtual_connections: HashMap<u64, VirtualConnection<R>>,
@@ -461,6 +466,10 @@ impl<R: Ratchet> VirtualConnection<R> {
 
 pub struct EndpointChannelContainer<R: Ratchet> {
     pub(crate) direct_p2p_remote: Option<DirectP2PRemote>,
+    /// A route a move left, kept open and carrying nothing while a call holds the connection
+    /// (`warm_standby`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) warm_standby: Option<DirectP2PRemote>,
     /// Shared with the application's `PeerChannel`.
     pub(crate) p2p_path: P2pPathCell,
     /// Messages sent over the direct route and not yet acknowledged, re-sent when that route ends.
@@ -688,6 +697,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             outgoing_peer_connect_attempts: Default::default(),
             peer_closings: Default::default(),
             peer_turn_configs: Default::default(),
+            peer_connect_intents: Default::default(),
             file_transfer_handles: DashMap::new(),
             group_channels: Default::default(),
             group_cgka: Default::default(),

@@ -76,3 +76,20 @@ fn no_move_unless_both_ends_are_on_the_same_p2p_path() {
         Some(PathStage::Direct)
     );
 }
+
+/// What a move leaves is kept warm only while a call holds the connection, and never drained:
+/// a TURN route by the node's keep-warm setting, a direct one (no relay to pay) always.
+#[test]
+fn the_route_a_move_left_is_kept_warm_only_for_a_call() {
+    use super::keep::keeps_warm;
+    use Leg::*;
+    assert!(keeps_warm(Turn, true, true, false));
+    assert!(keeps_warm(Direct, true, false, false));
+    // The controls: no call, keep-warm off for a relay, a drained route, the server relay.
+    assert!(!keeps_warm(Turn, false, true, false));
+    assert!(!keeps_warm(Direct, false, true, false));
+    assert!(!keeps_warm(Turn, true, false, false));
+    assert!(!keeps_warm(Turn, true, true, true));
+    assert!(!keeps_warm(Direct, true, true, true));
+    assert!(!keeps_warm(ServerRelay, true, true, false));
+}

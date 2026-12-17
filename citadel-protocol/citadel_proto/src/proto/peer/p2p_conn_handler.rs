@@ -51,7 +51,19 @@ pub struct DirectP2PRemote {
     /// Identifies this route among every route a node attaches, so the handler of a route that
     /// ended can tell whether it is still the connection's route.
     pub(crate) route_id: u64,
+    /// What brings the route back into service after it waited as a warm standby
+    /// (`link::p2p::standby`); `None` for a route that cannot be kept warm, and always in a
+    /// browser, whose routes are not its own to revive (the type is uninhabited there).
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) revival: Option<Box<RouteRevival>>,
 }
+
+/// A native route's [`crate::proto::link::p2p::standby::RouteRevival`]; nothing is kept warm in a
+/// browser.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) type RouteRevival = crate::proto::link::p2p::standby::RouteRevival;
+#[cfg(target_family = "wasm")]
+pub(crate) type RouteRevival = std::convert::Infallible;
 
 /// A fresh [`DirectP2PRemote::route_id`].
 pub(crate) fn next_route_id() -> u64 {
@@ -81,6 +93,7 @@ impl DirectP2PRemote {
             p2p_primary_stream,
             from_listener,
             route_id,
+            revival: None,
         }
     }
 }
@@ -190,6 +203,7 @@ pub(crate) mod native_p2p {
             session_security_settings,
             path,
             relay,
+            renewal: None,
         };
         let wrapped = wrap_p2p_stream(p2p_stream, session_cid, session, kernel_tx, facts)?;
         attach_p2p_stream(wrapped, Attach::Upgrade).map(drop)

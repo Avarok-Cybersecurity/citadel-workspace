@@ -279,6 +279,7 @@ struct PeerConnectionSettings {
     ensure_registered: bool,
     peer_session_password: Option<PreSharedKey>,
     turn: Option<TurnRelayConfig>,
+    connect_intent: Option<citadel_types::proto::TrafficClass>,
 }
 
 pub struct AddedPeer {
@@ -289,6 +290,7 @@ pub struct AddedPeer {
     udp_mode: Option<UdpMode>,
     peer_session_password: Option<PreSharedKey>,
     turn: Option<TurnRelayConfig>,
+    connect_intent: Option<citadel_types::proto::TrafficClass>,
 }
 
 impl AddedPeer {
@@ -303,6 +305,7 @@ impl AddedPeer {
             ensure_registered: self.ensure_registered,
             peer_session_password: self.peer_session_password,
             turn: self.turn,
+            connect_intent: self.connect_intent,
         };
 
         self.list.inner.push(new);
@@ -319,6 +322,13 @@ impl AddedPeer {
     /// too). Without it, peers whose NATs defeat hole punching stay relayed through the server.
     pub fn with_turn_config(mut self, turn: TurnRelayConfig) -> Self {
         self.turn = Some(turn);
+        self
+    }
+
+    /// Says what this P2P connection is being made for (`ProtocolRemoteTargetExt::set_connect_intent`):
+    /// one made for a call runs media's agreed stage order from its first path attempt.
+    pub fn with_connect_intent(mut self, traffic: citadel_types::proto::TrafficClass) -> Self {
+        self.connect_intent = Some(traffic);
         self
     }
 
@@ -392,6 +402,7 @@ impl PeerConnectionSetupAggregator {
             udp_mode: None,
             peer_session_password: None,
             turn: None,
+            connect_intent: None,
         }
     }
 }
@@ -511,6 +522,7 @@ where
                 ensure_registered,
                 peer_session_password,
                 turn,
+                connect_intent,
             } = peer_to_connect;
 
             let task = async move {
@@ -577,6 +589,9 @@ where
 
                     if let Some(turn) = turn {
                         handle.set_turn_config(Some(turn)).await?;
+                    }
+                    if let Some(traffic) = connect_intent {
+                        handle.set_connect_intent(traffic).await?;
                     }
 
                     handle
