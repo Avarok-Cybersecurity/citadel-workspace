@@ -7,6 +7,8 @@ pub(crate) mod emit;
 mod facts;
 mod layout;
 pub(crate) mod map;
+mod nodes;
+mod policy;
 pub(crate) mod state;
 
 use crate::kernel::CitadelWorkspaceService;

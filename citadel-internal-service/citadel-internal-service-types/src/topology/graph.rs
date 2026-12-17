@@ -38,6 +38,10 @@ pub struct LiveNetworkTopology<W> {
     pub timestamp: i64,
     /// Peers left out to bound the snapshot (DESIGN.md §4.5), counted here.
     pub omitted_peers: u32,
+    /// The policy this session's selection follows; `None` until a peer connection's selection
+    /// has started (the node states it to each connection).
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub policy: Option<super::PathPolicyReport>,
 }
 
 /// A node, its edges, and what is known of it. On the wire its coordinate and its metadata are

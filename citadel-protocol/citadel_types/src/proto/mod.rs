@@ -62,7 +62,7 @@ pub use path_ranking::{PathRanking, PathRankingError, RankedPath, TrafficClass};
 pub use path_selection::{PathView, SelectReason, SelectWarning, Selection, Step};
 pub use path_selector::PathSelector;
 pub use path_switch::PathSwitchConfig;
-pub use quality_floor::{QualityFloor, QualityFloors};
+pub use quality_floor::{FloorBreaches, QualityFloor, QualityFloors};
 pub use smoothed_rtt::SmoothedRtt;
 pub use transfer_failure::TransferFailure;
 pub use turn_preference::TurnPreference;

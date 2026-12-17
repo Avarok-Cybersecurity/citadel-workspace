@@ -99,7 +99,9 @@ impl<R: Ratchet> Sources<R> {
             username,
             platform: platform(),
         };
+        let policy = cells.iter().find_map(|(_, cell)| cell.path_policy());
         let snapshot = Snapshot {
+            policy,
             seq: self.state().next_seq(),
             timestamp_ms,
             me,

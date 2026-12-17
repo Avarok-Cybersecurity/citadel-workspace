@@ -30,7 +30,7 @@ struct FlatRef<'a, W> {
     region: Option<&'a str>,
     operator: Option<NodeOperator>,
     presence: NodePresence,
-    peer_path: Option<PeerPathSummary>,
+    peer_path: Option<&'a PeerPathSummary>,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +93,7 @@ impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
             region: region.as_deref(),
             operator: *operator,
             presence: *presence,
-            peer_path: *peer_path,
+            peer_path: peer_path.as_ref(),
         }
         .serialize(serializer)
     }

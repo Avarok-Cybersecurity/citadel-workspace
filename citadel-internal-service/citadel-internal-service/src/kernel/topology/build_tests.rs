@@ -3,6 +3,7 @@
 
 use super::*;
 use citadel_internal_service_types::{CostClass, EdgePathKind, UsageClass, WeightSource};
+use citadel_sdk::prelude::{PathRanking, PathSwitchConfig};
 use std::time::Duration;
 
 fn status(path: citadel_sdk::prelude::P2pPath) -> P2pPathStatus {
@@ -43,6 +44,7 @@ fn peer(peer_cid: u64, current: RankedPath, relay: Option<&str>) -> PeerView {
 
 fn graph(peers: Vec<PeerView>) -> Built {
     build(Snapshot {
+        policy: Some((PathRanking::OWNER_DEFAULT, PathSwitchConfig::OWNER_DEFAULT)),
         seq: 1,
         timestamp_ms: 0,
         me: MeView {

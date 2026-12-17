@@ -19,11 +19,18 @@ pub struct QualityFloor {
 }
 
 impl QualityFloor {
-    /// Whether any measured figure of `q` is past this floor; an unmeasured one never is.
+    /// Which measured figures of `q` are past this floor; an unmeasured one never is.
+    pub fn breaches(&self, q: &MeasuredQuality) -> FloorBreaches {
+        FloorBreaches {
+            rtt: q.rtt.is_some_and(|rtt| rtt > self.max_rtt),
+            loss: q.loss_pct.is_some_and(|loss| loss > self.max_loss_pct),
+            jitter: q.jitter.is_some_and(|jitter| jitter > self.max_jitter),
+        }
+    }
+
+    /// Whether any measured figure of `q` is past this floor.
     pub fn breached_by(&self, q: &MeasuredQuality) -> bool {
-        q.rtt.is_some_and(|rtt| rtt > self.max_rtt)
-            || q.loss_pct.is_some_and(|loss| loss > self.max_loss_pct)
-            || q.jitter.is_some_and(|jitter| jitter > self.max_jitter)
+        self.breaches(q).any()
     }
 
     /// Messaging, control and files. These retransmit, so they tolerate loss and jitter far
@@ -52,6 +59,20 @@ impl QualityFloor {
     };
 }
 
+/// Which of a path's figures are past its floor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FloorBreaches {
+    pub rtt: bool,
+    pub loss: bool,
+    pub jitter: bool,
+}
+
+impl FloorBreaches {
+    pub const fn any(self) -> bool {
+        self.rtt || self.loss || self.jitter
+    }
+}
+
 /// A [`QualityFloor`] for each [`TrafficClass`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QualityFloors {
@@ -77,8 +98,8 @@ impl QualityFloors {
 
 #[cfg(test)]
 mod tests {
-    use super::{QualityFloor, QualityFloors};
-    use crate::proto::TrafficClass;
+    use super::{FloorBreaches, QualityFloor, QualityFloors};
+    use crate::proto::{MeasuredQuality, TrafficClass};
     use std::time::Duration;
 
     #[test]
@@ -95,5 +116,37 @@ mod tests {
         assert!(u.max_rtt < r.max_rtt);
         assert_eq!(u.max_jitter, Duration::from_millis(30));
         assert_eq!(r.max_rtt, Duration::from_millis(400));
+    }
+
+    #[test]
+    fn each_figure_past_the_floor_is_named_and_an_unmeasured_one_never_is() {
+        let floor = QualityFloor::UNRELIABLE;
+        let q = |rtt: Option<u64>, loss: Option<f64>, jitter: Option<u64>| MeasuredQuality {
+            rtt: rtt.map(Duration::from_millis),
+            loss_pct: loss,
+            jitter: jitter.map(Duration::from_millis),
+            ..MeasuredQuality::UNMEASURED
+        };
+        let only = |rtt, loss, jitter| FloorBreaches { rtt, loss, jitter };
+        assert_eq!(
+            floor.breaches(&q(Some(301), None, None)),
+            only(true, false, false)
+        );
+        assert_eq!(
+            floor.breaches(&q(None, Some(2.5), None)),
+            only(false, true, false)
+        );
+        assert_eq!(
+            floor.breaches(&q(None, None, Some(31))),
+            only(false, false, true)
+        );
+        assert_eq!(
+            floor.breaches(&q(None, None, None)),
+            FloorBreaches::default()
+        );
+        // Control: at the limit is not past it, and nothing past it is no breach.
+        let at = q(Some(300), Some(2.0), Some(30));
+        assert!(!floor.breaches(&at).any() && !floor.breached_by(&at));
+        assert!(floor.breached_by(&q(Some(301), None, None)));
     }
 }

@@ -87,10 +87,40 @@ pub(super) fn sample() -> LiveNetworkTopology<LinkWeight> {
         schema_version: TOPOLOGY_SCHEMA_VERSION,
         seq: 7,
         my_node,
-        nodes: vec![node(relay, NodeKind::Transformer, "Avarok relay 1")],
+        nodes: vec![node(relay, NodeKind::Transformer, "Avarok relay 1"), peer()],
         timestamp: 1_765_900_000_000,
         omitted_peers: 0,
+        policy: Some(PathPolicyReport {
+            classes: vec![ClassPolicyReport {
+                traffic_class: TrafficClassReport::Unreliable,
+                order: vec![PathCategory::OwnedRelay, PathCategory::Direct],
+                floor: FloorReport {
+                    max_rtt_ms: 300,
+                    max_loss_pct: 2.0,
+                    max_jitter_ms: 30,
+                },
+            }],
+            opportunistic_upgrade: false,
+        }),
     }
+}
+
+fn peer() -> NetworkTopologicalNode<LinkWeight> {
+    let mut peer = node(Coordinate { x: 9, y: 9, z: 2 }, NodeKind::Peer, "alice");
+    peer.metadata.peer_path = Some(PeerPathSummary {
+        current: PathCategory::OwnedRelay,
+        upgrading: false,
+        relayed_both: false,
+        breaches: vec![ClassBreaches {
+            traffic_class: TrafficClassReport::Unreliable,
+            breaches: FloorBreachReport {
+                rtt: true,
+                loss: false,
+                jitter: false,
+            },
+        }],
+    });
+    peer
 }
 
 fn notification() -> InternalServiceResponse {

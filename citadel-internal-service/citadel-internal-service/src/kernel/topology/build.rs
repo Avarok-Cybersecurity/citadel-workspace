@@ -4,11 +4,11 @@
 
 use super::edges::{c2s_edge, direct_edge, relay_edge, server_relay_edge, turn_edge, Edges};
 use super::layout::{label_identity, Layout, ME};
-use super::map;
+use super::nodes::{infrastructure, metadata, peer_node, relay_node};
+use super::policy::Policy;
 use citadel_internal_service_types::{
-    Coordinate, EdgeTransport, LinkWeight, LiveNetworkTopology, NatBehaviour,
-    NetworkTopologicalNode, NodeKind, NodeMetadata, NodeNatClass, NodeOperator, NodePlatform,
-    NodePresence, PeerPathSummary, RelayReport, RouteHop, TOPOLOGY_SCHEMA_VERSION,
+    Coordinate, EdgeTransport, LinkWeight, LiveNetworkTopology, NetworkTopologicalNode, NodeKind,
+    NodeOperator, NodePlatform, RelayReport, RouteHop, TOPOLOGY_SCHEMA_VERSION,
 };
 use citadel_sdk::prelude::{NatClass, P2pPathStatus, PathMeasurement, RankedPath};
 use std::collections::BTreeMap;
@@ -20,6 +20,8 @@ pub(crate) const MAX_PEERS: usize = 64;
 const SERVER_IDENTITY: u64 = u64::MAX;
 
 pub(crate) struct Snapshot {
+    /// The policy the session's selection follows, once a connection has one.
+    pub(crate) policy: Option<Policy>,
     pub(crate) seq: u64,
     pub(crate) timestamp_ms: i64,
     pub(crate) me: MeView,
@@ -65,6 +67,7 @@ pub(crate) struct Built {
 
 pub(crate) fn build(snapshot: Snapshot) -> Built {
     let Snapshot {
+        policy,
         seq,
         timestamp_ms,
         me,
@@ -135,7 +138,7 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
                 vec![server_at]
             }
         };
-        nodes.push(peer_node(peer_at, peer));
+        nodes.push(peer_node(peer_at, peer, policy.as_ref()));
         routes.insert(
             peer.peer_cid,
             RouteNodes {
@@ -161,85 +164,9 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
         nodes,
         timestamp: timestamp_ms,
         omitted_peers,
+        policy: policy.as_ref().map(super::policy::report),
     };
     Built { topology, routes }
-}
-
-fn metadata(
-    kind: NodeKind,
-    label: String,
-    cid: Option<u64>,
-    platform: Option<NodePlatform>,
-    nat: Option<NodeNatClass>,
-) -> NodeMetadata {
-    NodeMetadata {
-        kind,
-        label,
-        cid,
-        platform,
-        nat_behaviour: NatBehaviour::of(nat.as_ref()),
-        nat,
-        region: None,
-        operator: None,
-        presence: NodePresence::Online,
-        peer_path: None,
-    }
-}
-
-fn node(point: Coordinate, metadata: NodeMetadata) -> NetworkTopologicalNode<LinkWeight> {
-    NetworkTopologicalNode {
-        point,
-        inbound_edges: vec![],
-        outbound_edges: vec![],
-        metadata,
-    }
-}
-
-fn infrastructure(
-    point: Coordinate,
-    kind: NodeKind,
-    label: &str,
-    region: Option<String>,
-    operator: NodeOperator,
-) -> NetworkTopologicalNode<LinkWeight> {
-    let mut meta = metadata(kind, label.to_owned(), None, None, None);
-    meta.region = region;
-    meta.operator = Some(operator);
-    node(point, meta)
-}
-
-fn relay_node(
-    at: Coordinate,
-    relay: Option<&RelayReport>,
-    class: RankedPath,
-) -> NetworkTopologicalNode<LinkWeight> {
-    let operator = match class {
-        RankedPath::OwnedRelay => NodeOperator::Avarok,
-        _ => NodeOperator::ThirdParty,
-    };
-    let (label, region) = match relay {
-        Some(r) => (r.label.as_str(), r.region.clone()),
-        None => ("The peer's relay", None),
-    };
-    let mut relay = infrastructure(at, NodeKind::TurnRelay, label, region, operator);
-    relay.metadata.platform = Some(NodePlatform::RelayTurn);
-    relay
-}
-
-fn peer_node(at: Coordinate, peer: &PeerView) -> NetworkTopologicalNode<LinkWeight> {
-    let mut meta = metadata(
-        NodeKind::Peer,
-        peer.label.clone(),
-        Some(peer.peer_cid),
-        None,
-        peer.nat.map(map::nat),
-    );
-    meta.peer_path = Some(PeerPathSummary {
-        current: map::category(peer.current),
-        upgrading: peer.status.upgrading,
-        relayed_both: peer.status.relayed_both,
-    });
-    node(at, meta)
 }
 
 #[cfg(test)]

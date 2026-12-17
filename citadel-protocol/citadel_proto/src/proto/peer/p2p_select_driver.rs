@@ -126,6 +126,7 @@ pub(crate) fn spawn(
     cfg: PathSwitchConfig,
     facts: SelectFacts,
 ) {
+    cell.select_slot().set_policy(ranking.clone(), cfg.clone());
     spawn!(drive(cell, ranking, cfg, facts));
 }
 
