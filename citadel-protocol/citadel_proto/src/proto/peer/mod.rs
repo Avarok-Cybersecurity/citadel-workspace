@@ -148,6 +148,8 @@ pub(crate) mod p2p_release;
 pub(crate) mod p2p_retry;
 
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod quic_binding;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn_p2p;
 #[cfg(not(target_family = "wasm"))]
 mod turn_rendezvous;

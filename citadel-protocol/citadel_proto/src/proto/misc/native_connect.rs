@@ -20,7 +20,6 @@ use crate::proto::misc::native_config::NativeP2PConfig;
 use crate::proto::misc::native_io::NativeIO;
 use crate::proto::misc::native_upgrade::{QuicRedirectSignal, TcpToQuicUpgrade};
 use crate::proto::misc::net::{FirstPacket, GenericNetworkListener, GenericNetworkStream};
-use crate::proto::node::TlsDomain;
 use crate::proto::packet_processor::includes::Duration;
 use crate::proto::peer::p2p_conn_handler::generic_error;
 

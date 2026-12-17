@@ -73,24 +73,27 @@ impl QuicServer {
         Self::create(socket, None)
     }
 
-    /// A self-signed listener on a direct (hole-punched) P2P path, holding it with `liveness`.
+    /// A listener on a direct (hole-punched) P2P path presenting `identity`, holding the path
+    /// with `liveness`.
     pub fn new_self_signed_direct(
         socket: UdpSocket,
         liveness: PathLiveness,
+        identity: &QuicIdentity,
     ) -> Result<QuicNode, anyhow::Error> {
-        let endpoint = make_server_endpoint(socket, None, Some(liveness))?;
+        let endpoint = make_endpoint(socket, identity.server_config()?, Some(liveness))?;
         Ok(QuicNode {
             endpoint,
             tls_domain_opt: None,
         })
     }
 
-    /// A self-signed listener over a relayed socket (e.g. a TURN allocation), with the transport
-    /// tuned for [`QuicPath::Relayed`].
+    /// A listener over a relayed socket (e.g. a TURN allocation) presenting `identity`, with the
+    /// transport tuned for [`QuicPath::Relayed`].
     pub fn new_self_signed_relayed(
         socket: Arc<dyn AsyncUdpSocket>,
+        identity: &QuicIdentity,
     ) -> Result<QuicNode, anyhow::Error> {
-        let mut server_cfg = configure_server_self_signed()?.0;
+        let mut server_cfg = identity.server_config()?;
         load_hole_punch_friendly_quic_transport_config(
             Either::Left(&mut server_cfg),
             QuicPath::Relayed,
@@ -132,11 +135,18 @@ fn make_server_endpoint(
     crypt: Option<(Vec<Certificate<'static>>, PrivateKey<'static>)>,
     liveness: Option<PathLiveness>,
 ) -> Result<Endpoint, anyhow::Error> {
-    let mut server_cfg = match crypt {
+    let server_cfg = match crypt {
         Some((certs, key)) => secure::server_config(certs, key)?,
         None => configure_server_self_signed()?.0,
     };
+    make_endpoint(socket, server_cfg, liveness)
+}
 
+fn make_endpoint(
+    socket: UdpSocket,
+    mut server_cfg: ServerConfig,
+    liveness: Option<PathLiveness>,
+) -> Result<Endpoint, anyhow::Error> {
     load_hole_punch_friendly_quic_transport_config(
         Either::Left(&mut server_cfg),
         QuicPath::Direct,

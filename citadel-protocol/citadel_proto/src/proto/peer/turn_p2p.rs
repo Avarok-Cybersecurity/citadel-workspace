@@ -31,6 +31,7 @@ use std::sync::Arc;
 use citadel_io::tokio::net::UdpSocket;
 use citadel_io::Rng;
 use citadel_wire::exports::tokio_rustls::rustls;
+use citadel_wire::quic::QuicIdentity;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
 use netbeam::reliable_conn::ReliableOrderedStreamToTarget;
@@ -92,7 +93,8 @@ async fn face_peer_relay(allocation: &TurnAllocation, peer_relayed: SocketAddr) 
 }
 
 /// Path: the TURN stage of an attempt, up to the QUIC connection through the relay (the seal and
-/// the delivery are the caller's). `local_cid` and `peer_cid` fix the roles.
+/// the delivery are the caller's). `local_cid` and `peer_cid` fix the roles; either end presents
+/// `identity` on the connection, and the caller confirms it (`link::p2p::turn`).
 pub(crate) async fn open_relayed_path(
     app: &NetworkEndpoint,
     config: &TurnRelayConfig,
@@ -100,6 +102,7 @@ pub(crate) async fn open_relayed_path(
     peer_cid: u64,
     peer_nat_info: &PeerNatInfo,
     tls: Arc<rustls::ClientConfig>,
+    identity: &QuicIdentity,
 ) -> Result<RelayedPath, StageError> {
     use StageFailure::{
         AllocationFailed, HandshakeFailed, LocalSocket, PeerUnavailable, PermissionFailed,
@@ -176,7 +179,7 @@ pub(crate) async fn open_relayed_path(
         let route = P2pRoute::Turn {
             relayed_both: peer_relayed.is_some(),
         };
-        let listener = p2p_listener_from_relay(Arc::new(allocation)).at(LocalSocket)?;
+        let listener = p2p_listener_from_relay(Arc::new(allocation), identity).at(LocalSocket)?;
         stream
             .send_serialized(RelaySignal::ListenerReady)
             .await
@@ -238,15 +241,9 @@ pub(crate) async fn open_relayed_path(
             RelaySignal::ListenerReady => {}
             other => return Err(unexpected("ListenerReady", other)).at(Signalling),
         }
-        let p2p_stream = p2p_connect_relayed(
-            dialer_socket,
-            relayed,
-            peer_nat_info.tls_domain.clone(),
-            tls,
-            None,
-        )
-        .await
-        .at(HandshakeFailed)?;
+        let p2p_stream = p2p_connect_relayed(dialer_socket, relayed, tls, identity, None)
+            .await
+            .at(HandshakeFailed)?;
         let route = P2pRoute::Turn { relayed_both };
         log::info!(target: "citadel", "[TURN] connected to peer via relayed {relayed} ({route:?})");
         Ok(RelayedPath {

@@ -15,6 +15,10 @@ const DIAL_BOUND: Duration = Duration::from_secs(5);
 /// A ready signal slowed by the relay: it is still waiting when the dial arrives.
 const SLOW_SIGNAL: Duration = Duration::from_secs(60);
 
+fn identity() -> citadel_wire::quic::QuicIdentity {
+    citadel_wire::quic::QuicIdentity::generate().expect("identity")
+}
+
 fn liveness() -> PathLiveness {
     PathLiveness::new(Duration::from_secs(2), Duration::from_secs(10)).expect("valid liveness")
 }
@@ -24,8 +28,8 @@ async fn a_dial_is_answered_while_the_ready_signal_is_still_waiting() {
     let listening = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
     let listen_addr = listening.local_addr().expect("listen addr");
     let dialling = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
-    let (listener, _) =
-        p2p_listener_from_socket(listening, liveness(), listen_addr).expect("listener");
+    let (listener, _) = p2p_listener_from_socket(listening, liveness(), listen_addr, &identity())
+        .expect("listener");
 
     let slow_ready = async {
         citadel_io::time::sleep(SLOW_SIGNAL).await;
@@ -37,8 +41,8 @@ async fn a_dial_is_answered_while_the_ready_signal_is_still_waiting() {
     let dialled = p2p_connect_from_socket(
         dialling,
         listen_addr,
-        None,
         tls,
+        &identity(),
         liveness(),
         Some(DIAL_BOUND),
     )
@@ -62,8 +66,8 @@ async fn a_dial_is_answered_while_the_ready_signal_is_still_waiting() {
 async fn a_failed_ready_signal_fails_the_accept() {
     let listening = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
     let listen_addr = listening.local_addr().expect("listen addr");
-    let (listener, _) =
-        p2p_listener_from_socket(listening, liveness(), listen_addr).expect("listener");
+    let (listener, _) = p2p_listener_from_socket(listening, liveness(), listen_addr, &identity())
+        .expect("listener");
     let failed = async {
         Err(StageError::new(
             StageFailure::Signalling,

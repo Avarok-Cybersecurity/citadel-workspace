@@ -13,6 +13,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
+use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSessionInner;
 
@@ -39,6 +40,8 @@ pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
     pub(crate) app: NetworkEndpoint,
     /// The P2P ratchet the punch's packets are sealed under.
     pub(crate) endpoint_ratchet: R,
+    /// What the peer can prove of a QUIC connection's certificates (`quic_binding`).
+    pub(crate) quic_proof: PeerProof,
     /// The TURN config the pair's plan was made with, if any.
     pub(crate) turn: Option<TurnRelayConfig>,
     /// When both ends begin the first punch (from the key exchange).

@@ -48,6 +48,9 @@ pub enum StageFailure {
     Signalling,
     /// The QUIC handshake over the punched or relayed path failed.
     HandshakeFailed,
+    /// The QUIC connection's two ends did not confirm the same certificates over the pair's
+    /// session: something between them terminated it. It was refused, not used.
+    CertificateMismatch,
     /// A connection was made but could not become the connection's route.
     AttachFailed,
     /// A local socket could not be opened.

@@ -19,6 +19,7 @@ pub(crate) fn link_failure(err: StageError) -> StageFailure {
         P::ProbeFailed => StageFailure::ProbeFailed,
         P::Signalling => StageFailure::Signalling,
         P::HandshakeFailed => StageFailure::HandshakeFailed,
+        P::CertificateMismatch => StageFailure::CertificateMismatch,
         P::AttachFailed => StageFailure::AttachFailed,
         P::LocalSocket => StageFailure::LocalSocket,
         P::PeerUnmet | P::Timeout => StageFailure::Timeout,

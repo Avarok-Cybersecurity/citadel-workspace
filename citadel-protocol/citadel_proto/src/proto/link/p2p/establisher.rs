@@ -20,12 +20,13 @@ use super::context::{P2pLinkContext, WeakSession};
 use super::direct::{open_direct_path, DirectStage};
 use super::failure::link_failure;
 use super::handles::{OpenedRoute, P2pChannel, P2pPath, P2pSeal, P2pTarget};
+use super::turn::open_bound_relayed_path;
 use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::hole_punch_crypt::generate_hole_punch_crypt_container;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
-use crate::proto::peer::turn_p2p::open_relayed_path;
+use crate::proto::peer::quic_binding::QuicBinding;
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
 
@@ -79,6 +80,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         // A P2P stage is an upgrade in progress, as a campaign's attempt is.
         ctx.cell.resume_upgrading();
         let sync_time = self.meet(trigger, at).await?;
+        let binding = QuicBinding::new(ctx.quic_proof).map_err(|e| failed(at, link_failure(e)))?;
         match at {
             PathStage::Direct => {
                 let session = self.session(at)?;
@@ -99,7 +101,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                         .liveness()
                         .map_err(|_| failed(at, StageFailure::Unsupported))?,
                     tls,
-                    peer_nat_info: ctx.peer_nat_info.clone(),
+                    binding,
                     budget: PunchBudget::within_stage(stage.timeout),
                 };
                 drop(session);
@@ -116,13 +118,14 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                     .tls(&session)
                     .ok_or(failed(at, StageFailure::Unsupported))?;
                 drop(session);
-                open_relayed_path(
+                open_bound_relayed_path(
                     &ctx.app,
                     &config,
                     ctx.local_cid,
                     ctx.peer_cid,
                     &ctx.peer_nat_info,
                     tls,
+                    &binding,
                 )
                 .await
                 .map(OpenedRoute::Turn)

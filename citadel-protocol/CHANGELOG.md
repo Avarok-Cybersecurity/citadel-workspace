@@ -23,6 +23,16 @@
 
 ### Changed
 
+- **Every P2P QUIC connection is bound to the pair's session (protocol 0.12.13).** Both ends
+  present a fresh certificate (`citadel_wire::quic::QuicIdentity`) and prove they hold its key,
+  then confirm over the pair's sealed coordination stream that they see the same two; a
+  connection whose ends do not is refused before it carries anything, reported as
+  `StageFailure::CertificateMismatch`, and the attempt goes on to its next stage or the server
+  relay. This covers the hole-punched and TURN-relayed paths, both ends, under either link-manager
+  mode. A peer before 0.12.13 is met as before and logged as transport-unbound.
+  `QuicServer::new_self_signed_direct` and `new_self_signed_relayed` take the identity to present,
+  and a P2P dial no longer consults the TLS domain a key exchange carries (it names the server's
+  certificate, not the peer's).
 - `VirtualObjectMetadata::plaintext_length` is an `ObjectLength`: a `usize` as before, and a `u64`
   on wasm32, where a node can now keep objects larger than 4 GB. The wire form is unchanged, and so
   are the TypeScript bindings; `@avarok/citadel-protocol-types` is 0.15.5 because the Rust types it
