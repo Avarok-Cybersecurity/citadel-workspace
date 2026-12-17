@@ -7,9 +7,11 @@
 use super::build::{build, Built, MeView, PeerView, ServerView, Snapshot};
 use super::facts::{c2s_transport, current, platform};
 use super::map;
+use super::origin::{named, origin_of};
 use super::state::TopologyState;
 use crate::kernel::peer_paths::PeerPaths;
 use crate::kernel::session_route::{Clients, SessionRoute};
+use crate::kernel::workspace_relays::WorkspaceRelayCache;
 use crate::kernel::Connection;
 use citadel_internal_service_types::{
     InternalServiceResponse, LinkWeight, LiveNetworkTopology, NetworkTopologyNotification,
@@ -33,6 +35,7 @@ pub(crate) struct Sources<R: Ratchet> {
     pub(crate) paths: Arc<PeerPaths>,
     pub(crate) usernames: Arc<RwLock<HashMap<(u64, u64), String>>>,
     pub(crate) clients: Clients,
+    pub(crate) workspace_relays: Option<Arc<WorkspaceRelayCache>>,
 }
 
 impl<R: Ratchet> Clone for Sources<R> {
@@ -42,6 +45,7 @@ impl<R: Ratchet> Clone for Sources<R> {
             paths: self.paths.clone(),
             usernames: self.usernames.clone(),
             clients: self.clients.clone(),
+            workspace_relays: self.workspace_relays.clone(),
         }
     }
 }
@@ -58,17 +62,20 @@ impl<R: Ratchet> Sources<R> {
         timestamp_ms: i64,
     ) -> Option<(Built, Vec<PathSelection>)> {
         let cells = self.paths.cells_of(cid);
-        let (username, in_call): (String, Vec<u64>) = {
+        let (username, in_call, citadel) = {
             let sessions = self.sessions.read();
             let conn = sessions.get(&cid)?;
-            let calls = conn
+            let calls: Vec<u64> = conn
                 .peers
                 .iter()
                 .filter(|(_, p)| p.media_hold.is_some())
                 .map(|(id, _)| *id)
                 .collect();
-            (conn.username.clone(), calls)
+            let citadel = named(conn.window_relay.as_ref().map_or(&[], |w| &w.ice_servers));
+            (conn.username.clone(), calls, citadel)
         };
+        let workspace = self.workspace_relays.as_ref();
+        let workspace = workspace.map_or_else(Vec::new, |cache| cache.granted(cid));
         let usernames = self.usernames.read();
         let peers = cells
             .iter()
@@ -84,6 +91,9 @@ impl<R: Ratchet> Sources<R> {
                 relay: cell
                     .relay()
                     .map(crate::kernel::requests::peer::turn::relay_report),
+                relay_origin: cell
+                    .relay()
+                    .and_then(|r| origin_of(&r, &citadel, &workspace)),
                 nat: cell.last_outcome().map(|o| o.peer_nat),
                 failure: (cell.get() == P2pPath::ServerRelay)
                     .then(|| cell.last_outcome())

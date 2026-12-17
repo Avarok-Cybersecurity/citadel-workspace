@@ -48,6 +48,8 @@ pub(crate) struct PeerView {
     pub(crate) measurement: PathMeasurement,
     /// The relay carrying a TURN route, when this end allocated it and it was named.
     pub(crate) relay: Option<RelayReport>,
+    /// Which list named `relay` (topology/origin.rs); `None` when neither did.
+    pub(crate) relay_origin: Option<super::origin::RelayOrigin>,
     pub(crate) nat: Option<NatClass>,
     pub(crate) failure: Option<String>,
     pub(crate) in_call: bool,
@@ -117,7 +119,12 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
                     .map_or(!peer.peer_cid, |r| label_identity(&r.label));
                 let relay_at = *relays.entry(identity).or_insert_with(|| {
                     let at = layout.place(identity, 1);
-                    nodes.push(relay_node(at, peer.relay.as_ref(), peer.current));
+                    nodes.push(relay_node(
+                        at,
+                        peer.relay.as_ref(),
+                        peer.relay_origin,
+                        peer.current,
+                    ));
                     at
                 });
                 edges.add(turn_edge(relay_at, route_id, peer));

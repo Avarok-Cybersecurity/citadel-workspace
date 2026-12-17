@@ -59,19 +59,19 @@ pub(super) fn infrastructure(
 pub(super) fn relay_node(
     at: Coordinate,
     relay: Option<&RelayReport>,
+    origin: Option<super::origin::RelayOrigin>,
     class: RankedPath,
 ) -> NetworkTopologicalNode<LinkWeight> {
-    let operator = match class {
-        RankedPath::OwnedRelay => NodeOperator::Avarok,
-        _ => NodeOperator::ThirdParty,
-    };
     let (label, region) = match relay {
         Some(r) => (r.label.as_str(), r.region.clone()),
         None => ("The peer's relay", None),
     };
-    let mut relay = infrastructure(at, NodeKind::TurnRelay, label, region, operator);
-    relay.metadata.platform = Some(NodePlatform::RelayTurn);
-    relay
+    let mut meta = metadata(NodeKind::TurnRelay, label.to_owned(), None, None, None);
+    meta.region = region;
+    // By the list that named it, never by its priority (topology/origin.rs).
+    meta.operator = super::origin::operator(relay.and(origin), class);
+    meta.platform = Some(NodePlatform::RelayTurn);
+    node(at, meta)
 }
 
 pub(super) fn peer_node(

@@ -224,3 +224,20 @@ async fn a_server_the_next_grant_drops_is_withdrawn_and_silence_withdraws_nothin
         "silence after a grant withdraws nothing"
     );
 }
+
+/// The network view reads which relays are the workspace's from memory: no question is asked,
+/// and another session's grant is not this one's.
+#[tokio::test]
+async fn the_granted_relays_are_read_from_memory_without_asking() {
+    let cache = WorkspaceRelayCache::new(Arc::new(Codec));
+    let link = Link::default();
+    assert!(cache.granted(7).is_empty());
+    let _ = tokio::join!(
+        cache.member_relays(7, &link, now()),
+        answer_first(&cache, &link, 7, "relays=office")
+    );
+    let labels: Vec<String> = cache.granted(7).into_iter().map(|r| r.label).collect();
+    assert_eq!(labels, ["office"]);
+    assert!(cache.granted(8).is_empty());
+    assert_eq!(link.sent.lock().unwrap().len(), 1, "granted asks nothing");
+}
