@@ -24,7 +24,8 @@ function agentNow(): AgentNow {
   return { current: settings !== null && settings.current !== '' ? settings.current : null, lastError: settings?.lastError ?? null };
 }
 
-const LIVE_PORTS: RestartPorts = {
+/** The live clock, agent and socket; also the idle install's (use-idle-install.ts), so either restart is known. */
+export const LIVE_RESTART_PORTS: RestartPorts = {
   now: (): number => Date.now(),
   after: (ms: number, run: () => void): (() => void) => {
     const timer: ReturnType<typeof setTimeout> = setTimeout(run, ms);
@@ -39,7 +40,7 @@ const LIVE_PORTS: RestartPorts = {
 export function useRestartToUpdate(): RestartControl {
   const phase: RestartPhase = useSyncExternalStore(restartPhase.subscribe, restartPhase.get);
   const apply: (target: string, from: string) => void = useCallback((target: string, from: string): void => {
-    restartToUpdate(target, from, LIVE_PORTS);
+    restartToUpdate(target, from, LIVE_RESTART_PORTS);
   }, []);
   return { phase, apply, dismiss: dismissRestart };
 }

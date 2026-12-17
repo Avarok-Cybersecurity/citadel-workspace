@@ -5,11 +5,13 @@
  * outcome outlives the banner the click came from.
  */
 import type { UpdateStatus } from 'citadel-internal-service-wasm-client';
-import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { describeFailure } from '@/lib/failure-message';
 import { CONNECTION_LOST, REQUEST_TIMED_OUT } from '@/lib/websocket/request-response';
 import { debugLog } from '@/lib/debug-config';
 import { advance, beginRestart, RESTART_DEADLINE_MS, type RestartEvent, type RestartPhase } from './restart-flow';
+import { restartPhase } from './restart-phase';
+
+export { restartPhase };
 
 /** What the agent last said about itself, as the window's stores hold it. */
 export interface AgentNow {
@@ -28,8 +30,6 @@ export interface RestartPorts {
   watchAgent: (run: (now: AgentNow) => void) => () => void;
   agentNow: () => AgentNow;
 }
-
-export const restartPhase: ValueStore<RestartPhase> = createValueStore<RestartPhase>('agent-restart', { kind: 'idle' });
 
 let stopCurrent: (() => void) | null = null;
 

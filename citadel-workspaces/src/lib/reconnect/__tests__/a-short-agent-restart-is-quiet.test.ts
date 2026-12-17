@@ -1,6 +1,7 @@
 /**
  * The escalation (owner-approved 2026-12-13) on a clock the test turns, over the events the socket
- * layer emits: nothing under 1 s, the pill to 20 s (90 s during an update), then the dialog's turn;
+ * layer emits: nothing under 1 s, the pill to 20 s (during an update, as long as the restart may
+ * take: RESTART_DEADLINE_MS), then the dialog's turn;
  * "Connected" for 2 s when the agent answers after anything was shown.
  */
 import { describe, it, expect } from 'vitest';
@@ -9,6 +10,7 @@ import {
   installAgentRestartNotice, isWithinGrace, type AgentLossNotice,
 } from '../agent-restart';
 import { AGENT_GRACE_MS } from '../agent-grace';
+import { RESTART_DEADLINE_MS } from '@/lib/agent-update/restart-flow';
 
 interface World {
   emit: (event: string, payload?: unknown) => void;
@@ -53,8 +55,8 @@ const connectedThenLost = (w: World, event: string = 'websocket-disconnected', p
 };
 
 describe('an agent lost and back', () => {
-  it('waits the approved times: 1 s, 20 s, 90 s during an update, 2 s of Connected', () => {
-    expect([AGENT_PILL_DELAY_MS, AGENT_GRACE_MS, AGENT_UPDATE_GRACE_MS, AGENT_CONNECTED_PILL_MS]).toEqual([1_000, 20_000, 90_000, 2_000]);
+  it('waits the approved times: 1 s, 20 s, the whole restart during an update, 2 s of Connected', () => {
+    expect([AGENT_PILL_DELAY_MS, AGENT_GRACE_MS, AGENT_UPDATE_GRACE_MS, AGENT_CONNECTED_PILL_MS]).toEqual([1_000, 20_000, 120_000, 2_000]);
   });
 
   it.each<[string, unknown]>([
@@ -80,7 +82,7 @@ describe('an agent lost and back', () => {
     expect(w.shown()).toBe('escalated');
   });
 
-  it('waits 90 s while an update is installing, saying so', () => {
+  it('waits out the whole restart while an update is installing, saying so', () => {
     const w: World = world(true);
     connectedThenLost(w);
     w.wait(AGENT_PILL_DELAY_MS);
@@ -88,6 +90,16 @@ describe('an agent lost and back', () => {
     w.wait(AGENT_GRACE_MS);
     expect(w.shown()).toBe('pill');
     w.wait(AGENT_UPDATE_GRACE_MS - AGENT_GRACE_MS - AGENT_PILL_DELAY_MS);
+    expect(w.shown()).toBe('escalated');
+  });
+
+  it('does not open the dialog on an update the restart is still waiting for', () => {
+    // The restart gives the new agent RESTART_DEADLINE_MS; one moment before it, the pill still speaks.
+    const w: World = world(true);
+    connectedThenLost(w);
+    w.wait(RESTART_DEADLINE_MS - 1);
+    expect(w.notice()).toEqual({ kind: 'pill', updating: true });
+    w.wait(1);
     expect(w.shown()).toBe('escalated');
   });
 
