@@ -32,6 +32,11 @@ export async function serveHarness() {
   // and Vite's default IIFE worker cannot hold the glue's dynamic import.
   const app = await loadConfigFromFile({ command: 'build', mode: 'production', isSsrBuild: false, isPreview: false }, resolve(APP_ROOT, 'vite.config.ts'));
   if (app === null || app.config.worker === undefined) throw new Error('vite.config.ts gave no worker settings');
+  // The page meta tags (lib/deployment/page-meta.ts) a local page reads, filled by the app's own dev plugin
+  // with the app's own values: index.html here carries them empty, as the app's does, and a screen that
+  // needs one (the agent's run command names the tenant domain) would otherwise throw and render nothing.
+  const pageMeta = app.config.plugins?.flat(Infinity).find((plugin) => plugin?.name === 'citadel-dev-page-meta');
+  if (pageMeta === undefined) throw new Error('vite.config.ts has no citadel-dev-page-meta plugin to fill the page meta tags');
   const outDir = mkdtempSync(join(tmpdir(), 'polish-harness-'));
   await build({
     root: HERE,
@@ -40,7 +45,7 @@ export async function serveHarness() {
     worker: app.config.worker,
     // The app's build constants (__BUILD_SEQ__, vite.config.ts), which shipped modules read when they load.
     define: { ...app.config.define, __POLISH_MATERIAL__: JSON.stringify(process.env.POLISH_MATERIAL ?? '') },
-    plugins: [react(), stubWasmClient()],
+    plugins: [react(), stubWasmClient(), { name: 'polish-harness-page-meta', transformIndexHtml: (html) => pageMeta.transformIndexHtml(html) }],
     css: { postcss: APP_ROOT },
     resolve: {
       alias: {
