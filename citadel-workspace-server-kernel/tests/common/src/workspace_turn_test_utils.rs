@@ -6,8 +6,8 @@ use citadel_workspace_server_kernel::kernel::command_processor::async_process_co
 use citadel_workspace_server_kernel::kernel::server_identity::config::IdentityConfig;
 use citadel_workspace_server_kernel::kernel::server_identity::hosted_identity;
 use citadel_workspace_types::workspace_turn::{
-    WorkspaceTurnCredentials, WorkspaceTurnPriority, WorkspaceTurnRequest, WorkspaceTurnResponse,
-    WorkspaceTurnServer, WorkspaceTurnServerDraft,
+    WorkspaceTurnCredentials, WorkspaceTurnPriority, WorkspaceTurnRefusal, WorkspaceTurnRequest,
+    WorkspaceTurnResponse, WorkspaceTurnServer, WorkspaceTurnServerDraft,
 };
 use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use std::sync::Arc;
@@ -116,14 +116,29 @@ pub async fn ask_raw(
 
 pub fn listed(answer: WorkspaceTurnResponse) -> Vec<WorkspaceTurnServer> {
     match answer {
-        WorkspaceTurnResponse::Servers { servers } => servers,
+        WorkspaceTurnResponse::Servers { servers, .. } => servers,
         other => panic!("not the list: {other:?}"),
     }
 }
 
+/// Why `answer` holds no servers: an admin's `Refused`, or an agent's `Relays` without a grant.
 pub fn refusal(answer: &WorkspaceTurnResponse) -> Option<&str> {
+    refused(answer).map(|(_, reason)| reason)
+}
+
+pub fn refusal_kind(answer: &WorkspaceTurnResponse) -> Option<WorkspaceTurnRefusal> {
+    refused(answer).map(|(kind, _)| kind)
+}
+
+fn refused(answer: &WorkspaceTurnResponse) -> Option<(WorkspaceTurnRefusal, &str)> {
     match answer {
-        WorkspaceTurnResponse::Refused { reason } => Some(reason),
+        WorkspaceTurnResponse::Refused { reason, refusal } => Some((*refusal, reason)),
+        WorkspaceTurnResponse::Relays {
+            grant: None,
+            reason: Some(reason),
+            refusal: Some(refusal),
+            ..
+        } => Some((*refusal, reason)),
         _ => None,
     }
 }

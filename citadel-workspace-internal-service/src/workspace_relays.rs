@@ -58,6 +58,7 @@ impl WorkspaceRelayCodec for WorkspaceRelaysCodec {
             tag,
             grant,
             reason,
+            ..
         }) = *response
         else {
             return RelaySignal::Unrelated;

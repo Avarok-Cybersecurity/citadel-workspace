@@ -3,19 +3,31 @@
 //! credential, except `TestRelay`'s, which only the admin's agent asks for and consumes.
 
 use super::records::{StoredTurnServer, StoredTurnServers};
-use super::{grant, no_relays, refused, report_unopened, NO_KEY};
+use super::{grant, no_relays, refused, report_unopened, Failure, NO_KEY};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::server_identity::ServerIdentity;
 use crate::kernel::transaction::workspace_turn_store::WORKSPACE_TURN_LOCK;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::workspace_turn::{
-    WorkspaceTurnCredentialKind, WorkspaceTurnRequest as Req, WorkspaceTurnResponse,
-    WorkspaceTurnServerDraft, MAX_WORKSPACE_TURN_SERVERS,
+    WorkspaceTurnCredentialKind, WorkspaceTurnLimits, WorkspaceTurnRefusal as Refusal,
+    WorkspaceTurnRequest as Req, WorkspaceTurnResponse, WorkspaceTurnServerDraft,
+    MAX_WORKSPACE_TURN_SERVERS,
 };
 use citadel_workspace_types::workspace_turn_validate::validate_turn_draft;
 use std::sync::Arc;
 
 const NO_SUCH_SERVER: &str = "no TURN server has that id";
+const UNREADABLE: &str = "this TURN server's credentials could not be opened; enter them again";
+
+fn not_found() -> Failure {
+    (Refusal::NotFound, NO_SUCH_SERVER.to_string())
+}
+
+/// The server failed sealing. Logged here, as `process` logs the failures it is handed.
+fn internal(err: impl std::fmt::Display) -> Failure {
+    citadel_logging::warn!(target: "citadel", "[WorkspaceTurn] sealing failed: {err}");
+    (Refusal::Internal, super::INTERNAL.to_string())
+}
 
 fn servers(stored: &StoredTurnServers) -> WorkspaceTurnResponse {
     WorkspaceTurnResponse::Servers {
@@ -24,6 +36,7 @@ fn servers(stored: &StoredTurnServers) -> WorkspaceTurnResponse {
             .iter()
             .map(StoredTurnServer::summary)
             .collect(),
+        limits: WorkspaceTurnLimits::current(),
     }
 }
 
@@ -48,7 +61,7 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
             let before = stored.servers.len();
             stored.servers.retain(|s| &s.id != id);
             if stored.servers.len() == before {
-                Err(NO_SUCH_SERVER.to_string())
+                Err(not_found())
             } else {
                 Ok(())
             }
@@ -60,7 +73,7 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
             backend.save_workspace_turn_servers(&stored).await?;
             servers(&stored)
         }
-        Err(reason) => refused(&reason),
+        Err(failure) => refused(failure),
     })
 }
 
@@ -69,13 +82,18 @@ fn take_credentials(
     identity: &Option<Arc<ServerIdentity>>,
     record: &mut StoredTurnServer,
     draft: &WorkspaceTurnServerDraft,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let Some(credentials) = &draft.credentials else {
         return Ok(());
     };
-    let identity = identity.as_ref().ok_or(NO_KEY)?;
-    let plain = serde_json::to_vec(credentials).map_err(|e| e.to_string())?;
-    let sealed = identity.at_rest_key().seal(&plain, record.id.as_bytes())?;
+    let identity = identity
+        .as_ref()
+        .ok_or_else(|| (Refusal::NoKey, NO_KEY.to_string()))?;
+    let plain = serde_json::to_vec(credentials).map_err(internal)?;
+    let sealed = identity
+        .at_rest_key()
+        .seal(&plain, record.id.as_bytes())
+        .map_err(internal)?;
     record.set_credentials(credentials, sealed);
     Ok(())
 }
@@ -84,11 +102,12 @@ fn add(
     identity: &Option<Arc<ServerIdentity>>,
     stored: &mut StoredTurnServers,
     draft: &WorkspaceTurnServerDraft,
-) -> Result<(), String> {
-    validate_turn_draft(draft, None)?;
+) -> Result<(), Failure> {
+    validate_turn_draft(draft, None).map_err(|reason| (Refusal::Invalid, reason))?;
     if stored.servers.len() >= MAX_WORKSPACE_TURN_SERVERS {
-        return Err(format!(
-            "a workspace may have at most {MAX_WORKSPACE_TURN_SERVERS} TURN servers"
+        return Err((
+            Refusal::Limit,
+            format!("a workspace may have at most {MAX_WORKSPACE_TURN_SERVERS} TURN servers"),
         ));
     }
     let mut record = StoredTurnServer {
@@ -114,13 +133,14 @@ fn update(
     stored: &mut StoredTurnServers,
     id: &str,
     draft: &WorkspaceTurnServerDraft,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let record = stored
         .servers
         .iter_mut()
         .find(|s| s.id == id)
-        .ok_or(NO_SUCH_SERVER)?;
-    validate_turn_draft(draft, Some(record.credential_kind))?;
+        .ok_or_else(not_found)?;
+    validate_turn_draft(draft, Some(record.credential_kind))
+        .map_err(|reason| (Refusal::Invalid, reason))?;
     let mut edited = record.clone();
     edited.apply(draft);
     take_credentials(identity, &mut edited, draft)?;
@@ -139,10 +159,10 @@ fn test_relay(
     now_s: u64,
 ) -> WorkspaceTurnResponse {
     let Some(identity) = identity else {
-        return no_relays(tag, NO_KEY);
+        return no_relays(tag, (Refusal::NoKey, NO_KEY.to_string()));
     };
     let Some(server) = stored.servers.iter().find(|s| s.id == id) else {
-        return no_relays(tag, NO_SUCH_SERVER);
+        return no_relays(tag, not_found());
     };
     let (grant, failures) = grant::grant(identity.at_rest_key(), [server], actor, now_s);
     report_unopened(&failures);
@@ -151,10 +171,8 @@ fn test_relay(
             tag,
             grant: Some(grant),
             reason: None,
+            refusal: None,
         },
-        None => no_relays(
-            tag,
-            "this TURN server's credentials could not be opened; enter them again",
-        ),
+        None => no_relays(tag, (Refusal::Unreadable, UNREADABLE.to_string())),
     }
 }

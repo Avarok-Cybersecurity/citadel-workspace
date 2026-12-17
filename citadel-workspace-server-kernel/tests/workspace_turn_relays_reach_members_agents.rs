@@ -3,7 +3,8 @@
 //! removed member flags every static pair for rotation.
 
 use citadel_workspace_types::workspace_turn::{
-    WorkspaceTurnPriority as P, WorkspaceTurnRequest as Req, WorkspaceTurnResponse,
+    WorkspaceTurnPriority as P, WorkspaceTurnRefusal, WorkspaceTurnRequest as Req,
+    WorkspaceTurnResponse,
 };
 use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use common::roles_fixture::{GUEST_ROLE_ID, MEMBER_ROLE_ID, OWNER_ROLE_ID};
@@ -91,6 +92,7 @@ async fn a_guest_or_stranger_gets_no_relays_and_the_tag_comes_back() {
                 tag: 3,
                 grant: None,
                 reason: Some(_),
+                refusal: Some(WorkspaceTurnRefusal::NotForYourRole),
             } => {}
             other => panic!("{user} was handed relays: {other:?}"),
         }

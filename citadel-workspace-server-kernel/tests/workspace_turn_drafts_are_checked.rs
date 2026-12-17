@@ -2,7 +2,8 @@
 //! admin's agent. Driven through `process_command_with_user`, with no double.
 
 use citadel_workspace_types::workspace_turn::{
-    WorkspaceTurnPriority as P, WorkspaceTurnRequest as Req, WorkspaceTurnResponse,
+    WorkspaceTurnPriority as P, WorkspaceTurnRefusal, WorkspaceTurnRequest as Req,
+    WorkspaceTurnResponse,
 };
 use common::roles_fixture::OWNER_ROLE_ID;
 use common::workspace_turn_test_utils::*;
@@ -15,6 +16,7 @@ async fn an_invalid_draft_is_refused_and_nothing_is_stored() {
     bad.urls = vec!["stun:private-relay.internal:3478".into()];
     let answer = ask(&kernel, "olive", Req::Add { server: bad }).await;
     let reason = refusal(&answer).expect("refused");
+    assert_eq!(refusal_kind(&answer), Some(WorkspaceTurnRefusal::Invalid));
     assert!(reason.starts_with("URL 1 "), "{reason}");
     assert!(
         !reason.contains("private-relay"),
@@ -58,4 +60,29 @@ async fn a_test_hands_the_admins_agent_a_derived_pair_never_the_secret() {
         }
         other => panic!("a disabled server is still tested: {other:?}"),
     }
+}
+
+/// The limits the list reports are the ones the server enforces: a client reading them, rather
+/// than restating them, stops exactly where the server would refuse.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_listed_limits_are_the_enforced_ones() {
+    let kernel = turn_kernel().await;
+    enrol(&kernel, "olive", OWNER_ROLE_ID).await;
+    let limits = match ask(&kernel, "olive", Req::List).await {
+        WorkspaceTurnResponse::Servers { limits, .. } => limits,
+        other => panic!("not the list: {other:?}"),
+    };
+    let labelled = |chars: u32| {
+        let mut draft = secret_draft(P::AfterCitadel);
+        draft.label = "x".repeat(chars as usize);
+        Req::Add { server: draft }
+    };
+    let too_long = ask(&kernel, "olive", labelled(limits.max_label_chars + 1)).await;
+    assert_eq!(refusal_kind(&too_long), Some(WorkspaceTurnRefusal::Invalid));
+    for _ in 0..limits.max_servers {
+        let answer = ask(&kernel, "olive", labelled(limits.max_label_chars)).await;
+        assert_eq!(refusal_kind(&answer), None, "{answer:?}");
+    }
+    let over = ask(&kernel, "olive", labelled(1)).await;
+    assert_eq!(refusal_kind(&over), Some(WorkspaceTurnRefusal::Limit));
 }

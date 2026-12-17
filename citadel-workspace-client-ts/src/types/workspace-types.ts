@@ -155,3 +155,5 @@ export type { WorkspaceTurnServer } from './generated/WorkspaceTurnServer.js';
 export type { WorkspaceRelayGrant } from './generated/WorkspaceRelayGrant.js';
 export type { WorkspaceTurnRequest } from './generated/WorkspaceTurnRequest.js';
 export type { WorkspaceTurnResponse } from './generated/WorkspaceTurnResponse.js';
+export type { WorkspaceTurnRefusal } from './generated/WorkspaceTurnRefusal.js';
+export type { WorkspaceTurnLimits } from './generated/WorkspaceTurnLimits.js';
