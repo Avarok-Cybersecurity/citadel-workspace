@@ -30,7 +30,7 @@ describe("a saved server's credentials", () => {
     fireEvent.click(within(form).getByTestId('turn-new-credentials-save'));
     await waitFor(() => expect(screen.queryByTestId('turn-new-credentials')).toBeNull());
     expect(api.updated).toEqual([{ id: 'branch', draft: {
-      label: 'Branch office', urls: BRANCH_TURN.urls, region: 'US-East', priority: 'AfterCitadel', enabled: true,
+      label: 'Branch office', urls: BRANCH_TURN.urls, region: null, priority: 'AfterCitadel', enabled: true,
       credential_lifetime_secs: null, credentials: { Static: { username: 'branch-2', password: 'rotated-password' } },
     } }]);
     expect(screen.queryByTestId('network-turn-credentials-notice')).toBeNull();

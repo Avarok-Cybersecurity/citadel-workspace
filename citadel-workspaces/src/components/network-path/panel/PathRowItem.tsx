@@ -1,6 +1,7 @@
 /**
  * One of the agent's paths: its place in the agent's order, kind, status (below the quality floor in
- * red), the hops it takes (a green heart for a volunteer, the Transformer mark for our relays), its
+ * red), the hops it takes (a green heart for a volunteer, the Transformer mark for our relays, a
+ * relay's region when the agent reported one), its
  * live figures (a figure not measured is left out, never shown as zero), and the one thing it
  * offers: "Use this path" or, in use under Auto, "Pin this path".
  */
@@ -28,7 +29,7 @@ function Hop({ node }: { node: GraphNode }): JSX.Element {
     <span className="inline-flex items-center gap-[3px]">
       {node.kind === 'transformer' && <Waypoints className="h-[12px] w-[12px]" aria-label="Transformer" />}
       {node.kind === 'volunteer' && <HeartHandshake className="h-[12px] w-[12px] text-success-emphasis" aria-label="Volunteer" />}
-      {hopName(node.kind, node.label)}
+      {hopName(node.kind, node.label)}{node.region !== null && ` (${node.region})`}
     </span>
   );
 }

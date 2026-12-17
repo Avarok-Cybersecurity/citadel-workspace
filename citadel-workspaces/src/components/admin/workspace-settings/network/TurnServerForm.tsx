@@ -6,12 +6,10 @@
  */
 import { useEffect, useRef, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import type { WorkspaceTurnLimits, WorkspaceTurnPriority, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
-import { ChevronDown } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { BLANK_DRAFT } from '@/lib/turn-servers/draft';
 import { SAVE_AND_TEST_HINT } from '@/lib/turn-servers/copy';
-import { TURN_REGIONS } from '@/lib/turn-servers/types';
 import { CredentialFields } from './CredentialFields';
 import { PriorityField } from './PriorityField';
 import { fieldA11y, FormField } from './FormField';
@@ -45,16 +43,10 @@ export function TurnServerForm({ limits, reList, onSave, onSaveAndTest, onCancel
           <input ref={first} {...fieldA11y('turn-label', shown.label)} className={CONTROL} maxLength={limits.max_label_chars} autoComplete="off" value={draft.label}
             onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ label: e.target.value })} onBlur={(): void => touch('label')} />
         </FormField>
-        <FormField id="turn-region" label="Region" error={shown.region}>
-          {/* Drawn by us, not the engine: WebKit's native menu list keeps its own 24px height whatever min-height says. */}
-          <div className="relative">
-            <select {...fieldA11y('turn-region', shown.region)} className={cn(CONTROL, 'appearance-none pr-[30px]')} value={draft.region}
-              onChange={(e: ChangeEvent<HTMLSelectElement>): void => change({ region: e.target.value })} onBlur={(): void => touch('region')}>
-              <option value="">Choose a region…</option>
-              {TURN_REGIONS.map((r: string): JSX.Element => <option key={r} value={r}>{r}</option>)}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-[10px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          </div>
+        {/* Shown to members exactly as typed; left blank, they are shown no region for this server. */}
+        <FormField id="turn-region" label={<>Region <span className="font-normal text-muted-foreground">· optional, shown to members</span></>} error={shown.region}>
+          <input {...fieldA11y('turn-region', shown.region)} className={CONTROL} maxLength={limits.max_region_chars} autoComplete="off" value={draft.region}
+            onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ region: e.target.value })} onBlur={(): void => touch('region')} />
         </FormField>
       </div>
       <FormField id="turn-urls" error={shown.urls} label={<>Server URLs <span className="font-normal text-muted-foreground">· one per line · <code>turn:</code> or <code>turns:</code>, optional <code>?transport=udp|tcp</code> (<code>turns:</code> tcp only)</span></>}>

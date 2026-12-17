@@ -36,6 +36,7 @@ fn peer(peer_cid: u64, current: RankedPath, relay: Option<&str>) -> PeerView {
             label: label.into(),
             region: Some("us-east".into()),
         }),
+        relay_origin: relay.map(|_| super::super::origin::RelayOrigin::Citadel),
         nat: None,
         failure: (current == RankedPath::ServerRelay).then(|| "Timeout".to_string()),
         in_call: false,
@@ -242,3 +243,6 @@ fn only_a_real_change_is_a_new_shape() {
         super::super::change::shape(&b)
     );
 }
+
+#[path = "origin_tests.rs"]
+mod origin;

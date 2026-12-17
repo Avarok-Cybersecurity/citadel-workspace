@@ -8,6 +8,7 @@ mod facts;
 mod layout;
 pub(crate) mod map;
 mod nodes;
+pub(crate) mod origin;
 mod policy;
 pub(crate) mod state;
 
@@ -21,6 +22,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             paths: self.peer_paths.clone(),
             usernames: self.peer_username_cache.clone(),
             clients: self.tx_to_localhost_clients.clone(),
+            workspace_relays: self.workspace_relays.clone(),
         }
     }
 

@@ -47,7 +47,7 @@ describe('a refused WorkspaceTurn request', () => {
     const api: FakeTurnServers = fakeTurnServers([]);
     render(<TurnServersCard api={api} />);
     fireEvent.click(await screen.findByTestId('network-turn-add'));
-    for (const [id, value] of [['turn-label', 'Office'], ['turn-region', 'EU-West'], ['turn-urls', 'turn:a.example.org'], ['turn-username', 'office'], ['turn-password', 'correct-horse']]) {
+    for (const [id, value] of [['turn-label', 'Office'], ['turn-region', 'Frankfurt'], ['turn-urls', 'turn:a.example.org'], ['turn-username', 'office'], ['turn-password', 'correct-horse']]) {
       fireEvent.change(document.getElementById(id) as HTMLElement, { target: { value } });
     }
     api.refuseNext.add = { refusal, reason: `why ${refusal}` };

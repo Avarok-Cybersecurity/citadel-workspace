@@ -114,7 +114,7 @@ fn add(
         id: uuid::Uuid::new_v4().to_string(),
         label: String::new(),
         urls: Vec::new(),
-        region: String::new(),
+        region: None,
         priority: draft.priority,
         enabled: draft.enabled,
         credential_kind: WorkspaceTurnCredentialKind::Static,

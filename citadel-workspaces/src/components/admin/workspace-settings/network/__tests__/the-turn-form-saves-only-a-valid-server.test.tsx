@@ -28,7 +28,7 @@ async function openForm(api: FakeTurnServers): Promise<void> {
 
 function fillValidStatic(): void {
   type('turn-label', 'Office TURN (backup)');
-  type('turn-region', 'EU-West');
+  type('turn-region', 'Frankfurt');
   type('turn-urls', 'turn:turn.example.org:3478?transport=udp\nturns:turn.example.org:5349');
   type('turn-username', 'citadel-office');
   type('turn-password', 'correct-horse');
@@ -44,13 +44,26 @@ describe('the Add TURN server form', () => {
     fireEvent.click(save());
     await waitFor(() => expect(api.added).toHaveLength(1));
     expect(api.added[0]).toEqual({
-      label: 'Office TURN (backup)', region: 'EU-West', urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'],
+      label: 'Office TURN (backup)', region: 'Frankfurt', urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'],
       priority: 'BeforeCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'citadel-office', password: 'correct-horse' } },
     });
     // The form closes and the new row is listed, with no credential anywhere on the page.
     await screen.findByText('Office TURN (backup)');
     expect(screen.queryByTestId('turn-server-form')).toBeNull();
     expect(document.body.textContent).not.toContain('correct-horse');
+  });
+
+  it('saves a server with no region as none, and lists it with none', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    fillValidStatic();
+    type('turn-region', '');
+    fireEvent.click(save());
+    await waitFor(() => expect(api.added).toHaveLength(1));
+    expect(api.added[0].region).toBeNull();
+    const row: HTMLElement = (await screen.findByText('Office TURN (backup)')).closest('[data-testid="network-turn-row"]') as HTMLElement;
+    // The last URL runs straight into the credential kind: no region, and no separator left for one.
+    expect(row.textContent).toMatch(/5349Username \+ password/);
   });
 
   it("shows a field's error only once it has been left, linked to the control", async () => {

@@ -15,7 +15,8 @@ pub struct StoredTurnServer {
     pub id: String,
     pub label: String,
     pub urls: Vec<String>,
-    pub region: String,
+    /// The admin's region, or `None` when not given.
+    pub region: Option<String>,
     pub priority: WorkspaceTurnPriority,
     pub enabled: bool,
     pub credential_kind: WorkspaceTurnCredentialKind,
