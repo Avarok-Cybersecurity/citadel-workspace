@@ -12,6 +12,7 @@ mod edge;
 mod graph;
 mod node;
 mod node_wire;
+mod policy;
 mod selection;
 mod weight;
 
@@ -23,6 +24,9 @@ pub use graph::{Coordinate, LiveNetworkTopology, NetworkEdge, NetworkTopological
 pub use node::{
     NatBehaviour, NodeIpTranslation, NodeKind, NodeMetadata, NodeNatClass, NodeOperator,
     NodePlatform, NodePortTranslation, NodePresence, PeerPathSummary,
+};
+pub use policy::{
+    ClassBreaches, ClassPolicyReport, FloorBreachReport, FloorReport, PathPolicyReport,
 };
 pub use selection::{
     GetNetworkTopologyFailure, GetNetworkTopologySuccess, NetworkTopologyNotification,

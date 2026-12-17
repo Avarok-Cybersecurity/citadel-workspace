@@ -163,7 +163,7 @@ pub enum NodePresence {
 }
 
 /// A peer's connection path, as the SDK reports it.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
 pub struct PeerPathSummary {
@@ -172,4 +172,6 @@ pub struct PeerPathSummary {
     pub upgrading: bool,
     /// On a TURN path, whether each peer relays through its own allocation.
     pub relayed_both: bool,
+    /// The route's measured figures past each traffic class's floor (`LiveNetworkTopology::policy`).
+    pub breaches: Vec<super::ClassBreaches>,
 }

@@ -4,7 +4,7 @@
 
 use citadel_io::tokio::sync::{watch, Notify};
 use citadel_io::Mutex;
-use citadel_types::proto::{RankedPath, Selection, TrafficClass};
+use citadel_types::proto::{PathRanking, PathSwitchConfig, RankedPath, Selection, TrafficClass};
 
 use super::p2p_path::P2pPathCell;
 
@@ -35,6 +35,8 @@ impl PathSelections {
 pub(crate) struct SelectSlot {
     pins: Mutex<Pins>,
     pinned: Notify,
+    /// The policy the driver selects by: this node's own, from its session manager.
+    policy: Mutex<Option<(PathRanking, PathSwitchConfig)>>,
     selections: watch::Sender<PathSelections>,
 }
 
@@ -49,6 +51,7 @@ impl Default for SelectSlot {
         Self {
             pins: Mutex::default(),
             pinned: Notify::new(),
+            policy: Mutex::default(),
             selections: watch::Sender::new(PathSelections::default()),
         }
     }
@@ -77,6 +80,10 @@ impl SelectSlot {
     /// Wakes the driver for a step now (a drain was asked for).
     pub(crate) fn nudge(&self) {
         self.pinned.notify_one();
+    }
+
+    pub(crate) fn set_policy(&self, ranking: PathRanking, cfg: PathSwitchConfig) {
+        *self.policy.lock() = Some((ranking, cfg));
     }
 
     pub(crate) fn publish(&self, selections: PathSelections) {
@@ -115,6 +122,13 @@ impl P2pPathCell {
     /// Each class's selection now.
     pub fn selections(&self) -> PathSelections {
         *self.select_slot().selections.borrow()
+    }
+
+    /// The ranking and switching rules this connection's selection follows: the node's own
+    /// (`NodeBuilder::with_path_ranking`, `with_path_switch_config`). `None` before its selection
+    /// starts.
+    pub fn path_policy(&self) -> Option<(PathRanking, PathSwitchConfig)> {
+        self.select_slot().policy.lock().clone()
     }
 
     /// A receiver that wakes when any class's selection changes.
