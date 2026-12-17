@@ -57,7 +57,7 @@ pub(crate) async fn answer_offer<T: IOInterface, R: Ratchet>(
     // The accepting half of the TURN config, set before the accept lets the attempt start. A
     // decline starts no attempt, so it only clears.
     let turn = if accept { turn } else { None };
-    set_peer_turn(remote, cid, peer_cid, turn)
+    set_peer_turn(this, cid, peer_cid, turn)
         .await
         .map_err(|err| err.into_string())?;
 

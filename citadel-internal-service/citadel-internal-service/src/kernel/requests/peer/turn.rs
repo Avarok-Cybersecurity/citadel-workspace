@@ -2,13 +2,17 @@
 //! configuration, and the SDK's settled path onto the wire report. The mapping is pure (the
 //! caller supplies the clock); [`set_peer_turn`] is the one place it reaches the SDK.
 
+use crate::kernel::server_link::ServerLinks;
+use crate::kernel::workspace_relays::merge::merge;
+use crate::kernel::CitadelWorkspaceService;
+use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy as WirePolicy,
 };
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
-    NetworkError, NodeRemote, NodeRequest, P2pPath, Ratchet, SetPeerTurnConfig, TurnPolicy,
-    TurnRelayConfig, TurnRelayIdentity, TurnServerCredential, TurnTransport,
+    NetworkError, NodeRequest, P2pPath, Ratchet, SetPeerTurnConfig, TurnPolicy, TurnRelayConfig,
+    TurnRelayIdentity, TurnServerCredential, TurnTransport,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -78,15 +82,29 @@ pub fn relay_config(turn: Option<&PeerTurnConfig>, now: SystemTime) -> Option<Tu
 /// `session_cid` and `peer_cid`. Must run before that attempt starts: the SDK consumes the
 /// config when it does, and clearing keeps a config left by an attempt that never started from
 /// being used by this one.
-pub async fn set_peer_turn<R: Ratchet>(
-    remote: &NodeRemote<R>,
+///
+/// The window's servers (Citadel's) are joined by the workspace's own, which the agent asks the
+/// session's server for and keeps in memory (kernel/workspace_relays); they never pass through
+/// a window.
+pub async fn set_peer_turn<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
     session_cid: u64,
     peer_cid: u64,
     turn: Option<&PeerTurnConfig>,
 ) -> Result<(), NetworkError> {
-    let config = relay_config(turn, crate::rt::system_now());
-    info!(target: "citadel", "[TURN] relay for {session_cid} -> {peer_cid}: {:?}", config.as_ref().map(|r| (r.policy, r.servers.len())));
-    remote
+    let now = crate::rt::system_now();
+    let workspace = match &this.workspace_relays {
+        Some(relays) => {
+            let link = ServerLinks::new(this.server_connection_map.clone());
+            relays.member_relays(session_cid, &link, now).await
+        }
+        None => None,
+    };
+    let now_s = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let merged = merge(turn, workspace.as_ref(), now_s);
+    let config = relay_config(merged.as_ref(), now);
+    info!(target: "citadel", "[TURN] relay for {session_cid} -> {peer_cid}: {:?}, workspace servers: {}", config.as_ref().map(|r| (r.policy, r.servers.len())), workspace.as_ref().map_or(0, |w| w.ice_servers.len()));
+    this.remote()
         .send(NodeRequest::SetPeerTurnConfig(SetPeerTurnConfig {
             session_cid,
             peer_cid,

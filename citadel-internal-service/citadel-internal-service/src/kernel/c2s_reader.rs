@@ -8,6 +8,7 @@ use crate::kernel::identity::challenge::ChallengeWaiters;
 use crate::kernel::ilm::IlmRegistry;
 use crate::kernel::multipath::ServerFrameRoutes;
 use crate::kernel::session_route::SessionRoute;
+use crate::kernel::workspace_relays::WorkspaceRelayCache;
 use crate::kernel::CitadelWorkspaceService;
 use crate::telemetry::TelemetryUplink;
 use citadel_internal_service_types::{InternalServiceResponse, MessageNotification};
@@ -21,13 +22,15 @@ use uuid::Uuid;
 /// answers to host egress's questions about installs, and is told the link is up
 /// (kernel/apps/net/grants.rs); `challenges` the server's identity answers the agent waits on;
 /// `server_frames` every server-operation frame, for the session's multipath server path
-/// (kernel/multipath/c2s_demux.rs); `ilm` the server's listing notices (kernel/ilm/listing_notice.rs).
+/// (kernel/multipath/c2s_demux.rs); `ilm` the server's listing notices (kernel/ilm/listing_notice.rs);
+/// `relays` every answer carrying the workspace's TURN credentials (kernel/workspace_relays).
 pub(crate) struct Readers {
     telemetry: Option<Arc<TelemetryUplink>>,
     grants: Option<Arc<GrantCache>>,
     challenges: Option<Arc<ChallengeWaiters>>,
     server_frames: Arc<ServerFrameRoutes>,
     ilm: Arc<IlmRegistry>,
+    relays: Option<Arc<WorkspaceRelayCache>>,
 }
 
 impl Readers {
@@ -44,6 +47,10 @@ impl Readers {
                 .challenges
                 .as_ref()
                 .is_none_or(|c| c.on_server_frame(cid, frame))
+            && self
+                .relays
+                .as_ref()
+                .is_none_or(|r| r.on_server_frame(cid, frame))
             && self.ilm.on_server_frame(cid, frame)
             && self.server_frames.on_server_frame(cid, frame)
     }
@@ -57,6 +64,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             challenges: self.identity.as_ref().map(|id| id.waiters.clone()),
             server_frames: self.server_frames.clone(),
             ilm: self.ilm_hosts.clone(),
+            relays: self.workspace_relays.clone(),
         }
     }
 }
@@ -114,6 +122,7 @@ mod tests {
             challenges: None,
             server_frames,
             ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
+            relays: None,
         };
         let frame = [SERVER_FRAME_TAG, 1, 2];
         assert!(!readers.pass_on(9, &frame));
@@ -127,5 +136,42 @@ mod tests {
             "kept from the windows"
         );
         assert!(path.try_recv().is_err(), "and from the server path");
+    }
+
+    /// Answers carrying the workspace's TURN credentials never reach a window.
+    #[test]
+    fn the_reader_keeps_relay_answers_from_the_windows() {
+        use crate::kernel::workspace_relays::{
+            RelaySignal, WorkspaceRelayCache, WorkspaceRelayCodec,
+        };
+        struct Codec;
+        impl WorkspaceRelayCodec for Codec {
+            fn member_relays_query(&self, _: u64) -> Result<Vec<u8>, String> {
+                Err("unused".into())
+            }
+            fn test_relay_query(&self, _: &str, _: u64) -> Result<Vec<u8>, String> {
+                Err("unused".into())
+            }
+            fn classify(&self, frame: &[u8]) -> RelaySignal {
+                match frame {
+                    b"relays" => RelaySignal::Answer {
+                        tag: 1,
+                        grant: None,
+                        reason: None,
+                    },
+                    _ => RelaySignal::Unrelated,
+                }
+            }
+        }
+        let readers = Readers {
+            telemetry: None,
+            grants: None,
+            challenges: None,
+            server_frames: Arc::new(ServerFrameRoutes::new(4)),
+            ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
+            relays: Some(Arc::new(WorkspaceRelayCache::new(Arc::new(Codec)))),
+        };
+        assert!(!readers.pass_on(9, b"relays"));
+        assert!(readers.pass_on(9, b"{\"workspace\":1}"));
     }
 }

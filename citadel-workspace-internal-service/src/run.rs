@@ -200,7 +200,10 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         app_net,
         std::sync::Arc::new(apps_authority::WorkspaceHostNetAuthority),
     )
-    .with_app_sessions(app_sessions);
+    .with_app_sessions(app_sessions)
+    .with_workspace_relays(std::sync::Arc::new(
+        crate::workspace_relays::WorkspaceRelaysCodec,
+    ));
     // Each account's RE-VFS key, from a seed sealed under a vault that follows the backend.
     let revfs_keys = service.revfs_key_source(revfs_seed::vault_for(&backend_type)?)?;
     // Each identity session signs its P2P key exchanges, and peers' keys are pinned.

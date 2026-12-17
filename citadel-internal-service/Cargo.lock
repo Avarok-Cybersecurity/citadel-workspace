@@ -967,6 +967,7 @@ dependencies = [
  "citadel_sdk",
  "citadel_treekem",
  "citadel_user",
+ "citadel_wire",
  "futures",
  "getrandom 0.3.4",
  "hex",
