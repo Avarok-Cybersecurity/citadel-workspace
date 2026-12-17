@@ -14,6 +14,7 @@ fn valid() -> serde_json::Value {
         "role": {"kind": "active", "lease_ttl_ms": 15000},
         "webrtc": "page_host",
         "direct_path": { "probe_interval_ms": 2000, "probe_timeout_ms": 10000, "ack_timeout_ms": 10000 },
+        "tenant_host_suffix": ".staging.avarok.net",
     })
 }
 
@@ -45,11 +46,24 @@ fn every_field_is_required() {
         "role",
         "webrtc",
         "direct_path",
+        "tenant_host_suffix",
     ] {
         let mut value = valid();
         value.as_object_mut().unwrap().remove(field);
         let err = parse(value).expect_err(field);
         assert!(err.contains(field), "{field}: {err}");
+    }
+}
+
+#[test]
+fn the_tenant_host_suffix_is_the_pages_own_and_a_malformed_one_is_refused() {
+    let resolved = parse(valid()).unwrap().resolve().unwrap();
+    assert_eq!(resolved.tenant_hosts.as_str(), ".staging.avarok.net");
+    for bad in ["", "staging.avarok.net", ".Staging.avarok.net", ".net"] {
+        let mut value = valid();
+        value["tenant_host_suffix"] = json!(bad);
+        let err = parse(value).unwrap().resolve().unwrap_err();
+        assert!(err.contains("tenant_host_suffix"), "{bad:?}: {err}");
     }
 }
 

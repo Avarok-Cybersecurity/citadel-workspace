@@ -18,7 +18,7 @@ flags below already set, and starts when you log in. On Windows,
 archive is for terminal use and scripts.
 
 ```bash
-./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900 --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
+./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent --allowed-origins https://work.avarok.net --tenant-host-suffix .work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900 --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
 ```
 
 Then reload Citadel Workspace in your browser.
@@ -36,6 +36,11 @@ Every flag matters:
   above; `http://localhost:5291` if you run the UI locally -- and nothing else.
   The agent refuses to start without it. `INTERNAL_SERVICE_ALLOWED_ORIGINS` in
   the environment does the same and takes precedence.
+- **`--tenant-host-suffix` names where hosted workspaces live**: `.work.avarok.net`,
+  so that `acme.work.avarok.net` is reached as a hosted workspace (over `wss://` on
+  443) rather than as a server with a port of its own. It is the host of
+  `--allowed-origins` with a dot in front. The agent refuses to start without it;
+  `INTERNAL_SERVICE_TENANT_HOST_SUFFIX` does the same and takes precedence.
 - **`--stun-servers` names exactly three STUN servers** the agent asks for its
   public address, which it needs to connect directly to other members. The agent
   refuses to start without them; `INTERNAL_SERVICE_STUN_SERVERS` does the same
@@ -93,7 +98,7 @@ shown to `%LOCALAPPDATA%\Citadel Agent\agent.log` (the menu's "Show Log"). Start
 terminal, as below, it prints in that terminal instead.
 
 ```powershell
-.\citadel-agent.exe --bind 127.0.0.1:12345 --backend filesystem --data-dir "$env:USERPROFILE\.citadel-agent" --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900 --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
+.\citadel-agent.exe --bind 127.0.0.1:12345 --backend filesystem --data-dir "$env:USERPROFILE\.citadel-agent" --allowed-origins https://work.avarok.net --tenant-host-suffix .work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900 --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
 ```
 
 ## Checking it is up

@@ -3,15 +3,20 @@
 //! Three shapes arrive from the UI:
 //!
 //! - `ws://…` / `wss://…`: a server reached by WebSocket URL, dialled as given.
-//! - `<org>.work.avarok.net` with no port: a hosted workspace, a Cloudflare Worker behind the
-//!   edge on 443, which has no port of its own; dialled as `wss://<org>.work.avarok.net/`.
+//! - `<org><suffix>` with no port, `<suffix>` being this agent's configured
+//!   [`TenantHostSuffix`] (`.work.avarok.net` in production): a hosted workspace, a Cloudflare
+//!   Worker behind the edge on 443, which has no port of its own; dialled as `wss://<host>/`.
 //! - anything else (`host:port`, `ip:port`): a server with a socket of its own, resolved and
 //!   dialled over TCP exactly as before.
 
+use crate::tenant_host::TenantHostSuffix;
 use citadel_sdk::prelude::{WebSocketEndpoint, WebTransportEndpoint};
 
-/// Hosted workspaces live exactly one DNS label under this suffix.
-const TENANT_HOST_SUFFIX: &str = ".work.avarok.net";
+/// The hosted workspaces the WebTransport edge relays (R6): production's, one label under this.
+/// A fact about the edge, not about the agent's deployment, so it is not the configured
+/// [`TenantHostSuffix`]: an agent of another deployment is never routed to this edge for its
+/// own workspaces.
+const EDGE_TENANT_SUFFIX: &str = ".work.avarok.net";
 
 /// Where a hosted workspace also answers WebTransport: the edge that relays it to the workspace's
 /// WebSocket (R6). The edge's hostnames and hosting are an open owner decision (D1), so this names
@@ -24,28 +29,39 @@ pub(crate) enum ServerAddress {
     HostPort(String),
 }
 
-pub(crate) fn classify(input: &str) -> Result<ServerAddress, String> {
-    let trimmed = input.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("ws://") || lower.starts_with("wss://") {
-        return WebSocketEndpoint::parse(trimmed)
+pub(crate) fn classify(input: &str, tenants: &TenantHostSuffix) -> Result<ServerAddress, String> {
+    let lower = input.trim().to_ascii_lowercase();
+    if !is_websocket_url(&lower) && tenants.tenant_label(&lower).is_some() {
+        return WebSocketEndpoint::parse(&format!("wss://{lower}/"))
             .map(ServerAddress::WebSocket)
             .map_err(|err| err.into_string());
     }
-    if is_tenant_host(&lower) {
-        return WebSocketEndpoint::parse(&format!("wss://{lower}/"))
+    explicit(input)
+}
+
+/// A `ws://`/`wss://` URL as given, anything else as `host:port`: the shapes that name their
+/// transport themselves, which no tenant suffix changes.
+pub(crate) fn explicit(input: &str) -> Result<ServerAddress, String> {
+    let trimmed = input.trim();
+    if is_websocket_url(&trimmed.to_ascii_lowercase()) {
+        return WebSocketEndpoint::parse(trimmed)
             .map(ServerAddress::WebSocket)
             .map_err(|err| err.into_string());
     }
     Ok(ServerAddress::HostPort(trimmed.to_string()))
 }
 
+fn is_websocket_url(lower: &str) -> bool {
+    lower.starts_with("ws://") || lower.starts_with("wss://")
+}
+
 /// The one form a configured dial address is written in: a `ws://`/`wss://` URL as
 /// `WebSocketEndpoint` renders it, or a lowercase `host:port` with its port. Accepted only when
-/// `classify` and `server_host::from_typed` accept it, as a `Register` checks it before dialling,
-/// and only when written in that form already.
+/// `server_host::from_typed` accepts it, as a `Register` checks it before dialling, and only when
+/// written in that form already. A bare tenant host is never one (it names no transport), so
+/// this needs no tenant suffix.
 pub(crate) fn dial_form(input: &str) -> Result<String, String> {
-    let address = classify(input)?;
+    let address = explicit(input)?;
     crate::kernel::server_host::from_typed(&address)?;
     let form = match &address {
         ServerAddress::WebSocket(endpoint) => endpoint.to_string(),
@@ -67,39 +83,29 @@ pub(crate) fn dial_form(input: &str) -> Result<String, String> {
     Ok(form)
 }
 
-/// The WebTransport route of the server known by `endpoint`: a hosted workspace's edge, at
-/// `https://<org>.wt.avarok.net/` for `wss://<org>.work.avarok.net/`. Any other server has none,
-/// and is dialled by its WebSocket alone.
+/// The WebTransport route of the server known by `endpoint`: a hosted workspace the edge relays,
+/// at `https://<org>.wt.avarok.net/` for `wss://<org>.work.avarok.net/`. Any other server has
+/// none, and is dialled by its WebSocket alone.
 pub(crate) fn webtransport_route(endpoint: &WebSocketEndpoint) -> Option<WebTransportEndpoint> {
     let host = endpoint
         .as_str()
         .strip_prefix("wss://")?
         .strip_suffix('/')?;
-    if !is_tenant_host(host) {
+    let org = host.strip_suffix(EDGE_TENANT_SUFFIX)?;
+    if !crate::tenant_host::is_label(org) {
         return None;
     }
-    let org = host.strip_suffix(TENANT_HOST_SUFFIX)?;
     WebTransportEndpoint::parse(&format!("https://{org}{TENANT_WEBTRANSPORT_SUFFIX}/")).ok()
-}
-
-/// One DNS label (letters, digits, inner hyphens) directly under the tenant suffix, no port.
-fn is_tenant_host(lower: &str) -> bool {
-    let Some(label) = lower.strip_suffix(TENANT_HOST_SUFFIX) else {
-        return false;
-    };
-    !label.is_empty()
-        && label.len() <= 63
-        && label
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && !label.starts_with('-')
-        && !label.ends_with('-')
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{classify, webtransport_route, ServerAddress};
+    use super::{webtransport_route, ServerAddress, TenantHostSuffix};
     use citadel_sdk::prelude::WebSocketEndpoint;
+
+    fn classify(input: &str) -> Result<ServerAddress, String> {
+        super::classify(input, &crate::tenant_host::for_tests())
+    }
 
     fn route_of(url: &str) -> Option<String> {
         webtransport_route(&WebSocketEndpoint::parse(url).unwrap()).map(|r| r.to_string())
@@ -182,5 +188,29 @@ mod tests {
     fn a_malformed_websocket_url_is_refused_not_dialled_over_tcp() {
         assert!(classify("wss://").is_err());
         assert!(classify("wss://user:pw@acme.work.avarok.net/").is_err());
+    }
+
+    #[test]
+    fn a_staging_tenant_host_is_hosted_only_under_the_staging_suffix() {
+        let staging = TenantHostSuffix::parse(".staging.avarok.net").unwrap();
+        assert_eq!(
+            super::classify("acme.staging.avarok.net", &staging).unwrap(),
+            ServerAddress::WebSocket(
+                WebSocketEndpoint::parse("wss://acme.staging.avarok.net/").unwrap()
+            )
+        );
+        assert_eq!(
+            classify("acme.staging.avarok.net").unwrap(),
+            ServerAddress::HostPort("acme.staging.avarok.net".to_string())
+        );
+        assert_eq!(
+            super::classify("acme.work.avarok.net", &staging).unwrap(),
+            ServerAddress::HostPort("acme.work.avarok.net".to_string())
+        );
+    }
+
+    #[test]
+    fn a_staging_workspace_is_never_routed_to_the_edge() {
+        assert_eq!(route_of("wss://acme.staging.avarok.net/"), None);
     }
 }

@@ -3,6 +3,7 @@
 // `windows_shell::init` routes it. Debug builds keep the console a developer reads.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use citadel_internal_service::tenant_host::{TenantHostSuffix, TENANT_HOST_SUFFIX_ENV};
 use clap::Parser;
 use std::error::Error;
 use std::net::SocketAddr;
@@ -108,6 +109,12 @@ struct Options {
     /// INTERNAL_SERVICE_DIRECT_PATH overrides it.
     #[arg(long)]
     direct_path: Option<String>,
+    /// The domain hosted workspaces live one label under, with a leading dot:
+    /// ".work.avarok.net" for production, ".staging.avarok.net" for staging. A bare
+    /// `<org><suffix>` address is dialled as `wss://<org><suffix>/`. Required;
+    /// INTERNAL_SERVICE_TENANT_HOST_SUFFIX overrides it.
+    #[arg(long)]
+    tenant_host_suffix: Option<String>,
     /// Serve plain `ws://` only: no WebTransport and no legacy wss bridge.
     ///
     /// For the container behind a same-origin proxy, which is also the one case a
@@ -129,6 +136,17 @@ struct Options {
     /// INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS overrides it.
     #[arg(long)]
     identity_unlock_idle_secs: Option<String>,
+}
+
+impl Options {
+    /// Which hosts are hosted workspaces (tenant_host.rs): the deployment's domain, env over
+    /// CLI, required like the origins it pairs with.
+    fn tenant_hosts(&self) -> Result<TenantHostSuffix, String> {
+        TenantHostSuffix::resolve(
+            std::env::var(TENANT_HOST_SUFFIX_ENV).ok().as_deref(),
+            self.tenant_host_suffix.as_deref(),
+        )
+    }
 }
 
 #[cfg(feature = "deadlock-detection")]

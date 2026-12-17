@@ -3,7 +3,7 @@
  * asked about the same plan. Both clamp the plan the same way, here, so a code
  * is never previewed against one selection and redeemed against another.
  */
-import type { CreateTenantRequest } from './control-plane-client';
+import type { CreateTenantRequest, HumanCheckFields } from './control-plane-client';
 import type { CouponPreviewRequest } from './coupon-preview';
 import type { FlowDraft } from './create-flow';
 import { SHOWN_CUSTOMER_TERMS_VERSION } from '@/lib/terms/customer-terms';
@@ -32,12 +32,22 @@ function paidPlanFields(plan: PlanSelection): PaidPlanFields | undefined {
   };
 }
 
-export function requestFor(draft: FlowDraft, turnstileToken: string): CreateTenantRequest {
+/** How the visitor passed the human check: Turnstile's token, or the staging password proof. */
+export type HumanCheck =
+  | { readonly kind: 'turnstile'; readonly token: string }
+  | { readonly kind: 'staging-proof'; readonly token: string };
+
+/** The one body field `check` is sent as; never both. */
+export function humanCheckFields(check: HumanCheck): HumanCheckFields {
+  return check.kind === 'turnstile' ? { turnstile_token: check.token } : { staging_proof: check.token };
+}
+
+export function requestFor(draft: FlowDraft, check: HumanCheck): CreateTenantRequest {
   const base: CreateTenantRequest = {
     slug: draft.slug,
     display_name: draft.displayName.trim(),
     tier: draft.plan.tier,
-    turnstile_token: turnstileToken,
+    ...humanCheckFields(check),
     accepted_customer_terms_version: SHOWN_CUSTOMER_TERMS_VERSION,
     ...(draft.reservationToken ? { reservation_token: draft.reservationToken } : {}),
   };

@@ -13,6 +13,7 @@ import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
+import { devPageMetaPlugin, type PageMetaValues } from "./src/build/dev-page-meta";
 import { defaultThemeColor, firstPaintHtml } from "./src/build/first-paint-html";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
@@ -160,6 +161,14 @@ function versionManifestPlugin(): Plugin {
   };
 }
 
+/**
+ * The local page's own deployment values (src/build/dev-page-meta.ts), filled into index.html by
+ * `vite` and `vite preview` only; `vite build` leaves every tag empty for the server to fill. A
+ * local page dials hosted workspaces under production's tenant domain, like the agents a
+ * developer runs (docker-compose.yml INTERNAL_SERVICE_TENANT_HOST_SUFFIX).
+ */
+const DEV_PAGE_META: PageMetaValues = { 'citadel-tenant-domain': 'work.avarok.net' };
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   return {
@@ -172,6 +181,7 @@ export default defineConfig(({ mode }) => {
       // The parent's apps/catalogue/, mounted at /apps/catalogue in the dev container (docker-compose.yml)
       // and copied beside citadel-workspaces/ in the production image (docker/ui/Dockerfile).
       appCataloguePlugin(() => readFileSync(path.resolve(__dirname, '../apps/catalogue/catalogue.json'), 'utf8')),
+      devPageMetaPlugin(DEV_PAGE_META, () => readFileSync(path.resolve(__dirname, 'dist/index.html'), 'utf8')),
       /**
        * Installable PWA + offline app shell.
        *

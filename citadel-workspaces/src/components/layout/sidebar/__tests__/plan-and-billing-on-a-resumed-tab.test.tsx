@@ -62,7 +62,10 @@ function renderAs(): void {
 }
 
 beforeEach((): void => {
-  document.head.innerHTML = '<meta name="citadel-control-plane" content="/api">';
+  // Added beside the page's other meta tags (test/setup.ts), not over them.
+  document.head.querySelectorAll('meta[name="citadel-control-plane"]').forEach((m) => m.remove());
+  document.head.insertAdjacentHTML('beforeend', '<meta name="citadel-control-plane" content="/api">');
+  document.head.querySelector('meta[name="citadel-billing"]')?.setAttribute('content', 'enabled');
   selectedServer = 'acme.work.avarok.net';
   connectionAddress = undefined;
 });
@@ -78,6 +81,16 @@ describe('Plan and billing', () => {
     selectedServer = 'somewhere.else:12349';
     renderAs();
     expect(await screen.findByRole('menuitem', { name: /plan and billing/i })).toBeInTheDocument();
+  });
+
+  // Staging: a hosted workspace (the page's own tenant domain) and a control plane, but the
+  // deployment sells nothing. Everything else is the first case's, which offers it.
+  it('is not offered where the deployment takes no payments', async () => {
+    document.head.querySelector('meta[name="citadel-billing"]')?.setAttribute('content', 'disabled');
+    renderAs();
+    await screen.findByRole('menuitem', { name: /members and roles/i });
+    await new Promise((r: (v: void) => void): void => { setTimeout(r, 50); });
+    expect(screen.queryByRole('menuitem', { name: /plan and billing/i })).toBeNull();
   });
 
   it('is not offered for a self-hosted server', async () => {

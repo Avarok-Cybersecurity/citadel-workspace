@@ -95,6 +95,7 @@ async fn a_kernel_s_answer_verifies_the_pinned_server() {
         common::test_transfers(),
         common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
+        common::test_tenant_hosts(),
     )
     .await
     .unwrap();

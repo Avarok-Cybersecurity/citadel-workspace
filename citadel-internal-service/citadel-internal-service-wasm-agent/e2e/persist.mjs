@@ -12,7 +12,7 @@
 //
 // Usage: PLAYWRIGHT_FROM=... node persist.mjs <origin> <server> <engine> <profile dir> <store: probe|indexeddb|memory>
 // `indexeddb` skips the probe for the fallback store. `memory` is the negative control: the same steps over an agent that keeps nothing fail at 3.
-import { account, act, expect, openAgent, openE2ePage, pair, playwrightFrom, step, waitFor, DIRECT_PATH, stunServers } from './drive.mjs';
+import { account, act, expect, openAgent, openE2ePage, pair, playwrightFrom, step, waitFor, DIRECT_PATH, TENANT_HOST_SUFFIX, stunServers } from './drive.mjs';
 
 const [origin, server, engine, profile, store] = process.argv.slice(2);
 if (!origin || !server || !engine || !profile || !['probe', 'indexeddb', 'memory'].includes(store)) {
@@ -42,7 +42,7 @@ const agentOver = async (page, name) => ({
     role: { kind: 'active', lease_ttl_ms: LEASE_TTL_MS },
     // What persists is the relay's concern; the direct path is run.mjs's.
     webrtc: 'none',
-    direct_path: DIRECT_PATH,
+    direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX,
 });
 
 /** Opens a tab labelled `name` and starts its agent over `owner`'s store. */

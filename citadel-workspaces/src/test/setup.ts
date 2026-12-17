@@ -2,6 +2,39 @@
 import '@testing-library/jest-dom';
 import './workspace-codec-setup';
 import './focus-restore-settles';
+import { beforeEach } from 'vitest';
+import { BILLING_META, TENANT_DOMAIN_META, TURNSTILE_SITE_KEY_META } from '@/lib/deployment/page-meta';
+
+/**
+ * The deployment's meta tags (lib/deployment/page-meta.ts), as a server fills them in. jsdom's
+ * page is served by nobody, so without these every read of the tenant domain throws -- which is
+ * the production behaviour for a page served without them, and not what most tests are about.
+ * Production's values, so existing expectations (`acme.work.avarok.net`) hold; the Turnstile key
+ * is Cloudflare's always-pass testing key. Filled once now, for what a test file computes at
+ * import, and again before each test because some tests clear `document.head`; a test about
+ * these tags sets or removes them itself. `citadel-deployment` is left empty: a page not served
+ * by the hosted Worker.
+ */
+const TEST_PAGE_META: ReadonlyArray<readonly [string, string]> = [
+  [TENANT_DOMAIN_META, 'work.avarok.net'],
+  [TURNSTILE_SITE_KEY_META, '1x00000000000000000000AA'],
+  [BILLING_META, 'enabled'],
+];
+
+function fillTestPageMeta(): void {
+  for (const [name, content] of TEST_PAGE_META) {
+    document.head.querySelectorAll(`meta[name="${name}"]`).forEach((m) => m.remove());
+    const meta: HTMLMetaElement = document.createElement('meta');
+    meta.name = name;
+    meta.content = content;
+    document.head.appendChild(meta);
+  }
+}
+
+if (typeof document !== 'undefined') {
+  fillTestPageMeta();
+  beforeEach(fillTestPageMeta);
+}
 
 /**
  * jsdom does not implement matchMedia.

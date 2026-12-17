@@ -16,6 +16,8 @@ export const SECURITY = {
 
 // The thresholds the SDK calls conservative (DirectPathPolicy::CONSERVATIVE), set explicitly.
 export const DIRECT_PATH = { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 };
+// The agent requires one; every e2e server is reached by address, so production's is never dialled.
+export const TENANT_HOST_SUFFIX = '.work.avarok.net';
 
 // The STUN servers the pages' agents use: those ci.sh started (E2E_STUN_SERVERS, host:port,
 // comma separated). Required, so a driver never asks a STUN server some other run left behind.

@@ -9,7 +9,6 @@
 //! registered with: the SDK dials the address an account registered at, so a pin removed or
 //! changed since is refused rather than dialled under the old one. Pure.
 
-use crate::kernel::account_server;
 use crate::kernel::identity::pin::{normalise_fingerprint, Pin};
 use crate::kernel::identity::plan::Discovery;
 use crate::kernel::server_address::dial_form;
@@ -145,7 +144,10 @@ impl AppSessionConfig {
                 pin.dial
             )),
             (Some(pin), false) => {
-                let dial = account_server::canonical(&pin.dial)?;
+                // A pin's dial is a dial form (`server_address::dial_form`), which names its transport.
+                let dial = crate::kernel::server_host::from_typed(
+                    &crate::kernel::server_address::explicit(&pin.dial)?,
+                )?;
                 if dial != held || pin.fingerprint != record.server_fp {
                     return Err(format!(
                         "the account was registered through a pin for {domain} at {held} with \

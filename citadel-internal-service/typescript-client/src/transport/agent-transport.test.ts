@@ -55,7 +55,7 @@ describe('transport selection', () => {
                     createWorker: () => { throw new Error('not reached'); },
                     agent: { stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1000,
                         role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'none',
-                        direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 } },
+                        direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 }, tenant_host_suffix: '.work.avarok.net' },
                     readyTimeoutMs,
                     rtcPageHost: null,
                     networkSignals: NO_SIGNALS, liveness: PATIENT,
@@ -70,7 +70,7 @@ describe('transport selection', () => {
         const agent = (webrtc: 'page_host' | 'none'): InPageAgentConfig =>
             ({ stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1000,
                 role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc,
-                direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 } });
+                direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 }, tenant_host_suffix: '.work.avarok.net' });
         const host = { createPeerConnection: () => { throw new Error('not reached'); }, createMessageChannel: () => { throw new Error('not reached'); } };
         const worker = () => { throw new Error('not reached'); };
         assert.throws(
@@ -102,7 +102,7 @@ describe('building the transport a page chose, without the other', () => {
 
         const agent: InPageAgentConfig = { stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1000,
             role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'none',
-            direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 } };
+            direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 }, tenant_host_suffix: '.work.avarok.net' };
         const worker = () => { throw new Error('not reached'); };
         assert.throws(() => createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 0, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT }), /readyTimeoutMs/);
         assert.equal(createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT }).kind, 'worker');

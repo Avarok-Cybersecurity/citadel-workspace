@@ -32,6 +32,8 @@ export interface InPageAgentSettings {
     /** Exactly three `host:port` STUN servers, as the installed agent's `--stun-servers`. */
     readonly stunServers: readonly [string, string, string];
     readonly serverCertificate: 'required' | 'self_signed_accepted';
+    /** `.<tenant domain>` of the deployment serving this page: the agent's `tenant_host_suffix`. */
+    readonly tenantHostSuffix: string;
     /** How long the agent may take to report ready before its start is abandoned. */
     readonly readyTimeoutMs: number;
     /**
@@ -107,6 +109,7 @@ export async function createInPageAgent(settings: InPageAgentSettings): Promise<
         store_lock_wait_ms: IN_PAGE_STORE_LOCK_WAIT_MS,
         webrtc: settings.rtcPageHost === null ? 'none' : 'page_host',
         direct_path,
+        tenant_host_suffix: settings.tenantHostSuffix,
     };
     return {
         createWorker: settings.createWorker,

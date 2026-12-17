@@ -2,7 +2,10 @@ use super::{from_typed, validate, MAX_LEN};
 use crate::kernel::server_address::classify;
 
 fn typed(input: &str) -> Result<String, String> {
-    from_typed(&classify(input).map_err(|err| format!("classify refused {input:?}: {err}"))?)
+    from_typed(
+        &classify(input, &crate::tenant_host::for_tests())
+            .map_err(|err| format!("classify refused {input:?}: {err}"))?,
+    )
 }
 
 #[test]

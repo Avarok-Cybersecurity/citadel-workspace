@@ -17,14 +17,21 @@ what the packages start the agent with. The release signs it like every other as
 
 Every value is checked against the shape the agent accepts before it is written into a
 shell script or an installer, so a stray quote in the plist cannot become code.
+
+The workspace origin and the tenant host suffix are one setting: the suffix is the origin's
+host with a leading dot (`https://work.avarok.net` -> `.work.avarok.net`), and a plist where
+they disagree is refused.
 """
 import json
 import plistlib
 import re
 import sys
+from urllib.parse import urlsplit
 
 SHAPES = {
     "CitadelWorkspaceOrigin": r"https://[a-z0-9.-]+(:[0-9]{1,5})?",
+    # Hosted workspaces are one label under it (--tenant-host-suffix): a leading dot, two labels or more.
+    "CitadelTenantHostSuffix": r"(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?){2,}",
     # Loopback only: the agent holds decrypted messages and an unauthenticated control plane.
     "CitadelAgentBind": r"127\.0\.0\.1:[0-9]{1,5}",
     "CitadelAgentDataDirectoryName": r"\.?[A-Za-z0-9_-]+",
@@ -37,6 +44,11 @@ SHAPES = {
 }
 
 
+def suffix_of(origin: str) -> str:
+    """The tenant host suffix an origin implies: its host, dot-prefixed."""
+    return "." + (urlsplit(origin).hostname or "")
+
+
 def load(path: str) -> dict:
     with open(path, "rb") as f:
         plist = plistlib.load(f)
@@ -46,6 +58,12 @@ def load(path: str) -> dict:
         if not isinstance(value, str) or not re.fullmatch(shape, value):
             sys.exit(f"agent-settings: {path} has no usable {key}: {value!r}")
         settings[key] = value
+    implied = suffix_of(settings["CitadelWorkspaceOrigin"])
+    if settings["CitadelTenantHostSuffix"] != implied:
+        sys.exit(
+            f"agent-settings: {path}'s CitadelTenantHostSuffix {settings['CitadelTenantHostSuffix']!r} "
+            f"is not its CitadelWorkspaceOrigin's host ({implied!r})"
+        )
     return settings
 
 

@@ -15,6 +15,7 @@ import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ThemeColorSync } from "./components/theme/ThemeColorSync";
 import { LookSync } from "./components/theme/LookSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
+import { StagingBanner } from "./components/deployment/StagingBanner";
 import { AgentConnectionPill } from "./components/connection/AgentConnectionPill";
 import { UpdatedPill } from "./components/pwa/UpdatedPill";
 import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
@@ -78,6 +79,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <Suspense fallback={null}><PwaUpdatePrompt /></Suspense>
             <LookSync />
             <ThemeColorSync />
+            <StagingBanner page={document} />
             <OfflineBanner />
             <AgentConnectionPill navigatorRef={navigator} pageHost={location.host} />
             <UpdatedPill />

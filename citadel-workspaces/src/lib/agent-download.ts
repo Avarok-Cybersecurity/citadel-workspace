@@ -166,6 +166,8 @@ export interface RunCommandInputs {
   pageOrigin: string;
   /** The published loopback origin (`wss://local.example.com:12345`), or none. */
   loopbackOrigin: string | undefined;
+  /** The deployment's tenant domain (`work.avarok.net`): the agent dials `<slug>.<it>` over wss. */
+  tenantDomain: string;
 }
 
 /**
@@ -182,7 +184,7 @@ export interface RunCommandInputs {
  * Every flag emitted here is checked against the agent's own CLI by
  * scripts/check-the-run-command-uses-real-flags.mjs.
  */
-export function agentRunCommand({ platform, pageOrigin, loopbackOrigin }: RunCommandInputs): string {
+export function agentRunCommand({ platform, pageOrigin, loopbackOrigin, tenantDomain }: RunCommandInputs): string {
   const windows: boolean = platform === 'windows-x64';
   const binary: string = windows ? '.\\citadel-agent.exe' : './citadel-agent';
   // The home directory as each platform's shell expands it: PowerShell on Windows.
@@ -196,6 +198,8 @@ export function agentRunCommand({ platform, pageOrigin, loopbackOrigin }: RunCom
     `--allowed-origins ${pageOrigin}`,
     `--stun-servers ${AGENT_STUN_SERVERS}`,
     `--identity-unlock-idle-secs ${AGENT_IDENTITY_UNLOCK_IDLE_SECS}`,
+    // Required by the agent, which has no default: the hosted workspaces of THIS deployment.
+    `--tenant-host-suffix .${tenantDomain}`,
     `--direct-path ${AGENT_DIRECT_PATH}`,
   ];
   // NO loopback flags. This used to append `--loopback-host` and

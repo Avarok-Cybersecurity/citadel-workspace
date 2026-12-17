@@ -17,7 +17,14 @@ export const LEGAL_SHORT_NAME: Readonly<Record<LegalDocumentId, string>> = {
   subprocessors: 'Subprocessors',
 };
 
-/** The public page, which the documents themselves link to under https://work.avarok.net. */
+/**
+ * The origin the documents' own text links to (`https://work.avarok.net/legal/privacy`). A
+ * property of the documents, not of the deployment showing them: staging renders the same text,
+ * so its links name production's origin too, and are recognised as links to these documents.
+ */
+export const LEGAL_DOCUMENTS_ORIGIN: string = 'https://work.avarok.net';
+
+/** The public page, which the documents themselves link to under LEGAL_DOCUMENTS_ORIGIN. */
 export function legalPath(id: LegalDocumentId): string {
   return `/legal/${id}`;
 }

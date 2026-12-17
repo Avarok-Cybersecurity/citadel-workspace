@@ -15,6 +15,9 @@
     <!-- The UI's origin, whose drop box "Sign in with another device" uses (lib/device-pairing/
          pairing-origin.ts), filled by the same pageMeta. Empty offers no device sign-in. -->
     <meta name="citadel-pairing-origin" content="" />
+    <!-- The domain this deployment's workspaces live under (lib/deployment/page-meta.ts), filled by
+         the same pageMeta: the pop-up's in-page agent dials <slug>.<this> as a hosted workspace. -->
+    <meta name="citadel-tenant-domain" content="" />
     <title>Sign in with Citadel</title>
   </head>
   <body>
