@@ -1,11 +1,15 @@
 # deploy/tenant-worker/deploy.sh with everything it reads, for deploy.yml's two jobs that run it:
 # `site-preflight` (--preflight: every check that can refuse the deploy, nothing sent) and
-# `deploy` (the deploy itself). One action, so the two cannot drift apart in how they build,
-# sign or authenticate: a preflight that built differently would vouch for a different deploy.
+# `deploy` (the deploy itself), and for deploy-staging.yml. One action, so none of them can drift
+# apart in how they build, sign or authenticate: a preflight that built differently would vouch
+# for a different deploy, and a staging built differently would test a different site.
 # The caller checks out the commit being deployed first.
 name: Deploy the tenant Worker
 description: Builds the tenant Worker and runs deploy.sh in one mode, preflight or deploy.
 inputs:
+  deployment:
+    description: "'production' or 'staging' (deploy.sh --env); no default."
+    required: true
   mode:
     description: "'preflight' (deploy.sh --preflight; changes nothing) or 'deploy'."
     required: true
@@ -13,7 +17,7 @@ inputs:
     description: CITADEL_CF_DEPLOY_TOKEN.
     required: true
   stripe-key:
-    description: STRIPE_TEST_RESTRICTED_KEY, for the read-only catalogue audit.
+    description: STRIPE_TEST_RESTRICTED_KEY, for production's read-only catalogue audit; empty for staging, which takes no payments.
     required: true
   app-signing-seed:
     description: CITADEL_APP_SIGNING_SEED_HEX, for the provisioned first-party apps.
@@ -21,14 +25,19 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: The mode is one deploy.sh has
+    - name: The mode and deployment are ones deploy.sh has
       shell: bash
       env:
         MODE: ${{ inputs.mode }}
+        DEPLOYMENT: ${{ inputs.deployment }}
       run: |
         case "$MODE" in
           preflight|deploy) ;;
           *) echo "::error::mode '$MODE' is neither preflight nor deploy"; exit 1 ;;
+        esac
+        case "$DEPLOYMENT" in
+          production|staging) ;;
+          *) echo "::error::deployment '$DEPLOYMENT' is neither production nor staging"; exit 1 ;;
         esac
     - uses: actions/setup-node@v4
       with:
@@ -69,19 +78,28 @@ runs:
         # A deploy: the server kernel's build.rs refuses its test-only CI root (deploy.sh sets it too).
         CITADEL_DEPLOY: '1'
         MODE: ${{ inputs.mode }}
+        DEPLOYMENT: ${{ inputs.deployment }}
         CF_TOKEN: ${{ inputs.cf-token }}
         STRIPE_KEY: ${{ inputs.stripe-key }}
       run: |
         set -euo pipefail
         [ -n "$CF_TOKEN" ] || { echo "::error::the CITADEL_CF_DEPLOY_TOKEN secret is not set"; exit 1; }
-        [ -n "$STRIPE_KEY" ] || { echo "::error::the STRIPE_TEST_RESTRICTED_KEY secret is not set"; exit 1; }
         umask 077
         printf '%s' "$CF_TOKEN" > "$RUNNER_TEMP/cf-token"
-        # The file format scripts/stripe-catalogue.mjs reads: a STRIPE_SECRET_KEY= line, not the bare key.
-        printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_KEY" > "$RUNNER_TEMP/stripe-key"
+        # Production audits Stripe's catalogue; staging takes no payments and is never handed a key
+        # (deploy.sh refuses one there).
+        stripe=()
+        if [ "$DEPLOYMENT" = production ]; then
+          [ -n "$STRIPE_KEY" ] || { echo "::error::the STRIPE_TEST_RESTRICTED_KEY secret is not set"; exit 1; }
+          # The file format scripts/stripe-catalogue.mjs reads: a STRIPE_SECRET_KEY= line, not the bare key.
+          printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_KEY" > "$RUNNER_TEMP/stripe-key"
+          stripe=(CITADEL_STRIPE_KEY_FILE="$RUNNER_TEMP/stripe-key")
+        else
+          [ -z "$STRIPE_KEY" ] || { echo "::error::a Stripe key was passed for $DEPLOYMENT, which takes no payments"; exit 1; }
+        fi
         flag=""; [ "$MODE" = deploy ] || flag="--$MODE"
         status=0
-        CITADEL_CF_TOKEN_FILE="$RUNNER_TEMP/cf-token" CITADEL_STRIPE_KEY_FILE="$RUNNER_TEMP/stripe-key" \
-          deploy/tenant-worker/deploy.sh $flag || status=$?
+        env CITADEL_CF_TOKEN_FILE="$RUNNER_TEMP/cf-token" "${stripe[@]}" \
+          deploy/tenant-worker/deploy.sh --env "$DEPLOYMENT" $flag || status=$?
         rm -f "$RUNNER_TEMP/cf-token" "$RUNNER_TEMP/stripe-key"
         exit "$status"

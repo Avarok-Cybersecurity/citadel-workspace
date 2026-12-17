@@ -1505,6 +1505,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: Every agent launcher's origin and tenant host suffix come from one setting
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/agent-settings.test.mjs
       - name: The Linux launcher opens the UI with the agent's link and nothing else
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-linux-open-workspaces.sh
@@ -1526,6 +1529,9 @@ jobs:
       - name: The worker's Turnstile verdicts match the fixture the native server's are held to
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/turnstile-verdict-parity.test.mjs
+      - name: The UI image refuses a tenant domain the page could not use
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/ui-image-tenant-domain.test.mjs
       - name: The brand kit derivation refuses what the guidelines forbid
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/brand/brand-kit.test.mjs
@@ -2300,7 +2306,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs scripts/lib/staging-workflows.test.mjs deploy/contract/test/artifact-smoke.test.mjs deploy/contract/test/conformance.test.mjs deploy/contract/test/contract.test.mjs deploy/contract/test/migrations.test.mjs deploy/contract/test/pipeline.test.mjs deploy/contract/test/promotion.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
