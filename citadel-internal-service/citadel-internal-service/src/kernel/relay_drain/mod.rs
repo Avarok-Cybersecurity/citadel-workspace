@@ -6,7 +6,8 @@
 //! - **A workspace relay an admin disabled or deleted.** Today the window's relay config is the
 //!   carrier: a relay the new config no longer names ([`withdrawn`]) is drained, as a policy
 //!   change, when the config is remembered (`answer::remember_window_relay`). The workspace TURN
-//!   servers feature calls [`drain_relays`] directly with what it disabled.
+//!   servers the agent holds itself (kernel/workspace_relays) are compared the same way when a
+//!   grant is asked for again, and `peer::turn::set_peer_turn` drains what the answer dropped.
 //! - **The owned relay pool marking a relay draining.** The pool sends no such signal yet; when it
 //!   does, its handler calls [`drain_relays`] with `DrainReason::RelayShuttingDown`.
 //! - **An allocation refreshed away or expiring** is the SDK's own source: it drains the route as
@@ -17,7 +18,7 @@
 
 use super::requests::peer::turn::relay_identity;
 use super::supervisor::Supervisors;
-use citadel_internal_service_types::PeerTurnConfig;
+use citadel_internal_service_types::{IceServer, PeerTurnConfig};
 use citadel_sdk::logging::info;
 use citadel_sdk::prelude::{DrainReason, TurnRelayIdentity};
 
@@ -30,12 +31,15 @@ pub(crate) fn withdrawn(
     let (Some(old), Some(new)) = (old, new) else {
         return Vec::new();
     };
-    let named = |turn: &PeerTurnConfig| -> Vec<TurnRelayIdentity> {
-        turn.ice_servers.iter().filter_map(relay_identity).collect()
-    };
-    let kept = named(new);
-    let mut gone: Vec<TurnRelayIdentity> = named(old)
-        .into_iter()
+    withdrawn_servers(&old.ice_servers, &new.ice_servers)
+}
+
+/// The named relays among `old` that `new` no longer names.
+pub(crate) fn withdrawn_servers(old: &[IceServer], new: &[IceServer]) -> Vec<TurnRelayIdentity> {
+    let kept: Vec<TurnRelayIdentity> = new.iter().filter_map(relay_identity).collect();
+    let mut gone: Vec<TurnRelayIdentity> = old
+        .iter()
+        .filter_map(relay_identity)
         .filter(|relay| !kept.contains(relay))
         .collect();
     gone.dedup();

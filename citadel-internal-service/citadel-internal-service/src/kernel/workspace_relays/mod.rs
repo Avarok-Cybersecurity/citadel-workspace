@@ -15,9 +15,11 @@ pub mod probe;
 #[cfg(test)]
 mod tests;
 
+use crate::kernel::relay_drain::withdrawn_servers;
 use crate::kernel::server_link::SessionLink;
 /// The shape of `WorkspaceRelays::ice_servers`, for the codec that builds it.
 pub use citadel_internal_service_types::IceServer;
+use citadel_sdk::prelude::TurnRelayIdentity;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -31,6 +33,15 @@ pub struct WorkspaceRelays {
     pub expires_at: u64,
     /// Citadel's TURN relays are not to be used for this workspace's connections.
     pub only_ours: bool,
+}
+
+/// A member's relays, and the named relays the server's latest answer stopped granting (an admin
+/// disabled or deleted them) since the grant this cache held. Only an answer withdraws: silence
+/// or a failed question withdraws nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberRelays {
+    pub grant: Option<WorkspaceRelays>,
+    pub withdrawn: Vec<TurnRelayIdentity>,
 }
 
 /// What a server frame says to this module.
@@ -97,7 +108,7 @@ impl WorkspaceRelayCache {
         }
     }
 
-    /// `cid`'s relays: from memory while fresh, or asked of its server. `None` when the server
+    /// `cid`'s relays: from memory while fresh, or asked of its server. No grant when the server
     /// has none for this member, cannot say, or does not answer; never an error, since a peer
     /// connection goes ahead with Citadel's relays without them.
     pub async fn member_relays(
@@ -105,27 +116,38 @@ impl WorkspaceRelayCache {
         cid: u64,
         link: &dyn SessionLink,
         now: SystemTime,
-    ) -> Option<WorkspaceRelays> {
+    ) -> MemberRelays {
         if let Some(entry) = self.state.lock().entries.get(&cid) {
             if now < entry.until {
-                return entry.grant.clone();
+                return MemberRelays {
+                    grant: entry.grant.clone(),
+                    withdrawn: Vec::new(),
+                };
             }
         }
         let question = self.register(cid);
         let frame = self.codec.member_relays_query(question.0);
-        let grant = match self.ask(cid, link, question, frame).await {
-            Ok(RelaySignal::Answer { grant, .. }) => grant,
-            Ok(RelaySignal::Unrelated) | Err(_) => None,
+        let (grant, answered) = match self.ask(cid, link, question, frame).await {
+            Ok(RelaySignal::Answer { grant, .. }) => (grant, true),
+            Ok(RelaySignal::Unrelated) | Err(_) => (None, false),
         };
         let until = reuse_until(&grant, now);
-        self.state.lock().entries.insert(
+        let previous = self.state.lock().entries.insert(
             cid,
             Entry {
                 grant: grant.clone(),
                 until,
             },
         );
-        grant
+        let servers =
+            |g: &Option<WorkspaceRelays>| g.as_ref().map_or(Vec::new(), |g| g.ice_servers.clone());
+        let withdrawn = match previous {
+            Some(previous) if answered => {
+                withdrawn_servers(&servers(&previous.grant), &servers(&grant))
+            }
+            _ => Vec::new(),
+        };
+        MemberRelays { grant, withdrawn }
     }
 
     /// One server's relay, for "Test connection": always asked, never remembered.

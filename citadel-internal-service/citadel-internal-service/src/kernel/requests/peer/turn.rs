@@ -2,6 +2,7 @@
 //! configuration, and the SDK's settled path onto the wire report. The mapping is pure (the
 //! caller supplies the clock); [`set_peer_turn`] is the one place it reaches the SDK.
 
+use crate::kernel::relay_drain::drain_relays;
 use crate::kernel::server_link::ServerLinks;
 use crate::kernel::workspace_relays::merge::merge;
 use crate::kernel::CitadelWorkspaceService;
@@ -11,8 +12,8 @@ use citadel_internal_service_types::{
 };
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
-    NetworkError, NodeRequest, P2pPath, Ratchet, SetPeerTurnConfig, TurnPolicy, TurnRelayConfig,
-    TurnRelayIdentity, TurnServerCredential, TurnTransport,
+    DrainReason, NetworkError, NodeRequest, P2pPath, Ratchet, SetPeerTurnConfig, TurnPolicy,
+    TurnRelayConfig, TurnRelayIdentity, TurnServerCredential, TurnTransport,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -96,7 +97,15 @@ pub async fn set_peer_turn<T: IOInterface, R: Ratchet>(
     let workspace = match &this.workspace_relays {
         Some(relays) => {
             let link = ServerLinks::new(this.server_connection_map.clone());
-            relays.member_relays(session_cid, &link, now).await
+            let asked = relays.member_relays(session_cid, &link, now).await;
+            // A workspace relay an admin disabled or deleted: off every live connection on it.
+            drain_relays(
+                &this.supervisors,
+                session_cid,
+                &asked.withdrawn,
+                DrainReason::PolicyChange,
+            );
+            asked.grant
         }
         None => None,
     };

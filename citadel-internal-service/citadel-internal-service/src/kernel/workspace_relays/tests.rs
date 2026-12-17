@@ -14,6 +14,17 @@ fn now() -> SystemTime {
 
 struct Codec;
 
+fn named(label: &str) -> IceServer {
+    IceServer {
+        urls: vec!["turn:relay.example:3478".into()],
+        username: Some("u".into()),
+        credential: Some("p".into()),
+        label: Some(label.into()),
+        region: None,
+        priority: None,
+    }
+}
+
 impl WorkspaceRelayCodec for Codec {
     fn member_relays_query(&self, tag: u64) -> Result<Vec<u8>, String> {
         Ok(format!("member:{tag}").into_bytes())
@@ -29,6 +40,18 @@ impl WorkspaceRelayCodec for Codec {
             only_ours: false,
         };
         match text.split_once(':') {
+            Some((kind, tag)) if kind.starts_with("relays=") => RelaySignal::Answer {
+                tag: tag.parse().unwrap(),
+                grant: Some(WorkspaceRelays {
+                    ice_servers: kind["relays=".len()..]
+                        .split(',')
+                        .filter(|l| !l.is_empty())
+                        .map(named)
+                        .collect(),
+                    ..grant()
+                }),
+                reason: None,
+            },
             Some(("relays", tag)) => RelaySignal::Answer {
                 tag: tag.parse().unwrap(),
                 grant: Some(grant()),
@@ -80,9 +103,9 @@ async fn a_grant_is_asked_once_and_reused_until_most_of_it_has_passed() {
         cache.member_relays(7, &link, now()),
         answer_first(&cache, &link, 7, "relays")
     );
-    assert_eq!(grant.unwrap().expires_at, NOW_S + 100);
+    assert_eq!(grant.grant.unwrap().expires_at, NOW_S + 100);
     let soon = now() + Duration::from_secs(79);
-    assert!(cache.member_relays(7, &link, soon).await.is_some());
+    assert!(cache.member_relays(7, &link, soon).await.grant.is_some());
     assert_eq!(link.sent.lock().unwrap().len(), 1, "reused from memory");
 }
 
@@ -94,15 +117,15 @@ async fn a_refusal_or_silence_is_believed_for_a_minute() {
         cache.member_relays(7, &link, now()),
         answer_first(&cache, &link, 7, "none")
     );
-    assert!(grant.is_none());
+    assert!(grant.grant.is_none());
     let silent = WorkspaceRelayCache::new(Arc::new(Codec));
     assert!(
-        silent.member_relays(8, &link, now()).await.is_none(),
+        silent.member_relays(8, &link, now()).await.grant.is_none(),
         "timed out"
     );
     let within = now() + REFUSAL_REMEMBERED - Duration::from_secs(1);
-    assert!(cache.member_relays(7, &link, within).await.is_none());
-    assert!(silent.member_relays(8, &link, within).await.is_none());
+    assert!(cache.member_relays(7, &link, within).await.grant.is_none());
+    assert!(silent.member_relays(8, &link, within).await.grant.is_none());
     assert_eq!(link.sent.lock().unwrap().len(), 2, "neither asked again");
 }
 
@@ -140,4 +163,64 @@ fn a_grant_is_reused_for_eighty_percent_of_its_life() {
     });
     assert_eq!(reuse_until(&grant, now()), now() + Duration::from_secs(800));
     assert_eq!(reuse_until(&None, now()), now() + REFUSAL_REMEMBERED);
+}
+
+/// An admin disabled a server: the next grant no longer names it, so it is withdrawn (and the
+/// caller drains it). The controls: a grant still naming every server, a first grant, and silence.
+#[tokio::test(start_paused = true)]
+async fn a_server_the_next_grant_drops_is_withdrawn_and_silence_withdraws_nothing() {
+    let cache = WorkspaceRelayCache::new(Arc::new(Codec));
+    let link = Link::default();
+    let later = |s: u64| now() + Duration::from_secs(s);
+    let ask = |at: SystemTime, reply: &'static str, nth: usize| {
+        let (cache, link) = (&cache, &link);
+        async move {
+            let (got, ()) = tokio::join!(cache.member_relays(7, link, at), async {
+                while link.sent.lock().unwrap().len() < nth {
+                    tokio::task::yield_now().await;
+                }
+                let question = link.sent.lock().unwrap()[nth - 1].clone();
+                let tag = question.rsplit(':').next().unwrap();
+                assert!(!cache.on_server_frame(7, format!("{reply}:{tag}").as_bytes()));
+            });
+            got
+        }
+    };
+    assert!(
+        ask(now(), "relays=office,cloud", 1)
+            .await
+            .withdrawn
+            .is_empty(),
+        "a first grant withdraws nothing"
+    );
+    assert!(
+        ask(later(81), "relays=office,cloud,new", 2)
+            .await
+            .withdrawn
+            .is_empty(),
+        "every server still named"
+    );
+    let dropped = ask(later(162), "relays=cloud", 3).await;
+    assert_eq!(
+        dropped.withdrawn,
+        vec![
+            TurnRelayIdentity::new("office", None).unwrap(),
+            TurnRelayIdentity::new("new", None).unwrap()
+        ]
+    );
+    let refused = ask(later(243), "none", 4).await;
+    assert_eq!(
+        refused.withdrawn,
+        vec![TurnRelayIdentity::new("cloud", None).unwrap()],
+        "no grant at all withdraws the rest"
+    );
+    let regranted = later(243) + REFUSAL_REMEMBERED;
+    assert!(ask(regranted, "relays=cloud", 5).await.withdrawn.is_empty());
+    let silent = cache
+        .member_relays(7, &link, regranted + Duration::from_secs(81))
+        .await;
+    assert!(
+        silent.withdrawn.is_empty() && silent.grant.is_none(),
+        "silence after a grant withdraws nothing"
+    );
 }
