@@ -21,7 +21,7 @@ const STATUS_TONE: Readonly<{ [K in PathRowView['status'] | 'use']: string }> = 
   ok: 'bg-surface text-muted-foreground',
   candidate: 'bg-surface text-muted-foreground',
 };
-const BADGE: string = 'whitespace-nowrap rounded-full px-[6px] text-[11px] font-semibold leading-[17px]';
+const BADGE: string = 'whitespace-nowrap rounded-full px-[6px] text-xs font-semibold leading-[17px]';
 
 function Hop({ node }: { node: GraphNode }): JSX.Element {
   return (

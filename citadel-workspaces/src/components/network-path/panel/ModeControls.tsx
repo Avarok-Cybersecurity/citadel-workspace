@@ -39,7 +39,7 @@ export function ModeControls({ view, cls, peerLabel, onMode }: ModeControlsProps
         {manual && <span className={PILL_MANUAL}><Pin className="h-[12px] w-[12px]" aria-hidden="true" />Manual</span>}
       </div>
       <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-mode-rule">
-        <b className="font-medium text-foreground">{manual ? 'Manual' : 'Auto'}</b> — {manual ? MODE_COPY.manual : MODE_COPY.auto} {MODE_COPY.stays}
+        <b className="font-medium text-foreground">{manual ? 'Manual' : 'Auto'}</b>: {manual ? MODE_COPY.manual : MODE_COPY.auto} {MODE_COPY.stays}
       </p>
       {view.floor !== null && (
         <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-floor">

@@ -4,6 +4,7 @@
  */
 import type { ChangeEvent } from 'react';
 import { KeyRound } from 'lucide-react';
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { CREDENTIAL_COPY } from '@/lib/turn-servers/copy';
 import type { WorkspaceTurnCredentialKind, WorkspaceTurnLimits } from 'citadel-workspace-client-ts';
 import type { DraftErrors, DraftField, TurnServerDraft } from '@/lib/turn-servers/draft';
@@ -37,7 +38,7 @@ export function CredentialFields({ draft, errors, limits, change, touch }: Crede
       {draft.credentialKind === 'Static' ? (
         <div className="mt-[10px] grid grid-cols-2 gap-[10px] max-md:grid-cols-1">
           <FormField id="turn-username" label="Username" error={errors.username}>
-            <input {...fieldA11y('turn-username', errors.username)} className={CONTROL} autoComplete="off" value={draft.username}
+            <input {...fieldA11y('turn-username', errors.username)} className={CONTROL} autoComplete="username" value={draft.username}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ username: e.target.value })} onBlur={(): void => touch('username')} />
           </FormField>
           <FormField id="turn-password" label="Password" error={errors.password}>
@@ -47,6 +48,7 @@ export function CredentialFields({ draft, errors, limits, change, touch }: Crede
         </div>
       ) : (
         <div className="mt-[10px] grid grid-cols-2 gap-[10px] max-md:grid-cols-1">
+          <PasswordAccountField account="Workspace TURN shared secret" />
           <FormField id="turn-secret" label="Shared secret" error={errors.sharedSecret}>
             <input {...fieldA11y('turn-secret', errors.sharedSecret)} className={CONTROL} type="password" autoComplete="new-password" value={draft.sharedSecret}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ sharedSecret: e.target.value })} onBlur={(): void => touch('sharedSecret')} />

@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState, type KeyboardEvent, type FocusEvent } f
 import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeTypes, type Node, type NodeTypes, type ReactFlowInstance, type Viewport } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import '../network-path.css';
+import { isEnterCommit } from '@/lib/keyboard-commit';
 import { cn } from '@/lib/utils';
 import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import type { PathOption } from '@/lib/network-path/paths';
@@ -70,7 +71,7 @@ function Canvas({ graph, cls, chosenId, path, phone, moving, onChoosePeer }: Top
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const nodeEl: Element | null = (event.target as Element).closest('.react-flow__node');
     const id: string | null = nodeEl?.getAttribute('data-id') ?? null;
-    if ((event.key === 'Enter' || event.key === ' ') && id !== null) { event.preventDefault(); actOnNode(id); return; }
+    if ((isEnterCommit(event) || event.key === ' ') && id !== null) { event.preventDefault(); actOnNode(id); return; }
     const pan: Readonly<Record<string, [number, number]>> = { ArrowLeft: [PAN_STEP, 0], ArrowRight: [-PAN_STEP, 0], ArrowUp: [0, PAN_STEP], ArrowDown: [0, -PAN_STEP] };
     if (event.key === '+' || event.key === '=') void flow.zoomIn();
     else if (event.key === '-' || event.key === '_') void flow.zoomOut();

@@ -43,7 +43,7 @@ const NAT_TONE: Record<'ok' | 'hard' | 'plain', string> = {
   plain: 'text-muted-foreground border-border',
 };
 
-const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-[10px] leading-[16px]';
+const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
 
 function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Element {
   const { node: n, onPath, dimmed, chosen, phone } = data;

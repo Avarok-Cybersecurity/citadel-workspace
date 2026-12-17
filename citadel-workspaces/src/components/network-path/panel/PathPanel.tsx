@@ -37,7 +37,7 @@ function PeerPicker({ peers, peerId, onPeer }: { peers: readonly GraphNode[]; pe
           <button key={p.id} type="button" aria-pressed={p.id === peerId} onClick={(): void => onPeer(p.id)} data-testid="np-peer"
             className={cn('flex min-h-[32px] items-center gap-[6px] rounded-full border py-0 pl-[4px] pr-[10px] text-[13px] text-foreground max-md:min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               p.id === peerId ? 'border-primary-accent bg-primary/10' : 'border-border hover:bg-accent')}>
-            <MemberAvatar username={p.label} name={p.label} className="h-[24px] w-[24px] text-[11px]" />{p.label}
+            <MemberAvatar username={p.label} name={p.label} className="h-[24px] w-[24px] text-xs" />{p.label}
           </button>
         ))}
       </div>

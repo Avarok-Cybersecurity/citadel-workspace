@@ -16,7 +16,7 @@ export const CREDENTIAL_COPY: { readonly [K in WorkspaceTurnCredentialKind]: { n
 
 export const ONLY_OURS_WARNING: string = "If your servers are down, members behind strict NATs can't call or message each other until they're back.";
 
-export const ROTATE_ADVICE: string = 'A member with these credentials was removed — rotate the password';
+export const ROTATE_ADVICE: string = 'A member with these credentials was removed. Rotate the password';
 
 export const CREDENTIALS_STORED: string = 'Credentials stored';
 

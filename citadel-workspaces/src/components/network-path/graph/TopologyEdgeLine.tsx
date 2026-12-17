@@ -69,7 +69,7 @@ function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.E
             <X className="h-[12px] w-[12px]" />
           </span>
         ) : labelled && (onPath || draining) ? (
-          <span data-testid="np-edge-label" className={cn('pointer-events-none absolute flex items-center gap-[4px] whitespace-nowrap rounded-full border border-border bg-card px-[7px] py-[2px] text-[11px] font-medium text-foreground shadow-sm', draining && 'border-dashed opacity-75')}
+          <span data-testid="np-edge-label" className={cn('pointer-events-none absolute flex items-center gap-[4px] whitespace-nowrap rounded-full border border-border bg-card px-[7px] py-[2px] text-xs font-medium text-foreground shadow-sm', draining && 'border-dashed opacity-75')}
             style={{ transform: `translate(-50%, -50%) translate(${g.mid[0]}px, ${g.mid[1]}px)` }}>
             {draining ? 'draining…' : <><Lock className="h-[12px] w-[12px] text-success-emphasis" aria-hidden="true" />{TRANSPORT_COPY[e.transport]}{ms(e.metrics.rttMs) === null ? '' : ` · ${ms(e.metrics.rttMs) ?? ''}`}</>}
           </span>

@@ -20,7 +20,7 @@ describe("a saved server's credentials", () => {
     const api: FakeTurnServers = fakeTurnServers([BRANCH_TURN]);
     show(api);
     const notice: HTMLElement = await screen.findByTestId('network-turn-credentials-notice');
-    expect(notice.textContent).toContain('A member with these credentials was removed — rotate the password');
+    expect(notice.textContent).toContain('A member with these credentials was removed. Rotate the password');
     expect(screen.getByTestId('network-turn-status').textContent).toBe('Rotate credentials');
     fireEvent.click(within(notice).getByRole('button', { name: 'Enter new credentials' }));
     const form: HTMLElement = screen.getByTestId('turn-new-credentials');
