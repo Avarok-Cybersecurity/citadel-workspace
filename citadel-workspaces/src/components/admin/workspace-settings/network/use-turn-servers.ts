@@ -1,37 +1,41 @@
 /**
- * The workspace's TURN servers as the server holds them: listed on mount, and after each change the
- * row the server answered with. Nothing is shown as saved, enabled or deleted until the server says.
+ * The workspace's TURN servers as the server holds them: listed on mount, and after each change
+ * the whole list the server answered with. Nothing is shown as saved, enabled or deleted until
+ * the server says.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { describeFailure } from '@/lib/failure-message';
-import type { TurnServerInput, TurnServersApi, TurnServerView, TurnTestResult, TurnTestTarget } from '@/lib/turn-servers/types';
+import { enabledDraft } from '@/lib/turn-servers/draft';
+import type { TurnServersApi } from '@/lib/turn-servers/types';
 
 export interface TurnServersState {
   /** undefined until the server answers. */
-  servers: TurnServerView[] | undefined;
+  servers: WorkspaceTurnServer[] | undefined;
   problem: string | null;
   /** Reads the list again, for the way out of a failed read. */
   reload: () => Promise<void>;
   /** Ids with a change on its way. */
   busy: ReadonlySet<string>;
-  create: (input: TurnServerInput) => Promise<TurnServerView>;
-  setEnabled: (id: string, enabled: boolean) => Promise<void>;
+  add: (draft: WorkspaceTurnServerDraft) => Promise<void>;
+  /** An Update with new credentials, for a server whose pair must be rotated or re-entered. */
+  replaceCredentials: (id: string, draft: WorkspaceTurnServerDraft) => Promise<void>;
+  setEnabled: (server: WorkspaceTurnServer, enabled: boolean) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  test: (target: TurnTestTarget) => Promise<TurnTestResult>;
 }
 
 export function useTurnServers(api: TurnServersApi): TurnServersState {
-  const [servers, setServers] = useState<TurnServerView[] | undefined>(undefined);
+  const [servers, setServers] = useState<WorkspaceTurnServer[] | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-
   // Each read carries its generation, so an answer that arrives after unmount or a newer read is dropped.
   const generation = useRef<number>(0);
+
   const reload: TurnServersState['reload'] = useCallback(async (): Promise<void> => {
     const mine: number = ++generation.current;
     setProblem(null);
     try {
-      const list: TurnServerView[] = await api.list();
+      const list: WorkspaceTurnServer[] = await api.list();
       if (mine === generation.current) setServers(list);
     } catch (error: unknown) {
       if (mine === generation.current) setProblem(describeFailure(error, "This workspace's TURN servers could not be read."));
@@ -47,29 +51,21 @@ export function useTurnServers(api: TurnServersApi): TurnServersState {
     if (on) next.add(id); else next.delete(id);
     return next;
   });
-  const replace = (row: TurnServerView): void =>
-    setServers((list: TurnServerView[] | undefined): TurnServerView[] => (list ?? []).map((s: TurnServerView): TurnServerView => (s.id === row.id ? row : s)));
-
-  const create: TurnServersState['create'] = useCallback(async (input: TurnServerInput): Promise<TurnServerView> => {
-    const row: TurnServerView = await api.create(input);
-    setServers((list: TurnServerView[] | undefined): TurnServerView[] => [...(list ?? []), row]);
-    return row;
-  }, [api]);
-
-  const setEnabled: TurnServersState['setEnabled'] = useCallback(async (id: string, enabled: boolean): Promise<void> => {
+  /** Runs one change for `id`, marked busy meanwhile, and shows the list it answers with. */
+  const change = useCallback(async (id: string, run: () => Promise<WorkspaceTurnServer[]>): Promise<void> => {
     mark(id, true);
-    try { replace(await api.setEnabled(id, enabled)); } finally { mark(id, false); }
+    try { setServers(await run()); } finally { mark(id, false); }
+  }, []);
+
+  const add: TurnServersState['add'] = useCallback(async (draft: WorkspaceTurnServerDraft): Promise<void> => {
+    setServers(await api.add(draft));
   }, [api]);
+  const replaceCredentials: TurnServersState['replaceCredentials'] = useCallback((id: string, draft: WorkspaceTurnServerDraft): Promise<void> =>
+    change(id, (): Promise<WorkspaceTurnServer[]> => api.update(id, draft)), [api, change]);
+  const setEnabled: TurnServersState['setEnabled'] = useCallback((server: WorkspaceTurnServer, enabled: boolean): Promise<void> =>
+    change(server.id, (): Promise<WorkspaceTurnServer[]> => api.update(server.id, enabledDraft(server, enabled))), [api, change]);
+  const remove: TurnServersState['remove'] = useCallback((id: string): Promise<void> =>
+    change(id, (): Promise<WorkspaceTurnServer[]> => api.remove(id)), [api, change]);
 
-  const remove: TurnServersState['remove'] = useCallback(async (id: string): Promise<void> => {
-    mark(id, true);
-    try {
-      await api.remove(id);
-      setServers((list: TurnServerView[] | undefined): TurnServerView[] => (list ?? []).filter((s: TurnServerView): boolean => s.id !== id));
-    } finally { mark(id, false); }
-  }, [api]);
-
-  const test: TurnServersState['test'] = useCallback((target: TurnTestTarget): Promise<TurnTestResult> => api.test(target), [api]);
-
-  return { servers, problem, reload, busy, create, setEnabled, remove, test };
+  return { servers, problem, reload, busy, add, replaceCredentials, setEnabled, remove };
 }

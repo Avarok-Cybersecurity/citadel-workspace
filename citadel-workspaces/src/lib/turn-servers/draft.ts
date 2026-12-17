@@ -1,51 +1,69 @@
 /**
- * The Add TURN server form's fields as typed, the rules they must meet, and the input they become.
- * Pure: no I/O, no clock.
+ * The Add TURN server form's fields as typed, the rules they must meet, and the wire draft they
+ * become. The rules are the server's (citadel-workspace-types/src/workspace_turn_validate.rs and
+ * the limits in workspace_turn.rs), checked here only so the form can say so before sending; the
+ * server stays the authority and its refusal is shown as it words it. Pure: no I/O, no clock.
  */
-import type { CredentialKind, TurnCredentials, TurnPriority, TurnServerInput } from './types';
+import type { WorkspaceTurnCredentialKind, WorkspaceTurnCredentials, WorkspaceTurnPriority, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import { turnUrlProblem } from './turn-url';
 
 export interface TurnServerDraft {
   label: string;
   region: string;
   /** One URL per line. */
   urlsText: string;
-  credentialKind: CredentialKind;
+  credentialKind: WorkspaceTurnCredentialKind;
   username: string;
   password: string;
   sharedSecret: string;
-  ttlSeconds: string;
-  priority: TurnPriority;
+  /** A shared secret's credential lifetime, as typed. */
+  lifetimeSecs: string;
+  priority: WorkspaceTurnPriority;
   enabled: boolean;
 }
 
-export type DraftField = 'label' | 'region' | 'urls' | 'username' | 'password' | 'sharedSecret' | 'ttlSeconds';
-export const DRAFT_FIELDS: readonly DraftField[] = ['label', 'region', 'urls', 'username', 'password', 'sharedSecret', 'ttlSeconds'];
+export type DraftField = 'label' | 'region' | 'urls' | 'username' | 'password' | 'sharedSecret' | 'lifetimeSecs';
+export const DRAFT_FIELDS: readonly DraftField[] = ['label', 'region', 'urls', 'username', 'password', 'sharedSecret', 'lifetimeSecs'];
 /** Every field's error, null where its rule is met: a new field does not compile until it has a rule. */
 export type DraftErrors = { readonly [K in DraftField]: string | null };
 
+// The server's limits (citadel-workspace-types/src/workspace_turn.rs).
 export const MAX_LABEL_CHARS: number = 40;
-export const MIN_PASSWORD_CHARS: number = 8;
+export const MAX_REGION_CHARS: number = 40;
+export const MAX_URLS: number = 8;
+export const MAX_WORKSPACE_TURN_SERVERS: number = 16;
+export const MIN_LIFETIME_SECS: number = 60;
+export const MAX_LIFETIME_SECS: number = 86_400;
 export const MIN_SECRET_CHARS: number = 16;
-export const MIN_TTL_SECONDS: number = 60;
-export const MAX_TTL_SECONDS: number = 86_400;
+export const MAX_SECRET_CHARS: number = 512;
+export const MIN_PASSWORD_CHARS: number = 8;
+export const MAX_PASSWORD_CHARS: number = 256;
+export const MAX_USERNAME_CHARS: number = 256;
 
 /** An empty form: nothing chosen that the admin did not choose, credentials never pre-filled. */
 export const BLANK_DRAFT: Readonly<TurnServerDraft> = Object.freeze({
-  label: '', region: '', urlsText: '', credentialKind: 'static', username: '', password: '',
-  sharedSecret: '', ttlSeconds: '3600', priority: 'before', enabled: true,
+  label: '', region: '', urlsText: '', credentialKind: 'Static', username: '', password: '',
+  sharedSecret: '', lifetimeSecs: '3600', priority: 'BeforeCitadel', enabled: true,
 });
 
-const URL_SHAPE: RegExp = /^turns?:([a-z0-9.-]+)(?::(\d{1,5}))?(?:\?transport=(?:udp|tcp))?$/i;
-const LABEL_OF_HOST: RegExp = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
+/** Characters as the server counts them (Unicode scalar values, not UTF-16 units). */
+const chars = (text: string): number => [...text].length;
+// eslint-disable-next-line no-control-regex -- the server refuses control characters; this finds them.
+const CONTROL_CHAR: RegExp = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** Whether one line is a `turn:` or `turns:` URL with a real host and, if given, a port in 1-65535. */
-export function isTurnUrl(url: string): boolean {
-  const m: RegExpExecArray | null = URL_SHAPE.exec(url);
-  if (m === null) return false;
-  if (!m[1].split('.').every((part: string): boolean => LABEL_OF_HOST.test(part))) return false;
-  if (m[2] === undefined) return true;
-  const port: number = Number(m[2]);
-  return port >= 1 && port <= 65_535;
+/** The server's `text_ok`, on text the form trims before sending. */
+function textProblem(text: string, max: number, empty: string): string | null {
+  const t: string = text.trim();
+  if (t.length === 0) return empty;
+  if (chars(t) > max) return `At most ${max} characters.`;
+  return CONTROL_CHAR.test(t) ? 'No control characters.' : null;
+}
+
+/** The server's `secret_ok`: sent exactly as typed. */
+function secretProblem(text: string, min: number, max: number): string | null {
+  const n: number = chars(text);
+  if (n < min || n > max) return `${min} to ${max} characters.`;
+  return CONTROL_CHAR.test(text) ? 'No control characters.' : null;
 }
 
 /** The URL lines, trimmed, blank lines dropped. */
@@ -53,38 +71,40 @@ export function urlLines(text: string): string[] {
   return text.split(/\r?\n/).map((s: string): string => s.trim()).filter((s: string): boolean => s.length > 0);
 }
 
-function labelError(d: TurnServerDraft): string | null {
-  const label: string = d.label.trim();
-  if (label.length === 0) return 'Give it a name members will recognise.';
-  return label.length > MAX_LABEL_CHARS ? `At most ${MAX_LABEL_CHARS} characters.` : null;
-}
-
-function urlsError(d: TurnServerDraft): string | null {
-  const urls: string[] = urlLines(d.urlsText);
+function urlsProblem(text: string): string | null {
+  const urls: string[] = urlLines(text);
   if (urls.length === 0) return 'Add at least one URL.';
-  const bad: string | undefined = urls.find((u: string): boolean => !isTurnUrl(u));
-  if (bad === undefined) return null;
-  return /^turns?:/i.test(bad)
-    ? `“${bad}” needs a host name, a port from 1 to 65535 if any, and ?transport=udp or tcp if any.`
-    : `“${bad}” must start with turn: or turns: (e.g. turns:turn.example.org:5349?transport=tcp).`;
+  if (urls.length > MAX_URLS) return `At most ${MAX_URLS} URLs.`;
+  for (const [i, url] of urls.entries()) {
+    const why: string | null = turnUrlProblem(url);
+    if (why !== null) return `URL ${i + 1} ${why} (e.g. turns:turn.example.org:5349?transport=tcp).`;
+  }
+  return null;
 }
 
-function ttlError(d: TurnServerDraft): string | null {
-  const ttl: number = Number(d.ttlSeconds.trim());
-  const ok: boolean = d.ttlSeconds.trim() !== '' && Number.isInteger(ttl) && ttl >= MIN_TTL_SECONDS && ttl <= MAX_TTL_SECONDS;
-  return ok ? null : `Between ${MIN_TTL_SECONDS} and ${MAX_TTL_SECONDS} seconds.`;
+function lifetimeProblem(text: string): string | null {
+  const secs: number = Number(text.trim());
+  const ok: boolean = text.trim() !== '' && Number.isInteger(secs) && secs >= MIN_LIFETIME_SECS && secs <= MAX_LIFETIME_SECS;
+  return ok ? null : `Between ${MIN_LIFETIME_SECS} and ${MAX_LIFETIME_SECS} seconds.`;
+}
+
+function usernameProblem(text: string): string | null {
+  if (text.trim().length === 0) return 'Required.';
+  if (text.trim() !== text) return 'No spaces at the start or end.';
+  if (chars(text) > MAX_USERNAME_CHARS) return `At most ${MAX_USERNAME_CHARS} characters.`;
+  return CONTROL_CHAR.test(text) ? 'No control characters.' : null;
 }
 
 export function draftErrors(d: TurnServerDraft): DraftErrors {
-  const isStatic: boolean = d.credentialKind === 'static';
+  const isStatic: boolean = d.credentialKind === 'Static';
   return {
-    label: labelError(d),
-    region: d.region.trim().length === 0 ? 'Choose the region closest to the server.' : null,
-    urls: urlsError(d),
-    username: isStatic && d.username.trim().length === 0 ? 'Required.' : null,
-    password: isStatic && d.password.length < MIN_PASSWORD_CHARS ? `At least ${MIN_PASSWORD_CHARS} characters.` : null,
-    sharedSecret: !isStatic && d.sharedSecret.length < MIN_SECRET_CHARS ? `At least ${MIN_SECRET_CHARS} characters.` : null,
-    ttlSeconds: isStatic ? null : ttlError(d),
+    label: textProblem(d.label, MAX_LABEL_CHARS, 'Give it a name members will recognise.'),
+    region: textProblem(d.region, MAX_REGION_CHARS, 'Choose the region closest to the server.'),
+    urls: urlsProblem(d.urlsText),
+    username: isStatic ? usernameProblem(d.username) : null,
+    password: isStatic ? secretProblem(d.password, MIN_PASSWORD_CHARS, MAX_PASSWORD_CHARS) : null,
+    sharedSecret: isStatic ? null : secretProblem(d.sharedSecret, MIN_SECRET_CHARS, MAX_SECRET_CHARS),
+    lifetimeSecs: isStatic ? null : lifetimeProblem(d.lifetimeSecs),
   };
 }
 
@@ -100,16 +120,38 @@ export function touchedErrors(e: DraftErrors, touched: ReadonlySet<DraftField>):
   return shown;
 }
 
-/** The input a valid draft becomes; null while any rule is unmet. */
-export function inputFromDraft(d: TurnServerDraft): TurnServerInput | null {
+/** The wire draft a valid form becomes, credentials included; null while any rule is unmet. */
+export function wireDraft(d: TurnServerDraft): WorkspaceTurnServerDraft | null {
   if (failingFields(draftErrors(d)).length > 0) return null;
-  const credentials: TurnCredentials = d.credentialKind === 'static'
-    ? { kind: 'static', username: d.username.trim(), password: d.password }
-    : { kind: 'secret', sharedSecret: d.sharedSecret, ttlSeconds: Number(d.ttlSeconds.trim()) };
-  return { label: d.label.trim(), region: d.region.trim(), urls: urlLines(d.urlsText), credentials, priority: d.priority, enabled: d.enabled };
+  const isStatic: boolean = d.credentialKind === 'Static';
+  const credentials: WorkspaceTurnCredentials = isStatic
+    ? { Static: { username: d.username, password: d.password } }
+    : { SharedSecret: { secret: d.sharedSecret } };
+  return {
+    label: d.label.trim(), urls: urlLines(d.urlsText), region: d.region.trim(), priority: d.priority, enabled: d.enabled,
+    // A shared secret requires a lifetime; a static pair must send none.
+    credential_lifetime_secs: isStatic ? null : Number(d.lifetimeSecs.trim()),
+    credentials,
+  };
 }
 
-/** The draft after a save: the non-secret fields kept, every credential field emptied. */
+/** A saved server as a form for new credentials: its fields kept, the credentials blank. */
+export function draftForNewCredentials(s: WorkspaceTurnServer): TurnServerDraft {
+  return {
+    ...BLANK_DRAFT, label: s.label, region: s.region, urlsText: s.urls.join('\n'), priority: s.priority, enabled: s.enabled,
+    credentialKind: s.credential_kind, lifetimeSecs: String(s.credential_lifetime_secs ?? BLANK_DRAFT.lifetimeSecs),
+  };
+}
+
+/** The Update that switches a saved server on or off and changes nothing else: credentials kept. */
+export function enabledDraft(s: WorkspaceTurnServer, enabled: boolean): WorkspaceTurnServerDraft {
+  return {
+    label: s.label, urls: [...s.urls], region: s.region, priority: s.priority, enabled,
+    credential_lifetime_secs: s.credential_lifetime_secs, credentials: null,
+  };
+}
+
+/** The draft after a save attempt: the non-secret fields kept, every credential field emptied. */
 export function withoutSecrets(d: TurnServerDraft): TurnServerDraft {
   return { ...d, password: '', sharedSecret: '' };
 }

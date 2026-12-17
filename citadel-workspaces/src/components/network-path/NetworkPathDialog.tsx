@@ -65,7 +65,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
   const [cls, setCls] = useState<TrafficClass>(initialClass);
   useEffect((): void => { if (open) setCls(initialClass); }, [open, initialClass]);
   useEffect((): (() => void) | undefined => (open && agent !== null && sessionCid !== null ? agent.follow(sessionCid) : undefined), [open, agent, sessionCid]);
-  const { send } = usePathCommands(agent, sessionCid, graph);
+  const { send, refusal, dismissRefusal } = usePathCommands(agent, sessionCid, graph);
   const focus: ReturnFocus = useReturnFocus(undefined);
   const notice: string | null = usePathNotice(graph, choices, peerId);
   const view: PanelView | null = graph === null || peerId === null ? null : panelView(graph, choices, peerId, cls);
@@ -98,7 +98,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
                   {notice !== null && <><Route className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />{notice}</>}
                 </div>
               </div>
-              <PathPanel graph={graph} choices={choices} peerId={peerId} cls={cls} onPeer={choosePeer} onClass={setCls} send={send} />
+              <PathPanel graph={graph} choices={choices} peerId={peerId} cls={cls} onPeer={choosePeer} onClass={setCls} send={send} refusal={refusal} onDismissRefusal={dismissRefusal} />
             </div>
           )}
           <DialogPrimitive.Close asChild>

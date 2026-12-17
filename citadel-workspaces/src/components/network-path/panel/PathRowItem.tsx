@@ -4,6 +4,8 @@
  * live figures (a figure not measured is left out, never shown as zero), and the one thing it
  * offers: "Use this path" or, in use under Auto, "Pin this path".
  */
+import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
+import { recovery } from '@/lib/recovery-route/recovery';
 import { HeartHandshake, Pin, Waypoints } from '@/components/network-path/network-path-icons';
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
@@ -49,9 +51,11 @@ interface PathRowItemProps {
   row: PathRowView;
   /** Null while nothing can be asked. */
   onAct: ((row: PathRowView) => void) | null;
+  /** Why the agent refused to pin this kind of path, when it just did, and how to put it away. */
+  refusal: { reason: string; dismiss: () => void } | null;
 }
 
-export function PathRowItem({ row, onAct }: PathRowItemProps): JSX.Element {
+export function PathRowItem({ row, onAct, refusal }: PathRowItemProps): JSX.Element {
   const showStatus: boolean = !row.inUse || row.status !== 'ok';
   return (
     <li data-testid="np-path-row" data-in-use={row.inUse} data-status={row.status} data-pinned={row.pinned}
@@ -75,6 +79,12 @@ export function PathRowItem({ row, onAct }: PathRowItemProps): JSX.Element {
           </button>
         )}
       </div>
+      {refusal !== null && (
+        <div data-testid="np-row-refusal">
+          <RecoveryNotice className="text-[12px]" title="Not pinned" message={`${refusal.reason}. The path stays in Auto; choose another path to pin.`}
+            recovery={recovery('network-path.pin-refused', { dismiss: refusal.dismiss })} />
+        </div>
+      )}
     </li>
   );
 }

@@ -1,40 +1,29 @@
 /**
  * The workspace's TURN servers and Citadel's relays as an admin sees them: rows as the server sent
- * them, a switch that shows the server's answer, a delete that asks first, an empty state, an honest
- * note when the server offers no TURN servers, and Citadel's relays read-only with no credential.
+ * them, a switch that shows the server's answer and keeps the stored credentials, a delete that
+ * asks first, an empty state, a failed read with a way back, and Citadel's relays read-only.
  *
  * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { NetworkSettings } from '../NetworkSettings';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { fakeTurnServers, OFFICE_TURN, type FakeTurnServers } from '@/test/turn-servers-fake';
-import type { CitadelRelayView } from '@/lib/turn-servers/citadel-relays';
+import { showNetwork as show } from './network-test-kit';
 
 afterEach(cleanup);
 
-const RELAYS: CitadelRelayView[] = [
-  { label: 'Avarok relay 1', region: 'EU-West', operator: 'citadel', priority: 0 },
-  { label: 'Cloudflare TURN', region: null, operator: 'third_party', priority: 10 },
-];
-const NOW: number = 120_000;
-
-function show(api: FakeTurnServers | null): void {
-  render(<NetworkSettings relays={RELAYS} rtts={new Map([['Avarok relay 1', 31.4]])} api={api} nowMs={NOW} />);
-}
-
 describe('Settings → Network', () => {
-  it('lists a server with its URLs, choices and last test, and never a credential', async () => {
+  it('lists a server with its URLs and choices, and never a credential', async () => {
     show(fakeTurnServers([OFFICE_TURN]));
     const row: HTMLElement = await screen.findByTestId('network-turn-row');
     expect(within(row).getByText('turns:turn.example.org:5349?transport=tcp').tagName).toBe('CODE');
-    expect(row.textContent).toContain('Shared secret (REST)');
+    expect(row.textContent).toContain('Shared secret (REST) · 1 h credentials');
     expect(row.textContent).toContain('stored encrypted');
     expect(row.textContent).toContain('Before Citadel relays');
-    expect(within(row).getByTestId('network-turn-status').textContent).toBe('Allocated in 38 ms · 2 min ago');
+    expect(within(row).getByTestId('network-turn-status').textContent).toBe('Enabled');
   });
 
-  it('switches a server off only as the server answers', async () => {
+  it('switches a server off only as the server answers, sending no credentials', async () => {
     const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
     show(api);
     const toggle: HTMLElement = await screen.findByRole('switch', { name: 'Enable Office TURN' });
@@ -42,11 +31,12 @@ describe('Settings → Network', () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Enable Office TURN' }).getAttribute('aria-checked')).toBe('false'));
     expect(screen.getByTestId('network-turn-status').textContent).toBe('Disabled');
+    expect(api.updated).toEqual([{ id: 'office', draft: expect.objectContaining({ enabled: false, credentials: null, credential_lifetime_secs: 3600 }) }]);
   });
 
   it('keeps a server switched on when the server refuses to switch it off', async () => {
     const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
-    api.refuseNext.setEnabled = 'refused';
+    api.refuseNext.update = 'Permission denied: managing TURN servers needs ManageNetwork';
     show(api);
     fireEvent.click(await screen.findByRole('switch', { name: 'Enable Office TURN' }));
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Enable Office TURN' }).hasAttribute('disabled')).toBe(false));
@@ -55,10 +45,10 @@ describe('Settings → Network', () => {
 
   it('says when the list could not be read, never an empty list, and reads it again on Try again', async () => {
     const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
-    api.refuseNext.list = 'The workspace server did not answer.';
+    api.refuseNext.list = 'Permission denied: managing TURN servers needs ManageNetwork';
     show(api);
     const notice: HTMLElement = await screen.findByTestId('recovery-list.load-failed');
-    expect(notice.textContent).toContain('The workspace server did not answer.');
+    expect(notice.textContent).toContain('needs ManageNetwork');
     expect(screen.queryByTestId('network-turn-empty')).toBeNull();
     fireEvent.click(within(notice).getByTestId('recovery-control-retry'));
     expect(await screen.findByTestId('network-turn-row')).toBeTruthy();
@@ -71,16 +61,15 @@ describe('Settings → Network', () => {
     expect(screen.getByTestId('network-turn-confirm').textContent).toContain('Delete Office TURN? Members fall back to Citadel relays.');
     fireEvent.click(within(screen.getByTestId('network-turn-confirm')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByTestId('network-turn-confirm')).toBeNull();
-    expect(screen.getByTestId('network-turn-row')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete Office TURN' }));
     fireEvent.click(screen.getByTestId('network-turn-confirm-delete'));
     expect((await screen.findByTestId('network-turn-empty')).textContent).toContain('No TURN servers yet');
     expect(screen.queryByTestId('network-turn-row')).toBeNull();
   });
 
-  it('offers no form where the server has no TURN servers to offer, and says so', () => {
+  it('asks nothing until this tab knows its session, and says so', () => {
     show(null);
-    expect(screen.getByTestId('network-turn-unavailable').textContent).toContain("doesn't offer custom TURN servers yet");
+    expect(screen.getByTestId('network-turn-waiting').textContent).toContain("Reading this tab's session");
     expect(screen.queryByTestId('network-turn-add')).toBeNull();
   });
 

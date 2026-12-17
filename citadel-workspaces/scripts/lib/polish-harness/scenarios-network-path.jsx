@@ -31,10 +31,16 @@ function feed(links, selections) {
 const peerByCid = (cid) => Object.keys(SAMPLE_CIDS).find((k) => SAMPLE_CIDS[k] === cid);
 const RELAY = { direct: [], volunteer: ['jordan'], owned_relay: ['txe'], cloudflare_turn: ['turn'], server_relay: ['srv'] };
 
-/** Answers as the agent would: a pin comes back as the selection; an unpin keeps the path, now under Auto. */
+/**
+ * Answers as the agent would: a pin comes back as the selection; an unpin keeps the path, now under
+ * Auto; a pin no path can honour (media on the server relay, any volunteer path) is refused.
+ */
 const agentStandIn = {
   follow: () => () => undefined,
   async send(_cid, command) {
+    if (command.kind === 'pin' && (command.category === 'volunteer' || (command.category === 'server_relay' && command.cls === 'media'))) {
+      throw new Error(command.category === 'volunteer' ? 'a volunteer path cannot be pinned' : 'call media cannot be pinned to the server relay');
+    }
     const peer = peerByCid(command.peerCid);
     const wireClass = command.cls === 'messaging' ? 'reliable' : 'unreliable';
     const current = networkPathStore.get(ME).choices.get(`${SPEC[peer].p.x},${SPEC[peer].p.y},${SPEC[peer].p.z}`)?.get(command.cls);

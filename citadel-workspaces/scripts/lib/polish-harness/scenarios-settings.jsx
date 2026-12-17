@@ -27,12 +27,12 @@ import { ROLE_TABLE } from './scenarios-permissions.jsx';
 import { workspaceState } from './workspace-state';
 
 const STANDINGS = {
-  owner: { signedIn: true, isAdmin: true, canEditWorkspace: true, configuresWorkspace: true, offersBilling: true },
-  admin: { signedIn: true, isAdmin: true, canEditWorkspace: false, configuresWorkspace: false, offersBilling: false },
-  member: { signedIn: true, isAdmin: false, canEditWorkspace: false, configuresWorkspace: false, offersBilling: false },
+  owner: { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true },
+  admin: { signedIn: true, isAdmin: true, canEditWorkspace: false, managesNetwork: false, offersBilling: false },
+  member: { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false },
 };
 /** What the server grants each of them on the workspace: the workspace menu's admin rows ask this. */
-const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace'], admin: ['ManageRoles'], member: [] };
+const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace', 'ManageNetwork'], admin: ['ManageRoles'], member: [] };
 const config = (type, label, plural, icon) => ({ type_name: type, icon, label, plural_label: plural, name_placeholder: '', description_placeholder: '' });
 const SCHEMA = { id: 'default', name: 'Default Schema', max_depth: null, rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
 const listed = (node, members) => ({ ...node, members });

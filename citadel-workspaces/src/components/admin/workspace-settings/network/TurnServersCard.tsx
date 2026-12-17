@@ -1,27 +1,29 @@
 /**
- * Your TURN servers: the workspace's own relays beside Citadel's, each with its switch and a delete
- * that asks first, an empty state that says what Citadel does meanwhile, and the add form. Every
- * change is the server's answer: a refused one is a toast, and the row stays as it was. A list
- * that could not be read says so, with Try again, instead of drawing an untrue empty state.
+ * Your TURN servers: the workspace's own relays beside Citadel's, each with its switch, new
+ * credentials and a delete that asks first, an empty state that says what Citadel does meanwhile,
+ * and the add form. Every change shows the list the server answers with: a refused toggle or
+ * delete is a toast, and the row stays as it was. A list that could not be read says so, with
+ * Try again, instead of drawing an untrue empty state.
  */
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import type { WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
+import { FlaskConical, Plus } from 'lucide-react';
 import { Repeat } from '@/components/network-path/network-path-icons';
 import { useToast } from '@/hooks/use-toast';
 import { toastError, toastSuccess } from '@/lib/toast-helpers';
 import { describeFailure } from '@/lib/failure-message';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
-import type { TurnServerInput, TurnServersApi, TurnServerView, TurnTestResult } from '@/lib/turn-servers/types';
-import { TurnServerRow } from './TurnServerRow';
+import { AT_THE_LIMIT, TEST_COMING_SOON } from '@/lib/turn-servers/copy';
+import { MAX_WORKSPACE_TURN_SERVERS } from '@/lib/turn-servers/draft';
+import type { TurnServersApi } from '@/lib/turn-servers/types';
+import { TurnServerRow, type RowOpen } from './TurnServerRow';
 import { TurnServerForm } from './TurnServerForm';
+import { NewCredentialsForm } from './NewCredentialsForm';
 import { useTurnServers, type TurnServersState } from './use-turn-servers';
 import { BUTTON_PRIMARY, CARD, CARD_HEAD, ICON_TILE, MUTED, ROW } from './network-styles';
 
-interface TurnServersCardProps {
-  api: TurnServersApi;
-  nowMs: number;
-}
+const SAVED_NOTE: string = "Credentials are stored encrypted and won't be shown again.";
 
 function AddButton({ onClick }: { onClick: () => void }): JSX.Element {
   return (
@@ -43,26 +45,31 @@ export function TurnServersHead({ action }: { action: JSX.Element | null }): JSX
   );
 }
 
-export function TurnServersCard({ api, nowMs }: TurnServersCardProps): JSX.Element {
+export function TurnServersCard({ api }: { api: TurnServersApi }): JSX.Element {
   const state: TurnServersState = useTurnServers(api);
   const { toast } = useToast();
   const [adding, setAdding] = useState<boolean>(false);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const servers: TurnServerView[] | undefined = state.servers;
+  const [open, setOpen] = useState<{ id: string; what: RowOpen } | null>(null);
+  const servers: WorkspaceTurnServer[] | undefined = state.servers;
+  const full: boolean = servers !== undefined && servers.length >= MAX_WORKSPACE_TURN_SERVERS;
 
-  const save = async (input: TurnServerInput): Promise<void> => {
-    await state.create(input);
+  const save = async (draft: WorkspaceTurnServerDraft): Promise<void> => {
+    await state.add(draft);
     setAdding(false);
-    toastSuccess(toast, 'TURN server saved', "Credentials are stored encrypted and won't be shown again.");
+    toastSuccess(toast, 'TURN server saved', SAVED_NOTE);
   };
-  const testDraft = (input: TurnServerInput): Promise<TurnTestResult> => state.test({ kind: 'draft', input });
+  const saveCredentials = (server: WorkspaceTurnServer) => async (draft: WorkspaceTurnServerDraft): Promise<void> => {
+    await state.replaceCredentials(server.id, draft);
+    setOpen(null);
+    toastSuccess(toast, `New credentials saved for ${server.label}`, SAVED_NOTE);
+  };
   const failed = (title: string) => (error: unknown): void => toastError(toast, title, describeFailure(error, 'The server did not accept the change.'));
-  const toggle = (server: TurnServerView, enabled: boolean): void => {
-    state.setEnabled(server.id, enabled).catch(failed(`${server.label} was not ${enabled ? 'enabled' : 'disabled'}`));
+  const toggle = (server: WorkspaceTurnServer, enabled: boolean): void => {
+    state.setEnabled(server, enabled).catch(failed(`${server.label} was not ${enabled ? 'enabled' : 'disabled'}`));
   };
-  const remove = (server: TurnServerView): void => {
+  const remove = (server: WorkspaceTurnServer): void => {
     state.remove(server.id).then(
-      (): void => { setConfirming(null); toastSuccess(toast, `Deleted ${server.label}`); },
+      (): void => { setOpen(null); toastSuccess(toast, `Deleted ${server.label}`); },
       failed(`${server.label} was not deleted`),
     );
   };
@@ -71,7 +78,7 @@ export function TurnServersCard({ api, nowMs }: TurnServersCardProps): JSX.Eleme
   return (
     <section className={CARD} aria-labelledby="network-turn-servers" data-testid="network-turn-servers">
       {/* Offered once the list is known: in the header beside rows, in the empty state when there are none. */}
-      <TurnServersHead action={servers === undefined || empty || adding ? null : <AddButton onClick={(): void => setAdding(true)} />} />
+      <TurnServersHead action={servers === undefined || empty || adding || full ? null : <AddButton onClick={(): void => setAdding(true)} />} />
       {state.problem !== null && (
         <RecoveryNotice className={ROW} recovery={recovery('list.load-failed', { retry: state.reload })} title="TURN servers could not be loaded" message={state.problem} />
       )}
@@ -84,12 +91,21 @@ export function TurnServersCard({ api, nowMs }: TurnServersCardProps): JSX.Eleme
           <AddButton onClick={(): void => setAdding(true)} />
         </div>
       )}
-      {servers?.map((server: TurnServerView): JSX.Element => (
-        <TurnServerRow key={server.id} server={server} nowMs={nowMs} busy={state.busy.has(server.id)} confirming={confirming === server.id}
-          onToggle={(on: boolean): void => toggle(server, on)} onAskDelete={(): void => setConfirming(server.id)}
-          onConfirmDelete={(): void => remove(server)} onCancelDelete={(): void => setConfirming(null)} />
+      {/* No control until a test can run: a quiet line, never a button that does nothing. */}
+      {servers !== undefined && servers.length > 0 && api.test === null && (
+        <p className={`m-0 flex items-start gap-[6px] border-b border-border px-[16px] py-[10px] ${MUTED}`} data-testid="network-turn-test-note">
+          <FlaskConical className="mt-[2px] h-[14px] w-[14px] shrink-0" aria-hidden="true" />{TEST_COMING_SOON}
+        </p>
+      )}
+      {servers?.map((server: WorkspaceTurnServer): JSX.Element => (
+        <TurnServerRow key={server.id} server={server} busy={state.busy.has(server.id)} open={open?.id === server.id ? open.what : 'none'}
+          onOpen={(what: RowOpen): void => setOpen(what === 'none' ? null : { id: server.id, what })}
+          onToggle={(on: boolean): void => toggle(server, on)} onConfirmDelete={(): void => remove(server)}>
+          <NewCredentialsForm server={server} onSave={saveCredentials(server)} onCancel={(): void => setOpen(null)} />
+        </TurnServerRow>
       ))}
-      {adding && <TurnServerForm onSave={save} onTest={testDraft} onCancel={(): void => setAdding(false)} />}
+      {full && <p className={`${ROW} ${MUTED}`} data-testid="network-turn-full">{AT_THE_LIMIT}</p>}
+      {adding && <TurnServerForm onSave={save} onCancel={(): void => setAdding(false)} />}
     </section>
   );
 }

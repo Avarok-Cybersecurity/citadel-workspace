@@ -1,93 +1,92 @@
 /**
- * The Add TURN server rules, one at a time: a URL is turn: or turns: with a real host and a port in
- * range, the label and region are required, and each credential kind has its own minimum. A valid
- * draft becomes exactly the input the server gets; a save leaves no secret behind. Pure: no mocks.
+ * The Add TURN server rules, one at a time, as the server words them: label and region required,
+ * one to eight URLs, each credential kind its own lengths, and a lifetime for a shared secret only.
+ * A valid draft becomes exactly the wire draft the server gets; a save leaves no secret behind; a
+ * switch or new credentials change only what they say. Pure: no mocks.
  */
 import { describe, expect, it } from 'vitest';
-import type { IceServer } from 'citadel-workspace-client-ts';
-import { BLANK_DRAFT, draftErrors, failingFields, inputFromDraft, isTurnUrl, urlLines, withoutSecrets, type TurnServerDraft } from '../draft';
+import type { IceServer, WorkspaceTurnServer } from 'citadel-workspace-client-ts';
+import { BLANK_DRAFT, draftErrors, draftForNewCredentials, enabledDraft, failingFields, urlLines, wireDraft, withoutSecrets, type TurnServerDraft } from '../draft';
 import { citadelRelayViews, UNNAMED_RELAY } from '../citadel-relays';
-import { agoText, rowStatus } from '../copy';
-import type { TurnServerView } from '../types';
+import { credentialText, rowStatus } from '../copy';
+import { BRANCH_TURN, OFFICE_TURN } from '@/test/turn-servers-fake';
 
 const VALID: TurnServerDraft = {
   ...BLANK_DRAFT, label: 'Office TURN', region: 'EU-West', urlsText: 'turns:turn.example.org:5349?transport=tcp\nturn:turn.example.org:3478?transport=udp',
   username: 'citadel-office', password: 'correct-horse',
 };
-
-describe('a TURN URL', () => {
-  it.each([
-    'turn:turn.example.org', 'turns:turn.example.org:5349', 'turn:turn.example.org:3478?transport=udp', 'TURNS:Relay-1.example.org:443?transport=tcp', 'turn:10.0.0.1:1',
-  ])('accepts %s', (url: string) => expect(isTurnUrl(url)).toBe(true));
-
-  it.each([
-    ['no scheme', 'turn.example.org:5349'],
-    ['an http scheme', 'http://turn.example.org'],
-    ['stun', 'stun:turn.example.org:3478'],
-    ['a transport other than udp or tcp', 'turn:turn.example.org:3478?transport=tls'],
-    ['a port above 65535', 'turn:turn.example.org:70000'],
-    ['port zero', 'turn:turn.example.org:0'],
-    ['an empty host', 'turn::3478'],
-    ['a host label starting with a hyphen', 'turn:-bad.example.org'],
-    ['an empty host label', 'turn:a..example.org'],
-    ['credentials in the URL', 'turn:user:pass@turn.example.org'],
-    ['a path', 'turns:turn.example.org:5349/x'],
-  ])('refuses %s', (_why: string, url: string) => expect(isTurnUrl(url)).toBe(false));
-
-  it('is read one per line, blank and padded lines ignored', () => {
-    expect(urlLines('  turn:a.example \n\n\t\nturns:b.example:5349  \r\n')).toEqual(['turn:a.example', 'turns:b.example:5349']);
-  });
-});
+const SECRET: TurnServerDraft = { ...VALID, credentialKind: 'SharedSecret', username: '', password: '', sharedSecret: 's'.repeat(16), lifetimeSecs: '3600' };
 
 describe('a draft', () => {
-  it('that meets every rule has no errors and becomes the server input', () => {
+  it('that meets every rule becomes the wire draft, a static pair with no lifetime', () => {
     expect(failingFields(draftErrors(VALID))).toEqual([]);
-    expect(inputFromDraft(VALID)).toEqual({
+    expect(wireDraft({ ...VALID, label: '  Office TURN ' })).toEqual({
       label: 'Office TURN', region: 'EU-West', urls: ['turns:turn.example.org:5349?transport=tcp', 'turn:turn.example.org:3478?transport=udp'],
-      credentials: { kind: 'static', username: 'citadel-office', password: 'correct-horse' }, priority: 'before', enabled: true,
+      priority: 'BeforeCitadel', enabled: true, credential_lifetime_secs: null,
+      credentials: { Static: { username: 'citadel-office', password: 'correct-horse' } },
     });
+  });
+
+  it('with a shared secret sends its lifetime', () => {
+    expect(failingFields(draftErrors(SECRET))).toEqual([]);
+    const wire = wireDraft(SECRET);
+    expect(wire?.credentials).toEqual({ SharedSecret: { secret: 's'.repeat(16) } });
+    expect(wire?.credential_lifetime_secs).toBe(3600);
   });
 
   it('starts blank, with every required field reported and no credential pre-filled', () => {
     expect(failingFields(draftErrors(BLANK_DRAFT)).sort()).toEqual(['label', 'password', 'region', 'urls', 'username']);
     expect(BLANK_DRAFT.password).toBe('');
     expect(BLANK_DRAFT.sharedSecret).toBe('');
-    expect(inputFromDraft(BLANK_DRAFT)).toBeNull();
+    expect(wireDraft(BLANK_DRAFT)).toBeNull();
   });
 
-  it('names the first bad URL and refuses the draft', () => {
-    const d: TurnServerDraft = { ...VALID, urlsText: 'turn:turn.example.org:3478?transport=udp\nturn.example.org:5349' };
-    expect(draftErrors(d).urls).toContain('“turn.example.org:5349”');
-    expect(draftErrors(d).urls).toContain('must start with turn: or turns:');
-    expect(draftErrors({ ...VALID, urlsText: 'turn:turn.example.org:70000' }).urls).toContain('a port from 1 to 65535');
-    expect(inputFromDraft(d)).toBeNull();
+  it("names the first bad URL by position with the server's reason, and holds one to eight", () => {
+    const d: TurnServerDraft = { ...VALID, urlsText: 'turn:turn.example.org:3478?transport=udp\nturns:turn.example.org:5349?transport=udp' };
+    expect(draftErrors(d).urls).toContain('URL 2 turns: runs over TLS, so only ?transport=tcp');
+    expect(wireDraft(d)).toBeNull();
+    expect(draftErrors({ ...VALID, urlsText: Array.from({ length: 9 }, (_: unknown, i: number) => `turn:r${i}.example.org`).join('\n') }).urls).toBe('At most 8 URLs.');
+    expect(draftErrors({ ...VALID, urlsText: Array.from({ length: 8 }, (_: unknown, i: number) => `turn:r${i}.example.org`).join('\n') }).urls).toBeNull();
   });
 
-  it('needs a label of at most 40 characters', () => {
+  it('needs a label of at most 40 characters, counted as the server counts them', () => {
     expect(draftErrors({ ...VALID, label: '   ' }).label).not.toBeNull();
     expect(draftErrors({ ...VALID, label: 'x'.repeat(41) }).label).toBe('At most 40 characters.');
-    expect(draftErrors({ ...VALID, label: 'x'.repeat(40) }).label).toBeNull();
+    expect(draftErrors({ ...VALID, label: '🛰'.repeat(40) }).label).toBeNull();
   });
 
-  it('needs a static password of at least 8 characters', () => {
-    expect(draftErrors({ ...VALID, password: '1234567' }).password).toBe('At least 8 characters.');
+  it('needs a static username without edge spaces and a password of 8 to 256 characters', () => {
+    expect(draftErrors({ ...VALID, password: '1234567' }).password).toBe('8 to 256 characters.');
+    expect(draftErrors({ ...VALID, password: 'p'.repeat(257) }).password).toBe('8 to 256 characters.');
+    expect(draftErrors({ ...VALID, password: 'pass\u0007word' }).password).toBe('No control characters.');
     expect(draftErrors({ ...VALID, username: ' ' }).username).toBe('Required.');
+    expect(draftErrors({ ...VALID, username: ' office' }).username).toBe('No spaces at the start or end.');
   });
 
-  it('needs a shared secret of at least 16 characters and a lifetime from 60 to 86400 seconds', () => {
-    const secret: TurnServerDraft = { ...VALID, credentialKind: 'secret', username: '', password: '', sharedSecret: 's'.repeat(16), ttlSeconds: '3600' };
-    expect(failingFields(draftErrors(secret))).toEqual([]);
-    expect(inputFromDraft(secret)?.credentials).toEqual({ kind: 'secret', sharedSecret: 's'.repeat(16), ttlSeconds: 3600 });
-    expect(draftErrors({ ...secret, sharedSecret: 's'.repeat(15) }).sharedSecret).not.toBeNull();
-    for (const ttl of ['59', '86401', '', '60.5', 'abc']) expect(draftErrors({ ...secret, ttlSeconds: ttl }).ttlSeconds, ttl).not.toBeNull();
-    for (const ttl of ['60', '86400']) expect(draftErrors({ ...secret, ttlSeconds: ttl }).ttlSeconds, ttl).toBeNull();
+  it('needs a shared secret of 16 to 512 characters and a lifetime from 60 to 86400 seconds', () => {
+    expect(draftErrors({ ...SECRET, sharedSecret: 's'.repeat(15) }).sharedSecret).toBe('16 to 512 characters.');
+    for (const secs of ['59', '86401', '', '60.5', 'abc']) expect(draftErrors({ ...SECRET, lifetimeSecs: secs }).lifetimeSecs, secs).not.toBeNull();
+    for (const secs of ['60', '86400']) expect(draftErrors({ ...SECRET, lifetimeSecs: secs }).lifetimeSecs, secs).toBeNull();
+    expect(draftErrors({ ...VALID, lifetimeSecs: 'abc' }).lifetimeSecs).toBeNull();
   });
 
   it('keeps no secret after a save, and keeps what is not secret', () => {
     const after: TurnServerDraft = withoutSecrets({ ...VALID, sharedSecret: 'leftover-secret-123' });
-    expect(after.password).toBe('');
-    expect(after.sharedSecret).toBe('');
-    expect(after.label).toBe('Office TURN');
+    expect([after.password, after.sharedSecret, after.label]).toEqual(['', '', 'Office TURN']);
+  });
+});
+
+describe('a change to a saved server', () => {
+  it('switching it sends its own fields with enabled flipped and no credentials, so the stored ones stay', () => {
+    expect(enabledDraft(OFFICE_TURN, false)).toEqual({
+      label: 'Office TURN', urls: OFFICE_TURN.urls, region: 'EU-West', priority: 'BeforeCitadel', enabled: false, credential_lifetime_secs: 3600, credentials: null,
+    });
+  });
+
+  it('new credentials keep its fields and kind and start with every credential blank', () => {
+    const d: TurnServerDraft = draftForNewCredentials(BRANCH_TURN);
+    expect([d.label, d.region, d.urlsText, d.priority, d.credentialKind, d.username, d.password]).toEqual(['Branch office', 'US-East', 'turn:198.51.100.7:3478?transport=udp', 'AfterCitadel', 'Static', '', '']);
+    expect(wireDraft({ ...d, username: 'branch-2', password: 'new-password' })?.credentials).toEqual({ Static: { username: 'branch-2', password: 'new-password' } });
   });
 });
 
@@ -100,18 +99,25 @@ describe("Citadel's relays", () => {
     ];
     const views = citadelRelayViews(grant);
     expect(views.map((v) => [v.label, v.operator])).toEqual([['Avarok relay 1', 'citadel'], ['Cloudflare TURN', 'third_party'], [UNNAMED_RELAY, 'third_party']]);
-    const text: string = views.map((v) => Object.values(v).join('|')).join('\n');
-    expect(text).not.toMatch(/SECRET|turns?:|example/);
+    expect(views.map((v) => Object.values(v).join('|')).join('\n')).not.toMatch(/SECRET|turns?:|example/);
   });
 });
 
-describe('a row status', () => {
-  const server: TurnServerView = { id: 'a', label: 'Office TURN', urls: [], region: 'EU-West', credentialKind: 'secret', priority: 'before', enabled: true, lastTest: null };
-  it('says disabled, untested, allocated or failed', () => {
-    expect(rowStatus({ ...server, enabled: false }, 0).text).toBe('Disabled');
-    expect(rowStatus(server, 0).text).toBe('Not tested yet');
-    expect(rowStatus({ ...server, lastTest: { result: { ok: true, allocateMs: 38, transports: [] }, testedAtMs: 0 } }, 120_000)).toEqual({ text: 'Allocated in 38 ms · 2 min ago', tone: 'ok' });
-    expect(rowStatus({ ...server, lastTest: { result: { ok: false, reason: 'timeout' }, testedAtMs: 0 } }, 1_000).tone).toBe('bad');
-    expect(agoText(0, 3 * 3_600_000)).toBe('3 h ago');
+describe('a row', () => {
+  const s: WorkspaceTurnServer = OFFICE_TURN;
+  it('reads disabled, needs credentials, rotate, or enabled, in that order', () => {
+    expect(rowStatus({ ...s, enabled: false, rotate_advised: true }).text).toBe('Disabled');
+    expect(rowStatus({ ...s, has_credentials: false, rotate_advised: true })).toEqual({ text: 'Needs credentials', tone: 'bad' });
+    expect(rowStatus({ ...s, rotate_advised: true })).toEqual({ text: 'Rotate credentials', tone: 'warn' });
+    expect(rowStatus(s)).toEqual({ text: 'Enabled', tone: 'ok' });
+  });
+
+  it("names a shared secret's credential lifetime and a static pair's none", () => {
+    expect(credentialText(OFFICE_TURN)).toBe('Shared secret (REST) · 1 h credentials');
+    expect(credentialText(BRANCH_TURN)).toBe('Username + password');
+  });
+
+  it('reads URLs one per line, blank and padded lines ignored', () => {
+    expect(urlLines('  turn:a.example \n\n\t\nturns:b.example:5349  \r\n')).toEqual(['turn:a.example', 'turns:b.example:5349']);
   });
 });

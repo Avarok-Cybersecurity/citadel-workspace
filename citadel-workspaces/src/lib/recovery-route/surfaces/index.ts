@@ -7,6 +7,7 @@ import { CALENDAR_SURFACES } from './calendar';
 import { DEVICES_SURFACES } from './devices';
 import { GENERAL_SURFACES } from './general';
 import { GROUP_SURFACES } from './groups';
+import { NETWORK_PATH_SURFACES } from './network-path';
 import { OAUTH_SURFACES } from './oauth';
 import { PHOTO_SURFACES } from './photo';
 import { PUSH_SURFACES } from './push';
@@ -30,6 +31,7 @@ export const SURFACES = {
   ...GROUP_SURFACES,
   ...OAUTH_SURFACES,
   ...TURN_SERVER_SURFACES,
+  ...NETWORK_PATH_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

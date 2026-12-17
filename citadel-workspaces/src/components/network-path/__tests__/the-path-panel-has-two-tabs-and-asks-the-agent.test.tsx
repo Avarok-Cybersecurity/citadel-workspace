@@ -22,7 +22,7 @@ function Harness({ selections, links, send, start = 'media' }: { selections: Wir
   for (const s of selections) { const { peerId, cls, choice } = toChoice(s); choices.set(peerId, (choices.get(peerId) ?? new Map()).set(cls, choice)); }
   const [cls, setCls] = useState<TrafficClass>(start);
   const [peer, setPeer] = useState<string>(coordinateKey(SPEC.sam.p));
-  return <PathPanel graph={graph} choices={choices as PathChoices} peerId={peer} cls={cls} onPeer={setPeer} onClass={setCls} send={send} />;
+  return <PathPanel graph={graph} choices={choices as PathChoices} peerId={peer} cls={cls} onPeer={setPeer} onClass={setCls} send={send} refusal={null} onDismissRefusal={vi.fn()} />;
 }
 
 const base = (): WireSelection[] => [sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false), sampleSelection('sam', 'reliable', 'direct', [], false)];

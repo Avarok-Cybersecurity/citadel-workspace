@@ -12,7 +12,7 @@ export default function Settings(): JSX.Element {
   return (
     <SettingsPage
       section={sectionFromParam(section)}
-      standing={{ signedIn: true, isAdmin: admin.isAdmin, canEditWorkspace: admin.canEditWorkspace, configuresWorkspace: admin.configuresWorkspace, offersBilling: admin.billingSlug !== undefined }}
+      standing={{ signedIn: true, isAdmin: admin.isAdmin, canEditWorkspace: admin.canEditWorkspace, managesNetwork: admin.managesNetwork, offersBilling: admin.billingSlug !== undefined }}
       workspaceName={state.workspace?.name || 'Workspace'}
     />
   );

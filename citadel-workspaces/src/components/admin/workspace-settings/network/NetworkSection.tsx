@@ -14,9 +14,6 @@ import type { StoredSession } from '@/types/session-types';
 import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
 import { NetworkSettings } from './NetworkSettings';
 
-/** How often "2 min ago" is redrawn. */
-const CLOCK_MS: number = 30_000;
-
 function useSessionCid(): bigint | null {
   const [cid, setCid] = useState<bigint | null>(null);
   useEffect((): (() => void) => {
@@ -44,17 +41,8 @@ function useCitadelRelays(cid: bigint | null): readonly CitadelRelayView[] | und
   return relays;
 }
 
-function useNow(): number {
-  const [now, setNow] = useState<number>((): number => Date.now());
-  useEffect((): (() => void) => {
-    const timer: ReturnType<typeof setInterval> = setInterval((): void => setNow(Date.now()), CLOCK_MS);
-    return (): void => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 export function NetworkSection(): JSX.Element {
   const cid: bigint | null = useSessionCid();
-  const api: TurnServersApi | null = useMemo((): TurnServersApi | null => workspaceTurnServersApi(cid), [cid]);
-  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} api={api} nowMs={useNow()} />;
+  const api: TurnServersApi | null = useMemo((): TurnServersApi | null => (cid === null ? null : workspaceTurnServersApi(cid)), [cid]);
+  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} api={api} />;
 }

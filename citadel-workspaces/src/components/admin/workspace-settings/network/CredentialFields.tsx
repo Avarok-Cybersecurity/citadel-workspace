@@ -5,8 +5,8 @@
 import type { ChangeEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { CREDENTIAL_COPY } from '@/lib/turn-servers/copy';
-import type { DraftErrors, TurnServerDraft } from '@/lib/turn-servers/draft';
-import type { CredentialKind } from '@/lib/turn-servers/types';
+import type { WorkspaceTurnCredentialKind } from 'citadel-workspace-client-ts';
+import { MAX_LIFETIME_SECS, MIN_LIFETIME_SECS, type DraftErrors, type DraftField, type TurnServerDraft } from '@/lib/turn-servers/draft';
 import { fieldA11y, FormField } from './FormField';
 import { CONTROL, FIELD, LABEL, OPTION_CARD } from './network-styles';
 
@@ -14,17 +14,17 @@ interface CredentialFieldsProps {
   draft: TurnServerDraft;
   errors: DraftErrors;
   change: (patch: Partial<TurnServerDraft>) => void;
-  touch: (field: keyof DraftErrors) => void;
+  touch: (field: DraftField) => void;
 }
 
-const KINDS: readonly CredentialKind[] = ['static', 'secret'];
+const KINDS: readonly WorkspaceTurnCredentialKind[] = ['Static', 'SharedSecret'];
 
 export function CredentialFields({ draft, errors, change, touch }: CredentialFieldsProps): JSX.Element {
   return (
     <fieldset className={`${FIELD} border-0 p-0`}>
       <legend className={`${LABEL} mb-[5px] p-0`}>Credentials</legend>
       <div className="grid grid-cols-2 gap-[10px] max-md:grid-cols-1">
-        {KINDS.map((kind: CredentialKind): JSX.Element => (
+        {KINDS.map((kind: WorkspaceTurnCredentialKind): JSX.Element => (
           <label key={kind} className={OPTION_CARD}>
             <input type="radio" name="turn-credential-kind" value={kind} checked={draft.credentialKind === kind}
               onChange={(): void => change({ credentialKind: kind })} className="mt-[3px] accent-primary-accent" data-testid={`turn-credential-${kind}`} />
@@ -32,7 +32,7 @@ export function CredentialFields({ draft, errors, change, touch }: CredentialFie
           </label>
         ))}
       </div>
-      {draft.credentialKind === 'static' ? (
+      {draft.credentialKind === 'Static' ? (
         <div className="mt-[10px] grid grid-cols-2 gap-[10px] max-md:grid-cols-1">
           <FormField id="turn-username" label="Username" error={errors.username}>
             <input {...fieldA11y('turn-username', errors.username)} className={CONTROL} autoComplete="off" value={draft.username}
@@ -49,9 +49,9 @@ export function CredentialFields({ draft, errors, change, touch }: CredentialFie
             <input {...fieldA11y('turn-secret', errors.sharedSecret)} className={CONTROL} type="password" autoComplete="new-password" value={draft.sharedSecret}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ sharedSecret: e.target.value })} onBlur={(): void => touch('sharedSecret')} />
           </FormField>
-          <FormField id="turn-ttl" label="Credential lifetime (seconds)" error={errors.ttlSeconds}>
-            <input {...fieldA11y('turn-ttl', errors.ttlSeconds)} className={CONTROL} type="number" inputMode="numeric" min={60} max={86400} value={draft.ttlSeconds}
-              onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ ttlSeconds: e.target.value })} onBlur={(): void => touch('ttlSeconds')} />
+          <FormField id="turn-lifetime" label="Credential lifetime (seconds)" error={errors.lifetimeSecs}>
+            <input {...fieldA11y('turn-lifetime', errors.lifetimeSecs)} className={CONTROL} type="number" inputMode="numeric" min={MIN_LIFETIME_SECS} max={MAX_LIFETIME_SECS} value={draft.lifetimeSecs}
+              onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ lifetimeSecs: e.target.value })} onBlur={(): void => touch('lifetimeSecs')} />
           </FormField>
         </div>
       )}

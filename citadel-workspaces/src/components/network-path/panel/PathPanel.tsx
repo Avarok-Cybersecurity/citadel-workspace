@@ -11,6 +11,7 @@ import { ModeControls } from './ModeControls';
 import { PathLegend } from './PathLegend';
 import { PathRowItem } from './PathRowItem';
 import { PathSummaryCard } from './PathSummaryCard';
+import type { PathRefusal } from '../use-path-commands';
 import { SECTION_HEADING } from './panel-styles';
 
 interface PathPanelProps {
@@ -22,6 +23,9 @@ interface PathPanelProps {
   onClass: (cls: TrafficClass) => void;
   /** Null while nothing can be asked. */
   send: ((command: PathCommand) => void) | null;
+  /** The agent's last refused pin, shown on the first row of the kind it named. */
+  refusal: PathRefusal | null;
+  onDismissRefusal: () => void;
 }
 
 function PeerPicker({ peers, peerId, onPeer }: { peers: readonly GraphNode[]; peerId: string; onPeer: (id: string) => void }): JSX.Element {
@@ -41,7 +45,7 @@ function PeerPicker({ peers, peerId, onPeer }: { peers: readonly GraphNode[]; pe
   );
 }
 
-export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send }: PathPanelProps): JSX.Element {
+export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, refusal, onDismissRefusal }: PathPanelProps): JSX.Element {
   const peer: GraphNode | undefined = graph.nodes.get(peerId);
   const view: PanelView = panelView(graph, choices, peerId, cls);
   const ask = (a: { row: PathRowView } | { mode: 'auto' | 'manual' }): void => {
@@ -49,6 +53,8 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send }
     if (command !== null) send?.(command);
   };
   const label: string = peer?.label ?? 'this peer';
+  const refused: PathRefusal | null = refusal !== null && peer?.cid === refusal.peerCid && refusal.cls === cls ? refusal : null;
+  const refusedKey: string | null = refused === null ? null : view.rows.find((r: PathRowView): boolean => r.category === refused.category)?.key ?? null;
   return (
     <aside aria-label="Paths to the selected peer" data-testid="np-panel"
       className="grid min-h-0 content-start gap-[12px] overflow-auto border-l border-border px-[16px] py-[14px] max-md:overflow-visible max-md:border-l-0 max-md:border-t">
@@ -59,7 +65,7 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send }
         <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} />
         <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>Paths, best first</h3>
         <ol className="m-0 grid list-none gap-[6px] p-0">
-          {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
+          {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} refusal={row.key === refusedKey && refused !== null ? { reason: refused.reason, dismiss: onDismissRefusal } : null} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
         </ol>
       </section>
       <PathLegend />

@@ -7,7 +7,7 @@ import { newParityContext } from '../ci-parity.mjs';
  * Settings → Network, measured by bounding box (scenarios-network-settings): nothing scrolls sideways
  * at any width, no two things in a row overlap (a wrapped status sitting on the switch is the defect
  * this exists for: no viewport check sees a sibling collision), every control is 44px under a finger,
- * the form's errors are on screen and inside its card, and axe finds nothing serious once the page's
+ * the forms' errors are on screen and inside their card, and axe finds nothing serious once the page's
  * animations have settled.
  */
 const PHONE = 600;
@@ -50,7 +50,7 @@ const sideways = () => {
 };
 
 async function networkRowsNeverCollide({ page, url }) {
-  for (const scenario of ['network-settings', 'network-settings-empty', 'network-settings-unavailable']) {
+  for (const scenario of ['network-settings', 'network-settings-empty', 'network-settings-refused']) {
     await open(page, url, scenario);
     assert.ok(await page.evaluate(sideways) <= 1, `${scenario} scrolls sideways`);
     const found = await page.evaluate(collisions);
@@ -58,10 +58,15 @@ async function networkRowsNeverCollide({ page, url }) {
   }
   // The confirm line wraps under its row's controls rather than over them.
   await open(page, url, 'network-settings');
-  await page.getByTestId('network-turn-delete').click();
+  await page.getByRole('button', { name: 'Delete Office TURN' }).click();
   await page.getByTestId('network-turn-confirm').waitFor();
   const found = await page.evaluate(collisions);
   assert.deepEqual(found, [], `with the delete confirm open: ${found.join(' | ')}`);
+  // The new-credentials form opens under its row, inside it, not over its controls.
+  await page.getByRole('button', { name: 'Enter new credentials' }).click();
+  await page.getByTestId('turn-new-credentials').waitFor();
+  const withForm = await page.evaluate(collisions);
+  assert.deepEqual(withForm, [], `with new credentials open: ${withForm.join(' | ')}`);
 }
 networkRowsNeverCollide.colourBlind = true;
 
@@ -69,8 +74,9 @@ async function theTurnFormShowsItsErrorsInsideItsCard({ page, url }) {
   await open(page, url, 'network-settings');
   await page.getByTestId('network-turn-add').click();
   await page.locator('#turn-urls').fill('turn:turn.example.org:3478?transport=udp\nturn.example.org:5349');
-  await page.locator('#turn-label').click();
-  await page.getByTestId('turn-test').click();
+  // Each field shows its error once it is left: visit every one, then leave the last.
+  for (const id of ['#turn-label', '#turn-region', '#turn-urls', '#turn-username', '#turn-password']) await page.locator(id).focus();
+  await page.locator('#turn-form-title').click();
   const m = await page.evaluate(() => {
     const card = document.querySelector('[data-testid="network-turn-servers"]').getBoundingClientRect();
     return [...document.querySelectorAll('[id$="-error"]')].filter((e) => e.textContent.trim() !== '').map((e) => {
@@ -96,6 +102,8 @@ async function networkControlsAre44pxUnderAFinger({ page, url, viewport }) {
     await open(touch, url, 'network-settings');
     await touch.getByTestId('network-turn-add').click();
     await touch.getByTestId('turn-server-form').waitFor();
+    await touch.getByRole('button', { name: 'Enter new credentials' }).click();
+    await touch.getByTestId('turn-new-credentials').waitFor();
     const small = await touch.evaluate(({ min, skip }) => [...document.querySelectorAll('[data-testid="network-settings"] :is(button, a, input, select, textarea, label:has(input[type="radio"]))')]
       .filter((el) => !el.matches(skip) && el.getClientRects().length > 0)
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
@@ -110,7 +118,7 @@ networkControlsAre44pxUnderAFinger.colourBlind = true;
 
 async function networkSettingsPassAxe({ page, url }) {
   const found = [];
-  for (const scenario of ['network-settings', 'network-settings-empty']) {
+  for (const scenario of ['network-settings', 'network-settings-empty', 'network-settings-refused']) {
     await open(page, url, scenario);
     if (scenario === 'network-settings') { await page.getByTestId('network-turn-add').click(); await page.getByTestId('turn-server-form').waitFor(); await settled(page); }
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-settings"]').withTags(WCAG).analyze();
