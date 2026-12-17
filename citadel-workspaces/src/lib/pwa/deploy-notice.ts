@@ -37,6 +37,20 @@ export function routeDeployNotices(next: DeployNoticeRouter | null): void {
 }
 
 /**
+ * A router whose code is loaded on the first notice (`load`, a dynamic import). One load serves every
+ * notice, so they reach it in the order they were raised: a deploy raises `stale` and then `deployed`
+ * together, and an import of their own each let the second overtake the first. Unloadable, each
+ * notice is the banner.
+ */
+export function lazyDeployNoticeRouter(load: () => Promise<{ readonly routeSilently: DeployNoticeRouter }>): DeployNoticeRouter {
+  let loaded: Promise<{ readonly routeSilently: DeployNoticeRouter }> | null = null;
+  return (notice: DeployNotice, show: (notice: DeployNotice) => void): void => {
+    loaded ??= load();
+    loaded.then((m: { readonly routeSilently: DeployNoticeRouter }): void => m.routeSilently(notice, show), (): void => show(notice));
+  };
+}
+
+/**
  * Raise the notice. A `waiting` offer is not replaced by a `deployed` one: both
  * describe the same build, and only the former activates the worker that serves
  * it — a plain reload under that worker would load the old build again.

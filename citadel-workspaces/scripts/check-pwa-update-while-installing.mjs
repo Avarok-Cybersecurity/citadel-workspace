@@ -15,6 +15,10 @@
  * In Chromium and in WebKit, the iPhone's engine, and in two kinds of tab: one its worker controls,
  * and one on its first visit, whose worker is installed but controls only the NEXT load. That load
  * is the reload itself, so a plain one lands on the old build there too.
+ *
+ * Someone is signed in (in another tab, lib/pwa-signed-in.mjs) throughout: with nobody signed in the
+ * app takes the update without a banner (src/lib/pwa/silent-update.ts), and there is no press to
+ * test. check-pwa-update.mjs covers that path.
  */
 import { cp, readFile, writeFile, rm, mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -26,6 +30,7 @@ import { freePort } from './lib/free-port.mjs';
 import { serveStatic } from './lib/static-dist-server.mjs';
 import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
+import { signInAnotherTab } from './lib/pwa-signed-in.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(__dirname, '..', 'dist');
@@ -87,6 +92,7 @@ async function leg(engineName, engine, { firstVisit }) {
     } else if (await page.evaluate(() => navigator.serviceWorker.controller !== null)) {
       throw new Error('the worker already controls a first visit, so this leg would repeat the other');
     }
+    await signInAnotherTab(page, STEP_TIMEOUT_MS);
 
     const versionPath = join(root, 'version.json');
     const deployed = await readFile(versionPath, 'utf8');

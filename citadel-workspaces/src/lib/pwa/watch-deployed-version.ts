@@ -7,7 +7,7 @@ import { BUILD_SEQ, declareRunningEntry } from '@/lib/multi-instance/build-ident
 import { markStale } from '@/lib/multi-instance/tab-staleness';
 import { browserSessionStorage } from '@/lib/chat/draft-handoff';
 import { debugLog } from '@/lib/debug-config';
-import { routeDeployNotices, type DeployNotice } from './deploy-notice';
+import { lazyDeployNoticeRouter, routeDeployNotices } from './deploy-notice';
 
 /**
  * Everything that tells this page its build is superseded, used once from main.tsx: a newer
@@ -17,9 +17,7 @@ import { routeDeployNotices, type DeployNotice } from './deploy-notice';
 export function watchThisBuild(entryUrl: string): void {
   declareRunningEntry(entryUrl, window.location.origin);
   // Before any notice can be raised: with nobody signed in, an update is taken without the banner.
-  routeDeployNotices((notice: DeployNotice, show: (n: DeployNotice) => void): void => {
-    import('./silent-update-page').then((m: typeof import('./silent-update-page')): void => m.routeSilently(notice, show), (): void => show(notice));
-  });
+  routeDeployNotices(lazyDeployNoticeRouter((): Promise<typeof import('./silent-update-page')> => import('./silent-update-page')));
   watchDeployedVersion(entryUrl);
   watchTabStaleness();
 }
