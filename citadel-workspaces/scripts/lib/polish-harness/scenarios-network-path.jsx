@@ -28,7 +28,12 @@ function feed(links, selections) {
   for (const s of selections) networkPathStore.ingestSelection(ME, s);
 }
 
-const peerByCid = (cid) => Object.keys(SAMPLE_CIDS).find((k) => SAMPLE_CIDS[k] === cid);
+/** @param {bigint} cid @returns {keyof typeof SAMPLE_CIDS} */
+const peerByCid = (cid) => {
+  const name = /** @type {(keyof typeof SAMPLE_CIDS)[]} */ (Object.keys(SAMPLE_CIDS)).find((k) => SAMPLE_CIDS[k] === cid);
+  if (name === undefined) throw new Error(`no sample peer has cid ${cid.toString()}`);
+  return name;
+};
 const RELAY = { direct: [], volunteer: ['jordan'], owned_relay: ['txe'], cloudflare_turn: ['turn'], server_relay: ['srv'] };
 
 /**

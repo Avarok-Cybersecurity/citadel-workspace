@@ -5,9 +5,10 @@ import { changeNotice, summaryLine } from '../summary';
 import { throughput, updatedAgo } from '../copy';
 import { DOWN, sampleLinks, sampleTopology, SAMPLE_CIDS, type Link } from '@/test/network-topology-sample';
 import type { PathCategory } from '../model';
+import type { PathOption } from '../paths';
 
-const route = (category: PathCategory, links?: Link[]) => {
-  const found = routesTo(toGraph(sampleTopology(1n, 0, links)), SAMPLE_CIDS.sam).find((p) => p.category === category);
+const route = (category: PathCategory, links?: Link[]): PathOption => {
+  const found: PathOption | undefined = routesTo(toGraph(sampleTopology(1n, 0, links)), SAMPLE_CIDS.sam).find((p) => p.category === category);
   if (found === undefined) throw new Error(`no ${category} route in the sample`);
   return found;
 };
@@ -23,14 +24,14 @@ describe('summaryLine', () => {
 
   it('says the server sees only ciphertext on a server relay, and never gives a failed path a round trip', () => {
     expect(summaryLine('messaging', 'Sam', route('server_relay'))).toContain('server sees only ciphertext');
-    const links = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], DOWN, { ...l[3], state: 'failed' }] : l));
-    const down = summaryLine('messaging', 'Sam', route('direct', links));
+    const links: Link[] = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], DOWN, { ...l[3], state: 'failed' }] : l));
+    const down: string = summaryLine('messaging', 'Sam', route('direct', links));
     expect(down).toContain('no connection');
     expect(down).not.toMatch(/\d ms/);
   });
 
   it('says a round trip nobody measured is not measured, not 0 ms', () => {
-    const links = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], { ...l[2], rtt_ms: null }, l[3]] : l));
+    const links: Link[] = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], { ...l[2], rtt_ms: null }, l[3]] : l));
     expect(summaryLine('messaging', 'Sam', route('direct', links))).toContain('not measured yet');
   });
 });

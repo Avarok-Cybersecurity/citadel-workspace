@@ -56,7 +56,7 @@ function at(c: Curve, u: number): Point {
 
 function crossings(c: Curve, others: readonly Point[], size: Size): number {
   let n: number = 0;
-  for (let i = 1; i < 24; i++) {
+  for (let i: number = 1; i < 24; i++) {
     const [x, y] = at(c, i / 24);
     for (const [mx, my] of others) if (Math.abs(x - mx) < size.halfW + 8 && Math.abs(y - my) < size.halfH + 8) n++;
   }

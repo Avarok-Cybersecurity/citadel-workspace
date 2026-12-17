@@ -5,7 +5,7 @@
  * Built on React Flow, which loads with the dialog and never with the app.
  */
 import { useCallback, useMemo, useState, type KeyboardEvent, type FocusEvent } from 'react';
-import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Node } from '@xyflow/react';
+import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeTypes, type Node, type NodeTypes, type ReactFlowInstance, type Viewport } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import '../network-path.css';
 import { cn } from '@/lib/utils';
@@ -30,23 +30,23 @@ export interface TopologyCanvasProps {
   onChoosePeer: (id: string) => void;
 }
 
-const NODE_TYPES = { topology: TopologyNodeCard };
-const EDGE_TYPES = { topology: TopologyEdgeLine };
+const NODE_TYPES: NodeTypes = { topology: TopologyNodeCard };
+const EDGE_TYPES: EdgeTypes = { topology: TopologyEdgeLine };
 const PAN_STEP: number = 40;
 /** Room for the controls (left on a wide screen, below on a phone) and the cards' NAT tags above them. */
 const FIT_WIDE = { padding: { top: '44px', right: '24px', bottom: '24px', left: '58px' }, maxZoom: 1.25 } as const;
 const FIT_PHONE = { padding: { top: '22px', right: '10px', bottom: '60px', left: '10px' }, maxZoom: 1.25 } as const;
 
 function Canvas({ graph, cls, chosenId, path, phone, moving, onChoosePeer }: TopologyCanvasProps): JSX.Element {
-  const flow = useReactFlow<TopologyFlowNode, TopologyFlowEdge>();
+  const flow: ReactFlowInstance<TopologyFlowNode, TopologyFlowEdge> = useReactFlow<TopologyFlowNode, TopologyFlowEdge>();
   const [tip, setTip] = useState<TipPlacement | null>(null);
   const pathNodes: ReadonlySet<string> = useMemo(() => new Set(path?.nodeIds ?? []), [path]);
   const pathEdges: ReadonlySet<string> = useMemo(() => new Set(path?.edges.map((e) => e.id) ?? []), [path]);
-  const failed = useCallback((id: string): boolean => graph.edges.get(id)?.state === 'failed', [graph]);
+  const failed: (id: string) => boolean = useCallback((id: string): boolean => graph.edges.get(id)?.state === 'failed', [graph]);
   const draining: ReadonlySet<string> = useDraining(pathEdges, `${chosenId ?? ''}|${cls}`, failed, moving);
   const flash: boolean = useFlash(graph.seq, moving);
-  const fitOptions = phone ? FIT_PHONE : FIT_WIDE;
-  const fit = useCallback((): void => { void flow.fitView(fitOptions); }, [flow, fitOptions]);
+  const fitOptions: typeof FIT_WIDE | typeof FIT_PHONE = phone ? FIT_PHONE : FIT_WIDE;
+  const fit: () => void = useCallback((): void => { void flow.fitView(fitOptions); }, [flow, fitOptions]);
   const { ref, width, height } = useCanvasSize(fit, phone);
   const { nodes, edges } = useMemo(
     () => flowElements({ graph, cls, chosenId, pathNodes, pathEdges, draining, phone, moving }),
@@ -75,7 +75,7 @@ function Canvas({ graph, cls, chosenId, path, phone, moving, onChoosePeer }: Top
     if (event.key === '+' || event.key === '=') void flow.zoomIn();
     else if (event.key === '-' || event.key === '_') void flow.zoomOut();
     else if (event.key === '0') fit();
-    else if (pan[event.key] !== undefined && id === null) { const v = flow.getViewport(); void flow.setViewport({ ...v, x: v.x + pan[event.key][0], y: v.y + pan[event.key][1] }); }
+    else if (pan[event.key] !== undefined && id === null) { const v: Viewport = flow.getViewport(); void flow.setViewport({ ...v, x: v.x + pan[event.key][0], y: v.y + pan[event.key][1] }); }
     else return;
     event.preventDefault();
   };

@@ -12,7 +12,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useMotionTier } from '@/hooks/use-motion-tier';
 import { cn } from '@/lib/utils';
 import type { NetworkPathAgent } from '@/lib/network-path/commands';
-import type { TrafficClass } from '@/lib/network-path/model';
+import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import { panelView, peerNodeId, selectablePeers, type PanelView } from '@/lib/network-path/selection';
 import { useSessionNetwork } from '@/lib/network-path/session-network';
 import type { SessionNetwork } from '@/lib/network-path/store';
@@ -36,7 +36,7 @@ export interface NetworkPathDialogProps {
 
 function usePeerChoice(network: SessionNetwork, peerCid: bigint, open: boolean): [string | null, (id: string) => void] {
   const [chosen, setChosen] = useState<string | null>(null);
-  const graph = network.graph;
+  const graph: TopologyGraph | null = network.graph;
   useEffect((): void => { if (open) setChosen(null); }, [open, peerCid]);
   if (graph === null) return [null, setChosen];
   const own: string | null = peerNodeId(graph, peerCid);

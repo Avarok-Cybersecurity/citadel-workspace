@@ -13,11 +13,12 @@ import { coordinateKey, type PathChoice, type PathChoices, type TrafficClass } f
 import type { PathCommand } from '@/lib/network-path/selection';
 import type { WireSelection } from '@/lib/network-path/wire';
 import { DOWN, sampleLinks, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, type Link } from '@/test/network-topology-sample';
+import type { TopologyGraph } from '@/lib/network-path/model';
 
 afterEach(cleanup);
 
 function Harness({ selections, links, send, start = 'media' }: { selections: WireSelection[]; links?: Link[]; send: ((c: PathCommand) => void) | null; start?: TrafficClass }): JSX.Element {
-  const graph = toGraph(sampleTopology(1n, 0, links));
+  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0, links));
   const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map();
   for (const s of selections) { const { peerId, cls, choice } = toChoice(s); choices.set(peerId, (choices.get(peerId) ?? new Map()).set(cls, choice)); }
   const [cls, setCls] = useState<TrafficClass>(start);
@@ -30,8 +31,8 @@ const base = (): WireSelection[] => [sampleSelection('sam', 'unreliable', 'owned
 describe('the class tabs', () => {
   it('open on the asked tab, with roving focus that arrows, Home and End move', async () => {
     render(<Harness selections={base()} send={vi.fn()} />);
-    const media = screen.getByRole('tab', { name: /Video\/Audio media/ });
-    const msg = screen.getByRole('tab', { name: /Messaging/ });
+    const media: HTMLElement = screen.getByRole('tab', { name: /Video\/Audio media/ });
+    const msg: HTMLElement = screen.getByRole('tab', { name: /Messaging/ });
     expect(media).toHaveAttribute('aria-selected', 'true');
     expect(media.tabIndex).toBe(0);
     expect(msg.tabIndex).toBe(-1);
@@ -60,8 +61,8 @@ describe('the class tabs', () => {
 
 describe('asking the agent', () => {
   it('"Use this path" pins that kind of path; "Pin this path" pins the one in use; Manual pins it too', async () => {
-    const send = vi.fn();
-    const sam = SAMPLE_CIDS.sam;
+    const send = vi.fn<(c: PathCommand) => void>();
+    const sam: bigint = SAMPLE_CIDS.sam;
     render(<Harness selections={base()} send={send} />);
     const row = (category: string): HTMLElement => screen.getAllByTestId('np-path-row').find((r) => r.querySelector('b')?.textContent === category) as HTMLElement;
     await userEvent.click(within(row('Direct')).getByRole('button', { name: 'Use this path' }));
@@ -75,23 +76,23 @@ describe('asking the agent', () => {
   });
 
   it('a failing pin shows the agent\'s warning, and Return to Auto unpins it', async () => {
-    const send = vi.fn();
-    const links = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], DOWN, { ...l[3], state: 'failed' }] : l));
+    const send = vi.fn<(c: PathCommand) => void>();
+    const links: Link[] = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], DOWN, { ...l[3], state: 'failed' }] : l));
     render(<Harness selections={[sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')]} links={links} send={send} start="messaging" />);
     expect(screen.getByRole('button', { name: 'Manual' })).toHaveAttribute('aria-pressed', 'true');
-    const alert = screen.getByRole('alert');
+    const alert: HTMLElement = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Your pinned path is failing. Messaging to Sam may not get through.');
     expect(screen.getByTestId('np-mode-rule')).toHaveTextContent('stays on the path you pinned, even if it fails');
-    const pinned = screen.getAllByTestId('np-path-row').find((r) => r.dataset.pinned === 'true') as HTMLElement;
+    const pinned: HTMLElement = screen.getAllByTestId('np-path-row').find((r) => r.dataset.pinned === 'true') as HTMLElement;
     expect(within(pinned).queryByRole('button')).toBeNull();
     await userEvent.click(within(alert).getByRole('button', { name: 'Return to Auto' }));
     expect(send).toHaveBeenCalledWith({ kind: 'unpin', peerCid: SAMPLE_CIDS.sam, cls: 'messaging' });
   });
 
   it('marks a path below its floor in the row, figures included, and no other', () => {
-    const links = sampleLinks().map((l): Link => (l[0] === 'txe' && l[1] === 'sam' ? [l[0], l[1], l[2], { ...l[3], state: 'degraded' }] : l));
+    const links: Link[] = sampleLinks().map((l): Link => (l[0] === 'txe' && l[1] === 'sam' ? [l[0], l[1], l[2], { ...l[3], state: 'degraded' }] : l));
     render(<Harness selections={base()} links={links} send={vi.fn()} />);
-    const below = screen.getAllByTestId('np-path-row').filter((r) => r.dataset.status === 'floor');
+    const below: HTMLElement[] = screen.getAllByTestId('np-path-row').filter((r) => r.dataset.status === 'floor');
     expect(below).toHaveLength(1);
     expect(below[0]).toHaveTextContent('Below quality floor');
     expect(within(below[0]).getByTestId('np-row-figures').className).toContain('text-destructive-emphasis');

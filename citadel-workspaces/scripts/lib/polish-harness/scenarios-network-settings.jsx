@@ -20,6 +20,7 @@ import { BRANCH_TURN, fakeTurnServers, OFFICE_TURN } from '@/test/turn-servers-f
 import { SettingsWorld } from './scenarios-settings.jsx';
 
 const OWNER = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true };
+/** @type {import('@/lib/turn-servers/citadel-relays').CitadelRelayView[]} */
 const RELAYS = [
   { label: 'Avarok relay 1', region: 'EU-West', operator: 'citadel', priority: 0 },
   { label: 'Avarok relay 2', region: 'US-East', operator: 'citadel', priority: 0 },
@@ -29,6 +30,10 @@ const RTTS = new Map([['Avarok relay 1', 31], ['Avarok relay 2', 88], ['Cloudfla
 
 const REFUSAL = 'Permission denied: managing TURN servers needs ManageNetwork';
 
+/**
+ * @param {{ rows: import('citadel-workspace-client-ts').WorkspaceTurnServer[], refuseList?: boolean,
+ *   testAnswer?: import('@/lib/turn-servers/types').TurnTestOutcome | null }} props
+ */
 function NetworkPage({ rows, refuseList = false, testAnswer = null }) {
   // The fake is the port; a scenario's rows are what the server would list.
   const api = useMemo(() => {
@@ -54,11 +59,14 @@ function NetworkPage({ rows, refuseList = false, testAnswer = null }) {
 }
 
 const LISTED = [OFFICE_TURN, BRANCH_TURN];
+/** @type {import('@/lib/turn-servers/types').TurnTestOutcome} */
 const MIXED = { kind: 'report', report: {
   cid: 0n, request_id: null, server_id: OFFICE_TURN.id, allocation_ms: 41, reachable: ['Tls'],
   attempts: [{ url_index: 0, transport: 'Tls', allocated: true, elapsed_ms: 41 }, { url_index: 1, transport: 'Udp', allocated: false, elapsed_ms: 10000 }],
 } };
+/** @type {import('@/lib/turn-servers/types').TurnTestOutcome} */
 const UNSUPPORTED = { kind: 'refused', refusal: 'Unsupported' };
+/** @type {import('citadel-workspace-client-ts').WorkspaceTurnServer[]} */
 const NONE = [];
 
 export const NETWORK_SETTINGS_SCENARIOS = {

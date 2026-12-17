@@ -37,8 +37,8 @@ function toNode(n: WireNode): GraphNode {
 }
 
 function toEdge(id: string, source: string, target: string, e: WireEdge): GraphEdge {
-  const w = e.weight;
-  const a = e.edge_attributes;
+  const w: WireEdge['weight'] = e.weight;
+  const a: WireEdge['edge_attributes'] = e.edge_attributes;
   return {
     id, source, target, transport: a.transport, pathKind: a.path_kind, state: a.state,
     inUseBy: [...a.in_use_by], routes: [...a.routes], encrypted: a.e2e_encrypted, cost: w.cost.class, failure: a.failure ?? null,

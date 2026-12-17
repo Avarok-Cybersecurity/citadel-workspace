@@ -7,7 +7,7 @@
  * The line is drawn from the geometry the canvas worked out (lib/network-path/layout), not from
  * React Flow's handles, so it leaves each card on the side that crosses fewest other cards.
  */
-import { memo } from 'react';
+import { memo, type MemoExoticComponent } from 'react';
 import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
 import { Lock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -79,4 +79,4 @@ function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.E
   );
 }
 
-export const TopologyEdgeLine = memo(TopologyEdgeLineInner);
+export const TopologyEdgeLine: MemoExoticComponent<typeof TopologyEdgeLineInner> = memo(TopologyEdgeLineInner);

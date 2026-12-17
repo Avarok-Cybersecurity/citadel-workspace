@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 export function useCanvasSize(fit: () => void, phone: boolean): { ref: RefObject<HTMLDivElement>; width: number; height: number } {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   useEffect((): (() => void) | undefined => {
     const el: HTMLDivElement | null = ref.current;

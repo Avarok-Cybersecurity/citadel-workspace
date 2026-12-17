@@ -12,7 +12,7 @@ export const networkPathStore: NetworkPathStore = new NetworkPathStore((cid: big
 });
 
 export function useSessionNetwork(cid: bigint | null): SessionNetwork {
-  const read = useCallback((): SessionNetwork => networkPathStore.get(cid), [cid]);
+  const read: () => SessionNetwork = useCallback((): SessionNetwork => networkPathStore.get(cid), [cid]);
   return useSyncExternalStore((listener: () => void): (() => void) => networkPathStore.subscribe(listener), read, read);
 }
 

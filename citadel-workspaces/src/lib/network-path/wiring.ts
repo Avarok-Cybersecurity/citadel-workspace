@@ -31,14 +31,14 @@ function ask<T>(request: Request, requestId: string, success: string, failure: s
     request, requestId, timeoutMs: TIMEOUT.NETWORK_PATH_REQUEST_MS, operationName,
     sendRequest: (r: unknown, id?: string): Promise<void> => send(r as Record<string, unknown>, id),
     matcher: {
-      matchSuccess: (m: Record<string, unknown>): T | undefined => { const a = answerTo(m, success, requestId); return a === undefined ? undefined : read(a); },
-      matchFailure: (m: Record<string, unknown>): string | undefined => { const a = answerTo(m, failure, requestId); return a === undefined ? undefined : String(a.message); },
+      matchSuccess: (m: Record<string, unknown>): T | undefined => { const a: Record<string, unknown> | undefined = answerTo(m, success, requestId); return a === undefined ? undefined : read(a); },
+      matchFailure: (m: Record<string, unknown>): string | undefined => { const a: Record<string, unknown> | undefined = answerTo(m, failure, requestId); return a === undefined ? undefined : String(a.message); },
     },
   });
 }
 
 function requestFor(sessionCid: bigint, command: PathCommand, requestId: string): Request {
-  const traffic_class = wireClassOf(command.cls);
+  const traffic_class: ReturnType<typeof wireClassOf> = wireClassOf(command.cls);
   return command.kind === 'pin'
     ? { PinPath: { request_id: requestId, cid: sessionCid, peer_cid: command.peerCid, traffic_class, path: command.category } }
     : { UnpinPath: { request_id: requestId, cid: sessionCid, peer_cid: command.peerCid, traffic_class } };
@@ -60,9 +60,9 @@ function bodyOf<K extends 'NetworkTopologyNotification' | 'PathSelectionNotifica
 /** Feeds the store for one session until the returned function is called. */
 function follow(sessionCid: bigint): () => void {
   const onMessage = (message: Record<string, unknown>): void => {
-    const topology = bodyOf(message, 'NetworkTopologyNotification');
+    const topology: Variant<'NetworkTopologyNotification'> | undefined = bodyOf(message, 'NetworkTopologyNotification');
     if (topology !== undefined && topology.cid === sessionCid) networkPathStore.ingestTopology(sessionCid, topology.topology);
-    const selection = bodyOf(message, 'PathSelectionNotification');
+    const selection: Variant<'PathSelectionNotification'> | undefined = bodyOf(message, 'PathSelectionNotification');
     if (selection !== undefined && selection.cid === sessionCid) networkPathStore.ingestSelection(sessionCid, selection.selection);
   };
   eventEmitter.on('websocket-message', onMessage);

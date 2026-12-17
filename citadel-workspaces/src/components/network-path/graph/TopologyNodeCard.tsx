@@ -3,7 +3,7 @@
  * and a ribbon for our relays ("Transformer") and for volunteers (a green heart). The in-use path's
  * cards are outlined; with a peer chosen, the rest are dimmed.
  */
-import { memo } from 'react';
+import { memo, type MemoExoticComponent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { CircleHelp, Globe, Server, User, type LucideIcon } from 'lucide-react';
 import { Cloud, HeartHandshake, Monitor, Waypoints } from '@/components/network-path/network-path-icons';
@@ -48,7 +48,7 @@ const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border p
 function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Element {
   const { node: n, onPath, dimmed, chosen, phone } = data;
   const Icon: LucideIcon = iconOf(n);
-  const nat = NAT_COPY[n.nat_behaviour];
+  const nat: (typeof NAT_COPY)[GraphNode['nat_behaviour']] = NAT_COPY[n.nat_behaviour];
   const relayRibbon: boolean = n.kind === 'transformer' || n.kind === 'volunteer';
   const title: string = n.kind === 'me' ? `You · ${n.label}` : phone ? hopName(n.kind, n.label) : n.label;
   // A relay's or the server's platform says what its kind already does; a device's says which device.
@@ -91,4 +91,4 @@ function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Eleme
   );
 }
 
-export const TopologyNodeCard = memo(TopologyNodeCardInner);
+export const TopologyNodeCard: MemoExoticComponent<typeof TopologyNodeCardInner> = memo(TopologyNodeCardInner);

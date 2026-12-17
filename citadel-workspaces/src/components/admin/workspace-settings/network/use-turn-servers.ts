@@ -3,7 +3,7 @@
  * the whole list the server answered with. Nothing is shown as saved, enabled or deleted until
  * the server says.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { describeFailure } from '@/lib/failure-message';
 import { enabledDraft } from '@/lib/turn-servers/draft';
@@ -30,7 +30,7 @@ export function useTurnServers(api: TurnServersApi): TurnServersState {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // Each read carries its generation, so an answer that arrives after unmount or a newer read is dropped.
-  const generation = useRef<number>(0);
+  const generation: MutableRefObject<number> = useRef<number>(0);
 
   const reload: TurnServersState['reload'] = useCallback(async (): Promise<void> => {
     const mine: number = ++generation.current;
@@ -53,12 +53,12 @@ export function useTurnServers(api: TurnServersApi): TurnServersState {
     return next;
   });
   /** Runs one change for `id`, marked busy meanwhile, and shows the list it answers with. */
-  const change = useCallback(async (id: string, run: () => Promise<WorkspaceTurnServer[]>): Promise<void> => {
+  const change: (id: string, run: () => Promise<WorkspaceTurnServer[]>) => Promise<void> = useCallback(async (id: string, run: () => Promise<WorkspaceTurnServer[]>): Promise<void> => {
     mark(id, true);
     try { setServers(await run()); } finally { mark(id, false); }
   }, []);
 
-  const shown = useRef<WorkspaceTurnServer[] | undefined>(servers);
+  const shown: MutableRefObject<WorkspaceTurnServer[] | undefined> = useRef<WorkspaceTurnServer[] | undefined>(servers);
   shown.current = servers;
   const add: TurnServersState['add'] = useCallback(async (draft: WorkspaceTurnServerDraft): Promise<WorkspaceTurnServer | null> => {
     const before: ReadonlySet<string> = new Set((shown.current ?? []).map((s: WorkspaceTurnServer): string => s.id));

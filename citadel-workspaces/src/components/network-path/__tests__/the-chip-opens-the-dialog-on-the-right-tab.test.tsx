@@ -40,7 +40,7 @@ function seed(): void {
 describe('the route chip', () => {
   it('is a button that says it opens a dialog, dashed while relayed', () => {
     render(<Chat inCall />);
-    const chip = screen.getByTestId('chat-path-chip');
+    const chip: HTMLElement = screen.getByTestId('chat-path-chip');
     expect(chip).toHaveAttribute('aria-haspopup', 'dialog');
     expect(chip).toHaveAccessibleName('Relayed: Through Avarok relay 1. Show the network path');
     expect(chip.className).toContain('border-dashed');
@@ -49,9 +49,9 @@ describe('the route chip', () => {
   it('opens on the media tab from a call, with Sam chosen, and Escape returns focus to the chip', async () => {
     seed();
     render(<Chat inCall />);
-    const chip = screen.getByTestId('chat-path-chip');
+    const chip: HTMLElement = screen.getByTestId('chat-path-chip');
     await userEvent.click(chip);
-    const dialog = await screen.findByRole('dialog', { name: 'Network path' });
+    const dialog: HTMLElement = await screen.findByRole('dialog', { name: 'Network path' });
     expect(screen.getByRole('tab', { name: /Video\/Audio media/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /Sam/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('np-close')).toHaveFocus();

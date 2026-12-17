@@ -5,9 +5,9 @@
  * switch or new credentials change only what they say. Pure: no mocks.
  */
 import { describe, expect, it } from 'vitest';
-import type { IceServer, WorkspaceTurnServer } from 'citadel-workspace-client-ts';
+import type { IceServer, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { BLANK_DRAFT, draftErrors, draftForNewCredentials, enabledDraft, failingFields, urlLines, wireDraft, withoutSecrets, type TurnServerDraft } from '../draft';
-import { citadelRelayViews, UNNAMED_RELAY } from '../citadel-relays';
+import { citadelRelayViews, UNNAMED_RELAY, type CitadelRelayView } from '../citadel-relays';
 import { credentialText, PRIORITY_COPY, rowStatus } from '../copy';
 import { BRANCH_TURN, OFFICE_TURN } from '@/test/turn-servers-fake';
 
@@ -29,7 +29,7 @@ describe('a draft', () => {
 
   it('with a shared secret sends its lifetime', () => {
     expect(failingFields(draftErrors(SECRET))).toEqual([]);
-    const wire = wireDraft(SECRET);
+    const wire: WorkspaceTurnServerDraft | null = wireDraft(SECRET);
     expect(wire?.credentials).toEqual({ SharedSecret: { secret: 's'.repeat(16) } });
     expect(wire?.credential_lifetime_secs).toBe(3600);
   });
@@ -97,7 +97,7 @@ describe("Citadel's relays", () => {
       { urls: ['turns:r1.example:443'], username: 'u', credential: 'SECRET-1', label: 'Avarok relay 1', region: 'EU-West', priority: 0 },
       { urls: ['turn:old.example'], username: null, credential: null },
     ];
-    const views = citadelRelayViews(grant);
+    const views: CitadelRelayView[] = citadelRelayViews(grant);
     expect(views.map((v) => [v.label, v.operator])).toEqual([['Avarok relay 1', 'citadel'], ['Cloudflare TURN', 'third_party'], [UNNAMED_RELAY, 'third_party']]);
     expect(views.map((v) => Object.values(v).join('|')).join('\n')).not.toMatch(/SECRET|turns?:|example/);
   });

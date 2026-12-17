@@ -31,7 +31,7 @@ export interface PathCommands {
 export function usePathCommands(port: NetworkPathAgent | null, sessionCid: bigint | null, graph: TopologyGraph | null): PathCommands {
   const [busy, setBusy] = useState<boolean>(false);
   const [refusal, setRefusal] = useState<PathRefusal | null>(null);
-  const send = useCallback(function sendCommand(command: PathCommand): void {
+  const send: (command: PathCommand) => void = useCallback(function sendCommand(command: PathCommand): void {
     if (port === null || sessionCid === null || graph === null) return;
     setBusy(true);
     setRefusal(null);

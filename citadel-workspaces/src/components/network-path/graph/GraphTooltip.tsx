@@ -18,7 +18,7 @@ const figure = (v: string | null): string => v ?? 'not measured';
 
 function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JSX.Element {
   const links: GraphEdge[] = [...graph.edges.values()].filter((e: GraphEdge): boolean => e.source === node.id || e.target === node.id);
-  const nat = NAT_COPY[node.nat_behaviour];
+  const nat: (typeof NAT_COPY)[GraphNode['nat_behaviour']] = NAT_COPY[node.nat_behaviour];
   return (
     <>
       <b className="mb-[4px] block text-[13px]">{node.label}</b>
@@ -43,7 +43,7 @@ function EdgeTip({ graph, edge }: { graph: TopologyGraph; edge: GraphEdge }): JS
   const a: GraphNode | undefined = graph.nodes.get(edge.source);
   const b: GraphNode | undefined = graph.nodes.get(edge.target);
   if (a === undefined || b === undefined) return <b>Link</b>;
-  const m = edge.metrics;
+  const m: GraphEdge['metrics'] = edge.metrics;
   const hard: boolean = b.nat_behaviour === 'symmetric';
   return (
     <>

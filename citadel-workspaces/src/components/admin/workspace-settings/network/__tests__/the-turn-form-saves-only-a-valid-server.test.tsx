@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { TurnServersCard } from '../TurnServersCard';
 import { fakeTurnServers, OFFICE_TURN, type FakeTurnServers } from '@/test/turn-servers-fake';
 import { MAX_WORKSPACE_TURN_SERVERS } from '@/lib/turn-servers/draft';
+import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 
 afterEach(cleanup);
 
@@ -103,7 +104,7 @@ describe('the Add TURN server form', () => {
   });
 
   it('offers no Add once the workspace holds as many servers as the server allows, and says why', async () => {
-    const many = Array.from({ length: MAX_WORKSPACE_TURN_SERVERS }, (_: unknown, i: number) => ({ ...OFFICE_TURN, id: `t${i}`, label: `Relay ${i}` }));
+    const many: WorkspaceTurnServer[] = Array.from({ length: MAX_WORKSPACE_TURN_SERVERS }, (_: unknown, i: number): WorkspaceTurnServer => ({ ...OFFICE_TURN, id: `t${i}`, label: `Relay ${i}` }));
     render(<TurnServersCard api={fakeTurnServers(many)} />);
     expect((await screen.findByTestId('network-turn-full')).textContent).toContain(`at most ${MAX_WORKSPACE_TURN_SERVERS} TURN servers`);
     expect(screen.queryByTestId('network-turn-add')).toBeNull();

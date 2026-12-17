@@ -28,7 +28,7 @@ export function useTurnDraft(initial: TurnServerDraft, onSave: (draft: Workspace
   const [touched, setTouched] = useState<ReadonlySet<DraftField>>(new Set());
   const [saving, setSaving] = useState<boolean>(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const form = useRef<HTMLFormElement>(null);
+  const form: RefObject<HTMLFormElement> = useRef<HTMLFormElement>(null);
   const wire: WorkspaceTurnServerDraft | null = wireDraft(draft);
 
   const saveWith = async (save: (draft: WorkspaceTurnServerDraft) => Promise<void>): Promise<void> => {

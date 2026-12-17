@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { WorkspaceTurnResponse, WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 import { eventEmitter } from '@/lib/event-emitter';
 import { LEADER_WIRE_EVENT } from '@/lib/websocket/leader-inbound-handler';
-import { turnServersPort, type TurnWireRequest } from '../turn-servers-port';
+import { turnServersPort, type TurnServersCrud, type TurnWireRequest } from '../turn-servers-port';
 import { enabledDraft } from '../draft';
 import { OFFICE_TURN } from '@/test/turn-servers-fake';
 
@@ -37,7 +37,7 @@ function emitLater(event: string, raw: Record<string, unknown>): void {
 const sent: { cid: bigint; request: TurnWireRequest }[] = [];
 afterEach((): void => { sent.length = 0; });
 
-function port(answer: (request: TurnWireRequest) => Record<string, unknown> | null, timeoutMs: number = 500): ReturnType<typeof turnServersPort> {
+function port(answer: (request: TurnWireRequest) => Record<string, unknown> | null, timeoutMs: number = 500): TurnServersCrud {
   return turnServersPort(CID, {
     send: async (cid: bigint, request: TurnWireRequest): Promise<void> => {
       sent.push({ cid, request });
@@ -69,7 +69,7 @@ describe('the WorkspaceTurn port', () => {
   });
 
   it("ignores another session's answer and an agent's Relays answer, and says when nothing came", async () => {
-    const api = port(() => {
+    const api: TurnServersCrud = port(() => {
       emitLater('websocket-message', envelope(CID + 1n, { Servers: { servers: [] } }));
       return envelopeOf(CID, RELAYS_BODY);
     }, 150);
@@ -77,7 +77,7 @@ describe('the WorkspaceTurn port', () => {
   });
 
   it("hears a follower tab's session on the leader's wire", async () => {
-    const api = turnServersPort(CID, {
+    const api: TurnServersCrud = turnServersPort(CID, {
       send: async (): Promise<void> => emitLater(LEADER_WIRE_EVENT, envelope(CID, { Servers: { servers: LIST } })),
       timeoutMs: 500,
     });
@@ -86,7 +86,7 @@ describe('the WorkspaceTurn port', () => {
 
   it('sends the next request only after the last one is answered', async () => {
     const pending: (() => void)[] = [];
-    const api = turnServersPort(CID, {
+    const api: TurnServersCrud = turnServersPort(CID, {
       send: async (cid: bigint, request: TurnWireRequest): Promise<void> => {
         sent.push({ cid, request });
         pending.push((): void => eventEmitter.emit('websocket-message', envelope(CID, { Servers: { servers: sent.length === 1 ? [] : LIST } })));

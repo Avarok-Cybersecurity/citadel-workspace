@@ -3,16 +3,16 @@
  * for 1.8 s, and the canvas flashes its edge when a new snapshot arrives. Neither happens below
  * the Full motion tier, and choosing another peer or tab is not a switch, so nothing drains then.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 
 const DRAIN_MS: number = 1800;
 const FLASH_MS: number = 700;
 
 export function useDraining(pathEdges: ReadonlySet<string>, scope: string, failed: (id: string) => boolean, moving: boolean): ReadonlySet<string> {
-  const before = useRef<{ scope: string; edges: ReadonlySet<string> }>({ scope, edges: pathEdges });
+  const before: MutableRefObject<{ scope: string; edges: ReadonlySet<string> }> = useRef<{ scope: string; edges: ReadonlySet<string> }>({ scope, edges: pathEdges });
   const [draining, setDraining] = useState<ReadonlySet<string>>(new Set());
   useEffect((): (() => void) | undefined => {
-    const last = before.current;
+    const last: { scope: string; edges: ReadonlySet<string> } = before.current;
     before.current = { scope, edges: pathEdges };
     if (!moving || last.scope !== scope) { setDraining(new Set()); return undefined; }
     const left: string[] = [...last.edges].filter((id: string): boolean => !pathEdges.has(id) && !failed(id));
@@ -26,7 +26,7 @@ export function useDraining(pathEdges: ReadonlySet<string>, scope: string, faile
 
 /** True for a moment after `seq` changes (never for the first snapshot). */
 export function useFlash(seq: bigint, moving: boolean): boolean {
-  const first = useRef<bigint>(seq);
+  const first: MutableRefObject<bigint> = useRef<bigint>(seq);
   const [on, setOn] = useState<boolean>(false);
   useEffect((): (() => void) | undefined => {
     if (seq === first.current || !moving) return undefined;

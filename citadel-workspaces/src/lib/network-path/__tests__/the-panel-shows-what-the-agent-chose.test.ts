@@ -4,12 +4,13 @@ import { commandFor, panelView, peerNodeId, selectablePeers, type PanelView } fr
 import { DOWN, sampleLinks, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, W, type Link } from '@/test/network-topology-sample';
 import { coordinateKey, type PathChoice, type PathChoices, type TopologyGraph, type TrafficClass } from '../model';
 import type { WireSelection } from '../wire';
+import type { PathRowView } from '../selection';
 
 const id = (name: string): string => coordinateKey(SPEC[name].p);
-const SAM = SAMPLE_CIDS.sam;
+const SAM: bigint = SAMPLE_CIDS.sam;
 
 function world(selections: WireSelection[], links: Link[] = sampleLinks()): { graph: TopologyGraph; choices: PathChoices } {
-  const graph = toGraph(sampleTopology(1n, 0, links));
+  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0, links));
   const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map();
   for (const s of selections) {
     const { peerId, cls, choice } = toChoice(s);
@@ -32,7 +33,7 @@ describe('panelView', () => {
     const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)]);
     const v: PanelView = panelView(graph, choices, id('sam'), 'media');
     expect(v.mode).toBe('auto');
-    const used = v.rows.filter((r) => r.inUse);
+    const used: PathRowView[] = v.rows.filter((r) => r.inUse);
     expect(used).toHaveLength(1);
     expect(used[0]).toMatchObject({ category: 'owned_relay', status: 'ok', action: 'pin', pinned: false });
     expect(used[0].metrics).toMatchObject({ rttMs: 84, jitterMs: 12, throughputKbps: 12000, cost: 'operated' });
@@ -48,42 +49,42 @@ describe('panelView', () => {
 
   it('with no selection yet, shows nothing in use and stays in Auto', () => {
     const { graph, choices } = world([]);
-    const v = panelView(graph, choices, id('sam'), 'media');
+    const v: PanelView = panelView(graph, choices, id('sam'), 'media');
     expect(v.inUse).toBeNull();
     expect(v.mode).toBe('auto');
     expect(v.rows.some((r) => r.inUse)).toBe(false);
   });
 
   it('leaves a figure no hop measured unknown, never zero', () => {
-    const links = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, { ...w, jitter_ms: null }, a]);
+    const links: Link[] = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, { ...w, jitter_ms: null }, a]);
     const { graph, choices } = world([], links);
-    const relay = panelView(graph, choices, id('sam'), 'media').rows.find((r) => r.category === 'owned_relay');
+    const relay: PathRowView | undefined = panelView(graph, choices, id('sam'), 'media').rows.find((r) => r.category === 'owned_relay');
     expect(relay?.metrics.jitterMs).toBeNull();
     expect(relay?.metrics.rttMs).toBe(84);
   });
 
   it('marks a path below the floor where a hop is degraded, a failed path down, and one being set up as a candidate', () => {
-    const links = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, w, { ...a, state: 'degraded' }]);
-    const sam = world([], links);
+    const links: Link[] = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, w, { ...a, state: 'degraded' }]);
+    const sam: { graph: TopologyGraph; choices: PathChoices } = world([], links);
     expect(panelView(sam.graph, sam.choices, id('sam'), 'media').rows.find((r) => r.category === 'owned_relay')?.status).toBe('floor');
     const { graph, choices } = world([]);
-    const rows = panelView(graph, choices, id('priya'), 'messaging').rows;
+    const rows: readonly PathRowView[] = panelView(graph, choices, id('priya'), 'messaging').rows;
     expect(rows.find((r) => r.category === 'direct')).toMatchObject({ status: 'failed', down: true });
     expect(rows.find((r) => r.category === 'owned_relay')).toMatchObject({ status: 'candidate', down: true });
     expect(rows.find((r) => r.category === 'volunteer')).toMatchObject({ status: 'ok', down: false });
   });
 
   it('shows a pin as Manual with no action on the pinned row, and carries the agent\'s warning', () => {
-    const links = withLink('me', 'sam', failed);
+    const links: Link[] = withLink('me', 'sam', failed);
     const { graph, choices } = world([sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')], links);
-    const v = panelView(graph, choices, id('sam'), 'messaging');
+    const v: PanelView = panelView(graph, choices, id('sam'), 'messaging');
     expect(v.mode).toBe('manual');
     expect(v.warning).toBe('pinned_path_failing');
     expect(v.rows.find((r) => r.pinned)).toMatchObject({ category: 'direct', inUse: true, action: null, status: 'failed' });
   });
 
   it('warns only when the agent does', () => {
-    const quiet = world([sampleSelection('sam', 'reliable', 'direct', [], true)], withLink('me', 'sam', failed));
+    const quiet: { graph: TopologyGraph; choices: PathChoices } = world([sampleSelection('sam', 'reliable', 'direct', [], true)], withLink('me', 'sam', failed));
     expect(panelView(quiet.graph, quiet.choices, id('sam'), 'messaging').warning).toBeNull();
   });
 
@@ -94,7 +95,7 @@ describe('panelView', () => {
       ['txu', 'sam', W(60, 6, 0.3, 9000, 'operated'), { transport: 'turn_udp', path_kind: 'turn', state: 'standby', in_use_by: [], routes: [[11, 'sam', 2, 2]] }],
     ];
     const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)], links);
-    const rows = panelView(graph, choices, id('sam'), 'media').rows;
+    const rows: readonly PathRowView[] = panelView(graph, choices, id('sam'), 'media').rows;
     expect(rows.filter((r) => r.category === 'owned_relay')).toHaveLength(2);
     expect(rows.find((r) => r.inUse)?.action).toBe('pin');
     expect(rows.find((r) => !r.inUse && r.category === 'owned_relay')?.action).toBeNull();
@@ -102,9 +103,9 @@ describe('panelView', () => {
   });
 
   it('shows a path the agent uses that it named no route for, drawn along its nodes', () => {
-    const links = sampleLinks().map((l): Link => [l[0], l[1], l[2], { ...l[3], routes: [] }]);
+    const links: Link[] = sampleLinks().map((l): Link => [l[0], l[1], l[2], { ...l[3], routes: [] }]);
     const { graph, choices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)], links);
-    const v = panelView(graph, choices, id('sam'), 'media');
+    const v: PanelView = panelView(graph, choices, id('sam'), 'media');
     expect(v.rows).toHaveLength(1);
     expect(v.rows[0]).toMatchObject({ inUse: true, category: 'owned_relay' });
     expect(v.rows[0].hops.map((n) => n.label)).toEqual(['This Mac', 'Avarok relay 1', 'Sam']);
@@ -122,7 +123,7 @@ describe('commandFor', () => {
   const auto: PanelView = panelView(graph, choices, id('sam'), 'media');
 
   it('"Use this path" pins that kind of path', () => {
-    const direct = auto.rows.find((r) => r.category === 'direct');
+    const direct: PathRowView | undefined = auto.rows.find((r) => r.category === 'direct');
     if (!direct) throw new Error('no direct row');
     expect(commandFor(auto, SAM, 'media', { row: direct })).toEqual({ kind: 'pin', peerCid: SAM, cls: 'media', category: 'direct' });
   });
@@ -130,14 +131,14 @@ describe('commandFor', () => {
   it('Manual pins the kind in use; Auto again unpins; choosing the current mode sends nothing', () => {
     expect(commandFor(auto, SAM, 'media', { mode: 'manual' })).toEqual({ kind: 'pin', peerCid: SAM, cls: 'media', category: 'owned_relay' });
     expect(commandFor(auto, SAM, 'media', { mode: 'auto' })).toBeNull();
-    const pinned = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true)]);
-    const manual = panelView(pinned.graph, pinned.choices, id('sam'), 'media');
+    const pinned: { graph: TopologyGraph; choices: PathChoices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true)]);
+    const manual: PanelView = panelView(pinned.graph, pinned.choices, id('sam'), 'media');
     expect(commandFor(manual, SAM, 'media', { mode: 'auto' })).toEqual({ kind: 'unpin', peerCid: SAM, cls: 'media' });
     expect(commandFor(manual, SAM, 'media', { row: manual.rows.find((r) => r.pinned)! })).toBeNull();
   });
 
   it('cannot go Manual with no path in use', () => {
-    const none = world([]);
+    const none: { graph: TopologyGraph; choices: PathChoices } = world([]);
     expect(commandFor(panelView(none.graph, none.choices, id('sam'), 'media'), SAM, 'media', { mode: 'manual' })).toBeNull();
   });
 });

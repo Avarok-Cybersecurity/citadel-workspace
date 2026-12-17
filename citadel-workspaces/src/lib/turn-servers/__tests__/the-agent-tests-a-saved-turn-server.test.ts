@@ -22,7 +22,7 @@ const REPORT = (requestId: string): TurnTestResponse => ({
 function tester(answer: (requestId: string) => Record<string, unknown> | null, timeoutMs: number = 500): { test: (id: string) => Promise<TurnTestOutcome>; sent: TurnTestRequest[] } {
   const sent: TurnTestRequest[] = [];
   let n: number = 0;
-  const test = turnTester(CID, {
+  const test: (id: string) => Promise<TurnTestOutcome> = turnTester(CID, {
     send: async (request: TurnTestRequest, requestId: string): Promise<void> => {
       sent.push(request);
       const raw: Record<string, unknown> | null = answer(requestId);

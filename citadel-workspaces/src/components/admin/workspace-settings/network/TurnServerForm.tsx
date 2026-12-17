@@ -4,7 +4,7 @@
  * server applies is met. Errors appear once a field has been left;
  * a server refusal appears in its words. After a save every credential field is emptied.
  */
-import { useEffect, useRef, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import type { WorkspaceTurnPriority, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { ChevronDown } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
@@ -29,7 +29,7 @@ interface TurnServerFormProps {
 export function TurnServerForm({ onSave, onSaveAndTest, onCancel }: TurnServerFormProps): JSX.Element {
   const f: TurnDraftForm = useTurnDraft({ ...BLANK_DRAFT }, onSave);
   const { draft, shown, change, touch } = f;
-  const first = useRef<HTMLInputElement>(null);
+  const first: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
   useEffect((): void => { first.current?.focus(); }, []);
 
   return (

@@ -12,7 +12,7 @@ import { coordinateKey } from '../model';
 import { networkPathStore } from '../session-network';
 import { networkPathAgent } from '../wiring';
 
-const ME = SAMPLE_CIDS.me;
+const ME: bigint = SAMPLE_CIDS.me;
 let sent: Record<string, Record<string, unknown>>[] = [];
 const answer = (message: Record<string, unknown>): void => { eventEmitter.emit('websocket-message', message); };
 const lastId = (): string => String(Object.values(sent[sent.length - 1])[0].request_id);
@@ -26,12 +26,12 @@ afterEach(() => { networkPathStore.forget(ME); });
 
 describe('following a session', () => {
   it('asks for the snapshot and every selection, then takes this session\'s notifications until unfollowed', async () => {
-    const stop = networkPathAgent.follow(ME);
+    const stop: () => void = networkPathAgent.follow(ME);
     expect(Object.keys(sent[0])).toEqual(['GetNetworkTopology']);
     expect(sent[0].GetNetworkTopology.cid).toBe(ME);
     answer({ GetNetworkTopologySuccess: { cid: ME, topology: sampleTopology(3n, 100), selections: sampleSelections(), request_id: lastId() } });
     await flush();
-    const sam = coordinateKey(SPEC.sam.p);
+    const sam: string = coordinateKey(SPEC.sam.p);
     expect(networkPathStore.get(ME).graph?.seq).toBe(3n);
     expect(networkPathStore.get(ME).choices.get(sam)?.get('media')?.category).toBe('owned_relay');
 
@@ -48,7 +48,7 @@ describe('following a session', () => {
   });
 
   it('leaves the map empty when the agent refuses', async () => {
-    const stop = networkPathAgent.follow(ME);
+    const stop: () => void = networkPathAgent.follow(ME);
     answer({ GetNetworkTopologyFailure: { cid: ME, message: 'not wired yet', request_id: lastId() } });
     await flush();
     expect(networkPathStore.get(ME).graph).toBeNull();
@@ -58,7 +58,7 @@ describe('following a session', () => {
 
 describe('pinning', () => {
   it('sends PinPath with the wire class and kind, and resolves on its success', async () => {
-    const done = networkPathAgent.send(ME, { kind: 'pin', peerCid: SAMPLE_CIDS.sam, cls: 'media', category: 'owned_relay' });
+    const done: Promise<void> = networkPathAgent.send(ME, { kind: 'pin', peerCid: SAMPLE_CIDS.sam, cls: 'media', category: 'owned_relay' });
     await flush();
     expect(sent[0]).toEqual({ PinPath: { request_id: lastId(), cid: ME, peer_cid: SAMPLE_CIDS.sam, traffic_class: 'unreliable', path: 'owned_relay' } });
     answer({ PinPathSuccess: { cid: ME, peer_cid: SAMPLE_CIDS.sam, traffic_class: 'unreliable', path: 'owned_relay', request_id: lastId() } });
@@ -66,7 +66,7 @@ describe('pinning', () => {
   });
 
   it('sends UnpinPath, and rejects with the agent\'s reason when refused', async () => {
-    const done = networkPathAgent.send(ME, { kind: 'unpin', peerCid: SAMPLE_CIDS.sam, cls: 'messaging' });
+    const done: Promise<void> = networkPathAgent.send(ME, { kind: 'unpin', peerCid: SAMPLE_CIDS.sam, cls: 'messaging' });
     await flush();
     expect(sent[0]).toEqual({ UnpinPath: { request_id: lastId(), cid: ME, peer_cid: SAMPLE_CIDS.sam, traffic_class: 'reliable' } });
     answer({ UnpinPathFailure: { cid: ME, message: 'no such peer', request_id: lastId() } });

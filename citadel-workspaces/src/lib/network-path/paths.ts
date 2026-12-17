@@ -40,9 +40,9 @@ const COST_ORDER: readonly CostClass[] = ['free', 'operated', 'third_party_meter
 const sum = (xs: readonly (number | null)[]): number | null => (xs.some((x) => x === null) ? null : (xs as number[]).reduce((a, b) => a + b, 0));
 
 export function aggregate(edges: readonly GraphEdge[]): PathMetrics {
-  const m = edges.map((e: GraphEdge) => e.metrics);
-  const losses = m.map((x) => x.lossPct);
-  const kbps = m.map((x) => x.throughputKbps);
+  const m: GraphEdge['metrics'][] = edges.map((e: GraphEdge) => e.metrics);
+  const losses: (number | null)[] = m.map((x) => x.lossPct);
+  const kbps: (number | null)[] = m.map((x) => x.throughputKbps);
   return {
     rttMs: sum(m.map((x) => x.rttMs)),
     jitterMs: sum(m.map((x) => x.jitterMs)),
@@ -85,7 +85,7 @@ function between(graph: TopologyGraph, a: string, b: string): GraphEdge[] {
 export function pathAlong(graph: TopologyGraph, nodeIds: readonly string[]): PathOption | null {
   if (nodeIds.length < 2) return null;
   const edges: GraphEdge[] = [];
-  for (let i = 1; i < nodeIds.length; i += 1) {
+  for (let i: number = 1; i < nodeIds.length; i += 1) {
     const best: GraphEdge | undefined = between(graph, nodeIds[i - 1], nodeIds[i])[0];
     if (best === undefined) return null;
     edges.push(best);
@@ -99,7 +99,7 @@ export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
   for (const e of graph.edges.values()) {
     for (const r of e.routes) {
       if (r.peer_cid !== peerCid) continue;
-      const route = byRoute.get(r.route_id) ?? { hops: r.hops, edges: new Map<number, GraphEdge>() };
+      const route: { hops: number; edges: Map<number, GraphEdge> } = byRoute.get(r.route_id) ?? { hops: r.hops, edges: new Map<number, GraphEdge>() };
       route.edges.set(r.hop, e);
       byRoute.set(r.route_id, route);
     }
@@ -107,7 +107,7 @@ export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
   const out: PathOption[] = [];
   for (const { hops, edges } of byRoute.values()) {
     const ordered: GraphEdge[] = [];
-    for (let h = 1; h <= hops; h += 1) { const e: GraphEdge | undefined = edges.get(h); if (e !== undefined) ordered.push(e); }
+    for (let h: number = 1; h <= hops; h += 1) { const e: GraphEdge | undefined = edges.get(h); if (e !== undefined) ordered.push(e); }
     if (ordered.length !== hops) continue;
     const nodeIds: string[] = [graph.meId];
     let whole: boolean = true;

@@ -3,10 +3,12 @@ import { toChoice, toGraph } from '../graph';
 import { sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC } from '@/test/network-topology-sample';
 import type { WireTopology } from '../wire';
 import { coordinateKey } from '../model';
+import type { GraphEdge, TopologyGraph } from '../model';
+import type { WireEdge, WireNode, WireSelection } from '../wire';
 
 describe('toGraph', () => {
   it('keys every node by coordinate and keeps me apart', () => {
-    const g = toGraph(sampleTopology(1n, 1_000));
+    const g: TopologyGraph = toGraph(sampleTopology(1n, 1_000));
     expect(g.nodes.size).toBe(9);
     expect(g.meId).toBe(coordinateKey(SPEC.me.p));
     expect(g.nodes.get(g.meId)?.kind).toBe('me');
@@ -17,8 +19,8 @@ describe('toGraph', () => {
 
   it('keeps an edge listed both outbound and inbound once', () => {
     const t: WireTopology = sampleTopology(1n, 1_000);
-    const sam = t.nodes.find((n) => n.label === 'Sam');
-    const toSam = t.my_node.outbound_edges.find((e) => coordinateKey(e.to_point) === coordinateKey(SPEC.sam.p));
+    const sam: WireNode | undefined = t.nodes.find((n) => n.label === 'Sam');
+    const toSam: WireEdge | undefined = t.my_node.outbound_edges.find((e) => coordinateKey(e.to_point) === coordinateKey(SPEC.sam.p));
     if (!sam || !toSam) throw new Error('sample changed');
     sam.inbound_edges.push(toSam);
     expect(toGraph(t).edges.size).toBe(15);
@@ -26,7 +28,7 @@ describe('toGraph', () => {
 
   it('keeps two transports between the same pair as two edges', () => {
     const t: WireTopology = sampleTopology(1n, 1_000);
-    const e = t.my_node.outbound_edges[1];
+    const e: WireEdge = t.my_node.outbound_edges[1];
     t.my_node.outbound_edges.push({ ...e, edge_attributes: { ...e.edge_attributes, transport: 'turn_tcp' } });
     expect(toGraph(t).edges.size).toBe(16);
   });
@@ -38,7 +40,7 @@ describe('toGraph', () => {
   });
 
   it('refuses a kind this version cannot show', () => {
-    const t = sampleTopology(1n, 1_000) as unknown as { nodes: { kind: string }[] };
+    const t: { nodes: { kind: string }[] } = sampleTopology(1n, 1_000) as unknown as { nodes: { kind: string }[] };
     t.nodes[0].kind = 'satellite';
     expect(() => toGraph(t as unknown as WireTopology)).toThrow(/cannot show: satellite/);
   });
@@ -49,7 +51,7 @@ describe('toGraph', () => {
     t.nodes[1].region = null;
     t.my_node.outbound_edges[0].weight.rtt_ms = undefined;
     t.my_node.outbound_edges[1].weight.rtt_ms = null;
-    const g = toGraph(t);
+    const g: TopologyGraph = toGraph(t);
     expect(g.nodes.get(coordinateKey(t.nodes[0]))?.region).toBeNull();
     expect(g.nodes.get(coordinateKey(t.nodes[1]))?.region).toBeNull();
     const [a, b] = [...g.edges.values()];
@@ -57,8 +59,8 @@ describe('toGraph', () => {
   });
 
   it('carries the agent\'s routes, cost class and usage onto each edge', () => {
-    const g = toGraph(sampleTopology(1n, 1_000));
-    const toRelay = g.edges.get(`${coordinateKey(SPEC.me.p)}|${coordinateKey(SPEC.txe.p)}|turn_udp`);
+    const g: TopologyGraph = toGraph(sampleTopology(1n, 1_000));
+    const toRelay: GraphEdge | undefined = g.edges.get(`${coordinateKey(SPEC.me.p)}|${coordinateKey(SPEC.txe.p)}|turn_udp`);
     expect(toRelay?.routes.map((r) => [r.route_id, r.peer_cid])).toEqual([[2, SAMPLE_CIDS.sam], [6, SAMPLE_CIDS.alex]]);
     expect(toRelay?.cost).toBe('operated');
     expect(toRelay?.inUseBy).toEqual(['media']);
@@ -76,7 +78,7 @@ describe('toChoice', () => {
   });
 
   it('reads an absent warning as none', () => {
-    const s = sampleSelection('sam', 'reliable', 'direct', [], false);
+    const s: WireSelection = sampleSelection('sam', 'reliable', 'direct', [], false);
     s.warning = undefined;
     expect(toChoice(s).choice.warning).toBeNull();
   });

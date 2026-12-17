@@ -13,11 +13,12 @@ import { toChoice, toGraph } from '@/lib/network-path/graph';
 import { coordinateKey, type PathChoice, type PathChoices, type TrafficClass } from '@/lib/network-path/model';
 import type { NetworkPathAgent } from '@/lib/network-path/commands';
 import { sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC } from '@/test/network-topology-sample';
+import type { TopologyGraph } from '@/lib/network-path/model';
 
 afterEach(cleanup);
 
 function Harness({ agent }: { agent: NetworkPathAgent }): JSX.Element {
-  const graph = toGraph(sampleTopology(1n, 0));
+  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0));
   const { peerId, cls, choice } = toChoice(sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false));
   const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map([[peerId, new Map([[cls, choice]])]]);
   const { send, refusal, dismissRefusal } = usePathCommands(agent, SAMPLE_CIDS.me, graph);
@@ -39,7 +40,7 @@ describe('a refused pin', () => {
   });
 
   it('clears when anything is asked again', async () => {
-    let refuse = true;
+    let refuse: boolean = true;
     const agent: NetworkPathAgent = { follow: () => () => undefined, send: vi.fn(async () => { if (refuse) throw new Error('no'); }) };
     render(<Harness agent={agent} />);
     await userEvent.click(within(row('Server relay')).getByRole('button', { name: 'Use this path' }));

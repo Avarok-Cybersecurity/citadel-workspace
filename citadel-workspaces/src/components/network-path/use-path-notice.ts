@@ -3,7 +3,9 @@
  * kind of path ("Messaging: Direct → Volunteer"), held for a few seconds. Choosing another peer is
  * not a change, and neither is the first snapshot.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+
+type Seen = { peerId: string; seen: Record<TrafficClass, PathCategory | null> };
 import { TRAFFIC_CLASSES, type PathCategory, type PathChoices, type TopologyGraph, type TrafficClass } from '@/lib/network-path/model';
 import { panelView } from '@/lib/network-path/selection';
 import { changeNotice } from '@/lib/network-path/summary';
@@ -16,12 +18,12 @@ function categories(graph: TopologyGraph, choices: PathChoices, peerId: string):
 }
 
 export function usePathNotice(graph: TopologyGraph | null, choices: PathChoices, peerId: string | null): string | null {
-  const last = useRef<{ peerId: string; seen: Record<TrafficClass, PathCategory | null> } | null>(null);
+  const last: MutableRefObject<Seen | null> = useRef<Seen | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect((): (() => void) | undefined => {
     if (graph === null || peerId === null || graph.nodes.get(peerId) === undefined) return undefined;
     const seen: Record<TrafficClass, PathCategory | null> = categories(graph, choices, peerId);
-    const before = last.current;
+    const before: Seen | null = last.current;
     last.current = { peerId, seen };
     if (before === null || before.peerId !== peerId) return undefined;
     const lines: string[] = TRAFFIC_CLASSES.map((cls: TrafficClass): string | null => changeNotice(cls, before.seen[cls], seen[cls])).filter((s): s is string => s !== null);
