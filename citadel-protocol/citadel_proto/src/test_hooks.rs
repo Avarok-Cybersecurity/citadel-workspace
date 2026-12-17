@@ -1,5 +1,4 @@
-//! Test-only hooks into the group protocol (feature `localhost-testing`; absent from any other
-//! build).
+//! Test-only hooks into the protocol (feature `localhost-testing`; absent from any other build).
 //!
 //! A race between two nodes is reached only by chance from the outside. These hooks hold a node
 //! at the point the race turns on, so an integration test can drive the interleaving it means to
@@ -32,6 +31,8 @@ pub use window::*;
 #[path = "test_hooks_session_end.rs"]
 mod session_end;
 pub use session_end::*;
+#[path = "test_hooks_kex.rs"]
+pub mod kex;
 
 struct Hold {
     arrived: watch::Sender<bool>,

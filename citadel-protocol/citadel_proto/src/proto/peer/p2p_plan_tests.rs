@@ -114,6 +114,24 @@ fn a_stamped_turn_step_needs_this_peers_turn_config() {
     assert_eq!(shape(&executed), [(D, Duration::from_secs(5))]);
 }
 
+/// A server that stamps a direct path for a peer whose own config is relay-only (whatever its
+/// offer said on the way) does not get its address revealed; Fallback is the control.
+#[test]
+fn a_stamped_direct_step_is_refused_by_a_relay_only_peer() {
+    let plan = stamped(vec![
+        planned(PathKind::Direct, 5),
+        planned(PathKind::Turn, 9),
+        planned(PathKind::ServerRelay, 30),
+    ]);
+    let relay_only = execution_plan(Some(&plan), false, Some(cfg(TurnPolicy::RelayOnly)));
+    assert_eq!(shape(&relay_only), [(T, Duration::from_secs(9))]);
+    let fallback = execution_plan(Some(&plan), false, Some(cfg(TurnPolicy::Fallback)));
+    assert_eq!(
+        shape(&fallback),
+        [(D, Duration::from_secs(5)), (T, Duration::from_secs(9))]
+    );
+}
+
 #[test]
 fn a_stamped_plan_of_only_the_server_relay_tries_nothing() {
     let plan = stamped(vec![planned(PathKind::ServerRelay, 30)]);

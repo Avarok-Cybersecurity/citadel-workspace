@@ -36,9 +36,9 @@ use lazy_static::lazy_static;
 // The version a node announces in its handshake. A node takes part only with a node at or above
 // `version_gate::OLDEST_PEER_PROTOCOL_VERSION`, and refuses anything else by name. Each
 // `*_SINCE` constant below records the release a feature arrived in. Every one but
-// `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE`, `UNIQUE_LINK_MODE_TOPIC_SINCE` and
-// `QUIC_CERT_BINDING_SINCE` is at or below the oldest admitted version, so each always holds for
-// a node this node takes part with. Those four are above it:
+// `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE`, `UNIQUE_LINK_MODE_TOPIC_SINCE`,
+// `QUIC_CERT_BINDING_SINCE` and `SIGNED_KEX_VERSION_SINCE` is at or below the oldest admitted
+// version, so each always holds for a node this node takes part with. Those five are above it:
 // their gates have an older-node path, which is how a release keeps working with the one before.
 pub const MAJOR_VERSION: u8 = 0;
 // 9 -> 10: the per-message nonce KDF moved from SHA3-256 to a BLAKE3 keyed-hash PRF.
@@ -71,7 +71,8 @@ pub const MINOR_VERSION: u8 = 12;
 // pair shares the release of its TURN route (an older peer is released alone, after a wait); the
 // link-mode exchange has a topic of its own (`UNIQUE_LINK_MODE_TOPIC_SINCE`).
 // 12 -> 13: both ends of a P2P QUIC connection present a certificate and confirm, over the
-// pair's sealed coordination stream, the certificates each sees (`QUIC_CERT_BINDING_SINCE`).
+// pair's sealed coordination stream, the certificates each sees (`QUIC_CERT_BINDING_SINCE`); a
+// signed key-exchange stage covers its sender's protocol version (`SIGNED_KEX_VERSION_SINCE`).
 pub const PATCH_VERSION: u8 = 13;
 
 /// Each end of a pair names the transports it can open a direct path on, and a probe over a
@@ -86,6 +87,12 @@ pub const DIRECT_TRANSPORTS_SINCE: (u8, u8, u8) = (0, 12, 12);
 /// once `version_gate::OLDEST_PEER_PROTOCOL_VERSION` reaches this release; the older-peer path
 /// is then dead and is removed with it.
 pub const QUIC_CERT_BINDING_SINCE: (u8, u8, u8) = (0, 12, 13);
+
+/// A signed key-exchange stage covers the protocol version its sender announces
+/// (`peer::kex_version`), so a relay cannot make a peer look older than it is. A peer from before
+/// signs no version and is taken at its word, as before; a peer whose signed stage names a
+/// version is held to it.
+pub const SIGNED_KEX_VERSION_SINCE: (u8, u8, u8) = (0, 12, 13);
 
 /// A pair exchanges its link-manager modes on a topic of its own. Before, the exchange used the
 /// id of the topic a legacy campaign shares the loss of its direct route on.

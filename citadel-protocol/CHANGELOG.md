@@ -33,6 +33,16 @@
   `QuicServer::new_self_signed_direct` and `new_self_signed_relayed` take the identity to present,
   and a P2P dial no longer consults the TLS domain a key exchange carries (it names the server's
   certificate, not the peer's).
+- **A signed P2P key-exchange stage covers its sender's protocol version (0.12.13).** The version
+  rode beside the stage, where the server relaying it could make a peer look older and so turn
+  off the gates that version enables, the certificate binding among them. Each side now appends
+  its version to the KEM transfer its signature covers; a stage relayed with any other version is
+  refused, and so is a signed stage claimed at 0.12.13 or later that names none. The responder
+  keeps the version Stage0 proved rather than Stage2's unsigned one. A 0.12.12 peer decodes the
+  transfer as before and is taken at the version it announces; so is an account with no identity
+  key, whose stages are not signed. Nothing else on the wire changed.
+- **A relay-only peer does not run a direct step the server's plan names.** Its own TURN config is
+  the authority on what it reveals; the server's stamped plan no longer overrides it.
 - `VirtualObjectMetadata::plaintext_length` is an `ObjectLength`: a `usize` as before, and a `u64`
   on wasm32, where a node can now keep objects larger than 4 GB. The wire form is unchanged, and so
   are the TypeScript bindings; `@avarok/citadel-protocol-types` is 0.15.5 because the Rust types it

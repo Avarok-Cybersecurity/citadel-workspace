@@ -113,6 +113,7 @@ pub mod kex_auth;
 pub mod kex_auth_device;
 pub(crate) mod kex_auth_judge;
 pub mod kex_path;
+pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
 pub mod p2p_path;
