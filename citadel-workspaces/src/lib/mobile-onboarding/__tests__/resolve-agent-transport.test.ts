@@ -50,9 +50,11 @@ function probeReturning(result: CandidateAttempt, inPageAgent: InPageAgentSource
 }
 
 // The unanswered decision these rows hold fixed (today's behaviour); its own rows are below.
+// No update is restarting the agent in these rows; an-update-restart-is-waited-out.test.ts has those.
+const notRestarting = (): boolean => false;
 const start = async (): Promise<UnansweredDecision> => 'start-in-page-agent';
 const resolve = async (profile: DeviceProfile, inPageAgent: InPageAgentSource | null, p: CountingProbe, unanswered: () => Promise<UnansweredDecision> = start): Promise<AgentTransportConfig> =>
-  (await resolveAgentTransportConfig({ profile, inPageAgent, candidates: p.candidates, unanswered })).config;
+  (await resolveAgentTransportConfig({ profile, inPageAgent, candidates: p.candidates, unanswered, agentRestarting: notRestarting })).config;
 
 describe('option 3: a desktop agent known here and not answering', () => {
   it('is never started over unasked: the choice fails with the named error for the recovery notice', async () => {
@@ -102,7 +104,7 @@ describe('resolveAgentTransportConfig', () => {
   });
 
   it('says what the installed-agent candidates said, for the watch to decide on', async () => {
-    const run: Awaited<ReturnType<typeof resolveAgentTransportConfig>> = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: probeReturning('not-allowed-here').candidates, unanswered: start });
+    const run: Awaited<ReturnType<typeof resolveAgentTransportConfig>> = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: probeReturning('not-allowed-here').candidates, unanswered: start, agentRestarting: notRestarting });
     expect(run.installed).toBe('not-allowed-here');
   });
 });

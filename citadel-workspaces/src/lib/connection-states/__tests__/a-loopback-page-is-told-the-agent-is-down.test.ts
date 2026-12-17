@@ -9,7 +9,7 @@ import { agentPill, type AgentPillInputs } from '@/lib/connection-states/agent-p
 import { accessForPage } from '@/lib/loopback-permission';
 
 const DEAD: Omit<AgentPillInputs, 'loopback'> = {
-  notice: { kind: 'escalated' }, healthy: false, askable: false, promptDismissed: false, blockedDismissed: false,
+  notice: { kind: 'escalated' }, healthy: false, askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false,
 };
 
 describe('the local-network permission on a page served from loopback', () => {

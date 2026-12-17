@@ -7,7 +7,8 @@
  * window; an install that fails shows its error and is not retried by itself.
  */
 import { useEffect } from 'react';
-import { askUpdater } from '@/lib/agent-update/requests';
+import { restartToUpdate } from '@/lib/agent-update/restart-controller';
+import { LIVE_RESTART_PORTS } from './use-restart-to-update';
 import { tellAgentActivity, type ActivityRequest } from '@/lib/agent-update/tell-agent-activity';
 import { sendToAgent } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -80,7 +81,8 @@ function consider(activity: WindowActivity): void {
   const version: string | null = installNow(now, verdict);
   if (version === null) return;
   asked.add(version);
-  askUpdater('UpdateApply').catch((e: unknown): void => debugLog('AgentUpdate', `the idle install of ${version} did not start`, e));
+  // As "Restart to update" does: the page then knows the agent's absence is the install (restart-phase.ts).
+  restartToUpdate(version, settings.current, LIVE_RESTART_PORTS);
 }
 
 export function useIdleInstall(): void {
