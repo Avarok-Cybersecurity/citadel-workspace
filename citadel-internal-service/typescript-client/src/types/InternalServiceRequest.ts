@@ -21,10 +21,12 @@ import type { MailboxPosition } from "./MailboxPosition";
 import type { MediaDelivery } from "./MediaDelivery";
 import type { MessagePatch } from "./MessagePatch";
 import type { MessageType } from "./MessageType";
+import type { PathCategory } from "./PathCategory";
 import type { PeerTurnConfig } from "./PeerTurnConfig";
 import type { ReceivedFileActionKind } from "./ReceivedFileActionKind";
 import type { SignInManagementOp } from "./SignInManagementOp";
 import type { StepUp } from "./StepUp";
+import type { TrafficClassReport } from "./TrafficClassReport";
 
 export type InternalServiceRequest = { "Connect": { request_id: string, username: string, 
 /**
@@ -223,7 +225,7 @@ compression_hint: string | null, } } | { "SecurityKeyAnswer": { request_id: stri
 /**
  * The 32-byte WebAuthn PRF output. Handed to the SDK and wiped; never logged.
  */
-prf_output: Uint8Array, } } | { "SecurityKeyDecline": { request_id: string, challenge_id: string, reason: string, } } | { "SignInManagement": { request_id: string, cid: bigint, op: SignInManagementOp, step_up: StepUp, } } | { "BrowserConsole": { request_id: string, cid: bigint, entries: Array<BrowserConsoleEntry>, } } | { "FetchLinkPreview": { request_id: string, cid: bigint, url: string, } } | { "AppFetch": { request_id: string, cid: bigint, app_id: string, install_id: string, grant: AppNetGrant, request: AppHttpRequest, stream: boolean, } } | { "AppFetchCredit": { request_id: string, cid: bigint, fetch_id: string, n: number, } } | { "AppFetchCancel": { request_id: string, cid: bigint, fetch_id: string, } } | { "GetAppNetUsage": { request_id: string, cid: bigint, install_id: string, } } | { "AppKv": { request_id: string, cid: bigint, namespace: AppKvNamespace, op: AppKvOp, } } | { "IhttpSend": { request_id: string, cid: bigint, peer_cid: bigint, frame: Uint8Array, } } | { "AppSessionOpen": { request_id: string, cid: bigint, app_id: string, install_id: string, acting_username: string, server: string, } } | { "AppSessionSend": { request_id: string, cid: bigint, install_id: string, session: number, body: Uint8Array, } } | { "AppSessionClose": { request_id: string, cid: bigint, install_id: string, session: number, } } | { "Batched": { request_id: string, 
+prf_output: Uint8Array, } } | { "SecurityKeyDecline": { request_id: string, challenge_id: string, reason: string, } } | { "SignInManagement": { request_id: string, cid: bigint, op: SignInManagementOp, step_up: StepUp, } } | { "BrowserConsole": { request_id: string, cid: bigint, entries: Array<BrowserConsoleEntry>, } } | { "FetchLinkPreview": { request_id: string, cid: bigint, url: string, } } | { "TestTurnServer": { request_id: string, cid: bigint, server_id: string, } } | { "AppFetch": { request_id: string, cid: bigint, app_id: string, install_id: string, grant: AppNetGrant, request: AppHttpRequest, stream: boolean, } } | { "AppFetchCredit": { request_id: string, cid: bigint, fetch_id: string, n: number, } } | { "AppFetchCancel": { request_id: string, cid: bigint, fetch_id: string, } } | { "GetAppNetUsage": { request_id: string, cid: bigint, install_id: string, } } | { "AppKv": { request_id: string, cid: bigint, namespace: AppKvNamespace, op: AppKvOp, } } | { "IhttpSend": { request_id: string, cid: bigint, peer_cid: bigint, frame: Uint8Array, } } | { "AppSessionOpen": { request_id: string, cid: bigint, app_id: string, install_id: string, acting_username: string, server: string, } } | { "AppSessionSend": { request_id: string, cid: bigint, install_id: string, session: number, body: Uint8Array, } } | { "AppSessionClose": { request_id: string, cid: bigint, install_id: string, session: number, } } | { "Batched": { request_id: string, 
 /**
  * The list of commands to execute in parallel
  */
@@ -271,4 +273,4 @@ renew_lease_for_ms: bigint | null,
  * Include the window's values (`AccountRecordKey::PageValues`). Asked by a page whose
  * importer reads them; absent from an older page, which then never receives the kind.
  */
-with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } };
+with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } } | { "GetNetworkTopology": { request_id: string, cid: bigint, } } | { "PinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, path: PathCategory, } } | { "UnpinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, } };

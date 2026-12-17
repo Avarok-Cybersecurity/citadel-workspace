@@ -20,9 +20,11 @@ interface ChatStatusLineProps {
   identityHint: string | null;
   typing: boolean;
   phone: boolean;
+  /** Opens the network path dialog from the route; omitted where it is not wired up. */
+  onOpenPath?: () => void;
 }
 
-export function ChatStatusLine({ status, path, kind, openIdentity, identityHint, typing, phone }: ChatStatusLineProps): JSX.Element {
+export function ChatStatusLine({ status, path, kind, openIdentity, identityHint, typing, phone, onOpenPath }: ChatStatusLineProps): JSX.Element {
   if (phone) {
     return (
       <span className="flex h-[22px] min-w-0 items-center gap-[6px] overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground" data-testid="chat-status-line">
@@ -46,7 +48,7 @@ export function ChatStatusLine({ status, path, kind, openIdentity, identityHint,
       {path !== null && (
         <>
           {status !== null && <span className="text-muted-foreground/60" aria-hidden="true">·</span>}
-          <ConnectionPathLabel label={path} />
+          <ConnectionPathLabel label={path} onOpenPath={onOpenPath} />
         </>
       )}
       <SecurityChip kind={kind} onOpen={openIdentity} hint={identityHint} />

@@ -97,6 +97,26 @@ fn without_reattach_a_drop_reseals_on_the_punched_socket() {
     assert_eq!(rendezvous(&w, Side::A), 1);
 }
 
+/// A pair whose stage order depends on its traffic (P3b) meets before its first heal attempt
+/// too, so both ends run that attempt in the order they agree there; the same drop without it
+/// re-runs the last plan on the punched socket (the control above).
+#[test]
+fn a_pair_ordered_by_traffic_meets_before_every_heal() {
+    let caps = PeerCaps {
+        reattach: false,
+        ordered_by_traffic: true,
+        ..ALL
+    };
+    let mut w = up(caps);
+    w.apply(Action::Lose(LossCause::Transient));
+    w.run_to_quiescence(500).unwrap();
+    w.check().unwrap();
+    assert!(matches!(w.state(Side::B), LinkState::Up { .. }));
+    let leader = outcomes(&w, Side::A);
+    assert_eq!(leader[1].punch, PunchReuse::Fresh);
+    assert_eq!(rendezvous(&w, Side::A), 2);
+}
+
 #[test]
 fn a_nat_change_on_a_migratable_route_rebinds_and_reports_migrated() {
     let mut w = up(ALL);

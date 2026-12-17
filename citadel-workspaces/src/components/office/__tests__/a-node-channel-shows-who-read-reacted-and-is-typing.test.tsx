@@ -154,9 +154,11 @@ describe('a node channel', () => {
     // The count is in the members list now (both-openers-list-the-same-people), not in a bar above the messages.
     expect(screen.queryByTestId('node-chat-roster')).toBeNull();
     await act(async (): Promise<void> => { channelServer.typing('bob'); channelServer.typing('ada'); });
-    await waitFor((): void => { expect(screen.getByTestId('node-chat-typing')).toHaveTextContent('Bob Byte is typing…'); });
+    await waitFor((): void => { expect(screen.getByTestId('chat-typing-who')).toHaveTextContent('Bob Byte'); });
+    expect(screen.getByTestId('chat-typing-announcement')).toHaveTextContent('Bob Byte is typing…');
     await act(async (): Promise<void> => { channelServer.broadcast(channelMessage('m5', 'bob', 'Done', 1_700_000_004_000, {})); });
-    await waitFor((): void => { expect(screen.getByTestId('node-chat-typing')).toHaveTextContent(''); });
+    await waitFor((): void => { expect(screen.getByTestId('chat-typing-bubble').dataset.typing).toBe('false'); });
+    expect(screen.getByTestId('chat-typing-announcement')).toHaveTextContent('');
   });
 
   it('reading the channel clears its bell, and only its own', async () => {

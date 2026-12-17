@@ -90,7 +90,9 @@ fn an_old_browser_is_met_with_the_nonce_alone() {
 #[test]
 fn versions_lowered_on_the_way_do_not_avoid_the_check() {
     // Two browsers of this version, each told by the server that the other is an old one.
-    let PathTransport::WebRtc { proof, .. } = choose(DirectTransports::WEBRTC, None) else {
+    let PathTransport::WebRtc { proof, .. } =
+        choose(DirectTransports::WEBRTC, None, PeerProof::Certificates)
+    else {
         panic!("an old browser is still met on WebRTC");
     };
     let alice = sees(ALICE, SERVER, proof);

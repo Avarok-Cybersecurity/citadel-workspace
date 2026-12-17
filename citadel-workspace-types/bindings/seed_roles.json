@@ -54,7 +54,8 @@
       "AppInstallAllowPeerCall",
       "AppInstallAllowGroupTopics",
       "ManageExternalApps",
-      "UseExternalApps"
+      "UseExternalApps",
+      "ManageNetwork"
     ],
     "position": 65535
   },

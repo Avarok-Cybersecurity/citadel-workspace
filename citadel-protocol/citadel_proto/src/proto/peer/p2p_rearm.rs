@@ -1,11 +1,10 @@
 //! Re-arming a P2P path campaign that gave up (`PeerChannel::upgrade`).
 //!
 //! A campaign whose retry budget is spent, or whose first attempt failed, used to end, leaving the
-//! connection on the server relay for life. It parks instead:
-//! both peers wait in one `net_select` on the coordination endpoint, each side's future being "my
-//! application asked for an upgrade". Whichever side asks first wakes both, the budget and backoff
-//! start afresh, and the campaign retries as it does after a fall-back. Either side may ask, and
-//! the other need not.
+//! connection on the server relay for life. It parks instead: both peers wait in one `net_select`
+//! on the coordination endpoint, each side's future being "my application asked for an upgrade".
+//! Whichever side asks first wakes both, the budget and backoff start afresh, and the campaign
+//! retries as it does after a fall-back. Either side may ask, and the other need not.
 //!
 //! Before every retry the two peers exchange whether they want the UDP channel back
 //! ([`rendezvous`]). A retry restores it when either asked and this connection began with one;
@@ -18,7 +17,8 @@ use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::peer::p2p_release::PathHold;
 use citadel_io::tokio::sync::Notify;
 use citadel_io::{error, ErrorCode, NetworkError};
-use citadel_types::proto::UdpMode;
+use citadel_types::proto::{DrainReason, TrafficClass, UdpMode};
+use citadel_wire::udp_traversal::turn_relay::TurnRelayIdentity;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use serde::{Deserialize, Serialize};
 
@@ -176,6 +176,25 @@ impl PathControl {
         Ok(())
     }
 
+    /// [`Self::upgrade`] for `traffic`: an upgrade for media (a call waking a parked
+    /// connection) runs the pair's media stage order, relay-first by the owner's ranking, when
+    /// both ends agreed one at their key exchange (`P2pPathCell::stage_orders`); otherwise, and
+    /// for reliable traffic, the plan runs in messaging's order, Direct first.
+    pub fn upgrade_for(
+        &self,
+        traffic: TrafficClass,
+        restore_udp: bool,
+    ) -> Result<(), NetworkError> {
+        let status = self.cell.status();
+        if let Some(err) = refuse_upgrade(status.closed, self.cell.campaign_alive()) {
+            return Err(err);
+        }
+        if traffic == TrafficClass::Unreliable && !status.is_p2p() {
+            self.cell.move_slot().ask_media_attempt();
+        }
+        self.upgrade(restore_udp)
+    }
+
     /// Asks that the next retry after a fall-back bring the UDP channel back, without asking for
     /// a retry: a campaign that would not retry (it gave up, or the route was
     /// [released](Self::release)) stays where it is. Nothing to do on a P2P path.
@@ -195,6 +214,11 @@ impl PathControl {
             self.cell.release_slot().request();
         }
         on_turn
+    }
+
+    /// [`P2pPathCell::drain_relay`], for a relay an admin disabled or its pool marks draining.
+    pub fn drain_relay(&self, relay: &TurnRelayIdentity, reason: DrainReason) -> bool {
+        self.cell.drain_relay(relay, reason)
     }
 
     /// Keeps the connection's TURN route from being released as idle while the hold lives, for

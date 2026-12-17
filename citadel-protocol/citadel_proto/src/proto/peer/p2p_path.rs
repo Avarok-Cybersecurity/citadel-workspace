@@ -84,6 +84,14 @@ struct PathShared {
     /// Whether files keep to the server relay whatever path the rest takes: a browser and a
     /// native node carry them there, not on the WebRTC channel their calls share.
     files_on_relay: AtomicBool,
+    /// The current route's relay name and smoothed round trip (`p2p_path_quality`).
+    quality: super::p2p_path_quality::PathQuality,
+    /// Each traffic class's selection and pin (`p2p_path_select`).
+    select: super::p2p_path_select::SelectSlot,
+    /// The agreed stage order and sideways moves (`p2p_move_slot`).
+    moves: super::p2p_move_slot::MoveSlot,
+    /// The warm standby route, if one is kept (`p2p_standby`).
+    standby: super::p2p_standby::StandbySlot,
 }
 
 impl P2pPathCell {
@@ -105,7 +113,27 @@ impl P2pPathCell {
             bytes: Default::default(),
             gates: watch::Sender::new(super::class_gates::ClassGates::OPEN),
             files_on_relay: AtomicBool::new(false),
+            quality: Default::default(),
+            select: Default::default(),
+            moves: Default::default(),
+            standby: Default::default(),
         }))
+    }
+
+    pub(super) fn quality(&self) -> &super::p2p_path_quality::PathQuality {
+        &self.0.quality
+    }
+
+    pub(crate) fn select_slot(&self) -> &super::p2p_path_select::SelectSlot {
+        &self.0.select
+    }
+
+    pub(crate) fn move_slot(&self) -> &super::p2p_move_slot::MoveSlot {
+        &self.0.moves
+    }
+
+    pub(crate) fn standby_slot(&self) -> &super::p2p_standby::StandbySlot {
+        &self.0.standby
     }
 
     pub fn get(&self) -> P2pPath {
@@ -236,6 +264,17 @@ impl P2pPathCell {
     }
 
     pub(crate) fn set(&self, route: P2pRoute) {
+        self.set_attached(route, super::p2p_path_quality::RouteQuality::UNKNOWN);
+    }
+
+    /// [`Self::set`], with what is known of the new route. Recorded before the change is
+    /// published, so a reader woken by it sees the new route's relay and round trip.
+    pub(crate) fn set_attached(
+        &self,
+        route: P2pRoute,
+        quality: super::p2p_path_quality::RouteQuality,
+    ) {
+        self.0.quality.attach(quality);
         let (path, relayed_both) = match route {
             P2pRoute::Direct => (P2pPath::Direct, false),
             P2pRoute::Turn { relayed_both } => (P2pPath::Turn, relayed_both),
@@ -252,6 +291,9 @@ impl P2pPathCell {
     /// The P2P connection was lost: traffic is back on the server relay, and the campaign (if it
     /// is still alive) decides whether to try again.
     pub(crate) fn fall_back_to_server_relay(&self) {
+        self.0
+            .quality
+            .attach(super::p2p_path_quality::RouteQuality::UNKNOWN);
         self.publish(|shared, status| {
             status.path = P2pPath::ServerRelay;
             status.relayed_both = false;

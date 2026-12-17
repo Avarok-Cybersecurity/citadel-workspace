@@ -25,14 +25,8 @@
 //! - Handles both client and server operations
 //! - Maintains thread safety through message passing
 //! - Performs automatic resource cleanup
-//! - Manages protocol version compatibility
-//!
-//! # Related Components
-//!
-//! - `kernel_trait.rs`: Core trait definitions
-//! - `kernel_communicator.rs`: Message handling
-//! - `mod.rs`: Module coordination
-//! - `AccountManager`: User session management
+//! - Manages protocol version compatibility (sibling modules: `kernel_trait.rs`,
+//!   `kernel_communicator.rs`, `mod.rs`)
 
 use std::pin::Pin;
 
@@ -98,6 +92,9 @@ impl<K: NetKernel<R>, R: Ratchet> KernelExecutor<K, R> {
             pre_built_listener,
             link_mode,
             direct_transports,
+            path_switch,
+            turn_preference,
+            path_ranking,
         } = args;
         let (server_to_kernel_tx, server_to_kernel_rx) = unbounded();
         let (server_shutdown_alerter_tx, server_shutdown_alerter_rx) =
@@ -122,6 +119,9 @@ impl<K: NetKernel<R>, R: Ratchet> KernelExecutor<K, R> {
             pre_built_listener,
             link_mode,
             direct_transports,
+            path_switch,
+            turn_preference,
+            path_ranking,
         )
         .await
         .map_err(NetworkError::from)?;

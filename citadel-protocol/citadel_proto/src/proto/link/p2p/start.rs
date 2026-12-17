@@ -18,6 +18,7 @@ use super::context::{P2pLinkContext, WeakSession};
 use super::establisher::P2pEstablisher;
 use super::handles::P2pChannel;
 use super::managed::{run_managed, OutcomeSink, P2pPorts};
+use super::moves::MoveSettings;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -25,6 +26,8 @@ use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
+use crate::proto::peer::webrtc_path::proof::PeerProof;
+use crate::proto::peer::webrtc_path::transports::quic_proof;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
@@ -50,6 +53,8 @@ pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
     pub(crate) direct_impossible: bool,
     pub(crate) sync_time: Instant,
     pub(crate) cell: P2pPathCell,
+    /// `PathSwitchConfig::relay_keepalive_until_call_end`, for the pair's moves.
+    pub(crate) relay_keepalive_until_call_end: bool,
 }
 
 /// The campaign's plan as the core names it, the server relay last: it carries the pair whenever
@@ -78,8 +83,9 @@ pub(crate) fn link_plan(plan: &P2pPlan, direct_impossible: bool) -> PathPlan {
 }
 
 impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
-    /// Runs the pair's manager on the registered endpoint until the connection ends.
-    pub(crate) async fn run(self, app: NetworkEndpoint) {
+    /// Runs the pair's manager on the registered endpoint until the connection ends. `quic_proof`
+    /// is what the peer can prove of its QUIC connections' certificates.
+    pub(crate) async fn run(self, app: NetworkEndpoint, quic_proof: PeerProof) {
         let local_cid = self.peer_connection_type.get_original_session_cid();
         let peer_cid = self.peer_connection_type.get_original_target_cid();
         let peer_nat = self.peer_nat_info.peer_nat.class();
@@ -95,11 +101,13 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             connection: self.connection,
             policy: self.policy,
             // Both ends carry the negotiation lane; a P2P route
-            // is resealed under the live keys; a P2P seal is never reattached (C2S only).
+            // is resealed under the live keys; a P2P seal is never reattached (C2S only); a pair
+            // that agreed a stage order meets before each heal (`link::p2p::order`).
             caps: PeerCaps {
                 in_band: true,
                 reseal: true,
                 reattach: false,
+                ordered_by_traffic: self.cell.stage_orders().is_some(),
             },
             settings,
             plan: None,
@@ -141,6 +149,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             peer_nat,
             app,
             endpoint_ratchet: self.endpoint_ratchet,
+            quic_proof,
             turn: self.turn,
             sync_time: self.sync_time,
             cell: self.cell.clone(),
@@ -151,7 +160,12 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             clock: clock.clone(),
         };
         let channel = P2pChannel::held_by_the_kernel();
-        run_managed(core, establisher, ports, clock, channel, self.cell).await;
+        // Moves run only on a pair that agreed a stage order: both ends then take part.
+        let moves = self.cell.stage_orders().map(|_| MoveSettings {
+            udp_mode: self.udp_mode,
+            keep_relay_for_calls: self.relay_keepalive_until_call_end,
+        });
+        run_managed(core, establisher, ports, clock, channel, self.cell, moves).await;
     }
 }
 
@@ -165,7 +179,8 @@ pub(crate) async fn hand_over<R: Ratchet, T: PlatformOps>(
     let agreed = super::agree::agree_mode(app, managed.is_some(), peer_protocol_version).await;
     match (agreed, managed) {
         (true, Some(pair)) => {
-            pair.run(app.clone()).await;
+            pair.run(app.clone(), quic_proof(peer_protocol_version))
+                .await;
             true
         }
         _ => false,

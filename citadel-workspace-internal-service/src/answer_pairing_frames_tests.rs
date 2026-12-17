@@ -63,3 +63,23 @@ fn the_telemetry_tap_ignores_a_pairing_frame() {
         ServerSignal::UploadStored
     ));
 }
+
+#[test]
+fn the_relay_tap_ignores_a_pairing_frame() {
+    use citadel_internal_service::kernel::workspace_relays::{RelaySignal, WorkspaceRelayCodec};
+    use citadel_workspace_types::workspace_turn::WorkspaceTurnResponse;
+    let tap = crate::workspace_relays::WorkspaceRelaysCodec;
+    assert_eq!(tap.classify(PAIRING), RelaySignal::Unrelated);
+    let acted_on = frame(WorkspaceProtocolResponse::WorkspaceTurn(
+        WorkspaceTurnResponse::Relays {
+            tag: 1,
+            grant: None,
+            reason: None,
+            refusal: None,
+        },
+    ));
+    assert!(matches!(
+        tap.classify(&acted_on),
+        RelaySignal::Answer { tag: 1, .. }
+    ));
+}

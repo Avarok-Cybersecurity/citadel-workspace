@@ -69,3 +69,30 @@ async fn at_most_one_keep_alive_reply_is_pending() {
     inner.send_keep_alive_reply(&tx.into(), 0, SecurityLevel::Standard);
     assert!(inner.claim_keep_alive_reply());
 }
+
+/// The C2S round trip each keep-alive measures is kept, smoothed, rather than overwritten.
+#[tokio::test]
+async fn the_keep_alive_round_trip_is_smoothed_and_readable() {
+    const PROCESS_NS: i64 = 2 * KEEP_ALIVE_INTERVAL_MS as i64 * 1_000_000;
+    const MS: i64 = 1_000_000;
+    let container = state_container(true, MIN_SERVER_KEEP_ALIVE_TIMEOUT_NS).await;
+    let mut inner = inner_mut_state!(container);
+    assert_eq!(inner.smoothed_rtt(), None);
+    let mut now = 1_000 * MS;
+    assert!(inner.on_keep_alive_received(now, now));
+    assert_eq!(
+        inner.smoothed_rtt(),
+        None,
+        "one keep-alive measures nothing"
+    );
+    for rtt_ms in [40, 200] {
+        now += PROCESS_NS + rtt_ms * MS;
+        assert!(inner.on_keep_alive_received(now, now));
+    }
+    // 40 ms, then a 200 ms spike: an eighth of the way, not to the spike.
+    assert_eq!(
+        inner.smoothed_rtt(),
+        Some(std::time::Duration::from_millis(60))
+    );
+    assert_eq!(inner.network_stats.rtt_ns, Some(200 * MS));
+}

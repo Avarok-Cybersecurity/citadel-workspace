@@ -10,7 +10,7 @@ use citadel_link::{
 };
 use citadel_types::proto::UdpMode;
 
-use super::attach::attach_p2p_stream;
+use super::attach::{attach_p2p_stream, Attach};
 use super::context::P2pLinkContext;
 use super::direct::DirectPath;
 use super::wrap::{RouteFacts, WrappedP2pStream};
@@ -60,9 +60,23 @@ impl OpenedRoute {
         ctx: &P2pLinkContext<R, T>,
         udp_mode: UdpMode,
     ) -> Option<(GenericNetworkStream, RouteFacts)> {
-        let (stream, addr, from_listener, path) = match self {
-            OpenedRoute::Direct(d) => (d.stream, d.addr, d.from_listener, P2pRoute::Direct),
-            OpenedRoute::Turn(t) => (t.stream, t.addr, t.from_listener, t.route),
+        let (stream, addr, from_listener, path, relay, renewal) = match self {
+            OpenedRoute::Direct(d) => (
+                d.stream,
+                d.addr,
+                d.from_listener,
+                P2pRoute::Direct,
+                Default::default(),
+                None,
+            ),
+            OpenedRoute::Turn(t) => (
+                t.stream,
+                t.addr,
+                t.from_listener,
+                t.route,
+                t.relay,
+                t.renewal,
+            ),
             OpenedRoute::Relay => return None,
         };
         let facts = RouteFacts {
@@ -74,6 +88,8 @@ impl OpenedRoute {
             udp_mode,
             session_security_settings: ctx.security,
             path,
+            relay,
+            renewal,
         };
         Some((stream, facts))
     }
@@ -166,8 +182,8 @@ impl<R: Ratchet, T: PlatformOps> P2pSeal<R, T> {
         let Some(wrapped) = self.wrapped.lock().take() else {
             return true;
         };
-        match attach_p2p_stream(wrapped) {
-            Ok(()) => true,
+        match attach_p2p_stream(wrapped, Attach::Upgrade) {
+            Ok(_) => true,
             Err(err) => {
                 log::warn!(target: "citadel", "The route to peer {peer_cid} could not attach: {err}");
                 false

@@ -28,7 +28,6 @@ use crate::proto::link::manager::ports::LinkPorts;
 use crate::proto::link::manager::{RobustConnectionManager, ShellInput};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::NodeResult;
-use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_outcome::PeerPathOutcome;
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::peer::p2p_rearm;
@@ -63,16 +62,9 @@ impl<R: Ratchet> LinkPorts for P2pPorts<R> {
     ) -> Fut<'_, Result<PathPlan, StageFailure>> {
         Box::pin(async move {
             // The first attempt's rendezvous was the key exchange.
-            if !self.met_once.swap(true, Ordering::SeqCst) {
-                return Ok(self.plan.clone());
-            }
-            log::trace!(target: "citadel", "P2P link to {}: attempt {attempt} meets the peer", self.peer_cid);
-            self.app
-                .on(RETRY_RENDEZVOUS)
-                .sync()
-                .await
-                .map(|_| self.plan.clone())
-                .map_err(|_| StageFailure::Signalling)
+            let first = !self.met_once.swap(true, Ordering::SeqCst);
+            log::trace!(target: "citadel", "P2P link to {}: attempt {attempt} (first: {first})", self.peer_cid);
+            super::order::rendezvous(&self.app, &self.sink.cell, &self.plan, first).await
         })
     }
 
@@ -201,15 +193,25 @@ pub(crate) async fn run_managed<R: Ratchet, T: PlatformOps>(
     clock: Arc<dyn Clock>,
     channel: P2pChannel<R>,
     cell: P2pPathCell,
+    moves: Option<super::moves::MoveSettings>,
 ) {
     let (tx, rx) = mpsc::unbounded_channel();
     let peer_cid = establisher.ctx.peer_cid;
     let app = ports.app.clone();
     let cut = super::release::cut_route(establisher.ctx.clone());
     let handle = Arc::new(StableHandle::new(channel));
+    let establisher = Arc::new(establisher);
+    // Typed: without it the `None` arm's output falls back to `()` on older compilers, and the
+    // select's `match never {}` below no longer compiles there (the agent's Docker image).
+    let moving = async {
+        match moves {
+            Some(settings) => super::moves::carry_moves(establisher.clone(), settings).await,
+            None => std::future::pending::<std::convert::Infallible>().await,
+        }
+    };
     let manager = RobustConnectionManager::new(
         core,
-        Arc::new(establisher),
+        establisher.clone(),
         Arc::new(ports),
         clock,
         P2pTarget { peer_cid },
@@ -221,6 +223,7 @@ pub(crate) async fn run_managed<R: Ratchet, T: PlatformOps>(
         _ = manager.run() => {}
         _ = carry_upgrades(app.clone(), cell.clone(), tx) => {}
         never = super::release::carry_releases(app, cell, cut) => match never {},
+        never = moving => match never {},
     }
     log::trace!(target: "citadel", "P2P link manager for peer {peer_cid} ended");
 }

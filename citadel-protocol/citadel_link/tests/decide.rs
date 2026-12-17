@@ -48,6 +48,7 @@ fn caps() -> impl Strategy<Value = PeerCaps> {
         in_band,
         reseal,
         reattach,
+        ordered_by_traffic: false,
     })
 }
 
@@ -101,6 +102,7 @@ fn every_row_of_the_table() {
         in_band: false,
         reseal: false,
         reattach: false,
+        ordered_by_traffic: false,
     };
     let legacy = SettingsDecision::Reestablish {
         why: ReestablishWhy::PeerLegacy,

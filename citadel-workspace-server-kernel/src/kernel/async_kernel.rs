@@ -596,6 +596,15 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     /// `GetIceServers` for `user_id`: an enrolled member's servers, from the host's source.
     pub async fn ice_servers_for(&self, user_id: &str) -> WorkspaceProtocolResponse {
         use crate::kernel::ice_servers::{answer, may_have_ice_servers};
+        match crate::kernel::workspace_turn::only_ours(self).await {
+            Ok(true) => {
+                return WorkspaceProtocolResponse::IceServersUnavailable {
+                    reason: crate::kernel::ice_servers::ONLY_OURS.to_string(),
+                }
+            }
+            Ok(false) => {}
+            Err(e) => return WorkspaceProtocolResponse::Error(e.to_string()),
+        }
         match self.workspace_role_of(user_id).await {
             Ok(role) => {
                 answer(
@@ -611,7 +620,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     /// `user_id`'s role in the root workspace: `None` for a removed account, a non-member, or a
     /// role that no longer exists; `Err` is a storage failure, answered as `Error`.
-    async fn workspace_role_of(
+    pub(crate) async fn workspace_role_of(
         &self,
         user_id: &str,
     ) -> Result<Option<citadel_workspace_types::roles::RoleDefinition>, String> {

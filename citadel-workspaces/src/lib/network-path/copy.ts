@@ -1,0 +1,78 @@
+/** Every word the network path dialog shows for a value of the graph: one copy of each, keyed by the whole union. */
+import type { CostClass, EdgeTransport, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
+import type { PathStatus } from './paths';
+
+export const NAT_COPY: Readonly<{ [K in NatBehaviour]: { label: string; tone: 'ok' | 'hard' | 'plain'; detail: string } }> = {
+  public: { label: 'Open', tone: 'ok', detail: 'No NAT in the way.' },
+  cone: { label: 'Cone NAT', tone: 'plain', detail: 'The same outside port for every destination: hole-punching usually works.' },
+  symmetric: { label: 'Symmetric NAT', tone: 'hard', detail: 'A new outside port per destination: direct paths rarely open.' },
+  unknown: { label: 'NAT unknown', tone: 'plain', detail: 'Not measured yet.' },
+};
+
+export const TRANSPORT_COPY: Readonly<{ [K in EdgeTransport]: string }> = {
+  quic_hole_punched_udp: 'UDP (hole-punched)', turn_udp: 'TURN-UDP', turn_tcp: 'TURN-TCP', turns_tls: 'TURNS (TLS)',
+  web_rtc_data_channel: 'WebRTC', c2s_tcp: 'TCP', c2s_tls: 'TLS', c2s_quic: 'QUIC', c2s_web_socket: 'WebSocket',
+  c2s_browser_web_socket: 'WebSocket', server_relay: 'Server relay', stun_binding_probe: 'STUN probe', web_transport: 'WebTransport',
+};
+
+export const KIND_COPY: Readonly<{ [K in NodeKind]: string }> = {
+  me: 'You', peer: 'Peer', volunteer: 'Volunteer peer', workspace_server: 'Workspace server',
+  turn_relay: 'Third-party TURN relay', transformer: 'Transformer (our relay)', unknown: 'Unnamed hop',
+};
+
+export const PLATFORM_COPY: Readonly<{ [K in NodePlatform]: string }> = {
+  native_macos: 'macOS', native_linux: 'Linux', native_windows: 'Windows', browser: 'Browser', hosted: 'Hosted', relay_turn: 'TURN relay',
+};
+
+export const USAGE_COPY: Readonly<{ [K in UsageClass]: string }> = { c2s: 'C2S', p2p_control: 'Control', msg: 'Messages', file: 'Files', media: 'Media' };
+
+export const COST_COPY: Readonly<{ [K in CostClass]: string }> = {
+  free: 'Free', operated: 'Relay credit', third_party_metered: 'Metered', server_metered: 'Server metered',
+};
+
+export const CATEGORY_COPY: Readonly<{ [K in PathCategory]: string }> = {
+  direct: 'Direct', volunteer: 'Volunteer', owned_relay: 'Our relays (VPS)', cloudflare_turn: 'Cloudflare TURN', server_relay: 'Server relay',
+};
+
+export const STATUS_COPY: Readonly<{ [K in PathStatus | 'use']: string }> = {
+  use: 'In use', ok: 'Standby', candidate: 'Candidate', failed: 'Failed', floor: 'Below quality floor',
+};
+
+/** The in-use path's health, for the summary's pill. */
+export const HEALTH_COPY: Readonly<{ [K in PathStatus]: string }> = {
+  ok: 'Healthy', candidate: 'Connecting', failed: 'Failed', floor: 'Below quality floor',
+};
+
+export const CLASS_COPY: Readonly<{ [K in TrafficClass]: { label: string; what: string } }> = {
+  messaging: { label: 'Messaging', what: 'Reliable + ordered: messages, control, files.' },
+  media: { label: 'Video/Audio media', what: 'Unreliable + unordered: call audio and video.' },
+};
+
+export const MODE_COPY: Readonly<{ auto: string; manual: string; stays: string }> = {
+  auto: 'picks the best path and only switches when the current one fails or degrades.',
+  manual: 'stays on the path you pinned, even if it fails.',
+  stays: 'If it works, it stays: Auto only moves when the path fails or drops below the quality floor.',
+};
+
+/** The agent's warning, as the panel's alert says it; `{peer}` and `{cls}` are filled in. */
+export const WARNING_COPY: Readonly<{ [K in PathWarning]: string }> = {
+  pinned_path_failing: 'Your pinned path is failing. {cls} to {peer} may not get through.',
+  pinned_path_below_floor: 'Your pinned path is below the quality floor. {cls} to {peer} may stutter or stall.',
+  no_working_alternative: 'This path is in trouble and no other path to {peer} works right now.',
+};
+
+/** A node's name in a hop list: "You", or a volunteer without the "(volunteer)" a card may carry. */
+export function hopName(kind: NodeKind, label: string): string {
+  return kind === 'me' ? 'You' : label.replace(/ \(volunteer\)$/, '');
+}
+
+/** "Updated just now" / "Updated 4 s ago". */
+export function updatedAgo(timestampMs: number, nowMs: number): string {
+  const s: number = Math.max(0, Math.round((nowMs - timestampMs) / 1000));
+  return s < 2 ? 'Updated just now' : `Updated ${s} s ago`;
+}
+
+/** "84 ms", "12 Mbps", or null for a figure not measured. */
+export const ms = (v: number | null): string | null => (v === null ? null : `${Math.round(v)} ms`);
+export const throughput = (kbps: number | null): string | null =>
+  kbps === null ? null : kbps >= 1000 ? `${Number((kbps / 1000).toFixed(kbps >= 10_000 ? 0 : 1))} Mbps` : `${kbps} kbps`;

@@ -91,3 +91,33 @@ fn a_stale_incarnation_or_attempt_is_ignored_in_every_state() {
         }
     }
 }
+
+/// A QUIC route refused because its ends saw different certificates fails its stage like any
+/// other: in every state the pair does exactly what it does after a failed punch, which from
+/// Opening is to go on to the plan's next stage (here the server relay).
+#[test]
+fn a_route_refused_for_its_certificates_fails_its_stage_like_a_failed_punch() {
+    use citadel_link::{LinkInput, PathFailure, PathStage, StageFailure};
+    for state in STATES {
+        let fx = fixture(state);
+        let failed = |failure| LinkInput::PathFailed {
+            attempt: fx.attempt,
+            failure: PathFailure {
+                stage: PathStage::Direct,
+                failure,
+            },
+        };
+        let (mut punched, mut refused) = (fx.core.clone(), fx.core.clone());
+        let after_punch = names(&punched.step(fx.now, failed(StageFailure::PunchFailed)));
+        let after_refusal = names(&refused.step(fx.now, failed(StageFailure::CertificateMismatch)));
+        assert_eq!(after_refusal, after_punch, "{state:?}");
+        assert_eq!(
+            kind_of(refused.state()),
+            kind_of(punched.state()),
+            "{state:?}"
+        );
+        if state == StateKind::Opening {
+            assert_eq!(after_refusal, ["OpenPath"], "the next stage opens");
+        }
+    }
+}

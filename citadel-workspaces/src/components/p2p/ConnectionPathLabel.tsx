@@ -24,19 +24,33 @@ export function PathWords({ label }: { label: ChatPathLabel }): JSX.Element {
   );
 }
 
-export function ConnectionPathLabel({ label }: { label: ChatPathLabel }): JSX.Element {
+const CHIP: string = 'inline-flex items-center rounded-full border px-[7px] py-[1px] hover:border-primary-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+/**
+ * With `onOpenPath`, the label is the chip that opens the network path dialog (dashed while
+ * relayed), and still explains itself on hover and focus; without it, it only explains.
+ */
+export function ConnectionPathLabel({ label, onOpenPath }: { label: ChatPathLabel; onOpenPath?: () => void }): JSX.Element {
   const words: JSX.Element = <PathWords label={label} />;
-  if (label.tooltip === null) return words;
+  if (label.tooltip === null && onOpenPath === undefined) return words;
+  const spoken: string = label.tooltip === null ? label.text : `${label.text}: ${label.tooltip}`;
   return (
     <TooltipProvider delayDuration={300}>
       <Tooltip>
-        {/* A button so the explanation is reachable by keyboard, not only on hover. It does nothing else. */}
+        {/* A button so the explanation is reachable by keyboard, not only on hover. */}
         <TooltipTrigger asChild>
-          <button type="button" aria-label={`${label.text}: ${label.tooltip}`} className="inline-flex cursor-help items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {words}
-          </button>
+          {onOpenPath === undefined ? (
+            <button type="button" aria-label={spoken} className="inline-flex cursor-help items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {words}
+            </button>
+          ) : (
+            <button type="button" aria-label={`${spoken}. Show the network path`} aria-haspopup="dialog" onClick={onOpenPath} data-testid="chat-path-chip"
+              className={`${CHIP} ${label.kind === 'direct' ? 'border-border' : 'border-dashed border-border'}`}>
+              {words}
+            </button>
+          )}
         </TooltipTrigger>
-        <TooltipContent>{label.tooltip}</TooltipContent>
+        <TooltipContent>{label.tooltip ?? 'Show the network path'}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

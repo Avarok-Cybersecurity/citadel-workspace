@@ -36,10 +36,11 @@ use lazy_static::lazy_static;
 // The version a node announces in its handshake. A node takes part only with a node at or above
 // `version_gate::OLDEST_PEER_PROTOCOL_VERSION`, and refuses anything else by name. Each
 // `*_SINCE` constant below records the release a feature arrived in. Every one but
-// `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE` and `UNIQUE_LINK_MODE_TOPIC_SINCE` is at
-// or below the oldest admitted version, so each always holds for a node this node takes part
-// with. Those three are above it:
-// their gates have an older-node path, which is how a release keeps working with the one before.
+// `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE`, `UNIQUE_LINK_MODE_TOPIC_SINCE`,
+// `QUIC_CERT_BINDING_SINCE`, `SIGNED_KEX_VERSION_SINCE` and `PATH_MOVES_SINCE` is at or below
+// the oldest admitted version, so each always holds for a node this node takes part with. Those
+// six are above it: their gates have an older-node path, which is how a release keeps working
+// with the one before.
 pub const MAJOR_VERSION: u8 = 0;
 // 9 -> 10: the per-message nonce KDF moved from SHA3-256 to a BLAKE3 keyed-hash PRF.
 // 10 -> 11: the hole-punch coordination stream carries attempt-numbered frames; key-exchange
@@ -70,12 +71,40 @@ pub const MINOR_VERSION: u8 = 12;
 // WebRTC; a WebRTC path's probes name its certificates (`DIRECT_TRANSPORTS_SINCE`); a managed
 // pair shares the release of its TURN route (an older peer is released alone, after a wait); the
 // link-mode exchange has a topic of its own (`UNIQUE_LINK_MODE_TOPIC_SINCE`).
-pub const PATCH_VERSION: u8 = 12;
+// 12 -> 13: both ends of a P2P QUIC connection present a certificate and confirm, over the
+// pair's sealed coordination stream, the certificates each sees (`QUIC_CERT_BINDING_SINCE`); a
+// signed key-exchange stage covers its sender's protocol version (`SIGNED_KEX_VERSION_SINCE`).
+// 13 -> 14: a signed key-exchange stage carries the stage order its sender asks for per traffic
+// class, and a managed pair moves a live route between Direct and TURN (`PATH_MOVES_SINCE`).
+pub const PATCH_VERSION: u8 = 14;
 
 /// Each end of a pair names the transports it can open a direct path on, and a probe over a
 /// WebRTC path names the certificates its sender sees. An older browser is met as before, with
 /// the nonce alone; an older native node opens QUIC paths only.
 pub const DIRECT_TRANSPORTS_SINCE: (u8, u8, u8) = (0, 12, 12);
+
+/// Every P2P QUIC connection is bound to the pair's session: each end presents a certificate,
+/// and the connection becomes a route only once both ends have confirmed, over their sealed
+/// coordination stream, that they see the same two (`peer::quic_binding`). A connection to an
+/// older peer is used as before and logged as transport-unbound. The check holds for every peer
+/// once `version_gate::OLDEST_PEER_PROTOCOL_VERSION` reaches this release; the older-peer path
+/// is then dead and is removed with it.
+pub const QUIC_CERT_BINDING_SINCE: (u8, u8, u8) = (0, 12, 13);
+
+/// A signed key-exchange stage covers the protocol version its sender announces
+/// (`peer::kex_version`), so a relay cannot make a peer look older than it is. A peer from before
+/// signs no version and is taken at its word, as before; a peer whose signed stage names a
+/// version is held to it.
+pub const SIGNED_KEX_VERSION_SINCE: (u8, u8, u8) = (0, 12, 13);
+
+/// Each signed key-exchange stage carries the stage order its sender asks for, per traffic class
+/// (`peer::kex_order`), and a managed pair whose two stages were both signed runs the order both
+/// asked for and moves a live route sideways between Direct and TURN, make-before-break
+/// (`link::p2p::moves`). A pair with an older end, or an unsigned stage, keeps the server-stamped
+/// order and today's moves. Mandatory later: once `version_gate::OLDEST_PEER_PROTOCOL_VERSION`
+/// reaches this release, a signed stage without an order is refused like one without a version,
+/// and the older-pair path is removed with it.
+pub const PATH_MOVES_SINCE: (u8, u8, u8) = (0, 12, 14);
 
 /// A pair exchanges its link-manager modes on a topic of its own. Before, the exchange used the
 /// id of the topic a legacy campaign shares the loss of its direct route on.

@@ -15,7 +15,9 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, PeerChannelCreated};
 use crate::proto::peer::channel::{PeerChannel, UdpChannel};
 use crate::proto::peer::class_gates::ClassGates;
+use crate::proto::peer::connect_intent;
 use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
+use crate::proto::peer::kex_order;
 use crate::proto::peer::kex_path::{self, KexPath};
 use crate::proto::peer::p2p_campaign;
 use crate::proto::peer::p2p_path::CampaignEndGuard;
@@ -117,6 +119,16 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
         channel: channel.into(),
         udp_rx_opt,
     });
+    // The order both ends asked for in their signed stages, when both signed (`kex_order`).
+    let ranking = session.session_manager.path_ranking();
+    let terms = guard.cell().move_slot().kex_terms();
+    let orders = kex_order::agreed(&ranking, terms.own_signed, terms.peer);
+    guard.cell().move_slot().set_orders(orders);
+    let for_call =
+        connect_intent::take_for_call(&mut inner_mut_state!(session.state_container), peer_cid);
+    if for_call {
+        guard.cell().move_slot().ask_media_attempt();
+    }
     let stamped = kex_path::stamped_plan(kex_path.as_ref());
     guard
         .cell()
@@ -125,6 +137,12 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn.clone());
     #[cfg(target_family = "wasm")]
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn);
+    crate::proto::peer::p2p_select_driver::spawn(
+        guard.cell().clone(),
+        ranking,
+        session.session_manager.path_switch_config(),
+        crate::proto::peer::p2p_select_driver::SelectFacts::of(&plan),
+    );
     #[cfg(not(target_family = "wasm"))]
     let managed = managed.map(|pending| pending.with_plan(plan.clone(), needs_turn, turn));
     // The channel is usable over the relay now; the campaign releases it (the receiver at once,
@@ -201,6 +219,10 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
         direct_impossible: false,
         sync_time,
         cell: channel.p2p_path_cell(),
+        relay_keepalive_until_call_end: session
+            .session_manager
+            .path_switch_config()
+            .relay_keepalive_until_call_end,
     }))
 }
 

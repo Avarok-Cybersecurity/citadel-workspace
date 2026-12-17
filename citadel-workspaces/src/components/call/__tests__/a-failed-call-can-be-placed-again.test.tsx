@@ -25,7 +25,6 @@ function failed(participants: Map<bigint, CallParticipant>): CallState {
 
 const stageProps: Omit<ComponentProps<typeof CallStage>, 'call'> = {
   selfUsername: 'Me', localStream: null, remoteStreams: new Map<bigint, MediaStream>(),
-  onToggleMic: vi.fn(), onToggleCamera: vi.fn(), onLeave: vi.fn(),
 };
 
 describe('a failed call', () => {

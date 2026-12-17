@@ -51,7 +51,19 @@ pub struct DirectP2PRemote {
     /// Identifies this route among every route a node attaches, so the handler of a route that
     /// ended can tell whether it is still the connection's route.
     pub(crate) route_id: u64,
+    /// What brings the route back into service after it waited as a warm standby
+    /// (`link::p2p::standby`); `None` for a route that cannot be kept warm, and always in a
+    /// browser, whose routes are not its own to revive (the type is uninhabited there).
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) revival: Option<Box<RouteRevival>>,
 }
+
+/// A native route's [`crate::proto::link::p2p::standby::RouteRevival`]; nothing is kept warm in a
+/// browser.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) type RouteRevival = crate::proto::link::p2p::standby::RouteRevival;
+#[cfg(target_family = "wasm")]
+pub(crate) type RouteRevival = std::convert::Infallible;
 
 /// A fresh [`DirectP2PRemote::route_id`].
 pub(crate) fn next_route_id() -> u64 {
@@ -81,6 +93,7 @@ impl DirectP2PRemote {
             p2p_primary_stream,
             from_listener,
             route_id,
+            revival: None,
         }
     }
 }
@@ -139,7 +152,7 @@ pub(crate) fn generic_error<E: Into<Box<dyn std::error::Error + Send + Sync>>>(
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod native_p2p {
     use super::*;
-    use crate::proto::link::p2p::attach::attach_p2p_stream;
+    use crate::proto::link::p2p::attach::{attach_p2p_stream, Attach};
     use crate::proto::link::p2p::direct::{open_direct_path, DirectStage};
     use crate::proto::link::p2p::wrap::{wrap_p2p_stream, RouteFacts};
     use crate::proto::misc::net::GenericNetworkStream;
@@ -151,6 +164,8 @@ pub(crate) mod native_p2p {
     use crate::proto::peer::p2p_path::P2pRoute;
     use crate::proto::peer::peer_crypt::PeerNatInfo;
     use crate::proto::peer::peer_layer::PeerConnectionType;
+    use crate::proto::peer::quic_binding::QuicBinding;
+    use crate::proto::peer::webrtc_path::proof::PeerProof;
     use crate::proto::session::{CitadelSession, SessionAliveTracker};
     use crate::proto::state_container::VirtualConnectionType;
     use citadel_types::prelude::{SessionSecuritySettings, UdpMode};
@@ -176,6 +191,7 @@ pub(crate) mod native_p2p {
         udp_mode: UdpMode,
         session_security_settings: SessionSecuritySettings,
         path: P2pRoute,
+        relay: citadel_wire::udp_traversal::turn_relay::RelayChoice,
     ) -> std::io::Result<()> {
         let facts = RouteFacts {
             route_id: super::next_route_id(),
@@ -186,13 +202,16 @@ pub(crate) mod native_p2p {
             udp_mode,
             session_security_settings,
             path,
+            relay,
+            renewal: None,
         };
         let wrapped = wrap_p2p_stream(p2p_stream, session_cid, session, kernel_tx, facts)?;
-        attach_p2p_stream(wrapped)
+        attach_p2p_stream(wrapped, Attach::Upgrade).map(drop)
     }
 
     /// One upgrade attempt: hole punch (unless the plan skips it), then TURN when a relay is
-    /// configured and the punch did not succeed. Both sides begin at `sync_time`. Reports each
+    /// configured and the punch did not succeed, each QUIC connection held to `quic_proof`
+    /// (`quic_binding`). Both sides begin at `sync_time`. Reports each
     /// stage it ran, with the reason for any that failed, and the route it attached. The caller
     /// cancels by dropping the future (the campaign does, on session shutdown).
     #[cfg_attr(feature = "localhost-testing", tracing::instrument(
@@ -220,6 +239,7 @@ pub(crate) mod native_p2p {
         session_security_settings: SessionSecuritySettings,
         session_alive: SessionAliveTracker<R, T>,
         steps: Vec<crate::proto::peer::p2p_plan::TimedStep>,
+        quic_proof: PeerProof,
     ) -> AttemptReport {
         let Some(client_config) = T::client_config_to_any(&client_config)
             .and_then(|c| c.downcast::<Arc<rustls::ClientConfig>>().ok())
@@ -250,7 +270,7 @@ pub(crate) mod native_p2p {
         let relay_app = app.clone();
         let relay_session = session.clone();
         let relay_session_cid = session_cid.clone();
-        let relay_nat_info = peer_nat_info.clone();
+        let relay_nat_info = peer_nat_info;
         let relay_tls = client_config.clone();
 
         let process = move |punch_budget: PunchBudget| async move {
@@ -267,7 +287,7 @@ pub(crate) mod native_p2p {
                 stun_servers,
                 tls: client_config,
                 liveness,
-                peer_nat_info,
+                binding: QuicBinding::new(quic_proof)?,
                 budget: punch_budget,
             })
             .await?;
@@ -285,6 +305,7 @@ pub(crate) mod native_p2p {
                 udp_mode,
                 session_security_settings,
                 P2pRoute::Direct,
+                Default::default(),
             )
             .at(StageFailure::AttachFailed)
         };
@@ -330,18 +351,22 @@ pub(crate) mod native_p2p {
                     (PathStage::Direct, result)
                 }
                 PlanStep::Turn(relay) => {
-                    let relayed = crate::proto::link::p2p::turn::establish_relayed_p2p(
-                        &relay_app,
-                        relay,
-                        relay_session.clone(),
-                        relay_session_cid.clone(),
-                        &relay_nat_info,
-                        v_conn,
-                        ticket,
-                        udp_mode,
-                        session_security_settings,
-                        relay_tls.clone(),
-                    );
+                    let relayed = async {
+                        crate::proto::link::p2p::turn::establish_relayed_p2p(
+                            &relay_app,
+                            relay,
+                            relay_session.clone(),
+                            relay_session_cid.clone(),
+                            &relay_nat_info,
+                            v_conn,
+                            ticket,
+                            udp_mode,
+                            session_security_settings,
+                            relay_tls.clone(),
+                            QuicBinding::new(quic_proof)?,
+                        )
+                        .await
+                    };
                     let result = match citadel_io::time::timeout(timeout, relayed).await {
                         Ok(Ok(relayed_route)) => {
                             route = Some(relayed_route);

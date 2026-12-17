@@ -2,7 +2,7 @@
  * The list of Settings' sections: "You", then the workspace under its own name. Each row is a
  * link with the section's whole name, at every width; the one on screen is filled.
  */
-import { Bell, Building2, CreditCard, Eye, KeyRound, LayoutGrid, Palette, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Building2, CreditCard, Eye, KeyRound, LayoutGrid, Network, Palette, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { rowClass } from '@/components/layout/sidebar/selected-row';
@@ -10,7 +10,7 @@ import { settingsPath, type SectionInfo, type SettingsGroup, type SettingsSectio
 
 const ICONS: Record<SettingsSection, LucideIcon> = {
   profile: User, appearance: Palette, notifications: Bell, privacy: Eye, security: KeyRound, advanced: SlidersHorizontal,
-  general: Building2, members: Users, apps: LayoutGrid, billing: CreditCard,
+  general: Building2, members: Users, network: Network, apps: LayoutGrid, billing: CreditCard,
 };
 
 interface SettingsNavProps {

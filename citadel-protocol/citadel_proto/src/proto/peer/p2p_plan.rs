@@ -142,8 +142,10 @@ pub(crate) fn plan_p2p(direct_impossible: bool, turn: Option<TurnRelayConfig>) -
 
 /// The plan for an attempt: the stamped plan's paths before the server relay, in order, each
 /// with its own timeout, when the server stamped one; otherwise [`plan_p2p`]. A stamped Turn
-/// step needs this peer's TURN config, and is skipped without one. PeerRelay is never planned
-/// without a forwarder, and no forwarder exists yet, so it is skipped too.
+/// step needs this peer's TURN config, and is skipped without one. A `RelayOnly` config refuses a
+/// stamped Direct step: the plan comes from the server, and only this peer's own config says what
+/// it reveals. PeerRelay is never planned without a forwarder, and no forwarder exists yet, so it
+/// is skipped too.
 pub(crate) fn execution_plan(
     stamped: Option<&EffectivePlan>,
     direct_impossible: bool,
@@ -152,9 +154,13 @@ pub(crate) fn execution_plan(
     let Some(stamped) = stamped else {
         return plan_p2p(direct_impossible, turn);
     };
+    let relay_only = turn
+        .as_ref()
+        .is_some_and(|cfg| cfg.policy == TurnPolicy::RelayOnly);
     let steps = stamped
         .upgrades()
         .filter_map(|path| match path.kind {
+            PathKind::Direct if relay_only => None,
             PathKind::Direct => Some(step(PlanStep::Direct, path.attempt_timeout)),
             PathKind::Turn => turn
                 .clone()

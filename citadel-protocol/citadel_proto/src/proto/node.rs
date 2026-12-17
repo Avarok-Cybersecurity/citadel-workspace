@@ -116,6 +116,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
         pre_built_listener: Option<T::Listener>,
         link_mode: crate::proto::link::LinkManagerMode,
         direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
+        path_switch: citadel_types::proto::PathSwitchConfig,
+        turn_preference: citadel_types::proto::TurnPreference,
+        path_ranking: citadel_types::proto::PathRanking,
     ) -> io::Result<(
         NodeRemote<R>,
         Pin<Box<dyn RuntimeFuture>>,
@@ -202,6 +205,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
             revfs_keys,
             p2p_kex_identity,
             server_load,
+            path_switch,
+            turn_preference,
+            path_ranking,
         );
 
         log::info!(target: "citadel", "Links: {:?}", session_manager.link_mode());
@@ -822,6 +828,20 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
                 }) => {
                     if let Err(err) =
                         session_manager.set_peer_turn_config(session_cid, peer_cid, config)
+                    {
+                        send_error(&to_kernel_tx, ticket_id, request_cid, err)?;
+                    }
+                }
+
+                NodeRequest::SetPeerConnectIntent(
+                    crate::proto::node_request::SetPeerConnectIntent {
+                        session_cid,
+                        peer_cid,
+                        traffic,
+                    },
+                ) => {
+                    if let Err(err) =
+                        session_manager.set_peer_connect_intent(session_cid, peer_cid, traffic)
                     {
                         send_error(&to_kernel_tx, ticket_id, request_cid, err)?;
                     }

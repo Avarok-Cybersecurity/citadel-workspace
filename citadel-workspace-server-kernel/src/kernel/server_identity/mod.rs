@@ -35,6 +35,7 @@ pub const TOO_SOON: &str = "the server identity challenge was asked again within
 pub struct ServerIdentity {
     plan: IdentityPlan,
     key: ServerKey,
+    at_rest: crate::kernel::workspace_turn::seal::AtRestKey,
     last_answered: Mutex<HashMap<u64, Instant>>,
 }
 
@@ -43,10 +44,13 @@ pub struct ServerIdentity {
 pub type ServerIdentityHandle = Option<Arc<ServerIdentity>>;
 
 impl ServerIdentity {
-    pub fn new(plan: IdentityPlan, key: ServerKey) -> Self {
+    /// The identity a seed expands to: its signing key, and the key secrets are sealed at rest
+    /// with (`workspace_turn::seal`), derived apart from it.
+    pub fn new(plan: IdentityPlan, seed: &[u8; citadel_identity::SEED_LEN]) -> Self {
         Self {
             plan,
-            key,
+            key: ServerKey::from_seed(seed),
+            at_rest: crate::kernel::workspace_turn::seal::AtRestKey::from_identity_seed(seed),
             last_answered: Mutex::new(HashMap::new()),
         }
     }
@@ -57,6 +61,10 @@ impl ServerIdentity {
 
     pub fn key(&self) -> &ServerKey {
         &self.key
+    }
+
+    pub fn at_rest_key(&self) -> &crate::kernel::workspace_turn::seal::AtRestKey {
+        &self.at_rest
     }
 
     pub fn accepted_domains(&self) -> Vec<CanonicalDomain> {
@@ -166,5 +174,5 @@ pub fn hosted_identity(
             }
         }
     }
-    Ok(ServerIdentity::new(plan, ServerKey::from_seed(seed)))
+    Ok(ServerIdentity::new(plan, seed))
 }

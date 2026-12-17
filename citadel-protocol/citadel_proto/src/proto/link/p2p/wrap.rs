@@ -8,6 +8,7 @@ use citadel_io::tokio::sync::oneshot::{channel, Receiver};
 use citadel_types::prelude::{SessionSecuritySettings, UdpMode};
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 
+use super::standby::{RouteRevival, UdpRevival};
 use crate::functional::IfTrueConditional;
 use crate::proto::misc;
 use crate::proto::misc::dual_rwlock::DualRwLock;
@@ -22,6 +23,7 @@ use crate::proto::outbound_sender::{
 use crate::proto::packet::HeaderObfuscator;
 use crate::proto::peer::p2p_conn_handler::{generic_error, DirectP2PRemote, P2PInboundHandle};
 use crate::proto::peer::p2p_path::P2pRoute;
+use crate::proto::peer::p2p_path_quality::RouteQuality;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualConnectionType;
@@ -38,6 +40,10 @@ pub(crate) struct RouteFacts {
     pub(crate) udp_mode: UdpMode,
     pub(crate) session_security_settings: SessionSecuritySettings,
     pub(crate) path: P2pRoute,
+    /// The TURN relay this end allocated the route on, by name (`RelayedPath::relay`).
+    pub(crate) relay: citadel_wire::udp_traversal::turn_relay::RelayChoice,
+    /// Whether that allocation is going away (`RelayedPath::renewal`).
+    pub(crate) renewal: Option<super::turn::Renewal>,
 }
 
 /// A wrapped P2P stream, ready to be attached. Dropping it closes the stream.
@@ -60,6 +66,10 @@ pub(crate) struct WrappedP2pStream<R: Ratchet, T: PlatformOps> {
     pub(crate) inbound_handle: P2PInboundHandle<R>,
     pub(crate) remote: DirectP2PRemote,
     pub(crate) stopper_rx: Receiver<()>,
+    /// The QUIC connection's round-trip estimate once its handshake completed.
+    pub(crate) handshake_rtt: std::time::Duration,
+    /// The QUIC connection itself, for the route's measurement (`sampler`).
+    pub(crate) quic_conn: citadel_wire::exports::Connection,
 }
 
 /// Wraps `p2p_stream` for the P2P connection to `facts.v_conn`'s peer.
@@ -84,6 +94,8 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
     let quic_conn = p2p_stream
         .take_p2p_connection()
         .ok_or_else(|| generic_error("P2P Stream did not have QUIC connection loaded"))?;
+    let handshake_rtt = quic_conn.rtt();
+    let measured_conn = quic_conn.clone();
     let udp_conn = QuicUdpSocketConnector::new(quic_conn, local_bind_addr);
 
     log::trace!(target: "citadel", "[P2P-stream {}] New stream from {:?}", from_listener.if_true("listener").if_false("client"), remote_peer);
@@ -125,7 +137,14 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         connection_id,
     );
     let (stopper_tx, stopper_rx) = channel();
-    let remote = DirectP2PRemote::new(stopper_tx, primary_tx, from_listener, facts.route_id);
+    let mut remote = DirectP2PRemote::new(stopper_tx, primary_tx, from_listener, facts.route_id);
+    remote.revival = Some(Box::new(revival(
+        &facts,
+        measured_conn.clone(),
+        local_bind_addr,
+        route_meter.clone(),
+        handshake_rtt,
+    )));
     Ok(WrappedP2pStream {
         session,
         facts,
@@ -143,5 +162,32 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         inbound_handle,
         remote,
         stopper_rx,
+        handshake_rtt,
+        quic_conn: measured_conn,
     })
+}
+
+/// What brings the route back into service should it wait as a warm standby (`standby`).
+fn revival(
+    facts: &RouteFacts,
+    quic: citadel_wire::exports::Connection,
+    local_addr: std::net::SocketAddr,
+    meter: RouteMeter,
+    handshake_rtt: std::time::Duration,
+) -> RouteRevival {
+    RouteRevival {
+        route: facts.path,
+        quality: RouteQuality {
+            relay: facts.relay.clone(),
+            rtt: Some(handshake_rtt),
+        },
+        quic,
+        local_addr,
+        meter,
+        udp: (facts.udp_mode == UdpMode::Enabled).then_some(UdpRevival {
+            v_conn: facts.v_conn,
+            addr: facts.hole_punched_addr,
+            ticket: facts.ticket,
+        }),
+    }
 }

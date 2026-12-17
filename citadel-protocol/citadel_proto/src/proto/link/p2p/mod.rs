@@ -20,6 +20,8 @@ pub(crate) mod direct;
 #[cfg(not(target_family = "wasm"))]
 mod disconnect_task;
 #[cfg(not(target_family = "wasm"))]
+mod drain;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod establisher;
 #[cfg(not(target_family = "wasm"))]
 mod failure;
@@ -29,9 +31,17 @@ pub(crate) mod launch;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod managed;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod moves;
+#[cfg(not(target_family = "wasm"))]
+mod order;
+#[cfg(not(target_family = "wasm"))]
 mod outcome;
 #[cfg(not(target_family = "wasm"))]
 mod release;
+#[cfg(not(target_family = "wasm"))]
+mod sampler;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod standby;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod start;
 pub(crate) mod stream_end;

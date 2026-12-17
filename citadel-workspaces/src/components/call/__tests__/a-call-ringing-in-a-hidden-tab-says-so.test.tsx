@@ -18,6 +18,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { useRingingHandOff } from '../use-ringing-hand-off';
 import { RINGING_ELSEWHERE, handOffNotice, type RingingElsewhere } from '@/lib/call/ringing-hand-off';
 import type { CallState } from '@/lib/call/call-state';
+import { tabTitleOverride } from '@/lib/document-title';
 
 const ringingIn: CallState = {
   callId: 'c1', status: 'ringing-in', home: { kind: 'direct' }, outgoing: false, caller: 7n,
@@ -34,7 +35,7 @@ beforeEach(() => {
   channelSend.mockReset();
   toastSpy.show.mockReset();
   toastSpy.dismiss.mockReset();
-  document.title = 'Citadel';
+  tabTitleOverride.set(null);
 });
 
 describe('the tab a call is ringing in', () => {
@@ -43,22 +44,22 @@ describe('the tab a call is ringing in', () => {
     const { rerender } = renderHook(({ call }: { call: CallState | null }) => useRingingHandOff(11n, call), {
       initialProps: { call: ringingIn as CallState | null },
     });
-    expect(document.title).toBe('Incoming call · Bob');
+    expect(tabTitleOverride.get()).toBe('Incoming call · Bob');
     expect(channelSend).toHaveBeenLastCalledWith({
       type: RINGING_ELSEWHERE, targetInstanceId: '*',
       payload: { cid: 11n, callId: 'c1', callerName: 'Bob', ringing: true },
     });
 
-    // Answered, declined or gone: the title is its own again, the notice withdrawn.
+    // Answered, declined or gone: the title is its own again (DocumentTitle's), the notice withdrawn.
     rerender({ call: null });
-    expect(document.title).toBe('Citadel');
+    expect(tabTitleOverride.get()).toBeNull();
     expect(channelSend).toHaveBeenLastCalledWith(expect.objectContaining({ payload: expect.objectContaining({ ringing: false }) }));
   });
 
   it('keeps its own title while the user is looking at it', () => {
     setVisibility('visible');
     renderHook(() => useRingingHandOff(11n, ringingIn));
-    expect(document.title).toBe('Citadel');
+    expect(tabTitleOverride.get()).toBeNull();
   });
 });
 

@@ -971,6 +971,7 @@ dependencies = [
  "citadel_proto",
  "citadel_sdk",
  "citadel_user",
+ "citadel_wire",
  "futures",
  "getrandom 0.3.4",
  "hex",
@@ -1127,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.28"
+version = "0.15.29"
 dependencies = [
  "citadel-internal-service",
  "citadel-internal-service-connector",
@@ -1169,6 +1170,7 @@ dependencies = [
  "bincode",
  "bincode2",
  "cdoc-crdt",
+ "chacha20poly1305 0.11.0",
  "chrono",
  "ciborium",
  "citadel-app-id",
@@ -1195,6 +1197,7 @@ dependencies = [
  "futures",
  "getrandom 0.3.4",
  "hex",
+ "hmac",
  "libc",
  "log",
  "parking_lot",
@@ -1203,7 +1206,9 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.10.9",
+ "sha3",
  "subtle",
  "tempfile",
  "tokio",

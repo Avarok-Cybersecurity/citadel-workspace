@@ -47,6 +47,7 @@ fn caps() -> impl Strategy<Value = citadel_link::PeerCaps> {
             in_band,
             reseal,
             reattach,
+            ordered_by_traffic: false,
         }
     })
 }

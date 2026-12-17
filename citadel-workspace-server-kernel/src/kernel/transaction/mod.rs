@@ -44,6 +44,9 @@ mod roles_store;
 pub(crate) mod secure_links_guests;
 pub(crate) mod secure_links_store;
 pub(crate) mod upload_staging;
+#[cfg(test)]
+mod workspace_turn_failure_tests;
+pub(crate) mod workspace_turn_store;
 // Note: TransactionManager has been removed. Use BackendTransactionManager instead.
 
 /// How many message locks exist, total.

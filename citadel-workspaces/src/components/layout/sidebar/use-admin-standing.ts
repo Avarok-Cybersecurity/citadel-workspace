@@ -17,6 +17,8 @@ export interface AdminStanding {
   /** Manages roles or configures the workspace: the admin rows are theirs. */
   isAdmin: boolean;
   canEditWorkspace: boolean;
+  /** Holds ManageNetwork at the root, confirmed: Settings → Network (the TURN servers) is theirs. */
+  managesNetwork: boolean;
   /** The hosted workspace's billing address; undefined where there is no plan to manage. */
   billingSlug: string | undefined;
   api: ControlPlane | undefined;
@@ -36,6 +38,7 @@ export function useAdminStanding(): AdminStanding {
   // EditWorkspaceConfig for the workspace's own settings. Each control inside keeps its own gate.
   const managesRoles: boolean = confirms(usePermission(WORKSPACE_ROOT_ID, 'ManageRoles'));
   const configuresWorkspace: boolean = confirms(usePermission(WORKSPACE_ROOT_ID, 'EditWorkspaceConfig'));
+  const managesNetwork: boolean = confirms(usePermission(WORKSPACE_ROOT_ID, 'ManageNetwork'));
   const controlPlaneBase: string | undefined = readControlPlaneBase(document);
   const api: ControlPlane | undefined = useMemo((): ControlPlane | undefined => controlPlaneBase === undefined
     ? undefined
@@ -56,5 +59,5 @@ export function useAdminStanding(): AdminStanding {
   // A permission, not a role name: the same question TopBar's account button and the switcher's shield ask
   // (ManageRoles), plus the workspace's own settings, so nobody is an administrator in two
   // places and not in the third.
-  return { isAdmin: managesRoles || configuresWorkspace, canEditWorkspace, billingSlug, api };
+  return { isAdmin: managesRoles || configuresWorkspace, canEditWorkspace, managesNetwork, billingSlug, api };
 }

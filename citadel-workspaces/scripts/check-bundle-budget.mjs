@@ -42,6 +42,8 @@ const DEFERRED_ASSETS = [
   { name: /^calendar-[\w-]+\.css$/, what: "the Calendar's stylesheet (components/calendar/calendar.css)" },
   // The icons only the Calendar draws (components/calendar/calendar-icons.ts, src/build/lazy-icons.ts).
   { name: /^calendar-icons-[\w-]+\.js$/, what: "the Calendar's icons (components/calendar/calendar-icons.ts)" },
+  // The icons only the network path dialog and Network settings draw (components/network-path/network-path-icons.ts).
+  { name: /^network-path-icons-[\w-]+\.js$/, what: "the network path's icons (components/network-path/network-path-icons.ts)" },
 ];
 
 /**

@@ -6,6 +6,7 @@
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import type { PeerPathReport } from '@/types/ice-servers';
 import { CONNECTION_PATH_COPY } from './path-copy';
+import { routeDetail } from './route-copy';
 
 export const CHAT_PATH_COPY: Readonly<{ relayed: string; upgrading: string; reconnecting: string; healing: string; degraded: string }> = {
   relayed: 'Relayed',
@@ -28,7 +29,8 @@ export interface ChatPathLabel {
 
 /**
  * "Direct", or "Relayed" for a TURN or server-relay path. While an upgrade is
- * under way the tooltip says so; a relay that will stay says which relay.
+ * under way the tooltip says so; a relay that will stay says which relay, and
+ * the round trip when the agent measured one (a direct path's tooltip is that alone).
  * What a supervising agent says comes first: "Reconnecting…" while it heals the
  * link, and "Relayed" when it gave up on a direct path.
  */
@@ -36,7 +38,10 @@ export function chatPathLabel(route: PeerPathReport | null, supervisor: Supervis
   if (supervisor === 'healing') return { text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, kind: 'reconnecting' };
   if (supervisor === 'degraded') return { text: CHAT_PATH_COPY.relayed, tooltip: CHAT_PATH_COPY.degraded, kind: 'relayed' };
   if (route === null) return null;
-  if (route.path === 'direct') return { text: CONNECTION_PATH_COPY.direct, tooltip: null, kind: 'direct' };
-  const tooltip: string = route.upgrading ? CHAT_PATH_COPY.upgrading : CONNECTION_PATH_COPY[route.path];
+  if (route.path === 'direct') {
+    const rtt: string | null = route.rtt_ms === undefined || route.rtt_ms === null ? null : routeDetail(route);
+    return { text: CONNECTION_PATH_COPY.direct, tooltip: rtt, kind: 'direct' };
+  }
+  const tooltip: string = route.upgrading ? CHAT_PATH_COPY.upgrading : routeDetail(route);
   return { text: CHAT_PATH_COPY.relayed, tooltip, kind: 'relayed' };
 }

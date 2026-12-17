@@ -29,3 +29,15 @@ export function unreadCountsByCid(notifications: Iterable<Notification>): Map<st
   }
   return counts;
 }
+
+/**
+ * The number on the notification bell: every unread notification the session's panel holds. The
+ * bell and the tab title both read it from here, so the two can never show different numbers.
+ */
+export function bellUnreadCount(notifications: Iterable<Notification>): number {
+  let count: number = 0;
+  for (const notification of notifications) {
+    if (!notification.read) count += 1;
+  }
+  return count;
+}

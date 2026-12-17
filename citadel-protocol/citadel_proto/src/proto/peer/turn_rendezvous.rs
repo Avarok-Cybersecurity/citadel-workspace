@@ -11,8 +11,8 @@ use std::time::{Duration, SystemTime};
 use citadel_io::tokio::net::UdpSocket;
 use citadel_wire::exports::tokio_rustls::rustls;
 use citadel_wire::udp_traversal::turn_relay::{
-    allocate_first, reflexive_address, TransportOrder, TurnAllocation, TurnRelayConfig,
-    TurnTransport,
+    allocate_ranked, reflexive_address, RankedAllocation, TransportOrder, TurnAllocation,
+    TurnRelayConfig, TurnTransport,
 };
 
 use crate::proto::peer::p2p_conn_handler::generic_error;
@@ -31,13 +31,21 @@ fn tagged(magic: &[u8; 5], nonce: &[u8; 16]) -> Vec<u8> {
     [&magic[..], &nonce[..]].concat()
 }
 
+/// Allocates on the config's usable servers, ranked by its preference (`turn_relay::preferred`).
 pub(super) async fn allocate_first_usable(
     config: &TurnRelayConfig,
     tls: Arc<rustls::ClientConfig>,
     order: TransportOrder,
-) -> io::Result<TurnAllocation> {
+) -> io::Result<RankedAllocation> {
     let servers: Vec<_> = config.usable_servers(SystemTime::now()).collect();
-    allocate_first(&servers, Some(tls), order).await
+    allocate_ranked(
+        &servers,
+        Some(tls),
+        order,
+        &config.preference,
+        config.owned_first,
+    )
+    .await
 }
 
 pub(super) fn unspecified_like(addr: SocketAddr) -> SocketAddr {

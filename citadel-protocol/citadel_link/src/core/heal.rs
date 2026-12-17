@@ -90,6 +90,7 @@ impl LinkCore {
         let rendezvous = peer
             && (self.plan.is_none()
                 || attempt > 1
+                || self.cfg.caps.ordered_by_traffic
                 || matches!(
                     cause,
                     LossCause::NatChanged

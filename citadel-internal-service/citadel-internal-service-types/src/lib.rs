@@ -67,7 +67,9 @@ mod sign_in;
 mod sign_in_ceremony;
 mod sign_in_wire;
 mod supervisor;
+mod topology;
 mod turn;
+mod turn_test;
 pub use chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 mod updates;
 pub mod wire_bytes;
@@ -146,7 +148,12 @@ pub use sign_in_wire::{
     FactorKind, SignInCredential, SignInManagementOp, SignInManagementOutcome, SignInPolicy,
 };
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
-pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, TurnPolicy};
+pub use topology::*;
+pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
+pub use turn_test::{
+    summarize as summarize_turn_test, TurnTestAttempt, TurnTestFailure, TurnTestRefusal,
+    TurnTestResponse, TurnTestTransport,
+};
 pub use updates::{UpdateAvailable, UpdateInstall, UpdateStatus};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
@@ -933,6 +940,21 @@ pub struct PeerPathChangedNotification {
     pub upgrading: bool,
     /// Always `None`: path changes are not answers to a request.
     pub request_id: Option<Uuid>,
+    /// On a `turn` path, whether each peer relays through its own allocation, so every packet
+    /// crosses two relays. Absent (false) from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>", optional))]
+    pub relayed_both: bool,
+    /// On a `turn` path, the relay this end allocated on, when it knows it: absent when the peer
+    /// allocated (this end then sends to the peer's relay without learning its name), when the
+    /// relay's entry named none, and from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub relay: Option<RelayReport>,
+    /// The path's smoothed round-trip time in milliseconds, when one was measured.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub rtt_ms: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1449,6 +1471,8 @@ pub enum InternalServiceResponse {
     AppNetUsage(AppNetUsage),
     LinkPreviewResponse(LinkPreviewResponse),
     LinkPreviewFailure(LinkPreviewFailure),
+    TurnTestResponse(TurnTestResponse),
+    TurnTestFailure(TurnTestFailure),
     AppKvResponse(AppKvResponse),
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
@@ -1507,6 +1531,15 @@ pub enum InternalServiceResponse {
     KeptMessages(KeptMessages),
     RemoveLocalAccountSuccess(RemoveLocalAccountSuccess),
     RemoveLocalAccountFailure(RemoveLocalAccountFailure),
+    // Appended, not inserted: bincode2 (the TCP codec) numbers variants by position.
+    NetworkTopologyNotification(NetworkTopologyNotification),
+    GetNetworkTopologySuccess(GetNetworkTopologySuccess),
+    GetNetworkTopologyFailure(GetNetworkTopologyFailure),
+    PathSelectionNotification(PathSelectionNotification),
+    PinPathSuccess(PinPathSuccess),
+    PinPathFailure(PinPathFailure),
+    UnpinPathSuccess(UnpinPathSuccess),
+    UnpinPathFailure(UnpinPathFailure),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -2420,6 +2453,16 @@ pub enum InternalServiceRequest {
         #[debug(with = plaintext_debug_fmt)]
         url: String,
     },
+    /// "Test connection" for one of the workspace's own TURN servers: the agent asks the
+    /// workspace server for its credentials (needs `ManageNetwork`), keeps them, and performs a
+    /// TURN Allocate on each URL from this device. Answered with `TurnTestResponse` or
+    /// `TurnTestFailure`; neither carries a host or a credential.
+    TestTurnServer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        server_id: String,
+    },
     /// An app's host egress (`net.host`), outbound from this agent only; see `apps_net.rs`.
     /// Answered with `AppFetchResponse`, or with `stream` by `AppFetchStreamHead`, chunks
     /// against credit and `AppFetchStreamEnd`; `AppFetchFailure` otherwise.
@@ -2788,6 +2831,36 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
+    /// The session's latest network topology and every peer's current path selections.
+    /// Answered with `GetNetworkTopologySuccess` or `GetNetworkTopologyFailure`; later changes
+    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`.
+    GetNetworkTopology {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Pins `path` for this peer's `traffic_class` on this device until `UnpinPath` or the
+    /// session ends. A pinned path that fails is kept, with a warning, not overridden. Answered
+    /// with `PinPathSuccess` or `PinPathFailure`.
+    PinPath {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        peer_cid: u64,
+        traffic_class: TrafficClassReport,
+        path: PathCategory,
+    },
+    /// Returns this peer's `traffic_class` to automatic selection, which keeps the current path
+    /// while it works. Answered with `UnpinPathSuccess` or `UnpinPathFailure`.
+    UnpinPath {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        peer_cid: u64,
+        traffic_class: TrafficClassReport,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3051,6 +3124,9 @@ impl InternalServiceRequest {
             Self::ListRegisteredPeers { cid, .. } => Some(*cid),
             Self::PeerConnect { cid, .. } => Some(*cid),
             Self::PeerDisconnect { cid, .. } => Some(*cid),
+            Self::GetNetworkTopology { cid, .. } => Some(*cid),
+            Self::PinPath { cid, .. } => Some(*cid),
+            Self::UnpinPath { cid, .. } => Some(*cid),
             Self::PeerConnectAccept { cid, .. } => Some(*cid),
             Self::PeerRegister { cid, .. } => Some(*cid),
             Self::PeerRegisterRespond { cid, .. } => Some(*cid),
@@ -3088,6 +3164,7 @@ impl InternalServiceRequest {
             Self::IdentityBinding { cid, .. } => Some(*cid),
             Self::BrowserConsole { cid, .. } => Some(*cid),
             Self::FetchLinkPreview { cid, .. } => Some(*cid),
+            Self::TestTurnServer { cid, .. } => Some(*cid),
             Self::AppFetch { cid, .. }
             | Self::AppFetchCredit { cid, .. }
             | Self::AppFetchCancel { cid, .. }

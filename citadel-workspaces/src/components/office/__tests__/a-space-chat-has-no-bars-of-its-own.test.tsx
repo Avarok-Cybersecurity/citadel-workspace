@@ -2,7 +2,7 @@
  * A space's chat adds no bar of its own above the messages. At 1280 by 800 five bars stood above
  * the first message (the app's, the space's, its tabs, "12 members, 8 online" and a tab row holding
  * the one tab "Messages"), and the list had 340 of 800px. The count is in the members list the
- * circles open, who is typing is said beside the composer where the eye is, and a row of one tab is
+ * circles open, who is typing is a bubble under the newest message where the reply will appear, and a row of one tab is
  * not drawn. The formats sit behind their button at every width, as they did on a phone.
  *
  * MOCKS, and why: only the socket, as in a-node-channel-shows-who-read-reacted-and-is-typing.
@@ -65,11 +65,15 @@ describe('a space\'s chat', () => {
     expect(screen.queryByTestId('node-chat-roster')).toBeNull();
   });
 
-  it('says who is typing beside the composer, after the messages', async () => {
+  it('says who is typing in a bubble after the messages, and nothing above the composer', async () => {
     await open(null);
     await act(async (): Promise<void> => { channelServer.typing('bob'); });
-    await waitFor((): void => { expect(screen.getByTestId('node-chat-typing')).toHaveTextContent('Bob Byte is typing…'); });
-    expect(follows(screen.getByText('Morning all'), screen.getByTestId('node-chat-typing'))).toBe(true);
+    await waitFor((): void => { expect(screen.getByTestId('chat-typing-bubble').dataset.typing).toBe('true'); });
+    expect(screen.getByTestId('chat-typing-who')).toHaveTextContent('Bob Byte');
+    expect(follows(screen.getByText('Morning all'), screen.getByTestId('chat-typing-bubble'))).toBe(true);
+    // Inside the scrolling list, so the composer never moves for it.
+    expect(screen.getByTestId('chat-typing-bubble').closest('[data-message-list]')).not.toBeNull();
+    expect(screen.queryByTestId('node-chat-typing')).toBeNull();
   });
 
   it('has one "+" beside the message box for a file, the formats and what was opened here, and it shows the format that is on', async () => {

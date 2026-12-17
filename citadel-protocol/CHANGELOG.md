@@ -23,6 +23,62 @@
 
 ### Changed
 
+- **A call starts relay-first and a live route moves between Direct and TURN (protocol
+  0.12.14).** Each signed P2P key-exchange stage now asks for a stage order per traffic class,
+  read from the node's `PathRanking` (by the owner's: messaging Direct first, media TURN first),
+  inside the transfer its signature covers, so the server relaying it cannot alter or strip it; a
+  signed stage at 0.12.14 or later that names none is refused. Both ends then hold the same
+  orders (`P2pPathCell::stage_orders`): media relay-first only when both asked for it, and
+  nothing at all unless both stages were signed. On a managed pair with agreed orders, every
+  attempt after the first (and every heal: `PeerCaps::ordered_by_traffic`) runs in the order of
+  what it is for, media when either end holds a call (`PathControl::hold`) or asked for one
+  (`PathControl::upgrade_for(TrafficClass::Unreliable, ..)`); the path selector can move the live
+  route sideways between Direct and TURN, both ways, when a path fails, is drained
+  (`P2pPathCell::drain`), stays below its floor, or is pinned (`pin_path`). A move opens and binds
+  the new route before it carries anything and re-sends every unacknowledged message on it; a
+  call's UDP channel follows it (`take_restored_udp`), and the TURN route it left is kept, idle,
+  until the call ends (`PathSwitchConfig::relay_keepalive_until_call_end`). Media never moves
+  onto the server relay. A pair with an end before 0.12.14, an unsigned stage, or a browser or
+  legacy-campaign end keeps today's behaviour. Once `OLDEST_PEER_PROTOCOL_VERSION` reaches
+  0.12.14 the order becomes mandatory and the older-pair path is removed (`PATH_MOVES_SINCE`).
+- **A lost route is replaced by its warm standby, a call's connection starts relay-first, and
+  a relay can be drained by name (within 0.12.14).** The route a move left while a call holds the
+  connection is kept as a warm standby (a TURN route by `relay_keepalive_until_call_end`, a
+  direct one always; `P2pPathCell::warm_standby`). When the live route is lost mid-call and the
+  standby is still open, it takes the route's place at once: every unacknowledged message is
+  re-sent on it and the call's UDP channel follows it (`take_restored_udp`), with no fall-back to
+  the server relay and no heal (under a millisecond on a local relay, against tens of
+  milliseconds for the heal, and seconds across the internet). Each end promotes on its own; the
+  wire is unchanged. A connection made for a call
+  (`ProtocolRemoteTargetExt::set_connect_intent` / `connect_to_peer_for`, or
+  `with_connect_intent` on the prefab) runs media's agreed order from its first attempt, which
+  now meets on the same rendezvous as later ones when the pair agreed orders. The standby is
+  measured from its QUIC connection's own counters (no bytes beyond the 2 s keep-alive it
+  already sends, about 70 B/s each way) and only while a switch is needed or an opportunistic
+  upgrade could use it; the figure never moves a working route by itself. A TURN route whose
+  allocation is refreshed away or expiring is drained (`TurnAllocation::renewal`), and an
+  application drains a relay it stopped trusting with `PathControl::drain_relay` /
+  `P2pPathCell::drain_relay`, which also releases a standby on it.
+- **Every P2P QUIC connection is bound to the pair's session (protocol 0.12.13).** Both ends
+  present a fresh certificate (`citadel_wire::quic::QuicIdentity`) and prove they hold its key,
+  then confirm over the pair's sealed coordination stream that they see the same two; a
+  connection whose ends do not is refused before it carries anything, reported as
+  `StageFailure::CertificateMismatch`, and the attempt goes on to its next stage or the server
+  relay. This covers the hole-punched and TURN-relayed paths, both ends, under either link-manager
+  mode. A peer before 0.12.13 is met as before and logged as transport-unbound.
+  `QuicServer::new_self_signed_direct` and `new_self_signed_relayed` take the identity to present,
+  and a P2P dial no longer consults the TLS domain a key exchange carries (it names the server's
+  certificate, not the peer's).
+- **A signed P2P key-exchange stage covers its sender's protocol version (0.12.13).** The version
+  rode beside the stage, where the server relaying it could make a peer look older and so turn
+  off the gates that version enables, the certificate binding among them. Each side now appends
+  its version to the KEM transfer its signature covers; a stage relayed with any other version is
+  refused, and so is a signed stage claimed at 0.12.13 or later that names none. The responder
+  keeps the version Stage0 proved rather than Stage2's unsigned one. A 0.12.12 peer decodes the
+  transfer as before and is taken at the version it announces; so is an account with no identity
+  key, whose stages are not signed. Nothing else on the wire changed.
+- **A relay-only peer does not run a direct step the server's plan names.** Its own TURN config is
+  the authority on what it reveals; the server's stamped plan no longer overrides it.
 - `VirtualObjectMetadata::plaintext_length` is an `ObjectLength`: a `usize` as before, and a `u64`
   on wasm32, where a node can now keep objects larger than 4 GB. The wire form is unchanged, and so
   are the TypeScript bindings; `@avarok/citadel-protocol-types` is 0.15.5 because the Rust types it

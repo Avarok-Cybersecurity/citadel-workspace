@@ -34,18 +34,23 @@ pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
     else {
         return Ok(());
     };
+    this.prune_cid_scoped_state(session_cid, Some(peer_cid));
     peer_gone(this, session_cid, peer_cid, disconnected).await
 }
 
-/// `peer_cid`'s connection, already taken out of `session_cid`: the supervisor hears the peer is
-/// lost and the windows hear it is gone.
+/// `peer_cid`'s connection, already taken out of `session_cid`, with what the agent held about
+/// the pair pruned when it was taken out: the supervisor hears the peer is lost and the windows
+/// hear it is gone.
+///
+/// The prune is the caller's, done with the removal and before any await. Done here, after the
+/// SDK was told (peer_link_failed.rs), it removed the pending request of the peer's next dial,
+/// which had arrived in between; the agent's answer to it then found nothing, and the dial hung.
 pub(crate) async fn peer_gone<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     session_cid: u64,
     peer_cid: u64,
     disconnected: DisconnectedConnection<R>,
 ) -> Result<(), NetworkError> {
-    this.prune_cid_scoped_state(session_cid, Some(peer_cid));
     let link = match &disconnected {
         DisconnectedConnection::P2P {
             peer_connection, ..

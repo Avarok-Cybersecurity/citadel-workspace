@@ -16,7 +16,8 @@ use citadel_internal_service_types::{
 use citadel_sdk::logging::{error, info};
 use citadel_sdk::prefabs::ClientServerRemote;
 use citadel_sdk::prelude::{
-    PreSharedKey, ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, VirtualTargetType,
+    PreSharedKey, ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, TrafficClass,
+    VirtualTargetType,
 };
 use uuid::Uuid;
 
@@ -32,6 +33,9 @@ pub(crate) struct Dial {
     pub session_security_settings: SessionSecuritySettings,
     pub peer_session_password: Option<PreSharedKey>,
     pub turn: Option<PeerTurnConfig>,
+    /// What the connection is for: [`TrafficClass::Unreliable`] for a call, whose first path
+    /// attempt then runs media's agreed order (relay-first), [`TrafficClass::Reliable`] otherwise.
+    pub intent: TrafficClass,
     /// The window's request, or `None` for the supervisor's own dial.
     pub request_id: Option<Uuid>,
 }
@@ -69,6 +73,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
         session_security_settings,
         peer_session_password,
         turn,
+        intent,
         request_id,
     } = request;
     let remote = this.remote();
@@ -159,7 +164,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
             // Before connecting: the peer's own PeerConnect / PeerConnectAccept supplies the
             // other half.
             super::answer::remember_window_relay(this, cid, turn.as_ref());
-            if let Err(err) = set_peer_turn(remote, cid, peer_cid, turn.as_ref()).await {
+            if let Err(err) = set_peer_turn(this, cid, peer_cid, turn.as_ref()).await {
                 let err_str = log_failure("[PeerConnect] set_peer_turn FAILED", err);
                 return InternalServiceResponse::PeerConnectFailure(PeerConnectFailure {
                     cid,
@@ -173,7 +178,12 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
             // the peer's answer itself. The 30s wrapper that stood here cut off connections that
             // were waiting on hole punching (PR #89 removed it alone; this supersedes that).
             match symmetric_identifier_handle_ref
-                .connect_to_peer_custom(session_security_settings, udp_mode, peer_session_password)
+                .connect_to_peer_for(
+                    intent,
+                    session_security_settings,
+                    udp_mode,
+                    peer_session_password,
+                )
                 .await
             {
                 Ok(mut peer_connect_success) => {

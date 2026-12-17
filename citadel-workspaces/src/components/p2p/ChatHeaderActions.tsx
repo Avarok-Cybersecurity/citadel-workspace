@@ -19,12 +19,11 @@ import { CallEntryButtons, callUnavailableReason } from '@/components/call/CallE
 import { ChatCalendarDialog, useCalendarSelf } from '@/components/calendar/chat/ChatCalendarButton';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 
+/** Placing a call. During one the header is the call (CallHeaderStrip), so there is no leave here. */
 export interface ChatHeaderCall {
   canCall: boolean;
-  inCall: boolean;
   capability: { supported: boolean; reason?: string };
   onStartCall: (video: boolean) => void;
-  onLeave: () => void;
 }
 
 export interface ChatHeaderActionsProps {
@@ -44,12 +43,12 @@ const filesLabel = (peerName: string, open: boolean): string => (open ? `Files s
 
 /** `onCalendar`: opens the chat's Calendar; null where there is none to open. */
 function Actions({ peerName, onSettingsClick, onOpenFiles, onShare, call, onCalendar }: ChatHeaderActionsProps & { onCalendar: (() => void) | null }): JSX.Element {
-  const noCall: string | null = call === undefined || call.inCall ? null : callUnavailableReason(peerName, call.canCall, call.capability);
+  const noCall: string | null = call === undefined ? null : callUnavailableReason(peerName, call.canCall, call.capability);
   const phone: boolean = useIsMobile();
   return (
     // One group, so the header's justify-between separates exactly two things. 44px targets on a phone.
     <div className="flex shrink-0 items-center gap-1 max-md:gap-0 max-md:[&_button]:h-[44px] max-md:[&_button]:w-[44px]" data-testid="chat-header-actions">
-      {call && !(phone && noCall !== null) && <CallEntryButtons targetName={peerName} canCall={call.canCall} inCall={call.inCall} capability={call.capability} onStartCall={call.onStartCall} onLeave={call.onLeave} video />}
+      {call && !(phone && noCall !== null) && <CallEntryButtons targetName={peerName} canCall={call.canCall} capability={call.capability} onStartCall={call.onStartCall} video />}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="More chat actions" className={ICON} data-testid="chat-more-actions">

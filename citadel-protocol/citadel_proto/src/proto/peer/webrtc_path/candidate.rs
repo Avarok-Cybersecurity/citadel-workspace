@@ -74,6 +74,7 @@ where
         p2p_primary_stream: primary_tx.clone(),
         from_listener,
         route_id,
+        revival: None,
     };
     let proof = RouteProof {
         peer: peer_proof,

@@ -7,12 +7,12 @@
 //! that moment.
 
 use crate::kernel::reconnect::instance::Instance;
-use crate::kernel::requests::peer::turn::path_report;
+use crate::kernel::requests::peer::turn::{path_report, relay_report};
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::supervisor::{Signal, Supervisors};
 use crate::kernel::Connection;
 use citadel_internal_service_types::{
-    InternalServiceResponse, P2pPathReport, PeerPathChangedNotification,
+    InternalServiceResponse, P2pPathReport, PeerPathChangedNotification, RelayReport,
 };
 use citadel_sdk::logging::info;
 use citadel_sdk::logging::warn;
@@ -27,12 +27,14 @@ use tokio::sync::watch;
 /// report and the first forwarded notification.
 pub(crate) struct PathWatch {
     rx: watch::Receiver<P2pPathStatus>,
+    cell: P2pPathCell,
 }
 
 impl PathWatch {
     pub(crate) fn new(cell: &P2pPathCell) -> Self {
         Self {
             rx: cell.subscribe(),
+            cell: cell.clone(),
         }
     }
 
@@ -64,6 +66,7 @@ impl PathWatch {
     ) {
         let path = path_report(self.rx.borrow().path);
         supervisors.signal(cid, Signal::PeerUp(peer_cid, path, connection));
+        let cell = self.cell;
         crate::telemetry::span::spawn_in_current_span(follow(
             self.rx,
             move |previous, status| {
@@ -71,7 +74,7 @@ impl PathWatch {
                     ask_for_udp_back(&supervisors, cid, peer_cid);
                 }
                 supervisors.signal(cid, Signal::PeerPath(peer_cid, path_report(status.path)));
-                let notification = notification(cid, peer_cid, status);
+                let notification = notification(cid, peer_cid, status, RouteFacts::of(&cell));
                 if notification.is_some_and(|n| route.send(n).is_empty()) {
                     info!(target: "citadel", "[PeerPath] No localhost connection owns CID {cid}; path change for peer {peer_cid} dropped");
                 }
@@ -173,16 +176,37 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
     );
 }
 
+/// What the SDK knows of the current route besides its kind, read when its change is reported.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RouteFacts {
+    pub(crate) relay: Option<RelayReport>,
+    pub(crate) rtt_ms: Option<u32>,
+}
+
+impl RouteFacts {
+    /// The cell records these before it publishes the change being reported.
+    pub(crate) fn of(cell: &P2pPathCell) -> Self {
+        Self {
+            relay: cell.relay().map(relay_report),
+            rtt_ms: cell
+                .smoothed_rtt()
+                .map(|rtt| u32::try_from(rtt.as_millis()).unwrap_or(u32::MAX)),
+        }
+    }
+}
+
 /// The notification for `status`, or `None` once the connection has closed (its end is reported
-/// by the disconnect path, not as a path).
+/// by the disconnect path, not as a path). A relay is named only on a TURN path.
 pub(crate) fn notification(
     cid: u64,
     peer_cid: u64,
     status: P2pPathStatus,
+    facts: RouteFacts,
 ) -> Option<InternalServiceResponse> {
     if status.closed {
         return None;
     }
+    let on_turn = status.path == citadel_sdk::prelude::P2pPath::Turn;
     Some(InternalServiceResponse::PeerPathChangedNotification(
         PeerPathChangedNotification {
             cid,
@@ -190,6 +214,9 @@ pub(crate) fn notification(
             path: path_report(status.path),
             upgrading: status.upgrading,
             request_id: None,
+            relayed_both: on_turn && status.relayed_both,
+            relay: facts.relay.filter(|_| on_turn),
+            rtt_ms: facts.rtt_ms,
         },
     ))
 }

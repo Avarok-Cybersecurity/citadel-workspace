@@ -4,6 +4,7 @@ import NotificationService from '@/lib/notification-service';
 import { debugLog } from '@/lib/debug-config';
 import { isOwnGroupMessage } from './own-message';
 import { groupInFront } from './group-in-front';
+import { groupNoticeTitle } from './group-notice-title';
 
 /**
  * Raise a bell notification for an incoming group message.
@@ -22,8 +23,11 @@ import { groupInFront } from './group-in-front';
 let started: boolean = false;
 
 /** Idempotent, like the store's own bindings: the first consumer arms it. */
-/** `selfUsername` reads the signed-in account's username; see startGroupEventBindings. */
-export function startGroupNotificationBindings(selfUsername: () => string | undefined): void {
+/**
+ * `selfUsername` reads the signed-in account's username (see startGroupEventBindings); `groupName`
+ * the name the sidebar shows for a group, so the title says where as well as who.
+ */
+export function startGroupNotificationBindings(selfUsername: () => string | undefined, groupName: (groupId: string) => string | undefined): void {
   if (started) return;
   started = true;
 
@@ -50,7 +54,7 @@ export function startGroupNotificationBindings(selfUsername: () => string | unde
 
     debugLog('GroupNotifications', 'raising notification for group', data.groupId);
     NotificationService.getInstance().addMessageNotification(
-      data.senderName || 'New group message',
+      groupNoticeTitle(data.senderName, groupName(data.groupId)),
       data.content,
       data.senderId,
       // 3. Keyed by group and content, not by a random id: a redelivered

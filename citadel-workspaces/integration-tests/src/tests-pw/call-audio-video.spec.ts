@@ -245,7 +245,9 @@ test.describe.serial('Audio and video calling', () => {
     // wrong in on a privacy control. So the name stays put and `aria-pressed`
     // carries the state, which is what this now reads.
     await expect(sessionA.page.getByTestId('call-toggle-mic')).toHaveAttribute('aria-pressed', 'false');
-    await expect(sessionB.page.getByText('muted')).toBeVisible({ timeout: 30_000 });
+    // Said in the call's header, in words (CallStripStatus): the peer's face and tile also carry an
+    // sr-only "muted", so the bare text is no longer one element.
+    await expect(sessionB.page.getByTestId('call-muted-note')).toHaveText(/ is muted$/, { timeout: 30_000 });
   });
 
   test('leaving ends the call on both sides', async () => {

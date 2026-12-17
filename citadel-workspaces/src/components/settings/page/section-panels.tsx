@@ -40,6 +40,7 @@ function AdvancedPanel(): JSX.Element {
 type Later = LazyExoticComponent<ComponentType>;
 const General: Later = lazy(() => import('@/components/admin/workspace-settings/WorkspaceGeneralSettings').then((m) => ({ default: m.WorkspaceGeneralSettings })));
 const Members: Later = lazy(() => import('@/components/members/MembersAndRoles').then((m) => ({ default: m.MembersAndRoles })));
+const Network: Later = lazy(() => import('@/components/admin/workspace-settings/network/NetworkSection').then((m) => ({ default: m.NetworkSection })));
 const Apps: Later = lazy(() => import('./AppsSection').then((m) => ({ default: m.AppsSection })));
 const Billing: Later = lazy(() => import('./BillingSection').then((m) => ({ default: m.BillingSection })));
 
@@ -54,6 +55,7 @@ export function SectionPanel({ section, signedIn }: PanelProps & { section: Sett
     case 'advanced': return <AdvancedPanel />;
     case 'general': return <General />;
     case 'members': return <Members />;
+    case 'network': return <Network />;
     case 'apps': return <Apps />;
     case 'billing': return <Billing />;
   }
@@ -70,6 +72,7 @@ export function sectionSummary(section: SettingsSection, workspaceName: string):
     case 'advanced': return 'For this device: updates to the local agent, and internals.';
     case 'general': return `The name, icon and rules of ${workspaceName}. Every member sees the name and icon.`;
     case 'members': return `Everyone in ${workspaceName}. A role sets what someone can do everywhere; a space can add to it.`;
+    case 'network': return "Relays carry encrypted traffic when two members can't connect directly. They forward ciphertext and can't read it.";
     case 'apps': return `Apps add tabs and tools to ${workspaceName}.`;
     case 'billing': return `The plan ${workspaceName} is on.`;
   }

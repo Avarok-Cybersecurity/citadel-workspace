@@ -24,6 +24,9 @@ pub enum TurnPolicy {
 }
 
 /// One `RTCIceServer` entry. `credential` is a TURN password: redacted from `Debug`.
+///
+/// `label` and `region` name the relay as the app shows it (the workspace server's
+/// `GetIceServers` answer carries them); absent from an older server. Never a host or address.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -32,6 +35,17 @@ pub struct IceServer {
     pub username: Option<String>,
     #[debug(with = secret_opt_debug_fmt)]
     pub credential: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub label: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub region: Option<String>,
+    /// This relay's rank among the entries: lower is preferred (ours 0, Cloudflare's 10), so an
+    /// agent picks ours unless measurably slower. Absent ranks below every number.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub priority: Option<u8>,
 }
 
 fn secret_opt_debug_fmt(value: &Option<String>, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -68,6 +82,18 @@ pub enum P2pPathReport {
     ServerRelay,
 }
 
+/// Which TURN relay carries a [`P2pPathReport::Turn`] path, as the app shows it: the `label` and
+/// `region` its [`IceServer`] entry gave. Never a host or an address.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct RelayReport {
+    pub label: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub region: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +106,9 @@ mod tests {
                 urls: vec!["turns:turn.example:443?transport=tcp".to_string()],
                 username: Some("user".to_string()),
                 credential: Some("hunter2-turn-password".to_string()),
+                label: None,
+                region: None,
+                priority: None,
             }],
             expires_at: 1,
         };
@@ -125,11 +154,22 @@ mod tests {
     fn a_peer_connect_with_turn_round_trips_in_the_agreed_shape() {
         let json = serde_json::json!({
             "policy": "relay_only",
-            "ice_servers": [{"urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c"}],
+            "ice_servers": [{"urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c", "label": "Avarok relay 1", "region": "US East", "priority": 0}],
             "expires_at": 1_800_000_000u64,
         });
         let parsed: PeerTurnConfig = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(parsed.policy, TurnPolicy::RelayOnly);
         assert_eq!(serde_json::to_value(&parsed).unwrap(), json);
+    }
+
+    /// A UI that predates relay names sends entries without them.
+    #[test]
+    fn an_ice_server_without_a_relay_name_still_parses() {
+        let json = serde_json::json!({"urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c"});
+        let parsed: IceServer = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            (parsed.label, parsed.region, parsed.priority),
+            (None, None, None)
+        );
     }
 }

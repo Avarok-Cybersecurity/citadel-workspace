@@ -112,6 +112,9 @@ impl LinkCore {
         plan: PathPlan,
         out: &mut Vec<LinkCommand>,
     ) {
+        if self.side_meeting(attempt) {
+            return self.side_met(now, attempt, Ok(plan), out);
+        }
         if !matches!(self.state, LinkState::Resolving { .. }) || !self.current_attempt(attempt) {
             return;
         }
@@ -127,6 +130,9 @@ impl LinkCore {
         failure: StageFailure,
         out: &mut Vec<LinkCommand>,
     ) {
+        if self.side_meeting(attempt) {
+            return self.side_met(now, attempt, Err(failure), out);
+        }
         if !matches!(self.state, LinkState::Resolving { .. }) || !self.current_attempt(attempt) {
             return;
         }

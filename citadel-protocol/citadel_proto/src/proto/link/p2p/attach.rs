@@ -12,15 +12,27 @@ use super::stream_end::{carry_stream, CarriedStream};
 use super::wrap::WrappedP2pStream;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::udp_internal_interface::UdpSplittableTypes;
-use crate::proto::peer::p2p_conn_handler::generic_error;
+use crate::proto::peer::p2p_conn_handler::{generic_error, DirectP2PRemote};
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::P2PDisconnectSignal;
 
+/// How a route becomes the connection's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Attach {
+    /// An upgrade (or a duplicate of one): the dual-connect tie-breaker decides.
+    Upgrade,
+    /// A sideways move from the route `from_route`, which is handed back still running
+    /// (`peer::route_move`).
+    Move { from_route: u64 },
+}
+
 /// Attaches `wrapped` as its connection's direct (or TURN) route. Refused, with nothing left
-/// behind, when the connection it was bound to no longer exists.
+/// behind, when the connection it was bound to no longer exists. A move returns the route it
+/// left.
 pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
     wrapped: WrappedP2pStream<R, T>,
-) -> std::io::Result<()> {
+    how: Attach,
+) -> std::io::Result<Option<DirectP2PRemote>> {
     let WrappedP2pStream {
         session: sess,
         facts,
@@ -38,6 +50,8 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         inbound_handle,
         remote,
         stopper_rx,
+        handshake_rtt,
+        quic_conn,
     } = wrapped;
     let implcid = session_cid.get().unwrap_or(0);
     let writer_future = CitadelSession::<R, T>::outbound_stream(
@@ -58,9 +72,15 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
     let (p2p_dc_tx, p2p_dc_rx) = channel::<P2PDisconnectSignal>();
 
     let mut state_container = inner_mut_state!(sess.state_container);
-    state_container
-        .insert_direct_p2p_connection(remote, peer_cid, implcid, Some(p2p_dc_tx))
-        .map_err(|err| generic_error(err.into_string()))?;
+    let left = match how {
+        Attach::Upgrade => state_container
+            .insert_direct_p2p_connection(remote, peer_cid, implcid, Some(p2p_dc_tx))
+            .map(|()| None),
+        Attach::Move { from_route } => state_container
+            .move_direct_p2p_connection(remote, peer_cid, from_route, Some(p2p_dc_tx))
+            .map(Some),
+    }
+    .map_err(|err| generic_error(err.into_string()))?;
 
     if let Some(endpoint) = state_container
         .active_virtual_connections
@@ -72,7 +92,16 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
             .as_ref()
             .is_some_and(|remote| remote.route_id == route_id);
         if is_current {
-            endpoint.p2p_path.set(facts.path);
+            let quality = crate::proto::peer::p2p_path_quality::RouteQuality {
+                relay: facts.relay.clone(),
+                rtt: Some(handshake_rtt),
+            };
+            endpoint.p2p_path.set_attached(facts.path, quality);
+            super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn);
+            if let (Some(renewal), Some(relay)) = (facts.renewal.clone(), facts.relay.relay.clone())
+            {
+                super::drain::drain_when_going_away(endpoint.p2p_path.clone(), relay, renewal);
+            }
         }
     }
 
@@ -112,5 +141,5 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         reader: reader_future,
         stopper: stopper_rx,
     });
-    Ok(())
+    Ok(left)
 }

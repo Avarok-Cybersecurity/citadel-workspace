@@ -204,6 +204,13 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
     /// Server side, when managed: each session's reattach state (`proto::link::reattach`).
     pub(crate) reattach_holds: Option<crate::proto::link::reattach::ReattachHolds>,
+    /// When a connection may switch to a better path (`PathSwitchConfig`; P3 acts on it).
+    path_switch: citadel_types::proto::PathSwitchConfig,
+    /// How relays of different priority are chosen among; stamped on every attempt's config.
+    turn_preference: citadel_types::proto::TurnPreference,
+    /// Which kind of path each traffic class prefers (P3 ranks with it); the only source of
+    /// whether TURN races our relays first, stamped on every attempt's config.
+    path_ranking: citadel_types::proto::PathRanking,
 }
 
 use crate::proto::server_limits::{admit_provisional, ServerLoad};
@@ -259,6 +266,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         revfs_keys: Option<citadel_crypt::revfs_seal::RevfsKeys>,
         p2p_kex_identity: Option<crate::proto::peer::kex_auth::P2pKexIdentities>,
         server_load: Option<ServerLoad>,
+        path_switch: citadel_types::proto::PathSwitchConfig,
+        turn_preference: citadel_types::proto::TurnPreference,
+        path_ranking: citadel_types::proto::PathRanking,
     ) -> Self {
         let incoming_cxn_count = 0;
         let reattach_holds = link_mode
@@ -297,9 +307,22 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             direct_transports,
             server_load,
             reattach_holds,
+            path_switch,
+            turn_preference,
+            path_ranking,
         };
 
         Self::from(inner)
+    }
+
+    /// When a connection may switch to a better path (`p2p_select_driver`).
+    pub(crate) fn path_switch_config(&self) -> citadel_types::proto::PathSwitchConfig {
+        inner!(self).path_switch.clone()
+    }
+
+    /// Which kind of path each traffic class prefers (`p2p_select_driver`).
+    pub(crate) fn path_ranking(&self) -> citadel_types::proto::PathRanking {
+        inner!(self).path_ranking.clone()
     }
 
     /// A server's limits and the state they keep; `None` on a node that is not a server.
@@ -1488,9 +1511,33 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .1;
         let mut state_container = inner_mut_state!(sess.state_container);
         match config {
-            Some(config) => state_container.peer_turn_configs.insert(peer_cid, config),
+            Some(mut config) => {
+                config.stamp(&this.turn_preference, &this.path_ranking);
+                state_container.peer_turn_configs.insert(peer_cid, config)
+            }
             None => state_container.peer_turn_configs.remove(&peer_cid),
         };
+        Ok(())
+    }
+
+    /// Records what the next P2P connection with `peer_cid` is for (`SetPeerConnectIntent`).
+    pub fn set_peer_connect_intent(
+        &self,
+        session_cid: u64,
+        peer_cid: u64,
+        traffic: citadel_types::proto::TrafficClass,
+    ) -> Result<(), NetworkError> {
+        let this = inner!(self);
+        let sess = &this
+            .sessions
+            .sole(session_cid)
+            .ok_or_else(|| error!(ErrorCode::SessionManagerNotActiveSession, session_cid))?
+            .1;
+        crate::proto::peer::connect_intent::record(
+            &mut inner_mut_state!(sess.state_container),
+            peer_cid,
+            traffic,
+        );
         Ok(())
     }
 
