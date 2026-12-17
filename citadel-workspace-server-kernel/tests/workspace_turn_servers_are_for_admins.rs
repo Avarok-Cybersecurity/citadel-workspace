@@ -6,7 +6,8 @@
 
 use citadel_workspace_types::structs::Permission;
 use citadel_workspace_types::workspace_turn::{
-    WorkspaceTurnCredentialKind, WorkspaceTurnPriority as P, WorkspaceTurnRequest as Req,
+    WorkspaceTurnCredentialKind, WorkspaceTurnPriority as P, WorkspaceTurnRefusal,
+    WorkspaceTurnRequest as Req,
 };
 use common::member_test_utils::{member_holding, seed_role};
 use common::roles_fixture::{ADMIN_ROLE_ID, GUEST_ROLE_ID, MEMBER_ROLE_ID, OWNER_ROLE_ID};
@@ -104,6 +105,10 @@ async fn a_member_or_guest_is_refused_every_management_request() {
             assert!(
                 refusal(&answer).is_some_and(|r| r.contains("ManageNetwork")),
                 "{user} was not refused: {answer:?}"
+            );
+            assert_eq!(
+                refusal_kind(&answer),
+                Some(WorkspaceTurnRefusal::Permission)
             );
         }
     }

@@ -75,6 +75,7 @@ fn the_relay_tap_ignores_a_pairing_frame() {
             tag: 1,
             grant: None,
             reason: None,
+            refusal: None,
         },
     ));
     assert!(matches!(

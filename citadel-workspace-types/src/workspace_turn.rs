@@ -10,6 +10,7 @@
 //! static pair, the pair itself, held in the agent's memory.
 
 use crate::ice::IceServer;
+pub use crate::workspace_turn_answers::{WorkspaceTurnLimits, WorkspaceTurnRefusal};
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -174,18 +175,23 @@ pub enum WorkspaceTurnRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum WorkspaceTurnResponse {
+    /// The list, with the limits a draft is checked against.
     Servers {
         servers: Vec<WorkspaceTurnServer>,
+        limits: WorkspaceTurnLimits,
     },
     /// For an agent; carries credentials, so an agent never forwards it to a window. `None`
-    /// with `reason` when there is nothing for this account.
+    /// with `reason` and `refusal` when there is nothing for this account, or the server failed.
     Relays {
         #[ts(type = "bigint")]
         tag: u64,
         grant: Option<WorkspaceRelayGrant>,
         reason: Option<String>,
+        refusal: Option<WorkspaceTurnRefusal>,
     },
+    /// Every failed admin request, including the server's own failures (`Internal`).
     Refused {
         reason: String,
+        refusal: WorkspaceTurnRefusal,
     },
 }

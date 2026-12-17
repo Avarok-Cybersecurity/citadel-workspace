@@ -5,7 +5,7 @@ use crate::workspace_relays::WorkspaceRelaysCodec;
 use citadel_internal_service::kernel::workspace_relays::{RelaySignal, WorkspaceRelayCodec};
 use citadel_workspace_types::ice::IceServer;
 use citadel_workspace_types::workspace_turn::{
-    WorkspaceRelayGrant, WorkspaceTurnRequest, WorkspaceTurnResponse,
+    WorkspaceRelayGrant, WorkspaceTurnRefusal, WorkspaceTurnRequest, WorkspaceTurnResponse,
 };
 use citadel_workspace_types::{
     WorkspaceProtocolPayload, WorkspaceProtocolRequest, WorkspaceProtocolResponse,
@@ -37,6 +37,7 @@ fn a_relays_answer_is_read_whole() {
         tag: 9,
         grant: Some(grant()),
         reason: None,
+        refusal: None,
     }));
     let RelaySignal::Answer {
         tag: 9,
@@ -64,6 +65,7 @@ fn a_refusal_is_an_answer_with_its_reason() {
         tag: 3,
         grant: None,
         reason: Some("no TURN servers".into()),
+        refusal: Some(WorkspaceTurnRefusal::NoneConfigured),
     }));
     assert_eq!(
         signal,
@@ -82,6 +84,7 @@ fn other_frames_are_unrelated() {
     // Serialises as `"reason":"Relays"`, so it passes the prefilter and is parsed.
     let listed = frame(WorkspaceTurnResponse::Refused {
         reason: "Relays".into(),
+        refusal: WorkspaceTurnRefusal::Internal,
     });
     for other in [listed, b"{\"Relays\":".to_vec(), b"not json".to_vec()] {
         assert_eq!(

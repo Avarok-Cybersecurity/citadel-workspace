@@ -94,6 +94,7 @@ pub mod terms;
 pub mod time_zones;
 pub mod turn_usage;
 pub mod workspace_turn;
+pub mod workspace_turn_answers;
 #[cfg(test)]
 mod workspace_turn_tests;
 pub mod workspace_turn_validate;
