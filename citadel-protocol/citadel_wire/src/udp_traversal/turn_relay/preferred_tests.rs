@@ -72,7 +72,7 @@ async fn when_everything_fails_the_error_is_our_relays() {
     assert_eq!(won.unwrap_err().to_string(), "vps");
 }
 
-/// Negative control: without `prefer_owned` the priorities are ignored and the first wins.
+/// Negative control: without `owned_first` the priorities are ignored and the first wins.
 #[tokio::test(start_paused = true)]
 async fn a_plain_race_ignores_priority() {
     let servers = [
@@ -84,13 +84,9 @@ async fn a_plain_race_ignores_priority() {
             .with_priority(10),
     ];
     let refs: Vec<_> = servers.iter().collect();
-    let plain = TurnPreference {
-        prefer_owned: false,
-        ..TurnPreference::OWNER_DEFAULT
-    };
-    let (one, none) = tiers(&refs, &plain);
+    let (one, none) = tiers(&refs, false);
     assert_eq!((one.len(), none.len()), (2, 0));
-    let (ours, rest) = tiers(&refs, &TurnPreference::OWNER_DEFAULT);
+    let (ours, rest) = tiers(&refs, true);
     assert_eq!(ours[0].url.host, "vps");
     assert_eq!(rest[0].url.host, "cf");
     // And the same timings as above then go to Cloudflare, which answered first.
@@ -98,7 +94,7 @@ async fn a_plain_race_ignores_priority() {
         attempts(&[("vps", 70, true), ("cf", 50, true)]),
         attempts(&[]),
         Duration::ZERO,
-        &plain,
+        &TurnPreference::OWNER_DEFAULT,
     )
     .await;
     assert_eq!(won.unwrap().unwrap(), "cf");
@@ -113,7 +109,7 @@ fn an_unranked_server_ranks_below_every_priority() {
             .with_priority(255),
     ];
     let refs: Vec<_> = servers.iter().collect();
-    let (ours, rest) = tiers(&refs, &TurnPreference::OWNER_DEFAULT);
+    let (ours, rest) = tiers(&refs, true);
     assert_eq!(
         (ours[0].url.host.as_str(), rest[0].url.host.as_str()),
         ("y", "x")

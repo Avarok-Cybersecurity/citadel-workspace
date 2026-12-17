@@ -83,6 +83,7 @@ pub struct NodeBuilder<R: Ratchet = StackedRatchet, T: PlatformOps = DefaultTran
     direct_transports: citadel_proto::prelude::DirectTransports,
     path_switch: Option<citadel_proto::prelude::PathSwitchConfig>,
     turn_preference: Option<citadel_proto::prelude::TurnPreference>,
+    path_ranking: Option<citadel_proto::prelude::PathRanking>,
     #[cfg(target_family = "wasm")]
     serverless_config: Option<ServerlessConfig>,
     _ratchet: PhantomData<R>,
@@ -126,6 +127,7 @@ impl<R: Ratchet, T: PlatformOps> Default for NodeBuilder<R, T> {
             direct_transports: citadel_proto::prelude::DirectTransports::PLATFORM,
             path_switch: None,
             turn_preference: None,
+            path_ranking: None,
             #[cfg(target_family = "wasm")]
             serverless_config: None,
             _ratchet: Default::default(),
@@ -225,6 +227,7 @@ impl<R: Ratchet + ContextRequirements, T: PlatformOps> NodeBuilder<R, T> {
         let direct_transports = self.direct_transports;
         let path_switch = resolved_path_switch(self.path_switch.take());
         let turn_preference = resolved_turn_preference(self.turn_preference.take());
+        let path_ranking = resolved_path_ranking(self.path_ranking.take());
         #[cfg(target_family = "wasm")]
         let serverless_config = self.serverless_config.take();
 
@@ -307,6 +310,7 @@ impl<R: Ratchet + ContextRequirements, T: PlatformOps> NodeBuilder<R, T> {
                     direct_transports,
                     path_switch,
                     turn_preference,
+                    path_ranking,
                 };
 
                 log::trace!(target: "citadel", "[NodeBuilder] Creating KernelExecutor ...");
@@ -724,4 +728,4 @@ mod link_mode;
 use link_mode::required_link_mode;
 #[path = "node_builder_path_switch.rs"]
 mod path_switch;
-use path_switch::{resolved_path_switch, resolved_turn_preference};
+use path_switch::{resolved_path_ranking, resolved_path_switch, resolved_turn_preference};

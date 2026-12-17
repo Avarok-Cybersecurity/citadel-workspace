@@ -208,6 +208,9 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     path_switch: citadel_types::proto::PathSwitchConfig,
     /// How relays of different priority are chosen among; stamped on every attempt's config.
     turn_preference: citadel_types::proto::TurnPreference,
+    /// Which kind of path each traffic class prefers (P3 ranks with it); the only source of
+    /// whether TURN races our relays first, stamped on every attempt's config.
+    path_ranking: citadel_types::proto::PathRanking,
 }
 
 use crate::proto::server_limits::{admit_provisional, ServerLoad};
@@ -265,6 +268,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         server_load: Option<ServerLoad>,
         path_switch: citadel_types::proto::PathSwitchConfig,
         turn_preference: citadel_types::proto::TurnPreference,
+        path_ranking: citadel_types::proto::PathRanking,
     ) -> Self {
         let incoming_cxn_count = 0;
         let reattach_holds = link_mode
@@ -305,6 +309,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             reattach_holds,
             path_switch,
             turn_preference,
+            path_ranking,
         };
 
         Self::from(inner)
@@ -315,6 +320,12 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
     #[allow(dead_code)]
     pub(crate) fn path_switch_config(&self) -> citadel_types::proto::PathSwitchConfig {
         inner!(self).path_switch.clone()
+    }
+
+    /// Which kind of path each traffic class prefers. Read by P3's switching through `rank`.
+    #[allow(dead_code)]
+    pub(crate) fn path_ranking(&self) -> citadel_types::proto::PathRanking {
+        inner!(self).path_ranking.clone()
     }
 
     /// A server's limits and the state they keep; `None` on a node that is not a server.
@@ -1504,7 +1515,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         let mut state_container = inner_mut_state!(sess.state_container);
         match config {
             Some(mut config) => {
-                config.preference = this.turn_preference.clone();
+                config.stamp(&this.turn_preference, &this.path_ranking);
                 state_container.peer_turn_configs.insert(peer_cid, config)
             }
             None => state_container.peer_turn_configs.remove(&peer_cid),

@@ -203,17 +203,33 @@ pub struct TurnRelayConfig {
     /// How servers of different priority are chosen among: the node's (`NodeBuilder::
     /// with_turn_preference`), set when the node takes the config for an attempt.
     pub preference: citadel_types::proto::TurnPreference,
+    /// Whether servers are ranked by priority at all, our relays first: the node's
+    /// `PathRanking::prefers_owned_relay`, stamped with [`Self::preference`].
+    pub owned_first: bool,
 }
 
 impl TurnRelayConfig {
     /// A config ranking servers by [`TurnPreference::OWNER_DEFAULT`](citadel_types::proto::
-    /// TurnPreference::OWNER_DEFAULT) until the node stamps its own.
+    /// TurnPreference::OWNER_DEFAULT) and [`PathRanking::OWNER_DEFAULT`](citadel_types::proto::
+    /// PathRanking::OWNER_DEFAULT) until the node stamps its own.
     pub fn new(servers: Vec<TurnServerCredential>, policy: TurnPolicy) -> Self {
         Self {
             servers,
             policy,
             preference: citadel_types::proto::TurnPreference::OWNER_DEFAULT,
+            owned_first: citadel_types::proto::PathRanking::OWNER_DEFAULT.prefers_owned_relay(),
         }
+    }
+
+    /// Takes the node's relay settings for this attempt: its preference, and from its path
+    /// ranking whether our relays are raced first.
+    pub fn stamp(
+        &mut self,
+        preference: &citadel_types::proto::TurnPreference,
+        ranking: &citadel_types::proto::PathRanking,
+    ) {
+        self.preference = preference.clone();
+        self.owned_first = ranking.prefers_owned_relay();
     }
 
     /// Servers whose credentials are still valid at `now`, in configured order.

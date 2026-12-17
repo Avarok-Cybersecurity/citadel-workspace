@@ -1,17 +1,16 @@
 //! Which TURN relay wins when several allocate (owner addition, 2026-12-16): our own relays rank
 //! above Cloudflare's unless they are not fast enough. A server's rank is its `priority` (lower is
 //! preferred, as in DNS SRV), given by whoever lists it (deploy/turn/inventory.json for ours); this
-//! is the rule that reads it.
+//! is the rule that reads it. WHETHER our relays are preferred is not here: it follows from the
+//! node's [`PathRanking`](super::PathRanking) (`prefers_owned_relay`), its only source.
 
 use std::time::Duration;
 
-/// How a node chooses among TURN servers of different priority.
+/// How a node chooses among TURN servers of different priority, when its ranking prefers ours:
+/// the preferred ones are raced first and a lower-priority one wins only when they fail or are
+/// slower by more than [`Self::slower_margin`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnPreference {
-    /// Rank servers by priority: the preferred ones are raced first and a lower-priority one wins
-    /// only when they fail or are slower by more than [`Self::slower_margin`]. `false` is a plain
-    /// race, the first allocation winning whatever its priority.
-    pub prefer_owned: bool,
     /// How much slower a preferred relay's allocation may be than a lower-priority one's and
     /// still win.
     pub slower_margin: Duration,
@@ -21,9 +20,8 @@ pub struct TurnPreference {
 }
 
 impl TurnPreference {
-    /// Our relays first, 25 ms of slack, a 500 ms head start (one stagger of the race).
+    /// 25 ms of slack and a 500 ms head start (one stagger of the race).
     pub const OWNER_DEFAULT: Self = Self {
-        prefer_owned: true,
         slower_margin: Duration::from_millis(25),
         preferred_head_start: Duration::from_millis(500),
     };
@@ -42,9 +40,8 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn the_defaults_prefer_our_relays_within_25_ms_after_a_500_ms_head_start() {
+    fn the_defaults_allow_25_ms_after_a_500_ms_head_start() {
         let p = TurnPreference::default();
-        assert!(p.prefer_owned);
         assert_eq!(p.slower_margin, Duration::from_millis(25));
         assert_eq!(p.preferred_head_start, Duration::from_millis(500));
         assert_eq!(p, TurnPreference::OWNER_DEFAULT);

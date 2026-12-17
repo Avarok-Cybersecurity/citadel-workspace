@@ -103,4 +103,7 @@ pub struct KernelExecutorArguments<K, R: Ratchet, T: PlatformOps> {
     pub path_switch: citadel_types::proto::PathSwitchConfig,
     /// How relays of different priority are chosen among (`turn_relay::preferred`).
     pub turn_preference: citadel_types::proto::TurnPreference,
+    /// Which kind of path each traffic class prefers (P3; carried, and the source of whether TURN
+    /// races our relays first).
+    pub path_ranking: citadel_types::proto::PathRanking,
 }

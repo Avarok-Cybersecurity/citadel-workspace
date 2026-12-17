@@ -29,16 +29,18 @@ pub struct RankedAllocation {
     pub samples: Vec<AllocationSample>,
 }
 
-/// Allocates on `servers` as the module documentation says. The error is the preferred tier's
-/// first failure, else the other tier's.
+/// Allocates on `servers` as the module documentation says, ranking by priority when
+/// `owned_first` (the node's `PathRanking::prefers_owned_relay`). The error is the preferred
+/// tier's first failure, else the other tier's.
 pub async fn allocate_ranked(
     servers: &[&TurnServerCredential],
     tls: Option<Arc<rustls::ClientConfig>>,
     order: TransportOrder,
     preference: &TurnPreference,
+    owned_first: bool,
 ) -> io::Result<RankedAllocation> {
     let samples = Arc::new(Mutex::new(Vec::new()));
-    let (preferred, rest) = tiers(servers, preference);
+    let (preferred, rest) = tiers(servers, owned_first);
     let attempts = |tier: Vec<&TurnServerCredential>| {
         let servers: Vec<TurnServerCredential> =
             interleaved(&tier, order).into_iter().cloned().collect();
@@ -72,15 +74,15 @@ pub async fn allocate_ranked(
         })
 }
 
-/// The preferred tier and the rest, each in configured order. Without `prefer_owned`, or when
+/// The preferred tier and the rest, each in configured order. Without `owned_first`, or when
 /// every server shares one priority, everything is one tier: a plain race.
 fn tiers<'a>(
     servers: &[&'a TurnServerCredential],
-    preference: &TurnPreference,
+    owned_first: bool,
 ) -> (Vec<&'a TurnServerCredential>, Vec<&'a TurnServerCredential>) {
     let rank = |s: &TurnServerCredential| s.priority.map_or(u16::from(u8::MAX) + 1, u16::from);
     let best = servers.iter().map(|s| rank(s)).min();
-    match preference.prefer_owned {
+    match owned_first {
         true => servers.iter().partition(|s| Some(rank(s)) == best),
         false => (servers.to_vec(), Vec::new()),
     }

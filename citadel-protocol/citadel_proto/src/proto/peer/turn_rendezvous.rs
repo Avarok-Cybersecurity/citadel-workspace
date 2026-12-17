@@ -38,7 +38,14 @@ pub(super) async fn allocate_first_usable(
     order: TransportOrder,
 ) -> io::Result<RankedAllocation> {
     let servers: Vec<_> = config.usable_servers(SystemTime::now()).collect();
-    allocate_ranked(&servers, Some(tls), order, &config.preference).await
+    allocate_ranked(
+        &servers,
+        Some(tls),
+        order,
+        &config.preference,
+        config.owned_first,
+    )
+    .await
 }
 
 pub(super) fn unspecified_like(addr: SocketAddr) -> SocketAddr {

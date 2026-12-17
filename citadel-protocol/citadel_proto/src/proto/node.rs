@@ -118,6 +118,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
         direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
         path_switch: citadel_types::proto::PathSwitchConfig,
         turn_preference: citadel_types::proto::TurnPreference,
+        path_ranking: citadel_types::proto::PathRanking,
     ) -> io::Result<(
         NodeRemote<R>,
         Pin<Box<dyn RuntimeFuture>>,
@@ -206,6 +207,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
             server_load,
             path_switch,
             turn_preference,
+            path_ranking,
         );
 
         log::info!(target: "citadel", "Links: {:?}", session_manager.link_mode());

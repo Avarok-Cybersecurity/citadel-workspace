@@ -678,9 +678,14 @@ pub mod prelude {
     pub use citadel_types::proto::ConnectMode;
     pub use citadel_types::proto::MessageGroupKey;
     pub use citadel_types::proto::{
-        EffectivePlan, PathClass, PathClasses, PathKind, PathOffer, PathPolicy, PathPolicyError,
-        PathRestrictions, PathRule, PathSwitchConfig, PlannedPath, SmoothedRtt, TurnPreference,
-        MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
+        rank as rank_paths, Candidate, EffectivePlan, MeasuredQuality, PathClass, PathClasses,
+        PathKind, PathOffer, PathPolicy, PathPolicyError, PathRanking, PathRankingError,
+        PathRestrictions, PathRule, PathSwitchConfig, PlannedPath, RankedPath, SmoothedRtt,
+        TrafficClass, TurnPreference, MAX_ATTEMPT_TIMEOUT, MIN_ATTEMPT_TIMEOUT,
+    };
+    pub use citadel_types::proto::{
+        should_switch, CurrentPath, Decision, DrainReason, PathHealth, PathState, QualityFloor,
+        QualityFloors, SwitchReason,
     };
     pub use citadel_user::backend::utils::{ObjectTransferHandler, ObjectTransferHandlerInner};
     pub use citadel_user::device_cert::{DeviceCertificate, DeviceId, RevocationList};

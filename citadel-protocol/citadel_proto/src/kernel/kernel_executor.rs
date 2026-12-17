@@ -94,6 +94,7 @@ impl<K: NetKernel<R>, R: Ratchet> KernelExecutor<K, R> {
             direct_transports,
             path_switch,
             turn_preference,
+            path_ranking,
         } = args;
         let (server_to_kernel_tx, server_to_kernel_rx) = unbounded();
         let (server_shutdown_alerter_tx, server_shutdown_alerter_rx) =
@@ -120,6 +121,7 @@ impl<K: NetKernel<R>, R: Ratchet> KernelExecutor<K, R> {
             direct_transports,
             path_switch,
             turn_preference,
+            path_ranking,
         )
         .await
         .map_err(NetworkError::from)?;
