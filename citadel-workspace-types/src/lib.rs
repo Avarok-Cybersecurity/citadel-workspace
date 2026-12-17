@@ -93,6 +93,12 @@ pub mod terms;
 /// The IANA time-zone names a workspace or node may be set to.
 pub mod time_zones;
 pub mod turn_usage;
+pub mod workspace_turn;
+#[cfg(test)]
+mod workspace_turn_tests;
+pub mod workspace_turn_validate;
+#[cfg(test)]
+mod workspace_turn_validate_tests;
 
 /// The id of the workspace every tree hangs from; the kernel and the UI read it from here.
 pub const WORKSPACE_ROOT_ID: &str = "workspace-root";
@@ -640,6 +646,8 @@ pub enum WorkspaceProtocolRequest {
     ServerIdentityChallenge(server_identity::ServerIdentityChallenge),
     /// pq-oauth: consent in the pop-up, connected apps, registration; see `external_apps_protocol`.
     ExternalApps(external_apps_protocol::ExternalAppsRequest),
+    /// The workspace's own TURN servers (Workspace settings → Network); see `workspace_turn`.
+    WorkspaceTurn(workspace_turn::WorkspaceTurnRequest),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -933,6 +941,7 @@ pub enum WorkspaceProtocolResponse {
     ExternalApps(external_apps_protocol::ExternalAppsResponse),
     /// The answer to `ServerIdentityChallenge`.
     ServerIdentity(server_identity::ServerIdentity),
+    WorkspaceTurn(workspace_turn::WorkspaceTurnResponse),
 }
 
 /// Type of group message
