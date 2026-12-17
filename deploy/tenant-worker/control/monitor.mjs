@@ -63,8 +63,10 @@ async function monitorTenant(io, cfg, turn, row) {
     const overage = overageGb(relayBytes(period), want.relay_gb_included);
     const sent = await io.usage.record(row.tenant_id, period, want.relay_gb_included, overage, io.now());
     if (sent.pending === null && overage <= sent.reported) continue;
-    if (want.trial_clamped || (!overageSoldWith(row.tier, row.interval) && !(row.usage_subscription && overageBilledOn(row.tier)))) {
-      // Free, a trial, or a yearly plan whose usage-only subscription does not exist yet.
+    const billed = cfg.deployment.billing && !want.trial_clamped;
+    if (!billed || (!overageSoldWith(row.tier, row.interval) && !(row.usage_subscription && overageBilledOn(row.tier)))) {
+      // A deployment that bills nothing, free, a trial, or a yearly plan whose usage-only
+      // subscription does not exist yet.
       console.warn(`[monitor] ${row.slug}: ${overage} GB over the ${row.tier}/${row.interval} relay, which is not billed`);
       continue;
     }

@@ -12,6 +12,7 @@ import { entitlements, FREE_PLAN, planOfItems } from "./plans.mjs";
 import { verifyWebhook } from "./stripe.mjs";
 import { reconcileUsageSubscription } from "./usage-subscription.mjs";
 import { json, readText, refuse } from "./http.mjs";
+import { billingDisabled } from "./deployment.mjs";
 
 /** Stripe's events are well under this; a larger body is not one of them. */
 const WEBHOOK_BODY_LIMIT = 512 * 1024;
@@ -19,6 +20,7 @@ const LIVE = new Set(["active", "trialing", "past_due"]);
 const ENDED = new Set(["canceled", "unpaid", "incomplete_expired"]);
 
 export async function handleWebhook(io, cfg, request) {
+  if (!cfg.deployment.billing) return billingDisabled();
   if (!cfg.webhookSecret) return refuse("billing-not-configured", "billing is not available yet", 503);
   const read = await readText(request, WEBHOOK_BODY_LIMIT);
   if (read.error) return read.error;

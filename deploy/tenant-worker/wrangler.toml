@@ -3,7 +3,8 @@
 # One Worker, two faces (control/dispatch.mjs): work.avarok.net is the control plane (/api/*,
 # then the static UI from [assets]); <slug>.work.avarok.net is that tenant's Durable Object.
 #
-# THIS FILE IS THE PRODUCTION CONFIGURATION. `deploy.sh` deploys exactly this; DEPLOY.md is the
+# THE TOP LEVEL IS THE PRODUCTION CONFIGURATION; [env.staging] at the end is staging's.
+# `deploy.sh --env <production|staging>` deploys exactly one of them; DEPLOY.md is the
 # operator's runbook. Local runs (`wrangler dev`, the proofs, vitest) use it too and override
 # only what a machine without subdomains needs, with `--var` on the command line (see
 # proof-lib.mjs, proof-control.sh, vitest.config.mjs and DEPLOY.md "Local runs"):
@@ -130,6 +131,9 @@ REGISTRATION_NAMES = "allow_legacy"
 # TURN_POOL is empty (control/ice.mjs):
 #   TURN_KEY_ID            the Cloudflare Realtime TURN key relay credentials are minted from
 #   TURN_KEY_API_TOKEN     that key's API token; it never leaves the Worker
+# Which deployment this is (control/deployment.mjs): production sells plans, is indexed and has no
+# banner; staging ([env.staging] below) takes no payments and asks not to be indexed. Required.
+DEPLOYMENT = "production"
 CONTROL_HOST = "work.avarok.net"
 # When CONTROL_SERVER_KEY_SEED was made (Unix seconds): the `issued_at` of the control host's
 # /.well-known/citadel. A var, not the first request's clock, so every isolate serves the same
@@ -206,3 +210,74 @@ database_name = "citadel-control"
 # tests use a local database whatever this says.
 database_id = "5bddb8d9-13b6-4196-8a28-7458132a04a3"
 migrations_dir = "control/migrations"
+
+# Staging: staging.avarok.net and <slug>.staging.avarok.net, deployed by `deploy.sh --env staging`
+# (.github/workflows/deploy-staging.yml; STAGING.md is its runbook). Its own Worker, so its own
+# Durable Object namespaces, and its own D1. Wrangler does not inherit vars, routes, d1_databases,
+# durable_objects or triggers into an env, so each is repeated here; test/staging-config.test.mjs
+# holds every production var to being present below, except the Stripe ones staging must not have.
+# Billing is off (DEPLOYMENT): no Stripe secrets, no portal configuration, paid creation refused.
+[env.staging]
+name = "citadel-tenant-staging"
+routes = [
+  { pattern = "staging.avarok.net/*", zone_name = "avarok.net" },
+  { pattern = "*.staging.avarok.net/*", zone_name = "avarok.net" },
+]
+
+[[env.staging.durable_objects.bindings]]
+name = "WORKSPACE_V2"
+class_name = "WorkspaceServerV2"
+
+[[env.staging.durable_objects.bindings]]
+name = "PAIRING_SHARD"
+class_name = "PairingShard"
+
+[env.staging.triggers]
+crons = ["* * * * *", "*/15 * * * *"]
+
+[[env.staging.d1_databases]]
+binding = "CONTROL_DB"
+database_name = "citadel-control-staging"
+database_id = "42dd15ab-1e60-4c3d-a0d0-71cd25d48c1f"
+migrations_dir = "control/migrations"
+
+[env.staging.vars]
+DEPLOYMENT = "staging"
+ARGON_LANES = "1"
+ARGON_MEM_KIB = "19456"
+ARGON_TIME_COST = "2"
+PQ_KSF_MEM_KIB = "19456"
+PQ_KSF_ITERATIONS = "2"
+PQ_KSF_LANES = "1"
+# A security key is scoped to the site it was enrolled on: staging's pages are not work.avarok.net's.
+PQ_SECURITY_KEY_RP_ID = "staging.avarok.net"
+PQ_RESUME_MAX_LIFETIME_SECS = "604800"
+LOG_FILTER = "citadel=warn"
+STUN_SERVERS = "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302"
+REGISTRATION_NAMES = "allow_legacy"
+CONTROL_HOST = "staging.avarok.net"
+# Staging's own control-host key (CONTROL_SERVER_KEY_SEED, a staging secret; STAGING.md), made then.
+CONTROL_SERVER_KEY_ISSUED_AT = "1797523200"
+PUBLIC_ORIGIN = "https://staging.avarok.net"
+ALLOWED_ORIGINS = "https://staging.avarok.net"
+TURNSTILE_HOSTNAMES = "staging.avarok.net"
+# The production widget's key, valid here because staging.avarok.net is one of its hostnames.
+TURNSTILE_SITE_KEY = "0x4AAAAAAFAR1uNZSc7lTBiy"
+TENANT_PATH_ROUTING = "off"
+TENANT_DIAGNOSTICS = "off"
+# Required by the configuration whether or not anything is sold; no Checkout opens here.
+CHECKOUT_TTL_SECONDS = "7200"
+# None of our own relay servers: their secrets are production's. Cloudflare's relay only.
+TURN_POOL = "[]"
+TURN_CREDENTIAL_TTL_SECONDS = "3600"
+WEB_PUSH_BACKOFF_SECONDS = "30,120,600,3600"
+WEB_PUSH_JITTER = "0.1"
+WEB_PUSH_MIN_INTERVAL_SECONDS = "10"
+WEB_PUSH_TTL_SECONDS = "86400"
+WEB_PUSH_MAX_DEVICES_PER_ACCOUNT = "10"
+LOOPBACK_AGENT_ORIGIN = "https://127.0.0.1:12345"
+LOOPBACK_BRIDGE_ORIGIN = "wss://local.avarok.net:12345"
+DEFAULT_WORKSPACE_SERVER = ""
+# The staging password's proof at /create (control/staging-proof.mjs): ONLY this section sets it,
+# and the Worker ignores it on any other deployment. Its salt and verifier are staging secrets.
+STAGING_PROOF = "on"

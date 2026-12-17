@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Deploys the tenant Worker (control plane, UI and tenant Durable Objects) to work.avarok.net and
-# *.work.avarok.net. Run by the OPERATOR; DEPLOY.md is the runbook, including what must exist
-# before the first run (the D1 database, DNS, the secrets, the Stripe webhook endpoint).
+# Deploys the tenant Worker (control plane, UI and tenant Durable Objects) to one deployment:
+#   production  work.avarok.net and *.work.avarok.net          (wrangler.toml's top level)
+#   staging     staging.avarok.net and *.staging.avarok.net    ([env.staging]; no billing)
+# Run by the OPERATOR or the deploy workflows; DEPLOY.md is the runbook (STAGING.md for staging),
+# including what must exist before the first run (the D1 database, DNS, the secrets).
 #
-#   CITADEL_CF_TOKEN_FILE=~/cf-token.txt CITADEL_STRIPE_KEY_FILE=~/stripe.citadel.test.rk.txt ./deploy.sh
-#   ./deploy.sh --dry-run     # build, gates and a bundle; no token, nothing sent to Cloudflare
-#   ./deploy.sh --preflight   # with the token: every check that can refuse a deploy; changes nothing
+#   CITADEL_CF_TOKEN_FILE=~/cf-token.txt CITADEL_STRIPE_KEY_FILE=~/stripe.citadel.test.rk.txt ./deploy.sh --env production
+#   CITADEL_CF_TOKEN_FILE=~/cf-token.txt ./deploy.sh --env staging
+#   ./deploy.sh --env <name> --dry-run     # build, gates and a bundle; no token, nothing sent to Cloudflare
+#   ./deploy.sh --env <name> --preflight   # with the token: every check that can refuse a deploy; changes nothing
+#
+# --env is required: there is no default deployment, so a forgotten flag cannot reach production.
+# What differs per deployment -- its wrangler.toml section, its required and forbidden secrets,
+# whether the Stripe audit runs -- is deploy-targets.mjs, read through deploy-plan.mjs. The section
+# reaches every wrangler command and config read as CLOUDFLARE_ENV ("" is the top level).
 #
 # CITADEL_CF_TOKEN_FILE  a file holding the Cloudflare API token. Read here, handed to wrangler in
 #                        its environment only; never an argument, never printed.
@@ -15,6 +23,7 @@
 # CITADEL_STRIPE_KEY_FILE a file holding STRIPE_SECRET_KEY=... for the read-only catalogue audit
 #                        (scripts/stripe-catalogue.mjs): the prices the Worker sells must exist.
 #                        A live key is refused by that script, so this deploys test mode only.
+#                        Production only: staging sells nothing and is never given a Stripe key.
 #
 # Order: build (wasm, UI) -> local gates (vitest, stored-account compat, CSP parity) -> the D1 id
 # is real -> Stripe's catalogue matches -> every secret is set -> no deleted Durable Object class
@@ -33,15 +42,26 @@ ROOT="$(cd ../.. && pwd)"
 # first-party root under it.
 export CITADEL_DEPLOY=1
 
+usage() { echo "usage: ./deploy.sh --env <production|staging> [--dry-run|--preflight]" >&2; exit 2; }
+DEPLOY_ENV=""
 MODE=deploy
-case "${1:-}" in
-  "") ;;
-  --dry-run) MODE=dry-run ;;
-  --preflight) MODE=preflight ;;
-  *) echo "usage: ./deploy.sh [--dry-run|--preflight]" >&2; exit 2 ;;
-esac
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --env) [ "$#" -ge 2 ] || usage; DEPLOY_ENV="$2"; shift 2 ;;
+    --dry-run) MODE=dry-run; shift ;;
+    --preflight) MODE=preflight; shift ;;
+    *) usage ;;
+  esac
+done
+[ -n "$DEPLOY_ENV" ] || { echo "deploy: --env is required (production or staging); there is no default" >&2; usage; }
 
-REQUIRED_SECRETS=(TURNSTILE_SECRET STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET CITADEL_SUPPORT_MLDSA_PUBLIC_KEY CONTROL_SERVER_KEY_SEED)
+# What needs only the deployment's name, before anything is installed (deploy-targets.mjs).
+plan() { node "$HERE/deploy-plan.mjs" "$DEPLOY_ENV" "$1"; }
+WRANGLER_ENV="$(plan wrangler-env)" || exit 2
+export CLOUDFLARE_ENV="$WRANGLER_ENV"
+read -r -a REQUIRED_SECRETS <<< "$(plan required-secrets)"
+read -r -a FORBIDDEN_SECRETS <<< "$(plan forbidden-secrets)"
+STRIPE_AUDIT="$(plan stripe-audit)"
 # Optional: TURN_KEY_ID and TURN_KEY_API_TOKEN, Cloudflare's relay (control/ice.mjs; DEPLOY.md step 4).
 say() { printf '\n== %s\n' "$*"; }
 fail() { echo "deploy: $*" >&2; exit 1; }
@@ -63,7 +83,12 @@ if [ "$MODE" != dry-run ]; then
   esac
   TOKEN="$(tr -d '\r\n ' < "$CITADEL_CF_TOKEN_FILE")"
   [ -n "$TOKEN" ] || fail "the token file is empty"
-  [ -n "${CITADEL_STRIPE_KEY_FILE:-}" ] || fail "set CITADEL_STRIPE_KEY_FILE for the Stripe catalogue audit"
+  if [ "$STRIPE_AUDIT" = 1 ]; then
+    [ -n "${CITADEL_STRIPE_KEY_FILE:-}" ] || fail "set CITADEL_STRIPE_KEY_FILE for the Stripe catalogue audit"
+  else
+    # A deployment that sells nothing is never handed a Stripe key, not even a read-only one.
+    [ -z "${CITADEL_STRIPE_KEY_FILE:-}" ] || fail "CITADEL_STRIPE_KEY_FILE is set, but the $DEPLOY_ENV deployment takes no payments; unset it"
+  fi
   # Without it the server builds with no first-party apps, and every new workspace lacks them.
   [ -n "${CITADEL_FIRST_PARTY_SIGNED_DIR:-}" ] || fail "set CITADEL_FIRST_PARTY_SIGNED_DIR to the signed first-party apps (build-first-party-apps.mjs --sign)"
   [ -f "$CITADEL_FIRST_PARTY_SIGNED_DIR/calendar/app.mldsa.sig" ] || fail "CITADEL_FIRST_PARTY_SIGNED_DIR holds no signed calendar"
@@ -92,51 +117,67 @@ npx --no-install vitest run
 cargo test --locked -p tenant-storage-compat
 node "$ROOT/scripts/check-preview-csp-matches-production.mjs"
 
-# The configuration wrangler will deploy, as wrangler reads it.
-DB_ID="$(node -e 'import("wrangler").then((w) => console.log(w.unstable_readConfig({ config: "./wrangler.toml" }).d1_databases.find((d) => d.binding === "CONTROL_DB").database_id))')"
+# The configuration wrangler will deploy, as wrangler reads it: the section's D1 and hosts.
+DB_NAME="$(plan d1-name)"
+DB_PLACEHOLDER="$(plan d1-placeholder)"
+CONTROL_HOST="$(plan control-host)"
+SMOKE_TENANT_HOST="$(plan smoke-tenant-host)"
 
 if [ "$MODE" = dry-run ]; then
-  say "dry run: bundling without uploading"
+  say "dry run ($DEPLOY_ENV): bundling without uploading"
   CI=1 npx --no-install wrangler deploy --dry-run --outdir "$HERE/.deploy-dry-run"
-  [ "$DB_ID" != "00000000-0000-0000-0000-000000000000" ] || echo "NOTE: wrangler.toml's D1 database_id is still the placeholder; a real deploy refuses it."
+  [ "$DB_PLACEHOLDER" = 0 ] || echo "NOTE: the $DEPLOY_ENV D1 database_id in wrangler.toml is still the placeholder; a real deploy refuses it."
   echo "dry run OK: nothing was sent to Cloudflare"
   exit 0
 fi
 
-[ "$DB_ID" != "00000000-0000-0000-0000-000000000000" ] \
-  || fail "wrangler.toml's D1 database_id is the placeholder; run \`wrangler d1 create citadel-control\` and paste its id (DEPLOY.md step 2)"
+[ "$DB_PLACEHOLDER" = 0 ] \
+  || fail "the $DEPLOY_ENV D1 database_id in wrangler.toml is the placeholder; run \`wrangler d1 create $DB_NAME\` and paste its id (DEPLOY.md step 2)"
 
-say "Stripe: the catalogue matches billing/tiers.json (read-only)"
-node "$ROOT/scripts/stripe-catalogue.mjs" "$CITADEL_STRIPE_KEY_FILE"
+if [ "$STRIPE_AUDIT" = 1 ]; then
+  say "Stripe: the catalogue matches billing/tiers.json (read-only)"
+  node "$ROOT/scripts/stripe-catalogue.mjs" "$CITADEL_STRIPE_KEY_FILE"
+else
+  say "Stripe: skipped; the $DEPLOY_ENV deployment takes no payments"
+fi
 
 say "secrets: every required one is set"
 # And one per relay server TURN_POOL lists: without it no member could be given that server.
-RELAY_SECRETS="$(node turn-secret-names.mjs ./wrangler.toml)" || fail "could not read TURN_POOL from wrangler.toml"
+RELAY_SECRETS="$(node turn-secret-names.mjs ./wrangler.toml "$DEPLOY_ENV")" || fail "could not read TURN_POOL from wrangler.toml"
 for name in $RELAY_SECRETS; do REQUIRED_SECRETS+=("$name"); done
 # JSON on stdout; wrangler's notes, minus any auth-header line, on stderr.
 secret_names() {
   CLOUDFLARE_API_TOKEN="$TOKEN" CI=1 npx --no-install wrangler secret list --format json 2> >(awk '!/Bearer|Authorization/' >&2)
 }
 SECRETS_JSON="$(cf_retry secret_names)" \
-  || fail "could not list the Worker's secrets (does citadel-tenant exist? DEPLOY.md step 4 creates it with its secrets)"
-missing="$(printf '%s' "$SECRETS_JSON" | node -e '
-  let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
-    const have = new Set(JSON.parse(s).map((x) => x.name));
-    console.log(process.argv.slice(1).filter((n) => !have.has(n)).join(" "));
-  });' "${REQUIRED_SECRETS[@]}")"
-[ -z "$missing" ] || fail "secrets not set: $missing (wrangler secret put <NAME>; DEPLOY.md step 4)"
+  || fail "could not list the Worker's secrets (does the $DEPLOY_ENV Worker exist? DEPLOY.md step 4 creates it with its secrets)"
+# The names in "$@" that are set (want=1) or not set (want=0) on the Worker.
+secrets_where() {
+  printf '%s' "$SECRETS_JSON" | node -e '
+    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      const have = new Set(JSON.parse(s).map((x) => x.name));
+      const want = process.argv[1] === "1";
+      console.log(process.argv.slice(2).filter((n) => have.has(n) === want).join(" "));
+    });' "$@"
+}
+missing="$(secrets_where 0 "${REQUIRED_SECRETS[@]}")"
+[ -z "$missing" ] || fail "secrets not set: $missing (wrangler secret put <NAME> --env \"$WRANGLER_ENV\"; DEPLOY.md step 4)"
 echo "set: ${REQUIRED_SECRETS[*]}"
+# A secret that belongs to another deployment (a staging-only check, a Stripe key on staging) is
+# refused before anything changes, beside the Worker's own refusal at request time.
+present="$(secrets_where 1 "${FORBIDDEN_SECRETS[@]}")"
+[ -z "$present" ] || fail "secrets that must not exist on the $DEPLOY_ENV Worker are set: $present (wrangler secret delete <NAME>)"
 
 say "Durable Objects: no deleted class keeps a live binding name"
 # The API refuses that (code 10061) only after the build and the D1 migrations, and the dry run
 # cannot see it, so ask the live Worker first (do-binding-rule.mjs; DEPLOY.md).
-cf_retry env CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs" ./wrangler.toml
+cf_retry env CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs" ./wrangler.toml "$DEPLOY_ENV"
 
 say "bundle: what wrangler would upload (dry run)"
 cf_retry wr deploy --dry-run --outdir "$HERE/.deploy-dry-run"
 
 say "D1: the migrations a deploy would apply (remote, read-only)"
-cf_retry wr d1 migrations list citadel-control --remote
+cf_retry wr d1 migrations list "$DB_NAME" --remote
 
 if [ "$MODE" = preflight ]; then
   echo "preflight OK: every check passed; nothing was changed on Cloudflare"
@@ -145,7 +186,7 @@ fi
 
 # Not repeated on a 5xx: these two change Cloudflare's state (cf-retry.sh says why).
 say "D1: migrations, remote"
-wr d1 migrations apply citadel-control --remote
+wr d1 migrations apply "$DB_NAME" --remote
 
 say "deploy"
 wr deploy
@@ -155,16 +196,16 @@ say "smoke: the deployed site and a tenant host"
 # answers 522. Wait for them, but only that long: a site still failing after 60s is a failed deploy.
 page=""
 for _ in $(seq 1 12); do
-  page="$(curl -fsS https://work.avarok.net/create 2>/dev/null)" && break
+  page="$(curl -fsS https://$CONTROL_HOST/create 2>/dev/null)" && break
   page=""; sleep 5
 done
-[ -n "$page" ] || fail "https://work.avarok.net/create did not answer within 60s"
+[ -n "$page" ] || fail "https://$CONTROL_HOST/create did not answer within 60s"
 grep -q 'name="citadel-control-plane" content="/api"' <<<"$page" || fail "the page does not carry the control-plane meta tag"
-headers="$(cf_retry curl -fsSI https://work.avarok.net/)" || fail "https://work.avarok.net/ did not answer"
+headers="$(cf_retry curl -fsSI "https://$CONTROL_HOST/")" || fail "https://$CONTROL_HOST/ did not answer"
 grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$headers" || fail "the page's CSP does not allow Turnstile"
 # A 5xx or 429 here is Cloudflare's edge, not the answer being checked; any other code is.
 probe_status() {
-  local code; code="$(curl -s -o /dev/null -w '%{http_code}' https://smoke-probe.work.avarok.net/)"
+  local code; code="$(curl -s -o /dev/null -w '%{http_code}' "https://$SMOKE_TENANT_HOST/")"
   case "$code" in 5??|429) echo "HTTP $code"; return 1 ;; esac
   echo "$code"
 }
@@ -176,10 +217,11 @@ status="$(cf_retry probe_status)" || true
 # version just uploaded takes a few seconds to answer everywhere, so it is waited for as above.
 pairing=""
 for _ in $(seq 1 12); do
-  pairing="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "https://work.avarok.net/pair/v1/$(printf '0%.0s' $(seq 1 64))/offer")" || true
+  pairing="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "https://$CONTROL_HOST/pair/v1/$(printf '0%.0s' $(seq 1 64))/offer")" || true
   [[ "$pairing" == "404 application/json"* ]] && break
   sleep 5
 done
-[[ "$pairing" == "404 application/json"* ]] || fail "the pairing drop box on work.avarok.net answered '$pairing', not 404 in JSON"
+[[ "$pairing" == "404 application/json"* ]] || fail "the pairing drop box on $CONTROL_HOST answered '$pairing', not 404 in JSON"
 
-echo "deploy OK"
+grep -q "name=\"citadel-deployment\" content=\"$DEPLOY_ENV\"" <<<"$page" || fail "the page does not say it is the $DEPLOY_ENV deployment"
+echo "deploy OK ($DEPLOY_ENV)"

@@ -6,7 +6,7 @@ import { displayNameOf, MAX_DISPLAY_NAME } from "./display-name.mjs";
 import { ADDONS, COUPONS, entitlements, isPaid, tierIds } from "./plans.mjs";
 import { noAddons } from "./addons.mjs";
 import { CLAIM_SEAL, digestsEqual, randomHex, RESERVATION_SEAL, seal, sha256Hex, unseal } from "./secrets.mjs";
-import { CREATE_ACTION, verifyTurnstile } from "./turnstile.mjs";
+import { humanCheck, readHumanProof } from "./human-check.mjs";
 import { PORTAL_REFUSALS, portalFor } from "./billing-portal.mjs";
 import { json, refuse } from "./http.mjs";
 import { readAcceptedTerms } from "./customer-terms.mjs";
@@ -16,13 +16,14 @@ import { normaliseCode } from "./coupon-rules.mjs";
 import { malformed, readPaidPlan } from "./plan-request.mjs";
 import { EXHAUSTED, RESERVED } from "./store.mjs";
 import { createdIdentity, slugHost } from "./tenant-domains.mjs";
+import { billingDisabled } from "./deployment.mjs";
 
 /** How long a free tenant's reservation holds its slug should the request die mid-way. */
 const FREE_RESERVATION_SECONDS = 300;
 /** Past the Checkout's own expiry, so a payment completed at the last second still finds its row. */
 const CHECKOUT_GRACE_SECONDS = 600;
 const CREATE_FIELDS = new Set([
-  "slug", "display_name", "tier", "interval", "seats", ...ADDONS.map((a) => a.quantityField), "turnstile_token", "reservation_token",
+  "slug", "display_name", "tier", "interval", "seats", ...ADDONS.map((a) => a.quantityField), "turnstile_token", "staging_proof", "reservation_token",
   "accepted_customer_terms_version", "coupon_code",
 ]);
 const PAID_ONLY = ["interval", "seats", ...ADDONS.map((a) => a.quantityField), "coupon_code"];
@@ -30,7 +31,7 @@ const TOKEN = /^[0-9a-f]{64}$/;
 const DAY_SECONDS = 86400;
 
 /**
- * The creation request, checked field by field: `{plan, token, retry, coupon}` or `{error:
+ * The creation request, checked field by field: `{plan, human, retry, coupon}` or `{error:
  * Response}`. `coupon` is the normalised code, null when none was given, or the uniform refusal
  * for a value of the wrong shape (the shape is public, so refusing it early tells nothing).
  */
@@ -45,9 +46,8 @@ export function readCreate(body) {
   const name = displayNameOf(body.display_name);
   if (name === null) return bad(`display_name is 1 to ${MAX_DISPLAY_NAME} printable characters`);
   if (!tierIds().includes(body.tier)) return bad(`tier is one of ${tierIds().join(", ")}`);
-  if (typeof body.turnstile_token !== "string" || body.turnstile_token.length < 1 || body.turnstile_token.length > 2048) {
-    return bad("turnstile_token is required");
-  }
+  const { human, detail } = readHumanProof(body);
+  if (detail) return bad(detail);
   if (body.reservation_token !== undefined && !TOKEN.test(String(body.reservation_token))) {
     return bad("reservation_token is the 64 hex characters a paid creation returned");
   }
@@ -58,14 +58,14 @@ export function readCreate(body) {
   if (!isPaid(body.tier)) {
     const named = PAID_ONLY.filter((k) => body[k] !== undefined);
     if (named.length) return bad(`the free tier takes no ${PAID_ONLY.join(", ")} (given ${named.join(", ")})`);
-    return { plan, token: body.turnstile_token, retry, coupon: null };
+    return { plan, human, retry, coupon: null };
   }
   const paid = readPaidPlan(body);
   if (paid.error) return paid;
   if (body.coupon_code !== undefined && typeof body.coupon_code !== "string") return bad("coupon_code is a string");
   const coupon = body.coupon_code === undefined ? null : normaliseCode(body.coupon_code);
   if (body.coupon_code !== undefined && coupon === null) return { error: couponUnavailable() };
-  return { plan: { ...plan, ...paid.fields }, token: body.turnstile_token, retry, coupon };
+  return { plan: { ...plan, ...paid.fields }, human, retry, coupon };
 }
 
 export async function slugAvailability(io, slug) {
@@ -81,9 +81,11 @@ export async function createTenant(io, cfg, body, ip) {
   if (read.error) return read.error;
   const { plan } = read;
   const paid = isPaid(plan.tier);
-  if (paid && !cfg.stripeKey) return refuse("billing-not-configured", "paid plans are not available yet", 503);
+  // Without billing, a paid tier is reachable only through a comp grant, judged below.
+  if (paid && !cfg.deployment.billing && read.coupon === null) return billingDisabled();
+  if (paid && cfg.deployment.billing && !cfg.stripeKey) return refuse("billing-not-configured", "paid plans are not available yet", 503);
 
-  const failed = await verifyTurnstile(io, cfg.turnstile, read.token, CREATE_ACTION, ip);
+  const failed = await humanCheck(io, cfg, read.human, ip);
   if (failed) return refuse("turnstile", failed, 403);
 
   let coupon = null;
@@ -95,6 +97,7 @@ export async function createTenant(io, cfg, body, ip) {
   // A comp grant needs no payment: the tenant is activated at once, on the grant's own plan.
   const grant = coupon?.kind === "comp" ? COUPONS.grants.get(coupon.grant_id) : null;
   const checkoutBound = paid && grant === null;
+  if (checkoutBound && !cfg.deployment.billing) return billingDisabled();
 
   const now = io.now();
   const claim = randomHex(32);
@@ -204,6 +207,7 @@ export async function tenantStatus(io, cfg, slug, sessionId) {
 
 /** The claim-code path to the billing portal (billing-portal.mjs has the session path). */
 export async function openPortal(io, cfg, slug, body) {
+  if (!cfg.deployment.billing) return billingDisabled();
   // Before the code is read, so a deployment without billing is no oracle for slugs or codes.
   if (!cfg.stripeKey) return portalRefusal("billing-not-configured");
   if (!checkSlug(slug).ok) return refuse("not-found", "no such workspace", 404);
