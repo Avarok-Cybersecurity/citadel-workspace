@@ -127,6 +127,7 @@ pub(crate) async fn open_relayed_path(
         };
         let relay = ranked.choice();
         let allocation = ranked.allocation;
+        let renewal = Some(allocation.renewal());
         let relayed = allocation.relayed_addr();
         let mut nonce = [0u8; 16];
         citadel_io::thread_rng().fill(&mut nonce);
@@ -196,6 +197,7 @@ pub(crate) async fn open_relayed_path(
             from_listener: true,
             route,
             relay,
+            renewal,
         })
     } else {
         let (relayed, nonce) = match recv(&stream).await.at(Signalling)? {
@@ -229,10 +231,11 @@ pub(crate) async fn open_relayed_path(
             own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
         }
         // Only a relay this end allocated is known by name: the allocator's is only an address.
-        let (dialer_socket, relayed_both, relay) = match own_relay {
+        let (dialer_socket, relayed_both, relay, renewal) = match own_relay {
             Some(ranked) => {
                 let relay = ranked.choice();
                 let allocation = ranked.allocation;
+                let renewal = Some(allocation.renewal());
                 let leg = ProbeLeg::OwnRelay(&allocation);
                 probe_until_acked(leg, relayed, &nonce, PROBE_TIMEOUT)
                     .await
@@ -241,12 +244,14 @@ pub(crate) async fn open_relayed_path(
                     RelayDialerSocket::OwnRelay(Arc::new(allocation)),
                     true,
                     relay,
+                    renewal,
                 )
             }
             None => (
                 RelayDialerSocket::Udp(socket),
                 false,
                 RelayChoice::default(),
+                None,
             ),
         };
         stream
@@ -268,6 +273,7 @@ pub(crate) async fn open_relayed_path(
             from_listener: false,
             route,
             relay,
+            renewal,
         })
     }
 }

@@ -1244,6 +1244,47 @@ pub trait ProtocolRemoteTargetExt<R: Ratchet>: TargetLockedRemote<R> {
             .await
     }
 
+    /// Says what the next connection with this peer is being made for, so its first path attempt
+    /// runs that traffic class's agreed stage order: [`TrafficClass::Unreliable`] for a call
+    /// (media's order, relay-first by the owner's ranking), [`TrafficClass::Reliable`] for
+    /// messaging, which also withdraws an earlier intent. Consumed by that connection. Takes
+    /// effect where both ends agreed stage orders at their key exchange (both at
+    /// `PATH_MOVES_SINCE` or later, both stages signed); either end's intent is enough.
+    async fn set_connect_intent(
+        &self,
+        traffic: citadel_types::proto::TrafficClass,
+    ) -> Result<(), NetworkError> {
+        let session_cid = self.user().get_session_cid();
+        let peer_cid = self
+            .try_as_peer_connection()
+            .await?
+            .get_original_target_cid();
+        self.remote()
+            .send(NodeRequest::SetPeerConnectIntent(
+                citadel_proto::prelude::SetPeerConnectIntent {
+                    session_cid,
+                    peer_cid,
+                    traffic,
+                },
+            ))
+            .await
+            .map(|_| ())
+    }
+
+    /// [`Self::connect_to_peer_custom`] for `traffic` (see [`Self::set_connect_intent`]): a
+    /// connection made for a call tries media's agreed order from its very first attempt.
+    async fn connect_to_peer_for(
+        &self,
+        traffic: citadel_types::proto::TrafficClass,
+        session_security_settings: SessionSecuritySettings,
+        udp_mode: UdpMode,
+        peer_session_password: Option<PreSharedKey>,
+    ) -> Result<PeerConnectSuccess<R>, NetworkError> {
+        self.set_connect_intent(traffic).await?;
+        self.connect_to_peer_custom(session_security_settings, udp_mode, peer_session_password)
+            .await
+    }
+
     /// Connects to the target peer with default settings
     async fn connect_to_peer(&self) -> Result<PeerConnectSuccess<R>, NetworkError> {
         self.connect_to_peer_custom(

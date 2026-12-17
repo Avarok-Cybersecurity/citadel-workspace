@@ -73,6 +73,19 @@ where
         }
 
         let mut state_container = inner_mut_state!(sess.state_container);
+        // A warm standby that ends is only forgotten; a lost route with a warm standby is
+        // replaced by it at once (`link::p2p::standby`).
+        #[cfg(not(target_family = "wasm"))]
+        {
+            if state_container.forget_standby(peer_cid, route_id) {
+                return res;
+            }
+            if let Some(promoted) = state_container.promote_warm_standby(peer_cid, route_id) {
+                drop(state_container);
+                promoted.revive(&sess);
+                return res;
+            }
+        }
         // A live connection outlives its direct route: it falls back to the server relay.
         // Only a connection that is already closing is torn down here.
         let route_end = state_container.fall_back_to_server_relay(peer_cid, route_id);

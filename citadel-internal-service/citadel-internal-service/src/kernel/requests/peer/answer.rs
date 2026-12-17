@@ -2,11 +2,11 @@
 //! `PeerConnectAccept` and the agent's own answer (kernel/inbound_connect) share.
 
 use crate::kernel::requests::peer::turn::set_peer_turn;
-use crate::kernel::CitadelWorkspaceService;
+use crate::kernel::{relay_drain, CitadelWorkspaceService};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::PeerTurnConfig;
 use citadel_sdk::logging::info;
-use citadel_sdk::prelude::{PreSharedKey, Ratchet};
+use citadel_sdk::prelude::{DrainReason, PreSharedKey, Ratchet};
 use citadel_sdk::responses;
 
 #[cfg(test)]
@@ -85,9 +85,21 @@ pub(crate) fn remember_window_relay<T, R: Ratchet>(
     cid: u64,
     turn: Option<&PeerTurnConfig>,
 ) {
-    if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
-        conn.window_relay = turn.cloned();
-    }
+    let withdrawn = match this.server_connection_map.write().get_mut(&cid) {
+        Some(conn) => {
+            let withdrawn = relay_drain::withdrawn(conn.window_relay.as_ref(), turn);
+            conn.window_relay = turn.cloned();
+            withdrawn
+        }
+        None => return,
+    };
+    // A relay the workspace stopped offering (an admin disabled or deleted it).
+    relay_drain::drain_relays(
+        &this.supervisors,
+        cid,
+        &withdrawn,
+        DrainReason::PolicyChange,
+    );
 }
 
 /// Record the peer session password a window gave `cid` for `peer_cid` (none clears it).

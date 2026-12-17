@@ -108,6 +108,7 @@ pub mod message_group;
 pub mod p2p_conn_handler;
 
 pub mod class_gates;
+pub(crate) mod connect_intent;
 /// End-to-end signatures over a P2P key exchange by each account's identity key.
 pub mod kex_auth;
 pub mod kex_auth_device;
@@ -125,6 +126,9 @@ pub(crate) mod p2p_plan;
 pub(crate) mod p2p_plan_refresh;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
+pub(crate) mod p2p_select_paths;
+pub(crate) mod p2p_select_standby;
+pub(crate) mod p2p_standby;
 
 /// Per-attempt outcomes of the P2P path campaign (which path won, and why the others did not)
 pub mod p2p_outcome;

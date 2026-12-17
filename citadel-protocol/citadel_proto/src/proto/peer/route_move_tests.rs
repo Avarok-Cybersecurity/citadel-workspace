@@ -20,6 +20,7 @@ fn route(
         p2p_primary_stream: OutboundPrimaryStreamSender::from(tx),
         from_listener,
         route_id: next_route_id(),
+        revival: None,
     };
     (remote, rx, stop_rx)
 }

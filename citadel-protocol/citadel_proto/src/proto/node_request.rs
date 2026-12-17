@@ -29,8 +29,8 @@ use crate::prelude::{GroupBroadcast, PeerSignal, VirtualTargetType};
 use crate::proto::state_container::VirtualConnectionType;
 use citadel_crypt::scramble::streaming_crypt_scrambler::ObjectSource;
 use citadel_types::crypto::{PreSharedKey, SecurityLevel};
-use citadel_types::proto::TransferType;
 use citadel_types::proto::{ConnectMode, SessionSecuritySettings, UdpMode};
+use citadel_types::proto::{TrafficClass, TransferType};
 use citadel_user::auth::proposed_credentials::ProposedCredentials;
 use std::fmt::{Debug, Formatter};
 use std::net::SocketAddr;
@@ -157,6 +157,18 @@ pub struct SetPeerTurnConfig {
     pub config: Option<citadel_wire::udp_traversal::turn_relay::TurnRelayConfig>,
 }
 
+/// Says what the next P2P connection between `session_cid` and `peer_cid` is being made for, so
+/// its first path attempt runs that class's agreed stage order: a connection made for a call
+/// ([`TrafficClass::Unreliable`]) tries media's order (relay-first by the owner's ranking) from
+/// its very first attempt, where both ends agreed orders at their key exchange. Consumed by that
+/// connection; [`TrafficClass::Reliable`] withdraws an earlier intent. Local only: the two ends
+/// share it at their first rendezvous (`link::p2p::order`).
+pub struct SetPeerConnectIntent {
+    pub session_cid: u64,
+    pub peer_cid: u64,
+    pub traffic: TrafficClass,
+}
+
 /// Sends a liveness probe to the server of `session_cid` now and reports its round trip, or that
 /// no answer came within `timeout` (see `proto::server_probe`).
 pub struct ProbeServer {
@@ -215,6 +227,8 @@ pub enum NodeRequest {
     DisconnectFromHypernode(DisconnectFromHypernode),
     /// Sets the TURN relay configuration for the next P2P attempt with a peer
     SetPeerTurnConfig(SetPeerTurnConfig),
+    /// Says what the next P2P connection with a peer is for
+    SetPeerConnectIntent(SetPeerConnectIntent),
     /// Probes the server's liveness now, outside the keep-alive schedule
     ProbeServer(ProbeServer),
     /// Ends a C2S session locally, without the server's ack
@@ -251,6 +265,9 @@ impl NodeRequest {
                 Some(*session_cid)
             }
             NodeRequest::SetPeerTurnConfig(SetPeerTurnConfig { session_cid, .. }) => {
+                Some(*session_cid)
+            }
+            NodeRequest::SetPeerConnectIntent(SetPeerConnectIntent { session_cid, .. }) => {
                 Some(*session_cid)
             }
             NodeRequest::ProbeServer(ProbeServer { session_cid, .. }) => Some(*session_cid),

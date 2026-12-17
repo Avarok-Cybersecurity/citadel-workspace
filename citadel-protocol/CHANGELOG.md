@@ -41,6 +41,24 @@
   onto the server relay. A pair with an end before 0.12.14, an unsigned stage, or a browser or
   legacy-campaign end keeps today's behaviour. Once `OLDEST_PEER_PROTOCOL_VERSION` reaches
   0.12.14 the order becomes mandatory and the older-pair path is removed (`PATH_MOVES_SINCE`).
+- **A lost route is replaced by its warm standby, a call's connection starts relay-first, and
+  a relay can be drained by name (within 0.12.14).** The route a move left while a call holds the
+  connection is kept as a warm standby (a TURN route by `relay_keepalive_until_call_end`, a
+  direct one always; `P2pPathCell::warm_standby`). When the live route is lost mid-call and the
+  standby is still open, it takes the route's place at once: every unacknowledged message is
+  re-sent on it and the call's UDP channel follows it (`take_restored_udp`), with no fall-back to
+  the server relay and no heal (under a millisecond on a local relay, against tens of
+  milliseconds for the heal, and seconds across the internet). Each end promotes on its own; the
+  wire is unchanged. A connection made for a call
+  (`ProtocolRemoteTargetExt::set_connect_intent` / `connect_to_peer_for`, or
+  `with_connect_intent` on the prefab) runs media's agreed order from its first attempt, which
+  now meets on the same rendezvous as later ones when the pair agreed orders. The standby is
+  measured from its QUIC connection's own counters (no bytes beyond the 2 s keep-alive it
+  already sends, about 70 B/s each way) and only while a switch is needed or an opportunistic
+  upgrade could use it; the figure never moves a working route by itself. A TURN route whose
+  allocation is refreshed away or expiring is drained (`TurnAllocation::renewal`), and an
+  application drains a relay it stopped trusting with `PathControl::drain_relay` /
+  `P2pPathCell::drain_relay`, which also releases a standby on it.
 - **Every P2P QUIC connection is bound to the pair's session (protocol 0.12.13).** Both ends
   present a fresh certificate (`citadel_wire::quic::QuicIdentity`) and prove they hold its key,
   then confirm over the pair's sealed coordination stream that they see the same two; a

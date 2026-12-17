@@ -126,6 +126,12 @@ impl TurnAllocation {
         self.transport
     }
 
+    /// Whether the allocation is going away (its renewal failed, or was granted too short a
+    /// lifetime), as it changes: a route on it should drain to another path.
+    pub fn renewal(&self) -> citadel_io::tokio::sync::watch::Receiver<bool> {
+        self.shared.renewal.subscribe()
+    }
+
     pub fn is_alive(&self) -> bool {
         self.shared.alive.load(Ordering::SeqCst)
     }

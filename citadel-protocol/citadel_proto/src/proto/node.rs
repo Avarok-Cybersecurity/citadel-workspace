@@ -833,6 +833,20 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
                     }
                 }
 
+                NodeRequest::SetPeerConnectIntent(
+                    crate::proto::node_request::SetPeerConnectIntent {
+                        session_cid,
+                        peer_cid,
+                        traffic,
+                    },
+                ) => {
+                    if let Err(err) =
+                        session_manager.set_peer_connect_intent(session_cid, peer_cid, traffic)
+                    {
+                        send_error(&to_kernel_tx, ticket_id, request_cid, err)?;
+                    }
+                }
+
                 NodeRequest::ProbeServer(crate::proto::node_request::ProbeServer {
                     session_cid,
                     timeout,

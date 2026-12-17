@@ -90,6 +90,8 @@ struct PathShared {
     select: super::p2p_path_select::SelectSlot,
     /// The agreed stage order and sideways moves (`p2p_move_slot`).
     moves: super::p2p_move_slot::MoveSlot,
+    /// The warm standby route, if one is kept (`p2p_standby`).
+    standby: super::p2p_standby::StandbySlot,
 }
 
 impl P2pPathCell {
@@ -114,6 +116,7 @@ impl P2pPathCell {
             quality: Default::default(),
             select: Default::default(),
             moves: Default::default(),
+            standby: Default::default(),
         }))
     }
 
@@ -127,6 +130,10 @@ impl P2pPathCell {
 
     pub(crate) fn move_slot(&self) -> &super::p2p_move_slot::MoveSlot {
         &self.0.moves
+    }
+
+    pub(crate) fn standby_slot(&self) -> &super::p2p_standby::StandbySlot {
+        &self.0.standby
     }
 
     pub fn get(&self) -> P2pPath {

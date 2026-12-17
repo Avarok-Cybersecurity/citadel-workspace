@@ -73,6 +73,7 @@ pub(crate) mod received_reads;
 mod received_record;
 pub(crate) mod reconnect;
 pub(crate) mod recovery_domain;
+pub(crate) mod relay_drain;
 pub(crate) mod reminders;
 pub(crate) mod resume;
 pub(crate) mod retry_notice;

@@ -68,12 +68,34 @@ pub mod pair {
     /// [`run_pair_on`] with each peer's node finished by `configure`, given the peer's index.
     /// It names the link mode, which has no default.
     pub async fn run_pair_built<K: NetKernel<StackedRatchet>>(
+        server: (NodeFuture<'static, K>, std::net::SocketAddr),
+        turn: Option<TurnRelayConfig>,
+        udp_mode: UdpMode,
+        peer: Peer,
+        observe: PathObserver,
+        configure: impl Fn(usize, &mut DefaultNodeBuilder),
+    ) {
+        run_pair_for(
+            server,
+            turn,
+            udp_mode,
+            peer,
+            observe,
+            configure,
+            [None, None],
+        )
+        .await
+    }
+
+    /// [`run_pair_built`] with what each peer says its connection is for (`with_connect_intent`).
+    pub async fn run_pair_for<K: NetKernel<StackedRatchet>>(
         (server, server_addr): (NodeFuture<'static, K>, std::net::SocketAddr),
         turn: Option<TurnRelayConfig>,
         udp_mode: UdpMode,
         peer: Peer,
         observe: PathObserver,
         configure: impl Fn(usize, &mut DefaultNodeBuilder),
+        intents: [Option<TrafficClass>; 2],
     ) {
         citadel_logging::setup_log();
         TestBarrier::setup(2);
@@ -87,6 +109,9 @@ pub mod pair {
                 .with_udp_mode(udp_mode);
             if let Some(turn) = turn.clone() {
                 setup = setup.with_turn_config(turn);
+            }
+            if let Some(traffic) = intents[me] {
+                setup = setup.with_connect_intent(traffic);
             }
             let settings = DefaultServerConnectionSettingsBuilder::transient_with_id(
                 server_addr,

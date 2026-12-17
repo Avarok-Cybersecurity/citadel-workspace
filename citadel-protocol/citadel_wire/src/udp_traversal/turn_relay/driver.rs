@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use citadel_io::tokio::sync::{mpsc, oneshot};
+use citadel_io::tokio::sync::{mpsc, oneshot, watch};
 use stun::attributes::ATTR_XOR_PEER_ADDRESS;
 use stun::message::Message;
 
@@ -40,6 +40,9 @@ pub(crate) struct Shared {
     pub alive: AtomicBool,
     /// Relayed datagrams dropped because the consumer fell behind (UDP semantics: shed, never block).
     pub dropped_inbound: AtomicU64,
+    /// Whether the allocation is going away: its last renewal failed, or was granted too short a
+    /// lifetime to reach the next one ([`renewal_failing`]). Routes on it drain to another path.
+    pub renewal: watch::Sender<bool>,
 }
 
 impl Shared {
@@ -55,6 +58,7 @@ impl Shared {
             }),
             alive: AtomicBool::new(true),
             dropped_inbound: AtomicU64::new(0),
+            renewal: watch::Sender::new(false),
         }
     }
 }
@@ -113,6 +117,17 @@ pub(crate) fn allocation_refresh_period(lifetime: Duration) -> Duration {
     (lifetime / 2).max(MIN_ALLOCATION_REFRESH)
 }
 
+/// Whether a Refresh asking for `requested` leaves the allocation going away: refused, or
+/// granted a lifetime that lapses before the next renewal (a server refreshing it away grants
+/// zero, RFC 8656 §7.3).
+pub(crate) fn renewal_failing(outcome: &io::Result<Message>, requested: Duration) -> bool {
+    match outcome {
+        Err(_) => true,
+        Ok(response) => codec::lifetime(response)
+            .is_some_and(|granted| granted <= allocation_refresh_period(requested)),
+    }
+}
+
 /// Periodic renewals. Each is an authenticated transaction; failures are logged and retried at
 /// the next period (a lapsed allocation surfaces to the user as a dead QUIC path).
 pub(crate) async fn maintain<F, Fut>(shared: Arc<Shared>, lifetime: Duration, transact: F)
@@ -142,7 +157,14 @@ where
                 .collect(),
         };
         for (method, attrs) in work {
-            if let Err(err) = transact(method, attrs).await {
+            let outcome = transact(method, attrs).await;
+            if method == codec::METHOD_REFRESH {
+                let failing = renewal_failing(&outcome, lifetime);
+                if shared.renewal.send_replace(failing) != failing && failing {
+                    log::warn!(target: "citadel", "TURN allocation going away: its renewal failed or was granted too short a lifetime");
+                }
+            }
+            if let Err(err) = outcome {
                 log::warn!(target: "citadel", "TURN renewal ({method}) failed: {err}");
             }
         }
@@ -158,3 +180,7 @@ pub(crate) fn permission_attrs(ips: &[IpAddr]) -> Vec<Attr> {
 pub(crate) fn new_transaction() -> TransactionId {
     TransactionId::new()
 }
+
+#[cfg(test)]
+#[path = "driver_tests.rs"]
+mod tests;

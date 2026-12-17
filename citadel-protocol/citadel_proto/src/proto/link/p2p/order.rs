@@ -2,15 +2,15 @@
 //!
 //! A pair whose two ends agreed an order at their key exchange (`peer::kex_order`) runs each
 //! attempt in the order of the traffic class it is for: media's (relay-first by the owner's
-//! ranking) when either end's attempt is for a call, messaging's (Direct first) otherwise. The
-//! first attempt's meeting was the key exchange, which carried no call, so it runs messaging's
-//! order on both ends. Every later attempt meets the peer on [`RETRY_RENDEZVOUS`] and, with an
-//! agreed order, the two ends exchange there whether their attempt is for a call; both then hold
-//! the same two values and run the same order. A pair without an agreed order meets as before
-//! (a bare sync) and keeps the plan's order.
+//! ranking) when either end's attempt is for a call, messaging's (Direct first) otherwise. Every
+//! attempt of such a pair, its first included, meets the peer on [`RETRY_RENDEZVOUS`], where the
+//! two ends exchange whether their attempt is for a call; both then hold the same two values and
+//! run the same order. A pair without an agreed order meets as before (a later attempt with a
+//! bare sync, the first not at all: its meeting was the key exchange) and keeps the plan's order.
 //!
-//! An attempt is for a call when a call holds the route (`PathControl::hold`), or when the
-//! upgrade that woke it was asked for media (`PathControl::upgrade_for`).
+//! An attempt is for a call when a call holds the route (`PathControl::hold`), when the upgrade
+//! that woke it was asked for media (`PathControl::upgrade_for`), or, for the first, when the
+//! connection was made for a call (`peer::connect_intent`).
 
 use citadel_link::{PathPlan, PathStage, StageFailure};
 use citadel_types::proto::{StageOrder, StageOrders, TrafficClass};
@@ -52,8 +52,8 @@ fn media_attempt(cell: &P2pPathCell) -> bool {
     asked || cell.release_slot().is_held()
 }
 
-/// The plan of attempt `first` or a later one, meeting the peer for a later one (see the
-/// module docs).
+/// The plan of the first attempt (`first`) or a later one, meeting the peer as the module docs
+/// say.
 pub(crate) async fn rendezvous(
     app: &NetworkEndpoint,
     cell: &P2pPathCell,
@@ -61,11 +61,9 @@ pub(crate) async fn rendezvous(
     first: bool,
 ) -> Result<PathPlan, StageFailure> {
     let orders = cell.stage_orders();
-    if first {
-        return Ok(for_attempt(plan, orders, false));
-    }
     let app = app.on(RETRY_RENDEZVOUS);
     let media = match orders {
+        None if first => return Ok(plan.clone()),
         None => app.sync().await.map(|_| false),
         Some(_) => {
             let mine = media_attempt(cell);
