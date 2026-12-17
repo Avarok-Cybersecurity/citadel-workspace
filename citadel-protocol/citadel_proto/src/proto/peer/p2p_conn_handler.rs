@@ -139,7 +139,7 @@ pub(crate) fn generic_error<E: Into<Box<dyn std::error::Error + Send + Sync>>>(
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod native_p2p {
     use super::*;
-    use crate::proto::link::p2p::attach::attach_p2p_stream;
+    use crate::proto::link::p2p::attach::{attach_p2p_stream, Attach};
     use crate::proto::link::p2p::direct::{open_direct_path, DirectStage};
     use crate::proto::link::p2p::wrap::{wrap_p2p_stream, RouteFacts};
     use crate::proto::misc::net::GenericNetworkStream;
@@ -192,7 +192,7 @@ pub(crate) mod native_p2p {
             relay,
         };
         let wrapped = wrap_p2p_stream(p2p_stream, session_cid, session, kernel_tx, facts)?;
-        attach_p2p_stream(wrapped)
+        attach_p2p_stream(wrapped, Attach::Upgrade).map(drop)
     }
 
     /// One upgrade attempt: hole punch (unless the plan skips it), then TURN when a relay is

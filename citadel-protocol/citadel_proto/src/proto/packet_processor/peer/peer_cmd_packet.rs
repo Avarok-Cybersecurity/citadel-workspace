@@ -70,7 +70,7 @@ use crate::proto::peer::hole_punch_compat_sink_stream::{
     CompatStreamKey, ReliableOrderedCompatStream,
 };
 use crate::proto::peer::kex_auth::{self, KexStage};
-use crate::proto::peer::kex_version;
+use crate::proto::peer::p2p_move_slot::KexTerms;
 use crate::proto::peer::p2p_seal_binding::{exchange_psks, P2pSealContext};
 use crate::proto::peer::peer_crypt::{KeyExchangeProcess, PeerNatInfo};
 use crate::proto::peer::peer_layer::{
@@ -78,6 +78,7 @@ use crate::proto::peer::peer_layer::{
     PeerResponse, PeerSignal,
 };
 use crate::proto::peer::standing_requests;
+use crate::proto::peer::{kex_order, kex_version};
 use crate::proto::pq_sign_in;
 use crate::proto::remote::Ticket;
 use crate::proto::session_manager::CitadelSessionManager;
@@ -382,7 +383,10 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         let msg_bytes =
                                             return_if_none!(SyncIO::serialize_to_vector(&transfer)
                                                 .ok()
-                                                .map(kex_version::with_signed_version));
+                                                .map(|t| kex_order::with_signed_terms(
+                                                    t,
+                                                    &session.session_manager.path_ranking()
+                                                )));
 
                                         let mut state_container =
                                             inner_mut_state!(session.state_container);
@@ -546,6 +550,15 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                                 stage0: stage0_digest,
                                             },
                                         );
+                                        if let Some(kem) = inner_mut_state!(session.state_container)
+                                            .peer_kem_states
+                                            .get_mut(original_session_cid)
+                                            .filter(|kem| {
+                                                kem.p2p_connection_id == p2p_connection_id
+                                            })
+                                        {
+                                            kem.own_stage_signed = stage0_auth.is_some();
+                                        }
                                         // finally, prepare the signal and send outbound
                                         // signal: PeerSignal, pqc: &Rc<PostQuantumContainer>, entropy_bank: &EntropyBank, ticket: Ticket, timestamp: i64
                                         let signal = PeerSignal::Kex {
@@ -652,11 +665,10 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                     ) {
                                         return refused;
                                     }
-                                    let transfer_deser =
-                                        return_if_none!(SyncIO::deserialize_from_vector(
-                                            kex_version::split(transfer).0
-                                        )
-                                        .ok());
+                                    let transfer_deser = return_if_none!(
+                                        SyncIO::deserialize_from_vector(kex_order::kem(transfer))
+                                            .ok()
+                                    );
                                     let this_cid = conn.get_original_target_cid();
                                     let seal_context = P2pSealContext {
                                         initiator: peer_cid,
@@ -781,9 +793,15 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             transfer,
                                             &identity,
                                         )?;
-                                        Ok((identity, version))
+                                        let orders =
+                                            kex_order::peer_orders(transfer, version, &identity)?;
+                                        Ok((identity, version, orders))
                                     });
-                                    let (peer_kex_identity, peer_protocol_version) = match verdict {
+                                    let (
+                                        peer_kex_identity,
+                                        peer_protocol_version,
+                                        peer_stage_orders,
+                                    ) = match verdict {
                                         Ok(verified) => verified,
                                         Err(error) => {
                                             return refuse_link(
@@ -816,7 +834,10 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                     let bob_transfer = return_if_none!(transfer
                                         .serialize_to_vector()
                                         .ok()
-                                        .map(kex_version::with_signed_version));
+                                        .map(|t| kex_order::with_signed_terms(
+                                            t,
+                                            &session.session_manager.path_ranking()
+                                        )));
 
                                     let local_is_file_transfer_compat = session
                                         .account_manager
@@ -849,6 +870,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                     state_container_kem.peer_kex_identity = Some(peer_kex_identity);
                                     state_container_kem.peer_protocol_version =
                                         Some(peer_protocol_version);
+                                    state_container_kem.peer_stage_orders = peer_stage_orders;
                                     state_container_kem.answered_ticket = Some(ticket);
                                     state_container
                                         .peer_kem_states
@@ -864,6 +886,13 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             stage1: stage1_digest,
                                         },
                                     );
+                                    if let Some(kem) = inner_mut_state!(session.state_container)
+                                        .peer_kem_states
+                                        .get_mut(&peer_cid)
+                                        .filter(|kem| kem.p2p_connection_id == *p2p_connection_id)
+                                    {
+                                        kem.own_stage_signed = stage1_auth.is_some();
+                                    }
                                     let signal = PeerSignal::Kex {
                                         peer_conn_type: conn.reverse(),
                                         kex_payload: KeyExchangeProcess::Stage1(
@@ -985,9 +1014,9 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         let mut alice_constructor =
                                             return_if_none!(kem_state.constructor.take());
                                         let deser = return_if_none!(
-                                            SyncIO::deserialize_from_vector(
-                                                kex_version::split(transfer).0
-                                            )
+                                            SyncIO::deserialize_from_vector(kex_order::kem(
+                                                transfer
+                                            ))
                                             .ok(),
                                             "bad deser"
                                         );
@@ -1019,25 +1048,31 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                                 transfer,
                                                 &identity,
                                             )?;
-                                            Ok((identity, version))
+                                            let orders = kex_order::peer_orders(
+                                                transfer, version, &identity,
+                                            )?;
+                                            Ok((identity, version, orders))
                                         });
-                                        let (peer_kex_identity, peer_protocol_version) =
-                                            match verdict {
-                                                Ok(verified) => verified,
-                                                Err(error) => {
-                                                    return refuse_link(
-                                                        &mut state_container,
-                                                        &session.kernel_tx,
-                                                        session_cid,
-                                                        peer_cid,
-                                                        error,
-                                                        ticket,
-                                                        &sess_ratchet,
-                                                        timestamp,
-                                                        security_level,
-                                                    );
-                                                }
-                                            };
+                                        let (
+                                            peer_kex_identity,
+                                            peer_protocol_version,
+                                            peer_stage_orders,
+                                        ) = match verdict {
+                                            Ok(verified) => verified,
+                                            Err(error) => {
+                                                return refuse_link(
+                                                    &mut state_container,
+                                                    &session.kernel_tx,
+                                                    session_cid,
+                                                    peer_cid,
+                                                    error,
+                                                    ticket,
+                                                    &sess_ratchet,
+                                                    timestamp,
+                                                    security_level,
+                                                );
+                                            }
+                                        };
                                         let psks = exchange_psks(
                                             &kem_state.session_password,
                                             seal_context,
@@ -1127,6 +1162,12 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             }
                                         }
                                         .with_kex_identity(peer_kex_identity);
+                                        channel.p2p_path_cell().move_slot().set_kex_terms(
+                                            KexTerms {
+                                                own_signed: kem_state.own_stage_signed,
+                                                peer: peer_stage_orders,
+                                            },
+                                        );
                                         // load the channel now that the keys have been exchanged
 
                                         // Create cancellation channel for hole punch operation.
@@ -1324,6 +1365,10 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
 
                                         let p2p_connection_id = kem.p2p_connection_id;
                                         let answered_ticket = kem.answered_ticket;
+                                        let kex_terms = KexTerms {
+                                            own_signed: kem.own_stage_signed,
+                                            peer: kem.peer_stage_orders.take(),
+                                        };
                                         let channel = match state_container
                                             .create_virtual_connection(
                                                 //alice_predicted_socket_addr,
@@ -1345,6 +1390,10 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             }
                                         }
                                         .with_kex_identity(peer_kex_identity);
+                                        channel
+                                            .p2p_path_cell()
+                                            .move_slot()
+                                            .set_kex_terms(kex_terms);
 
                                         log::trace!(target: "citadel", "Virtual connection forged on endpoint tuple {this_cid} -> {peer_cid}");
                                         let delivery = state_container
@@ -1727,7 +1776,7 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
             #[cfg(feature = "localhost-testing")]
             let sender_protocol_version = crate::test_hooks::kex::relayed_kex_version(
                 target_cid,
-                &kep,
+                &mut kep,
                 sender_protocol_version,
             );
             let path = kex_path::stamp(session.path_policy.as_ref(), path, || {

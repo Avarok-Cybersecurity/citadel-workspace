@@ -28,6 +28,10 @@ pub struct PeerCaps {
     pub reseal: bool,
     /// `LINK_REATTACH_SINCE`: a live seal can move to a new path.
     pub reattach: bool,
+    /// `PATH_MOVES_SINCE`, with both key-exchange stages signed: the pair's stage order depends
+    /// on the traffic its route carries, agreed at each meeting, so every heal meets the peer
+    /// first rather than re-running the last meeting's plan.
+    pub ordered_by_traffic: bool,
 }
 
 impl PeerCaps {
@@ -37,6 +41,7 @@ impl PeerCaps {
             in_band: self.in_band && other.in_band,
             reseal: self.reseal && other.reseal,
             reattach: self.reattach && other.reattach,
+            ordered_by_traffic: self.ordered_by_traffic && other.ordered_by_traffic,
         }
     }
 }

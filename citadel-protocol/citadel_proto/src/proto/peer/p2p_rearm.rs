@@ -18,7 +18,7 @@ use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::peer::p2p_release::PathHold;
 use citadel_io::tokio::sync::Notify;
 use citadel_io::{error, ErrorCode, NetworkError};
-use citadel_types::proto::UdpMode;
+use citadel_types::proto::{TrafficClass, UdpMode};
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use serde::{Deserialize, Serialize};
 
@@ -174,6 +174,25 @@ impl PathControl {
             self.cell.rearm().request(restore_udp);
         }
         Ok(())
+    }
+
+    /// [`Self::upgrade`] for `traffic`: an upgrade for media (a call waking a parked
+    /// connection) runs the pair's media stage order, relay-first by the owner's ranking, when
+    /// both ends agreed one at their key exchange (`P2pPathCell::stage_orders`); otherwise, and
+    /// for reliable traffic, the plan runs in messaging's order, Direct first.
+    pub fn upgrade_for(
+        &self,
+        traffic: TrafficClass,
+        restore_udp: bool,
+    ) -> Result<(), NetworkError> {
+        let status = self.cell.status();
+        if let Some(err) = refuse_upgrade(status.closed, self.cell.campaign_alive()) {
+            return Err(err);
+        }
+        if traffic == TrafficClass::Unreliable && !status.is_p2p() {
+            self.cell.move_slot().ask_media_attempt();
+        }
+        self.upgrade(restore_udp)
     }
 
     /// Asks that the next retry after a fall-back bring the UDP channel back, without asking for

@@ -74,6 +74,11 @@ impl SelectSlot {
         self.pinned.notified().await
     }
 
+    /// Wakes the driver for a step now (a drain was asked for).
+    pub(crate) fn nudge(&self) {
+        self.pinned.notify_one();
+    }
+
     pub(crate) fn publish(&self, selections: PathSelections) {
         self.selections.send_if_modified(|held| {
             let changed = *held != selections;

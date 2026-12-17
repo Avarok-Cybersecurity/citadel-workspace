@@ -112,10 +112,12 @@ pub mod class_gates;
 pub mod kex_auth;
 pub mod kex_auth_device;
 pub(crate) mod kex_auth_judge;
+pub(crate) mod kex_order;
 pub mod kex_path;
 pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
+pub(crate) mod p2p_move_slot;
 pub mod p2p_path;
 pub(crate) mod p2p_path_quality;
 pub mod p2p_path_select;
@@ -136,6 +138,8 @@ pub(crate) mod direct_probe_link;
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;
 pub(crate) mod pair_role;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod route_move;
 
 pub(crate) mod p2p_ice_plan;
 

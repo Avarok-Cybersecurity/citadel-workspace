@@ -36,7 +36,7 @@ pub(crate) fn with_signed_version(transfer: Vec<u8>) -> Vec<u8> {
     append(transfer, *PROTOCOL_VERSION)
 }
 
-fn append(mut transfer: Vec<u8>, version: u32) -> Vec<u8> {
+pub(super) fn append(mut transfer: Vec<u8>, version: u32) -> Vec<u8> {
     transfer.extend_from_slice(&KEX_VERSION_MARKER);
     transfer.extend_from_slice(&version.to_be_bytes());
     transfer

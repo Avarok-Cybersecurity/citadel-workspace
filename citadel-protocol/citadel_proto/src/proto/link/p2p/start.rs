@@ -18,6 +18,7 @@ use super::context::{P2pLinkContext, WeakSession};
 use super::establisher::P2pEstablisher;
 use super::handles::P2pChannel;
 use super::managed::{run_managed, OutcomeSink, P2pPorts};
+use super::moves::MoveSettings;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -52,6 +53,8 @@ pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
     pub(crate) direct_impossible: bool,
     pub(crate) sync_time: Instant,
     pub(crate) cell: P2pPathCell,
+    /// `PathSwitchConfig::relay_keepalive_until_call_end`, for the pair's moves.
+    pub(crate) relay_keepalive_until_call_end: bool,
 }
 
 /// The campaign's plan as the core names it, the server relay last: it carries the pair whenever
@@ -98,11 +101,13 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             connection: self.connection,
             policy: self.policy,
             // Both ends carry the negotiation lane; a P2P route
-            // is resealed under the live keys; a P2P seal is never reattached (C2S only).
+            // is resealed under the live keys; a P2P seal is never reattached (C2S only); a pair
+            // that agreed a stage order meets before each heal (`link::p2p::order`).
             caps: PeerCaps {
                 in_band: true,
                 reseal: true,
                 reattach: false,
+                ordered_by_traffic: self.cell.stage_orders().is_some(),
             },
             settings,
             plan: None,
@@ -155,7 +160,12 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             clock: clock.clone(),
         };
         let channel = P2pChannel::held_by_the_kernel();
-        run_managed(core, establisher, ports, clock, channel, self.cell).await;
+        // Moves run only on a pair that agreed a stage order: both ends then take part.
+        let moves = self.cell.stage_orders().map(|_| MoveSettings {
+            udp_mode: self.udp_mode,
+            keep_relay_for_calls: self.relay_keepalive_until_call_end,
+        });
+        run_managed(core, establisher, ports, clock, channel, self.cell, moves).await;
     }
 }
 

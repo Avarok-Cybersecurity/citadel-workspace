@@ -38,6 +38,9 @@ impl LinkCore {
             stage: first,
             stage_started: now,
         };
+        if self.cfg.caps.ordered_by_traffic {
+            return self.side_meet(now, attempt, out);
+        }
         self.side_stage(now, attempt, first, out);
     }
 
@@ -55,7 +58,7 @@ impl LinkCore {
         self.start_side(now, PathTrigger::Rearm, out);
     }
 
-    fn side_stage(
+    pub(super) fn side_stage(
         &mut self,
         now: Millis,
         mut attempt: Attempt,
@@ -80,7 +83,11 @@ impl LinkCore {
             reuse: attempt.reuse,
             deadline,
         });
-        self.side = Some(Side { attempt, deadline });
+        self.side = Some(Side {
+            attempt,
+            deadline,
+            meeting: false,
+        });
     }
 
     fn side_record(&mut self, now: Millis, result: Result<(), StageFailure>) -> Option<Attempt> {
@@ -141,6 +148,9 @@ impl LinkCore {
         failure: StageFailure,
         out: &mut Vec<LinkCommand>,
     ) {
+        if self.side_meeting(attempt) {
+            return self.side_met(now, attempt, Err(failure), out);
+        }
         if self.side.as_ref().map(|s| s.attempt.number) != Some(attempt) {
             return;
         }
@@ -154,6 +164,11 @@ impl LinkCore {
         if let Some(next) = next {
             return self.side_stage(now, a, next, out);
         }
+        self.side_gave_up(now, a, out);
+    }
+
+    /// A side attempt with nothing left to try: reported, and the re-arm backs off.
+    pub(super) fn side_gave_up(&mut self, now: Millis, a: Attempt, out: &mut Vec<LinkCommand>) {
         out.push(self.report(self.outcome(&a, false, now)));
         self.rearm_failures = self.rearm_failures.saturating_add(1);
         self.rearm_at = Some(now.after(self.cfg.policy.rearm.wait(self.rearm_failures)));

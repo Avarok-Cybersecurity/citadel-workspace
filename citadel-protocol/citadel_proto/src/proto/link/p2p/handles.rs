@@ -10,7 +10,7 @@ use citadel_link::{
 };
 use citadel_types::proto::UdpMode;
 
-use super::attach::attach_p2p_stream;
+use super::attach::{attach_p2p_stream, Attach};
 use super::context::P2pLinkContext;
 use super::direct::DirectPath;
 use super::wrap::{RouteFacts, WrappedP2pStream};
@@ -173,8 +173,8 @@ impl<R: Ratchet, T: PlatformOps> P2pSeal<R, T> {
         let Some(wrapped) = self.wrapped.lock().take() else {
             return true;
         };
-        match attach_p2p_stream(wrapped) {
-            Ok(()) => true,
+        match attach_p2p_stream(wrapped, Attach::Upgrade) {
+            Ok(_) => true,
             Err(err) => {
                 log::warn!(target: "citadel", "The route to peer {peer_cid} could not attach: {err}");
                 false

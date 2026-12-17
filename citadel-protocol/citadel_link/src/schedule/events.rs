@@ -32,6 +32,8 @@ impl World {
     }
 
     pub(super) fn lose(&mut self, cause: crate::event::LossCause) {
+        // A pair ordered by its traffic meets again before every heal.
+        self.server_needed |= self.party(Side::A).core.config().caps.ordered_by_traffic;
         for side in [Side::A, Side::B] {
             let live = match self.state(side) {
                 LinkState::Up { incarnation, .. } => Some(*incarnation),

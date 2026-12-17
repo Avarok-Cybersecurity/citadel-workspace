@@ -59,6 +59,7 @@ pub const ALL: PeerCaps = PeerCaps {
     in_band: true,
     reseal: true,
     reattach: true,
+    ordered_by_traffic: false,
 };
 
 pub fn nat() -> NatClass {

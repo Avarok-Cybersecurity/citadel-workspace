@@ -33,6 +33,7 @@ mod path_selector;
 mod path_switch;
 mod quality_floor;
 mod smoothed_rtt;
+mod stage_order;
 pub mod timing;
 mod transfer_failure;
 mod turn_preference;
@@ -64,6 +65,7 @@ pub use path_selector::PathSelector;
 pub use path_switch::PathSwitchConfig;
 pub use quality_floor::{QualityFloor, QualityFloors};
 pub use smoothed_rtt::SmoothedRtt;
+pub use stage_order::{StageOrder, StageOrders};
 pub use transfer_failure::TransferFailure;
 pub use turn_preference::TurnPreference;
 

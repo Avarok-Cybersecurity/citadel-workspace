@@ -23,6 +23,24 @@
 
 ### Changed
 
+- **A call starts relay-first and a live route moves between Direct and TURN (protocol
+  0.12.14).** Each signed P2P key-exchange stage now asks for a stage order per traffic class,
+  read from the node's `PathRanking` (by the owner's: messaging Direct first, media TURN first),
+  inside the transfer its signature covers, so the server relaying it cannot alter or strip it; a
+  signed stage at 0.12.14 or later that names none is refused. Both ends then hold the same
+  orders (`P2pPathCell::stage_orders`): media relay-first only when both asked for it, and
+  nothing at all unless both stages were signed. On a managed pair with agreed orders, every
+  attempt after the first (and every heal: `PeerCaps::ordered_by_traffic`) runs in the order of
+  what it is for, media when either end holds a call (`PathControl::hold`) or asked for one
+  (`PathControl::upgrade_for(TrafficClass::Unreliable, ..)`); the path selector can move the live
+  route sideways between Direct and TURN, both ways, when a path fails, is drained
+  (`P2pPathCell::drain`), stays below its floor, or is pinned (`pin_path`). A move opens and binds
+  the new route before it carries anything and re-sends every unacknowledged message on it; a
+  call's UDP channel follows it (`take_restored_udp`), and the TURN route it left is kept, idle,
+  until the call ends (`PathSwitchConfig::relay_keepalive_until_call_end`). Media never moves
+  onto the server relay. A pair with an end before 0.12.14, an unsigned stage, or a browser or
+  legacy-campaign end keeps today's behaviour. Once `OLDEST_PEER_PROTOCOL_VERSION` reaches
+  0.12.14 the order becomes mandatory and the older-pair path is removed (`PATH_MOVES_SINCE`).
 - **Every P2P QUIC connection is bound to the pair's session (protocol 0.12.13).** Both ends
   present a fresh certificate (`citadel_wire::quic::QuicIdentity`) and prove they hold its key,
   then confirm over the pair's sealed coordination stream that they see the same two; a

@@ -5,11 +5,13 @@
 //! Only moves the SDK can make are offered, so a decision is never one nothing can carry out:
 //! - off the server relay, by re-arming the campaign (`PathControl::upgrade`), which then runs
 //!   the plan both peers were stamped with;
-//! - off TURN to the server relay, by releasing the route (`PathControl::release`).
+//! - off TURN to the server relay, by releasing the route (`PathControl::release`);
+//! - sideways between Direct and TURN, both ways, make-before-break (`link::p2p::moves`), on a
+//!   managed pair that agreed a stage order at its key exchange (P3b). Media never moves onto
+//!   the server relay.
 //!
-//! Both are the existing, version-gated mechanisms both ends already speak, so a peer of any
-//! admitted version takes part unchanged. A direct route's loss is handled where it always was:
-//! its probes demote it to the server relay, which the selector sees as the path having failed.
+//! The third runs only where both ends speak it; a pair with an older end keeps the first two.
+//! A direct route's loss is handled as always: its probes demote it to the server relay.
 //! The class that governs the connection's one route is media while a call holds it
 //! (`PathControl::hold`), messaging otherwise.
 
@@ -70,12 +72,14 @@ pub(crate) fn current_path(
 }
 
 /// The paths `traffic` could be moved to from `current`, each with what the last attempt said of
-/// it. Media never moves onto the server relay: it carries no datagrams.
+/// it; `movable`: whether the pair carries sideways moves. Media never moves onto the server
+/// relay: it carries no datagrams.
 pub(crate) fn reachable(
     current: RankedPath,
     traffic: TrafficClass,
     facts: SelectFacts,
     last: Option<&PathAttemptOutcome>,
+    movable: bool,
 ) -> Vec<PathView> {
     let health = |stage| match last.and_then(|o| o.failure(stage)) {
         Some(_) => PathHealth::Failed,
@@ -94,11 +98,18 @@ pub(crate) fn reachable(
             let turn = facts.turn.map(|t| view(t, health(PathStage::Turn)));
             direct.into_iter().chain(turn).collect()
         }
-        RankedPath::OwnedRelay | RankedPath::CloudflareTurn => match traffic {
-            TrafficClass::Reliable => vec![view(RankedPath::ServerRelay, PathHealth::Working)],
-            TrafficClass::Unreliable => Vec::new(),
+        RankedPath::OwnedRelay | RankedPath::CloudflareTurn => {
+            let direct = (movable && facts.direct)
+                .then(|| view(RankedPath::Direct, health(PathStage::Direct)));
+            let relay = (traffic == TrafficClass::Reliable)
+                .then(|| view(RankedPath::ServerRelay, PathHealth::Working));
+            direct.into_iter().chain(relay).collect()
+        }
+        RankedPath::Direct => match facts.turn.filter(|_| movable) {
+            Some(turn) => vec![view(turn, health(PathStage::Turn))],
+            None => Vec::new(),
         },
-        RankedPath::Direct | RankedPath::Volunteer => Vec::new(),
+        RankedPath::Volunteer => Vec::new(),
     }
 }
 
@@ -107,11 +118,17 @@ pub(crate) fn reachable(
 pub(crate) enum Move {
     Upgrade,
     Release,
+    /// Sideways, to this path (`link::p2p::moves`).
+    Sideways(P2pPath),
 }
 
-/// The move that takes the route to `to`, if the SDK has one and it is not already under way.
-pub(crate) fn move_for(status: P2pPathStatus, to: RankedPath) -> Option<Move> {
+/// The move that takes the route to `to`, if the SDK has one and it is not already under way;
+/// `movable`: whether the pair carries sideways moves.
+pub(crate) fn move_for(status: P2pPathStatus, to: RankedPath, movable: bool) -> Option<Move> {
+    let turn = matches!(to, RankedPath::OwnedRelay | RankedPath::CloudflareTurn);
     match (status.path, to) {
+        (P2pPath::Turn, RankedPath::Direct) if movable => Some(Move::Sideways(P2pPath::Direct)),
+        (P2pPath::Direct, _) if turn && movable => Some(Move::Sideways(P2pPath::Turn)),
         (P2pPath::Turn, RankedPath::ServerRelay) => Some(Move::Release),
         (P2pPath::ServerRelay, RankedPath::ServerRelay) => None,
         (P2pPath::ServerRelay, _) if !status.upgrading => Some(Move::Upgrade),
@@ -145,9 +162,13 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
         }
         let pins = cell.select_slot().pins();
         let priority = chosen_priority(&cell);
+        let movable = cell.move_slot().can_move();
         let current = PathView {
             path: current_path(status, priority, facts),
-            health: PathHealth::Working,
+            health: cell
+                .move_slot()
+                .draining(status.path)
+                .map_or(PathHealth::Working, PathHealth::Draining),
             measurement: match status.is_p2p() {
                 true => cell.measurement(),
                 false => PathMeasurement::NONE,
@@ -172,7 +193,7 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
                 None if selector.pinned().is_some() => selector.unpin(),
                 _ => {}
             }
-            let others = reachable(current.path, traffic, facts, last.as_ref());
+            let others = reachable(current.path, traffic, facts, last.as_ref(), movable);
             let step = selector.step(now, &current, &others, &ranking, &cfg);
             published.set(traffic, step.selection);
             if traffic == governing {
@@ -182,11 +203,11 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
         cell.select_slot().publish(published);
         let rested = acted.is_none_or(|at| at.elapsed() >= cfg.min_stay);
         if let Some(action) = wanted
-            .and_then(|to| move_for(status, to))
+            .and_then(|to| move_for(status, to, movable))
             .filter(|_| rested)
         {
             acted = Some(Instant::now());
-            carry_out(&control, action);
+            carry_out(&cell, &control, action);
         }
         citadel_io::tokio::select! {
             _ = citadel_io::time::sleep(TICK) => {}
@@ -205,19 +226,19 @@ fn chosen_priority(cell: &P2pPathCell) -> Option<u8> {
         .and_then(|s| s.priority)
 }
 
-fn carry_out(control: &PathControl, action: Move) {
+fn carry_out(cell: &P2pPathCell, control: &PathControl, action: Move) {
     match action {
+        Move::Sideways(to) => {
+            log::info!(target: "citadel", "[PathSelect] Moving the route to {to:?}, make-before-break");
+            cell.move_slot().ask(to);
+        }
         Move::Release => {
             control.release();
             log::info!(target: "citadel", "[PathSelect] Releasing the TURN route for the server relay");
         }
         Move::Upgrade => match control.upgrade(false) {
-            Ok(()) => {
-                log::info!(target: "citadel", "[PathSelect] Re-arming the campaign to leave the server relay")
-            }
-            Err(err) => {
-                log::info!(target: "citadel", "[PathSelect] Cannot leave the server relay: {err:?}")
-            }
+            Ok(()) => log::info!(target: "citadel", "[PathSelect] Re-arming the campaign"),
+            Err(err) => log::info!(target: "citadel", "[PathSelect] Cannot re-arm: {err:?}"),
         },
     }
 }

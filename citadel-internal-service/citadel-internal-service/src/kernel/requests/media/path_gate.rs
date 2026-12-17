@@ -8,7 +8,7 @@
 use super::wake::{on_parked, Parked};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_types::MediaRefusal;
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{Ratchet, TrafficClass};
 use web_time::Instant;
 
 /// The window's reason for a call refused by the server's path policy.
@@ -57,8 +57,9 @@ pub(crate) fn media_refusal(permits_media: bool, outdated: bool, pending: bool) 
 /// `cid`'s connection to `peer_cid` refuses media on its current path: the reason, or `None`
 /// (also when there is no such connection, which the open reports itself). A connection parked on
 /// the server relay (its TURN route released as unused, or its campaign given up) is asked to
-/// upgrade, and the call waits for it as for a first attempt; once per wake (wake.rs), after
-/// which the call is told there is no path.
+/// upgrade for media (relay-first, where both ends agreed media's stage order), and the call
+/// waits for it as for a first attempt; once per wake (wake.rs), after which the call is told
+/// there is no path.
 pub(super) fn media_path_refusal<T, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
@@ -72,7 +73,7 @@ pub(super) fn media_path_refusal<T, R: Ratchet>(
         Some(Parked::Wake(_)) => this
             .supervisors
             .path_control(cid, peer_cid)
-            .is_some_and(|control| control.upgrade(true).is_ok()),
+            .is_some_and(|control| control.upgrade_for(TrafficClass::Unreliable, true).is_ok()),
         None => false,
     };
     media_refusal(
