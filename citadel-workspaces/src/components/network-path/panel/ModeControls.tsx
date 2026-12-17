@@ -6,7 +6,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { Pin } from '@/components/network-path/network-path-icons';
 import { cn } from '@/lib/utils';
-import { CLASS_COPY, MODE_COPY, WARNING_COPY } from '@/lib/network-path/copy';
+import { CLASS_COPY, MODE_COPY, ms, WARNING_COPY } from '@/lib/network-path/copy';
 import type { TrafficClass } from '@/lib/network-path/model';
 import type { PanelView } from '@/lib/network-path/selection';
 import { PILL_MANUAL, SMALL_BUTTON } from './panel-styles';
@@ -41,6 +41,11 @@ export function ModeControls({ view, cls, peerLabel, onMode }: ModeControlsProps
       <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-mode-rule">
         <b className="font-medium text-foreground">{manual ? 'Manual' : 'Auto'}</b> — {manual ? MODE_COPY.manual : MODE_COPY.auto} {MODE_COPY.stays}
       </p>
+      {view.floor !== null && (
+        <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-floor">
+          <b className="font-medium text-foreground">Quality floor</b> for {CLASS_COPY[cls].label}: round trip up to {ms(view.floor.max_rtt_ms)} · loss up to {view.floor.max_loss_pct}% · jitter up to {ms(view.floor.max_jitter_ms)}
+        </p>
+      )}
       {view.warning !== null && (
         <div role="alert" data-testid="np-pinned-warning" className="flex items-start gap-[8px] rounded-[10px] border border-warning-emphasis/45 bg-warning/10 px-[10px] py-[8px] text-[12.5px] text-foreground">
           <AlertTriangle className="mt-[2px] h-[14px] w-[14px] shrink-0 text-warning-emphasis" aria-hidden="true" />

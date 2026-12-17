@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toChoice, toGraph } from '../graph';
 import { commandFor, panelView, peerNodeId, selectablePeers, type PanelView } from '../selection';
-import { DOWN, sampleLinks, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, W, type Link } from '@/test/network-topology-sample';
+import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, W, type Link, type SampleExtras } from '@/test/network-topology-sample';
 import { coordinateKey, type PathChoice, type PathChoices, type TopologyGraph, type TrafficClass } from '../model';
 import type { WireSelection } from '../wire';
 import type { PathRowView } from '../selection';
@@ -9,8 +9,8 @@ import type { PathRowView } from '../selection';
 const id = (name: string): string => coordinateKey(SPEC[name].p);
 const SAM: bigint = SAMPLE_CIDS.sam;
 
-function world(selections: WireSelection[], links: Link[] = sampleLinks()): { graph: TopologyGraph; choices: PathChoices } {
-  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0, links));
+function world(selections: WireSelection[], links: Link[] = sampleLinks(), extras: SampleExtras = {}): { graph: TopologyGraph; choices: PathChoices } {
+  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0, links, extras));
   const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map();
   for (const s of selections) {
     const { peerId, cls, choice } = toChoice(s);
@@ -23,6 +23,24 @@ const withLink = (from: string, to: string, change: (l: Link) => Link): Link[] =
 const failed = (l: Link): Link => [l[0], l[1], DOWN, { ...l[3], state: 'failed' }];
 
 describe('panelView', () => {
+  it('orders each tab by its class\'s policy, ties in the agent\'s route order, and states the floor', () => {
+    const sel: WireSelection[] = [sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)];
+    const { graph, choices } = world(sel, sampleLinks(), { policy: samplePolicy() });
+    const media: PanelView = panelView(graph, choices, id('sam'), 'media');
+    expect(media.rows.map((r) => r.category)).toEqual(['owned_relay', 'direct', 'cloudflare_turn', 'server_relay']);
+    expect(media.ranked).toBe(true);
+    expect(media.floor).toEqual({ max_rtt_ms: 300, max_loss_pct: 2, max_jitter_ms: 30 });
+    expect(panelView(graph, choices, id('priya'), 'messaging').rows.map((r) => r.category)).toEqual(['direct', 'volunteer', 'owned_relay', 'server_relay']);
+    expect(panelView(graph, choices, id('priya'), 'media').rows.map((r) => r.category)).toEqual(['owned_relay', 'direct', 'volunteer', 'server_relay']);
+  });
+
+  it('with no policy, keeps the agent\'s route order and states no floor', () => {
+    const { graph, choices } = world([]);
+    const v: PanelView = panelView(graph, choices, id('sam'), 'media');
+    expect(v.ranked).toBe(false);
+    expect(v.floor).toBeNull();
+  });
+
   it('lists the agent\'s routes to the peer in the agent\'s order, never re-ranked, each named by kind', () => {
     const { graph, choices } = world([]);
     expect(panelView(graph, choices, id('sam'), 'media').rows.map((r) => r.category)).toEqual(['direct', 'owned_relay', 'cloudflare_turn', 'server_relay']);
@@ -63,10 +81,25 @@ describe('panelView', () => {
     expect(relay?.metrics.rttMs).toBe(84);
   });
 
-  it('marks a path below the floor where a hop is degraded, a failed path down, and one being set up as a candidate', () => {
+  it('marks the path in use below the floor exactly where the agent says it breaches, for that class only', () => {
+    const sel: WireSelection[] = [sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false), sampleSelection('sam', 'reliable', 'direct', [], false)];
+    const sam: { graph: TopologyGraph; choices: PathChoices } = world(sel, sampleLinks(), {
+      policy: samplePolicy(), breaches: { sam: [{ traffic_class: 'unreliable', breaches: { rtt: false, loss: true, jitter: true } }] },
+    });
+    const media: PanelView = panelView(sam.graph, sam.choices, id('sam'), 'media');
+    expect(media.rows.find((r) => r.inUse)).toMatchObject({ status: 'floor', breaches: { rtt: false, loss: true, jitter: true } });
+    expect(media.rows.filter((r) => !r.inUse).every((r) => r.breaches === null && r.status !== 'floor')).toBe(true);
+    expect(media.inUseStatus).toBe('floor');
+    expect(panelView(sam.graph, sam.choices, id('sam'), 'messaging').rows.find((r) => r.inUse)).toMatchObject({ status: 'ok', breaches: null });
+  });
+
+  it('never infers a floor breach from a degraded hop: only the agent\'s breaches mark one', () => {
     const links: Link[] = withLink('txe', 'sam', ([f, t, w, a]) => [f, t, w, { ...a, state: 'degraded' }]);
-    const sam: { graph: TopologyGraph; choices: PathChoices } = world([], links);
-    expect(panelView(sam.graph, sam.choices, id('sam'), 'media').rows.find((r) => r.category === 'owned_relay')?.status).toBe('floor');
+    const sam: { graph: TopologyGraph; choices: PathChoices } = world([sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)], links);
+    expect(panelView(sam.graph, sam.choices, id('sam'), 'media').rows.some((r) => r.status === 'floor')).toBe(false);
+  });
+
+  it('marks a failed path down, and one being set up as a candidate', () => {
     const { graph, choices } = world([]);
     const rows: readonly PathRowView[] = panelView(graph, choices, id('priya'), 'messaging').rows;
     expect(rows.find((r) => r.category === 'direct')).toMatchObject({ status: 'failed', down: true });

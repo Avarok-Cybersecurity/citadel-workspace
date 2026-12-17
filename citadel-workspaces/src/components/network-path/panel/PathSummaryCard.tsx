@@ -7,7 +7,7 @@ import { Waypoints } from '@/components/network-path/network-path-icons';
 import { cn } from '@/lib/utils';
 import { CLASS_COPY, COST_COPY, HEALTH_COPY } from '@/lib/network-path/copy';
 import type { GraphNode, TrafficClass } from '@/lib/network-path/model';
-import { statusOf, type PathOption, type PathStatus } from '@/lib/network-path/paths';
+import type { PathOption, PathStatus } from '@/lib/network-path/paths';
 import { summaryLine } from '@/lib/network-path/summary';
 import { PILL } from './panel-styles';
 
@@ -18,8 +18,9 @@ const TONE: Readonly<{ [K in PathStatus]: string }> = {
   failed: 'bg-destructive/10 text-destructive-emphasis',
 };
 
-export function PathSummaryCard({ cls, peerLabel, path }: { cls: TrafficClass; peerLabel: string; path: PathOption | null }): JSX.Element {
-  if (path === null) {
+/** `status` is the panel's verdict on the path in use (panelView), which includes the agent's floor breaches. */
+export function PathSummaryCard({ cls, peerLabel, path, status }: { cls: TrafficClass; peerLabel: string; path: PathOption | null; status: PathStatus | null }): JSX.Element {
+  if (path === null || status === null) {
     return (
       <div aria-live="polite" data-testid="np-summary" className="flex items-start gap-[8px] rounded-[10px] border border-warning-emphasis/45 bg-warning/10 px-[10px] py-[8px] text-[12.5px] text-foreground">
         <AlertTriangle className="mt-[2px] h-[14px] w-[14px] shrink-0 text-warning-emphasis" aria-hidden="true" />
@@ -27,7 +28,6 @@ export function PathSummaryCard({ cls, peerLabel, path }: { cls: TrafficClass; p
       </div>
     );
   }
-  const status: PathStatus = statusOf(path);
   const transformer: GraphNode | undefined = path.via.find((n: GraphNode): boolean => n.kind === 'transformer');
   return (
     <div aria-live="polite" data-testid="np-summary" className="grid gap-[6px] rounded-[12px] bg-surface px-[12px] py-[10px]">

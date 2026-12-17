@@ -8,14 +8,14 @@
  * to Auto. This module only describes what the agent reported; the requests are the caller's
  * (PathCommand), and a pin names a kind of path (PinPath's `path`), as the agent takes it.
  */
-import type { EdgeTransport, GraphNode, PathCategory, PathChoice, PathChoices, PathWarning, TopologyGraph, TrafficClass } from './model';
+import type { ClassPolicy, EdgeTransport, FloorBreachReport, FloorReport, GraphNode, PathCategory, PathChoice, PathChoices, PathWarning, TopologyGraph, TrafficClass } from './model';
 import { pathAlong, routesTo, sameNodes, statusOf, type PathMetrics, type PathOption, type PathStatus } from './paths';
 
 /** "Use this path" on another kind of path; "Pin this path" on the one in use while Auto. */
 export type RowAction = 'use' | 'pin' | null;
 
 export interface PathRowView {
-  /** 1-based place in the agent's order. */
+  /** 1-based place: in the class's policy order when the agent states one, else the agent's route order. */
   place: number;
   key: string;
   category: PathCategory;
@@ -25,6 +25,8 @@ export interface PathRowView {
   /** Failed or not yet up: there are no figures to show. */
   down: boolean;
   metrics: PathMetrics;
+  /** Which figures the agent judged past the class's floor: the path in use only, the one it reports on. */
+  breaches: FloorBreachReport | null;
   hops: readonly GraphNode[];
   transports: readonly EdgeTransport[];
   action: RowAction;
@@ -37,8 +39,14 @@ export interface PanelView {
   /** The agent's kind for the path in use, which a pin names. */
   inUseCategory: PathCategory | null;
   warning: PathWarning | null;
+  /** Rows follow the class's policy order (the agent stated one); otherwise the agent's route order. */
+  ranked: boolean;
+  /** The class's floor, as the agent states it; null with no policy, never a default. */
+  floor: FloorReport | null;
   rows: readonly PathRowView[];
 }
+
+const breached = (b: FloorBreachReport | null): boolean => b !== null && (b.rtt || b.loss || b.jitter);
 
 export type PathCommand =
   | { kind: 'pin'; peerCid: bigint; cls: TrafficClass; category: PathCategory }
@@ -73,20 +81,31 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
   const paths: PathOption[] = inUse !== null && !routes.some((p) => p.key === inUse.key) ? [...routes, inUse] : routes;
   const pinned: boolean = choice !== null && choice.pinned;
   const inUseCategory: PathCategory | null = choice === null ? null : choice.category;
-  const rows: PathRowView[] = paths.map((p: PathOption, i: number): PathRowView => {
-    const status: PathStatus = statusOf(p);
+  const policy: ClassPolicy | null = graph.policy?.get(cls) ?? null;
+  const breaches: FloorBreachReport | null = graph.nodes.get(peerId)?.breaches.get(cls) ?? null;
+  const categoryOf = (p: PathOption): PathCategory => (inUse !== null && p.key === inUse.key && inUseCategory !== null ? inUseCategory : p.category);
+  const place = (p: PathOption): number => { const i: number = policy === null ? 0 : policy.order.indexOf(categoryOf(p)); return i < 0 ? policy?.order.length ?? 0 : i; };
+  // Array.prototype.sort is stable: equal places keep the agent's route order.
+  const ordered: PathOption[] = [...paths].sort((a: PathOption, b: PathOption): number => place(a) - place(b));
+  const statusFor = (p: PathOption, isInUse: boolean): PathStatus => {
+    const s: PathStatus = statusOf(p);
+    return s === 'ok' && isInUse && breached(breaches) ? 'floor' : s;
+  };
+  const rows: PathRowView[] = ordered.map((p: PathOption, i: number): PathRowView => {
     const isInUse: boolean = inUse !== null && p.key === inUse.key;
+    const status: PathStatus = statusFor(p, isInUse);
     const action: RowAction = isInUse ? (pinned ? null : 'pin') : p.category === inUseCategory ? null : 'use';
     return {
-      place: i + 1, key: p.key, category: isInUse && inUseCategory !== null ? inUseCategory : p.category, status,
+      place: i + 1, key: p.key, category: categoryOf(p), status,
       inUse: isInUse, pinned: isInUse && pinned, down: status === 'failed' || status === 'candidate', metrics: p.metrics,
+      breaches: isInUse ? breaches : null,
       hops: p.nodeIds.map((id: string): GraphNode => graph.nodes.get(id) as GraphNode),
       transports: [...new Set(p.edges.map((e) => e.transport))], action,
     };
   });
   return {
-    mode: pinned ? 'manual' : 'auto', inUse, inUseStatus: inUse === null ? null : statusOf(inUse), inUseCategory,
-    warning: choice?.warning ?? null, rows,
+    mode: pinned ? 'manual' : 'auto', inUse, inUseStatus: inUse === null ? null : statusFor(inUse, true), inUseCategory,
+    warning: choice?.warning ?? null, ranked: policy !== null, floor: policy?.floor ?? null, rows,
   };
 }
 

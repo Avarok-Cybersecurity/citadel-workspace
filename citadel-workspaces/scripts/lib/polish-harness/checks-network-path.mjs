@@ -13,7 +13,7 @@ import { newParityContext } from '../ci-parity.mjs';
 const PHONE = 768;
 const TOUCH_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy'];
 
 const open = async (page, url, scenario) => {
   await page.goto(url(scenario));

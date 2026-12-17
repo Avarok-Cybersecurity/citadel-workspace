@@ -12,13 +12,13 @@ import { toChoice, toGraph } from '@/lib/network-path/graph';
 import { coordinateKey, type PathChoice, type PathChoices, type TrafficClass } from '@/lib/network-path/model';
 import type { PathCommand } from '@/lib/network-path/selection';
 import type { WireSelection } from '@/lib/network-path/wire';
-import { DOWN, sampleLinks, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, type Link } from '@/test/network-topology-sample';
+import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleTopology, SAMPLE_CIDS, SPEC, type Link, type SampleExtras } from '@/test/network-topology-sample';
 import type { TopologyGraph } from '@/lib/network-path/model';
 
 afterEach(cleanup);
 
-function Harness({ selections, links, send, start = 'media' }: { selections: WireSelection[]; links?: Link[]; send: ((c: PathCommand) => void) | null; start?: TrafficClass }): JSX.Element {
-  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0, links));
+function Harness({ selections, links, extras, send, start = 'media' }: { selections: WireSelection[]; links?: Link[]; extras?: SampleExtras; send: ((c: PathCommand) => void) | null; start?: TrafficClass }): JSX.Element {
+  const graph: TopologyGraph = toGraph(sampleTopology(1n, 0, links, extras));
   const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map();
   for (const s of selections) { const { peerId, cls, choice } = toChoice(s); choices.set(peerId, (choices.get(peerId) ?? new Map()).set(cls, choice)); }
   const [cls, setCls] = useState<TrafficClass>(start);
@@ -89,13 +89,24 @@ describe('asking the agent', () => {
     expect(send).toHaveBeenCalledWith({ kind: 'unpin', peerCid: SAMPLE_CIDS.sam, cls: 'messaging' });
   });
 
-  it('marks a path below its floor in the row, figures included, and no other', () => {
-    const links: Link[] = sampleLinks().map((l): Link => (l[0] === 'txe' && l[1] === 'sam' ? [l[0], l[1], l[2], { ...l[3], state: 'degraded' }] : l));
-    render(<Harness selections={base()} links={links} send={vi.fn()} />);
+  it('marks exactly the figures the agent says breach the floor, on the path in use, and states the floor', () => {
+    const extras: SampleExtras = { policy: samplePolicy(), breaches: { sam: [{ traffic_class: 'unreliable', breaches: { rtt: false, loss: true, jitter: true } }] } };
+    render(<Harness selections={base()} extras={extras} send={vi.fn()} />);
     const below: HTMLElement[] = screen.getAllByTestId('np-path-row').filter((r) => r.dataset.status === 'floor');
     expect(below).toHaveLength(1);
     expect(below[0]).toHaveTextContent('Below quality floor');
-    expect(within(below[0]).getByTestId('np-row-figures').className).toContain('text-destructive-emphasis');
+    const marked: (string | null)[] = [...within(below[0]).getByTestId('np-row-figures').querySelectorAll('[data-breach="true"]')].map((e) => e.textContent);
+    expect(marked).toEqual(['12 ms jitter', '0.9% loss']);
+    expect(screen.getByTestId('np-health')).toHaveTextContent('Below quality floor');
+    expect(screen.getByTestId('np-floor')).toHaveTextContent('round trip up to 300 ms · loss up to 2% · jitter up to 30 ms');
+    expect(screen.getByRole('heading', { name: 'Paths, best first' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('np-path-row')[0].querySelector('b')?.textContent).toBe('Our relays (VPS)');
+  });
+
+  it('with no policy, shows no floor line and the agent\'s order under its own heading', () => {
+    render(<Harness selections={base()} send={vi.fn()} />);
+    expect(screen.queryByTestId('np-floor')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Paths the agent reports' })).toBeInTheDocument();
   });
 
   it('offers no controls while nothing can be asked', () => {

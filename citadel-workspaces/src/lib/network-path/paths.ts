@@ -129,7 +129,7 @@ export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
 
 export function statusOf(path: PathOption): PathStatus {
   const has = (state: GraphEdge['state']): boolean => path.edges.some((e: GraphEdge): boolean => e.state === state);
-  return has('failed') ? 'failed' : has('candidate') ? 'candidate' : has('degraded') ? 'floor' : 'ok';
+  return has('failed') ? 'failed' : has('candidate') ? 'candidate' : 'ok';
 }
 
 export const sameNodes = (p: PathOption, nodeIds: readonly string[]): boolean =>

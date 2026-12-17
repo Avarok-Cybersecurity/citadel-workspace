@@ -5,8 +5,8 @@
  * link overrides so a scenario can fail or degrade one.
  */
 import type {
-  Coordinate, CostClass, EdgeMetadata, EdgePathKind, EdgeState, EdgeTransport, LinkWeight, NatBehaviour, NodeKind, NodeOperator,
-  NodePlatform, PathCategory, PathSelection, PathWarning, SelectionReason, TrafficClassReport, UsageClass,
+  ClassBreaches, Coordinate, CostClass, EdgeMetadata, EdgePathKind, EdgeState, EdgeTransport, LinkWeight, NatBehaviour, NodeKind, NodeOperator,
+  NodePlatform, PathCategory, PathPolicyReport, PathSelection, PathWarning, SelectionReason, TrafficClassReport, UsageClass,
 } from 'citadel-internal-service-wasm-client';
 import type { WireNode, WireTopology } from '@/lib/network-path/wire';
 
@@ -78,7 +78,27 @@ function metadata(a: LinkAttrs): EdgeMetadata {
   };
 }
 
-export function sampleTopology(seq: bigint, timestamp: number, links: readonly Link[] = sampleLinks()): WireTopology {
+/**
+ * A policy as the agent states it, here the SDK's owner default (path_ranking.rs, quality_floor.rs)
+ * so the sample reads like a real session. Test data only: the UI never holds a default.
+ */
+export function samplePolicy(): PathPolicyReport {
+  return {
+    opportunistic_upgrade: false,
+    classes: [
+      { traffic_class: 'reliable', order: ['direct', 'volunteer', 'owned_relay', 'cloudflare_turn', 'server_relay'], floor: { max_rtt_ms: 400, max_loss_pct: 5, max_jitter_ms: 200 } },
+      { traffic_class: 'unreliable', order: ['owned_relay', 'direct', 'volunteer', 'cloudflare_turn', 'server_relay'], floor: { max_rtt_ms: 300, max_loss_pct: 2, max_jitter_ms: 30 } },
+    ],
+  };
+}
+
+/** What a snapshot may carry beyond its links: the session's policy and each peer's current-route breaches. */
+export interface SampleExtras {
+  policy?: PathPolicyReport | null;
+  breaches?: { [K in 'alex' | 'sam' | 'priya']?: ClassBreaches[] };
+}
+
+export function sampleTopology(seq: bigint, timestamp: number, links: readonly Link[] = sampleLinks(), extras: SampleExtras = {}): WireTopology {
   const nodes: Record<string, WireNode> = {};
   for (const [id, s] of Object.entries(SPEC)) {
     nodes[id] = {
@@ -90,8 +110,11 @@ export function sampleTopology(seq: bigint, timestamp: number, links: readonly L
     // Each edge once, in its source's outbound list (owner decision 6).
     nodes[from].outbound_edges.push({ from_point: SPEC[from].p, to_point: SPEC[to].p, weight: { ...weight }, edge_attributes: metadata(attrs) });
   }
+  for (const [peer, breaches] of Object.entries(extras.breaches ?? {})) {
+    nodes[peer].peer_path = { current: 'direct', upgrading: false, relayed_both: false, breaches: breaches ?? [] };
+  }
   const { me, ...rest } = nodes;
-  return { schema_version: 1, seq, my_node: me, nodes: Object.values(rest), timestamp: BigInt(timestamp), omitted_peers: 0 };
+  return { schema_version: 1, seq, my_node: me, nodes: Object.values(rest), timestamp: BigInt(timestamp), omitted_peers: 0, policy: extras.policy ?? null };
 }
 
 /** A selection naming the sample's nodes by id; `hops` are the relays between me and the peer. */

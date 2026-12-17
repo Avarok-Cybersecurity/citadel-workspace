@@ -9,6 +9,7 @@
  *   network-path-pinned-floor     Sam, media pinned to our relay while it is below the floor (the mockup's warning)
  *   network-path-floor            Sam, media over a relay that dropped below the media floor
  *   network-path-volunteer        Priya, media through Jordan the volunteer
+ *   network-path-no-policy        Sam, media, before the agent states a policy: its route order, no floor line
  *   network-path-no-map           an agent that reports no graph
  */
 import { useState } from 'react';
@@ -17,14 +18,20 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { NetworkPathDialog } from '@/components/network-path/NetworkPathDialog';
 import { ConnectionPathLabel } from '@/components/p2p/ConnectionPathLabel';
 import { networkPathStore } from '@/lib/network-path/session-network';
-import { DOWN, sampleLinks, sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC, W } from '@/test/network-topology-sample';
+import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC, W } from '@/test/network-topology-sample';
 
 const ME = SAMPLE_CIDS.me;
 let seq = 1n;
 
-function feed(links, selections) {
+/**
+ * A snapshot as a session with a stated policy sends it, unless `extras` says otherwise.
+ * @param {readonly import('@/test/network-topology-sample').Link[]} links
+ * @param {import('@/lib/network-path/wire').WireSelection[]} selections
+ * @param {import('@/test/network-topology-sample').SampleExtras} [extras]
+ */
+function feed(links, selections, extras = { policy: samplePolicy() }) {
   seq += 1n;
-  networkPathStore.ingestTopology(ME, sampleTopology(seq, Date.now() - 4000, links));
+  networkPathStore.ingestTopology(ME, sampleTopology(seq, Date.now() - 4000, links, extras));
   for (const s of selections) networkPathStore.ingestSelection(ME, s);
 }
 
@@ -82,15 +89,22 @@ function scenario(setup, props) {
   };
 }
 
-const failDirectToSam = () => sampleLinks().map((l) => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], DOWN, { ...l[3], state: 'failed' }] : l));
-const degradeRelay = () => sampleLinks().map((l) => (l[0] === 'txe' && l[1] === 'sam' ? [l[0], l[1], W(71, 48, 2.6, 6000, 'operated'), { ...l[3], state: 'degraded' }] : l));
+/** @typedef {import('@/test/network-topology-sample').Link} Link */
+/** @returns {Link[]} */
+const failDirectToSam = () => sampleLinks().map((l) => (l[0] === 'me' && l[1] === 'sam' ? /** @type {Link} */ ([l[0], l[1], DOWN, { ...l[3], state: 'failed' }]) : l));
+/** The agent's verdict on that relay for media: loss and jitter past the floor, the round trip within it. */
+/** @type {import('@/test/network-topology-sample').SampleExtras} */
+const MEDIA_BREACH = { policy: samplePolicy(), breaches: { sam: [{ traffic_class: 'unreliable', breaches: { rtt: false, loss: true, jitter: true } }] } };
+/** @returns {Link[]} */
+const degradeRelay = () => sampleLinks().map((l) => (l[0] === 'txe' && l[1] === 'sam' ? /** @type {Link} */ ([l[0], l[1], W(71, 48, 2.6, 6000, 'operated'), { ...l[3], state: 'degraded' }]) : l));
 
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
   'network-path-pinned-failing': scenario(() => feed(failDirectToSam(), [...sampleSelections(), sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')]), { cls: 'messaging', label: 'Relayed' }),
-  'network-path-pinned-floor': scenario(() => feed(degradeRelay(), [...sampleSelections(), sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true, 'pinned_path_below_floor')]), { cls: 'media', label: 'Relayed' }),
-  'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
+  'network-path-pinned-floor': scenario(() => feed(degradeRelay(), [...sampleSelections(), sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true, 'pinned_path_below_floor')], MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
+  'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections(), MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
+  'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

@@ -37,12 +37,23 @@ function Figures({ row }: { row: PathRowView }): JSX.Element {
   if (row.down) return <span>{row.status === 'failed' ? 'No connection' : 'Not established yet'}</span>;
   const m: PathRowView['metrics'] = row.metrics;
   const jitter: string | null = ms(m.jitterMs);
-  const figures: string[] = [
-    ms(m.rttMs), jitter === null ? null : `${jitter} jitter`, m.lossPct === null ? null : `${m.lossPct.toFixed(1)}% loss`, throughput(m.throughputKbps),
-  ].filter((f: string | null): f is string => f !== null);
+  const rtt: string | null = ms(m.rttMs);
+  // Each figure with whether the agent judged it past the class's floor; only those turn red.
+  const figures: { text: string; breach: boolean }[] = [
+    rtt === null ? null : { text: rtt, breach: row.breaches?.rtt === true },
+    jitter === null ? null : { text: `${jitter} jitter`, breach: row.breaches?.jitter === true },
+    m.lossPct === null ? null : { text: `${m.lossPct.toFixed(1)}% loss`, breach: row.breaches?.loss === true },
+    m.throughputKbps === null ? null : { text: throughput(m.throughputKbps) ?? '', breach: false },
+  ].filter((f): f is { text: string; breach: boolean } => f !== null);
+  if (figures.length === 0) return <span data-testid="np-row-figures">Not measured yet</span>;
   return (
-    <span data-testid="np-row-figures" className={cn(row.status === 'floor' && 'font-semibold text-destructive-emphasis')}>
-      {figures.length === 0 ? 'Not measured yet' : figures.join(' · ')}
+    <span data-testid="np-row-figures">
+      {figures.map((f, i: number) => (
+        <Fragment key={f.text}>
+          {i > 0 && ' · '}
+          <span data-breach={f.breach} className={cn(f.breach && 'font-semibold text-destructive-emphasis')}>{f.text}</span>
+        </Fragment>
+      ))}
     </span>
   );
 }

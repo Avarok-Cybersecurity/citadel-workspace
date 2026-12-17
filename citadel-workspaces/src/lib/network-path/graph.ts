@@ -33,6 +33,7 @@ function toNode(n: WireNode): GraphNode {
     id: coordinateKey(n), x: n.x, y: n.y, z: n.z, kind: n.kind, label: n.label, cid: n.cid ?? null,
     nat_behaviour: n.nat_behaviour, presence: n.presence,
     platform: n.platform ?? null, region: n.region ?? null, operator: n.operator ?? null,
+    breaches: new Map((n.peer_path?.breaches ?? []).map((b) => [CLASS_OF[b.traffic_class], b.breaches])),
   };
 }
 
@@ -69,6 +70,7 @@ export function toGraph(topology: WireTopology): TopologyGraph {
   return {
     nodes, edges, meId: coordinateKey(topology.my_node), seq: topology.seq,
     timestamp: Number(topology.timestamp), omittedPeers: topology.omitted_peers,
+    policy: topology.policy == null ? null : new Map(topology.policy.classes.map((c) => [CLASS_OF[c.traffic_class], { order: [...c.order], floor: { ...c.floor } }])),
   };
 }
 

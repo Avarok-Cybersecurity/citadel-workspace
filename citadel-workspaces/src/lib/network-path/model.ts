@@ -5,12 +5,12 @@
  * generated: a new kind or transport is a compile error in the copy tables, never a silent blank.
  */
 import type {
-  CostClass, EdgePathKind, EdgeState, EdgeTransport, LinkWeight, NatBehaviour, NetworkTopologicalNode, NodeKind, NodeOperator,
+  CostClass, EdgePathKind, EdgeState, EdgeTransport, FloorBreachReport, FloorReport, LinkWeight, NatBehaviour, NetworkTopologicalNode, NodeKind, NodeOperator,
   NodePlatform, NodePresence, PathCategory, PathSelection, PathWarning, RouteHop, SelectionReason, UsageClass, WeightSource,
 } from 'citadel-internal-service-wasm-client';
 
 export type {
-  CostClass, EdgePathKind, EdgeState, EdgeTransport, NatBehaviour, NodeKind, NodeOperator, NodePlatform, NodePresence,
+  FloorBreachReport, FloorReport, CostClass, EdgePathKind, EdgeState, EdgeTransport, NatBehaviour, NodeKind, NodeOperator, NodePlatform, NodePresence,
   PathCategory, PathWarning, RouteHop, SelectionReason, UsageClass, WeightSource,
 };
 
@@ -36,6 +36,8 @@ export type GraphNode = Pick<NetworkTopologicalNode<LinkWeight>, 'x' | 'y' | 'z'
   platform: NodePlatform | null;
   region: string | null;
   operator: NodeOperator | null;
+  /** A peer's current route's figures past each class's floor, as the agent judged them; empty otherwise. */
+  breaches: ReadonlyMap<TrafficClass, FloorBreachReport>;
 };
 
 export interface GraphEdge {
@@ -63,6 +65,14 @@ export interface TopologyGraph {
   timestamp: number;
   /** Peers the agent left out to bound the snapshot. */
   omittedPeers: number;
+  /** The policy this session's selection follows; null until the agent states one. */
+  policy: ReadonlyMap<TrafficClass, ClassPolicy> | null;
+}
+
+/** One class's policy as the agent reports it: every path kind best first, and the floor. */
+export interface ClassPolicy {
+  order: readonly PathCategory[];
+  floor: FloorReport;
 }
 
 /** What the agent says a peer's class uses now: its nodes from me to the peer, both included. */

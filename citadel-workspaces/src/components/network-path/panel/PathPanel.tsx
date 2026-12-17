@@ -62,8 +62,8 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, 
       <ClassTabs cls={cls} onChange={onClass} />
       <section role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(cls)} className="grid gap-[10px]" data-testid="np-tabpanel" data-class={cls}>
         <ModeControls view={view} cls={cls} peerLabel={label} onMode={send === null ? null : (mode): void => ask({ mode })} />
-        <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} />
-        <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>Paths the agent reports</h3>
+        <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} status={view.inUseStatus} />
+        <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>{view.ranked ? 'Paths, best first' : 'Paths the agent reports'}</h3>
         <ol className="m-0 grid list-none gap-[6px] p-0">
           {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} refusal={row.key === refusedKey && refused !== null ? { reason: refused.reason, dismiss: onDismissRefusal } : null} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
         </ol>
