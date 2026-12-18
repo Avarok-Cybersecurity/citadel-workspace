@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { toGraph } from '../graph';
-import { coordinateKey, type GraphNode, type TopologyGraph } from '../model';
+import { coordinateKey, type GraphEdge, type GraphNode, type TopologyGraph } from '../model';
 import { pathAlong, type PathOption } from '../paths';
 import { serverConnection, type ServerConnectionView, type ServerPathView } from '../server-paths';
 import type { WireTopology } from '../wire';
@@ -81,7 +81,7 @@ describe('two edges between you and the relay', () => {
   it('are both kept: the TURN edge and the WebTransport edge', () => {
     const g: TopologyGraph = graphIn('standby');
     const relayId: string = coordinateKey(SPEC.txe.p);
-    const pair = [...g.edges.values()].filter((e) => e.source === g.meId && e.target === relayId);
+    const pair: GraphEdge[] = [...g.edges.values()].filter((e) => e.source === g.meId && e.target === relayId);
     expect(pair.map((e) => [e.transport, e.pathKind]).sort()).toEqual([['turn_udp', 'turn'], ['web_transport', 'c2s']]);
   });
 

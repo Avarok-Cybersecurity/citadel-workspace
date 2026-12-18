@@ -13,6 +13,7 @@ import { ServerPathsSection } from '../panel/ServerPathsSection';
 import { PathLegend } from '../panel/PathLegend';
 import { toGraph } from '@/lib/network-path/graph';
 import type { GraphNode, TopologyGraph, WebTransportState } from '@/lib/network-path/model';
+import type { WireTopology } from '@/lib/network-path/wire';
 import { SAMPLE_CIDS } from '@/test/network-topology-sample';
 import { sampleTopologyWithWebTransport, WT_RELAY_ADDRESS, WT_RELAY_LABEL } from '@/test/network-topology-sample-wt';
 
@@ -79,7 +80,7 @@ describe('the connection section of the panel', () => {
   });
 
   it('shows the round trip alone when the loss is not measured', () => {
-    const t = sampleTopologyWithWebTransport(1n, 0, 'standby');
+    const t: WireTopology = sampleTopologyWithWebTransport(1n, 0, 'standby');
     for (const e of t.my_node.outbound_edges) if (e.edge_attributes.transport === 'web_transport') e.weight.loss_pct = null;
     render(<ServerPathsSection graph={toGraph(t)} />);
     const wt: HTMLElement | undefined = screen.getAllByTestId('np-server-path').find((r) => r.dataset.transport === 'web_transport');
