@@ -17,10 +17,10 @@ use std::sync::Arc;
 
 type Constructor = <StackedRatchet as Ratchet>::Constructor;
 
-const CID: u64 = 77;
+pub(super) const CID: u64 = 77;
 
 /// One C2S session's keys: the client's end, which seals, and the server's, which opens.
-fn session_keys() -> (StackedRatchet, StackedRatchet) {
+pub(super) fn session_keys() -> (StackedRatchet, StackedRatchet) {
     let opts = ConstructorOpts::new_vec_init(
         crate::proto::misc::session_security_settings::DEFAULT_SESSION_CRYPTO_PARAMS,
         SecurityLevel::Standard,
@@ -38,7 +38,7 @@ fn holds() -> ReattachHolds {
     ReattachHolds::new(&ManagedLinks::new(Arc::new(RuntimeClock::new()), policy()).unwrap())
 }
 
-fn binding(attempt: u64) -> ReattachBinding {
+pub(super) fn binding(attempt: u64) -> ReattachBinding {
     ReattachBinding {
         cid: CID,
         attempt,
@@ -54,7 +54,7 @@ fn frame(token: &ResumeToken, r: &StackedRatchet, attempt: u64) -> Reattach {
     let binding = binding(attempt);
     Reattach {
         binding,
-        proof: seal_proof(r, &binding, token).unwrap(),
+        proof: seal_proof(r, Integrity::Whole, &binding, token).unwrap(),
     }
 }
 
@@ -69,21 +69,36 @@ fn held(token: ResumeToken) -> ReattachHolds {
 fn a_proof_opens_only_under_its_own_ratchet_binding_and_token() {
     let (token, (client, server)) = (ResumeToken::generate(), session_keys());
     let (_, other) = session_keys();
-    let proof = seal_proof(&client, &binding(1), &token).unwrap();
-    assert!(proof_opens(&server, &binding(1), &token, &proof));
-    assert!(!proof_opens(&other, &binding(1), &token, &proof), "keys");
+    let proof = seal_proof(&client, Integrity::Whole, &binding(1), &token).unwrap();
+    assert!(proof_opens(
+        &server,
+        Integrity::Whole,
+        &binding(1),
+        &token,
+        &proof
+    ));
     assert!(
-        !proof_opens(&server, &binding(2), &token, &proof),
+        !proof_opens(&other, Integrity::Whole, &binding(1), &token, &proof),
+        "keys"
+    );
+    assert!(
+        !proof_opens(&server, Integrity::Whole, &binding(2), &token, &proof),
         "attempt"
     );
     let stranger = ResumeToken::generate();
     assert!(
-        !proof_opens(&server, &binding(1), &stranger, &proof),
+        !proof_opens(&server, Integrity::Whole, &binding(1), &stranger, &proof),
         "token"
     );
     let mut tampered = proof.clone();
     tampered[0] ^= 1;
-    assert!(!proof_opens(&server, &binding(1), &token, &tampered));
+    assert!(!proof_opens(
+        &server,
+        Integrity::Whole,
+        &binding(1),
+        &token,
+        &tampered
+    ));
 }
 
 #[test]
@@ -91,7 +106,7 @@ fn a_held_session_is_reattached_by_its_own_client() {
     let (token, (r, server)) = (ResumeToken::generate(), session_keys());
     let mut h = held(token);
     let f = frame(&token, &r, 1);
-    let opens = |t: &ResumeToken| proof_opens(&server, &f.binding, t, &f.proof);
+    let opens = |t: &ResumeToken| proof_opens(&server, Integrity::Whole, &f.binding, t, &f.proof);
     assert_eq!(h.admit(&f, Some(token), Millis(2_000), opens), Ok(()));
 }
 
@@ -165,13 +180,15 @@ fn a_proof_that_does_not_open_is_refused_and_burns_no_attempt() {
     let (token, (r, server)) = (ResumeToken::generate(), session_keys());
     let mut h = held(token);
     let forged = frame(&token, &session_keys().0, 1);
-    let opens = |t: &ResumeToken| proof_opens(&server, &forged.binding, t, &forged.proof);
+    let opens =
+        |t: &ResumeToken| proof_opens(&server, Integrity::Whole, &forged.binding, t, &forged.proof);
     assert_eq!(
         h.admit(&forged, Some(token), Millis(2_000), opens),
         Err(ReattachRefusal::ProofInvalid)
     );
     let real = frame(&token, &r, 1);
-    let opens = |t: &ResumeToken| proof_opens(&server, &real.binding, t, &real.proof);
+    let opens =
+        |t: &ResumeToken| proof_opens(&server, Integrity::Whole, &real.binding, t, &real.proof);
     assert!(h.admit(&real, Some(token), Millis(2_000), opens).is_ok());
 }
 
@@ -184,7 +201,13 @@ fn the_frames_cross_the_wire_intact_and_are_told_from_a_key_frame() {
         panic!("a reattach frame was not recognised");
     };
     assert_eq!(got.binding, sent.binding);
-    assert!(proof_opens(&server, &got.binding, &token, &got.proof));
+    assert!(proof_opens(
+        &server,
+        Integrity::Whole,
+        &got.binding,
+        &token,
+        &got.proof
+    ));
 
     let key_frame = BytesMut::from(&u128::MAX.to_be_bytes()[..]);
     assert!(matches!(

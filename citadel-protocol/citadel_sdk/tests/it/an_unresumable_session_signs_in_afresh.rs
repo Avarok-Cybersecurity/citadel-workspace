@@ -6,12 +6,12 @@
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
-    use crate::common::half_open::{login_after_local_teardown, standard};
-    use crate::common::journal_rig::{next_step, run, Rig, GROUP_HEADER, PATIENCE};
+    use crate::common::journal_rig::{
+        heal_ends, next_step, run, signs_in_afresh, GROUP_HEADER, PATIENCE,
+    };
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::localhost_link_policy;
-    use futures::StreamExt;
     use std::time::Duration;
 
     /// A rekey the peer never answers is abandoned at the ratchet manager's second idle tick after
@@ -19,44 +19,6 @@ mod tests {
     /// stays down past that. The manager's ticks run on the runtime's clock, which a test cannot
     /// move while real sockets are open.
     const ROUND_ABANDONED_WITHIN: Duration = Duration::from_secs(125);
-
-    /// The heal's steps until it ends; the last one is returned.
-    async fn heal_ends(rig: &mut Rig) -> HealStep {
-        loop {
-            match next_step(&mut rig.steps).await {
-                HealStep::Failed { .. } => continue,
-                end => return end,
-            }
-        }
-    }
-
-    /// Signs in again once the refused session is gone on both ends, and echoes over it.
-    async fn signs_in_afresh(
-        conn: &CitadelClientServerConnection<StackedRatchet>,
-        rig: &Rig,
-    ) -> Result<(), NetworkError> {
-        let fresh = login_after_local_teardown(
-            conn.remote(),
-            &rig.username,
-            "password123",
-            standard(false),
-        )
-        .await?;
-        assert_eq!(
-            fresh.cid, conn.cid,
-            "a fresh sign-in keeps the account's CID"
-        );
-        let mut fresh = fresh;
-        let (mut tx, mut rx) = fresh.take_channel().unwrap().split();
-        tx.send(SecBuffer::from(&b"signed in afresh"[..])).await?;
-        let echo = tokio::time::timeout(PATIENCE, rx.next()).await;
-        let echo = echo.expect("no echo after the fresh sign-in");
-        assert_eq!(
-            echo.expect("the channel ended").as_ref(),
-            b"signed in afresh"
-        );
-        Ok(())
-    }
 
     #[citadel_io::tokio::test(flavor = "multi_thread")]
     async fn a_journal_past_its_bound_refuses_the_reattach_and_the_client_signs_in_afresh() {

@@ -52,6 +52,10 @@ pub enum HealFailure {
     TimedOut,
     /// This node could not seal the reattach (its session keys were unavailable).
     Local,
+    /// The server's answer did not authenticate under the session's keys: it was altered on its
+    /// way, or did not come from the server. The path is dropped and the next attempt dials a
+    /// fresh one.
+    AnswerInvalid,
 }
 
 /// How long from `now` until `at`; zero for a time already reached.

@@ -1,7 +1,8 @@
 //! For the C2S journal tests: an echo server behind a [`KillableProxy`], and a managed client
-//! whose heal steps the test sees. The proxy reads the client's link frame by frame from the start
-//! ([`NO_FRAME`]), so a test can make the link die at a chosen frame later.
+//! whose heal steps the test sees. The proxy reads each direction of the link frame by frame from
+//! the start ([`NO_FRAME`]), so a test can make the link die at a chosen frame later.
 
+use super::half_open::{login_after_local_teardown, standard};
 use super::heal_steps::Observed;
 use super::link_kill::KillableProxy;
 use citadel_io::tokio;
@@ -53,6 +54,7 @@ where
     );
     let proxy = KillableProxy::start(server_addr).await;
     proxy.withhold.arm(NO_FRAME.0, NO_FRAME.1);
+    proxy.withhold_down.arm(NO_FRAME.0, NO_FRAME.1);
     let username = format!("jr_{}", &Uuid::new_v4().to_string()[..8]);
     let clock = ManualClock::new();
     let (steps_tx, steps) = unbounded_channel();
@@ -106,4 +108,38 @@ pub async fn next_step(steps: &mut UnboundedReceiver<LinkHealEvent>) -> HealStep
         .expect("no heal step")
         .expect("the kernel is gone")
         .step
+}
+
+/// The heal's steps until it ends; the last one is returned.
+pub async fn heal_ends(rig: &mut Rig) -> HealStep {
+    loop {
+        match next_step(&mut rig.steps).await {
+            HealStep::Failed { .. } => continue,
+            end => return end,
+        }
+    }
+}
+
+/// Signs in again once the refused session is gone on both ends, and echoes over it.
+pub async fn signs_in_afresh(
+    conn: &CitadelClientServerConnection<StackedRatchet>,
+    rig: &Rig,
+) -> Result<(), NetworkError> {
+    let fresh =
+        login_after_local_teardown(conn.remote(), &rig.username, "password123", standard(false))
+            .await?;
+    assert_eq!(
+        fresh.cid, conn.cid,
+        "a fresh sign-in keeps the account's CID"
+    );
+    let mut fresh = fresh;
+    let (mut tx, mut rx) = fresh.take_channel().unwrap().split();
+    tx.send(SecBuffer::from(&b"signed in afresh"[..])).await?;
+    let echo = tokio::time::timeout(PATIENCE, rx.next()).await;
+    let echo = echo.expect("no echo after the fresh sign-in");
+    assert_eq!(
+        echo.expect("the channel ended").as_ref(),
+        b"signed in afresh"
+    );
+    Ok(())
 }

@@ -37,10 +37,10 @@ use lazy_static::lazy_static;
 // `version_gate::OLDEST_PEER_PROTOCOL_VERSION`, and refuses anything else by name. Each
 // `*_SINCE` constant below records the release a feature arrived in. Every one but
 // `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE`, `UNIQUE_LINK_MODE_TOPIC_SINCE`,
-// `QUIC_CERT_BINDING_SINCE`, `SIGNED_KEX_VERSION_SINCE` and `PATH_MOVES_SINCE` is at or below
-// the oldest admitted version, so each always holds for a node this node takes part with. Those
-// six are above it: their gates have an older-node path, which is how a release keeps working
-// with the one before.
+// `QUIC_CERT_BINDING_SINCE`, `SIGNED_KEX_VERSION_SINCE`, `PATH_MOVES_SINCE` and
+// `REATTACH_INTEGRITY_SINCE` is at or below the oldest admitted version, so each always holds for
+// a node this node takes part with. Those seven are above it: their gates have an older-node
+// path, which is how a release keeps working with the one before.
 pub const MAJOR_VERSION: u8 = 0;
 // 9 -> 10: the per-message nonce KDF moved from SHA3-256 to a BLAKE3 keyed-hash PRF.
 // 10 -> 11: the hole-punch coordination stream carries attempt-numbered frames; key-exchange
@@ -76,7 +76,9 @@ pub const MINOR_VERSION: u8 = 12;
 // signed key-exchange stage covers its sender's protocol version (`SIGNED_KEX_VERSION_SINCE`).
 // 13 -> 14: a signed key-exchange stage carries the stage order its sender asks for per traffic
 // class, and a managed pair moves a live route between Direct and TURN (`PATH_MOVES_SINCE`).
-pub const PATCH_VERSION: u8 = 14;
+// 14 -> 15: a reattach's proof covers its journal counts, and the server's answer is sealed
+// (`REATTACH_INTEGRITY_SINCE`).
+pub const PATCH_VERSION: u8 = 15;
 
 /// Each end of a pair names the transports it can open a direct path on, and a probe over a
 /// WebRTC path names the certificates its sender sees. An older browser is met as before, with
@@ -195,6 +197,14 @@ pub const LINK_REATTACH_SINCE: (u8, u8, u8) = (0, 12, 9);
 /// session it would keep could have lost a frame. With an older end, a dropped session ends and
 /// its client signs in afresh, as before managed links.
 pub const LINK_JOURNAL_SINCE: (u8, u8, u8) = (0, 12, 10);
+
+/// A reattach's proof seals every count its binding carries, and the server's answer is sealed
+/// under the session's ratchet (`proto::link::reattach::proof`). Before it, the counts and the
+/// answer crossed unauthenticated, so whoever read inside the transport could rewrite them and
+/// leave the session with a hole in it. Between an end at or after it and an older one, both
+/// keep the older form, which the older end reads. Mandatory later: once
+/// `version_gate::OLDEST_PEER_PROTOCOL_VERSION` reaches this release, the older form goes.
+pub const REATTACH_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 15);
 
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).
