@@ -20,6 +20,7 @@ mod first_frame_tests;
 pub(crate) mod frame;
 pub(crate) mod heal;
 pub(crate) mod heal_event;
+mod heal_frame;
 mod holds;
 mod proof;
 pub(crate) mod serve;

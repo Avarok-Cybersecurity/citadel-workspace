@@ -78,5 +78,11 @@ the revocation, then `TheftSink::report(ResumeTheftSuspected)`. A link type impl
 | Rotation on rekey | `rotation.rs`: responder `server_rotates` (from the rekey listener), resumer `client_received` + `RESUME_CHALLENGE_ACK`, responder `server_acknowledged` |
 | Drop, end | `server.rs::resume_dropped`, `resume_released` |
 
+End-to-end theft and downgrade tests run on an in-crate rig (`v3/rig.rs`, `#[cfg(test)]`): a
+managed server and client on loopback whose session managers the test holds
+(`CitadelNode::assemble` then `load`). The "thief" is `heal::resume_frame_over(session, token,
+attempt, journal, n, c)`, the client's own keys over a passed link; a P2P lane can reuse the rig
+with a peer pair.
+
 P2P differs only in that **both** peers issue a challenge and register a key, so either can
 resume: each end runs both halves of the table, keyed by its `LinkName::P2p` variant.

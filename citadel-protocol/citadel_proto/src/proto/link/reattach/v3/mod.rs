@@ -33,5 +33,11 @@ mod answer_tests;
 mod chain_tests;
 #[cfg(test)]
 mod frame_tests;
+#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+mod rig;
+#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+mod rig_proxy;
+#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+mod theft_e2e_tests;
 #[cfg(test)]
 mod transcript_tests;

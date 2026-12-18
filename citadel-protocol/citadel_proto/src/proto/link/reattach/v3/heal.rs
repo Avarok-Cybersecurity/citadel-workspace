@@ -3,6 +3,7 @@
 //! confirmation that commits it. The chain advances only once the confirmation is written.
 
 use super::answer::{open_resumed, seal_confirm, ResumeAnswer};
+use super::chain::Challenge;
 use super::frame::{decode_answer, encode_confirm, encode_resume};
 use super::transcript::{seal_proof, sign};
 use super::wire::{Resume, ResumeBinding, ResumeMode};
@@ -22,12 +23,31 @@ fn local(why: &'static str) -> Failure {
     failed(HealFailure::Local)(NetworkError::msg(why))
 }
 
-/// The frame this attempt sends, and the ratchet that sealed it, which opens the answer.
+/// The frame this attempt sends, over the session's current link, and the ratchet that sealed
+/// it, which opens the answer.
 fn resume_frame<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     token: &ResumeToken,
     attempt: u64,
     journal: &crate::proto::link::journal::resume::ClientJournal,
+) -> Result<(Resume, R), Failure> {
+    let (n, c) = session
+        .link
+        .resume()
+        .as_ref()
+        .map(|held| (held.n, held.link))
+        .ok_or_else(|| local("the session holds no resumption"))?;
+    resume_frame_over(session, token, attempt, journal, n, c)
+}
+
+/// A resume over link `n`, `c`, signed and sealed with the session's keys.
+pub(super) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    token: &ResumeToken,
+    attempt: u64,
+    journal: &crate::proto::link::journal::resume::ClientJournal,
+    n: u64,
+    c: Challenge,
 ) -> Result<(Resume, R), Failure> {
     let link = session
         .session_key()
@@ -41,7 +61,7 @@ fn resume_frame<R: Ratchet, T: PlatformOps>(
         .borrow_hr(None, |ratchet, _| {
             let binding = ResumeBinding {
                 link,
-                epoch: held.n,
+                epoch: n,
                 attempt,
                 mode: ResumeMode::Redial,
                 ratchet_version: ratchet.version(),
@@ -55,7 +75,7 @@ fn resume_frame<R: Ratchet, T: PlatformOps>(
                 resend_from: journal.sent + 1,
                 sig_scheme: held.scheme,
             };
-            let proof = seal_proof(ratchet, &held.server, &binding, token, &held.link)?;
+            let proof = seal_proof(ratchet, &held.server, &binding, token, &c)?;
             let sig = sign(&held.signing, &binding, &proof)?;
             Ok((
                 Resume {

@@ -10,8 +10,8 @@
 use super::answer::authenticated;
 use super::frame::{decode_answer, encode_reattach, read_frame, write_frame, MAX_FIRST_FRAME_LEN};
 use super::heal_event::{wait_until, HealFailure, HealStep, LinkHealEvent};
-use super::{seal_proof, Integrity, Reattach, ReattachBinding, ReattachRefusal};
-use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
+use super::heal_frame::reattach_frame;
+use super::ReattachRefusal;
 use crate::proto::link::journal::resume::{client_journal, client_resumes};
 use crate::proto::link::{C2sEstablisher, C2sPath, ManagedLinks, Millis};
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -185,24 +185,7 @@ async fn reattach_once<R: Ratchet, T: PlatformOps>(
         Err(reason) => return Ok(Attempt::Refused(reason)),
     };
     let attempt = session.link.next_attempt();
-    let (frame, ratchet, integrity) = EndpointCryptoAccessor::C2S(session.state_container.clone())
-        .borrow_hr(None, |ratchet, state| {
-            // The server's version, as its login announced it.
-            let integrity = Integrity::with_peer(state.adjacent_protocol_version);
-            let binding = ReattachBinding {
-                cid,
-                attempt,
-                ratchet_version: ratchet.version(),
-                received: journal.received,
-                resend_floor: journal.resend_floor,
-                sent: journal.sent,
-                rekey_abandoned: journal.rekey_abandoned,
-            };
-            seal_proof(ratchet, integrity, &binding, token)
-                .map(|proof| (Reattach { binding, proof }, ratchet.clone(), integrity))
-        })
-        .map_err(failed(HealFailure::Local))?
-        .map_err(failed(HealFailure::Local))?;
+    let (frame, ratchet, integrity) = reattach_frame(session, cid, token, attempt, &journal)?;
     let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
         &session.client_config,
         dial.verification,
