@@ -9,6 +9,8 @@
 mod abort;
 mod c2s_establisher;
 mod clock;
+#[cfg(test)] // wired into the swap in the next step
+pub(crate) mod cutover;
 mod deadline;
 pub(crate) mod drain;
 pub(crate) mod journal;

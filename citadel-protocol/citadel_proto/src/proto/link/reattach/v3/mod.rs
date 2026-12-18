@@ -15,6 +15,8 @@ pub(crate) mod key;
 pub(crate) mod rotation;
 pub(crate) mod serve;
 pub(crate) mod server;
+#[cfg(test)] // wired into the swap in the next step
+pub(crate) mod swap_frame;
 pub(crate) mod theft;
 pub(crate) mod transcript;
 pub(crate) mod wire;

@@ -87,6 +87,33 @@ is the journal ledger, which already serialises `record` and `count`.
 - The cost is resending about one RTT of frames. If the journal no longer holds frame `k+1`,
   the result is `JournalOverflow`: the session ends and C signs in afresh, as today.
 
+### Design change (approved 2026-12-18): the boundary travels first on the new path
+
+The diagram above puts each sender's `CUTOVER { sent }` as its **last sealed frame on the old
+path**. As built, the boundary instead goes **first on the new path**, and the steps change so:
+
+- A sender stops its old writer at a frame boundary, takes its sent count `B` from the ledger,
+  FINs the old path, and writes `CUTOVER { B }` as the first frame on the new path, ahead of its
+  new data. The old path carries no marker.
+- The receiver merges the two paths in a pure state machine (`link/cutover.rs`): old-path frames
+  pass until its count reaches `B`; new-path frames are held meanwhile, at most
+  `JournalPolicy.max_bytes`; then the held frames pass and the new path is read alone.
+- **Why.** A sealed keep-alive on the old path is recognised only inside packet processing, after
+  decryption, so the layer that merges raw frames below the session would have needed a signal
+  back up from the packet processor to know when to switch: a cross-layer coupling, and a race.
+  A boundary that arrives first on the new path is read where the merge happens.
+- **`B` is authenticated.** A forged `B` would steer the merge: a small one drops or reorders
+  old-path frames, a huge one stalls the session. So `B` travels only inside a unit sealed under
+  the session's keys and bound to the resume (its attempt and `path_nonce`, and the direction); the
+  frame around it is raw for framing only. The receiver hands `B` to the merger only once it
+  opened; one that does not open is never used, and the deadline below recovers.
+- **The wait is bounded.** If the old path's count does not reach `B` within the seal deadline, if
+  the old path ends first, or if the held frames pass their bound, the receiver sends
+  `REWIND { after: k }` and the sender answers `REWIND_MARK { k }` and its journal after `k`, as
+  below. A `CUTOVER` that comes again, or after the switch, changes nothing.
+- `REWIND` and `REWIND_MARK` are sealed the same way, so a forged mark cannot make the receiver
+  skip frames.
+
 ## 3. Redial: break-then-make, the zero-RTT path
 
 This is the existing heal (`reattach/heal.rs`), made zero-RTT. Today C waits for `Reattached` to
