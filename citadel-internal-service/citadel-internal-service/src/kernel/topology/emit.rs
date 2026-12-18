@@ -37,6 +37,7 @@ pub(crate) struct Sources<R: Ratchet> {
     pub(crate) usernames: Arc<RwLock<HashMap<(u64, u64), String>>>,
     pub(crate) clients: Clients,
     pub(crate) workspace_relays: Option<Arc<WorkspaceRelayCache>>,
+    pub(crate) relay_ips: Arc<super::relay_ip_cache::RelayIpCache>,
 }
 
 impl<R: Ratchet> Clone for Sources<R> {
@@ -47,6 +48,7 @@ impl<R: Ratchet> Clone for Sources<R> {
             usernames: self.usernames.clone(),
             clients: self.clients.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            relay_ips: self.relay_ips.clone(),
         }
     }
 }
@@ -77,6 +79,7 @@ impl<R: Ratchet> Sources<R> {
         };
         let workspace = self.workspace_relays.as_ref();
         let workspace = workspace.map_or_else(Vec::new, |cache| cache.granted(cid));
+        let place = super::relay_ip_cache::placer(&self.relay_ips, &self.paths, cid);
         let usernames = self.usernames.read();
         let peers = cells
             .iter()
@@ -95,7 +98,7 @@ impl<R: Ratchet> Sources<R> {
                 relay_origin: cell
                     .relay()
                     .and_then(|r| origin_of(&r, &citadel, &workspace)),
-                relay_place: located(cell.relay().as_ref(), &citadel, &workspace),
+                relay_place: place(located(cell.relay().as_ref(), &citadel, &workspace)),
                 nat: cell.last_outcome().map(|o| o.peer_nat),
                 failure: (cell.get() == P2pPath::ServerRelay)
                     .then(|| cell.last_outcome())
@@ -122,7 +125,7 @@ impl<R: Ratchet> Sources<R> {
                 transport: c2s_transport(),
             },
             peers,
-            standby: super::standby::granted(&citadel, &workspace),
+            standby: super::standby::granted(&citadel, &workspace, &place),
         };
         let built = build(snapshot);
         let selections = cells

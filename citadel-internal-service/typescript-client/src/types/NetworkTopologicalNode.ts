@@ -54,4 +54,10 @@ country?: string | null,
  * A relay's address as the entry that listed it gives it: the host of its TURN URL, a name
  * or an IP. Relays only.
  */
-relay_address?: string | null, };
+relay_address?: string | null, 
+/**
+ * The IPv4 and IPv6 addresses the agent resolved `relay_address` to with the system
+ * resolver (an IP literal is its own). `None` while a lookup is pending or after one failed.
+ * Relays only.
+ */
+relay_ips?: Array<string> | null, };

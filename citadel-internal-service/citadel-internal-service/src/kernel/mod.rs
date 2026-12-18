@@ -227,6 +227,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
     /// their encoding (kernel/workspace_relays); `None` races Citadel's relays alone.
     pub(crate) workspace_relays: Option<Arc<workspace_relays::WorkspaceRelayCache>>,
+    /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
+    pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -310,6 +312,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             operator: self.operator.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            relay_ips: self.relay_ips.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -386,6 +389,10 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             operator: None,
             identity: None,
             workspace_relays: None,
+            relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
+                Arc::new(topology::relay_ips::SystemResolver),
+                topology::relay_ips::RELAY_IP_TIMING,
+            )),
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),

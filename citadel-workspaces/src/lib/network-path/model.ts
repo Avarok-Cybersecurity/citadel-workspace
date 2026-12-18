@@ -39,6 +39,8 @@ export type GraphNode = Pick<NetworkTopologicalNode<LinkWeight>, 'x' | 'y' | 'z'
   country: string | null;
   /** A relay's address as its entry gives it (its TURN URL's host, a name or an IP); null for any other node. */
   address: string | null;
+  /** The IPs the agent resolved `address` to, IPv4 first; null while pending, after a failure, and for any other node. */
+  ips: readonly string[] | null;
   operator: NodeOperator | null;
   /** A peer's current route's figures past each class's floor, as the agent judged them; empty otherwise. */
   breaches: ReadonlyMap<TrafficClass, FloorBreachReport>;

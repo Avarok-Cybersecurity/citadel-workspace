@@ -11,6 +11,7 @@
  *   network-path-volunteer        Priya, media through Jordan the volunteer
  *   network-path-no-policy        Sam, media, before the agent states a policy: its route order, no floor line
  *   network-path-no-map           an agent that reports no graph
+ *   network-path-relay-ips        Sam, media, each relay's address given: relay 1's resolved, Cloudflare's not
  */
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
@@ -98,6 +99,17 @@ const MEDIA_BREACH = { policy: samplePolicy(), breaches: { sam: [{ traffic_class
 /** @returns {Link[]} */
 const degradeRelay = () => sampleLinks().map((l) => (l[0] === 'txe' && l[1] === 'sam' ? /** @type {Link} */ ([l[0], l[1], W(71, 48, 2.6, 6000, 'operated'), { ...l[3], state: 'degraded' }]) : l));
 
+/** Relay 1 resolved to an IPv4 and an IPv6 address; Cloudflare's name not (yet) resolved. */
+/** @type {import('@/test/network-topology-sample').SampleExtras} */
+const RELAY_ADDRESSES = {
+  policy: samplePolicy(),
+  relays: {
+    txe: { address: 'turn1.example.net', ips: ['203.0.113.7', '2001:db8::7'] },
+    txu: { address: 'turn2.example.net', ips: ['198.51.100.20'] },
+    turn: { address: 'turn.cloudflare.example', ips: null },
+  },
+};
+
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
@@ -106,5 +118,6 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections(), MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
+  'network-path-relay-ips': scenario(() => feed(sampleLinks(), sampleSelections(), RELAY_ADDRESSES), { cls: 'media', label: 'Relayed' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

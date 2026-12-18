@@ -13,7 +13,7 @@ import { newParityContext } from '../ci-parity.mjs';
 const PHONE = 768;
 const TOUCH_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-relay-ips'];
 
 const open = async (page, url, scenario) => {
   await page.goto(url(scenario));
@@ -77,7 +77,7 @@ async function networkPathControlsAre44pxUnderAFinger({ page, url, viewport }) {
   const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true });
   try {
     const touch = await context.newPage();
-    for (const scenario of ['network-path', 'network-path-pinned-failing']) {
+    for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-relay-ips']) {
       await open(touch, url, scenario);
       const small = await touch.evaluate((min) => [...document.querySelectorAll('[data-testid="network-path-dialog"] :is(button, a, summary, [role="tab"])')]
         .filter((el) => el.getClientRects().length > 0)
@@ -94,7 +94,7 @@ networkPathControlsAre44pxUnderAFinger.colourBlind = true;
 
 async function networkPathPassesAxe({ page, url }) {
   const found = [];
-  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map']) {
+  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map', 'network-path-relay-ips']) {
     await open(page, url, scenario);
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-path-dialog"]').withTags(WCAG).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
