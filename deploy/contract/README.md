@@ -8,7 +8,9 @@ and never restate it.
 
 | File | What it is |
 |---|---|
-| [`contract.json`](contract.json) | the data: environments, resources, invariants, smoke obligations |
+| [`contract.json`](contract.json) | the data: the ports every environment binds, resources, invariants, smoke obligations |
+| [`environments/`](environments) | each deployed environment, rendered by portolan from `deploy/profiles/<name>.toml`; never edited |
+| [`environments.mjs`](environments.mjs), [`contract.mjs`](contract.mjs) | one rendered environment as the contract states it; the contract assembled and refused if it breaks a rule |
 | [`contract.schema.json`](contract.schema.json) | its shape (a JSON Schema subset, interpreted by [`schema.mjs`](schema.mjs)) |
 | [`rules.mjs`](rules.mjs) | the rules beyond the shape, and every value an environment implies |
 | [`pointer.schema.json`](pointer.schema.json), [`pointer.mjs`](pointer.mjs) | a pointer: what one environment runs |
@@ -19,10 +21,15 @@ and never restate it.
 | [`port.mjs`](port.mjs), [`pipeline.mjs`](pipeline.mjs) | the port an adapter implements, and the pipeline over it |
 | [`conformance.mjs`](conformance.mjs) | the checks any adapter must pass |
 
-Everything but the JSON is pure: no file, network or provider call (SBIO). The adapter gathers
-facts and performs effects; these modules decide.
+Everything but the JSON and `contract.mjs`, which reads it, is pure: no file, network or
+provider call (SBIO). The adapter gathers facts and performs effects; these modules decide.
 
 ## Environments
+
+The profiles in `deploy/profiles/` are the only per-environment source (owner decision P2).
+`portolan render` writes `environments/<name>.json` from each deployed profile, and CI fails when
+one differs from its profile. A secret's role is the `secret_role` of the contract port whose
+binding names it, so the two cannot disagree.
 
 Each environment states: its **label** (its name, which the page's `citadel-deployment` meta
 carries), its **apex** host, whether it **bills** and whether it is **indexed**, its **source**

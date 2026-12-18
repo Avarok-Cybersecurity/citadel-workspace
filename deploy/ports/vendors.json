@@ -1,0 +1,22 @@
+{
+  "cloudflare": {
+    "imports": ["cloudflare:workers", "cloudflare:sockets", "@cloudflare/"],
+    "hosts": ["challenges.cloudflare.com", "cloudflareinsights.com", "rtc.live.cloudflare.com", "api.cloudflare.com", "cf-connecting-ip"],
+    "identifiers": ["HTMLRewriter", "TurnstileAdmission", "TurnstileCheck", "TurnstileSecret"]
+  },
+  "fly": {
+    "imports": [],
+    "hosts": ["api.machines.dev", "fly.io", "fly.dev"],
+    "identifiers": []
+  },
+  "github": {
+    "imports": [],
+    "hosts": ["api.github.com", "github.com", "objects.githubusercontent.com"],
+    "identifiers": []
+  },
+  "stripe": {
+    "imports": ["stripe", "@stripe/"],
+    "hosts": ["api.stripe.com", "js.stripe.com", "checkout.stripe.com", "billing.stripe.com"],
+    "identifiers": []
+  }
+}
