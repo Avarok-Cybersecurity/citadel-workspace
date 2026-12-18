@@ -6,9 +6,10 @@
 //!   permission alone is required.
 //! - List, Delete, Regenerate and Extend act on the caller's own links only. A link that is not
 //!   theirs, or is expired, is `LinkUnavailable`, as an unknown one is.
-//! - Resolve is in `secure_links_resolve`; the owner's actions in `secure_links_owner`.
+//! - Resolve is in `secure_links_resolve`, Preview (a posted link's card) in `secure_links_preview`; the owner's actions in `secure_links_owner`.
 
 use super::secure_links_owner::{delete, extend, list, regenerate};
+use super::secure_links_preview::preview;
 use super::secure_links_resolve::resolve;
 use super::telemetry::now_ms;
 use crate::handlers::domain::async_ops::AsyncPermissionOperations;
@@ -57,6 +58,7 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
             extend(kernel, actor_user_id, id, *ttl_ms, now).await
         }
         SecureLinksRequest::Resolve { token } => resolve(kernel, actor_user_id, token, now).await,
+        SecureLinksRequest::Preview { link } => preview(kernel, actor_user_id, link, now).await,
     }
 }
 

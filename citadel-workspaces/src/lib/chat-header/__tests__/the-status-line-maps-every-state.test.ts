@@ -4,7 +4,7 @@
  * security chip whose tone carries one meaning (green safe, neutral check, red act now).
  */
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_STATUS_MAX, getStatusDisplay, showsRoute, statusLineOf, type StatusDisplay } from '../status-display';
+import { CUSTOM_STATUS_MAX, getStatusDisplay, statusLineOf, type StatusDisplay } from '../status-display';
 import { securityChipOf, type SecurityChipState } from '../security-chip';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { PeerPresence } from '@/lib/p2p';
@@ -43,18 +43,6 @@ describe('presence on the status line', () => {
   it('puts your pause ahead of anything the peer said, in amber', () => {
     expect(statusLineOf(true, of(MessagingLayerType.Online), true, true)).toMatchObject({ text: 'Paused', color: 'bg-warning', textColor: 'text-warning-emphasis' });
     expect(statusLineOf(false, of(MessagingLayerType.Away), false, true)?.text).toBe('Away');
-  });
-});
-
-describe('the route', () => {
-  it.each([
-    [false, true, false, true],
-    [false, false, true, true],
-    [false, false, false, false],
-    [true, true, false, false],
-    [true, false, true, false],
-  ])('paused=%s connected=%s healing=%s shows it: %s', (paused: boolean, connected: boolean, healing: boolean, shown: boolean) => {
-    expect(showsRoute(paused, connected, healing)).toBe(shown);
   });
 });
 

@@ -1,8 +1,9 @@
 /**
  * The supervisor's reports reach the chat header's existing path pill:
  * "Reconnecting…" while it heals a link (even though the link is down),
- * "Relayed" when it settles for a relay, and nothing extra once healed. Path
- * changes keep moving "Relayed" and "Direct" as before.
+ * "Relayed" when it settles for a relay, and once healed whatever the link
+ * itself says (a link still down says "Not connected"; the pill never goes
+ * away). Path changes keep moving "Relayed" and "Direct" as before.
  *
  * Real: the service singleton (its constructor installs the listeners), the
  * status store, both hooks, the header and the pill. Stood in: the agent's
@@ -44,6 +45,7 @@ function Harness({ connected }: { connected: boolean }): JSX.Element {
 const notice = (state: string, peer: bigint | undefined = PEER, cid: bigint = OURS): unknown => ({
   SupervisorNotification: { cid, peer_cid: peer, state, request_id: null },
 });
+const DOWN: string = CHAT_PATH_COPY.notConnected;
 const pill = (): string | null => screen.queryByTestId('chat-connection-path')?.textContent ?? null;
 const hear = (message: unknown): void => { act((): void => { agent.wire(message); }); };
 
@@ -60,14 +62,14 @@ async function setup(connected: boolean): Promise<void> {
 }
 
 describe('a link being healed', () => {
-  it('reads "Reconnecting…" while the link is down, and nothing once it is healed', async (): Promise<void> => {
+  it('reads "Reconnecting…" while the link is down, and what the link says once it is healed', async (): Promise<void> => {
     await setup(false);
-    expect(pill()).toBeNull();
+    expect(pill()).toBe(DOWN);
     hear(notice('Healing'));
     expect(pill()).toBe('Reconnecting…');
     expect(pill()).toBe(CHAT_PATH_COPY.reconnecting);
     hear(notice('Healed'));
-    expect(pill()).toBeNull();
+    expect(pill()).toBe(DOWN);
   });
 
   it('reads "Reconnecting…" over a path that is now stale, then the real path again', async (): Promise<void> => {
@@ -84,14 +86,14 @@ describe('a link being healed', () => {
     hear(notice('Healing', undefined));
     expect(pill()).toBe('Reconnecting…');
     hear(notice('Healed', undefined));
-    expect(pill()).toBeNull();
+    expect(pill()).toBe(DOWN);
   });
 
   it('is not shown for another peer, or for another session', async (): Promise<void> => {
     await setup(false);
     hear(notice('Healing', OTHER_PEER));
     hear(notice('Healing', PEER, OURS + 100n));
-    expect(pill()).toBeNull();
+    expect(pill()).toBe(DOWN);
   });
 
   it('is recorded by the leader for a session another tab holds, and only by the leader', async (): Promise<void> => {
@@ -122,6 +124,6 @@ describe('what is not a supervisor report', () => {
     hear(notice('Exploding'));
     hear({ SupervisorNotification: { cid: String(OURS), peer_cid: PEER, state: 'Healing' } });
     hear({ SupervisorNotification: { cid: OURS, peer_cid: 'x', state: 'Healing' } });
-    expect(pill()).toBeNull();
+    expect(pill()).toBe(DOWN);
   });
 });

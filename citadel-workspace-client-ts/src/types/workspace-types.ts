@@ -101,6 +101,8 @@ export type { SdkRequirement } from './generated/SdkRequirement.js';
 export type { SecureLinkInfo } from './generated/SecureLinkInfo.js';
 export type { SecureLinksRequest } from './generated/SecureLinksRequest.js';
 export type { SecureLinksResponse } from './generated/SecureLinksResponse.js';
+export type { LinkPointer } from './generated/LinkPointer.js';
+export type { NodePreview } from './generated/NodePreview.js';
 export type { ServerFeatureRefusal } from './generated/ServerFeatureRefusal.js';
 export type { SessionLimits } from './generated/SessionLimits.js';
 export type { SignInSettings } from './generated/SignInSettings.js';

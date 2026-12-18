@@ -16,8 +16,8 @@ import { ChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
 import type { PeerPresence } from '@/lib/p2p';
 import type { PeerPathReport } from '@/types/ice-servers';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
-import { showsRoute, statusLineOf, type StatusDisplay } from '@/lib/chat-header/status-display';
-import { chatPathLabel, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
+import { statusLineOf, type StatusDisplay } from '@/lib/chat-header/status-display';
+import { headerPathLabel, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
 import { useIdentityScreens, type IdentityScreens, type PeerIdentityInput } from './peer-identity/use-identity-screens';
 import { ChatStatusLine } from './status-line/ChatStatusLine';
 import { ChatDetailsSheet } from './status-line/ChatDetailsSheet';
@@ -81,7 +81,8 @@ export function P2PChatHeader({
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const ids: IdentityScreens = useIdentityScreens(peerName, identity ?? null);
   const status: StatusDisplay | null = statusLineOf(paused, peerPresence, isConnected, isRegistered);
-  const path: ChatPathLabel | null = showsRoute(paused, isConnected, supervisor === 'healing') ? chatPathLabel(connectionRoute, supervisor) : null;
+  // Always a chip: the network path dialog is reachable whatever the link is doing (headerPathLabel).
+  const path: ChatPathLabel = headerPathLabel({ paused, connected: isConnected }, connectionRoute, supervisor);
   const line: JSX.Element = (
     <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} onOpenPath={onOpenPath} />
   );
