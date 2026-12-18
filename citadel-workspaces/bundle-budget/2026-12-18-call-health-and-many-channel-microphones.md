@@ -1,6 +1,6 @@
 ---
 before: 400.51
-after: 403.90
+after: 403.95
 ---
 The call health readout and the many-channel microphone fix (branch fix/one-way-audio).
 What reaches the landing page, and why it is not loaded later yet:
@@ -12,6 +12,8 @@ What reaches the landing page, and why it is not loaded later yet:
 - The heartbeat's optional `media` report and its reader (types/call-signals.ts), which the signal
   handler that runs for every call needs.
 - The microphone downmix (lib/call/audio-downmix.ts, audio-send.ts) sits in the send encoder.
+- The bounded call dock and shared-screen cap (components/call/CallDock.tsx, ScreenShareView.tsx):
+  class strings only, so the chat keeps its room beside a shared screen.
 - The busy rule (lib/call/held-call.ts) and the busy notice (components/call/busy-notice.ts) run
   when an invite arrives, which can be on the landing page itself.
 Measured with `npm run check:bundle` after `npm run build` on this branch: 403.88 KB against the
