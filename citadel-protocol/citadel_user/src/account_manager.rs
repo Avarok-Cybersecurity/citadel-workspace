@@ -106,6 +106,8 @@ mod argon;
 mod pq;
 #[path = "account_manager_signing_key.rs"]
 mod signing_key;
+#[path = "account_manager_theft.rs"]
+mod theft;
 use citadel_crypt::argon::argon_container::{ArgonDefaultServerSettings, ArgonSettings};
 use citadel_crypt::endpoint_crypto_container::PeerSessionCrypto;
 use citadel_crypt::ratchets::mono::MonoRatchet;

@@ -6,6 +6,7 @@
 pub(crate) mod admission;
 pub(crate) mod bucket;
 pub(crate) mod chain;
+pub(crate) mod theft;
 pub(crate) mod transcript;
 pub(crate) mod wire;
 

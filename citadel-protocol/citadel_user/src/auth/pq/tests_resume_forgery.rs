@@ -43,7 +43,14 @@ async fn a_forged_or_altered_grant_is_an_ordinary_failed_sign_in() {
     );
     let account = AccountAuth::PostQuantum(&record);
     let start = start_with(genuine.clone());
-    let elsewhere = build_resume_challenge(&resuming(DAY), CID + 1, account, &start, NOW + 1);
+    let elsewhere = build_resume_challenge(
+        &resuming(DAY),
+        CID + 1,
+        account,
+        &super::resume::StolenDevices::default(),
+        &start,
+        NOW + 1,
+    );
     assert_eq!(elsewhere.err().unwrap().code, ErrorCode::PqSignInFailed);
 
     // Another tenant's seed, a server that honours none, and an account with no record.
@@ -62,7 +69,14 @@ async fn a_forged_or_altered_grant_is_an_ordinary_failed_sign_in() {
         (resuming(DAY), AccountAuth::Unknown),
         (resuming(DAY), AccountAuth::Legacy),
     ] {
-        let refused = build_resume_challenge(&server, CID, account, &start, NOW + 1);
+        let refused = build_resume_challenge(
+            &server,
+            CID,
+            account,
+            &super::resume::StolenDevices::default(),
+            &start,
+            NOW + 1,
+        );
         assert_eq!(refused.err().unwrap().code, ErrorCode::PqSignInFailed);
     }
 }
@@ -86,8 +100,15 @@ async fn a_grant_without_its_device_key_cannot_resume() {
     // The grant and the device's public key, copied: the challenge cannot be answered.
     let start = start_with(presented(&credential));
     let account = AccountAuth::PostQuantum(&record);
-    let (challenge, expected) =
-        build_resume_challenge(&resuming(DAY), CID, account, &start, NOW + 1).unwrap();
+    let (challenge, expected) = build_resume_challenge(
+        &resuming(DAY),
+        CID,
+        account,
+        &super::resume::StolenDevices::default(),
+        &start,
+        NOW + 1,
+    )
+    .unwrap();
     let transcript = login_transcript(CID, &start, &sent(&challenge));
     let stolen = issued(&record, HOUR_S);
     let (_, thief) = ClientLogin::start_resume("alice", &stolen, NOW + 1).unwrap();

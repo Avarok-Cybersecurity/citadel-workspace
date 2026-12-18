@@ -52,6 +52,9 @@ pub(crate) struct PqConnectState {
     /// Client: the device this sign-in presented, `None` when it presented none (the account's
     /// first device: `device_cert::signed_in_as`).
     pub device: Option<citadel_user::device_cert::DeviceId>,
+    /// Server: the resume credential this session's device holds, by its key's fingerprint: the
+    /// one it signed in with, or the one this sign-in granted. What a detected theft revokes.
+    pub resume_credential: Option<citadel_user::auth::pq::resume::CredentialFingerprint>,
 }
 
 impl Default for PqConnectState {
@@ -67,6 +70,7 @@ impl Default for PqConnectState {
             attempt: None,
             resume: Default::default(),
             device: None,
+            resume_credential: None,
         }
     }
 }
