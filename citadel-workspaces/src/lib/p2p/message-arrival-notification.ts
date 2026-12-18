@@ -62,3 +62,12 @@ export function notifyMessageArrived(
     },
   );
 }
+
+/**
+ * The agent's announcement of an arrived message, as the notice it raises: addressed to the
+ * session the message was sent to. Without the recipient the notice belonged to no session, and
+ * every account signed in in this browser saw it on its bell.
+ */
+export function agentArrival(config: ArrivalNotice): (peerCid: bigint, message: P2PMessage) => void {
+  return (peerCid: bigint, message: P2PMessage): void => notifyMessageArrived(config, peerCid, message, message.recipient_cid);
+}
