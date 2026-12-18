@@ -1,11 +1,12 @@
 ---
 before: 400.46
-after: 403.12
+after: 403.33
 ---
 One entry for the 0.15.31 release branch. It replaces the operator dashboard and unread branches'
 combined entry (400.45 to 401.13 KB), the secure-link branch's (400.46 to 401.31 KB), the
 one-way-audio branch's (400.51 to 403.95 KB) and the second WebTransport edge branch's (400.51 to
-400.71 KB), so that one measured figure describes the tree that ships.
+400.71 KB) and the call-handover follow-ups' (403.90 to 404.16 KB), so that one measured figure
+describes the tree that ships.
 What reaches the landing page, and why each part cannot load later:
 - The /operator route (feat/operator-dashboard): its path in app-route-paths.json, its tab title in
   DocumentTitle.tsx, and the lazy import and <Route> in app-routes.tsx. The page, its charts and
@@ -30,6 +31,11 @@ What reaches the landing page, and why each part cannot load later:
   table it imports load with the call machinery (use-call-runtime.ts ensureManager), and the readout
   only while a call is live. That branch's own entry added 3.44 KB; with those moved behind the
   call it is 1.14 KB (401.96 KB on this branch before the fold, 403.10 after).
+- The call-handover follow-ups (fix/call-handover-followups): the busy notice's "Switch to this
+  call" and its switch (busy-notice.ts, use-switch-to-caller.ts), since an invite can arrive on the
+  landing page and the provider that starts the call-back is mounted above the router; and the
+  catch-up after a leader handover (lib/agent-conversations/bind-agent-conversations.ts,
+  lib/file-transfer/agent-held-sync.ts), bound when the session starts, before any route.
 - The relay lookup's recorded answer (feat/wt-edge-relays-2, lib/ice-servers/relay-lookups.ts and the
   typed errors in workspace-port.ts): the lookup runs when the leader first connects a session to a
   peer, before any dialog opens, so a recorder loaded with the dialog would miss it. The wording
@@ -37,11 +43,11 @@ What reaches the landing page, and why each part cannot load later:
 Nothing else here reaches the landing path: the relay IP popover and the WebTransport badge load
 with the network path view, the workspace link card and the transfer card states with the chat,
 and the reattach, TLS and transfer scheduler changes are Rust. The figures agree: the three replaced
-entries add 0.68, 0.85, 3.44 and 0.20 KB; the one-way-audio fold, made lazy here, adds 1.14 of its
-3.44, and the merged tree grew 2.64 KB.
+entries add 0.68, 0.85, 3.44, 0.20 and 0.26 KB; the one-way-audio fold, made lazy here, adds 1.14
+of its 3.44, and the merged tree grew 2.85 KB.
 Measured with `npm run check:bundle` after `npx vite build`, same machine and lockfile, twice each:
 origin/master 9738abcc8 at 400.43, 400.44, 400.45 and 400.46 KB across this branch's measurements;
 the release branch with every fold (operator, unread, reattach integrity and v3, lighthouse, relay
 IPs, secure links, transfer, WebTransport edge and its second part, one-way audio, the call health
-made lazy) at 403.10 and 403.07 KB. The entry takes the
+made lazy, call-handover follow-ups) at 403.30 and 403.31 KB. The entry takes the
 largest master figure, and the merged figure plus 0.02 KB for build-clock jitter.
