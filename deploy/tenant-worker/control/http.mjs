@@ -4,6 +4,7 @@
 import { turnPool } from "./turn/pool-config.mjs";
 import { assertBillingSettings, deploymentOf } from "./deployment.mjs";
 import { stagingProofConfig } from "./staging-proof.mjs";
+import { wtConfig } from "./wt/config.mjs";
 
 export const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -95,7 +96,7 @@ function uiConfig(env) {
   }
   // The landing page names itself canonical by it (control/ui.mjs landingHeaders).
   const publicOrigin = required(env, "PUBLIC_ORIGIN");
-  return { loopbackAgent, loopbackBridge, defaultServer, webAnalyticsToken, publicOrigin };
+  return { loopbackAgent, loopbackBridge, defaultServer, webAnalyticsToken, publicOrigin, wtEdges: wtConfig(env).wtEdges };
 }
 
 export const optional = (env, name) => (env[name] === undefined || env[name] === "" ? null : env[name]);
@@ -191,10 +192,9 @@ export function config(env) {
     turnstileSiteKey,
     // The staging password's proof at /create, or null: off everywhere but a configured staging.
     stagingProof,
-    turnstile: optional(env, "TURNSTILE_SECRET")
-      ? { secret: env.TURNSTILE_SECRET, hostnames: required(env, "TURNSTILE_HOSTNAMES") }
-      : null,
+    turnstile: optional(env, "TURNSTILE_SECRET") ? { secret: env.TURNSTILE_SECRET, hostnames: required(env, "TURNSTILE_HOSTNAMES") } : null,
     stripeKey: optional(env, "STRIPE_SECRET_KEY"),
+    ...wtConfig(env), // WT_ROUTES, the edges' origin for the CSP, each edge relay's secret (wt/config.mjs)
     webhookSecret: optional(env, "STRIPE_WEBHOOK_SECRET"),
     // The customer portal configuration (bpc_...) to open. Never Stripe's default: the Stripe
     // account is shared with another product, whose default portal would then be shown to

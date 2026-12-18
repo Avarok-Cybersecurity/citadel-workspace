@@ -17,15 +17,22 @@ use std::collections::BTreeMap;
 /// rank it reports weighs quality alone, and says so in `Cost::policy_cost_weight`.
 pub(crate) const UNSTATED_COST_WEIGHT: u32 = 0;
 
-/// Every edge, by its ends; a second route through one hop joins the first's edge.
+/// Every edge, by its ends; a second route through one hop joins the first's edge. A WebTransport
+/// edge to a relay is a different path from the relay's TURN edge between the same two nodes, so
+/// it is kept beside it, never merged into it (web_transport.rs).
 #[derive(Default)]
-pub(crate) struct Edges(BTreeMap<(Coordinate, Coordinate), NetworkEdge<LinkWeight>>);
+pub(crate) struct Edges(BTreeMap<(Coordinate, Coordinate, bool), NetworkEdge<LinkWeight>>);
+
+fn key(edge: &NetworkEdge<LinkWeight>) -> (Coordinate, Coordinate, bool) {
+    let web_transport = edge.edge_attributes.transport == EdgeTransport::WebTransport;
+    (edge.from_point, edge.to_point, web_transport)
+}
 
 impl Edges {
     pub(crate) fn add(&mut self, edge: NetworkEdge<LinkWeight>) {
-        match self.0.get_mut(&(edge.from_point, edge.to_point)) {
+        match self.0.get_mut(&key(&edge)) {
             None => {
-                self.0.insert((edge.from_point, edge.to_point), edge);
+                self.0.insert(key(&edge), edge);
             }
             Some(held) => {
                 let attrs = &mut held.edge_attributes;

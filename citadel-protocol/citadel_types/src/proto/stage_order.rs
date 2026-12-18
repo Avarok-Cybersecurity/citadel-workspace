@@ -2,9 +2,9 @@
 //! (topology P3b). Pure.
 //!
 //! Each end asks for an order per class from its own [`PathRanking`]: a class whose best-ranked
-//! TURN path stands above [`RankedPath::Direct`] asks for [`StageOrder::RelayFirst`] (media, by
-//! the owner's ranking: "most robust, most stable" first, then upgrade), and any other asks for
-//! [`StageOrder::DirectFirst`] (messaging). The pair runs a class relay-first only when BOTH ends
+//! TURN path stands above [`RankedPath::Direct`] asks for [`StageOrder::RelayFirst`], and any
+//! other asks for [`StageOrder::DirectFirst`] (both classes, by the owner's ranking of 2026-12-18,
+//! which puts direct first for media too). The pair runs a class relay-first only when BOTH ends
 //! ask for it, so an end that may not use relays first (a free tier) keeps the order it asked for,
 //! and both ends compute the same answer from the same two requests.
 //!

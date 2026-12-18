@@ -49,6 +49,7 @@ env:
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
   # And when a direct P2P route is trusted and when it falls back to the relay.
   INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
+  INTERNAL_SERVICE_WEBTRANSPORT: "off"
 
 jobs:
   # Whether this run is the whole suite or the fast tier, decided once for every job below.
@@ -211,6 +212,14 @@ jobs:
       - run: cargo clippy --locked --all-targets --manifest-path tools/coupon-admin/Cargo.toml -- -D warnings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The WebTransport edge (deploy/wt-edge): its own workspace, built alone from its directory.
+      # Its tests run a real QUIC edge between a WebTransport client and a WebSocket server.
+      - run: cargo fmt --manifest-path deploy/wt-edge/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path deploy/wt-edge/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   # The Citadel Apps SDK. citadel-app-sdk-types and citadel-app-abi-inspect are members of the

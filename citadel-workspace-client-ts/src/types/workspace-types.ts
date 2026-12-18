@@ -159,3 +159,5 @@ export type { WorkspaceTurnRequest } from './generated/WorkspaceTurnRequest.js';
 export type { WorkspaceTurnResponse } from './generated/WorkspaceTurnResponse.js';
 export type { WorkspaceTurnRefusal } from './generated/WorkspaceTurnRefusal.js';
 export type { WorkspaceTurnLimits } from './generated/WorkspaceTurnLimits.js';
+export type { WebTransportRoute } from './generated/WebTransportRoute.js';
+export type { WebTransportTrust } from './generated/WebTransportTrust.js';

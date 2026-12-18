@@ -1,7 +1,8 @@
 /**
  * One card of the graph: what the node is (icon tile), its name and where it is (a relay's flag
  * when its operator declared a country, and on a desktop its address, whose IPs a popover gives), its NAT as a tag,
- * and a ribbon for our relays ("Transformer") and for volunteers (a green heart). The in-use path's
+ * a ribbon for our relays ("Transformer") and for volunteers (a green heart), and a relay's
+ * WebTransport edge with its state. The in-use path's
  * cards are outlined; with a peer chosen, the rest are dimmed.
  */
 import { memo, type MemoExoticComponent } from 'react';
@@ -11,7 +12,7 @@ import { Cloud, HeartHandshake, Monitor, Waypoints } from '@/components/network-
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { cn } from '@/lib/utils';
-import { hopName, NAT_COPY, PLATFORM_COPY } from '@/lib/network-path/copy';
+import { hopName, NAT_COPY, PLATFORM_COPY, WT_STATE_COPY } from '@/lib/network-path/copy';
 import type { GraphNode } from '@/lib/network-path/model';
 
 export interface TopologyNodeData extends Record<string, unknown> {
@@ -48,6 +49,25 @@ const NAT_TONE: Record<'ok' | 'hard' | 'plain', string> = {
 
 const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
 
+/** The relay's WebTransport edge by its state: ready is green, being measured plain, unreachable red. */
+const WT_TONE: Readonly<Record<NonNullable<GraphNode['webTransport']>['state'], string>> = {
+  active: 'border-transparent bg-success-emphasis text-background',
+  standby: 'text-success-emphasis border-success-emphasis/45 bg-card',
+  probing: 'text-muted-foreground border-border bg-card',
+  unreachable: 'text-destructive-emphasis border-destructive/50 bg-card',
+};
+
+/** "WT · Standby" on the card's lower edge, named in full for a screen reader. */
+function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> }): JSX.Element {
+  const words: string = WT_STATE_COPY[wt.state];
+  return (
+    <span role="img" aria-label={`WebTransport: ${words}`} title={`WebTransport edge: ${words}`} data-testid="np-wt-badge" data-state={wt.state}
+      className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
+      WT · {words}
+    </span>
+  );
+}
+
 function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Element {
   const { node: n, onPath, dimmed, chosen, phone } = data;
   const Icon: LucideIcon = iconOf(n);
@@ -83,6 +103,7 @@ function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Eleme
         </span>
       )}
       {!(phone && relayRibbon) && <span className={cn(TAG, 'right-[8px] bg-card', NAT_TONE[nat.tone])}>{nat.label}</span>}
+      {n.webTransport !== null && <WebTransportBadge wt={n.webTransport} />}
       <span className={cn('grid shrink-0 place-items-center rounded-[9px] transition-opacity duration-300', dimmed && 'opacity-[0.45]', phone ? 'h-[28px] w-[28px]' : 'h-[34px] w-[34px]', TILE[n.kind])}>
         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>

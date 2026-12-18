@@ -53,6 +53,7 @@ describe("[env.staging], as wrangler reads it", () => {
       TURNSTILE_HOSTNAMES: "staging.avarok.net",
       TENANT_DIAGNOSTICS: "off",
       TENANT_PATH_ROUTING: "off",
+      WT_ROUTES: "off",
       LOOPBACK_AGENT_ORIGIN: production().vars.LOOPBACK_AGENT_ORIGIN,
       STUN_SERVERS: production().vars.STUN_SERVERS,
     });

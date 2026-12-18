@@ -58,5 +58,7 @@
 	<string>900</string>
 	<key>CitadelAgentDirectPath</key>
 	<string>probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000</string>
+	<key>CitadelAgentWebTransport</key>
+	<string>off</string>
 </dict>
 </plist>

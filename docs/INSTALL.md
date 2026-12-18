@@ -127,6 +127,11 @@ agent exits at startup without it.
 gives one up for the relay, re-sending what the route swallowed: `probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000`, the SDK's production
 policy (the value in `.env.example`). The agent exits at startup without it.
 
+`INTERNAL_SERVICE_WEBTRANSPORT`. Whether the agent measures the WebTransport path its workspace
+server offers: `off` (what `.env.example` and every installer ship until the relays' edge is
+live) or `measure`, which measures it in the background and reports it as a standby path, never
+moving the session. The agent exits at startup without it.
+
 `INTERNAL_SERVICE_TENANT_HOST_SUFFIX` is not yours to set: `docker-compose.production.yml`
 gives the agent `.work.avarok.net`, the domain Avarok's hosted workspaces live under, and the
 agent refuses to start without one.

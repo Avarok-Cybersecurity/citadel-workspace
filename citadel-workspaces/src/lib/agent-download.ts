@@ -152,6 +152,14 @@ export const AGENT_DIRECT_PATH: string =
   'probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000';
 
 /**
+ * What the agent does with the WebTransport path a workspace server offers (it will not start
+ * without --webtransport): `off`, the value the Mac app's Info.plist passes
+ * (`CitadelAgentWebTransport`), which a test here reads it against. Measuring is opted into, never
+ * a default.
+ */
+export const AGENT_WEBTRANSPORT: string = 'off';
+
+/**
  * The folder, under the home directory, the agent keeps the account in: the one every installer
  * passes (`CitadelAgentDataDirectoryName` in the Mac app's Info.plist, which a test here reads it
  * against). The agent has no default folder and refuses to start without one, so the command
@@ -201,6 +209,7 @@ export function agentRunCommand({ platform, pageOrigin, loopbackOrigin, tenantDo
     // Required by the agent, which has no default: the hosted workspaces of THIS deployment.
     `--tenant-host-suffix .${tenantDomain}`,
     `--direct-path ${AGENT_DIRECT_PATH}`,
+    `--webtransport ${AGENT_WEBTRANSPORT}`,
   ];
   // NO loopback flags. This used to append `--loopback-host` and
   // `--loopback-cert-url`, and the agent has never had either:

@@ -32,7 +32,7 @@ const TYPES = {
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.map': 'application/json',
 };
 
-/** Extract the production CSP from the nginx template, substituting the origins (bridge: '' for none). */
+/** Extract the production CSP from the nginx template, substituting the origins (bridge: '' for none; no WT edges). */
 export function productionCsp(templatePath, loopbackOrigin, loopbackBridge = '') {
   const template = readFileSync(templatePath, 'utf8');
   const m = template.match(/map \$host \$csp \{\s*\n\s*default\s+"([^"]+)"/);
@@ -43,7 +43,7 @@ export function productionCsp(templatePath, loopbackOrigin, loopbackBridge = '')
       `drift this function exists to prevent.`,
     );
   }
-  return m[1].replaceAll('${LOOPBACK_AGENT_ORIGIN}', loopbackOrigin).replaceAll('${LOOPBACK_BRIDGE_ORIGIN}', loopbackBridge);
+  return m[1].replaceAll('${LOOPBACK_AGENT_ORIGIN}', loopbackOrigin).replaceAll('${LOOPBACK_BRIDGE_ORIGIN}', loopbackBridge).replaceAll('${WT_EDGES}', '');
 }
 
 /**

@@ -108,6 +108,13 @@ if [ -n "$bridge" ]; then
     || die "LOOPBACK_BRIDGE_ORIGIN='$bridge' must be a bare wss://host:port, lowercase, no underscores (e.g. wss://local.avarok.net:12345), or empty for no bridge."
 fi
 
+# Our relays' WebTransport edges, in the CSP only: exactly https://*.<domain>, or empty for none.
+edges="${WT_EDGES:-}"
+if [ -n "$edges" ]; then
+  echo "$edges" | grep -Eq '^https://\*\.[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+    || die "WT_EDGES='$edges' must be https://*.<domain> (e.g. https://*.wt.avarok.net), or empty for none."
+fi
+
 # The workspace server this deployment publishes, substituted into a single-quoted
 # `sub_filter` argument in the template. A value containing a quote closes that
 # argument and everything after it becomes real configuration -- the same class as

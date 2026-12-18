@@ -7,6 +7,7 @@ import type { NodeOperator } from "./NodeOperator";
 import type { NodePlatform } from "./NodePlatform";
 import type { NodePresence } from "./NodePresence";
 import type { PeerPathSummary } from "./PeerPathSummary";
+import type { WebTransportCapability } from "./WebTransportCapability";
 
 /**
  * A node, its edges, and what is known of it. On the wire its coordinate and its metadata are
@@ -60,4 +61,9 @@ relay_address?: string | null,
  * resolver (an IP literal is its own). `None` while a lookup is pending or after one failed.
  * Relays only.
  */
-relay_ips?: Array<string> | null, };
+relay_ips?: Array<string> | null, 
+/**
+ * A relay's WebTransport edge and how its measurement went: relays only, and only the
+ * relay the workspace server chose for this session.
+ */
+web_transport?: WebTransportCapability | null, };

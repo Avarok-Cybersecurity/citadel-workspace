@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DENIED_PEERS, MAX_BPS, PORTS, TOTAL_QUOTA, UNAUTHORIZED_PER_SECOND, USER_QUOTA } from "./limits.mjs";
 import { ipBytes } from "./probe/stun.mjs";
+import { readWtInventory, wtFiles } from "./render-wt.mjs";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
@@ -26,6 +27,7 @@ export function readInventory(inventory) {
     if (ipBytes(s.ipv6_gateway).length !== 16) throw new Error(`inventory: ${s.id}: ipv6_gateway`);
     if (!TIME.test(s.upgrade_at ?? "") || !TIME.test(s.reboot_at ?? "")) throw new Error(`inventory: ${s.id}: upgrade_at and reboot_at are HH:MM`);
   }
+  readWtInventory(inventory);
   for (const field of ["id", "host", "ipv4", "ipv6", "upgrade_at", "reboot_at"]) {
     if (new Set(inventory.servers.map((s) => s[field])).size !== inventory.servers.length) throw new Error(`inventory: two servers share ${field}`);
   }
@@ -84,8 +86,11 @@ log-min-level=info
 ${DENIED_PEERS.map((cidr) => `denied-peer-ip=${coturnRange(cidr)}`).join("\n")}
 `;
 
-/** /etc/nftables.conf. `servers` is the whole pool: no relay may knock on another's services either. */
-export function nftablesConf(servers) {
+/**
+ * /etc/nftables.conf. `servers` is the whole pool: no relay may knock on another's services either.
+ * `webtransport` opens UDP 443 to this server's WebTransport edge.
+ */
+export function nftablesConf(servers, { webtransport }) {
   const set = (family, list) => `{ type ${family}; flags interval; auto-merge; elements = { ${list.join(", ")} } }`;
   const relay = `${PORTS.relayMin}-${PORTS.relayMax}`;
   return `#!/usr/sbin/nft -f
@@ -107,7 +112,7 @@ table inet turn {
     type filter hook input priority filter; policy drop;
     iif lo accept
     udp dport { ${PORTS.turn}, ${relay} } accept
-    ct state established,related accept
+${webtransport ? `    udp dport ${PORTS.tls} accept\n` : ""}    ct state established,related accept
     ct state invalid drop
     tcp dport { ${PORTS.ssh}, ${PORTS.turn}, ${PORTS.tls} } accept
     tcp dport @briefly accept
@@ -174,12 +179,13 @@ export function render(inventory, id) {
   if (!server) throw new Error(`no server ${id} in inventory.json`);
   return {
     "turnserver.conf": coturnConf(server, realm),
-    "nftables.conf": nftablesConf(servers),
+    "nftables.conf": nftablesConf(servers, server),
     "52citadel-upgrades": upgradeConf(server),
     "ipv6-routes.conf": ipv6Routes(server),
     "upgrade-timer.conf": upgradeTimer(server),
     "host": `${server.host}\n`,
     "usage.env": `TURN_SERVER_ID=${server.id}\nTURN_USAGE_URL=${usage_url}\n`,
+    ...(server.webtransport ? wtFiles(server, inventory) : {}),
   };
 }
 

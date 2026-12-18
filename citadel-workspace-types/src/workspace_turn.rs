@@ -10,6 +10,7 @@
 //! static pair, the pair itself, held in the agent's memory.
 
 use crate::ice::IceServer;
+use crate::web_transport_route::WebTransportRoute;
 pub use crate::workspace_turn_answers::{WorkspaceTurnLimits, WorkspaceTurnRefusal};
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
@@ -180,6 +181,12 @@ pub enum WorkspaceTurnRequest {
         #[ts(type = "bigint")]
         tag: u64,
     },
+    /// Asked by a member's agent once its WebSocket session is up: answered with
+    /// `WebTransportRoute`, the relay the server chose for this member, if any.
+    WebTransportRoute {
+        #[ts(type = "bigint")]
+        tag: u64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -198,6 +205,13 @@ pub enum WorkspaceTurnResponse {
         grant: Option<WorkspaceRelayGrant>,
         reason: Option<String>,
         refusal: Option<WorkspaceTurnRefusal>,
+    },
+    /// `None` when no relay offers WebTransport to this member now; `reason` says why.
+    WebTransportRoute {
+        #[ts(type = "bigint")]
+        tag: u64,
+        route: Option<WebTransportRoute>,
+        reason: Option<String>,
     },
     /// Every failed admin request, including the server's own failures (`Internal`).
     Refused {

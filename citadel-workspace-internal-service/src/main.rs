@@ -3,6 +3,7 @@
 // `windows_shell::init` routes it. Debug builds keep the console a developer reads.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use citadel_internal_service::kernel::web_transport::{self, WebTransportUpgrade};
 use citadel_internal_service::tenant_host::{TenantHostSuffix, TENANT_HOST_SUFFIX_ENV};
 use clap::Parser;
 use std::error::Error;
@@ -36,6 +37,9 @@ mod telemetry;
 mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
+mod web_transport_route;
+#[cfg(test)]
+mod web_transport_route_tests;
 #[cfg(windows)]
 mod windows_shell;
 mod workspace_relays;
@@ -142,6 +146,11 @@ struct Options {
     /// INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS overrides it.
     #[arg(long)]
     identity_unlock_idle_secs: Option<String>,
+    /// What to do with the WebTransport path the workspace server offers: `off` asks nothing
+    /// and dials nothing; `measure` measures it in the background and reports it as a standby
+    /// path, never moving the session. Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
+    #[arg(long)]
+    webtransport: Option<String>,
 }
 
 impl Options {
@@ -151,6 +160,17 @@ impl Options {
         TenantHostSuffix::resolve(
             std::env::var(TENANT_HOST_SUFFIX_ENV).ok().as_deref(),
             self.tenant_host_suffix.as_deref(),
+        )
+    }
+
+    /// Whether the WebTransport path a server offers is measured (kernel/web_transport): env
+    /// over CLI, required, no default.
+    fn web_transport(&self) -> Result<WebTransportUpgrade, String> {
+        web_transport::resolve(
+            std::env::var(web_transport::WEBTRANSPORT_ENV)
+                .ok()
+                .as_deref(),
+            self.webtransport.as_deref(),
         )
     }
 }

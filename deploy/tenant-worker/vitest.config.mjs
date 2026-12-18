@@ -99,6 +99,8 @@ export default defineConfig({
           CITADEL_SUPPORT_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/support-requests.json", "utf8")).public_key,
           // The test operator key's public half (test/operator.test.mjs): its signed fixtures verify.
           CITADEL_OPERATOR_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/operator-requests.json", "utf8")).public_key,
+          // Members are told a relay's WebTransport edge here (test/wt-routes.test.mjs); off in production until rolled out.
+          WT_ROUTES: "on",
           TENANT_PATH_ROUTING: "on",
           TENANT_DIAGNOSTICS: "on",
         },

@@ -8,7 +8,9 @@ import type {
   CostClass, EdgePathKind, EdgeState, EdgeTransport, FloorBreachReport, FloorReport, LinkWeight, NatBehaviour, NetworkTopologicalNode, NodeKind, NodeOperator,
   NodePlatform, NodePresence, PathCategory, PathSelection, PathWarning, RouteHop, SelectionReason, UsageClass, WeightSource,
 } from 'citadel-internal-service-wasm-client';
+import type { WebTransportCapability } from './web-transport';
 
+export type { WebTransportCapability, WebTransportState } from './web-transport';
 export type {
   FloorBreachReport, FloorReport, CostClass, EdgePathKind, EdgeState, EdgeTransport, NatBehaviour, NodeKind, NodeOperator, NodePlatform, NodePresence,
   PathCategory, PathWarning, RouteHop, SelectionReason, UsageClass, WeightSource,
@@ -42,6 +44,8 @@ export type GraphNode = Pick<NetworkTopologicalNode<LinkWeight>, 'x' | 'y' | 'z'
   /** The IPs the agent resolved `address` to, IPv4 first; null while pending, after a failure, and for any other node. */
   ips: readonly string[] | null;
   operator: NodeOperator | null;
+  /** A relay's WebTransport edge and its state; null for every other node and a relay without one. */
+  webTransport: WebTransportCapability | null;
   /** A peer's current route's figures past each class's floor, as the agent judged them; empty otherwise. */
   breaches: ReadonlyMap<TrafficClass, FloorBreachReport>;
 };

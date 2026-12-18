@@ -32,6 +32,7 @@ pub(super) fn metadata(
         country: None,
         relay_address: None,
         relay_ips: None,
+        web_transport: None,
     }
 }
 

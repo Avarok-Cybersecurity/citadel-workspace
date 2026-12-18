@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use super::{
     Coordinate, NatBehaviour, NetworkEdge, NetworkTopologicalNode, NodeKind, NodeMetadata,
     NodeNatClass, NodeOperator, NodePlatform, NodePresence, PeerPathSummary,
+    WebTransportCapability,
 };
 
 #[derive(Serialize)]
@@ -34,6 +35,7 @@ struct FlatRef<'a, W> {
     country: Option<&'a str>,
     relay_address: Option<&'a str>,
     relay_ips: Option<&'a [String]>,
+    web_transport: Option<&'a WebTransportCapability>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +67,7 @@ struct Flat<W> {
     relay_address: Option<String>,
     #[serde(default)]
     relay_ips: Option<Vec<String>>,
+    web_transport: Option<WebTransportCapability>,
 }
 
 impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
@@ -88,6 +91,7 @@ impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
                     country,
                     relay_address,
                     relay_ips,
+                    web_transport,
                 },
         } = self;
         FlatRef {
@@ -109,6 +113,7 @@ impl<W: Serialize> Serialize for NetworkTopologicalNode<W> {
             country: country.as_deref(),
             relay_address: relay_address.as_deref(),
             relay_ips: relay_ips.as_deref(),
+            web_transport: web_transport.as_ref(),
         }
         .serialize(serializer)
     }
@@ -135,6 +140,7 @@ impl<'de, W: Deserialize<'de>> Deserialize<'de> for NetworkTopologicalNode<W> {
             country,
             relay_address,
             relay_ips,
+            web_transport,
         } = Flat::deserialize(deserializer)?;
         Ok(NetworkTopologicalNode {
             point: Coordinate { x, y, z },
@@ -154,6 +160,7 @@ impl<'de, W: Deserialize<'de>> Deserialize<'de> for NetworkTopologicalNode<W> {
                 country,
                 relay_address,
                 relay_ips,
+                web_transport,
             },
         })
     }

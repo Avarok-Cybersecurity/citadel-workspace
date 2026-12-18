@@ -14,7 +14,7 @@ use crate::windows_shell;
 use crate::DEADLOCK_INIT;
 use crate::{
     app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, operator_key,
-    p2p_kex_setup, parse_options, server_certificate, telemetry, Options,
+    p2p_kex_setup, parse_options, server_certificate, telemetry, web_transport_route, Options,
 };
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
@@ -121,8 +121,8 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         std::env::var(DIRECT_PATH_ENV).ok().as_deref(),
         opts.direct_path.as_deref(),
     )?;
-    // Which hosts are hosted workspaces: after the settings above, so their refusals come first.
-    let tenant_hosts = opts.tenant_hosts()?;
+    // Hosted workspaces' hosts and the WebTransport setting: last, so the refusals above come first.
+    let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
     let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
 
     let skips_verification = server_certificate::skips_verification(
@@ -239,7 +239,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let service = operator_key::applied(identity_setup::applied(service, identity), operator);
-    let service = notice_token::applied(service);
+    let service = web_transport_route::configured(notice_token::applied(service), web_transport);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;
     // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.
