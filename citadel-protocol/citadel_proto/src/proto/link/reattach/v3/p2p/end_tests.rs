@@ -1,57 +1,13 @@
 //! Both ends of one link, each issuing to the other (P2P.md §2, §3): offers, a resume each way,
 //! and the chain ratcheting off the previous link in step on both ends, over the real P2P ratchet.
 
-use super::end::{EndTerms, LinkEnd, NewPath, P2pResumeOffer};
+use super::end::LinkEnd;
 use super::fixture::*;
 use crate::proto::link::reattach::v3::answer::confirm_digest;
-use crate::proto::link::reattach::v3::chain::{exported, exported_for_pair, Challenge};
-use crate::proto::link::reattach::v3::transcript::generate;
-use crate::proto::link::reattach::v3::wire::{ResumeMode, ResumeRefusal, ResumeSigScheme, Side};
-use crate::proto::session_resume::ResumeToken;
-use std::time::Duration;
+use crate::proto::link::reattach::v3::chain::{exported, exported_for_pair};
+use crate::proto::link::reattach::v3::wire::{ResumeRefusal, Side};
 
 const R: [u8; 32] = [0x5A; 32];
-
-fn end(side: Side, c0: u8) -> (LinkEnd, P2pResumeOffer) {
-    let terms = EndTerms {
-        grace: Duration::from_secs(300),
-        rate: RATE,
-        c0: Challenge([c0; 32]),
-        token: ResumeToken::generate(),
-        latest: 0,
-        keys: generate(ResumeSigScheme::FnDsa512Pornin03).unwrap(),
-        now: T0,
-    };
-    LinkEnd::new(
-        link(1),
-        side,
-        (identity(side), identity(side.other())),
-        terms,
-    )
-}
-
-fn path(nonce: u8) -> NewPath {
-    NewPath {
-        mode: ResumeMode::Migrate,
-        path_nonce: [nonce; 32],
-        transport_binding: None,
-        received: 3,
-        resend_floor: 1,
-        sent: 4,
-        rekey_abandoned: false,
-        resend_from: 0,
-    }
-}
-
-/// Both ends, offers exchanged.
-fn paired() -> (Ends, LinkEnd, LinkEnd) {
-    let ends = Ends::of(link(1));
-    let (mut initiator, to_responder) = end(Side::Initiator, 0xA0);
-    let (mut responder, to_initiator) = end(Side::Responder, 0xB0);
-    assert!(initiator.accept(to_initiator));
-    assert!(responder.accept(to_responder));
-    (ends, initiator, responder)
-}
 
 /// `me` resumes at `peer` with a path nonce `nonce`, and the resume commits.
 fn resume_and_commit(

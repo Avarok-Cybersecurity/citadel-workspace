@@ -2,6 +2,7 @@
 //! exchange bound to the link's ids (`peer::p2p_seal_binding`), and real FN-DSA-512 keys. Nothing
 //! is faked: these tests are about what the cryptography lets a relay do.
 
+use super::end::{EndTerms, LinkEnd, NewPath, P2pResumeOffer};
 use super::keys::{IssuerKeys, LinkRatchets};
 use super::link::P2pLink;
 use crate::proto::link::reattach::v3::admission::{ResumeHolds, ResumeKey};
@@ -183,4 +184,46 @@ impl Issuer {
         );
         self.holds.admit(frame, T0, &mut keys, prepare)
     }
+}
+
+/// One end of `link(1)`, with its first link `[c0; 32]`, and the offer it sends.
+pub(super) fn end(side: Side, c0: u8) -> (LinkEnd, P2pResumeOffer) {
+    let terms = EndTerms {
+        grace: Duration::from_secs(300),
+        rate: RATE,
+        c0: Challenge([c0; 32]),
+        token: ResumeToken::generate(),
+        latest: 0,
+        keys: generate(ResumeSigScheme::FnDsa512Pornin03).unwrap(),
+        now: T0,
+    };
+    LinkEnd::new(
+        link(1),
+        side,
+        (identity(side), identity(side.other())),
+        terms,
+    )
+}
+
+pub(super) fn path(nonce: u8) -> NewPath {
+    NewPath {
+        mode: ResumeMode::Migrate,
+        path_nonce: [nonce; 32],
+        transport_binding: None,
+        received: 3,
+        resend_floor: 1,
+        sent: 4,
+        rekey_abandoned: false,
+        resend_from: 0,
+    }
+}
+
+/// Both ends, offers exchanged.
+pub(super) fn paired() -> (Ends, LinkEnd, LinkEnd) {
+    let ends = Ends::of(link(1));
+    let (mut initiator, to_responder) = end(Side::Initiator, 0xA0);
+    let (mut responder, to_initiator) = end(Side::Responder, 0xB0);
+    assert!(initiator.accept(to_initiator));
+    assert!(responder.accept(to_responder));
+    (ends, initiator, responder)
 }

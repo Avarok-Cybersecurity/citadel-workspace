@@ -9,6 +9,7 @@ pub(crate) mod link;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod offer;
 pub(crate) mod seed;
+pub(crate) mod swap;
 
 #[cfg(test)]
 mod end_tests;
@@ -18,3 +19,5 @@ mod fixture;
 mod proof_tests;
 #[cfg(test)]
 mod relay_tests;
+#[cfg(test)]
+mod swap_tests;

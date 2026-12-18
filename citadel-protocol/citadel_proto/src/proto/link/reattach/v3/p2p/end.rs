@@ -192,6 +192,11 @@ impl LinkEnd {
         self.issued.admit(frame, now, &mut keys, prepare)
     }
 
+    /// The peer's admitted `attempt` will not be confirmed: its path is gone.
+    pub(crate) fn abandon(&mut self, attempt: u64) {
+        self.issued.abandon(&self.peers_chain(), attempt);
+    }
+
     /// The peer's path confirmed `H(confirm_nonce)` for `attempt`: its resume commits.
     pub(crate) fn commit(&mut self, attempt: u64, confirm: &[u8; 32]) -> Option<u64> {
         self.issued.commit(&self.peers_chain(), attempt, confirm)
