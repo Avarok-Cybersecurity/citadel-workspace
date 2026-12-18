@@ -13,7 +13,8 @@
 # --env is required: there is no default deployment, so a forgotten flag cannot reach production.
 # What differs per deployment -- its wrangler.toml section, its required and forbidden secrets,
 # whether the Stripe audit runs -- is deploy-targets.mjs, read through deploy-plan.mjs. The section
-# reaches every wrangler command and config read as CLOUDFLARE_ENV ("" is the top level).
+# reaches every wrangler command and config read as CLOUDFLARE_ENV ("" is the top level), set only
+# after the build and the gates: those run as the test configuration, whatever the deployment.
 #
 # CITADEL_CF_TOKEN_FILE  a file holding the Cloudflare API token. Read here, handed to wrangler in
 #                        its environment only; never an argument, never printed.
@@ -58,7 +59,10 @@ done
 # What needs only the deployment's name, before anything is installed (deploy-targets.mjs).
 plan() { node "$HERE/deploy-plan.mjs" "$DEPLOY_ENV" "$1"; }
 WRANGLER_ENV="$(plan wrangler-env)" || exit 2
-export CLOUDFLARE_ENV="$WRANGLER_ENV"
+# vitest's Workers pool reads wrangler.toml through CLOUDFLARE_ENV: under staging's section every
+# Stripe fixture is refused, and the gate failed 262 tests (deploy-staging run 50314397900). Not
+# inherited from the caller either; exported for wrangler below, once the gates have run.
+unset CLOUDFLARE_ENV
 read -r -a REQUIRED_SECRETS <<< "$(plan required-secrets)"
 read -r -a FORBIDDEN_SECRETS <<< "$(plan forbidden-secrets)"
 STRIPE_AUDIT="$(plan stripe-audit)"
@@ -120,6 +124,8 @@ npx --no-install vitest run
 cargo test --locked -p tenant-storage-compat
 node "$ROOT/scripts/check-preview-csp-matches-production.mjs"
 
+# From here on every wrangler command and config read is the deployment's.
+export CLOUDFLARE_ENV="$WRANGLER_ENV"
 # The configuration wrangler will deploy, as wrangler reads it: the section's D1 and hosts.
 DB_NAME="$(plan d1-name)"
 DB_PLACEHOLDER="$(plan d1-placeholder)"
