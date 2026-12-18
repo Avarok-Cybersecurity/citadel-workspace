@@ -88,7 +88,7 @@ describe('a leader handover', () => {
 
   it('that claims this tab\'s session asks the agent how its streams ended, and ends them on screen', async () => {
     expect(service.getTransfer('sent-in-the-gap')?.state).toBe('transferring');
-    const { dispatchChannelMessage } = await import('@/lib/multi-instance/channel-message-dispatch');
+    const { dispatchChannelMessage }: typeof import('@/lib/multi-instance/channel-message-dispatch') = await import('@/lib/multi-instance/channel-message-dispatch');
     const claim: ChannelMessage = { type: 'session-claimed', targetInstanceId: '*', senderInstanceId: 'new-leader', timestamp: 0, payload: { cid: ME } };
     dispatchChannelMessage(claim, {} as LeaderElectionState, () => {});
     await settle();

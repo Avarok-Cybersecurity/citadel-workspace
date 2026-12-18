@@ -57,7 +57,7 @@ function openChat(w: Window): void {
     getConversationMetadata: async () => ({ peerCid: BOB, latestPage: 0 }) as Awaited<ReturnType<P2PMessengerManager['getConversationMetadata']>>,
     loadLatestMessages: async (): Promise<P2PMessage[]> => w.agentStore.map((m: P2PMessage): P2PMessage => ({ ...m })),
   };
-  const history = peerHistory(messenger as P2PMessengerManager, { cid: BOB, name: 'Bob', username: 'bob' }, { cid: ME, displayName: 'Me' } as Parameters<typeof peerHistory>[2]);
+  const history: ReturnType<typeof peerHistory> = peerHistory(messenger as P2PMessengerManager, { cid: BOB, name: 'Bob', username: 'bob' }, { cid: ME, displayName: 'Me' } as Parameters<typeof peerHistory>[2]);
   history.subscribe((event: HistoryEvent): void => {
     if (event.kind === 'changed') void history.loadLatest().then((page) => { w.onScreen = page.messages; });
   });
@@ -106,7 +106,7 @@ describe('a leader handover', () => {
     // ConversationEvent reaches no window.
     window_.agentStore = [mine('read')];
 
-    const { dispatchChannelMessage } = await import('@/lib/multi-instance/channel-message-dispatch');
+    const { dispatchChannelMessage }: typeof import('@/lib/multi-instance/channel-message-dispatch') = await import('@/lib/multi-instance/channel-message-dispatch');
     const claim: ChannelMessage = { type: 'session-claimed', targetInstanceId: '*', senderInstanceId: 'new-leader', timestamp: 0, payload: { cid: ME } };
     dispatchChannelMessage(claim, {} as LeaderElectionState, () => {});
     await settle();
