@@ -122,7 +122,8 @@ describe("the Fetch-new gate", () => {
 describe("live counts", () => {
   it("take counts from an object's stats and nothing else", () => {
     const stats = {
-      running: true, exit: null, accepted: 4, master_password_sha256_prefix: "abcd", display_name: "Acme Ltd",
+      running: true, exit: null, accepted: 4, display_name: "Acme Ltd",
+      master_password_sha256_prefix: "abcd", // ggignore: a fake prefix, the field liveCounts must drop
       connections: [{ n: "c1", frames: 9, bytes_in: 1, bytes_out: 2, opened_ms: 3 }],
       stored: { citadel_cnacs: { rows: 8, max_bin_bytes: 4000 } },
       usage: { connections: 1, peak_connections: 3, active_seconds: 60, bytes_in: 5 },
