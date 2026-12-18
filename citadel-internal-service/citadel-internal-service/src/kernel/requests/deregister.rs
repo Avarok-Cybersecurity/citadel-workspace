@@ -1,4 +1,3 @@
-use crate::kernel::conversations::store_lifecycle::forget_account;
 use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::removal::{self, received_by};
@@ -113,10 +112,9 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
             }
-            // What was said in it was the account's too, and is kept outside its own record. Its
-            // look-over is stopped first: one writing after the removal puts messages back.
-            this.conversations.look_overs.end(cid).await;
-            if let Err(err) = forget_account(backend.ledger(AGENT).as_ref(), cid).await {
+            // What was said in it was the account's too, and is kept outside its own record.
+            let conversations = backend.ledger(AGENT);
+            if let Err(err) = this.conversations.forget(conversations.as_ref(), cid).await {
                 warn!(target: "citadel", "{cid}: a deleted account's conversations were not removed: {err}");
             }
             info!(target: "citadel", "Deregister successful for CID {cid}");

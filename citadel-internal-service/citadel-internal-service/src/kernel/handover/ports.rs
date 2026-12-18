@@ -80,10 +80,11 @@ impl<R: Ratchet> AccountsPort<R> {
         let received = received_by(self.backend.ledger(cid).as_ref(), self.me).await?;
         let removed = self.backend.delete_cnac_by_cid(cid).await;
         removed.map_err(|e| e.into_string())?;
-        if let Some(conversations) = &self.conversations {
-            conversations.look_overs.end(cid).await;
+        let kept = self.backend.ledger(AGENT);
+        match &self.conversations {
+            Some(conversations) => conversations.forget(kept.as_ref(), cid).await?,
+            None => forget_account(kept.as_ref(), cid).await?,
         }
-        forget_account(self.backend.ledger(AGENT).as_ref(), cid).await?;
         if let Some(files) = &self.files {
             removal::remove(files.as_ref(), received).await;
         }

@@ -3,7 +3,7 @@
 //! retention.ts and load-all-metadata.ts.
 
 use super::changes::{self, Changes};
-use super::engine::preferences_key;
+use super::engine::{preferences_key, Engine};
 use super::kv::{ConversationKv, KvResult, Written};
 use super::requeue::{pending_scan_marker, pending_scan_progress, requeue_marker};
 use super::store::{own_prefix, scoped, Store};
@@ -100,6 +100,18 @@ impl Store<'_> {
             }
         }
         Ok(found)
+    }
+}
+
+impl Engine {
+    /// [`forget_account`], once nothing still writes the account's conversations: its look-over
+    /// is stopped, and each write holding or awaiting one of their locks finishes first. A send
+    /// records how it went after its message is announced; one that read its page before the
+    /// removal wrote it back after, keeping what the deleted account said on disk.
+    pub(crate) async fn forget(&self, kv: &dyn ConversationKv, cid: u64) -> KvResult<()> {
+        self.look_overs.end(cid).await;
+        let _held = self.hold_every(cid).await;
+        forget_account(kv, cid).await
     }
 }
 

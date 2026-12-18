@@ -3,8 +3,9 @@
 
 use super::command::{self, Envelope, Inbound};
 use super::engine::store;
+pub(crate) use super::engine_fake_kv::YieldingKv;
 use super::io::ConversationIo;
-use super::kv::{ConversationKv, KvResult, MemoryKv, Written};
+use super::kv::{ConversationKv, MemoryKv};
 use super::outbound::Outgoing;
 use crate::kernel::notices::decide::NoticeSource;
 use citadel_internal_service_types::{
@@ -39,41 +40,6 @@ pub(crate) struct FakeAgent {
     pub link_down: AtomicBool,
     pub known: AtomicBool,
     pub ids: AtomicU64,
-}
-
-/// MemoryKv that yields to the scheduler on every call, so concurrent writers
-/// genuinely interleave at each await -- which is what the lock must survive.
-#[derive(Default)]
-pub(crate) struct YieldingKv(pub MemoryKv, pub AtomicBool);
-
-impl ConversationKv for YieldingKv {
-    fn get<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<Option<Vec<u8>>>> {
-        Box::pin(async move {
-            tokio::task::yield_now().await;
-            if self.1.load(Ordering::SeqCst) {
-                return Err("the disk is unwell".to_string());
-            }
-            self.0.get(key).await
-        })
-    }
-    fn set<'a>(&'a self, key: &'a str, value: Vec<u8>) -> BoxFuture<'a, KvResult<()>> {
-        Box::pin(async move {
-            tokio::task::yield_now().await;
-            self.0.set(key, value).await
-        })
-    }
-    fn delete<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<()>> {
-        Box::pin(async move { self.0.delete(key).await })
-    }
-    fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>> {
-        Box::pin(async move { self.0.keys().await })
-    }
-    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
-        Box::pin(async move {
-            tokio::task::yield_now().await;
-            self.0.change(changes).await
-        })
-    }
 }
 
 impl ConversationIo for FakeAgent {
