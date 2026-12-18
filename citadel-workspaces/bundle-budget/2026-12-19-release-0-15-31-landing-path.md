@@ -1,6 +1,6 @@
 ---
 before: 400.46
-after: 405.51
+after: 403.12
 ---
 One entry for the 0.15.31 release branch. It replaces the operator dashboard and unread branches'
 combined entry (400.45 to 401.13 KB), the secure-link branch's (400.46 to 401.31 KB), the
@@ -20,15 +20,16 @@ What reaches the landing page, and why each part cannot load later:
   through the router, so the catcher watches every navigation from the first render. It carries the
   in-place opener and the pending-link subscription the sign-in hook reads. Recording a recovered
   path (P2PAutoConnectService.recordPath) is in a singleton the landing page already loads.
-- The call health counters and the many-channel microphone fix (fix/one-way-audio): the counters
-  every call keeps from its first frame (lib/call/call-media-stats.ts, call-health.ts,
-  components/call/call-health-deps.ts, call-playback.ts) are built with the call manager when the
-  call runtime starts; the heartbeat's optional `media` report and its reader (types/call-signals.ts)
-  run for every call; the downmix (lib/call/audio-downmix.ts, audio-send.ts) sits in the send
-  encoder; the busy rule (lib/call/held-call.ts) and notice (components/call/busy-notice.ts) run
-  when an invite arrives, which can be on the landing page; CallDock.tsx and ScreenShareView.tsx
-  change class strings only. The readout itself is a lazy chunk loaded only while a call is live.
-  Moving the counters behind the runtime's first call is the way to give these bytes back.
+- What fix/one-way-audio needs before any call exists: the busy rule (lib/call/held-call.ts) and
+  notice (components/call/busy-notice.ts), which run when an invite arrives, possibly on the landing
+  page; the heartbeat's optional `media` report and its reader (types/call-signals.ts) and the
+  liveness binding's use of it, which the signal handler runs for every call; and the registry of
+  the <audio> element each peer plays in (components/call/call-playback-elements.ts), which the
+  always-mounted CallAudioHost writes. The health counters themselves (call-health.ts,
+  call-media-stats.ts, call-health-deps.ts) and the playback reader with the audio graph and codec
+  table it imports load with the call machinery (use-call-runtime.ts ensureManager), and the readout
+  only while a call is live. That branch's own entry added 3.44 KB; with those moved behind the
+  call it is 1.14 KB (401.96 KB on this branch before the fold, 403.10 after).
 - The relay lookup's recorded answer (feat/wt-edge-relays-2, lib/ice-servers/relay-lookups.ts and the
   typed errors in workspace-port.ts): the lookup runs when the leader first connects a session to a
   peer, before any dialog opens, so a recorder loaded with the dialog would miss it. The wording
@@ -36,10 +37,11 @@ What reaches the landing page, and why each part cannot load later:
 Nothing else here reaches the landing path: the relay IP popover and the WebTransport badge load
 with the network path view, the workspace link card and the transfer card states with the chat,
 and the reattach, TLS and transfer scheduler changes are Rust. The figures agree: the three replaced
-entries add 0.68, 0.85, 3.44 and 0.20 KB (5.17 KB), and the merged tree grew 5.03 KB.
+entries add 0.68, 0.85, 3.44 and 0.20 KB; the one-way-audio fold, made lazy here, adds 1.14 of its
+3.44, and the merged tree grew 2.64 KB.
 Measured with `npm run check:bundle` after `npx vite build`, same machine and lockfile, twice each:
 origin/master 9738abcc8 at 400.43, 400.44, 400.45 and 400.46 KB across this branch's measurements;
 the release branch with every fold (operator, unread, reattach integrity and v3, lighthouse, relay
-IPs, secure links, transfer, WebTransport edge and its second part, one-way audio) at 405.49 and
-405.47 KB. The entry takes the
+IPs, secure links, transfer, WebTransport edge and its second part, one-way audio, the call health
+made lazy) at 403.10 and 403.07 KB. The entry takes the
 largest master figure, and the merged figure plus 0.02 KB for build-clock jitter.
