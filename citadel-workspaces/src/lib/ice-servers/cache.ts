@@ -14,6 +14,7 @@
 import { debugLog, warnLog } from '@/lib/debug-config';
 import type { IceServersAnswer, IceServersGrant } from '@/types/ice-servers';
 import { parseIceServersAnswer } from './parse';
+import { causeOf, type RelayLookupCause, type RelayLookupRecorder } from './relay-lookups';
 
 /** Sends `GetIceServers` on a session and resolves with the server's response. */
 export interface IceServersPort {
@@ -37,6 +38,8 @@ export class IceServersCache {
   constructor(
     private readonly port: IceServersPort,
     private readonly nowMs: () => number,
+    /** Told each answer, so the Network path dialog can say why a session has no relays. */
+    private readonly record: RelayLookupRecorder,
   ) {}
 
   /** The session's current grant, or null when the server has none for it. */
@@ -66,12 +69,18 @@ export class IceServersCache {
       answer = parseIceServersAnswer(await this.port.request(cid));
     } catch (error: unknown) {
       const reason: string = error instanceof Error ? error.message : String(error);
-      return this.fail(cid, fetchedAtMs, `request failed: ${reason}`);
+      return this.fail(cid, fetchedAtMs, causeOf(error), `request failed: ${reason}`);
     }
 
-    if (answer === null) return this.fail(cid, fetchedAtMs, 'unrecognised answer');
-    if (answer.kind === 'unavailable') return this.refuse(cid, fetchedAtMs, answer.reason);
-    if (answer.kind === 'refused') return this.refuse(cid, fetchedAtMs, answer.message);
+    if (answer === null) return this.fail(cid, fetchedAtMs, 'error', 'unrecognised answer');
+    if (answer.kind === 'unavailable') {
+      this.record(cid, { kind: 'not_configured', reason: answer.reason, atMs: fetchedAtMs });
+      return this.refuse(cid, fetchedAtMs, answer.reason);
+    }
+    if (answer.kind === 'refused') {
+      this.record(cid, { kind: 'refused', reason: answer.message, atMs: fetchedAtMs });
+      return this.refuse(cid, fetchedAtMs, answer.message);
+    }
 
     const lifetimeMs: number = Number(answer.grant.expires_at) * 1000 - fetchedAtMs;
     // An already-expired grant is handed on (the relay decides) but not kept.
@@ -81,6 +90,7 @@ export class IceServersCache {
         validUntilMs: fetchedAtMs + lifetimeMs * REFRESH_AT_FRACTION,
       });
     }
+    this.record(cid, { kind: 'given', count: answer.grant.ice_servers.length, atMs: fetchedAtMs });
     debugLog('IceServers', 'relay servers received', {
       cid,
       servers: answer.grant.ice_servers.length,
@@ -94,7 +104,8 @@ export class IceServersCache {
    * without a relay, so it is reported where production can see it. Found live: every
    * lookup timed out and nothing said so, because this was a debug-only log.
    */
-  private fail(cid: bigint, atMs: number, reason: string): null {
+  private fail(cid: bigint, atMs: number, cause: RelayLookupCause, reason: string): null {
+    this.record(cid, { kind: 'unreachable', cause, reason, atMs });
     warnLog('IceServers', 'relay lookup failed; connecting without a relay', { cid, reason });
     return this.refuse(cid, atMs, reason);
   }

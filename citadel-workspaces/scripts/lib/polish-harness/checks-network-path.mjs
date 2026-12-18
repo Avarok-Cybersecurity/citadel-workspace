@@ -7,13 +7,14 @@ import { newParityContext } from '../ci-parity.mjs';
  * The network path dialog, measured by bounding box (scenarios-network-path). It fits the window at
  * every width and nothing in it scrolls sideways. No two things in a path row, the mode line or the
  * header overlap; a wrapped badge landing on the row's title is the defect no viewport check sees.
- * The graph's on-path labels stay inside the canvas, and the minimap covers no card. Every control is 44px under a finger, and axe
+ * The graph's on-path labels stay inside the canvas, and the minimap covers no card. A call with no
+ * relays says why, in view. Every control is 44px under a finger, and axe
  * finds nothing serious once the dialog's animations have settled.
  */
 const PHONE = 768;
 const TOUCH_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-webtransport', 'network-path-direct-call'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-webtransport', 'network-path-direct-call', 'network-path-relays-unavailable'];
 
 const open = async (page, url, scenario) => {
   await page.goto(url(scenario));
@@ -87,6 +88,11 @@ async function networkPathFitsAndNothingCollides({ page, url }) {
     assert.deepEqual(out, [], `${scenario}: labels outside the canvas: ${out.join(', ')}`);
     const covered = await page.evaluate(cardsUnderTheMinimap);
     assert.deepEqual(covered, [], `${scenario}: the minimap covers ${covered.join(', ')}`);
+    if (scenario === 'network-path-relays-unavailable') {
+      const line = page.getByTestId('np-relays');
+      assert.match((await line.textContent()) ?? '', /^Relays unavailable: relay list could not be fetched \(timed out 6\d s ago\)$/, `${scenario}: the panel does not say why there are no relays`);
+      assert.ok(await line.isVisible(), `${scenario}: the reason is hidden`);
+    }
   }
 }
 networkPathFitsAndNothingCollides.colourBlind = true;
@@ -113,7 +119,7 @@ networkPathControlsAre44pxUnderAFinger.colourBlind = true;
 
 async function networkPathPassesAxe({ page, url }) {
   const found = [];
-  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map', 'network-path-webtransport']) {
+  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map', 'network-path-webtransport', 'network-path-relays-unavailable']) {
     await open(page, url, scenario);
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-path-dialog"]').withTags(WCAG).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);

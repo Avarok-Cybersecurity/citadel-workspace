@@ -38,7 +38,7 @@ function Hop({ node }: { node: GraphNode }): JSX.Element {
 }
 
 function Figures({ row }: { row: PathRowView }): JSX.Element {
-  if (row.down) return <span>{row.status === 'failed' ? 'No connection' : 'Not established yet'}</span>;
+  if (row.down) return <span data-testid="np-row-figures">{row.status === 'failed' ? `No connection${row.failure === null ? '' : ` (${row.failure})`}` : 'Not established yet'}</span>;
   const m: PathRowView['metrics'] = row.metrics;
   const jitter: string | null = ms(m.jitterMs);
   const rtt: string | null = ms(m.rttMs);
