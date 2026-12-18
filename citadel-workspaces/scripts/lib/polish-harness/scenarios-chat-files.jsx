@@ -47,14 +47,17 @@ function AlwaysAccept() {
 
 // A transfer card in each state its conversation entry can hold, received and sent: starting (no
 // bytes reported yet), under way, done, failed. The entry alone decides them, with no record.
+/** @type {[string, NonNullable<import('@/lib/p2p').P2PMessage['transfer_state']>, number][]} */
 const CARD_STATES = [
   ['starting', 'transferring', 0], ['under-way', 'transferring', 40], ['done', 'complete', 100], ['failed', 'error', 40],
 ];
 function TransferCardStates() {
+  /** @param {[string, NonNullable<import('@/lib/p2p').P2PMessage['transfer_state']>, number]} cardState @param {boolean} isOwn */
   const card = ([name, state, progress], isOwn) => {
+    /** @type {import('@/lib/chat/transport/chat-transport').PaneMessage} */
     const message = {
       id: `${name}-${isOwn}`, content: 'File transfer: quarterly-report.pdf', sender_cid: isOwn ? 7n : 42n, recipient_cid: isOwn ? 42n : 7n,
-      timestamp: 1, status: 'delivered', message_type: 'file_transfer', transfer_id: `${name}-${isOwn}`, file_name: 'quarterly-report.pdf',
+      timestamp: 1, index: 0, status: 'delivered', message_type: 'file_transfer', transfer_id: `${name}-${isOwn}`, file_name: 'quarterly-report.pdf',
       file_size: 6_900_000, file_type: 'application/pdf', transfer_mode: 'p2p', transfer_state: state, transfer_progress: progress,
       error: state === 'error' ? 'the sender went offline' : undefined,
     };
