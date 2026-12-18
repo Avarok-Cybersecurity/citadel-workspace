@@ -97,6 +97,7 @@ zeroize = { workspace = true }
 citadel_wire = { workspace = true }
 citadel_io = { workspace = true }
 citadel_pqcrypto = { workspace = true }
+citadel_identity_digest = { workspace = true }
 citadel_treekem = { workspace = true }
 netbeam = { workspace = true }
 once_cell = { workspace = true }

@@ -11,6 +11,7 @@
 ../citadel-protocol/Cargo.toml
 ../citadel-protocol/async_ip
 ../citadel-protocol/citadel_crypt
+../citadel-protocol/citadel_identity_digest
 ../citadel-protocol/citadel_io
 ../citadel-protocol/citadel_io_macros
 ../citadel-protocol/citadel_kv

@@ -289,7 +289,7 @@ jobs:
         run: cargo nextest run --locked --package citadel_user --features localhost-testing
       - name: The small crates below citadel_proto
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: cargo nextest run --locked -p citadel_types -p citadel_io -p citadel_logging -p citadel_treekem -p async_ip -p citadel_negotiation -p citadel_media
+        run: cargo nextest run --locked -p citadel_types -p citadel_io -p citadel_logging -p citadel_treekem -p async_ip -p citadel_negotiation -p citadel_media -p citadel_identity_digest
       - run: cargo nextest run --locked --package netbeam
         if: ${{ !cancelled() }}
       # --release: the UDP-traversal timing tests (esp. the high-lag consensus regression) are

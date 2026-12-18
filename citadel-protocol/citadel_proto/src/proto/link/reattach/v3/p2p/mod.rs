@@ -1,0 +1,18 @@
+//! Reattach v3 for peer-to-peer links (`docs/plans/zero-rtt-resumption/P2P.md`). A vconn is the
+//! resumable unit and its routes are its paths. Each end issues a chain to the other and runs the
+//! responder's admission rule (`super::admission`) over the link's P2P ratchet, so either end can
+//! resume, over any transport, directly or relayed through the server, which only routes it.
+
+pub(crate) mod end;
+pub(crate) mod keys;
+pub(crate) mod link;
+pub(crate) mod seed;
+
+#[cfg(test)]
+mod end_tests;
+#[cfg(test)]
+mod fixture;
+#[cfg(test)]
+mod proof_tests;
+#[cfg(test)]
+mod relay_tests;

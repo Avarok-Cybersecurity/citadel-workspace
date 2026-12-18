@@ -12,6 +12,7 @@ pub(crate) mod client;
 pub(crate) mod frame;
 pub(crate) mod heal;
 pub(crate) mod key;
+pub(crate) mod p2p;
 pub(crate) mod serve;
 pub(crate) mod server;
 pub(crate) mod theft;

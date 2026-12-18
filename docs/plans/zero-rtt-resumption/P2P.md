@@ -1,6 +1,7 @@
 # Reattach v3 for peer-to-peer links
 
-Status: design, read against `feat/reattach-v3` 435136ca5 (protocol 0.12.15, unreleased). Extends
+Status: core built on `feat/reattach-v3` 0b2835931 (protocol 0.12.15, unreleased), names as in
+API.md. Extends
 DESIGN.md through SWAP.md to P2P; everything not restated here carries over unchanged.
 
 ## 1. What exists, and the gap
@@ -38,45 +39,40 @@ direction. A simultaneous resume from both ends is settled by the existing tie-b
 (`pair_role::leads`): the leading end's attempt is admitted, the other's is answered `Crossed`
 (a new refusal, no state change), and the loser waits for the winner's path.
 
-**Responder identity.** The C2S `server_id` becomes the issuer's long-term identity: the account
-ML-DSA-65 identity key that signs P2P key exchanges and that each peer pins (`kex_auth`,
-`PeerKexIdentity::Signed.identity_key`). `issuer_id = SHA3-256("citadel/resume/p2p/issuer" ‖
-identity_key)`. A certified device speaks for that identity, so the id is the identity's, not the
-device's; the device is pinned by the connection id (one vconn, one device pair).
+**Responder identity.** The issuer's `ResponderId` is the digest of its account's ML-DSA-65
+identity key, the one that signs P2P key exchanges and that each peer pins (`kex_auth`,
+`PeerKexIdentity::Signed.identity_key`): `ResponderId::of_identity_key`, the same
+`SHA3-256("citadel-identity-fp-v1" ‖ 0 ‖ pk)` the server's id and every fingerprint use. That
+derivation now lives once, in `citadel_identity_digest`, which `citadel-identity` and
+`citadel_proto` both depend on. A certified device speaks for that identity, so the id is the
+identity's, not the device's; the device is pinned by the connection id (one vconn, one device
+pair).
 
 ## 3. Issue, rotate, resume, commit
 
 **Issue.** When a signed P2P KEX completes and both stages name ≥ 0.12.15, each end sends one
-sealed (P2P ratchet) `P2P_RESUME_OFFER { c0: [u8;32], key: ResumeKey }` on the vconn: the first
-link of the chain it issues, and its own verifying key for the chain it will resume by. Until
-both offers are counted, neither end offers v3 and the pair behaves as today.
+sealed (P2P ratchet) `P2pResumeOffer { c0, token, key: ResumeKey }` on the vconn: the first link
+of the chain it issues, the `ResumeToken` it holds that chain under, and its own verifying key for
+the chain it will resume by. Until both offers are counted, neither end offers v3 and the pair
+behaves as today.
 
-**Binding.** `P2pResumeBinding` is the C2S `ResumeBinding` with the session selector
-`(cid, device)` replaced by the link:
+**Binding, proof, signature: the core's.** `ResumeBinding` and `transcript` unchanged; only the
+link it names is new, the appended `LinkName::P2p { initiator, responder, connection, resumer:
+Side }`: the KEX's own ids and the end presenting the proof (`Side`, not a CID: two devices of one
+account share one). So the proof is `seal_v^{P2P}(SHA3("citadel/resume/v3" ‖ responder_id ‖
+enc(binding) ‖ token ‖ answer))`, under the **P2P** ratchet, whose keys already derive from the
+link's ids: it opens on no other pair, connection or direction. The route and transport are not
+in the binding: a proof is valid on whatever path carries it, once.
 
-```
-link     = { initiator_cid, responder_cid, connection: u128 }   // the KEX's own ids
-resumer  = u64                                                    // the CID presenting the proof
-route    = Relay | Direct | Turn ; transport = Quic | Tcp | WebRtc | Relay
-epoch, attempt, mode (Migrate|Redial), ratchet_version, path_nonce, transport_binding,
-received, resend_floor, sent, rekey_abandoned, resend_from, sig_scheme     // as C2S
-```
-
-**Proof and signature** (same construction as CRYPTO.md §2, own domains):
-
-```
-proof = seal_v^{P2P}( SHA3-256("citadel/resume/p2p/v3" ‖ issuer_id ‖ enc(binding) ‖ answer(c_n)) )
-sig   = FN-DSA-512(sk_resumer, "citadel/resume/p2p/v3/sig" ‖ enc(binding) ‖ proof)
-```
-
-There is no `ResumeToken` (a C2S login artefact); the link id in the binding takes its place.
-`seal_v^{P2P}` is the **P2P** ratchet, whose keys already derive from `(initiator, responder,
-connection)`: a proof cannot open on any other pair or any other connection of this pair.
+**The chain's `s_v` is the pair export.** Each end's P2P ratchet carries its own CID, and
+`export_secret` salts with it, so the two ends of a P2P ratchet export *different* secrets (found
+by the real-exchange tests). The chain uses `Ratchet::export_pair_secret`, the same HKDF without
+the CID, with the link's ids as context (`chain::exported_for_pair`). C2S is unchanged.
 
 **Admit, commit, rotate.** Identical to DESIGN.md §3, §5, §6 and CRYPTO.md §3, run by the issuer:
 cheap rejects first, window `{L-1, L, L+1}` of the P2P ratchet, sealed `Resumed { echo,
 confirm_nonce, next_r, received }`, commit only on the new path's sealed `RESUME_CONFIRM`, chain
-`c_{n+1} = KDF(c_n, r_{n+1}, s_v)` with `s_v` exported from the P2P ratchet. Rotation at each
+`c_{n+1} = KDF(c_n, r_{n+1}, s_v)` with `s_v` the pair export of version `v`. Rotation at each
 P2P rekey rides a sealed `P2P_RESUME_CHALLENGE { epoch, r }`.
 
 ## 4. Relayed: the proof is end to end, the server only routes
@@ -86,7 +82,7 @@ under the P2P ratchet. The server can read the binding (it is plaintext beside t
 
 | Relay does | Result | Why |
 |---|---|---|
-| alters any binding byte (counts, epoch, mode, nonce, route) | `ProofInvalid` | binding is under the sealed digest and the signature |
+| alters any binding byte (counts, epoch, mode, nonce, link) | `ProofInvalid` | binding is under the sealed digest and the signature |
 | alters the proof or signature | `ProofInvalid` | AEAD tag / FN-DSA verify |
 | replays it onto another pair, or another connection of the pair | does not open | P2P keys bound to the connection id; `link` in the digest |
 | replays it in the other direction (to the resumer) | `NotHeld` | the resumer issued a different chain; `resumer` in the digest |
