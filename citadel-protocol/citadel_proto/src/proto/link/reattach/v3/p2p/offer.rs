@@ -45,7 +45,17 @@ pub(crate) async fn exchange(
     links: &ManagedLinks,
     latest: u32,
 ) {
-    let Some(terms) = terms(links, latest) else {
+    held(app, cell, seed, terms(links, latest)).await;
+    cell.move_slot().settle_resumption();
+}
+
+async fn held(
+    app: &NetworkEndpoint,
+    cell: &P2pPathCell,
+    seed: ResumeSeed,
+    terms: Option<EndTerms>,
+) {
+    let Some(terms) = terms else {
         return;
     };
     let (mut end, offer) = LinkEnd::new(seed.link, seed.side, (seed.own, seed.peer), terms);

@@ -35,6 +35,9 @@ pub(crate) struct MoveSlot {
     media_attempt: AtomicBool,
     /// This end of the link's resumption, once both ends' offers were exchanged.
     resume: Mutex<Option<LinkEnd>>,
+    /// Set once the offers' exchange ended, held or not.
+    resume_settled: AtomicBool,
+    resume_settled_changed: Notify,
 }
 
 // By hand: the browser's `Mutex` has no `Debug`.
@@ -63,6 +66,35 @@ impl MoveSlot {
 
     pub(crate) fn orders(&self) -> Option<StageOrders> {
         *self.orders.lock()
+    }
+
+    /// `f` over this end's resumption, when the link resumes by proof.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn with_resumption<O>(&self, f: impl FnOnce(&mut LinkEnd) -> O) -> Option<O> {
+        self.resume.lock().as_mut().map(f)
+    }
+
+    /// The offers' exchange ended: a route opened from now on knows whether it joins by proof.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn settle_resumption(&self) {
+        self.resume_settled.store(true, Ordering::Release);
+        self.resume_settled_changed.notify_waiters();
+    }
+
+    /// Waits for [`Self::settle_resumption`] when this end seeded a resumption: both ends seed
+    /// alike, so neither joins a route by proof while the other cannot yet answer.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) async fn resumption_settled(&self) {
+        if self.kex_terms().resume.is_none() {
+            return;
+        }
+        loop {
+            let changed = self.resume_settled_changed.notified();
+            if self.resume_settled.load(Ordering::Acquire) {
+                return;
+            }
+            changed.await;
+        }
     }
 
     /// A managed pair's offers were exchanged (`reattach::v3::p2p::offer`).
@@ -134,6 +166,12 @@ impl P2pPathCell {
     /// route then joins the live connection by one signed proof, relayed or direct.
     pub fn resumes_by_proof(&self) -> bool {
         self.move_slot().resume.lock().is_some()
+    }
+
+    /// How many new routes the peer has joined to this connection by proof: the index of the
+    /// chain this end issued it. `None` when the connection does not resume by proof.
+    pub fn routes_joined_by_proof(&self) -> Option<u64> {
+        self.move_slot().resume.lock().as_ref()?.issued_current()
     }
 
     /// Takes the current P2P route out of service while it still works (a relay shutting down,

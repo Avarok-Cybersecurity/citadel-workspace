@@ -39,6 +39,8 @@ mod outcome;
 #[cfg(not(target_family = "wasm"))]
 mod release;
 #[cfg(not(target_family = "wasm"))]
+mod resume;
+#[cfg(not(target_family = "wasm"))]
 mod sampler;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod standby;
