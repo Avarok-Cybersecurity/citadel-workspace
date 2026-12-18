@@ -23,6 +23,7 @@ import { useCallDeparture } from './use-call-departure';
 import { useMediaFollowsTheConnection } from './use-media-follows-the-connection';
 import { CAMERA_UNAVAILABLE, MIC_UNAVAILABLE, SCREEN_SHARE_STOPPED } from './media-unavailable';
 import { useLiveVideoQuality } from './use-live-video-quality';
+import { useSwitchToCaller } from './use-switch-to-caller';
 import { buildCallContext } from './build-call-context';
 import type { CallManager } from '@/lib/call/call-manager';
 import type { CallSession } from '@/lib/call/call-session';
@@ -179,6 +180,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     setCall(null);
   }, [teardown, managerRef, setCall]);
 
+  useSwitchToCaller(leave, startCall);
   const { videoQuality, setVideoQuality } = useLiveVideoQuality(sessionRef, call?.callId);
 
   // Each message below is a state the UI would otherwise report as a success;

@@ -181,7 +181,7 @@ async function handleInvite(
     }
     // They win: abandon ours and take theirs.
     m.apply({ type: 'ended', reason: 'hangup' });
-  } else if (!(await makeRoomFor(m, from, username, signal.call_id))) {
+  } else if (!(await makeRoomFor(m, from, username, signal))) {
     return;
   }
 

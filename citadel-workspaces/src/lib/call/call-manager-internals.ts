@@ -21,6 +21,14 @@ export interface CallHealthPort {
   reported(cid: bigint, report: PeerMediaReport): void;
 }
 
+/** An invite declined because a live call holds this tab: who called, and how, so it can be called back. */
+export interface DeclinedInvite {
+  caller: { cid: bigint; username: string };
+  video: boolean;
+  /** A 1:1 call; a room call's roster belongs to its room, so only a 1:1 can be switched to. */
+  direct: boolean;
+}
+
 /** Everything a caller must supply to construct a CallManager. */
 export interface CallManagerOptions {
   transport: CallTransport;
@@ -44,7 +52,7 @@ export interface CallManagerOptions {
   resolvePeerName: (cid: bigint) => string;
   health: CallHealthPort;
   /** An invite was declined because a live call holds this tab: say who called (held-call.ts). */
-  onDeclinedWhileBusy: (caller: string) => void;
+  onDeclinedWhileBusy: (declined: DeclinedInvite) => void;
 }
 
 export interface CallManagerInternals {
@@ -86,7 +94,7 @@ export interface CallManagerInternals {
   /** When the held call last showed it is alive; see held-call.ts. */
   lastSignOfLife(): number;
   /** See CallManagerOptions.onDeclinedWhileBusy. */
-  declinedWhileBusy(caller: string): void;
+  declinedWhileBusy(declined: DeclinedInvite): void;
   /** Names a peer the wire identified only by CID. See CallManagerOptions. */
   resolvePeerName(cid: bigint): string;
 }

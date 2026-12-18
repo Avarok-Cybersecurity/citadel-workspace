@@ -18,7 +18,7 @@ import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
 import type { CallHealth } from '@/lib/call/call-health';
 import { createCallHealth } from './call-health-deps';
-import { announceDeclinedWhileBusy } from './busy-notice';
+import { announceDeclinedWhileBusy, busyNoticeChoices } from './busy-notice';
 import type { CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
@@ -101,7 +101,7 @@ export function useCallRuntime({
       const capabilities: CallCodecCapabilities = await localCapabilities();
       const manager: CallManager = new CallManager({
         transport: health(builtFor).counting(new WebSocketCallTransport({ selfCid, senderConfig, relayFor: callRelayFor })),
-        health: health(builtFor).port(), onDeclinedWhileBusy: (caller: string): void => announceDeclinedWhileBusy(caller, (): void => void managerRef.current?.end('hangup')),
+        health: health(builtFor).port(), onDeclinedWhileBusy: (declined): void => announceDeclinedWhileBusy(declined, busyNoticeChoices((): void => void managerRef.current?.end('hangup'))),
         selfCid,
         capabilities,
         now: () => Date.now(),
