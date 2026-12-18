@@ -79,7 +79,7 @@ export function peerWorld(own: bigint, peer: bigint): PeerWorld {
     addNotification: (title, body, senderId, messageId, recipient, data) =>
       notificationService.addMessageNotification(title, body, senderId, messageId, recipient, data),
   };
-  const apply = createConversationEventApplier({
+  const apply: (event: ConversationEvent) => Promise<void> = createConversationEventApplier({
     ownCid: async () => own,
     getOrCreateConversation: (p, u) => conversations.getOrCreateConversation(p, u),
     holdInMemory: (p, m) => conversations.holdInMemory(p, m),
