@@ -365,6 +365,8 @@ export * from './UpdateAvailable.js';
 export * from './UpdateInstall.js';
 export * from './UpdateStatus.js';
 export * from './UsageClass.js';
+export * from './WebTransportCapability.js';
+export * from './WebTransportState.js';
 export * from './WeightSource.js';
 export * from './WriterLease.js';
 export * from './WriterLeaseState.js';

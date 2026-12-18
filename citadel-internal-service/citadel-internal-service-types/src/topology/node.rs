@@ -47,6 +47,10 @@ pub struct NodeMetadata {
     /// or an IP. Relays only.
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub relay_address: Option<String>,
+    /// A relay's WebTransport edge and how its measurement went: relays only, and only the
+    /// relay the workspace server chose for this session.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub web_transport: Option<super::WebTransportCapability>,
 }
 
 /// What a node is.

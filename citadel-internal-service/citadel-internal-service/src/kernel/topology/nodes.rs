@@ -30,6 +30,7 @@ pub(super) fn metadata(
         peer_path: None,
         country: None,
         relay_address: None,
+        web_transport: None,
     }
 }
 

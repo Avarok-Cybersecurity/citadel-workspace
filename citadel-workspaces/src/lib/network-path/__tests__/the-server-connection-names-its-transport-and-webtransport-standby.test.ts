@@ -10,7 +10,7 @@ import { pathAlong, type PathOption } from '../paths';
 import { serverConnection, type ServerConnectionView, type ServerPathView } from '../server-paths';
 import type { WireTopology } from '../wire';
 import { sampleTopology, SPEC } from '@/test/network-topology-sample';
-import { sampleTopologyWithWebTransport, WT_RELAY } from '@/test/network-topology-sample-wt';
+import { sampleTopologyWithWebTransport, WT_RELAY_ADDRESS, WT_RELAY_LABEL } from '@/test/network-topology-sample-wt';
 
 const graphIn = (state: 'standby' | 'probing' | 'unreachable' | 'active'): TopologyGraph => toGraph(sampleTopologyWithWebTransport(1n, 0, state));
 const connection = (g: TopologyGraph): ServerConnectionView => {
@@ -30,7 +30,7 @@ describe('the connection to the workspace server', () => {
     expect(v.activeTransport).toBe('c2s_web_socket');
     expect(v.paths.map((p) => [p.transport, p.status])).toEqual([['c2s_web_socket', 'use'], ['web_transport', 'standby']]);
     const wt: ServerPathView = wtPath(v);
-    expect(wt.via.map((n) => n.label)).toEqual([WT_RELAY.label]);
+    expect(wt.via.map((n) => n.label)).toEqual([WT_RELAY_LABEL]);
     expect(wt.metrics.rttMs).toBe(33);
     expect(wt.metrics.lossPct).toBeCloseTo(0.4, 5);
   });
@@ -59,12 +59,12 @@ describe("a relay's WebTransport edge", () => {
   it('is read from the relay, with its host, and only the relay', () => {
     const g: TopologyGraph = graphIn('standby');
     const withEdge: GraphNode[] = [...g.nodes.values()].filter((n) => n.webTransport !== null);
-    expect(withEdge.map((n) => [n.label, n.webTransport, n.address])).toEqual([[WT_RELAY.label, { state: 'standby', host: WT_RELAY.wtHost }, WT_RELAY.turnHost]]);
+    expect(withEdge.map((n) => [n.label, n.webTransport, n.address])).toEqual([[WT_RELAY_LABEL, { state: 'standby' }, WT_RELAY_ADDRESS]]);
   });
 
   it('is never read from a peer, even one whose node carried the field', () => {
     const t: WireTopology = sampleTopologyWithWebTransport(1n, 0, 'standby');
-    const nodes: WireTopology['nodes'] = t.nodes.map((n) => (n.label === 'Sam' ? { ...n, ...({ web_transport: { state: 'standby', host: '198.51.100.9' } } as Record<string, unknown>) } : n));
+    const nodes: WireTopology['nodes'] = t.nodes.map((n) => (n.label === 'Sam' ? { ...n, ...({ web_transport: { state: 'standby' } } as Record<string, unknown>) } : n));
     const sam: GraphNode | undefined = toGraph({ ...t, nodes }).nodes.get(coordinateKey(SPEC.sam.p));
     expect(sam?.webTransport).toBeNull();
     expect(sam?.address).toBeNull();
@@ -72,8 +72,24 @@ describe("a relay's WebTransport edge", () => {
 
   it('refuses a state this version does not know rather than guessing one', () => {
     const t: WireTopology = sampleTopologyWithWebTransport(1n, 0, 'standby');
-    const nodes: WireTopology['nodes'] = t.nodes.map((n) => (n.label === WT_RELAY.label ? { ...n, ...({ web_transport: { state: 'warming', host: WT_RELAY.wtHost } } as Record<string, unknown>) } : n));
+    const nodes: WireTopology['nodes'] = t.nodes.map((n) => (n.label === WT_RELAY_LABEL ? { ...n, ...({ web_transport: { state: 'warming' } } as Record<string, unknown>) } : n));
     expect([...toGraph({ ...t, nodes }).nodes.values()].some((n) => n.webTransport !== null)).toBe(false);
+  });
+});
+
+describe('two edges between you and the relay', () => {
+  it('are both kept: the TURN edge and the WebTransport edge', () => {
+    const g: TopologyGraph = graphIn('standby');
+    const relayId: string = coordinateKey(SPEC.txe.p);
+    const pair = [...g.edges.values()].filter((e) => e.source === g.meId && e.target === relayId);
+    expect(pair.map((e) => [e.transport, e.pathKind]).sort()).toEqual([['turn_udp', 'turn'], ['web_transport', 'c2s']]);
+  });
+
+  it('gives a path whose loss is not measured its round trip only', () => {
+    const t: WireTopology = sampleTopologyWithWebTransport(1n, 0, 'standby');
+    for (const e of t.my_node.outbound_edges) if (e.edge_attributes.transport === 'web_transport') e.weight.loss_pct = null;
+    const wt: ServerPathView = wtPath(connection(toGraph(t)));
+    expect([wt.metrics.rttMs, wt.metrics.lossPct]).toEqual([33, null]);
   });
 });
 

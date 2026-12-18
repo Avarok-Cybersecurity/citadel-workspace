@@ -18,11 +18,15 @@ pub(crate) fn platform() -> Option<NodePlatform> {
     }
 }
 
-/// How this build reaches its workspace server: the page's agent over a browser WebSocket, the
-/// native agent over the SDK's TCP stream.
-pub(crate) fn c2s_transport() -> EdgeTransport {
+/// How this session reaches its workspace server, from the address it signed in to: the page's
+/// agent always over a browser WebSocket; the native agent over a WebSocket to a hosted tenant
+/// (`wss://`), else over the SDK's TCP stream. WebTransport only once v3 moves a session onto it.
+pub(crate) fn c2s_transport(server_address: &str) -> EdgeTransport {
+    let websocket = server_address.starts_with("wss://") || server_address.starts_with("ws://");
     if cfg!(target_arch = "wasm32") {
         EdgeTransport::C2sBrowserWebSocket
+    } else if websocket {
+        EdgeTransport::C2sWebSocket
     } else {
         EdgeTransport::C2sTcp
     }

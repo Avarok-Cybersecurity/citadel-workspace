@@ -119,6 +119,7 @@ pub mod updates;
 pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_handoff;
+pub mod web_transport;
 pub mod workspace_relays;
 pub(crate) use tick_updater::spawn_tick_updater;
 
@@ -224,6 +225,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
     /// their encoding (kernel/workspace_relays); `None` races Citadel's relays alone.
     pub(crate) workspace_relays: Option<Arc<workspace_relays::WorkspaceRelayCache>>,
+    /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
+    /// set `WebTransportUpgrade::Measure`; `None` asks nothing and dials nothing.
+    pub(crate) web_transport: Option<Arc<web_transport::WebTransportStandby>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -306,6 +310,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             link_previews: self.link_previews.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            web_transport: self.web_transport.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -381,6 +386,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             link_previews: None,
             identity: None,
             workspace_relays: None,
+            web_transport: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),

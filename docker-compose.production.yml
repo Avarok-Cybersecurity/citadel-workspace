@@ -257,6 +257,8 @@ services:
       - INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=${INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS}
       # When a direct P2P route is trusted and when it falls back to the relay; the binary refuses to start without it.
       - INTERNAL_SERVICE_DIRECT_PATH=${INTERNAL_SERVICE_DIRECT_PATH}
+      # Off until the relays' WebTransport edge is live (kernel/web_transport).
+      - INTERNAL_SERVICE_WEBTRANSPORT=off
       # Required: Avarok's hosted workspaces are one label under this suffix
       # (`<slug>.work.avarok.net`), dialled over wss on 443. A fact about Avarok's hosting, not
       # this deployment, so it is stated here rather than asked of every operator's .env.

@@ -26,7 +26,7 @@ function Relay({ node }: { node: GraphNode }): JSX.Element {
       {node.kind === 'transformer' && <Waypoints className="h-[12px] w-[12px]" aria-label="Transformer" />}
       <CountryFlag code={node.country} />
       {node.label}{node.region !== null && ` (${node.region})`}
-      {node.webTransport !== null && <span className="break-all font-mono" title="WebTransport edge" data-testid="np-relay-address">{node.webTransport.host}</span>}
+      {node.address !== null && <span className="break-all font-mono" title="Relay address" data-testid="np-relay-address">{node.address}</span>}
     </span>
   );
 }

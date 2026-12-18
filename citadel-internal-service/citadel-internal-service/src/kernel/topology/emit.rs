@@ -37,6 +37,7 @@ pub(crate) struct Sources<R: Ratchet> {
     pub(crate) usernames: Arc<RwLock<HashMap<(u64, u64), String>>>,
     pub(crate) clients: Clients,
     pub(crate) workspace_relays: Option<Arc<WorkspaceRelayCache>>,
+    pub(crate) web_transport: Option<Arc<crate::kernel::web_transport::WebTransportStandby>>,
 }
 
 impl<R: Ratchet> Clone for Sources<R> {
@@ -47,6 +48,7 @@ impl<R: Ratchet> Clone for Sources<R> {
             usernames: self.usernames.clone(),
             clients: self.clients.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            web_transport: self.web_transport.clone(),
         }
     }
 }
@@ -63,7 +65,7 @@ impl<R: Ratchet> Sources<R> {
         timestamp_ms: i64,
     ) -> Option<(Built, Vec<PathSelection>)> {
         let cells = self.paths.cells_of(cid);
-        let (username, in_call, citadel) = {
+        let (username, in_call, citadel, server_address) = {
             let sessions = self.sessions.read();
             let conn = sessions.get(&cid)?;
             let calls: Vec<u64> = conn
@@ -73,7 +75,12 @@ impl<R: Ratchet> Sources<R> {
                 .map(|(id, _)| *id)
                 .collect();
             let citadel = named(conn.window_relay.as_ref().map_or(&[], |w| &w.ice_servers));
-            (conn.username.clone(), calls, citadel)
+            (
+                conn.username.clone(),
+                calls,
+                citadel,
+                conn.server_address.clone(),
+            )
         };
         let workspace = self.workspace_relays.as_ref();
         let workspace = workspace.map_or_else(Vec::new, |cache| cache.granted(cid));
@@ -119,7 +126,8 @@ impl<R: Ratchet> Sources<R> {
             timestamp_ms,
             me,
             server: ServerView {
-                transport: c2s_transport(),
+                transport: c2s_transport(&server_address),
+                web_transport: self.web_transport.as_ref().and_then(|w| w.view(cid)),
             },
             peers,
             standby: super::standby::granted(&citadel, &workspace),

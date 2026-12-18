@@ -11,6 +11,7 @@ mod manage;
 pub mod records;
 pub mod rest_credential;
 pub mod seal;
+mod web_transport;
 
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::ice_servers::may_have_ice_servers;
@@ -57,6 +58,9 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
     if let Req::MemberRelays { tag } = request {
         return member_relays(kernel, actor, *tag, now_s).await;
     }
+    if let Req::WebTransportRoute { tag } = request {
+        return web_transport::answer(kernel, actor, *tag).await;
+    }
     if !kernel
         .domain_operations
         .holds_workspace_permission(actor, Permission::ManageNetwork)
@@ -77,6 +81,11 @@ pub(crate) fn internal(request: &Req) -> WorkspaceTurnResponse {
     let failure = (Refusal::Internal, INTERNAL.to_string());
     match request {
         Req::MemberRelays { tag } | Req::TestRelay { tag, .. } => no_relays(*tag, failure),
+        Req::WebTransportRoute { tag } => WorkspaceTurnResponse::WebTransportRoute {
+            tag: *tag,
+            route: None,
+            reason: Some(failure.1),
+        },
         Req::List | Req::Add { .. } | Req::Update { .. } | Req::Delete { .. } => refused(failure),
     }
 }
@@ -90,6 +99,7 @@ fn name(request: &Req) -> &'static str {
         Req::Delete { .. } => "Delete",
         Req::MemberRelays { .. } => "MemberRelays",
         Req::TestRelay { .. } => "TestRelay",
+        Req::WebTransportRoute { .. } => "WebTransportRoute",
     }
 }
 

@@ -44,8 +44,12 @@ pub const DIRECT_PATH: &str = "probe_interval_ms=2000,probe_timeout_ms=10000,ack
 pub const TENANT_HOST_SUFFIX_FLAG: &str = "--tenant-host-suffix";
 pub const TENANT_HOST_SUFFIX: &str = ".work.avarok.net";
 
+/// Whether the WebTransport path a server offers is measured, which this version also requires,
+/// as the packaged launchers pass it (Info.plist's `CitadelAgentWebTransport`).
+pub const WEBTRANSPORT_FLAG: &str = "--webtransport";
+
 /// What this version's launchers pass: the 0.10.6 launcher's arguments, the unlock idle, the
-/// direct-path policy and the tenant host suffix.
+/// direct-path policy, the tenant host suffix and the WebTransport setting.
 pub fn launcher(bind: &str, data_dir: &Path) -> Vec<String> {
     let mut args = launcher_0_10_6(bind, data_dir);
     args.extend([UNLOCK_IDLE_FLAG.to_string(), "900".to_string()]);
@@ -54,6 +58,7 @@ pub fn launcher(bind: &str, data_dir: &Path) -> Vec<String> {
         TENANT_HOST_SUFFIX_FLAG.to_string(),
         TENANT_HOST_SUFFIX.to_string(),
     ]);
+    args.extend([WEBTRANSPORT_FLAG.to_string(), "off".to_string()]);
     args
 }
 
@@ -78,12 +83,13 @@ pub fn without_stun(args: Vec<String>) -> Vec<String> {
 }
 
 /// The settings CI exports for its stack; a test that runs the binary decides them itself.
-const AGENT_ENV: [&str; 5] = [
+const AGENT_ENV: [&str; 6] = [
     "INTERNAL_SERVICE_ALLOWED_ORIGINS",
     "INTERNAL_SERVICE_STUN_SERVERS",
     "INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS",
     "INTERNAL_SERVICE_DIRECT_PATH",
     "INTERNAL_SERVICE_TENANT_HOST_SUFFIX",
+    "INTERNAL_SERVICE_WEBTRANSPORT",
 ];
 
 /// This test process without any of `AGENT_ENV`, for a test whose agent production code

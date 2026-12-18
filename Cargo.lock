@@ -966,6 +966,7 @@ dependencies = [
  "citadel-kem-seal",
  "citadel-multipath",
  "citadel-release-signature",
+ "citadel-wtransport",
  "citadel_crypt",
  "citadel_io",
  "citadel_proto",

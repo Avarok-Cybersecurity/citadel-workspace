@@ -60,7 +60,7 @@ const WT_TONE: Readonly<Record<NonNullable<GraphNode['webTransport']>['state'], 
 function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> }): JSX.Element {
   const words: string = WT_STATE_COPY[wt.state];
   return (
-    <span role="img" aria-label={`WebTransport: ${words}`} title={`WebTransport edge ${wt.host}: ${words}`} data-testid="np-wt-badge" data-state={wt.state}
+    <span role="img" aria-label={`WebTransport: ${words}`} title={`WebTransport edge: ${words}`} data-testid="np-wt-badge" data-state={wt.state}
       className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
       WT · {words}
     </span>

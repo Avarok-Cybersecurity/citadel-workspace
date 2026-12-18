@@ -35,7 +35,7 @@ function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JS
         )}
         {node.address !== null && <><span>Address</span><span className="break-all font-mono" data-testid="np-relay-address">{node.address}</span></>}
         {node.webTransport !== null && (
-          <><span>WebTransport</span><span data-testid="np-tip-wt">{WT_STATE_COPY[node.webTransport.state]} · <span className="break-all font-mono">{node.webTransport.host}</span></span></>
+          <><span>WebTransport</span><span data-testid="np-tip-wt">{WT_STATE_COPY[node.webTransport.state]}</span></>
         )}
         <span>Links</span><span>{links.filter((e: GraphEdge): boolean => e.state === 'active').length} active · {links.length} total</span>
       </div>

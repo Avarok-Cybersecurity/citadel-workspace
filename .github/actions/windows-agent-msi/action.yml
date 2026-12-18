@@ -89,6 +89,7 @@ runs:
           -d Stun="$(s CitadelAgentStunServers)" -d DataDirName="$(s CitadelAgentDataDirectoryName)" \
           -d UnlockIdle="$(s CitadelAgentIdentityUnlockIdleSecs)" \
           -d DirectPath="$(s CitadelAgentDirectPath)" \
+          -d WebTransport="$(s CitadelAgentWebTransport)" \
           -o Citadel-Agent-x64.msi
     - name: Sign the MSI (DISABLED -- see above)
       if: inputs.signing == 'enabled'

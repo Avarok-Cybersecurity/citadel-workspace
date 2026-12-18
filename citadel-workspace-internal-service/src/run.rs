@@ -121,8 +121,8 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         std::env::var(DIRECT_PATH_ENV).ok().as_deref(),
         opts.direct_path.as_deref(),
     )?;
-    // Which hosts are hosted workspaces: after the settings above, so their refusals come first.
-    let tenant_hosts = opts.tenant_hosts()?;
+    // Hosted workspaces' hosts and the WebTransport setting: last, so the refusals above come first.
+    let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -238,6 +238,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let service = identity_setup::applied(service, identity);
+    let service = crate::web_transport_route::configured(service, web_transport);
     let service = notice_token::applied(service);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;

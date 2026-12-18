@@ -15,6 +15,8 @@ struct AgentSettings {
     let identityUnlockIdleSecs: String
     /// When a direct P2P route is trusted and when it falls back to the relay, as --direct-path takes it.
     let directPath: String
+    /// Whether the WebTransport path a server offers is measured, as --webtransport takes it.
+    let webTransport: String
 
     init(bundle: Bundle) throws {
         func string(_ key: String) throws -> String {
@@ -52,6 +54,7 @@ struct AgentSettings {
         }
         identityUnlockIdleSecs = idle
         directPath = try string("CitadelAgentDirectPath")
+        webTransport = try string("CitadelAgentWebTransport")
     }
 
     /// The same flags the README gives a terminal user, spelled out rather than left to defaults.
@@ -63,7 +66,8 @@ struct AgentSettings {
          "--tenant-host-suffix", tenantHostSuffix,
          "--stun-servers", stunServers,
          "--identity-unlock-idle-secs", identityUnlockIdleSecs,
-         "--direct-path", directPath]
+         "--direct-path", directPath,
+         "--webtransport", webTransport]
     }
 }
 
