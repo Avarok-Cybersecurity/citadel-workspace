@@ -10,8 +10,7 @@ use super::{
 };
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::link::journal::resume::{ends_the_session, server_resumes};
-use crate::proto::link::session_link::Swapped;
-use crate::proto::link::{login_deadline, ManagedLinks};
+use crate::proto::link::{login_deadline, session_link::Swapped, ManagedLinks};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::session::CitadelSession;
