@@ -97,6 +97,8 @@ export default defineConfig({
           WEB_PUSH_VAPID_KEY: JSON.stringify({ kty: "EC", crv: "P-256", d: "ZlFVksqPN1CvsC2XNx-W6fiJqfMXrJg5CDl-KINyBto", x: "hVjqoD_drVAScXX19iJoBKJFK1wYQnuAUccEJ_9bG7w", y: "lQVB-RhNPS2LE5t2ePqQ89qCR1aPQLhtE30O_o8jWgg" }),
           // The test support key's public half (test/support.test.mjs): its signed fixtures verify.
           CITADEL_SUPPORT_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/support-requests.json", "utf8")).public_key,
+          // The test operator key's public half (test/operator.test.mjs): its signed fixtures verify.
+          CITADEL_OPERATOR_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/operator-requests.json", "utf8")).public_key,
           TENANT_PATH_ROUTING: "on",
           TENANT_DIAGNOSTICS: "on",
         },

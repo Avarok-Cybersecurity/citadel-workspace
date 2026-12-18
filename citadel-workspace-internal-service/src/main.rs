@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 mod agent_link;
+mod agent_tls;
 #[cfg(test)]
 mod answer_pairing_frames_tests;
 mod app_net;
@@ -21,6 +22,7 @@ mod legacy_wss_bridge;
 mod listen_failure;
 mod log_setup;
 mod notice_token;
+mod operator_key;
 #[cfg(test)]
 mod options_tests;
 mod p2p_kex_setup;
@@ -30,6 +32,8 @@ mod server_identity_codec;
 mod shell_menu;
 mod startup_config;
 mod telemetry;
+#[cfg(test)]
+mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
 #[cfg(windows)]
@@ -40,6 +44,8 @@ mod workspace_relays_tests;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // Before anything that uses TLS: the agent's one crypto provider (agent_tls.rs).
+    agent_tls::install()?;
     #[cfg(windows)]
     windows_shell::init();
     let result = run::run().await;

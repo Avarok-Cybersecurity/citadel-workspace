@@ -109,10 +109,17 @@ impl RequestSigningKey {
 
     /// `request` signed under `domain`.
     pub fn seal<T: Serialize>(&self, domain: &[u8], request: &T) -> SignedRequest {
-        let payload = serde_json::to_string(request).expect("a request serialises");
-        let signature: Signature<MlDsa65> = self.0.sign(&message(domain, &payload));
+        self.seal_text(
+            domain,
+            &serde_json::to_string(request).expect("a request serialises"),
+        )
+    }
+
+    /// `payload`, already JSON text, signed under `domain` as it stands.
+    pub fn seal_text(&self, domain: &[u8], payload: &str) -> SignedRequest {
+        let signature: Signature<MlDsa65> = self.0.sign(&message(domain, payload));
         SignedRequest {
-            payload,
+            payload: payload.to_string(),
             signature: hex::encode(signature.encode().as_slice()),
         }
     }

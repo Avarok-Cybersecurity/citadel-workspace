@@ -12,6 +12,8 @@ export const json = (body, status = 200, headers = {}) =>
   });
 
 export const refuse = (error, detail, status) => json({ error, detail }, status);
+/** What an `/api/*` path that is not a route answers; also every operator refusal (operator.mjs). */
+export const noSuchRoute = () => refuse("not-found", "no such route", 404);
 
 export function required(env, name) {
   const value = env[name];
@@ -99,15 +101,10 @@ function uiConfig(env) {
 export const optional = (env, name) => (env[name] === undefined || env[name] === "" ? null : env[name]);
 
 /**
- * Avarok support's ML-DSA-65 public key (control/support.mjs): 1952 bytes as 3904 lowercase hex
- * characters, as `telemetry-read keygen` prints it. A secret, though public, so wrangler.toml
- * carries no value for it; unset, the support routes answer 503, and deploy.sh refuses to deploy.
+ * An ML-DSA-65 public key secret (3904 lowercase hex characters, as `telemetry-read keygen` and
+ * `operator-key keygen` print one), or null when it is unset. A secret, though public, so
+ * wrangler.toml carries no value for it.
  */
-function supportPublicKey(env) {
-  return mldsaPublicKey(env, "CITADEL_SUPPORT_MLDSA_PUBLIC_KEY");
-}
-
-/** An ML-DSA-65 public key secret (3904 lowercase hex characters), or null when it is unset. */
 function mldsaPublicKey(env, name) {
   const key = optional(env, name);
   if (key !== null && !/^[0-9a-f]{3904}$/.test(key.trim())) {
@@ -203,10 +200,13 @@ export function config(env) {
     // account is shared with another product, whose default portal would then be shown to
     // Citadel customers. Unset, the portal route answers 503.
     portalConfiguration: optional(env, "STRIPE_PORTAL_CONFIGURATION"),
-    supportPublicKey: supportPublicKey(env),
+    // Avarok support's key (control/support.mjs). Unset, its routes answer 503; deploy.sh refuses.
+    supportPublicKey: mldsaPublicKey(env, "CITADEL_SUPPORT_MLDSA_PUBLIC_KEY"),
     // The coupon admin's key (control/coupon-admin.mjs), separate from support's, so a support-read
     // key can never issue a coupon. Unset, the admin routes answer 503.
     adminPublicKey: mldsaPublicKey(env, "CITADEL_ADMIN_MLDSA_PUBLIC_KEY"),
+    // The owner's operator key (control/operator.mjs). Unset, its routes answer as if absent.
+    operatorPublicKey: mldsaPublicKey(env, "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY"),
     issuer: issuerConfig(env),
   };
 }

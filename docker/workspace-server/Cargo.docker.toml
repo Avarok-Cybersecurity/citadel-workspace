@@ -8,7 +8,7 @@ members = [
     # NOTE: tests/common is excluded for Docker builds to prevent localhost-testing feature
 ]
 
-exclude = ["./citadel-internal-service", "./citadel-protocol", "./citadel-docs"]
+exclude = ["./citadel-internal-service", "./citadel-protocol", "./citadel-docs", "./tools/release-sign"]
 
 resolver = "3"
 
