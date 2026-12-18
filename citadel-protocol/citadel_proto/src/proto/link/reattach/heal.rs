@@ -7,9 +7,10 @@
 //! one always did and its application signs in again. Every step is reported to the kernel
 //! ([`super::heal_event`]).
 
+use super::answer::authenticated;
 use super::frame::{decode_answer, encode_reattach, read_frame, write_frame, MAX_FIRST_FRAME_LEN};
 use super::heal_event::{wait_until, HealFailure, HealStep, LinkHealEvent};
-use super::{seal_proof, Reattach, ReattachAnswer, ReattachBinding, ReattachRefusal};
+use super::{seal_proof, Integrity, Reattach, ReattachBinding, ReattachRefusal};
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::link::journal::resume::{client_journal, client_resumes};
 use crate::proto::link::{C2sEstablisher, C2sPath, ManagedLinks, Millis};
@@ -154,8 +155,10 @@ async fn reattach_once<R: Ratchet, T: PlatformOps>(
         Err(reason) => return Ok(Attempt::Refused(reason)),
     };
     let attempt = session.link.next_attempt();
-    let frame = EndpointCryptoAccessor::C2S(session.state_container.clone())
-        .borrow_hr(None, |ratchet, _| {
+    let (frame, ratchet, integrity) = EndpointCryptoAccessor::C2S(session.state_container.clone())
+        .borrow_hr(None, |ratchet, state| {
+            // The server's version, as its login announced it.
+            let integrity = Integrity::with_peer(state.adjacent_protocol_version);
             let binding = ReattachBinding {
                 cid,
                 attempt,
@@ -165,7 +168,8 @@ async fn reattach_once<R: Ratchet, T: PlatformOps>(
                 sent: journal.sent,
                 rekey_abandoned: journal.rekey_abandoned,
             };
-            seal_proof(ratchet, &binding, token).map(|proof| Reattach { binding, proof })
+            seal_proof(ratchet, integrity, &binding, token)
+                .map(|proof| (Reattach { binding, proof }, ratchet.clone(), integrity))
         })
         .map_err(failed(HealFailure::Local))?
         .map_err(failed(HealFailure::Local))?;
@@ -186,8 +190,9 @@ async fn reattach_once<R: Ratchet, T: PlatformOps>(
     let answer = read_frame(&mut stream, MAX_FIRST_FRAME_LEN)
         .await
         .map_err(broke)?;
-    match decode_answer(&answer).map_err(failed(HealFailure::Interrupted))? {
-        ReattachAnswer::Reattached(reattached) => {
+    let answer = decode_answer(&answer).map_err(failed(HealFailure::Interrupted))?;
+    match authenticated(answer, &ratchet, integrity, &frame.binding) {
+        Ok(Ok(reattached)) => {
             if reattached.latest_version != frame.binding.ratchet_version {
                 log::info!(target: "citadel", "C2S session {cid} reattached at ratchet version {} (sealed under {})", reattached.latest_version, frame.binding.ratchet_version);
             }
@@ -196,55 +201,17 @@ async fn reattach_once<R: Ratchet, T: PlatformOps>(
                 Err(reason) => Attempt::Refused(reason),
             })
         }
-        ReattachAnswer::Refused(refused) => {
-            log::warn!(target: "citadel", "C2S session {cid}: the server refused the reattach: {:?}", refused.reason);
-            Ok(Attempt::Refused(refused.reason))
+        Ok(Err(reason)) => {
+            log::warn!(target: "citadel", "C2S session {cid}: the server refused the reattach: {reason:?}");
+            Ok(Attempt::Refused(reason))
         }
+        Err(err) => Err(Failure {
+            reason: HealFailure::AnswerInvalid,
+            err,
+        }),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::proto::link::test_policy::policy;
-    use std::time::Duration;
-
-    const DROP: Millis = Millis(10_000);
-
-    #[test]
-    fn the_first_attempt_is_at_once_and_later_ones_back_off() {
-        let p = policy();
-        assert_eq!(next_attempt(&p, DROP, DROP, 1), Some(DROP));
-        assert_eq!(
-            next_attempt(&p, DROP, DROP, 2),
-            Some(DROP.after(Duration::from_secs(1)))
-        );
-        assert_eq!(
-            next_attempt(&p, DROP, DROP, 3),
-            Some(DROP.after(Duration::from_secs(2)))
-        );
-    }
-
-    #[test]
-    fn the_heal_gives_up_past_its_attempt_cap() {
-        let p = policy();
-        let cap = p.heal.max_attempts.unwrap();
-        assert!(next_attempt(&p, DROP, DROP, cap).is_some());
-        assert_eq!(next_attempt(&p, DROP, DROP, cap + 1), None);
-    }
-
-    #[test]
-    fn no_attempt_starts_once_the_grace_has_run_out() {
-        let mut p = policy();
-        p.heal.max_attempts = None;
-        let grace_end = DROP.after(p.reattach_grace);
-        let just_before = Millis(grace_end.0 - 1);
-        assert_eq!(next_attempt(&p, DROP, just_before, 1), Some(just_before));
-        assert_eq!(next_attempt(&p, DROP, grace_end, 1), None);
-        p.heal.give_up_after = Some(Duration::from_secs(5));
-        assert_eq!(
-            next_attempt(&p, DROP, DROP.after(Duration::from_secs(5)), 1),
-            None
-        );
-    }
-}
+#[path = "heal_tests.rs"]
+mod tests;

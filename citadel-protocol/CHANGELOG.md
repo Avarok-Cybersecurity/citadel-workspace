@@ -89,6 +89,16 @@
 
 ### Fixed
 
+- **A reattach whose counts were rewritten on the way is refused, and nothing is lost (protocol
+  0.12.15).** A reattach's proof bound the session, the attempt, the token and the ratchet
+  version but not the journal counts each end resends from, and the server's answer crossed
+  unsealed. Whoever could rewrite the first frames of a new path could raise either count, and
+  the session carried on with the frames it skipped silently lost. The proof now binds every
+  count (`citadel/link/reattach/3`), and the server answers `ReattachAnswer::Sealed`, sealed under
+  the ratchet the proof opened under. A client takes no other success, and one that does not open
+  ends the attempt as `HealFailure::AnswerInvalid` and dials a fresh path. With an end before
+  0.12.15 both keep the old form (`REATTACH_INTEGRITY_SINCE`).
+
 - **A receiver whose store is slower than the network holds at most a few groups for it, and the
   sender goes at the store's pace.** Reassembled groups queued for the store without limit, and
   each was acked before any of it was written. A group's acks now leave once it is with the

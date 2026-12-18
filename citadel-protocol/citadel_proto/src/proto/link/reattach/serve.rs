@@ -1,10 +1,13 @@
 //! The server's side of a reattach: holding a session whose stream dropped, and answering a
 //! client that comes back for it over a fresh path.
 
+use super::answer::answer;
 use super::frame::{
     encode_answer, encode_outdated_answer, read_first_frame, write_frame, FirstFrame,
 };
-use super::{proof_opens, Reattach, ReattachAnswer, ReattachRefusal, ReattachRefused, Reattached};
+use super::{
+    proof_opens, Integrity, Reattach, ReattachAnswer, ReattachRefusal, ReattachRefused, Reattached,
+};
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::link::journal::resume::{ends_the_session, server_resumes};
 use crate::proto::link::{login_deadline, ManagedLinks};
@@ -61,7 +64,7 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         .await
         .map_err(|err| NetworkError::generic(err.to_string()))?;
     match (answer, session) {
-        (ReattachAnswer::Reattached(_), Some(session)) => {
+        (ReattachAnswer::Reattached(_) | ReattachAnswer::Sealed(_), Some(session)) => {
             if !session.link.offer(stream) {
                 log::warn!(target: "citadel", "C2S session {} ended before its reattached stream reached it", frame.binding.cid);
             }
@@ -71,6 +74,21 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         }
     }
     Ok(())
+}
+
+/// One held session's try at a reattach's proof.
+struct Opened<R> {
+    /// The ratchet the proof opened under, to seal the answer with, and the form the client
+    /// reads; `None` when the proof did not open.
+    sealer: Option<(R, Integrity)>,
+    /// The session's latest usable ratchet version.
+    latest: Option<u32>,
+}
+
+impl<R> Opened<R> {
+    fn opens(&self) -> bool {
+        self.sealer.is_some()
+    }
 }
 
 impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
@@ -139,7 +157,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         let mut tried = sessions.into_iter().map(|session| {
             let token = session.resume.get().issued();
             // Opened before the manager's lock is taken: the session's state is never locked
-            // under it.
+            // under it. The client's version is the one its login announced.
             let opened = token.and_then(|token| {
                 EndpointCryptoAccessor::C2S(session.state_container.clone())
                     .borrow_hr(Some(binding.ratchet_version), |ratchet, state| {
@@ -147,21 +165,26 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                             .get_virtual_connection_crypto(C2S_IDENTITY_CID)
                             .and_then(|crypto| crypto.get_ratchet(None))
                             .map(|latest| latest.version());
-                        (proof_opens(ratchet, &binding, &token, &frame.proof), latest)
+                        let integrity = Integrity::with_peer(state.adjacent_protocol_version);
+                        let opens = proof_opens(ratchet, integrity, &binding, &token, &frame.proof);
+                        Opened {
+                            sealer: opens.then(|| (ratchet.clone(), integrity)),
+                            latest,
+                        }
                     })
                     .ok()
             });
             (session, token, opened)
         });
+        let opens = |opened: &Option<Opened<R>>| opened.as_ref().is_some_and(Opened::opens);
         let first = tried.next().expect("at least one session");
-        let (session, token, opened) = if first.2.is_some_and(|(opens, _)| opens) {
+        let (session, token, opened) = if opens(&first.2) {
             first
         } else {
-            tried
-                .find(|(_, _, opened)| opened.is_some_and(|(opens, _)| opens))
-                .unwrap_or(first)
+            tried.find(|(_, _, opened)| opens(opened)).unwrap_or(first)
         };
-        let (opens, latest_version) = opened.unwrap_or((false, None));
+        let (sealer, latest_version) = opened.map_or((None, None), |o| (o.sealer, o.latest));
+        let opens = sealer.is_some();
         let admitted = inner_mut!(self)
             .reattach_holds
             .as_mut()
@@ -175,16 +198,22 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 }
             })
         });
-        match (resumed, latest_version) {
-            (Ok(received), Some(latest_version)) => (
-                ReattachAnswer::Reattached(Reattached {
+        match (resumed, latest_version, sealer) {
+            (Ok(received), Some(latest_version), Some((ratchet, integrity))) => {
+                let reattached = Reattached {
                     latest_version,
                     received,
-                }),
-                Some(session),
-            ),
-            (Ok(_), None) => (refused(ReattachRefusal::ProofInvalid), None),
-            (Err(reason), _) => (refused(reason), None),
+                };
+                match answer(&ratchet, integrity, &binding, reattached) {
+                    Ok(answer) => (answer, Some(session)),
+                    Err(err) => {
+                        log::warn!(target: "citadel", "C2S session {}'s reattach could not be answered: {err}", binding.cid);
+                        (refused(ReattachRefusal::ProofInvalid), None)
+                    }
+                }
+            }
+            (Ok(_), _, _) => (refused(ReattachRefusal::ProofInvalid), None),
+            (Err(reason), _, _) => (refused(reason), None),
         }
     }
 

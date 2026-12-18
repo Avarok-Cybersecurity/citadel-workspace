@@ -97,7 +97,8 @@ The steps:
    count must lie in the client's `resend_floor ..= sent`. And neither end may have abandoned
    a rekey round. If all hold, it fences the stream the session ran on (the dead one, or a
    half-open one the reattach displaces), answers `Reattached { latest_version, received }`
-   with its final count, and arranges to resend every frame after the client's `received`.
+   with its final count, sealed (below), and arranges to resend every frame after the
+   client's `received`.
 3. **Both.** The new stream's writer first writes the frames after the other end's count,
    as first sealed and not recorded again, then carries on from the queue
    (`StreamJournal`). A frame the old writer took after the fence is recorded, and goes out
@@ -113,6 +114,19 @@ skips a message.
 writer writes nothing more. This matters on the server when a reattach displaces a
 half-open stream. Frames still arriving on the old stream must not be counted after the
 count was reported, or the client's resend would skip them.
+
+**Both counts are sealed** (`REATTACH_INTEGRITY_SINCE`, 0.12.15). Each end resends from the
+other's count, so a count rewritten in flight would leave a hole the session never notices:
+the frames it skips are lost, or are sent twice. The client's counts are bound in its proof
+(transcript `citadel/link/reattach/3`); a proof whose counts were changed does not open, and
+the server refuses it as `ProofInvalid`. The server's answer travels as
+`ReattachAnswer::Sealed`, whose seal (`citadel/link/reattached/1`) is the answer and the whole
+claim it answers, attempt included, encrypted under the ratchet the proof opened under. A
+client takes a success only in that form: an answer whose seal does not open, or one stripped
+to the unsealed form, ends the attempt as `HealFailure::AnswerInvalid`, and the heal dials a
+fresh path. The server has by then resumed the session on the path the client dropped, so the
+next attempt finds it held, as after any lost answer. A refusal stays unsealed: a server that
+no longer holds the session has nothing to seal it under.
 
 ## Overflow → fresh sign-in
 
@@ -149,6 +163,14 @@ on both ends.
   that magic and in its own encoding, with `Refused(NotHeld)`. The old client falls back to
   a fresh sign-in at once instead of waiting on an answer it cannot read
   (`frame_v1_tests.rs`).
+- `PATCH_VERSION` 15 and `REATTACH_INTEGRITY_SINCE = 0.12.15`. Each end picks the form by the
+  version the other announced at the session's login, which a later path cannot alter. With an
+  end before 0.12.15 both keep the 0.12.14 form (transcript `citadel/link/reattach/2`, which
+  binds no count, and an unsealed `Reattached`), so it still heals but stays open to the
+  rewrite above. Once `OLDEST_PEER_PROTOCOL_VERSION` reaches 0.12.15 that form goes. A client
+  that signed in at 0.12.15 or later never takes the unsealed form, so it cannot be downgraded.
+  The sealed answer is appended as variant 2 and starts with the same fields as
+  `Reattached`; an older client is never sent it.
 - A legacy node (`LinkManagerMode::Legacy`) has no ledger and journals nothing.
 - In practice a 0.12.9 agent never runs against the journal. Each patch release raises
   `version_gate::OLDEST_PEER_PROTOCOL_VERSION` to itself, so a 0.12.10 server refuses a 0.12.9
