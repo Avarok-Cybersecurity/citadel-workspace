@@ -70,7 +70,7 @@ pub(super) async fn resolve<R: Ratchet + Send + Sync + 'static>(
 
 /// Who the visitor is in the workspace: whether they are a member in good standing, and their
 /// role. `node_views` is filled once the record says which nodes matter.
-async fn standing_of<R: Ratchet + Send + Sync + 'static>(
+pub(super) async fn standing_of<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     actor: &str,
 ) -> Result<Visitor, NetworkError> {
@@ -96,7 +96,7 @@ async fn standing_of<R: Ratchet + Send + Sync + 'static>(
     })
 }
 
-async fn node_views<R: Ratchet + Send + Sync + 'static>(
+pub(super) async fn node_views<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     actor: &str,
     record: &LinkRecord,

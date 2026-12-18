@@ -82,4 +82,27 @@ async function aCardIsTakenOffWithOnePress({ page, url, viewport }) {
   assert.ok(await page.getByRole('textbox').isVisible());
 }
 
-export const LINK_CARD_CHECKS = { aLinkCardStaysInItsBubble, linkCardsAreReadable, drawingACardAsksNoSite, aCardIsTakenOffWithOnePress };
+/** A workspace link's card (scenarios-link-cards: the reader's own, from their server's answer) sits inside its
+ * message on a phone and a desktop, its name and place cut with an ellipsis rather than overflowing, and a
+ * link the reader may not open has no card at all: the plain link, nothing under it. */
+async function aWorkspaceCardStaysInItsMessage({ page, url, viewport }) {
+  await page.goto(url('workspace-link-cards'));
+  await page.getByTestId('workspace-links').waitFor();
+  for (const name of ['node', 'file', 'folder', 'long', 'refused']) {
+    const at = await page.getByTestId(`workspace-link-${name}`).evaluate((message) => {
+      const box = message.getBoundingClientRect();
+      const card = message.querySelector('[data-testid="workspace-link-card"]');
+      if (card === null) return { card: false };
+      const parts = [card, ...card.querySelectorAll('*')].map((el) => el.getBoundingClientRect());
+      const title = card.querySelector('[data-testid="workspace-link-card-title"]');
+      return { card: true, out: parts.filter((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5).length, page: document.documentElement.scrollWidth, ellipsis: getComputedStyle(title).textOverflow };
+    });
+    assert.equal(at.card, name !== 'refused', `${name}: card`);
+    if (!at.card) continue;
+    assert.equal(at.out, 0, `${name}: the card leaves its message`);
+    assert.ok(at.page <= viewport.width, `${name}: the page scrolls sideways (${at.page}px)`);
+    assert.equal(at.ellipsis, 'ellipsis', `${name}: a long name overflows instead of being cut`);
+  }
+}
+
+export const LINK_CARD_CHECKS = { aLinkCardStaysInItsBubble, linkCardsAreReadable, drawingACardAsksNoSite, aCardIsTakenOffWithOnePress, aWorkspaceCardStaysInItsMessage };

@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MessageInput } from '@/components/chat/pane/MessageInput';
 import { readLinkCard } from '@/lib/chat/link-card/link-card';
+import { WorkspaceLinkCardView } from '@/components/chat/shared/link-card/WorkspaceLinkCard';
 import { bothWays, Conversation } from './scenarios-chat-links.jsx';
 
 const nothing = () => {};
@@ -53,5 +54,32 @@ function Composer() {
   );
 }
 
+/** Links into the workspace as a reader who may open them sees them (the card is theirs, asked by them), and one
+ * they may not: the same plain link and nothing under it. Inputs are the cards a server answer makes. */
+const SECURE = `${location.origin}/?redirect=${'Q'.repeat(43)}&server=team.work.example.com`;
+/** @type {[string, import('@/lib/share/workspace-link-card').WorkspaceCard | null][]} */
+const WORKSPACE = [
+  ['node', { kind: 'node', title: 'Plans', label: 'Room', place: 'Engineering / Ops' }],
+  ['file', { kind: 'file', title: 'q3-roadmap-final.pdf', label: 'File', place: '/plans/2027' }],
+  ['folder', { kind: 'folder', title: '2027', label: 'Folder', place: '/plans' }],
+  ['long', { kind: 'file', title: `${'a-very-long-file-name-'.repeat(6)}.pdf`, label: 'File', place: `/${'deeply/nested/'.repeat(8)}here` }],
+  ['refused', null],
+];
+
+function WorkspaceLinks() {
+  return (
+    <MemoryRouter><TooltipProvider>
+      <div className="flex min-h-screen flex-col gap-[16px] bg-background p-[16px]" data-testid="workspace-links">
+        {WORKSPACE.map(([name, card]) => (
+          <div key={name} data-testid={`workspace-link-${name}`} className="max-w-[min(85%,560px)] break-words rounded-lg bg-muted px-[12px] py-[8px] text-sm text-foreground">
+            <span className="underline">{SECURE}</span>
+            {card !== null && <WorkspaceLinkCardView card={card} href={SECURE} />}
+          </div>
+        ))}
+      </div>
+    </TooltipProvider></MemoryRouter>
+  );
+}
+
 const MESSAGES = bothWays(CARDS);
-export const LINK_CARD_SCENARIOS = { 'link-cards': () => <Conversation messages={MESSAGES} />, 'link-card-composer': Composer };
+export const LINK_CARD_SCENARIOS = { 'link-cards': () => <Conversation messages={MESSAGES} />, 'link-card-composer': Composer, 'workspace-link-cards': WorkspaceLinks };

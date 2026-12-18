@@ -56,6 +56,19 @@ describe('the post-sign-in paths', () => {
     expect(text).toMatch(/view\.kind === 'ready'\) void resolvePendingRedirect\(navigate, null\)/);
   });
 
+  it('an account card with a live session opens the link before going back where the account was', () => {
+    // It went straight to the last place: a link clicked in a chat landed back in that chat.
+    const text: string = read('lib/sessions/switch-to-session.ts');
+    expect(text).toMatch(/await resolvePendingRedirect\(navigate, readLastLocation\(session\.cid\) \?\? getWorkspacePath\(\)\)/);
+    expect(text).not.toMatch(/\bnavigate\(readLastLocation/);
+  });
+
+  it('a link routed inside the app (no page load) is caught, inside the router', () => {
+    const app: string = read('App.tsx');
+    expect(app.indexOf('<SecureLinkInAddress />')).toBeGreaterThan(app.indexOf('<BrowserRouter>'));
+    expect(app.indexOf('<SecureLinkInAddress />')).toBeLessThan(app.indexOf('</BrowserRouter>'));
+  });
+
   it('boot captures the link before anything renders', () => {
     const text: string = read('main.tsx');
     const capture: number = text.indexOf('captureBootLinks(window.location');
