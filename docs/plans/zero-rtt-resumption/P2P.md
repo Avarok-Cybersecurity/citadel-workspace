@@ -1,0 +1,197 @@
+# Reattach v3 for peer-to-peer links
+
+Status: design, read against `feat/reattach-v3` 435136ca5 (protocol 0.12.15, unreleased). Extends
+DESIGN.md through SWAP.md to P2P; everything not restated here carries over unchanged.
+
+## 1. What exists, and the gap
+
+A P2P link is a **virtual connection** (vconn): one P2P ratchet per pair, keyed by the connection
+id both ends agreed in their signed key exchange (`peer::p2p_seal_binding`, `peer::kex_auth`). It
+runs over one **route** at a time: the server relay (always present while both C2S sessions are),
+a direct QUIC route, or a TURN route.
+
+| Event | Today (file) | Gap |
+|---|---|---|
+| C2S stream drops, server holds the session, client reattaches | vconns and relay entries survive; relayed frames wait in the held session's queue (`link/reattach/serve.rs`, `link/swap.rs`) | none |
+| Direct route dies | falls back to the relay, resealing unacked messages (`link/p2p/stream_end.rs`, `peer/direct_journal.rs`) | messages only (GROUP_HEADER_ACK); other frame kinds can be lost; no count-exact cutover |
+| Direct ↔ TURN | make-before-break, bound by certificate names over the sealed coordination stream (`link/p2p/moves.rs`, `peer/quic_binding.rs`) | one relayed round trip per move to bind; QUIC only |
+| Relay → direct after a punch | attach by `quic_binding`, journal resend | same as above |
+| Either end's C2S **session** ends (grace expiry, `NotHeld`, re-sign-in) | server tears down both relay entries and signals `Disconnect`; the peer ends the vconn and keeps the ratchet only for `STALE_P2P_RATCHET_TTL` (`session_manager.rs:1170-1262`, `state_container/vconn_end.rs`) | the whole P2P link is lost: a fresh signed KEX (PeerConnect) on every C2S re-sign-in |
+| Relayed P2P frames across a session end | per-hop C2S journal only | frames queued on the server hop are lost |
+
+v3-P2P makes the **vconn** the resumable unit, with its routes as paths, exactly as a C2S session
+is the unit and its streams the paths. No second mechanism: the C2S core (`reattach/v3`:
+`chain`, `admission`, `bucket`, `theft`, `transcript`) is reused through a link-agnostic key.
+
+## 2. Roles: each end issues, each end resumes
+
+A P2P link has two independent chains, one per direction:
+
+- **A issues to B**: A holds B's resume verifying key and the chain `c^{A→B}_n`; B holds that
+  chain and its own FN-DSA-512 signing key. B resumes *at* A with it.
+- **B issues to A**: the mirror image.
+
+So either end can open a new path. Each end runs the C2S server's admission rule for the peer's
+resumes (`ResumeHolds`, keyed by the link) and the C2S client's state for its own
+(`ClientResume`). Both chains rotate on every P2P rekey and on every committed resume of their
+direction. A simultaneous resume from both ends is settled by the existing tie-break
+(`pair_role::leads`): the leading end's attempt is admitted, the other's is answered `Crossed`
+(a new refusal, no state change), and the loser waits for the winner's path.
+
+**Responder identity.** The C2S `server_id` becomes the issuer's long-term identity: the account
+ML-DSA-65 identity key that signs P2P key exchanges and that each peer pins (`kex_auth`,
+`PeerKexIdentity::Signed.identity_key`). `issuer_id = SHA3-256("citadel/resume/p2p/issuer" ‖
+identity_key)`. A certified device speaks for that identity, so the id is the identity's, not the
+device's; the device is pinned by the connection id (one vconn, one device pair).
+
+## 3. Issue, rotate, resume, commit
+
+**Issue.** When a signed P2P KEX completes and both stages name ≥ 0.12.15, each end sends one
+sealed (P2P ratchet) `P2P_RESUME_OFFER { c0: [u8;32], key: ResumeKey }` on the vconn: the first
+link of the chain it issues, and its own verifying key for the chain it will resume by. Until
+both offers are counted, neither end offers v3 and the pair behaves as today.
+
+**Binding.** `P2pResumeBinding` is the C2S `ResumeBinding` with the session selector
+`(cid, device)` replaced by the link:
+
+```
+link     = { initiator_cid, responder_cid, connection: u128 }   // the KEX's own ids
+resumer  = u64                                                    // the CID presenting the proof
+route    = Relay | Direct | Turn ; transport = Quic | Tcp | WebRtc | Relay
+epoch, attempt, mode (Migrate|Redial), ratchet_version, path_nonce, transport_binding,
+received, resend_floor, sent, rekey_abandoned, resend_from, sig_scheme     // as C2S
+```
+
+**Proof and signature** (same construction as CRYPTO.md §2, own domains):
+
+```
+proof = seal_v^{P2P}( SHA3-256("citadel/resume/p2p/v3" ‖ issuer_id ‖ enc(binding) ‖ answer(c_n)) )
+sig   = FN-DSA-512(sk_resumer, "citadel/resume/p2p/v3/sig" ‖ enc(binding) ‖ proof)
+```
+
+There is no `ResumeToken` (a C2S login artefact); the link id in the binding takes its place.
+`seal_v^{P2P}` is the **P2P** ratchet, whose keys already derive from `(initiator, responder,
+connection)`: a proof cannot open on any other pair or any other connection of this pair.
+
+**Admit, commit, rotate.** Identical to DESIGN.md §3, §5, §6 and CRYPTO.md §3, run by the issuer:
+cheap rejects first, window `{L-1, L, L+1}` of the P2P ratchet, sealed `Resumed { echo,
+confirm_nonce, next_r, received }`, commit only on the new path's sealed `RESUME_CONFIRM`, chain
+`c_{n+1} = KDF(c_n, r_{n+1}, s_v)` with `s_v` exported from the P2P ratchet. Rotation at each
+P2P rekey rides a sealed `P2P_RESUME_CHALLENGE { epoch, r }`.
+
+## 4. Relayed: the proof is end to end, the server only routes
+
+A relayed resume is a P2P frame like any other: header in the clear for routing, body sealed
+under the P2P ratchet. The server can read the binding (it is plaintext beside the proof) but:
+
+| Relay does | Result | Why |
+|---|---|---|
+| alters any binding byte (counts, epoch, mode, nonce, route) | `ProofInvalid` | binding is under the sealed digest and the signature |
+| alters the proof or signature | `ProofInvalid` | AEAD tag / FN-DSA verify |
+| replays it onto another pair, or another connection of the pair | does not open | P2P keys bound to the connection id; `link` in the digest |
+| replays it in the other direction (to the resumer) | `NotHeld` | the resumer issued a different chain; `resumer` in the digest |
+| replays it after commit | `StaleAttempt`, no alarm | consumed link, committed digest |
+| replays it before commit on a path of its own | tentative only, never commits | `confirm_nonce` sealed on the new path (commit-on-confirm) |
+| forges a `Resumed` or `Refused` | ignored / costs one path | `Resumed` sealed and echoes `attempt`, `path_nonce` |
+| drops it | the resumer retries or falls back to a fresh KEX | as today |
+
+Tested explicitly (§8, R1–R6) with a malicious relay hook in the test server.
+
+## 5. The swap: moving a link between routes is a resume
+
+Every route change is a v3 resume of the vconn, run by whichever end opens the new route:
+
+| Move | Mode | First frame on the new route |
+|---|---|---|
+| Relay → Direct (punch succeeded): **stable first, then upgrade** | Migrate | `P2pResume`, then `CUTOVER` on the relay route |
+| Direct → TURN, TURN → Direct, QUIC → TCP | Migrate | same |
+| Direct → Relay (direct path died) | Redial | `P2pResume` on the relay route, then resends from `resend_from` |
+| Vconn lost with a C2S session (re-sign-in, `NotHeld`) | Redial, relayed | §6 |
+
+- **Transport-agnostic.** The proof is in-band on the new route, so binding needs no certificate
+  exchange over the coordination stream: TCP, QUIC, WebRTC and the relay all bind the same way.
+  On QUIC routes (direct and TURN: TURN relays UDP, QUIC stays end to end)
+  `transport_binding = export_keying_material("EXPORTER-citadel-resume-p2p-v3", link ‖ resumer,
+  32)` is set and compared before any AEAD (phase 1 for P2P, unlike C2S). `quic_binding` stays
+  for pairs below 0.12.15.
+- **Counts.** CUTOVER/REWIND need per-direction frame counts across routes. v3 pairs replace the
+  message-only `direct_journal` with a per-vconn `LinkLedger` (`link/journal`, the C2S journal's
+  type), counting every sealed P2P frame whatever route carries it. `CUTOVER { sent }`,
+  `REWIND { after }`, `REWIND_MARK` are the SWAP.md frames, sealed under the P2P ratchet.
+  No loss, no duplicate, frame-boundary atomic, exactly as SWAP.md §2.
+- **Media** datagrams in flight at cutover are lost, which their class allows (unchanged).
+
+## 6. Relayed resume across a C2S session replacement
+
+1. **Hold, not end.** When the server signals `Disconnect` for a peer whose vconn is v3-resumable,
+   the surviving end parks the vconn for `reattach_grace` (ratchet, ledger, both chains) instead
+   of ending it, and reports nothing to the kernel until the grace ends (as a held C2S session).
+   Only an **involuntary** end parks (grace expiry, `NotHeld`, displacement by the same device's
+   new sign-in). A logout, a peer `Disconnect`, a deregister or a revoked device never parks: the
+   server's `Disconnect` signal carries which it was, and an unflagged one ends the vconn.
+2. **Carry.** On the resigning end, a session ending with resumable vconns hands them to the
+   node's `ParkedLinks` (memory only, zeroized, `reattach_grace` TTL). A new session of the same
+   CID and device adopts them.
+3. **Resume.** The new session sends `PeerSignal::P2pResume { resume }` to the peer through the
+   server, which checks only what it checks for a PeerConnect (both sessions live, mutual
+   registration, posting rate) and routes it. The peer admits it (§3) and answers sealed; the
+   server forges the relay route when it relays an answer flagged `accepted` (it can forge routes
+   anyway: routing is all it is trusted with). 0 KEX round trips; data rides behind the resume.
+4. **Refused or timed out** → today's fresh signed KEX.
+
+## 7. Theft, per device, for P2P (proposal)
+
+A valid proof over a consumed link of the chain an end issued means two holders of the peer's
+P2P ratchet and signing key. The issuer then:
+
+1. ends the vconn on every route and sends a sealed `Disconnect { reason: ResumeTheft }`;
+2. drops the peer's resume key and both chains, and erases the parked or stale ratchet;
+3. emits `NodeResult::ResumeTheftSuspected { link: P2p { peer_cid, connection } }`;
+4. **revokes per device, locally**: records `(peer_cid, peer_device)` as resume-revoked. That
+   device may connect again only by a fresh **signed** KEX under its identity key (the P2P
+   analogue of "sign in with full factors"), and its v3 offers are refused until it has.
+
+Not proposed: reporting the theft to the server to revoke the peer's C2S resume credential. The
+server cannot check a P2P proof, so any peer could then revoke another account's credential.
+
+## 8. Tests (negative control for each)
+
+| # | Test | Control |
+|---|---|---|
+| P1 | each end's proof opens only at its peer, under the real P2P ratchet pair | swap the direction tag out of the digest |
+| P2 | `the_p2p_digest_binds_every_binding_field` (proptest, one bit per field) | drop a field from the encoding |
+| P3 | issuer id is the identity key's, not the device's | hash the device key |
+| R1 | relay alters a count → `ProofInvalid` | build the digest without the binding |
+| R2 | relay replays onto another connection of the pair → does not open | leave `connection` out of the P2P key binding |
+| R3 | relay replays in the reverse direction → `NotHeld` | key holds by link only, not by resumer |
+| R4 | relay replays a committed resume → `StaleAttempt`, no theft | alarm on any consumed link |
+| R5 | relay alters the signature → refused | verify the AEAD only |
+| R6 | relay forges `Resumed` → ignored | accept an unsealed answer |
+| S1 | relay → direct Migrate: every numbered frame once, in order | switch reader before `CUTOVER` |
+| S2 | direct dies mid-traffic → Redial on relay, nothing lost or doubled | drop `resend_from` skip |
+| S3 | direct → TURN and QUIC → TCP via the same path | — (S1's control) |
+| S4 | resume after a peer's C2S re-sign-in; no PeerConnect KEX runs | end the vconn on `Disconnect` |
+| T1 | a clone's proof over a consumed link ends the vconn and revokes the device | stale-attempt instead |
+| V1 | a 0.12.14 peer is sent no offer and moves routes as today | offer regardless of version |
+
+## 9. Versions and wire
+
+- Same gate as C2S: `ZERO_RTT_RESUME_SINCE = 0.12.15`, read from each peer's **signed** KEX
+  version (`kex_version`) and, for §6, from the server's version. No new constant.
+- New P2P frames are `KEEP_ALIVE` `cmd_aux` values sealed under the P2P ratchet, next free after
+  C2S's; a peer below 0.12.15 is never sent one. `PeerSignal::P2pResume` is appended last; a
+  server below 0.12.15 is never sent it.
+- Agent stays 0.15.31; protocol stays 0.12.15.
+
+## 10. Questions, with the recommendation taken
+
+| # | Question | Recommendation (proceeding) |
+|---|---|---|
+| PQ1 | Unsigned pairs (no identity key)? | No v3-P2P: they behave as today. Resumption needs an issuer identity. |
+| PQ2 | Rate limit per issuer? | Per peer link: the node's `LinkPolicy.resume` (8/min). Server: the PeerConnect posting rate for §6. |
+| PQ3 | Grace for a parked vconn? | The node's `reattach_grace` (300 s), no new knob. |
+| PQ4 | Kernel events while parked? | None until the grace ends; `Disconnect` then, as today. |
+| PQ5 | Theft revocation reach? | Local per device (§7); no cross-account report. **Owner to confirm** — it is a security policy, but it only narrows today's behaviour, so work proceeds. |
+| PQ6 | Exporter on P2P QUIC now? | Yes: both ends are Citadel nodes, no TLS proxy between them. |
+| PQ7 | Crossed simultaneous resumes? | `pair_role::leads` wins; the other is refused `Crossed`. |
+| PQ8 | Replace `quic_binding` and `direct_journal`? | For v3 pairs only; keep both for older pairs until the oldest admitted version passes 0.12.15. |
