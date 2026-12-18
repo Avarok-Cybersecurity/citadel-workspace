@@ -100,6 +100,9 @@ fi
 # wr (wrangler with the token) and cf_retry (a read repeated on Cloudflare's 5xx/429).
 # shellcheck source-path=SCRIPTDIR source=cf-retry.sh
 . "$HERE/cf-retry.sh"
+# await_answer and new_version_page: the smoke waits for the version it uploaded.
+# shellcheck source-path=SCRIPTDIR source=smoke.sh
+. "$HERE/smoke.sh"
 
 say "dependencies"
 npm ci --no-audit --no-fund
@@ -192,17 +195,14 @@ say "deploy"
 wr deploy
 
 say "smoke: the deployed site and a tenant host"
-# Newly attached routes take seconds to reach the edge; until then the proxied placeholder record
-# answers 522. Wait for them, but only that long: a site still failing after 60s is a failed deploy.
-page=""
-for _ in $(seq 1 12); do
-  page="$(curl -fsS https://$CONTROL_HOST/create 2>/dev/null)" && break
-  page=""; sleep 5
-done
-[ -n "$page" ] || fail "https://$CONTROL_HOST/create did not answer within 60s"
+# Newly attached routes take seconds to reach the edge (until then the proxied placeholder record
+# answers 522), and the version just uploaded seconds more to answer everywhere: until then the
+# previous one does. Every check on `page`, its headers included, reads the new version's answer
+# (smoke.sh); a site still not serving it after 60s is a failed deploy.
+ENTRY="$(built_entry "$HERE/ui-dist")" || fail "ui-dist/version.json names no entry chunk"
+page="$(new_version_page "https://$CONTROL_HOST/create" "$DEPLOY_ENV" "$ENTRY")" || exit 1
 grep -q 'name="citadel-control-plane" content="/api"' <<<"$page" || fail "the page does not carry the control-plane meta tag"
-headers="$(cf_retry curl -fsSI "https://$CONTROL_HOST/")" || fail "https://$CONTROL_HOST/ did not answer"
-grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$headers" || fail "the page's CSP does not allow Turnstile"
+grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$page" || fail "the page's CSP does not allow Turnstile"
 # A 5xx or 429 here is Cloudflare's edge, not the answer being checked; any other code is.
 probe_status() {
   local code; code="$(curl -s -o /dev/null -w '%{http_code}' "https://$SMOKE_TENANT_HOST/")"
@@ -215,13 +215,7 @@ status="$(cf_retry probe_status)" || true
 # The app's "Sign in with another device" passes its codes through /pair/ on the site itself. An
 # empty slot answers 404 in JSON; the site's own page there means no device can be added. The
 # version just uploaded takes a few seconds to answer everywhere, so it is waited for as above.
-pairing=""
-for _ in $(seq 1 12); do
-  pairing="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "https://$CONTROL_HOST/pair/v1/$(printf '0%.0s' $(seq 1 64))/offer")" || true
-  [[ "$pairing" == "404 application/json"* ]] && break
-  sleep 5
-done
-[[ "$pairing" == "404 application/json"* ]] || fail "the pairing drop box on $CONTROL_HOST answered '$pairing', not 404 in JSON"
-
-grep -q "name=\"citadel-deployment\" content=\"$DEPLOY_ENV\"" <<<"$page" || fail "the page does not say it is the $DEPLOY_ENV deployment"
+is_pairing_drop_box() { [[ "$1" == "404 application/json"* ]]; }
+pairing="$(await_answer is_pairing_drop_box curl -s -o /dev/null -w '%{http_code} %{content_type}' "https://$CONTROL_HOST/pair/v1/$(printf '0%.0s' $(seq 1 64))/offer")" \
+  || fail "the pairing drop box on $CONTROL_HOST answered '$pairing', not 404 in JSON"
 echo "deploy OK ($DEPLOY_ENV)"

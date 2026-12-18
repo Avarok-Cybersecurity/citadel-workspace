@@ -4070,6 +4070,10 @@ jobs:
       # wrangler and curl, so it needs no token and runs here, on the Linux the deploy runs on.
       - name: The deploy repeats a read on Cloudflare's 5xx and fails a 4xx at once
         run: bash deploy/tenant-worker/cf-retry.test.sh
+      # The smoke after `wrangler deploy` reads the version it uploaded, not the edge's previous one
+      # (run 50297781569 failed on a stale /create); a fake curl, so it runs here too.
+      - name: The deploy's smoke waits for the new version, and times out when it never comes
+        run: bash deploy/tenant-worker/smoke.test.sh
       - uses: ./.github/actions/rust-toolchain
       - uses: actions/setup-node@v4
         with:
