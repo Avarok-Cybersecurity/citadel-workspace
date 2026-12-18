@@ -13,8 +13,8 @@ use crate::windows_shell;
 #[cfg(feature = "deadlock-detection")]
 use crate::DEADLOCK_INIT;
 use crate::{
-    app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, p2p_kex_setup,
-    parse_options, server_certificate, telemetry, Options,
+    app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, operator_key,
+    p2p_kex_setup, parse_options, server_certificate, telemetry, Options,
 };
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
@@ -123,6 +123,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     )?;
     // Which hosts are hosted workspaces: after the settings above, so their refusals come first.
     let tenant_hosts = opts.tenant_hosts()?;
+    let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -237,7 +238,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         windows_shell::start_tray(spec, agent_link);
     }
 
-    let service = identity_setup::applied(service, identity);
+    let service = operator_key::applied(identity_setup::applied(service, identity), operator);
     let service = notice_token::applied(service);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;

@@ -1128,12 +1128,14 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.30"
+version = "0.15.31"
 dependencies = [
+ "async-trait",
  "citadel-internal-service",
  "citadel-internal-service-connector",
  "citadel-internal-service-test-common",
  "citadel-internal-service-types",
+ "citadel-support-signature",
  "citadel-workspace-server-kernel",
  "citadel-workspace-server-kernel-test-common",
  "citadel-workspace-types",
@@ -1143,9 +1145,12 @@ dependencies = [
  "clap",
  "dirs2",
  "futures",
+ "getrandom 0.3.4",
  "lazy_static",
  "parking_lot",
  "png",
+ "release-sign",
+ "reqwest",
  "serde_json",
  "tempfile",
  "tokio",
@@ -4988,6 +4993,16 @@ name = "relative-path"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
+
+[[package]]
+name = "release-sign"
+version = "0.1.0"
+dependencies = [
+ "citadel-release-signature",
+ "getrandom 0.3.4",
+ "hex",
+ "zeroize",
+]
 
 [[package]]
 name = "reqwest"

@@ -37,6 +37,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   createDone: `Create a workspace · ${SUFFIX}`,
   legal: `Legal · ${SUFFIX}`,
   agent: `Citadel Agent · ${SUFFIX}`,
+  operator: `Operator · ${SUFFIX}`,
   signIn: `Sign in · ${SUFFIX}`,
   deviceSettings: `Settings for this device · ${SUFFIX}`,
   deviceSettingsSection: `Settings for this device · ${SUFFIX}`,

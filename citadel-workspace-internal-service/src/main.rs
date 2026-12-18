@@ -21,6 +21,7 @@ mod legacy_wss_bridge;
 mod listen_failure;
 mod log_setup;
 mod notice_token;
+mod operator_key;
 #[cfg(test)]
 mod options_tests;
 mod p2p_kex_setup;

@@ -1,6 +1,6 @@
 [package]
 name = "citadel-workspace-internal-service"
-version = "0.15.30"
+version = "0.15.31"
 edition = "2021"
 publish = false
 license.workspace = true
@@ -48,10 +48,19 @@ tracing-appender = "0.2"
 trash = "5.2.5"
 parking_lot = { workspace = true, optional = true }
 lazy_static = { workspace = true, optional = true }
+# operator_key.rs: the owner's operator key signs the dashboard's reads (citadel-support-signature),
+# read from its key file as every Avarok key file is (tools/release-sign), and posts them.
+citadel-support-signature = { path = "../citadel-support-signature" }
+release-sign = { path = "../tools/release-sign" }
+citadel-internal-service-types = { path = "../citadel-internal-service/citadel-internal-service-types" }
+async-trait = { workspace = true }
+getrandom = "0.3"
+# HTTPS on the agent's one rustls provider (ring). NOT tools/control-request's PQ-only aws-lc-rs
+# setup: a second rustls provider in this binary leaves rustls unable to pick the process default,
+# and the browser transports and identity pinning, which rely on it, panic (PLAN.md, Known limits).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
 
 [dev-dependencies]
-# The request a window forwards its console in, built by the telemetry tests.
-citadel-internal-service-types = { path = "../citadel-internal-service/citadel-internal-service-types" }
 citadel-internal-service-test-common = { path = "../citadel-internal-service/citadel-internal-service/tests/common" }
 futures = { workspace = true }
 uuid = { workspace = true }

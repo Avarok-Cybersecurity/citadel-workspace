@@ -61,6 +61,7 @@ pub mod kept_sessions;
 pub(crate) mod link_preview;
 pub(crate) mod media;
 pub mod multipath;
+pub mod operator;
 pub(crate) mod peer_path;
 pub(crate) mod peer_paths;
 pub(crate) mod peer_session_passwords;
@@ -219,6 +220,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What reads a linked page for its preview (kernel/link_preview); `None` until the agent
     /// binary configures outbound requests (`with_app_net`), and always in a page.
     pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
+    /// The owner's operator reads (kernel/operator.rs), when the binary holds an operator key.
+    pub(crate) operator: Option<Arc<dyn operator::OperatorReads>>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
@@ -304,6 +307,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             telemetry: self.telemetry.clone(),
             apps: self.apps.clone(),
             link_previews: self.link_previews.clone(),
+            operator: self.operator.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
             app_sessions: self.app_sessions.clone(),
@@ -379,6 +383,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             telemetry: None,
             apps: Default::default(),
             link_previews: None,
+            operator: None,
             identity: None,
             workspace_relays: None,
             app_sessions: None,
@@ -441,6 +446,14 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
             .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Answer the owner's operator dashboard through `reads`, which holds the operator key
+    /// (kernel/operator.rs). A service that never calls this answers every `OperatorStats` with
+    /// `NotAvailable` and sends nothing.
+    pub fn with_operator(mut self, reads: Arc<dyn operator::OperatorReads>) -> Self {
+        self.operator = Some(reads);
         self
     }
 

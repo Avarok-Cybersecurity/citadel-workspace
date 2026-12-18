@@ -17,6 +17,7 @@
         { "name": "STRIPE_WEBHOOK_SECRET", "role": "payments", "required": true },
         { "name": "CITADEL_SUPPORT_MLDSA_PUBLIC_KEY", "role": "support-telemetry", "required": true },
         { "name": "CITADEL_ADMIN_MLDSA_PUBLIC_KEY", "role": "coupon-issuer", "required": false },
+        { "name": "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY", "role": "operator-dashboard", "required": false },
         { "name": "TURN_KEY_ID", "role": "relay", "required": false },
         { "name": "TURN_KEY_API_TOKEN", "role": "relay", "required": false }
       ]
@@ -34,6 +35,7 @@
         { "name": "TURNSTILE_SECRET", "role": "bot-check", "required": true },
         { "name": "CITADEL_SUPPORT_MLDSA_PUBLIC_KEY", "role": "support-telemetry", "required": true },
         { "name": "CITADEL_ADMIN_MLDSA_PUBLIC_KEY", "role": "coupon-issuer", "required": false },
+        { "name": "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY", "role": "operator-dashboard", "required": false },
         { "name": "TURN_KEY_ID", "role": "relay", "required": false },
         { "name": "TURN_KEY_API_TOKEN", "role": "relay", "required": false }
       ]
