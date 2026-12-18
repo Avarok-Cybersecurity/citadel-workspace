@@ -143,3 +143,85 @@ mod key_files {
             .contains("not a plain file"));
     }
 }
+
+/// The signed read over a real TLS connection to a control plane on loopback, through the same
+/// reqwest client `reads_for` builds: only the trusted roots differ (a certificate made here, not
+/// the web PKI's).
+///
+/// Control: make agent_tls.rs's `post_quantum_only` offer `kx_group::X25519` → the first sees
+/// X25519, and the classical control plane is sent the read.
+mod over_tls {
+    use super::*;
+    use crate::agent_tls::post_quantum_client;
+    use crate::tls_test_support::{
+        certificate, classical_only, post_quantum_capable, ring_only, server, NAME,
+    };
+    use rustls::crypto::CryptoProvider;
+    use rustls::{NamedGroup, RootCertStore};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::task::JoinHandle;
+    use tokio_rustls::TlsAcceptor;
+
+    /// A control plane answering one request with `{}`: its port, the roots that trust it, and
+    /// the group its handshake agreed (None when no handshake completed).
+    async fn control_plane(
+        provider: Arc<CryptoProvider>,
+    ) -> (u16, RootCertStore, JoinHandle<Option<NamedGroup>>) {
+        let (cert, key, roots) = certificate();
+        let acceptor = TlsAcceptor::from(Arc::new(server(provider, cert, key)));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let served = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.ok()?;
+            let mut tls = acceptor.accept(tcp).await.ok()?;
+            let group = tls
+                .get_ref()
+                .1
+                .negotiated_key_exchange_group()
+                .map(|g| g.name());
+            let mut request = [0u8; 16 * 1024];
+            let _ = tls.read(&mut request).await;
+            let answer = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
+                          content-length: 2\r\nconnection: close\r\n\r\n{}";
+            tls.write_all(answer.as_bytes()).await.ok()?;
+            let _ = tls.shutdown().await;
+            group
+        });
+        (port, roots, served)
+    }
+
+    fn reads(port: u16, roots: RootCertStore) -> KeyedReads {
+        let host = format!("{NAME}:{port}");
+        KeyedReads::new(
+            OperatorSigningKey::from_seed(&SEED),
+            host,
+            post_quantum_client(roots).unwrap(),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_signed_read_reaches_the_control_plane_over_x25519mlkem768() {
+        let (port, roots, served) = control_plane(post_quantum_capable()).await;
+        let answer = reads(port, roots)
+            .read(OperatorRead::Snapshot)
+            .await
+            .unwrap();
+        assert_eq!((answer.status, answer.body.as_str()), (200, "{}"));
+        assert_eq!(served.await.unwrap(), Some(NamedGroup::X25519MLKEM768));
+    }
+
+    #[tokio::test]
+    async fn a_control_plane_without_ml_kem_is_never_sent_the_read() {
+        for provider in [classical_only(), ring_only()] {
+            let (port, roots, served) = control_plane(provider).await;
+            let refused = reads(port, roots).read(OperatorRead::FetchNew).await;
+            assert!(
+                matches!(refused, Err(OperatorStatsRefusal::Unreachable)),
+                "{:?}",
+                refused.map(|a| a.status)
+            );
+            assert_eq!(served.await.unwrap(), None, "no handshake completed");
+        }
+    }
+}

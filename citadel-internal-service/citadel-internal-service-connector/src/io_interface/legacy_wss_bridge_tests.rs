@@ -20,8 +20,8 @@ fn certificate() -> (String, String) {
 }
 
 async fn bridged_listener(chain: &str, key: &str) -> SocketAddr {
-    let bridge =
-        LegacyWssBridge::new(chain.as_bytes(), key.as_bytes(), NAME).expect("a usable pair");
+    let bridge = LegacyWssBridge::new(chain.as_bytes(), key.as_bytes(), NAME, ring())
+        .expect("a usable pair");
     let mut interface = WebSocketInterface::new_loopback(
         "127.0.0.1:0".parse().unwrap(),
         OriginPolicy::parse(HOSTED).unwrap(),
@@ -137,4 +137,10 @@ async fn a_listener_without_the_bridge_never_completes_tls() {
         matches!(outcome, Ok(Err(_))),
         "TLS must fail promptly without the bridge"
     );
+}
+
+/// This workspace's one TLS provider (its rustls has the ring feature alone); the shipped agent
+/// passes its own (citadel-workspace-internal-service/src/agent_tls.rs).
+fn ring() -> std::sync::Arc<tokio_rustls::rustls::crypto::CryptoProvider> {
+    std::sync::Arc::new(tokio_rustls::rustls::crypto::ring::default_provider())
 }

@@ -68,8 +68,10 @@ release-sign = { path = "../tools/release-sign" }
 citadel-internal-service-types = { path = "../citadel-internal-service/citadel-internal-service-types" }
 async-trait = { workspace = true }
 getrandom = "0.3"
-# HTTPS on the agent's one rustls provider (ring): see the crate's own Cargo.toml.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+# The agent's ONE TLS crypto backend (agent_tls.rs): see the crate's own Cargo.toml.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-no-provider"] }
 
 # The Windows tray icon and its supporting Win32 calls (src/windows_shell). Windows only: the
 # Mac has its own menu-bar app (apps/macos-agent) and Linux has a launcher, so neither links these.

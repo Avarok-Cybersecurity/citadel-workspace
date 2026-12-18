@@ -140,13 +140,14 @@ without key; snapshot time shown in UTC; Fetch-new states (idle, fetching, rate 
 
 ## Known limits
 
-- The agent posts with reqwest on rustls's ring provider: the TLS key exchange is classical
-  (X25519), not X25519MLKEM768. The request itself is ML-DSA-65 signed, nonce and audience bound,
-  and carries no secret, and the answer is counts only, so a recorded session yields aggregate
-  figures and nothing replayable. Making the TLS PQ-only as `tools/control-request` does needs
-  rustls's aws-lc-rs provider in the agent; with two providers rustls cannot choose a process
-  default, and the agent's browser transports and identity pinning (which use the default)
-  panic. Fixing that means installing one provider explicitly for the whole agent: an owner
-  decision, outside this change.
+- TLS (owner decision 2026-12-18): the agent has ONE crypto backend, aws-lc-rs
+  (`citadel-workspace-internal-service/src/agent_tls.rs`), installed as the process default as
+  `main`'s first step. The control-plane HTTPS is X25519MLKEM768 only, and a server without
+  ML-KEM is refused before the read is sent. The browser transports (legacy wss bridge,
+  WebTransport) are handed the provider explicitly, and identity pinning (citadel_wire
+  `quic_identity`) uses the installed one. The process provider offers X25519MLKEM768 first and
+  X25519 second, because the workspace server's rustls has ring alone (no ML-KEM): a PQ-only
+  process default would cut the agent off from every workspace server and the local stack.
+  Moving the process default to PQ-only needs the workspace server on an ML-KEM provider first.
 - Versions in use come from problem reports only; a per-connection version census would need a
   protocol field.

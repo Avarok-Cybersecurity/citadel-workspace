@@ -102,14 +102,9 @@ pub fn reads_for(
     let seed = release_sign::keyfile::read_seed_file(&path)?;
     let key = OperatorSigningKey::from_seed(&seed);
     let host = control_host(tenant_hosts).to_string();
-    let http = reqwest::Client::builder()
-        .timeout(TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .https_only(true)
-        .build()
-        .map_err(|e| format!("cannot build the operator HTTPS client: {e}"))?;
+    let reads = KeyedReads::new(key, host.clone(), crate::agent_tls::control_plane_tls()?)?;
     citadel_logging::info!(target: "citadel", "operator key loaded: this agent answers the operator dashboard for {host}");
-    Ok(Some(Arc::new(KeyedReads { key, host, http })))
+    Ok(Some(Arc::new(reads)))
 }
 
 /// `service` answering the operator dashboard when `reads` is some.
@@ -127,6 +122,25 @@ struct KeyedReads {
     key: OperatorSigningKey,
     host: String,
     http: reqwest::Client,
+}
+
+impl KeyedReads {
+    /// Reads signed with `key` and posted to `https://<host>` over `tls`, which for the control
+    /// plane is post-quantum only (agent_tls.rs): reqwest brings no TLS provider of its own.
+    fn new(
+        key: OperatorSigningKey,
+        host: String,
+        tls: rustls::ClientConfig,
+    ) -> Result<Self, String> {
+        let http = reqwest::Client::builder()
+            .use_preconfigured_tls(tls)
+            .timeout(TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .https_only(true)
+            .build()
+            .map_err(|e| format!("cannot build the operator HTTPS client: {e}"))?;
+        Ok(Self { key, host, http })
+    }
 }
 
 fn now_ms() -> Result<u64, OperatorStatsRefusal> {
