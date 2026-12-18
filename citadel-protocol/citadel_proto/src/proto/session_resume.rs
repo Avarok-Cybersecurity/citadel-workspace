@@ -38,13 +38,7 @@ impl ResumeToken {
     /// A fresh token from the platform CSPRNG: `thread_rng` on std, the `getrandom`-backed
     /// `WasmRng` on wasm (as `group_cgka::fresh_secret`).
     pub(crate) fn generate() -> Self {
-        let mut bytes = [0u8; RESUME_TOKEN_LEN];
-        #[cfg(not(target_family = "wasm"))]
-        let mut rng = citadel_io::thread_rng();
-        #[cfg(target_family = "wasm")]
-        let mut rng = citadel_io::ThreadRng;
-        rng.fill_bytes(&mut bytes);
-        Self(bytes)
+        Self(random_bytes())
     }
 
     /// As carried inside a post-quantum `LoginStart`, which `citadel_user` defines.
@@ -208,3 +202,14 @@ mod tests;
 #[cfg(test)]
 #[path = "session_resume_ended_tests.rs"]
 mod ended_tests;
+
+/// `N` bytes from the platform's CSPRNG.
+pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut bytes = [0u8; N];
+    #[cfg(not(target_family = "wasm"))]
+    let mut rng = citadel_io::thread_rng();
+    #[cfg(target_family = "wasm")]
+    let mut rng = citadel_io::ThreadRng;
+    rng.fill_bytes(&mut bytes);
+    bytes
+}

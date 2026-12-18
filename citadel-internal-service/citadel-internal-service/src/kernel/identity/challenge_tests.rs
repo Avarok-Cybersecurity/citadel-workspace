@@ -35,6 +35,21 @@ fn answer(key: &ServerKey, domain: &str, cid: u64, nonce: &[u8; 32]) -> ServerId
     }
 }
 
+/// Control: return `Ok(())` from `resumes_under_the_pinned_key` → the other key's id passes.
+#[test]
+fn a_session_resuming_under_another_key_is_refused() {
+    let proved = server().public_key().clone();
+    let p = pin(true);
+    let own = ServerId::new(server_id(&proved));
+    assert!(resumes_under_the_pinned_key(&p, &proved, Some(own)).is_ok());
+    assert!(resumes_under_the_pinned_key(&p, &proved, None).is_ok());
+    let other = ServerKey::from_seed(&[12; 32]);
+    let elsewhere = Some(ServerId::new(server_id(other.public_key())));
+    let refused = resumes_under_the_pinned_key(&p, &proved, elsewhere).unwrap_err();
+    assert_eq!(refused.offered_fp, fingerprint(other.public_key()));
+    assert_eq!(refused.pinned_fp, p.server_fp);
+}
+
 #[test]
 fn the_pinned_server_passes_verified_or_by_fingerprint() {
     let good = answer(&server(), "acme.example", CID, &NONCE);

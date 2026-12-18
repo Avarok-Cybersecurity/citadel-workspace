@@ -322,6 +322,10 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     pub(super) path_policy: Option<citadel_types::proto::PathPolicy>,
     /// Server side: the WebSocket URL browsers reach this server at, told at connect.
     pub(super) web_endpoint: Option<citadel_io::WebSocketEndpoint>,
+    /// The identity resume proofs are bound to (`link::ServerId`): on a server, its own, told at
+    /// connect; on a client, the one its server told it, kept for the session's life. `None`
+    /// on a server that resumes nothing and on a client whose server named none.
+    pub(super) server_id: DualRwLock<Option<crate::proto::link::ServerId>>,
     pub(super) init_time: Instant,
     /// When this login must have connected by: counted from when it began (the client's request,
     /// the server's accept), so the client's passes first.
@@ -469,6 +473,9 @@ pub struct ServerOnlySessionInitSettings {
     /// The WebSocket URL browsers reach this server at, told to each client at connect so an
     /// account made over TCP can be continued from a browser. `None`: no browser endpoint.
     pub web_endpoint: Option<citadel_io::WebSocketEndpoint>,
+    /// The identity this server resumes sessions under, told to each client at connect.
+    /// Required on a managed server (`NodeBuilder::with_server_id`); `None` on any other node.
+    pub server_id: Option<crate::proto::link::ServerId>,
 }
 
 /// TURN server configuration for NAT traversal relay.
@@ -604,6 +611,10 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             .server_only_session_init_settings
             .as_ref()
             .and_then(|settings| settings.web_endpoint.clone());
+        let server_id = session_init_params
+            .server_only_session_init_settings
+            .as_ref()
+            .and_then(|settings| settings.server_id);
         let keep_alive_policy = session_init_params
             .server_only_session_init_settings
             .as_ref()
@@ -625,6 +636,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             do_static_hr_refresh_atexit: true.into(),
             admitted: false.into(),
             device: DualRwLock::from(None),
+            server_id: DualRwLock::from(server_id),
             resume: DualRwLock::from(HeldSessionResume::default()),
             dc_signal_sender: DualRwLock::from(Some(kernel_tx.clone())),
             peer_only_connect_protocol,

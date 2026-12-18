@@ -132,6 +132,8 @@ fn success_carries_the_token_and_the_encoding_before_it_is_refused() {
         resume_grant: None,
         code: None,
         web_endpoint: None,
+        server_id: None,
+        resumption: None,
     };
     let bytes = current.serialize_to_vector().unwrap();
     let round_trip = DoConnectFinalStatusPacket::deserialize_from_vector(&bytes).unwrap();

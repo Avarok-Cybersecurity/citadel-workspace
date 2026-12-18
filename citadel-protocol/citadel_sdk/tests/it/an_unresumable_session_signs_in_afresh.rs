@@ -1,13 +1,14 @@
 #![cfg(not(target_family = "wasm"))]
 //! A session that cannot carry on whole over a healed link is not reattached: the server refuses,
-//! says why (`HealStep::Refused`), and ends it, and the client signs in afresh. Two causes
+//! says why (unsealed, so the client tries one more path, which the ended session refuses
+//! `NotHeld`), and ends it, and the client signs in afresh. Two causes
 //! (`docs/c2s-journal.md`): the client's journal let go of a frame the server never received, and
 //! a rekey round abandoned while the link was down, which a resend could finish on one end only.
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
     use crate::common::journal_rig::{
-        heal_ends, next_step, run, signs_in_afresh, GROUP_HEADER, PATIENCE,
+        next_step, refused_then_ended, run, signs_in_afresh, GROUP_HEADER, PATIENCE,
     };
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
@@ -38,12 +39,7 @@ mod tests {
                 .await
                 .expect("the client never wrote its messages");
             rig.proxy.cut();
-            assert_eq!(
-                heal_ends(&mut rig).await,
-                HealStep::Refused {
-                    reason: ReattachRefusal::JournalOverflow
-                }
-            );
+            refused_then_ended(&mut rig, ReattachRefusal::JournalOverflow).await;
             signs_in_afresh(&conn, &rig).await?;
             conn.shutdown_kernel().await
         })
@@ -80,12 +76,7 @@ mod tests {
             let ((), wait) = futures::join!(rekey, outage);
             rig.proxy.refuse(false);
             rig.clock.advance(wait);
-            assert_eq!(
-                heal_ends(&mut rig).await,
-                HealStep::Refused {
-                    reason: ReattachRefusal::RekeyAbandoned
-                }
-            );
+            refused_then_ended(&mut rig, ReattachRefusal::RekeyAbandoned).await;
             signs_in_afresh(&conn, &rig).await?;
             conn.shutdown_kernel().await
         })

@@ -156,6 +156,16 @@ async fn apply<R: Ratchet, T: PlatformOps>(
     let account_manager = &session.account_manager;
     let settings = account_manager.pq_settings();
     let full = inner_state!(session.state_container).connect_state.pq.scope == SessionScope::Full;
+    let stolen = account_manager
+        .get_client_by_cid(cid)
+        .await?
+        .ok_or_else(|| {
+            citadel_io::error!(
+                citadel_io::ErrorCode::PqSignInUnavailable,
+                "no such account"
+            )
+        })?
+        .stolen_devices();
     let (outcome, grant) = account_manager
         .update_pq_record(cid, |record| {
             let before = record.clone();
@@ -165,7 +175,7 @@ async fn apply<R: Ratchet, T: PlatformOps>(
             // its device holds, bound to the account as it now stands and expiring when it did.
             let grant = match (settings, &held) {
                 (Some(settings), Some(held)) if full => {
-                    reissue_grant(settings, cid, &before, record, held, now)
+                    reissue_grant(settings, cid, &before, record, &stolen, held, now)
                 }
                 _ => None,
             };

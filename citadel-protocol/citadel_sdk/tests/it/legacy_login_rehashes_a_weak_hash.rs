@@ -62,6 +62,7 @@ mod tests {
             .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level());
         let _ = builder
             .with_node_type(NodeType::Server(bound))
+            .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
             .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
             .with_server_limits(citadel_sdk::test_common::localhost_server_limits())
             .with_server_keep_alive(citadel_sdk::test_common::localhost_keep_alive())

@@ -11,8 +11,10 @@ use crate::auth::pq::messages::{
 use crate::auth::pq::random_32;
 use crate::auth::pq::record::PqAuthRecord;
 use crate::auth::pq::resume::{
-    PresentedResume, ResumeGrant, ResumeGrantBody, ResumeRequest, GRANT_VERSION, RESUME_FACTOR_ID,
+    PresentedResume, ResumeGrant, ResumeGrantBody, ResumeRequest, StolenDevices, GRANT_VERSION,
+    RESUME_FACTOR_ID,
 };
+use crate::device_cert::DeviceId;
 use crate::device_roster::admits_device_sign_in;
 use crate::misc::AccountError;
 use citadel_io::{error, ErrorCode};
@@ -66,11 +68,12 @@ pub(crate) fn issue_grant(
 }
 
 /// The record a presented grant must match, once the grant is known to be this server's, this
-/// account's, this key's and unexpired.
+/// account's, this key's, unexpired, and not of a device a thief's session was resumed from.
 fn check<'a>(
     settings: &PqAuthServerSettings,
     cid: u64,
     account: AccountAuth<'a>,
+    stolen: &StolenDevices,
     presented: &PresentedResume,
     now_ms: u64,
 ) -> Result<&'a PqAuthRecord, AccountError> {
@@ -89,6 +92,9 @@ fn check<'a>(
     if now_ms >= policy.honoured_until(body.issued_at_utc, body.valid_until_utc) {
         return Err(error!(ErrorCode::ResumeCredentialExpired));
     }
+    if stolen.credential_revoked(&body.device_fpr) {
+        return Err(error!(ErrorCode::ResumeCredentialRevoked));
+    }
     Ok(record)
 }
 
@@ -103,6 +109,7 @@ pub fn build_resume_challenge(
     settings: &PqAuthServerSettings,
     cid: u64,
     account: AccountAuth<'_>,
+    stolen: &StolenDevices,
     start: &LoginStart,
     now_ms: u64,
 ) -> Result<(LoginChallenge, Expected), AccountError> {
@@ -110,7 +117,7 @@ pub fn build_resume_challenge(
     if start.oprf_blinded.is_some() || start.recovery.is_some() {
         return Err(error!(ErrorCode::PqSignInMalformed, "a resume start"));
     }
-    let record = check(settings, cid, account, presented, now_ms)?;
+    let record = check(settings, cid, account, stolen, presented, now_ms)?;
     if presented.grant.body.state_hash != record.resume_binding() {
         return Err(error!(ErrorCode::ResumeCredentialRevoked));
     }
@@ -120,9 +127,12 @@ pub fn build_resume_challenge(
 
 /// The challenge for an enrolled device's sign-in: one fresh encapsulation to the sign-in key the
 /// device enrolled with, answered and verified as a resume credential's key is. Refused, as
-/// `DeviceSignInNeedsMoreFactors`, for an account whose policy asks for more than possession.
+/// `DeviceSignInNeedsMoreFactors`, for an account whose policy asks for more than possession, and
+/// for a device a thief's session was resumed from, until it signs in with the factors.
 pub fn build_device_challenge(
     account: AccountAuth<'_>,
+    stolen: &StolenDevices,
+    device: &DeviceId,
     sign_in_ek: Option<&EncapsulationKey>,
     start: &LoginStart,
 ) -> Result<(LoginChallenge, Expected), AccountError> {
@@ -137,6 +147,9 @@ pub fn build_device_challenge(
         return Err(failed());
     };
     admits_device_sign_in(Some(record))?;
+    if stolen.requires_full_factors(device) {
+        return Err(error!(ErrorCode::DeviceSignInNeedsMoreFactors));
+    }
     let (ct, secret) = encapsulate(sign_in_ek.ok_or_else(failed)?)?;
     Ok((key_challenge(record, ct), Expected::resume(secret)))
 }
@@ -167,11 +180,12 @@ pub fn reissue_grant(
     cid: u64,
     before: &PqAuthRecord,
     after: &PqAuthRecord,
+    stolen: &StolenDevices,
     held: &PresentedResume,
     now_ms: u64,
 ) -> Option<ResumeGrant> {
     let account = AccountAuth::PostQuantum(before);
-    let before = check(settings, cid, account, held, now_ms).ok()?;
+    let before = check(settings, cid, account, stolen, held, now_ms).ok()?;
     if held.grant.body.state_hash != before.resume_binding() {
         return None;
     }

@@ -25,7 +25,16 @@ async fn the_changing_sessions_credential_is_re_bound_and_expires_when_it_did() 
     let credential = issued(&before, HOUR_S);
     let held = presented(&credential);
     let later = NOW + HOUR_MS / 2;
-    let grant = reissue_grant(&resuming(DAY), CID, &before, &after, &held, later).unwrap();
+    let grant = reissue_grant(
+        &resuming(DAY),
+        CID,
+        &before,
+        &after,
+        &super::resume::StolenDevices::default(),
+        &held,
+        later,
+    )
+    .unwrap();
     let kept = credential.reissued(grant).unwrap();
     assert_eq!(kept.valid_until_utc(), credential.valid_until_utc());
     assert_eq!(kept.issued_at_utc(), credential.issued_at_utc());
@@ -34,9 +43,16 @@ async fn the_changing_sessions_credential_is_re_bound_and_expires_when_it_did() 
         let (start, _) =
             super::client::ClientLogin::start_resume("alice", credential, NOW).unwrap();
         let account = AccountAuth::PostQuantum(record);
-        build_resume_challenge(&resuming(DAY), CID, account, &start, now)
-            .err()
-            .map(|err| err.code)
+        build_resume_challenge(
+            &resuming(DAY),
+            CID,
+            account,
+            &super::resume::StolenDevices::default(),
+            &start,
+            now,
+        )
+        .err()
+        .map(|err| err.code)
     };
     assert_eq!(answer(&after, &kept, later), None);
     let revoked = Some(ErrorCode::ResumeCredentialRevoked);
@@ -56,7 +72,17 @@ async fn only_a_genuine_live_grant_of_the_account_as_it_stood_is_re_issued() {
     let after = changed(&before);
     let credential = issued(&before, HOUR_S);
     let held = presented(&credential);
-    let reissue = |held, now| reissue_grant(&resuming(DAY), CID, &before, &after, held, now);
+    let reissue = |held, now| {
+        reissue_grant(
+            &resuming(DAY),
+            CID,
+            &before,
+            &after,
+            &super::resume::StolenDevices::default(),
+            held,
+            now,
+        )
+    };
     assert!(reissue(&held, NOW + 1).is_some());
     assert!(reissue(&held, NOW + HOUR_MS).is_none(), "expired");
 

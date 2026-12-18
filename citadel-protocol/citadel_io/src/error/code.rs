@@ -1487,4 +1487,13 @@ pub enum ErrorCode {
     /// expected).
     #[form = "The transfer ended after {} of {} groups; nothing was stored"]
     FileTransferIncomplete = 698,
+
+    // --- citadel_sdk: resume identity ---
+    /// A managed server was built without the identity it resumes sessions under.
+    #[form = "A managed server requires its server id (NodeBuilder::with_server_id), the digest of its long-term identity key; there is no default"]
+    NodeServerIdMissing = 700,
+    /// A server id was given to a node that is not a server: a client learns its server's at
+    /// connect.
+    #[form = "A server id applies only to a server node; a client learns its server's at connect"]
+    NodeServerIdNotServer = 701,
 }

@@ -1,0 +1,128 @@
+//! The server's side of a v3 resume on a new path (DESIGN.md §4): admit it, answer it sealed, and
+//! commit only on the client's confirmation, the next frame on that path, within the seal
+//! deadline. A resume never confirmed is abandoned with nothing consumed. A theft ends the
+//! session and revokes its device's resume credential.
+
+use super::admit_session::{Refused, Tentative};
+use super::answer::{open_confirm, ResumeAnswer};
+use super::frame::{encode_answer, read_confirm};
+use super::theft::{stolen, TheftSink};
+use super::wire::Resume;
+use crate::proto::link::journal::resume::server_resends;
+use crate::proto::link::reattach::frame::write_frame;
+use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::node_result::{NodeResult, ResumeTheftSuspected};
+use crate::proto::session::CitadelSession;
+use crate::proto::session_manager::CitadelSessionManager;
+use citadel_crypt::ratchets::Ratchet;
+use citadel_io::NetworkError;
+
+pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
+    session_manager: &CitadelSessionManager<R, T>,
+    mut stream: T::Stream,
+    frame: Resume,
+) -> Result<(), NetworkError> {
+    let b = frame.binding;
+    let tentative = match session_manager.admit_resume(&frame) {
+        Ok(tentative) => tentative,
+        Err(Refused { reason, stolen }) => {
+            log::info!(target: "citadel", "Resume of {} refused {reason:?}", b.link);
+            if let (Some(session), Some(key)) = (stolen, b.link.c2s()) {
+                stolen_session(&session, key.cid, key.device).await;
+            }
+            let answer = encode_answer(&ResumeAnswer::Refused(reason))?;
+            return write_frame(&mut stream, &answer)
+                .await
+                .map_err(|err| NetworkError::generic(err.to_string()));
+        }
+    };
+    let Tentative {
+        session,
+        key,
+        ratchet,
+        answer,
+    } = tentative;
+    let abandon = |why: &str| {
+        log::info!(target: "citadel", "{}'s resume attempt {} was abandoned: {why}", b.link, b.attempt);
+        session_manager.abandon_resume(&key, b.attempt);
+    };
+    let answered = encode_answer(&ResumeAnswer::Resumed(answer))?;
+    if let Err(err) = write_frame(&mut stream, &answered).await {
+        abandon("its answer could not be written");
+        return Err(NetworkError::generic(err.to_string()));
+    }
+    let Some(links) = session_manager.link_mode().managed().cloned() else {
+        abandon("the node no longer manages links");
+        return Ok(());
+    };
+    let deadline = links.clock().now().after(links.policy().seal_deadline);
+    let confirm = citadel_io::tokio::select! {
+        read = read_confirm(&mut stream) => read,
+        () = links.clock().sleep_until(deadline) => Err(NetworkError::msg("no confirmation within the seal deadline")),
+    };
+    let confirmed = confirm
+        .ok()
+        .and_then(|sealed| open_confirm(&ratchet, &sealed))
+        .filter(|(attempt, _)| *attempt == b.attempt);
+    let Some((_, digest)) = confirmed else {
+        abandon("no valid confirmation arrived");
+        return Ok(());
+    };
+    let Some(n) = session_manager.commit_resume(&key, b.attempt, &digest) else {
+        abandon("its confirmation matched nothing tentative");
+        return Ok(());
+    };
+    if let Err(reason) = server_resends(&session, b.received) {
+        log::warn!(target: "citadel", "{} committed a resume it cannot resend for ({reason:?}); it ends", b.link);
+        session.shutdown();
+        return Ok(());
+    }
+    log::info!(target: "citadel", "{} resumed; its chain is at link {n}", b.link);
+    if !session.link.offer(stream) {
+        log::warn!(target: "citadel", "{} ended before its resumed stream reached it", b.link);
+    }
+    Ok(())
+}
+
+/// The C2S session's side of a theft: it ends, and its server's kernel is told.
+struct StolenSession<'a, R: Ratchet, T: PlatformOps>(&'a CitadelSession<R, T>);
+
+impl<R: Ratchet, T: PlatformOps> TheftSink for StolenSession<'_, R, T> {
+    fn end(&self) {
+        self.0.shutdown();
+    }
+
+    fn report(&self, theft: ResumeTheftSuspected) {
+        let cid = theft.cid;
+        if self
+            .0
+            .kernel_tx
+            .unbounded_send(NodeResult::ResumeTheftSuspected(theft))
+            .is_err()
+        {
+            log::warn!(target: "citadel", "Kernel gone before C2S session {cid}'s theft could be reported");
+        }
+    }
+}
+
+/// A second holder of a session's keys tried to resume it: it ends, its device's resume
+/// credential is revoked, and the server's kernel is told.
+async fn stolen_session<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    cid: u64,
+    device: citadel_user::device_cert::DeviceId,
+) {
+    log::error!(target: "citadel", "C2S session {cid} was resumed over a consumed link: a second holder of its keys");
+    let credential = inner_state!(session.state_container)
+        .connect_state
+        .pq
+        .resume_credential;
+    stolen(
+        &session.account_manager,
+        &StolenSession(session),
+        cid,
+        device,
+        credential,
+    )
+    .await;
+}

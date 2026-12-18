@@ -14,12 +14,22 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 const LEN_PREFIX: usize = 4;
+/// Reattach v2's frames, which a session heals with until its server issued it a challenge.
 const MAGIC: &[u8; 16] = b"citadel-reattac2";
 /// `Reattach.binding.received`: after the magic, `cid` (8), `attempt` (8), `ratchet_version` (4).
 const REATTACH_RECEIVED: Range<usize> = 16 + 20..16 + 28;
 /// `received` of the answer's `Reattached`: after the magic, the variant (4) and
 /// `latest_version` (4). Every variant that carries a `Reattached` carries it first.
 const ANSWER_RECEIVED: Range<usize> = 16 + 8..16 + 16;
+/// Reattach v3's frames (`proto::link::reattach::v3::frame`).
+const MAGIC_V3: &[u8; 16] = b"citadel-reattac3";
+/// `Resume.binding.received`: after the magic, the link (variant 4, `cid` 8, `device` 16),
+/// `epoch` (8), `attempt` (8), `mode` (4), `ratchet_version` (4), `path_nonce` (32) and an empty
+/// `transport_binding` (1).
+const RESUME_RECEIVED: Range<usize> = 16 + 85..16 + 93;
+/// Eight bytes of a `Resumed` answer's ciphertext: after the magic, the variant (4) and the sealed
+/// bytes' length (8). The answer is encrypted, so whatever these were, they now are not.
+const RESUMED_SEALED: Range<usize> = 16 + 12..16 + 20;
 
 /// What to rewrite on the next link that carries a reattach.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -28,12 +38,18 @@ pub enum Edit {
     ClientReceived(u64),
     /// Adds this to the server's count of the client's frames, in its answer.
     AnswerReceived(u64),
+    /// Keeps the client's resume from the server, as a party that diverts the path does, and ends
+    /// the link; the frame is kept for [`Tamper::captured`].
+    Divert,
+    /// Loses the server's answer on its way to the client.
+    DropAnswer,
 }
 
 #[derive(Clone)]
 pub struct Tamper {
     armed: Arc<Mutex<Option<Edit>>>,
     applied: watch::Sender<usize>,
+    captured: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 impl Default for Tamper {
@@ -41,6 +57,7 @@ impl Default for Tamper {
         Self {
             armed: Arc::default(),
             applied: watch::channel(0).0,
+            captured: Arc::default(),
         }
     }
 }
@@ -53,6 +70,16 @@ impl Tamper {
 
     pub fn is_armed(&self) -> bool {
         self.armed.lock().unwrap().is_some()
+    }
+
+    /// The frame a [`Edit::Divert`] kept, length prefix included.
+    pub fn captured(&self) -> Option<Vec<u8>> {
+        self.captured.lock().unwrap().clone()
+    }
+
+    /// The count of edits applied, to wait on.
+    pub fn watch_applied(&self) -> watch::Receiver<usize> {
+        self.applied.subscribe()
     }
 
     /// How many edits were applied so far.
@@ -80,23 +107,39 @@ impl Tamper {
         let edit = self.take();
         let up = async {
             let mut first = read_frame(client_rx).await?;
-            let is_reattach = first[LEN_PREFIX..].starts_with(MAGIC);
-            if let (true, Some(Edit::ClientReceived(add))) = (is_reattach, edit) {
-                bump(&mut first, REATTACH_RECEIVED, add);
+            let field = form_of(&first).map(|v3| {
+                if v3 {
+                    RESUME_RECEIVED
+                } else {
+                    REATTACH_RECEIVED
+                }
+            });
+            if let (Some(field), Some(Edit::ClientReceived(add))) = (field.clone(), edit) {
+                bump(&mut first, field, add);
                 self.applied.send_modify(|n| *n += 1);
+            }
+            if let (Some(_), Some(Edit::Divert)) = (field, edit) {
+                *self.captured.lock().unwrap() = Some(first);
+                self.applied.send_modify(|n| *n += 1);
+                return Err(io::Error::other("the resume was diverted"));
             }
             server_tx.write_all(&first).await
         };
         let down = async {
             loop {
                 let mut frame = read_frame(server_rx).await?;
-                let is_answer = frame[LEN_PREFIX..].starts_with(MAGIC);
-                if let (true, Some(Edit::AnswerReceived(add))) = (is_answer, edit) {
-                    bump(&mut frame, ANSWER_RECEIVED, add);
+                let field =
+                    form_of(&frame).map(|v3| if v3 { RESUMED_SEALED } else { ANSWER_RECEIVED });
+                if let (Some(field), Some(Edit::AnswerReceived(add))) = (field.clone(), edit) {
+                    bump(&mut frame, field, add);
                     self.applied.send_modify(|n| *n += 1);
                 }
+                if let (Some(_), Some(Edit::DropAnswer)) = (field.clone(), edit) {
+                    self.applied.send_modify(|n| *n += 1);
+                    return Ok(());
+                }
                 client_tx.write_all(&frame).await?;
-                if is_answer {
+                if field.is_some() {
                     return Ok(());
                 }
             }
@@ -106,6 +149,16 @@ impl Tamper {
 
     fn take(&self) -> Option<Edit> {
         self.armed.lock().unwrap().take()
+    }
+}
+
+/// Whether `frame` is a reattach frame: `Some(true)` for v3, `Some(false)` for v2.
+fn form_of(frame: &[u8]) -> Option<bool> {
+    let body = &frame[LEN_PREFIX..];
+    match (body.starts_with(MAGIC_V3), body.starts_with(MAGIC)) {
+        (true, _) => Some(true),
+        (_, true) => Some(false),
+        _ => None,
     }
 }
 

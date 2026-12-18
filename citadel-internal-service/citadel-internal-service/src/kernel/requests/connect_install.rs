@@ -66,6 +66,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let remote = this.remote();
     let request_id = credentials.connect_request_id;
     let cid = conn_success.cid;
+    let resumes_under = conn_success.server_id;
     let (sink, stream, handle) = match pq_sign_in::open(conn_success) {
         Ok(opened) => opened,
         Err(err) => {
@@ -180,6 +181,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         revfs_key,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
+    connection_struct.resumes_under = resumes_under;
     {
         let mut map = this.server_connection_map.write();
         map.insert(cid, connection_struct);

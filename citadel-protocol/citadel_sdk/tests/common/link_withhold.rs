@@ -17,6 +17,9 @@ const LEN_PREFIX: usize = 4;
 pub struct Withhold {
     target: Arc<Mutex<Option<[u8; 2]>>>,
     withheld: watch::Sender<usize>,
+    /// A header counted as it passes, without loss ([`Withhold::observe`]).
+    observed: Arc<Mutex<Option<[u8; 2]>>>,
+    seen: watch::Sender<usize>,
 }
 
 impl Default for Withhold {
@@ -24,6 +27,8 @@ impl Default for Withhold {
         Self {
             target: Arc::default(),
             withheld: watch::channel(0).0,
+            observed: Arc::default(),
+            seen: watch::channel(0).0,
         }
     }
 }
@@ -45,9 +50,32 @@ impl Withhold {
         withheld.wait_for(|lost| *lost >= n).await.unwrap();
     }
 
-    /// Whether a link is armed to die and has not yet.
+    /// Counts every frame whose header starts `cmd_primary`, `cmd_aux` that passes, on a link
+    /// accepted from now on.
+    pub fn observe(&self, cmd_primary: u8, cmd_aux: u8) {
+        *self.observed.lock().unwrap() = Some([cmd_primary, cmd_aux]);
+    }
+
+    /// Waits until `n` observed frames passed.
+    pub async fn seen_at_least(&self, n: usize) {
+        let mut seen = self.seen.subscribe();
+        seen.wait_for(|passed| *passed >= n).await.unwrap();
+    }
+
+    /// Whether a link is armed to die and has not yet, or counts a header.
     pub fn is_armed(&self) -> bool {
-        self.target.lock().unwrap().is_some()
+        self.target.lock().unwrap().is_some() || self.observed.lock().unwrap().is_some()
+    }
+
+    fn passed(&self, body: &[u8]) {
+        if self
+            .observed
+            .lock()
+            .unwrap()
+            .is_some_and(|header| body.starts_with(&header))
+        {
+            self.seen.send_modify(|n| *n += 1);
+        }
     }
 
     /// The header `body` kills the link at, if it is the armed frame; it is disarmed.
@@ -92,6 +120,7 @@ where
                 Some(header) if body.starts_with(&header) => withhold.lost(),
                 Some(_) => {}
                 None => {
+                    withhold.passed(body);
                     if to.write_all(&frame).await.is_err() {
                         return;
                     }

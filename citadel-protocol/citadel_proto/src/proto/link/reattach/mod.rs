@@ -20,9 +20,15 @@ mod first_frame_tests;
 pub(crate) mod frame;
 pub(crate) mod heal;
 pub(crate) mod heal_event;
+mod heal_frame;
 mod holds;
 mod proof;
 pub(crate) mod serve;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the v3 core is not yet wired to a session")
+)]
+pub(crate) mod v3;
 
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +94,18 @@ pub enum ReattachRefusal {
     /// A rekey round was abandoned on one end while its stream was down; the other end may still
     /// finish it, which would leave the two a key version apart.
     RekeyAbandoned,
+    /// v3 from here (WIRE.md §3): the epoch is not the current link, nor the previous one while
+    /// still unacknowledged.
+    UnknownEpoch,
+    /// The ratchet version is outside `L_e ..= L + 1`, or no longer held.
+    OutsideWindow,
+    /// The session registered no resume key, or one of another scheme.
+    SchemeMismatch,
+    /// A valid proof over a consumed link: the session has been ended, and the device's resume
+    /// credential revoked.
+    TheftSuspected,
+    /// The session's resume attempts are past the link policy's rate. The session is kept.
+    RateLimited,
 }
 
 /// The server's refusal.

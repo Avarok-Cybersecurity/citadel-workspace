@@ -63,6 +63,12 @@ impl ServerIdentity {
         &self.key
     }
 
+    /// The id this server's sessions resume under (reattach v3): its key's whole fingerprint
+    /// digest, so a resume proof made for this server opens at no other.
+    pub fn resume_id(&self) -> citadel_sdk::prelude::ServerId {
+        citadel_sdk::prelude::ServerId::new(citadel_identity::server_id(self.key.public_key()))
+    }
+
     pub fn at_rest_key(&self) -> &crate::kernel::workspace_turn::seal::AtRestKey {
         &self.at_rest
     }
