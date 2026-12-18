@@ -63,6 +63,8 @@ use std::fmt::Formatter;
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
+/// A fresh keypair of `sig_alg`, encoded: (verifying key, signing key).
+pub use crate::functions::signature_keypair;
 /// Signs `message` (ML-DSA pure mode, empty context) with an encoded secret key.
 pub use crate::functions::signature_sign;
 /// Verifies a detached signature (ML-DSA pure mode, empty context) by an encoded public key.

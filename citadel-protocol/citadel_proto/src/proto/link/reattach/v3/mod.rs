@@ -1,10 +1,12 @@
-//! Reattach v3: zero-RTT session resumption (`docs/plans/zero-rtt-resumption/`). The pure core:
-//! the challenge chain, the wire types, the rate bucket and the server's admission rule. Wiring it
+//! Reattach v3: zero-RTT session resumption (`docs/plans/zero-rtt-resumption/`). The core: the
+//! challenge chain, the wire types, the rate bucket, the server's admission rule, and the proof and
+//! signature. Wiring it
 //! to the session, the connect SUCCESS and the swap follows.
 
 pub(crate) mod admission;
 pub(crate) mod bucket;
 pub(crate) mod chain;
+pub(crate) mod transcript;
 pub(crate) mod wire;
 
 #[cfg(test)]
@@ -17,3 +19,5 @@ mod admission_order_tests;
 mod admission_tests;
 #[cfg(test)]
 mod chain_tests;
+#[cfg(test)]
+mod transcript_tests;
