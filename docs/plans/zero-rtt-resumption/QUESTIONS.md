@@ -23,3 +23,11 @@ recommended answer.
 | Q15 | Spec silent: client storage | The challenge and signing key live in memory only, never persisted, beside the ratchet. After an agent restart, the client signs in again with its stored `ResumeToken` and resume credential. | Accept. |
 | Q16 | Spec silent: rate limits | Per-source and per-`(cid, device)` buckets, cheap rejects before any AEAD or signature work, and at most one tentative path per session. The values are a required `LinkPolicy` field, with production set to 8 per minute per session. | Accept; owner to confirm the value. |
 | Q17 | Spec silent: versions | `ZERO_RTT_RESUME_SINCE = 0.12.15` (a patch). New magic `citadel-reattac3`. v2 is served to older clients until `OLDEST_PEER_PROTOCOL_VERSION` passes 0.12.15, then deleted. A v3 session refuses v2 (downgrade). | Accept. |
+
+## Owner answers (2026-12-18)
+
+- **Q0 to Q17:** every recommended answer is approved.
+- **Q10:** on detected theft, the session ends **and** that device's PQ resume credential is
+  revoked, so the thief cannot sign in again without the account's factors.
+- **Q14:** F1 and F2 are hot-fixed in today's reattach (v2) for the next release, ahead of v3.
+  That work is on branch `fix/reattach-integrity`. Reattach v3 follows as a separate task.
