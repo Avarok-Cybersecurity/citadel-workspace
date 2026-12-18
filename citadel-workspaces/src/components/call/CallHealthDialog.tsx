@@ -83,7 +83,8 @@ export function CallHealthDialog({ open, onOpenChange, reading, hints, nameOf, o
     : 'no sound captured yet';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="call-health-dialog">
+      {/* data-read-at: when the numbers shown were read, so a reader can tell a fresh reading from one taken before a change. */}
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="call-health-dialog" data-read-at={reading?.at}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Activity className="h-5 w-5" aria-hidden="true" />Call health</DialogTitle>
           <DialogDescription>Each direction of this call, measured where it happens. It updates every second.</DialogDescription>
