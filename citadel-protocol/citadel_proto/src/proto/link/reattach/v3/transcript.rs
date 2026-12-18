@@ -19,10 +19,7 @@ use zeroize::Zeroizing;
 const PROOF_DOMAIN: &[u8] = b"citadel/resume/v3";
 const SIG_DOMAIN: &[u8] = b"citadel/resume/v3/sig";
 
-/// The identity of the server a session was made with, bound into every proof so a code made for
-/// one server never opens at another holding the same CID.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ServerId(pub(crate) [u8; 32]);
+pub(crate) use crate::proto::link::ServerId;
 
 /// A session's resume signing key: client memory only, never persisted, zeroized on drop.
 pub(crate) struct SigningKey(Zeroizing<Vec<u8>>);
@@ -54,7 +51,7 @@ pub(crate) fn proof_digest(
 ) -> Result<[u8; 32], NetworkError> {
     Ok(Sha3_256::new()
         .chain_update(PROOF_DOMAIN)
-        .chain_update(server.0)
+        .chain_update(server.as_bytes())
         .chain_update(encoded(binding)?)
         .chain_update(token.to_bytes())
         .chain_update(link.answer())

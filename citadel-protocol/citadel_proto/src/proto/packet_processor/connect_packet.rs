@@ -293,6 +293,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                             resume_grant: admission.resume_grant,
                                             code: None,
                                             web_endpoint: session.web_endpoint.clone(),
+                                            server_id: session.server_id.get(),
                                         },
                                     );
 
@@ -314,6 +315,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                     udp_rx_opt: udp_channel_rx,
                                     session_security_settings,
                                     path_policy: session.path_policy.clone(),
+                                    server_id: session.server_id.get(),
                                     resume: None,
                                     resume_max_lifetime_s: None,
                                 });
@@ -505,6 +507,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                             session
                                 .session_manager
                                 .on_connect_success_resume_token(cid, payload.resume_token);
+                            session.server_id.set(payload.server_id);
 
                             let (resume, resume_max_lifetime_s) = {
                                 let mut state = inner_mut_state!(session.state_container);
@@ -550,6 +553,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 udp_rx_opt: udp_channel_rx,
                                 session_security_settings,
                                 path_policy: payload.path_policy,
+                                server_id: payload.server_id,
                                 resume,
                                 resume_max_lifetime_s,
                             });

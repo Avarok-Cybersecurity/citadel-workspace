@@ -904,6 +904,7 @@ pub async fn run_server_on<T: PlatformOps>(
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
+    let server_id = server_identity.resume_id();
     if kernel::server_identity::config::plan(config.identity.as_ref()).map_err(NetworkError::msg)?
         != *server_identity.plan()
     {
@@ -952,6 +953,7 @@ pub async fn run_server_on<T: PlatformOps>(
         .with_path_policy(network.path_policy)
         .with_max_security_level(network.max_security_level)
         .with_link_manager(LinkManagerMode::production()?)
+        .with_server_id(server_id)
         .with_backend(backend)
         .with_server_argon_settings(server_argon_settings)
         // The same refusal of password-less transient accounts as the native server: a
@@ -1058,6 +1060,7 @@ pub async fn run_server_with_site_verify(
     let server_identity =
         kernel::server_identity::key_file::native_identity(config.identity.as_ref(), issued_at_s)
             .map_err(NetworkError::msg)?;
+    let server_id = server_identity.resume_id();
     let mut kernel = workspace_kernel(
         &config,
         workspace_structure,
@@ -1112,6 +1115,7 @@ pub async fn run_server_with_site_verify(
                 .map_err(|e| NetworkError::msg(e.to_string()))?,
         )
         .with_link_manager(LinkManagerMode::production()?)
+        .with_server_id(server_id)
         .with_backend(backend_type_for_node_builder)
         .with_server_misc_settings(ServerMiscSettings {
             pq_sign_in: sign_in.pq_sign_in,

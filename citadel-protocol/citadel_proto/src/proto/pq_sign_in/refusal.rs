@@ -30,6 +30,7 @@ pub(crate) fn failure<R: Ratchet, T: PlatformOps>(
         resume_grant: None,
         code: Some(err.code_u16()),
         web_endpoint: None,
+        server_id: None,
     };
     packet_crafter::do_connect::craft_final_status_packet(
         ratchet,

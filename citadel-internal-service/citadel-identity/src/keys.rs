@@ -76,10 +76,16 @@ impl MlDsa65Pk {
     }
 }
 
-/// `base32_lower_nopad(SHA3-256("citadel-identity-fp-v1" ‖ 0x00 ‖ pk)[..10])`: 16 characters.
+/// `SHA3-256("citadel-identity-fp-v1" ‖ 0x00 ‖ pk)`: the whole digest a [`fingerprint`] shows the
+/// first ten bytes of. A server's is the id its sessions resume under (reattach v3), so a resume
+/// proof made for one server key opens under no other.
+pub fn server_id(pk: &MlDsa65Pk) -> [u8; 32] {
+    sha3_256(&[FINGERPRINT_DOMAIN, &[0], &pk.0[..]])
+}
+
+/// `base32_lower_nopad(server_id(pk)[..10])`: 16 characters.
 pub fn fingerprint(pk: &MlDsa65Pk) -> String {
-    let digest = sha3_256(&[FINGERPRINT_DOMAIN, &[0], &pk.0[..]]);
-    base32_lower_nopad(&digest[..FINGERPRINT_BYTES])
+    base32_lower_nopad(&server_id(pk)[..FINGERPRINT_BYTES])
 }
 
 /// The fingerprint in groups of four for people to compare: `abcd-efgh-ijkl-mnop`.

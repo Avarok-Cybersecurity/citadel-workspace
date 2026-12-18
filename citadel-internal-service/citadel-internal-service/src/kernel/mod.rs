@@ -699,6 +699,9 @@ pub struct Connection<R: Ratchet> {
     /// Connect whatever the sign-in method; `None` only if the account record could not be read,
     /// and then the session's exchanges go unsigned (kernel/p2p_kex).
     pub(crate) p2p_kex_signer: Option<citadel_sdk::prelude::AccountSigningKey>,
+    /// The id the session's server resumes it under, as the server named itself at connect;
+    /// `None` from one that named none. Held to the pinned key (identity/challenge.rs).
+    pub(crate) resumes_under: Option<citadel_sdk::prelude::ServerId>,
     pub(crate) link: reconnect::LinkState,
     /// Whether the protocol is healing the link; apart from `link` (kernel/reconnect/heal.rs says why).
     pub(crate) heal: reconnect::heal::Heal,
@@ -802,6 +805,7 @@ impl<R: Ratchet> Connection<R> {
             sign_in,
             revfs_key,
             p2p_kex_signer: None,
+            resumes_under: None,
             link: reconnect::LinkState::Up,
             heal: reconnect::heal::Heal::default(),
             handoff: reconnect::Handoff::default(),

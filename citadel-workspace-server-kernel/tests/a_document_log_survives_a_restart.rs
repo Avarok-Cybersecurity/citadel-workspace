@@ -42,6 +42,7 @@ async fn boot(db: &std::path::Path) -> (Kernel, tokio::task::JoinHandle<()>) {
         .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
         .with_node_type(NodeType::server(addr).expect("server node type"))
+        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
         .with_server_limits(
             citadel_workspace_server_kernel::server_limits::production_server_limits(),
         )

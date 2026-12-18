@@ -8,6 +8,8 @@
 //! - T6: remove the `account_server::held` check from `RegisterIdentity` → the re-created
 //!   server accepts the name and the stored account is overwritten.
 //! - T14: skip the challenge in `connect_identity` → the key-swapped server is accepted.
+//! - Reattach v3: skip `resumes_under_the_pinned_key` in `post_connect::challenge` → the server
+//!   resuming under another key is accepted.
 
 use crate::identity;
 use crate::support;
@@ -184,6 +186,39 @@ async fn a_key_swapped_server_is_disconnected_and_nothing_is_repinned() -> Resul
     );
     let after = account_of(&mut sink, &mut stream, cid).await?;
     assert_eq!(after.identity, before.identity, "never re-pinned");
+    let _ = std::fs::remove_dir_all(&store);
+    Ok(())
+}
+
+/// Reattach v3: a server that proves its pinned key but resumes its sessions under another key's
+/// id is disconnected as a key-swapped one is: its sessions' resume proofs would not be bound to
+/// the pinned server. The warning names the key the sessions resume under.
+#[tokio::test]
+async fn a_server_resuming_under_another_key_is_refused() -> Result<(), Box<dyn Error>> {
+    common::setup_log();
+    let seed = Arc::new(Mutex::new([26; 32]));
+    let a = spawn_challenge_server(None, seed.clone()).await?;
+    let resumes_under_fp = a.fp();
+    *seed.lock() = [27; 32];
+    let store = support::temp_store();
+    let (agent, _node) = spawn_identity_agent(&store).await?;
+    let (mut sink, mut stream) = open(agent).await?;
+    create_identity(&mut sink, &mut stream).await?;
+    let request_id = Uuid::new_v4();
+    common::send(&mut sink, register_identity(request_id, &a, "alice")).await?;
+    let warning = support::expect(&mut stream, |r| match r {
+        InternalServiceResponse::ServerIdentityMismatchNotification(w) => Some(Ok(w)),
+        InternalServiceResponse::ConnectSuccess(s) if s.request_id == Some(request_id) => {
+            Some(Err(format!("the server was accepted as {}", s.cid)))
+        }
+        _ => None,
+    })
+    .await??;
+    assert_eq!(warning.pinned_fp, a.fp());
+    assert_eq!(warning.offered_fp, resumes_under_fp);
+    let refused = signed_in(&mut stream, request_id).await?;
+    let refused = refused.err().ok_or("the sign-in succeeded")?;
+    assert!(refused.contains("resume under another key"), "{refused}");
     let _ = std::fs::remove_dir_all(&store);
     Ok(())
 }

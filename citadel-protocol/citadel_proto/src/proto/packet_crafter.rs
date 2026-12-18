@@ -562,6 +562,11 @@ pub(crate) mod do_connect {
         #[serde(deserialize_with = "ok_or_default")]
         #[serde(default)]
         pub web_endpoint: Option<String>,
+        /// A SUCCESS's word on the identity this server resumes sessions under
+        /// (`link::ServerId`). Sealed with the rest, so no one between can change or strip it.
+        #[serde(deserialize_with = "ok_or_default")]
+        #[serde(default)]
+        pub server_id: Option<crate::proto::link::ServerId>,
     }
 
     /// What a final status says beyond its message: a SUCCESS's grant, a FAILURE's code.
@@ -570,6 +575,7 @@ pub(crate) mod do_connect {
         pub resume_grant: Option<citadel_user::auth::pq::resume::ResumeGrant>,
         pub code: Option<u16>,
         pub web_endpoint: Option<citadel_io::WebSocketEndpoint>,
+        pub server_id: Option<crate::proto::link::ServerId>,
     }
 
     pub(crate) use citadel_user::wire_compat::ok_or_default;
@@ -602,6 +608,7 @@ pub(crate) mod do_connect {
             resume_grant: detail.resume_grant,
             code: detail.code,
             web_endpoint: detail.web_endpoint.map(|endpoint| endpoint.to_string()),
+            server_id: detail.server_id,
         };
 
         let cmd_aux = if success {

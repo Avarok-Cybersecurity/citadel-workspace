@@ -10,7 +10,7 @@ use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_user::serialization::SyncIO;
 
-const SERVER: ServerId = ServerId([0x5E; 32]);
+const SERVER: ServerId = ServerId::new([0x5E; 32]);
 const LINK: Challenge = Challenge([3; 32]);
 
 fn binding(v: u32) -> ResumeBinding {
@@ -95,7 +95,7 @@ fn a_tampered_count_in_a_resume_is_refused() {
             "{moved:?}"
         );
     }
-    let elsewhere = ServerId([0x5F; 32]);
+    let elsewhere = ServerId::new([0x5F; 32]);
     assert!(
         !proof_opens(&server, &elsewhere, &b, &token, Some(&LINK), &proof),
         "another server"

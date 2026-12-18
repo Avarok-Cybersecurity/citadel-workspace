@@ -616,7 +616,7 @@ pub mod prelude {
     pub use crate::proto::link::reattach::heal_event::{HealFailure, HealStep, LinkHealEvent};
     pub use crate::proto::link::reattach::ReattachRefusal;
     pub use crate::proto::link::{
-        AbortGuard, LinkManagerMode, ManagedLinks, ManagedLinksError, RuntimeClock,
+        AbortGuard, LinkManagerMode, ManagedLinks, ManagedLinksError, RuntimeClock, ServerId,
         PRODUCTION_LINK_POLICY,
     };
     pub use crate::proto::misc::panic_future::ExplicitPanicFuture;
