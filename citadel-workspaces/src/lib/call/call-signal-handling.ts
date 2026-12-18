@@ -9,7 +9,7 @@
 
 import { stillInCall } from './participant-presence';
 import type { CallSignalPayload } from '@/types/p2p-commands';
-import type { CallMediaKinds } from '@/types/call-signals';
+import { readPeerMediaReport, type CallMediaKinds, type PeerMediaReport } from '@/types/call-signals';
 import { eventEmitter } from '@/lib/event-emitter';
 import { glareWinner } from './call-state';
 import { callHomeFor } from './room-names';
@@ -89,13 +89,17 @@ export async function handleInboundSignal(
       });
       return;
 
-    case 'CallHeartbeat':
+    case 'CallHeartbeat': {
+      const media: PeerMediaReport | null = readPeerMediaReport(signal.media);
       // "Still here" was consumed by peerSeen above. It may also carry how our
       // stream is arriving for them, which is the only feedback the sender-side
       // quality ladder ever gets — the transport reports neither loss nor
       // playout delay, so without this the encoder never leaves its top rung.
       if (signal.link) m.linkReported(from, signal.link);
+      // Read, not trusted: an older or a hostile peer may send anything here.
+      if (media !== null) m.health.reported(from, media);
       return;
+    }
 
     case 'CallKeyframeRequest':
       // Straight through to the encoder owner. Buffering these was both a

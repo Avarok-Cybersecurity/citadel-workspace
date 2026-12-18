@@ -37,7 +37,7 @@ describe('video paused for the link', () => {
   beforeEach(() => {
     keyframes.length = 0;
     told = [];
-    encoder = new SendEncoder(() => undefined, (paused: boolean) => told.push(paused));
+    encoder = new SendEncoder(() => undefined, (paused: boolean) => told.push(paused), () => undefined);
     encoder.configure([{ codec: 'vp09.00.31.08', hardware: false }], 'vp09.00.31.08');
     sent();
   });

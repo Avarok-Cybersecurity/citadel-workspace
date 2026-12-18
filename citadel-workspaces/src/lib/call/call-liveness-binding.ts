@@ -8,6 +8,7 @@
  */
 
 import type { CallSignalPayload } from '@/types/p2p-commands';
+import type { PeerMediaReport } from '@/types/call-signals';
 import { RING_TIMEOUT_MS } from './call-constants';
 import { CallLiveness } from './call-liveness';
 import type { CallManagerInternals } from './call-manager-internals';
@@ -84,9 +85,10 @@ export class CallLivenessBinding {
           const link: "good" | "fair" | "poor" | "lost" | undefined = internals().observedLink(cid);
           // Key omitted rather than set to undefined: this is CBOR-encoded, and
           // an explicit undefined is a value on the wire, not an absence.
+          const media: PeerMediaReport = internals().health.reportFor(cid);
           const beat: CallSignalPayload = link
-            ? { kind: 'CallHeartbeat', call_id: state.callId, link }
-            : { kind: 'CallHeartbeat', call_id: state.callId };
+            ? { kind: 'CallHeartbeat', call_id: state.callId, link, media }
+            : { kind: 'CallHeartbeat', call_id: state.callId, media };
           // Best-effort: a heartbeat that fails to send looks to the peer like
           // one lost in transit, and their timeout already covers that case.
           void options.transport.sendSignal(cid, beat).catch(() => undefined);

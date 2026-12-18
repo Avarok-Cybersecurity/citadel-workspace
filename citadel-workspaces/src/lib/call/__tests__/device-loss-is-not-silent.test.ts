@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { CallSession } from '../call-session';
+import { CallMediaStats } from '../call-media-stats';
 
 interface FakeTrack {
   kind: string;
@@ -42,7 +43,7 @@ function makeTrack(kind: 'audio' | 'video'): FakeTrack {
 
 let tracks: FakeTrack[] = [];
 
-function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged: Mock; onCaptureFailed: Mock; onNeedKeyframe: Mock; onTrackEnded: Mock; onVideoPausedForLink: Mock; } {
+function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged: Mock; onCaptureFailed: Mock; onNeedKeyframe: Mock; onTrackEnded: Mock; onVideoPausedForLink: Mock; stats: CallMediaStats; } {
   return {
     onFrame: vi.fn(),
     onStreamsChanged: vi.fn(),
@@ -51,6 +52,7 @@ function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged
     onNeedKeyframe: vi.fn(),
     onTrackEnded: vi.fn(),
     onVideoPausedForLink: vi.fn(),
+    stats: new CallMediaStats(),
   };
 }
 

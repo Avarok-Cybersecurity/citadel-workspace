@@ -58,7 +58,7 @@ function sendPath(): SendEncoder {
     senderConfig: { getCurrentCid: async () => ME } as MessageSenderConfig,
     relayFor: async (): Promise<null> => null,
   });
-  return new SendEncoder((frame: WireFrame) => transport.sendFrame(PEER, frame, false), () => {});
+  return new SendEncoder((frame: WireFrame) => transport.sendFrame(PEER, frame, false), () => {}, () => {});
 }
 
 function expectAudioOnTheSocket(count: number): void {

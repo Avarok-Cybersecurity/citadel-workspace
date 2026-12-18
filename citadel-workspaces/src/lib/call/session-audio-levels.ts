@@ -16,6 +16,8 @@ export interface AudioLevelReporter {
 
 export function createAudioLevelReporter(
   onSpeakingChanged: (speaking: boolean) => void,
+  /** Every block's level and format, for the call's health readout. */
+  onLevel: (rms: number, format: { sampleRate: number; channels: number }) => void,
 ): AudioLevelReporter {
   const detector: SpeakingDetector = createSpeakingDetector();
   /** Reused across blocks; copyTo allocates otherwise, tens of times a second. */
@@ -34,7 +36,9 @@ export function createAudioLevelReporter(
         }
         const block: Float32Array = scratch.subarray(0, samples);
         data.copyTo(block, { planeIndex: 0, format: 'f32-planar' });
-        const changed: boolean | null = detector.observe(rmsOf(block), Date.now());
+        const level: number = rmsOf(block);
+        onLevel(level, { sampleRate: data.sampleRate, channels: data.numberOfChannels });
+        const changed: boolean | null = detector.observe(level, Date.now());
         if (changed !== null) onSpeakingChanged(changed);
       } catch (error) {
         // A format this browser will not hand us as f32-planar. The call is

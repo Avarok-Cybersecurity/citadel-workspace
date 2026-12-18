@@ -84,7 +84,7 @@ export class CallManager {
   private internals(): CallManagerInternals {
     const o: CallManagerOptions = this.options;
     return {
-      transport: o.transport, selfCid: o.selfCid, capabilities: o.capabilities,
+      transport: o.transport, selfCid: o.selfCid, capabilities: o.capabilities, health: o.health,
       codecs: this.codecs, openSessions: this.openSessions, openingSessions: this.openingSessions,
       now: o.now, schedule: o.schedule, getState: () => this.state,
       apply: (event) => this.apply(event),

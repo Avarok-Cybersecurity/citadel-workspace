@@ -22,6 +22,7 @@ import { CallLivenessBinding } from '../call-liveness-binding';
 import { RING_TIMEOUT_MS } from '../call-constants';
 import type { CallState } from '../call-state';
 import type { CallManagerInternals } from '../call-manager-internals';
+import { NO_CALL_HEALTH } from './no-call-health';
 
 const CONNECTED: bigint = 100n;
 const STRAGGLER: bigint = 200n;
@@ -58,6 +59,7 @@ function harness(): Harness {
     },
     openSessions: new Set<bigint>(),
     observedLink: (): undefined => undefined,
+    health: NO_CALL_HEALTH,
     getState: (): CallState => state('active', 'invited'),
     apply: (event: { type: string; cid?: bigint }): void => {
       if (event.type === 'peer-left' && event.cid !== undefined) lost.push(event.cid);

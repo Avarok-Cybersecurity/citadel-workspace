@@ -4,7 +4,7 @@
  * tooltip would carry (the path, the speaker) is written out here.
  */
 import { useState, type ReactNode } from 'react';
-import { Gauge, MonitorUp, MonitorX, Settings, Video, VideoOff, Volume2 } from 'lucide-react';
+import { Activity, Gauge, MonitorUp, MonitorX, Settings, Video, VideoOff, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
 import type { CallMediaKinds } from '@/types/p2p-commands';
@@ -25,6 +25,8 @@ interface CallMoreTrayProps {
   path: ChatPathLabel | null;
   /** Opens the network path dialog from the path line; absent where it is not wired up. */
   onOpenPath?: () => void;
+  /** Opens the call's health readout (CallHealthDialog). */
+  onOpenHealth: () => void;
   /** Closes the tray: any choice made here is the end of the errand. */
   onDone: () => void;
 }
@@ -47,12 +49,12 @@ function PlainButton({ label, onClick, Icon, testId, expanded }: { label: string
   );
 }
 
-export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggleScreenShare, onOpenVideoSettings, onOpenSettings, path, onOpenPath, onDone }: CallMoreTrayProps): JSX.Element {
+export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggleScreenShare, onOpenVideoSettings, onOpenSettings, path, onOpenPath, onOpenHealth, onDone }: CallMoreTrayProps): JSX.Element {
   const [outputsOpen, setOutputsOpen] = useState<boolean>(false);
   const after = (act: () => void) => (): void => { act(); onDone(); };
   return (
     <div id={id} className="border-b border-border bg-primary/5 px-3 pb-[10px] pt-2" data-testid="call-more-tray">
-      {/* One row of equal columns, however many controls this call offers (3 to 5): none is left alone on a second row. */}
+      {/* One row of equal columns, however many controls this call offers (4 to 6): none is left alone on a second row. */}
       <div className="flex gap-[6px]" data-testid="call-more-row">
         {outputControlOffered() && (
           <Slot caption="Speaker"><PlainButton label="Speaker" Icon={Volume2} testId="call-output" expanded={outputsOpen} onClick={(): void => setOutputsOpen(!outputsOpen)} /></Slot>
@@ -66,6 +68,7 @@ export function CallMoreTray({ id, media, camera, share, onToggleCamera, onToggl
             testId="call-toggle-camera" label="Camera" OnIcon={Video} OffIcon={VideoOff} tone="media" size="phone" />
         </Slot>
         <Slot caption="Quality"><PlainButton label="Video quality" Icon={Gauge} testId="call-video-settings" onClick={after(onOpenVideoSettings)} /></Slot>
+        <Slot caption="Health"><PlainButton label="Call health" Icon={Activity} testId="call-health-open" onClick={after(onOpenHealth)} /></Slot>
         {onOpenSettings && <Slot caption="Settings"><PlainButton label="Chat settings" Icon={Settings} testId="call-chat-settings" onClick={after(onOpenSettings)} /></Slot>}
       </div>
       {outputsOpen && <CallOutputList onChosen={onDone} />}

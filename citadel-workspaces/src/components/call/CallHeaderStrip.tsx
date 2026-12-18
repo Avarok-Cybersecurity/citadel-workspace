@@ -9,7 +9,7 @@
  */
 import '@/styles/call-strip.css';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Maximize2, Phone, PhoneOff, Video } from 'lucide-react';
+import { Activity, Maximize2, Phone, PhoneOff, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useCall } from '@/lib/call/call-context';
@@ -26,6 +26,7 @@ import { useVideoHiddenByChoice, videoHiddenFor } from './use-call-layout';
 import { CallControls } from './CallControls';
 import { CallStripStatus } from './CallStripStatus';
 import { CallMoreTray } from './CallMoreTray';
+import { CallHealthSection } from './CallHealthSection';
 import { CallAvatarStack, CallFace, CallParticipantsTray } from './CallAvatarStack';
 import { CallOutputMenu, outputControlOffered } from './CallOutputControl';
 import { VideoSettingsModal } from './VideoSettingsModal';
@@ -54,6 +55,7 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
   const [trayOpen, setTrayOpen] = useState<boolean>(false);
   const [peopleOpen, setPeopleOpen] = useState<boolean>(false);
   const [qualityOpen, setQualityOpen] = useState<boolean>(false);
+  const [healthOpen, setHealthOpen] = useState<boolean>(false);
   // Tells the navigated-away strip to stand down: the call's own surface is on screen.
   useEffect(() => registerCallStage(), []);
   const statusSince: number = useStatusSince(call.status);
@@ -92,6 +94,11 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
               <Maximize2 className={cn('h-4 w-4', !phone && 'mr-1.5')} aria-hidden="true" />{!phone && 'Show video'}
             </Button>
           )}
+          {live && !phone && (
+            <Button variant="ghost" size="icon" onClick={(): void => setHealthOpen(true)} data-testid="call-health-open" aria-label="Call health" className="h-[36px] w-[36px] rounded-full">
+              <Activity className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
           {phase === 'incoming' && peer !== undefined ? (
             <IncomingActions title={title} media={peer.media} onAccept={(media: CallMediaKinds): void => void accept(media)} onDecline={(): void => void decline()} phone={phone} />
           ) : (
@@ -125,8 +132,9 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
       {phone && trayOpen && phase !== 'incoming' && (
         <CallMoreTray id={trayId} media={call.selfMedia} camera={controls.camera} share={controls.share}
           onToggleCamera={(): void => void toggleCamera()} onToggleScreenShare={(): void => void toggleScreenShare()}
-          onOpenVideoSettings={(): void => setQualityOpen(true)} onOpenSettings={onOpenSettings} path={group ? null : path} onOpenPath={onOpenPath} onDone={(): void => setTrayOpen(false)} />
+          onOpenVideoSettings={(): void => setQualityOpen(true)} onOpenSettings={onOpenSettings} path={group ? null : path} onOpenPath={onOpenPath} onOpenHealth={(): void => setHealthOpen(true)} onDone={(): void => setTrayOpen(false)} />
       )}
+      <CallHealthSection call={call} live={live} open={healthOpen} onOpenChange={setHealthOpen} />
       {group && peopleOpen && <CallParticipantsTray id={`${trayId}-people`} people={others} />}
       <VideoSettingsModal open={qualityOpen} onOpenChange={setQualityOpen} quality={videoQuality} onQualityChange={setVideoQuality} />
     </section>

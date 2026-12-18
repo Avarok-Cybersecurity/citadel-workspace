@@ -20,6 +20,7 @@ import { callOutcomeMessage, callOutcomePeerName } from '../call-outcome-message
 import type { CallTransport } from '../call-transport';
 import type { CallState } from '../call-state';
 import { DIRECT_CALL } from '../call-state';
+import { NO_CALL_HEALTH } from './no-call-health';
 
 const BOB: bigint = 2n;
 
@@ -31,6 +32,7 @@ function caller(): { manager: CallManager; callId: () => string } {
     sendSignal: vi.fn().mockResolvedValue(undefined),
   } as unknown as CallTransport;
   const manager: CallManager = new CallManager({
+    health: NO_CALL_HEALTH,
     transport,
     selfCid: 1n,
     capabilities: { audio: ['opus'], video: [] },
