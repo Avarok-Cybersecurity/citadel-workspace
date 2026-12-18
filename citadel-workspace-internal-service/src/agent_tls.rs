@@ -10,9 +10,9 @@
 //! dashboard's control-plane HTTPS, which takes the post-quantum group alone
 //! ([`control_plane_tls`]).
 //!
-//! X25519 stays in [`provider`] for the ends that cannot do ML-KEM yet: the workspace server,
-//! whose rustls has ring alone (agent_tls_tests.rs proves it is still reached), and browsers
-//! without it. The control plane is Cloudflare, which offers X25519MLKEM768, so its connection
+//! X25519 and the NIST curves stay in [`provider`] for the ends that cannot do ML-KEM yet: the
+//! workspace server, whose rustls has ring alone (agent_tls_tests.rs proves it is still reached),
+//! browsers without it, and clients that offer only the NIST curves (Windows' Schannel). The control plane is Cloudflare, which offers X25519MLKEM768, so its connection
 //! refuses everything else.
 
 use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
@@ -20,10 +20,18 @@ use rustls::crypto::CryptoProvider;
 use rustls::{ClientConfig, NamedGroup, RootCertStore};
 use std::sync::Arc;
 
-/// The agent's provider: aws-lc-rs, offering X25519MLKEM768 and then X25519.
+/// The agent's provider: aws-lc-rs, offering X25519MLKEM768 first, then the classical groups
+/// every TLS 1.3 client has at least one of. It also serves the browser transports, and a client
+/// whose stack offers only the NIST curves (Windows' Schannel, which the Windows agent's own
+/// handshake smoke runs through curl) must still find a group in common.
 pub fn provider() -> Arc<CryptoProvider> {
     Arc::new(CryptoProvider {
-        kx_groups: vec![kx_group::X25519MLKEM768, kx_group::X25519],
+        kx_groups: vec![
+            kx_group::X25519MLKEM768,
+            kx_group::X25519,
+            kx_group::SECP256R1,
+            kx_group::SECP384R1,
+        ],
         ..default_provider()
     })
 }

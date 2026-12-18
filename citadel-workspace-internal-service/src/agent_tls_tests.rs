@@ -79,6 +79,31 @@ fn the_process_provider_still_reaches_todays_ring_only_workspace_server() {
     );
 }
 
+/// The browser transports serve with [`provider`]. A client offering only the NIST curves, as
+/// Windows' Schannel does, got `NoKxGroupsInCommon` from a provider of X25519MLKEM768 and X25519.
+///
+/// Control: drop `SECP256R1` and `SECP384R1` from `provider` → this handshake fails.
+#[test]
+fn the_agent_serves_a_client_that_offers_only_the_nist_curves() {
+    let (cert, key, roots) = certificate();
+    let nist_only = Arc::new(CryptoProvider {
+        kx_groups: vec![
+            rustls::crypto::aws_lc_rs::kx_group::SECP256R1,
+            rustls::crypto::aws_lc_rs::kx_group::SECP384R1,
+        ],
+        ..rustls::crypto::aws_lc_rs::default_provider()
+    });
+    let client = ClientConfig::builder_with_provider(nist_only)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    assert_eq!(
+        handshake(client, server(provider(), cert, key)),
+        Ok(NamedGroup::secp256r1)
+    );
+}
+
 #[test]
 fn installing_is_idempotent_and_installs_the_agents_provider() {
     install().unwrap();
