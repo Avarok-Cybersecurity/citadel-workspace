@@ -1,10 +1,11 @@
 ---
 before: 400.46
-after: 401.97
+after: 405.33
 ---
 One entry for the 0.15.31 release branch. It replaces the operator dashboard and unread branches'
-combined entry (400.45 to 401.13 KB) and the secure-link branch's (400.46 to 401.31 KB), so that
-one measured figure describes the tree that ships.
+combined entry (400.45 to 401.13 KB), the secure-link branch's (400.46 to 401.31 KB) and the
+one-way-audio branch's (400.51 to 403.95 KB), so that one measured figure describes the tree that
+ships.
 What reaches the landing page, and why each part cannot load later:
 - The /operator route (feat/operator-dashboard): its path in app-route-paths.json, its tab title in
   DocumentTitle.tsx, and the lazy import and <Route> in app-routes.tsx. The page, its charts and
@@ -19,12 +20,21 @@ What reaches the landing page, and why each part cannot load later:
   through the router, so the catcher watches every navigation from the first render. It carries the
   in-place opener and the pending-link subscription the sign-in hook reads. Recording a recovered
   path (P2PAutoConnectService.recordPath) is in a singleton the landing page already loads.
+- The call health counters and the many-channel microphone fix (fix/one-way-audio): the counters
+  every call keeps from its first frame (lib/call/call-media-stats.ts, call-health.ts,
+  components/call/call-health-deps.ts, call-playback.ts) are built with the call manager when the
+  call runtime starts; the heartbeat's optional `media` report and its reader (types/call-signals.ts)
+  run for every call; the downmix (lib/call/audio-downmix.ts, audio-send.ts) sits in the send
+  encoder; the busy rule (lib/call/held-call.ts) and notice (components/call/busy-notice.ts) run
+  when an invite arrives, which can be on the landing page; CallDock.tsx and ScreenShareView.tsx
+  change class strings only. The readout itself is a lazy chunk loaded only while a call is live.
+  Moving the counters behind the runtime's first call is the way to give these bytes back.
 Nothing else here reaches the landing path: the relay IP popover and the WebTransport badge load
 with the network path view, the workspace link card and the transfer card states with the chat,
-and the reattach, TLS and transfer scheduler changes are Rust. The figures agree: the two replaced
-entries add 0.68 and 0.85 KB, and the merged tree grew 1.51 KB.
+and the reattach, TLS and transfer scheduler changes are Rust. The figures agree: the three replaced
+entries add 0.68, 0.85 and 3.44 KB (4.97 KB), and the merged tree grew 4.85 KB.
 Measured with `npm run check:bundle` after `npx vite build`, same machine and lockfile, twice each:
 origin/master 9738abcc8 at 400.43, 400.44, 400.45 and 400.46 KB across this branch's measurements;
 the release branch with every fold (operator, unread, reattach integrity and v3, lighthouse, relay
-IPs, secure links, transfer, WebTransport edge) at 401.95 and 401.95 KB. The entry takes the
+IPs, secure links, transfer, WebTransport edge, one-way audio) at 405.31 and 405.30 KB. The entry takes the
 largest master figure, and the merged figure plus 0.02 KB for build-clock jitter.
