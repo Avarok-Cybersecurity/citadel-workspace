@@ -49,7 +49,8 @@ describe('sender-side ticks', () => {
     const ctx: TickCorrelation = correlation();
     ctx.requestIdToTransferId.set('send-1', 'transfer-1');
     ctx.foreignRequestIds.add('revfs-reception');
-    expect(parseTickNotification(tick({ TransferTick: [1, 2, 9] }, 'send-1'), ctx)).toMatchObject({
+    // A tick names the group just finished, counted from 0.
+    expect(parseTickNotification(tick({ TransferTick: [0, 2, 9] }, 'send-1'), ctx)).toMatchObject({
       kind: 'progress', direction: 'outgoing', transferId: 'transfer-1', percentage: 50,
     });
   });
