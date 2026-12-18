@@ -62,6 +62,8 @@ pub(crate) mod outbound_budget;
 mod outbound_budget_tests;
 pub(crate) mod outbound_primary;
 mod outbound_primary_tests;
+pub(crate) mod outbound_receiver;
+mod outbound_receiver_tests;
 pub(crate) mod outbound_sender;
 pub(crate) mod outbound_total;
 pub(crate) mod outbound_udp_sender;

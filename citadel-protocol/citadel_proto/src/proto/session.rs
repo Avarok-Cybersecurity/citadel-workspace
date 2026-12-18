@@ -102,7 +102,9 @@ use citadel_crypt::endpoint_crypto_container::EndpointRatchetConstructor;
 use citadel_crypt::messaging::MessengerLayerOrderedMessage;
 use citadel_crypt::prelude::ConstructorOpts;
 use citadel_crypt::ratchets::ratchet_manager::RatchetMessage;
-use citadel_crypt::scramble::streaming_crypt_scrambler::{scramble_encrypt_source, ObjectSource};
+use citadel_crypt::scramble::streaming_crypt_scrambler::{
+    scramble_encrypt_source, ObjectSource, PEER_BYTES_PER_GROUP,
+};
 use citadel_io::time::{SystemTime, UNIX_EPOCH};
 use citadel_types::crypto::{HeaderObfuscatorSettings, PreSharedKey, SecBuffer, SecurityLevel};
 use citadel_types::proto::timing::FILE_GROUP_CHECK_PERIOD;
@@ -1745,7 +1747,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
     ) -> Result<(), NetworkError> {
         // A source with no path (an object a backend holds, or bytes in memory) has nothing on
         // disk to validate; it reports its own length when read.
-        let max_group_size = source.required_group_size().or(max_group_size);
+        let max_group_size = source.required_group_size().or(max_group_size).or_else(|| {
+            // A chat file to a peer goes in small groups, so a message sent beside it is not
+            // queued behind most of it (see `PEER_BYTES_PER_GROUP`).
+            let chat_file_to_peer = virtual_target.is_peer_connection()
+                && matches!(transfer_type, TransferType::FileTransfer);
+            chat_file_to_peer.then_some(PEER_BYTES_PER_GROUP)
+        });
         let created = match source.path() {
             Some(source_path) => {
                 T::open_and_validate_for_transfer(&source_path, virtual_object_metadata.as_ref())?

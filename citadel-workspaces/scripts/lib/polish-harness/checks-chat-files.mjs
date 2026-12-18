@@ -129,4 +129,30 @@ async function stagedFilesFitTheComposer({ page, url, viewport }) {
   assert.deepEqual(await bubbles.evaluateAll((els) => els.map((el) => el.getAttribute('title'))), ['plan.txt', LONG_NAME]);
 }
 
-export const CHAT_FILE_CHECKS = { thePictureViewerFitsTheScreen, aPictureSitsInItsBubble, theAlwaysAcceptQuestionFits, stagedFilesFitTheComposer };
+const CARD_COPY = {
+  'starting-received': 'Starting download…', 'under-way-received': 'Downloading...', 'done-received': 'Downloaded', 'failed-received': 'Transfer failed: the sender went offline',
+  'starting-sent': 'Starting to send…', 'under-way-sent': 'Sending...', 'done-sent': 'Sent successfully', 'failed-sent': 'Transfer failed: the sender went offline',
+};
+
+/**
+ * Each transfer card says one thing, readable whole, inside the viewport: its state's line, a bar
+ * only while bytes are moving, and on a finished download an action named for what it does.
+ */
+async function eachTransferCardSaysOneThing({ page, url, viewport }) {
+  await page.goto(url('transfer-card-states'));
+  await page.locator('[data-card]').nth(7).waitFor({ state: 'visible' });
+  for (const [name, copy] of Object.entries(CARD_COPY)) {
+    const card = page.locator(`[data-card="${name}"]`);
+    const line = card.getByText(copy, { exact: true });
+    await line.waitFor({ state: 'visible', timeout: 3000 });
+    const box = await card.getByTestId('file-transfer-bubble').boundingBox();
+    assert.ok(inside(box, { x: 0, y: 0, width: viewport.width, height: Number.MAX_SAFE_INTEGER }), `${name}: the card ${JSON.stringify(box)} leaves the ${viewport.width}px viewport`);
+    assert.ok(await line.evaluate((el) => el.scrollWidth <= el.clientWidth), `${name}: "${copy}" is cut short`);
+    assert.equal(await card.getByRole('progressbar').count(), name.startsWith('under-way') ? 1 : 0, `${name}: wrong number of progress bars`);
+    assert.equal(await card.getByText(/click to download/i).count(), 0, `${name}: offers to download what is downloaded`);
+  }
+  const action = page.locator('[data-card="done-received"]').getByText(/^Click to (save a copy|open in )/);
+  assert.equal(await action.count(), 1, 'the finished download names no action');
+}
+
+export const CHAT_FILE_CHECKS = { thePictureViewerFitsTheScreen, aPictureSitsInItsBubble, theAlwaysAcceptQuestionFits, stagedFilesFitTheComposer, eachTransferCardSaysOneThing };
