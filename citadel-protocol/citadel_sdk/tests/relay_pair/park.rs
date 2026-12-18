@@ -12,6 +12,7 @@ use citadel_sdk::prelude::*;
 use citadel_sdk::remote_ext::results::PeerConnectSuccess;
 use citadel_sdk::test_common::{node_builder, server_on, wait_for_peers, ManualClock, TestBarrier};
 use futures::future::BoxFuture;
+use futures::StreamExt;
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -26,7 +27,10 @@ pub struct End {
     pub me: usize,
     pub remote: NodeRemote<StackedRatchet>,
     pub conn: CitadelClientServerConnection<StackedRatchet>,
-    pub p2p: PeerConnectSuccess<StackedRatchet>,
+    /// The link's channel, settled: nothing either end sent is still on its way.
+    pub tx: PeerChannelSendHalf<StackedRatchet>,
+    pub rx: PeerChannelRecvHalf<StackedRatchet>,
+    pub cell: P2pPathCell,
     pub state: Arc<NodeState>,
     /// This node's clock.
     pub clock: Arc<ManualClock>,
@@ -48,6 +52,41 @@ async fn resumable(p2p: &PeerConnectSuccess<StackedRatchet>, me: usize) {
     })
     .await
     .unwrap_or_else(|_| panic!("peer {me}: the link never resumed by proof"));
+}
+
+/// Settles the link, so a cut loses nothing in flight: each end sends one message and reads the
+/// other's, then peer 0 leads a rekey round to its end. A message may start a round, and a round
+/// ends with the loser's `LeaderCanFinish` to the leader; peer 0's own round begins only once no
+/// other runs, so when it returns, neither end has anything on its way.
+async fn settle(
+    p2p: PeerConnectSuccess<StackedRatchet>,
+    me: usize,
+) -> Result<
+    (
+        PeerChannelSendHalf<StackedRatchet>,
+        PeerChannelRecvHalf<StackedRatchet>,
+    ),
+    NetworkError,
+> {
+    let remote = p2p.remote;
+    let (mut tx, mut rx) = p2p.channel.split();
+    tx.send(SecBuffer::from(&b"settling"[..])).await?;
+    let read = tokio::time::timeout(STEP_WITHIN, rx.next())
+        .await
+        .expect("the link never carried a message");
+    assert!(read.is_some(), "peer {me}: the link ended while settling");
+    wait_for_peers().await;
+    if me == 0 {
+        tokio::time::timeout(STEP_WITHIN, async {
+            while remote.rekey().await?.is_none() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Ok::<_, NetworkError>(())
+        })
+        .await
+        .expect("the link's rekey never completed")?;
+    }
+    Ok((tx, rx))
 }
 
 /// Moves the server's clock past its grace until `done` holds: the held session's deadline is
@@ -101,12 +140,16 @@ pub async fn run_parked(body: Body) {
             wait_for_peers().await;
             let p2p = connect(&conn, &usernames[1 - me]).await?;
             resumable(&p2p, me).await;
+            let cell = p2p.channel.p2p_path_cell();
+            let (tx, rx) = settle(p2p, me).await?;
             wait_for_peers().await;
             let end = End {
                 me,
                 remote: remote.clone(),
                 conn,
-                p2p,
+                tx,
+                rx,
+                cell,
                 state,
                 clock: own_clock,
                 server_clock,

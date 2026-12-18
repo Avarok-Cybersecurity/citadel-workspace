@@ -3,6 +3,7 @@
 
 use super::includes::*;
 use super::relay_route::{self, ForgedRoute};
+use crate::proto::link::p2p::feed_carry::FeedCarry;
 use crate::proto::peer::direct_journal::{DirectJournal, JournaledMessage};
 use crate::proto::peer::direct_route;
 use crate::proto::peer::negotiation::floor::MessageFloor;
@@ -259,6 +260,13 @@ impl<R: Ratchet> StateContainerInner<R> {
         let (tx_to_outbound, rx_for_outbound) =
             crate::proto::outbound_sender::channel(MAX_OUTGOING_UNPROCESSED_REQUESTS);
         let (rekey_tx, mut rekey_rx) = tokio::sync::mpsc::unbounded_channel::<R>();
+        let p2p_path = P2pPathCell::server_relayed();
+        // A P2P link's feed may outlive this session (`link::p2p::feed_carry`).
+        let feed_carry = matches!(
+            virtual_connection_type,
+            VirtualConnectionType::LocalGroupPeer { .. }
+        )
+        .then(|| FeedCarry::new(sess.ended_involuntarily.clone(), p2p_path.clone()));
         // Ratchet manager's messages, to the outbound sender
         let task_outbound = crate::proto::session_unsent::forward_to_sender(
             rx_from_ratchet_manager_to_outbound,
@@ -267,6 +275,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             self.kernel_tx.clone(),
             virtual_connection_type,
             send_credit.clone(),
+            feed_carry.clone(),
         );
 
         let kernel_tx = self.kernel_tx.clone();
@@ -343,9 +352,13 @@ impl<R: Ratchet> StateContainerInner<R> {
         let is_server = sess.is_server;
 
         let combined_task = async move {
+            tokio::pin!(task_rekey_finished_listener);
             tokio::select! {
-                _ = task_rekey_finished_listener => {}
-                _ = task_outbound => {}
+                _ = &mut task_rekey_finished_listener => {}
+                // A carried link's rekeys are still reported, whichever session it is on.
+                carried = task_outbound => if carried {
+                    task_rekey_finished_listener.await
+                }
             };
 
             citadel_logging::warn!(target: "citadel", "Combined task for {virtual_connection_type} ended (is_server: {is_server})");
@@ -362,7 +375,6 @@ impl<R: Ratchet> StateContainerInner<R> {
             _ => None, // C2S connections don't use P2P disconnect tokens in the channel
         };
 
-        let p2p_path = P2pPathCell::server_relayed();
         if let VirtualConnectionType::LocalGroupPeer { .. } = virtual_connection_type {
             self.relay_index
                 .register(target_cid, p2p_path.byte_counters());
@@ -425,6 +437,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             udp_restored,
             message_floor,
             wave_binding: WaveBinding::Bound,
+            feed_carry,
         });
         if let VirtualConnectionType::LocalGroupPeer { .. } = virtual_connection_type {
             self.peer_closings

@@ -294,7 +294,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     pub(super) admitted: DualCell<bool>,
     /// Set when this session ends involuntarily: its hold's grace expired, or the same device's
     /// newer sign-in displaced it. Its P2P links are parked, not ended (P2P.md §6.1).
-    pub(crate) ended_involuntarily: DualCell<bool>,
+    /// Shared with each P2P link's outbound feed, which reads it when the session stops.
+    pub(crate) ended_involuntarily: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The device this session signed in as, set with `admitted`: with its CID, the session's
     /// key in the session map (`session_map`).
     pub(super) device: DualRwLock<Option<citadel_user::device_cert::DeviceId>>,
@@ -636,7 +637,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             adjacent_nat_type: DualLateInit::default(),
             do_static_hr_refresh_atexit: true.into(),
             admitted: false.into(),
-            ended_involuntarily: false.into(),
+            ended_involuntarily: Default::default(),
             device: DualRwLock::from(None),
             server_id: DualRwLock::from(server_id),
             resume: DualRwLock::from(HeldSessionResume::default()),

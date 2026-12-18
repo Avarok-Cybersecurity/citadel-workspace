@@ -496,6 +496,8 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     pub(crate) message_floor: Arc<MessageFloor>,
     /// How this node seals file and object waves for the peer, from the peer's version.
     pub(crate) wave_binding: WaveBinding,
+    /// P2P: where the link's outbound feed is handed over when its session ends involuntarily.
+    pub(crate) feed_carry: Option<crate::proto::link::p2p::feed_carry::FeedCarry>,
 }
 
 pub(crate) struct UnorderedChannelContainer {

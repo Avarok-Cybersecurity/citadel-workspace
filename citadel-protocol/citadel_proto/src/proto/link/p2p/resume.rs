@@ -41,9 +41,9 @@ enum Step {
 }
 
 /// The versions of the pair's P2P ratchet this node holds, read as admission asks for them.
-struct Held<R: Ratchet> {
-    peer_cid: u64,
-    state: StateContainer<R>,
+pub(crate) struct Held<R: Ratchet> {
+    pub(crate) peer_cid: u64,
+    pub(crate) state: StateContainer<R>,
 }
 
 impl<R: Ratchet> LinkRatchets<R> for Held<R> {

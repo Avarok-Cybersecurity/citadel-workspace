@@ -166,6 +166,26 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                 if !session.is_server {
                     // forward the signal to the kernel, with some exceptions.
                     match &signal {
+                        // A resume of a parked link is this node's, never the application's.
+                        #[cfg(not(target_family = "wasm"))]
+                        PeerSignal::P2pResume {
+                            peer_conn_type,
+                            step,
+                        } => {
+                            let peer_cid =
+                                if peer_conn_type.get_original_session_cid() == session_cid {
+                                    peer_conn_type.get_original_target_cid()
+                                } else {
+                                    peer_conn_type.get_original_session_cid()
+                                };
+                            crate::proto::link::p2p::resume_steps::on_step(
+                                session,
+                                peer_cid,
+                                step.clone(),
+                                ticket,
+                            );
+                            return Ok(PrimaryProcessorResult::Void);
+                        }
                         PeerSignal::Disconnect {
                             peer_conn_type: vconn,
                             disconnect_response: ref resp,
@@ -1766,6 +1786,21 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
     }
     match signal {
         PeerSignal::SignInManagement { .. } => Ok(PrimaryProcessorResult::Void),
+        PeerSignal::P2pResume {
+            peer_conn_type,
+            step,
+        } => {
+            super::server::p2p_resume::route(
+                session,
+                peer_conn_type,
+                step,
+                ticket,
+                &sess_ratchet,
+                timestamp,
+                security_level,
+            )
+            .await
+        }
         PeerSignal::Kex {
             peer_conn_type: conn,
             kex_payload: mut kep,
@@ -2703,7 +2738,7 @@ fn take_turn_config<R: Ratchet, T: PlatformOps>(
 
 #[inline]
 /// This just makes the repeated operation above cleaner. By itself does not send anything; must return the result of this closure directly
-fn reply_to_sender<R: Ratchet>(
+pub(crate) fn reply_to_sender<R: Ratchet>(
     signal: PeerSignal,
     ratchet: &R,
     ticket: Ticket,
@@ -2720,7 +2755,7 @@ fn reply_to_sender<R: Ratchet>(
     Ok(PrimaryProcessorResult::ReplyToSender(packet))
 }
 
-fn reply_to_sender_err<E: ToString, R: Ratchet>(
+pub(crate) fn reply_to_sender_err<E: ToString, R: Ratchet>(
     err: E,
     ratchet: &R,
     ticket: Ticket,

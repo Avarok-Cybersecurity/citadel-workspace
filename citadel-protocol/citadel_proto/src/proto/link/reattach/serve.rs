@@ -44,7 +44,7 @@ pub(crate) async fn server_hold<R: Ratchet, T: PlatformOps>(
     let next = citadel_io::tokio::select! {
         stream = incoming.recv() => stream,
         () = clock.sleep_until(now.after(links.reattach_grace())) => {
-            session.ended_involuntarily.set(true);
+            session.ended_involuntarily.store(true, std::sync::atomic::Ordering::SeqCst);
             None
         }
         _ = stopper.recv() => None,

@@ -61,3 +61,51 @@ impl<R: Ratchet> StateContainerInner<R> {
         true
     }
 }
+
+/// A link taken out of an ending session to be carried to the next (P2P.md §6.2).
+pub(crate) type TakenLink<R> = (
+    u64,
+    VirtualConnection<R>,
+    Option<(Ticket, crate::proto::peer::negotiation::reason::PeerClosing)>,
+);
+
+impl<R: Ratchet> StateContainerInner<R> {
+    /// Takes out every link that resumes by proof, parked: nothing is sent on it until its peer
+    /// commits the resume. Its UDP channel goes with the session.
+    pub(crate) fn take_resumable_links(&mut self) -> Vec<TakenLink<R>> {
+        let resumable: Vec<u64> = self
+            .active_virtual_connections
+            .iter()
+            .filter(|(_, vconn)| {
+                vconn
+                    .endpoint_container
+                    .as_ref()
+                    .is_some_and(|endpoint| endpoint.p2p_path.resumes_by_proof())
+            })
+            .map(|(peer_cid, _)| *peer_cid)
+            .collect();
+        resumable
+            .into_iter()
+            .filter_map(|peer_cid| {
+                self.remove_udp_channel(peer_cid);
+                let vconn = self.active_virtual_connections.remove(&peer_cid)?;
+                if let Some(endpoint) = vconn.endpoint_container.as_ref() {
+                    let _ = endpoint.p2p_path.park_slot().park();
+                }
+                Some((peer_cid, vconn, self.peer_closings.remove(&peer_cid)))
+            })
+            .collect()
+    }
+
+    /// Takes up a link carried from this account's previous session.
+    pub(crate) fn adopt_link(&mut self, (peer_cid, vconn, closing): TakenLink<R>) {
+        if let Some(endpoint) = vconn.endpoint_container.as_ref() {
+            self.relay_index
+                .register(peer_cid, endpoint.p2p_path.byte_counters());
+        }
+        if let Some(closing) = closing {
+            self.peer_closings.insert(peer_cid, closing);
+        }
+        self.active_virtual_connections.insert(peer_cid, vconn);
+    }
+}

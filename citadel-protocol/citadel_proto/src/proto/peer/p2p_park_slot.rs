@@ -5,18 +5,33 @@
 //! would wait on it for good. Each park has its own generation, so the expiry of an earlier park
 //! never ends a later one.
 
-use citadel_io::tokio::sync::watch;
+use citadel_io::tokio::sync::{oneshot, watch};
+use citadel_io::Mutex;
 
-#[derive(Debug)]
 pub(crate) struct ParkSlot {
     /// The generation of the current park, or `None` while the connection runs.
     parked: watch::Sender<Option<u64>>,
+    /// The resuming end: where the peer's answer to its resume goes (`link::p2p::resume_relayed`).
+    answer: Mutex<Option<oneshot::Sender<Vec<u8>>>>,
+    /// The issuing end: the ratchet version of the resume it answered, whose confirmation commits.
+    answered_at: Mutex<Option<u32>>,
+}
+
+// By hand: the browser's `Mutex` has no `Debug`.
+impl std::fmt::Debug for ParkSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ParkSlot")
+            .field("parked", &self.parked())
+            .finish()
+    }
 }
 
 impl Default for ParkSlot {
     fn default() -> Self {
         Self {
             parked: watch::Sender::new(None),
+            answer: Mutex::new(None),
+            answered_at: Mutex::new(None),
         }
     }
 }
@@ -40,6 +55,31 @@ impl ParkSlot {
     /// The current park's generation.
     pub(crate) fn parked(&self) -> Option<u64> {
         *self.parked.borrow()
+    }
+
+    /// The resuming end waits for the peer's answer here; a later wait replaces an earlier one.
+    pub(crate) fn await_answer(&self) -> oneshot::Receiver<Vec<u8>> {
+        let (tx, rx) = oneshot::channel();
+        *self.answer.lock() = Some(tx);
+        rx
+    }
+
+    /// The peer's answer arrived: `false` when no resume of this end waits for one.
+    pub(crate) fn deliver_answer(&self, answer: Vec<u8>) -> bool {
+        self.answer
+            .lock()
+            .take()
+            .is_some_and(|waiting| waiting.send(answer).is_ok())
+    }
+
+    /// The issuing end answered a resume sealed at `version`.
+    pub(crate) fn answered(&self, version: u32) {
+        *self.answered_at.lock() = Some(version);
+    }
+
+    /// The version of the resume this end answered, taken once by its confirmation.
+    pub(crate) fn take_answered(&self) -> Option<u32> {
+        self.answered_at.lock().take()
     }
 
     /// Resolves once the connection is not parked.

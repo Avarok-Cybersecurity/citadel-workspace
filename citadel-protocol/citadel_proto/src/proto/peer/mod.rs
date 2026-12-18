@@ -125,6 +125,7 @@ pub(crate) mod p2p_path_quality;
 pub mod p2p_path_select;
 pub(crate) mod p2p_plan;
 pub(crate) mod p2p_plan_refresh;
+pub mod p2p_resume_step;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
 pub(crate) mod p2p_select_paths;

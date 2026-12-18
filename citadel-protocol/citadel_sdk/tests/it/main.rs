@@ -99,6 +99,7 @@ mod a_members_group_messages_arrive_in_the_order_sent;
 mod a_message_lost_with_its_link_is_sent_again;
 mod a_message_sent_again_is_relayed_once;
 mod a_p2p_key_exchange_is_signed_by_each_identity;
+mod a_parked_link_resumes_on_the_next_sign_in;
 mod a_parked_link_waits_for_its_peer;
 mod a_peer_that_stops_at_once_delivers_what_it_sent;
 mod a_reattach_altered_in_flight_is_refused;

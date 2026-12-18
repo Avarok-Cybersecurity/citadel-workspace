@@ -31,8 +31,7 @@ mod tests {
     }
 
     async fn parks_then_expires(end: End) -> Result<(), NetworkError> {
-        let cell = end.p2p.channel.p2p_path_cell();
-        let (mut tx, mut rx) = end.p2p.channel.split();
+        let (cell, mut tx, mut rx) = (end.cell, end.tx, end.rx);
         expire_server_hold(&end.server_clock, || cell.is_parked()).await;
         tokio::time::sleep(QUIET_FOR).await;
         assert!(cell.is_parked(), "the park ended by itself");
@@ -79,7 +78,7 @@ mod tests {
     }
 
     async fn told_at_once(end: End) -> Result<(), NetworkError> {
-        let cell = end.p2p.channel.p2p_path_cell();
+        let cell = end.cell;
         tokio::time::timeout(STEP_WITHIN, async {
             while server_teardown_notices(&end.state) == 0 {
                 assert!(!cell.is_parked(), "a logout parked the link");
