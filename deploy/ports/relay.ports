@@ -1,0 +1,81 @@
+package citadel.relay@1;
+
+// Seams a2 (relay credentials), a3 (relay usage), a20 (WebTransport edge), a17 (the STUN list).
+
+use citadel.common.{Cid, Hostname, Seconds, StunServer};
+
+type Credential = string @len(16..512) @class(secret);
+type RelayLabel = string @len(1..64) @class(enum);
+enum RelayError { Unavailable @retryable, RateLimited @retryable, Refused @final, }
+enum EdgeError { Unavailable @retryable, Refused @final, }
+
+record IceGrant { label: RelayLabel, credential: Credential, expires_at: u64 @class(count), }
+/// One relay host of ours: its id names its secret (TURN_SECRET_<ID>, turn-secret-names.mjs).
+record TurnHost { id: string @pattern("^[a-z0-9-]+$") @class(enum), host: Hostname, }
+
+/// Short-lived relay (TURN) credentials for a member's agent, and the usage they incur.
+/// kernel ice_servers.rs IceServerSource, telemetry TurnUsageSink; control/ice.mjs IceMinter.
+port relay@1 {
+  @timeout(5s)
+  fn mint(member: Cid, ttl: Seconds) -> list<IceGrant> ! RelayError;
+  @idempotent(by: hour) @timeout(5s)
+  fn usage(hour: u64 @class(count), bytes: u64 @unit("By") @class(count)) ! RelayError;
+
+  observe {}
+  suite "deploy/ports/suites/relay" { runner: "vitest", manifest: "cases.json" }
+}
+
+/// A WebTransport edge in front of the tenants (P20). It is an accelerator, never a dependency.
+port wt-edge@1 {
+  @readonly @timeout(2s)
+  fn assign(member: Cid) -> Hostname ! EdgeError;
+
+  semantics {
+    ws_stays_the_floor: a member whose edge is down or absent keeps working over WebSocket, so the edge is never required for a session;
+  }
+  observe {}
+  suite "deploy/ports/suites/wt-edge" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// The STUN servers agents and tenants are told to use. Configuration only.
+port stun@1 @static {
+  facts { servers_required: u32 @class(count), }
+  observe {}
+  suite "deploy/ports/suites/stun" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// Our relay hosts (coturn, deploy/turn). P20: the same hosts serve the WebTransport edge, so a
+/// profile binds the edge with `shares = "relay"` and states the hosts once.
+adapter turn-hosts implements relay@1, wt-edge@1 {
+  lang: js; module: "deploy/tenant-worker/control/turn/pool.mjs"; vendor: none;
+  params { credential_ttl_secs: Seconds, pool: list<TurnHost>, realm: Hostname, }
+}
+
+adapter cloudflare-realtime-turn implements relay@1 {
+  lang: js; module: "deploy/tenant-worker/control/turn/cloudflare.mjs"; vendor: cloudflare;
+  params { credential_ttl_secs: Seconds, }
+  secrets { TURN_KEY_ID @class(secret) @optional, TURN_KEY_API_TOKEN @class(secret) @optional, }
+}
+
+/// Our hosts first, Cloudflare's relay when they cannot answer (control/ice.mjs).
+adapter relay-chain implements relay@1 {
+  lang: js; module: "deploy/tenant-worker/control/ice.mjs"; vendor: none; members;
+  params { credential_ttl_secs: Seconds, pool: list<TurnHost>, realm: Hostname, }
+  secrets { TURN_KEY_ID @class(secret) @optional, TURN_KEY_API_TOKEN @class(secret) @optional, }
+}
+
+/// The native kernel built without a source: it answers IceServersUnavailable, never a fallback.
+adapter no-relay implements relay@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/ice_servers.rs"; vendor: none;
+}
+
+/// No edge: the agent connects over WebSocket only.
+adapter no-wt-edge implements wt-edge@1 {
+  lang: rust; module: "citadel-internal-service/citadel-internal-service/src/kernel/server_address.rs"; vendor: none;
+}
+
+adapter stun-list implements stun@1 {
+  lang: rust; module: "citadel-internal-service/citadel-internal-service/src/stun.rs"; vendor: none;
+  params { servers: list<StunServer>, }
+  facts { servers_required = 3, }
+}

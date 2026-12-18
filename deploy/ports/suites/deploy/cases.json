@@ -1,0 +1,1 @@
+{ "cases": ["build.idempotent", "build.timeout", "deploy.idempotent", "deploy.timeout", "semantics.build_once"] }

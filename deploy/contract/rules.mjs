@@ -45,8 +45,9 @@ function sourceProblems(name, env, all) {
   return [];
 }
 
-function environmentProblems(name, env, all) {
+function environmentProblems(name, env, all, roles) {
   const problems = [];
+  for (const s of env.secrets.filter((s) => !roles.includes(s.role))) problems.push(`${name}: secret ${s.name} has role ${JSON.stringify(s.role)}, which no contract port gives`);
   if (env.label !== name) problems.push(`${name}: its label is its name, not ${JSON.stringify(env.label)}`);
   for (const [other, o] of Object.entries(all)) {
     if (other !== name && env.apex.endsWith(`.${o.apex}`)) problems.push(`${name}: its apex ${env.apex} is a tenant host of ${other}`);
@@ -74,7 +75,7 @@ export function contractProblems(contract, schema, smokeIds) {
     ...unique(envs, "compute", (e) => e.compute),
     ...unique(envs, "control database", (e) => e.data_stores.control_db),
     ...unique(envs, "agent data directory", (e) => e.agent.data_dir),
-    ...envs.flatMap(([name, env]) => environmentProblems(name, env, contract.environments)),
+    ...envs.flatMap(([name, env]) => environmentProblems(name, env, contract.environments, contract.ports.flatMap((p) => p.secret_role ?? []))),
   ];
 }
 
