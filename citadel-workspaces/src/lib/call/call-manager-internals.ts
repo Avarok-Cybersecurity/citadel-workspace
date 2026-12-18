@@ -11,6 +11,15 @@ import type { CallEvent, CallState } from './call-state';
 import type { CallTransport } from './call-transport';
 import type { PeerCodecBook } from './peer-codec-book';
 import type { LinkVerdict } from './congestion';
+import type { PeerMediaReport } from '@/types/call-signals';
+
+/** Media counts both ways with each peer, carried on heartbeats; see call-media-stats.ts. */
+export interface CallHealthPort {
+  /** What we tell `cid` on our next heartbeat. */
+  reportFor(cid: bigint): PeerMediaReport;
+  /** What `cid` told us on theirs. */
+  reported(cid: bigint, report: PeerMediaReport): void;
+}
 
 /** Everything a caller must supply to construct a CallManager. */
 export interface CallManagerOptions {
@@ -33,6 +42,9 @@ export interface CallManagerOptions {
   /** Names a peer the wire identified only by CID. Injected like `now`: the
    *  roster lives outside this layer, and tests need one they control. */
   resolvePeerName: (cid: bigint) => string;
+  health: CallHealthPort;
+  /** An invite was declined because a live call holds this tab: say who called (held-call.ts). */
+  onDeclinedWhileBusy: (caller: string) => void;
 }
 
 export interface CallManagerInternals {
@@ -41,6 +53,7 @@ export interface CallManagerInternals {
    *  signal handler knows which entry not to treat as a peer. */
   readonly selfCid: bigint;
   readonly capabilities: CallCodecCapabilities;
+  readonly health: CallHealthPort;
   readonly codecs: PeerCodecBook;
   /** Peers with an open media session, so close is exact. */
   readonly openSessions: Set<bigint>;
@@ -70,6 +83,10 @@ export interface CallManagerInternals {
   linkReported(cid: bigint, link: 'good' | 'fair' | 'poor' | 'lost'): void;
   /** An inbound signal for the current call arrived from this peer. */
   peerSeen(cid: bigint): void;
+  /** When the held call last showed it is alive; see held-call.ts. */
+  lastSignOfLife(): number;
+  /** See CallManagerOptions.onDeclinedWhileBusy. */
+  declinedWhileBusy(caller: string): void;
   /** Names a peer the wire identified only by CID. See CallManagerOptions. */
   resolvePeerName(cid: bigint): string;
 }

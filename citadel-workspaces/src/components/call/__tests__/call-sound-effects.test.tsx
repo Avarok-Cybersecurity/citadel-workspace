@@ -42,6 +42,7 @@ function contextValue(call: CallState | null): CallContextValue {
     annotate: (): void => {},
     videoQuality: 'auto' as const,
     setVideoQuality: (): void => {},
+    health: (): null => null,
   };
 }
 

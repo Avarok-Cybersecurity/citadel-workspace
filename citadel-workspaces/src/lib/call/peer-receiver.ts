@@ -17,6 +17,9 @@ export interface PeerReceiverOptions {
   videoCodec: string;
   /** Called when only a keyframe can recover the stream. */
   onNeedKeyframe: (track: number) => void;
+  /** Each audio frame decoded, and each decoder failure: what arrived against what can be played. */
+  onAudioDecoded: () => void;
+  onAudioDecodeError: (message: string) => void;
 }
 
 export class PeerReceiver {
@@ -121,9 +124,10 @@ export class PeerReceiver {
     if (!this.audioSink) this.audioSink = createRemoteAudioSink();
     if (!this.audio) {
       this.audio = createAudioDecoder(
-        (data) => this.audioSink?.write(data),
+        (data) => { this.options.onAudioDecoded(); this.audioSink?.write(data); },
         (error) => {
           debugLog('Call', 'audio decode error', error);
+          this.options.onAudioDecodeError(`${error.name}: ${error.message}`);
           // Same recovery as video; Opus frames decode independently, so the
           // rebuilt decoder resumes on the very next frame.
           this.audio = null;

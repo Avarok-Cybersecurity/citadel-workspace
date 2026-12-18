@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { CallSession } from '../call-session';
 import type { CallMediaKinds } from '@/types/call-signals';
+import { CallMediaStats } from '../call-media-stats';
 
 const g: Record<string, unknown> = globalThis as unknown as Record<string, unknown>;
 const savedMedia: ReturnType<typeof Object.getOwnPropertyDescriptor> = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
@@ -105,6 +106,7 @@ function makeSession(): CallSession {
     onSpeakingChanged: vi.fn(),
     onCaptureFailed: vi.fn(),
     onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn(), onVideoPausedForLink: vi.fn(),
+    stats: new CallMediaStats(),
   });
 }
 

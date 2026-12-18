@@ -52,7 +52,9 @@ function frame(kind: number, flags: number = CALL_FLAG_KEYFRAME): WireFrame {
 }
 
 describe('PeerReceiver', () => {
-  const options: { videoCodec: string; onNeedKeyframe: Mock } = { videoCodec: 'vp09.00.31.08', onNeedKeyframe: vi.fn() };
+  const options: { videoCodec: string; onNeedKeyframe: Mock; onAudioDecoded: Mock; onAudioDecodeError: Mock } = {
+    videoCodec: 'vp09.00.31.08', onNeedKeyframe: vi.fn(), onAudioDecoded: vi.fn(), onAudioDecodeError: vi.fn(),
+  };
 
   it('creates no decoder until a frame actually arrives', () => {
     // A peer who never turns their camera on should not cost a decoder and a

@@ -69,7 +69,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
   useCallHoldsReload(call);
   const { capability } = useCallCapability({ call });
 
-  const { managerRef, sessionRef, teardown, ensureManager, ensureSession } = useCallRuntime({
+  const { managerRef, sessionRef, healthRef, teardown, ensureManager, ensureSession } = useCallRuntime({
     selfCid,
     senderConfig,
     setCall,
@@ -224,6 +224,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
         setVideoQuality,
         annotate: ({ strokeId, point }) =>
           managerRef.current?.annotate(selfCid?.toString() ?? 'me', strokeId, point),
+        health: () => healthRef.current,
       }),
     // streamsVersion is a dependency ON PURPOSE, and the rule is wrong about it.
     //
@@ -233,7 +234,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     // holding the stream it had when the call started.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [call, streamsVersion, qualities, captureFailure, capability, startCall, accept, decline, leave,
-      toggleMic, toggleCamera, toggleScreenShare, sessionRef, managerRef, selfCid, videoQuality, setVideoQuality],
+      toggleMic, toggleCamera, toggleScreenShare, sessionRef, managerRef, healthRef, selfCid, videoQuality, setVideoQuality],
   );
 
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

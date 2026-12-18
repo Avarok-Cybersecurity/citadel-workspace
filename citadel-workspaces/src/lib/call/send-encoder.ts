@@ -13,10 +13,7 @@ import { CALL_TRACK_AUDIO, CALL_TRACK_SCREEN } from '@/types/p2p-commands';
 import type { VideoQuality } from './video-quality';
 import { allowsAdaptation, cameraProfileFor, screenProfileFor } from './video-quality-profiles';
 import {
-  createAudioEncoder,
   createVideoEncoder,
-  type AudioEncoderHandle,
-  type AudioFormat,
   type VideoEncoderHandle,
 } from './media-pipeline';
 import {
@@ -31,11 +28,12 @@ import {
 import type { VideoCodec } from './codec-support';
 import { negotiateGroupVideoCodec } from './codec-negotiation';
 import type { WireFrame } from './frame-codec';
-import { debugLog, warnLog } from '@/lib/debug-config';
+import { debugLog } from '@/lib/debug-config';
+import { AudioSend } from './audio-send';
 
 export class SendEncoder {
   private videoEncoder: VideoEncoderHandle | null = null;
-  private audioEncoder: AudioEncoderHandle | null = null;
+  private readonly audio: AudioSend;
   /** Built on the first shared-screen frame; see encodeScreen. */
   private screenEncoder: VideoEncoderHandle | null = null;
   /** The ceiling this person asked for; see lib/call/video-quality. */
@@ -48,7 +46,11 @@ export class SendEncoder {
   constructor(
     private readonly onFrame: (frame: WireFrame) => void,
     private readonly onVideoPausedForLink: (paused: boolean) => void,
-  ) {}
+    /** Every audio encoder failure, for the call's health readout (call-media-stats.ts). */
+    onAudioEncodeError: (error: Error) => void,
+  ) {
+    this.audio = new AudioSend(onFrame, onAudioEncodeError);
+  }
 
   /** Adopt the probe result and the opening codec choice. */
   configure(encoders: Array<{ codec: VideoCodec; hardware: boolean }>, codec: VideoCodec | null): void {
@@ -179,23 +181,10 @@ export class SendEncoder {
     this.screenEncoder = null;
   }
 
-  encodeAudio(data: AudioData): void {
-    const format: AudioFormat = { sampleRate: data.sampleRate, numberOfChannels: data.numberOfChannels };
-    // A device change mid-call can change the format; see createAudioEncoder.
-    if (this.audioEncoder && !this.audioEncoder.accepts(format)) {
-      this.audioEncoder.close();
-      this.audioEncoder = null;
-    }
-    if (!this.audioEncoder) {
-      // As above; audio has no fallback, so a dead encoder means silence --
-      // which is why this one is a warning in every build, not a debug line.
-      this.audioEncoder = createAudioEncoder(this.onFrame, (error) => {
-        warnLog('Call', 'audio encode error', error); this.audioEncoder = null;
-      }, format);
-    }
-    this.audioEncoder.encode(data);
-    data.close();
-  }
+  encodeAudio(captured: AudioData): void { this.audio.encode(captured); }
+
+  /** Build the audio encoder afresh on the next block: the call's "Fix audio". */
+  restartAudio(): void { this.audio.restart(); }
 
   /** Force the next video frame to be a keyframe, at a peer's request. */
   requestKeyframe(track: number): void {
@@ -241,8 +230,7 @@ export class SendEncoder {
   close(): void {
     this.videoEncoder?.close();
     this.videoEncoder = null;
-    this.audioEncoder?.close();
-    this.audioEncoder = null;
+    this.audio.restart();
     this.closeScreen();
   }
 }
