@@ -3,7 +3,9 @@
 
 use super::super::{graph, peer};
 use crate::kernel::topology::origin::{located, named, Listed, RelayOrigin, RelayPlace};
-use citadel_internal_service_types::{IceServer, NodeKind};
+use citadel_internal_service_types::{
+    Coordinate, IceServer, LinkWeight, LiveNetworkTopology, NodeKind,
+};
 use citadel_sdk::prelude::{RankedPath, TurnRelayIdentity};
 
 fn relay(label: &str) -> TurnRelayIdentity {
@@ -31,6 +33,7 @@ fn place(country: Option<&str>, address: Option<&str>) -> RelayPlace {
     RelayPlace {
         country: country.map(Into::into),
         address: address.map(Into::into),
+        ips: None,
     }
 }
 
@@ -80,32 +83,53 @@ fn entries_that_disagree_give_no_answer() {
     assert_eq!(at, place(None, Some("a.example.net")));
 }
 
-/// The relay node carries its place; a peer and this device never carry a country or an address.
+/// Every node of `t` that carries a country or an address, by its point.
+fn address_bearers(t: &LiveNetworkTopology<LinkWeight>) -> Vec<Coordinate> {
+    std::iter::once(&t.my_node)
+        .chain(&t.nodes)
+        .filter(|n| {
+            let m = &n.metadata;
+            m.country.is_some() || m.relay_address.is_some() || m.relay_ips.is_some()
+        })
+        .map(|n| n.point)
+        .collect()
+}
+
+/// The relay node carries its place, resolved addresses included; a peer and this device never
+/// carry a country or an address.
 #[test]
 fn only_the_relay_node_carries_a_country_and_an_address() {
     let mut view = peer(7, RankedPath::OwnedRelay, Some("Avarok relay 1"));
     view.relay_origin = Some(RelayOrigin::Citadel);
-    view.relay_place = place(Some("US"), Some("203.0.113.7"));
-    let built = graph(vec![view, peer(8, RankedPath::Direct, None)]);
-    let t = &built.topology;
+    view.relay_place = RelayPlace {
+        ips: Some(vec!["203.0.113.7".into(), "2001:db8::7".into()]),
+        ..place(Some("US"), Some("turn1.example.net"))
+    };
+    let mut built = graph(vec![view, peer(8, RankedPath::Direct, None)]);
+    let t = &mut built.topology;
     let relay = t
         .nodes
         .iter()
         .find(|n| n.metadata.kind == NodeKind::TurnRelay)
         .unwrap();
+    let m = &relay.metadata;
     let got = (
-        relay.metadata.country.as_deref(),
-        relay.metadata.relay_address.as_deref(),
+        m.country.as_deref(),
+        m.relay_address.as_deref(),
+        m.relay_ips.as_deref(),
     );
-    assert_eq!(got, (Some("US"), Some("203.0.113.7")));
-    let others = std::iter::once(&t.my_node)
-        .chain(&t.nodes)
-        .filter(|n| n.point != relay.point);
-    for n in others {
-        assert_eq!(
-            (&n.metadata.country, &n.metadata.relay_address),
-            (&None, &None),
-            "{n:?}"
-        );
-    }
+    let ips = ["203.0.113.7".to_owned(), "2001:db8::7".to_owned()];
+    let want = (Some("US"), Some("turn1.example.net"), Some(&ips[..]));
+    assert_eq!(got, want);
+    let relay_at = relay.point;
+    assert_eq!(address_bearers(t), [relay_at]);
+    // Control: a peer given addresses is caught, so the silence above means something.
+    let peer = t
+        .nodes
+        .iter_mut()
+        .find(|n| n.metadata.kind == NodeKind::Peer)
+        .unwrap();
+    peer.metadata.relay_ips = Some(vec!["198.51.100.4".into()]);
+    let peer_at = peer.point;
+    assert_eq!(address_bearers(t), [relay_at, peer_at]);
 }

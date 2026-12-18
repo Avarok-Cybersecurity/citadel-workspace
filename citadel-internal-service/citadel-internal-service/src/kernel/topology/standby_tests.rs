@@ -34,7 +34,7 @@ fn citadel_and_workspace() -> Vec<super::super::standby::StandbyRelay> {
         entry("Cloudflare (nearest)", 10),
     ]);
     let workspace = named(&[entry("Office relay", 0)]);
-    granted(&citadel, &workspace)
+    granted(&citadel, &workspace, &|p| p)
 }
 
 #[test]
@@ -89,6 +89,25 @@ fn the_relay_a_route_rides_is_drawn_once_and_stays_active() {
 
 #[test]
 fn a_session_granted_no_relay_draws_none() {
-    let built = graph_with(vec![peer(7, RankedPath::Direct, None)], granted(&[], &[]));
+    let built = graph_with(
+        vec![peer(7, RankedPath::Direct, None)],
+        granted(&[], &[], &|p| p),
+    );
     assert!(relays(&built).is_empty());
+}
+
+/// A standby relay carries what the shell resolved its address to, as a route's relay does.
+#[test]
+fn a_standby_relay_carries_its_resolved_addresses() {
+    let citadel = named(&[entry("Avarok relay 1", 0)]);
+    let resolved = |mut p: super::super::origin::RelayPlace| {
+        p.ips = Some(vec!["203.0.113.7".into()]);
+        p
+    };
+    let built = graph_with(vec![], granted(&citadel, &[], &resolved));
+    let drawn = relays(&built);
+    assert_eq!(drawn.len(), 1);
+    let m = &drawn[0].metadata;
+    assert_eq!(m.relay_address.as_deref(), Some("relay.example"));
+    assert_eq!(m.relay_ips, Some(vec!["203.0.113.7".to_owned()]));
 }

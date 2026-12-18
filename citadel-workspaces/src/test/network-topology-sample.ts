@@ -92,10 +92,14 @@ export function samplePolicy(): PathPolicyReport {
   };
 }
 
-/** What a snapshot may carry beyond its links: the session's policy and each peer's current-route breaches. */
+/** A relay's address as its entry gives it, and the IPs the agent resolved it to (null: not resolved). */
+export interface SampleRelayAddress { address: string; ips: string[] | null }
+
+/** What a snapshot may carry beyond its links: the session's policy, each peer's current-route breaches, relays' addresses. */
 export interface SampleExtras {
   policy?: PathPolicyReport | null;
   breaches?: { [K in 'alex' | 'sam' | 'priya']?: ClassBreaches[] };
+  relays?: { [K in 'txe' | 'txu' | 'turn']?: SampleRelayAddress };
 }
 
 export function sampleTopology(seq: bigint, timestamp: number, links: readonly Link[] = sampleLinks(), extras: SampleExtras = {}): WireTopology {
@@ -112,6 +116,9 @@ export function sampleTopology(seq: bigint, timestamp: number, links: readonly L
   }
   for (const [peer, breaches] of Object.entries(extras.breaches ?? {})) {
     nodes[peer].peer_path = { current: 'direct', upgrading: false, relayed_both: false, breaches: breaches ?? [] };
+  }
+  for (const [relay, at] of Object.entries(extras.relays ?? {})) {
+    if (at !== undefined) Object.assign(nodes[relay], { relay_address: at.address, relay_ips: at.ips });
   }
   const { me, ...rest } = nodes;
   return { schema_version: 1, seq, my_node: me, nodes: Object.values(rest), timestamp: BigInt(timestamp), omitted_peers: 0, policy: extras.policy ?? null };
