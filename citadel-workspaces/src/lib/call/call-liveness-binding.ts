@@ -24,7 +24,7 @@ export interface CallLivenessBindingOptions {
 }
 
 /** Who is expected to heartbeat us — and whom we heartbeat in return. */
-function presentPeers(state: CallState): bigint[] {
+export function presentPeers(state: CallState): bigint[] {
   return [...state.participants.values()]
     .filter((p) => p.status === 'active' || p.status === 'connecting')
     .map((p) => p.cid);
@@ -68,6 +68,9 @@ export class CallLivenessBinding {
   private readonly invitedSince: Map<bigint, number> = new Map<bigint, number>();
 
   private readonly now: () => number;
+  /** When the call last showed it is alive: a status change, or any signal from a peer (held-call.ts). */
+  private lastSign: number = 0;
+  private lastStatus: CallState['status'] | null = null;
 
   constructor(options: CallLivenessBindingOptions, internals: () => CallManagerInternals) {
     this.now = options.now;
@@ -109,6 +112,8 @@ export class CallLivenessBinding {
 
   /** Called on every state transition; starts, prunes, or stops tracking. */
   observeState(state: CallState | null): void {
+    if (state && state.status !== this.lastStatus) this.lastSign = this.now();
+    this.lastStatus = state?.status ?? null;
     if (!state || state.status === 'ended' || state.status === 'failed') {
       if (this.running) {
         this.liveness.stop();
@@ -153,6 +158,11 @@ export class CallLivenessBinding {
 
   /** Any inbound signal for the current call proves the sender is alive. */
   peerSeen(cid: bigint): void {
+    this.lastSign = this.now();
     if (this.running) this.liveness.seen(cid);
+  }
+
+  signOfLife(): number {
+    return this.lastSign;
   }
 }

@@ -12,3 +12,9 @@ export const NO_CALL_HEALTH: CallHealthPort = {
   reportFor: () => ({ sent: { audio: 0, video: 0 }, received: { audio: 0, video: 0 }, playback: 'none' }),
   reported: (): void => undefined,
 };
+
+/**
+ * Nobody to tell about a call declined as busy: CallManagerOptions.onDeclinedWhileBusy is required,
+ * and these tests are not about the notice (a-ghost-call-does-not-make-me-busy.test.ts is).
+ */
+export const NO_BUSY_NOTICE: (caller: string) => void = (): void => undefined;

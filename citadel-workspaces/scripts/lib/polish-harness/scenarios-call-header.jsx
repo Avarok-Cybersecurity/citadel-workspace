@@ -42,7 +42,7 @@ function context(live, qualities = new Map()) {
   return { call: live, localStream: null, remoteStreams: new Map(), remoteAudioStreams: new Map(), remoteScreenStreams: new Map(), screenStream: null,
     qualities, captureFailure: null, capability: { supported: true }, startCall: ASYNC_NOTHING, accept: ASYNC_NOTHING, decline: ASYNC_NOTHING,
     leave: ASYNC_NOTHING, toggleMic: ASYNC_NOTHING, toggleCamera: ASYNC_NOTHING, toggleScreenShare: ASYNC_NOTHING, annotate: NOTHING,
-    videoQuality: 'auto', setVideoQuality: NOTHING };
+    videoQuality: 'auto', setVideoQuality: NOTHING, health: () => null };
 }
 
 /** Bubbles under the header, so the screenshot shows what the call does (and does not) push down. */

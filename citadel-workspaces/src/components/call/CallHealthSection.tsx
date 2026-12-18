@@ -12,7 +12,7 @@ import { useCallHealthReading } from './use-call-health-reading';
 import { CallHealthNotice } from './CallHealthNotice';
 import { CallHealthDialog } from './CallHealthDialog';
 
-interface CallHealthSectionProps {
+export interface CallHealthSectionProps {
   call: CallState;
   live: boolean;
   open: boolean;
@@ -22,10 +22,10 @@ interface CallHealthSectionProps {
 export function CallHealthSection({ call, live, open, onOpenChange }: CallHealthSectionProps): JSX.Element {
   const { health } = useCall();
   const reading: CallHealthReading | null = useCallHealthReading(live);
-  const nameOf = useCallback((peer: bigint): string => call.participants.get(peer)?.username ?? 'the other person', [call.participants]);
+  const nameOf: (peer: bigint) => string = useCallback((peer: bigint): string => call.participants.get(peer)?.username ?? 'the other person', [call.participants]);
   const hints: HealthHint[] = reading === null ? [] : healthHints(reading, nameOf);
-  const fix = useCallback(async (): Promise<void> => { await health()?.fixAudio(); }, [health]);
-  const diagnostics = useCallback((): string => {
+  const fix: () => Promise<void> = useCallback(async (): Promise<void> => { await health()?.fixAudio(); }, [health]);
+  const diagnostics: () => string = useCallback((): string => {
     const current: CallHealth | null = health();
     return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, browserLabel(navigator.userAgent));
   }, [health, reading]);

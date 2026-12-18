@@ -61,6 +61,8 @@ function PeerDirections({ p, name, reading }: { p: PeerHealth; name: string; rea
       <Direction title={`${name} → You`} rows={[
         [`${name} sends sound`, perSecond(p.theySend, 'audio'), 'health-they-send-audio'],
         ['Sound frames received', perSecond(p.received, 'audio'), 'health-received-audio'],
+        ['Sound frames decoded', p.decodedAudio === null ? 'measuring…' : `${Math.round(p.decodedAudio)} a second`, 'health-decoded-audio'],
+        ['Sound decoder errors', p.lastAudioDecodeError ? `${p.audioDecodeErrors} (${p.lastAudioDecodeError})` : `${p.audioDecodeErrors}`, 'health-decode-errors'],
         ['Your playback', reading.playback.get(p.peer) ?? 'none', 'health-our-playback'],
         ['Video frames received', perSecond(p.received, 'video'), 'health-received-video'],
       ]} />

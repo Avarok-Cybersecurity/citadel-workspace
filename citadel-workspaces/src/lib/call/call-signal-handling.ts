@@ -16,6 +16,7 @@ import { callHomeFor } from './room-names';
 import { MEDIA_WIRE_VERSION } from './call-constants';
 import type { CallManagerInternals } from './call-manager-internals';
 import { closeIfFinished, closeSessionFor, openSessionFor } from './media-session-lifecycle';
+import { makeRoomFor } from './held-call';
 import type { CallState } from '@/lib/call/call-state';
 
 export async function handleInboundSignal(
@@ -180,12 +181,7 @@ async function handleInvite(
     }
     // They win: abandon ours and take theirs.
     m.apply({ type: 'ended', reason: 'hangup' });
-  } else if (current && current.status !== 'ended' && current.status !== 'failed') {
-    await m.transport.sendSignal(from, {
-      kind: 'CallDecline',
-      call_id: signal.call_id,
-      reason: 'busy',
-    });
+  } else if (!(await makeRoomFor(m, from, username, signal.call_id))) {
     return;
   }
 

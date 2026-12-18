@@ -91,8 +91,8 @@ export class CallManager {
       keyframeRequested: (track) => o.onKeyframeRequested(track),
       observedLink: (cid) => o.observedLink?.(cid),
       linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link)),
-      peerSeen: (cid) => this.liveness.peerSeen(cid),
-      resolvePeerName: (cid) => o.resolvePeerName(cid),
+      peerSeen: (cid) => this.liveness.peerSeen(cid), lastSignOfLife: () => this.liveness.signOfLife(),
+      resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (caller) => o.onDeclinedWhileBusy(caller),
     };
   }
 

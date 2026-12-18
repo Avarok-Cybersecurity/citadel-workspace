@@ -54,6 +54,8 @@ export class CallSession {
     this.receivers = new ReceiverPool({
       onStreamsChanged: callbacks.onStreamsChanged,
       onNeedKeyframe: callbacks.onNeedKeyframe,
+      onAudioDecoded: (peer: bigint): void => callbacks.stats.audioDecoded(peer),
+      onAudioDecodeError: (peer: bigint, message: string): void => callbacks.stats.audioDecodeFailed(peer, message),
       fallbackCodec: (): "av01.0.05M.08" | "vp09.00.31.08" | "avc1.42E01F" => this.sender.getCodec() ?? LEGACY_DECODE_CODEC,
     });
   }

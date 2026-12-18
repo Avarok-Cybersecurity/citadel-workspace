@@ -30,7 +30,10 @@ function peerHints(p: PeerHealth, name: string, localPlayback: PlaybackState | u
   } else if (flowing(p.theyReceive) && silentPlayback(p.theirPlayback)) {
     hints.push({ peer: p.peer, fixable: false, text: `${name} receives your sound, but their browser is not playing it (${p.theirPlayback}). Ask ${name} to tap their call, or press Fix audio there.` });
   }
-  if (flowing(p.received) && silentPlayback(localPlayback)) {
+  const undecoded: boolean = flowing(p.received) && p.decodedAudio !== null && p.decodedAudio < FLOWING;
+  if (undecoded) {
+    hints.push({ peer: p.peer, fixable: true, text: `${name}'s sound arrives here but cannot be decoded${p.lastAudioDecodeError ? ` (${p.lastAudioDecodeError})` : ''}. Press Fix audio; if it stays silent, copy the diagnostics.` });
+  } else if (flowing(p.received) && silentPlayback(localPlayback)) {
     hints.push({ peer: p.peer, fixable: true, text: `${name}'s sound is arriving, but this browser is not playing it (${localPlayback}). Press Fix audio.` });
   } else if (flowing(p.theySend) && stopped(p.received)) {
     hints.push({ peer: p.peer, fixable: false, text: `${name}'s app sends sound, but none of it reaches this device.` });

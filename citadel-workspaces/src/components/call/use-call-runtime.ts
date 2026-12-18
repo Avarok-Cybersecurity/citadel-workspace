@@ -18,6 +18,7 @@ import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
 import type { CallHealth } from '@/lib/call/call-health';
 import { createCallHealth } from './call-health-deps';
+import { announceDeclinedWhileBusy } from './busy-notice';
 import type { CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
@@ -44,7 +45,7 @@ export function useCallRuntime({
   const sessionRef: MutableRefObject<CallSession | null> = useRef<CallSession | null>(null);
   /** One per runtime, so one call's counts never read as the next's; see lib/call/call-health. */
   const healthRef: MutableRefObject<CallHealth | null> = useRef<CallHealth | null>(null);
-  const health = useCallback((cid: bigint): CallHealth => (healthRef.current ??= createCallHealth(() => sessionRef.current, cid)), []);
+  const health: (cid: bigint) => CallHealth = useCallback((cid: bigint): CallHealth => (healthRef.current ??= createCallHealth(() => sessionRef.current, cid)), []);
   /**
    * Which CID the current manager — or the one being built — belongs to.
    *
@@ -68,10 +69,9 @@ export function useCallRuntime({
     setStreamsVersion((v) => v + 1);
   }, [setStreamsVersion]);
 
-  // Identity changed, so the runtime built for the previous CID must not
-  // outlive it. Hanging up first is best-effort — the transport it would go out
-  // on belongs to the old identity — but a peer left ringing on a call nobody
-  // is in waits out their whole timeout, so it is worth attempting.
+  // Identity changed, so the runtime built for the previous CID must not outlive it. Hanging up
+  // first is best-effort (its transport belongs to the old identity), but a peer left ringing on a
+  // call nobody is in waits out their whole timeout, so it is worth attempting.
   useEffect(() => {
     const builtFor: bigint | null = managerCidRef.current;
     if (builtFor === null || builtFor === selfCid) return;
@@ -101,7 +101,7 @@ export function useCallRuntime({
       const capabilities: CallCodecCapabilities = await localCapabilities();
       const manager: CallManager = new CallManager({
         transport: health(builtFor).counting(new WebSocketCallTransport({ selfCid, senderConfig, relayFor: callRelayFor })),
-        health: health(builtFor).port(),
+        health: health(builtFor).port(), onDeclinedWhileBusy: (caller: string): void => announceDeclinedWhileBusy(caller, (): void => void managerRef.current?.end('hangup')),
         selfCid,
         capabilities,
         now: () => Date.now(),

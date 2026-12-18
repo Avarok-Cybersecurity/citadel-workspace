@@ -48,6 +48,7 @@ export function diagnosticsText(reading: CallHealthReading, browser: string): st
       `${label(p.peer)} (${shortId(p.peer)}):`,
       `  we send: ${rates(p.sent)}; they receive: ${rates(p.theyReceive)}; their playback: ${p.theirPlayback ?? 'not reported'}`,
       `  they send: ${rates(p.theySend)}; we receive: ${rates(p.received)}; our playback: ${reading.playback.get(p.peer) ?? 'none'}`,
+      `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
     );
   }
   const hints: HealthHint[] = healthHints(reading, label);

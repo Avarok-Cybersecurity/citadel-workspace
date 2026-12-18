@@ -8,7 +8,7 @@
  * app-wide card stands down for that case; see RingingCall).
  */
 import '@/styles/call-strip.css';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useState, type LazyExoticComponent, type ReactNode } from 'react';
 import { Activity, Maximize2, Phone, PhoneOff, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -26,10 +26,13 @@ import { useVideoHiddenByChoice, videoHiddenFor } from './use-call-layout';
 import { CallControls } from './CallControls';
 import { CallStripStatus } from './CallStripStatus';
 import { CallMoreTray } from './CallMoreTray';
-import { CallHealthSection } from './CallHealthSection';
+import type { CallHealthSectionProps } from './CallHealthSection';
 import { CallAvatarStack, CallFace, CallParticipantsTray } from './CallAvatarStack';
 import { CallOutputMenu, outputControlOffered } from './CallOutputControl';
 import { VideoSettingsModal } from './VideoSettingsModal';
+
+/** Loaded once a call is live: the app's first screen never pays for the health readout. */
+const CallHealthSection: LazyExoticComponent<(props: CallHealthSectionProps) => JSX.Element> = lazy(() => import('./CallHealthSection').then((m) => ({ default: m.CallHealthSection })));
 
 export interface CallHeaderStripProps {
   /** The call this conversation owns; the caller has already scoped it. */
@@ -134,7 +137,7 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
           onToggleCamera={(): void => void toggleCamera()} onToggleScreenShare={(): void => void toggleScreenShare()}
           onOpenVideoSettings={(): void => setQualityOpen(true)} onOpenSettings={onOpenSettings} path={group ? null : path} onOpenPath={onOpenPath} onOpenHealth={(): void => setHealthOpen(true)} onDone={(): void => setTrayOpen(false)} />
       )}
-      <CallHealthSection call={call} live={live} open={healthOpen} onOpenChange={setHealthOpen} />
+      {live && <Suspense fallback={null}><CallHealthSection call={call} live={live} open={healthOpen} onOpenChange={setHealthOpen} /></Suspense>}
       {group && peopleOpen && <CallParticipantsTray id={`${trayId}-people`} people={others} />}
       <VideoSettingsModal open={qualityOpen} onOpenChange={setQualityOpen} quality={videoQuality} onQualityChange={setVideoQuality} />
     </section>

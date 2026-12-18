@@ -32,6 +32,11 @@ export interface PeerHealth {
   sent: MediaRates;
   /** What the peer's frames arrived here at. */
   received: MediaRates;
+  /** Of those, the audio frames the decoder turned into sound, a second. */
+  decodedAudio: number | null;
+  /** Audio decoder failures for this peer since the call began. */
+  audioDecodeErrors: number;
+  lastAudioDecodeError: string | null;
   /** The peer's own word on our stream (its heartbeat); null from a peer that does not report. */
   theyReceive: MediaRates | null;
   /** The peer's word on its stream to us. */
@@ -69,6 +74,9 @@ function rate(previous: Reading | undefined, current: Reading): MediaRates {
 export class CallMediaStats {
   private readonly sentTo: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
   private readonly receivedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
+  /** Audio frames decoded per peer, in `audio`; video is not counted here. */
+  private readonly decodedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
+  private readonly decodeErrors: Map<bigint, { count: number; last: string }> = new Map();
   /** The last two reports from each peer, oldest first. */
   private readonly reports: Map<bigint, Array<{ at: number; report: PeerMediaReport }>> = new Map();
   /** What each snapshot last read, so the next can compute a rate. */
@@ -88,6 +96,16 @@ export class CallMediaStats {
     const counts: MediaCounts = this.receivedFrom.get(peer) ?? zero();
     counts[kindOf(frameKind)] += 1;
     this.receivedFrom.set(peer, counts);
+  }
+
+  audioDecoded(peer: bigint): void {
+    const counts: MediaCounts = this.decodedFrom.get(peer) ?? zero();
+    counts.audio += 1;
+    this.decodedFrom.set(peer, counts);
+  }
+
+  audioDecodeFailed(peer: bigint, message: string): void {
+    this.decodeErrors.set(peer, { count: (this.decodeErrors.get(peer)?.count ?? 0) + 1, last: message });
   }
 
   microphone(level: number, format: MicFormat): void {
@@ -115,6 +133,8 @@ export class CallMediaStats {
   forget(peer: bigint): void {
     this.sentTo.delete(peer);
     this.receivedFrom.delete(peer);
+    this.decodedFrom.delete(peer);
+    this.decodeErrors.delete(peer);
     this.reports.delete(peer);
     for (const key of [...this.lastRead.keys()]) if (key.endsWith(`:${peer}`)) this.lastRead.delete(key);
   }
@@ -140,6 +160,9 @@ export class CallMediaStats {
       peer,
       sent: this.readRate(`sent:${peer}`, this.sentTo.get(peer), now),
       received: this.readRate(`received:${peer}`, this.receivedFrom.get(peer), now),
+      decodedAudio: this.readRate(`decoded:${peer}`, this.decodedFrom.get(peer), now).audio,
+      audioDecodeErrors: this.decodeErrors.get(peer)?.count ?? 0,
+      lastAudioDecodeError: this.decodeErrors.get(peer)?.last ?? null,
       theyReceive: reported((r) => r.received),
       theySend: reported((r) => r.sent),
       theirPlayback: latest?.report.playback ?? null,
