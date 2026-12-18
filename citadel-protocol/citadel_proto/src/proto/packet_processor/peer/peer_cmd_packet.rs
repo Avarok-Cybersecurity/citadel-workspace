@@ -58,6 +58,9 @@ use netbeam::sync::RelativeNodeType;
 use super::server::relay_consent::unconsented_relay;
 use crate::error::NetworkError;
 use crate::proto::link::p2p::launch::{launch_link, LaunchedPair};
+use crate::proto::link::reattach::v3::p2p::link::P2pLink;
+use crate::proto::link::reattach::v3::p2p::seed::{seed, signer_id};
+use crate::proto::link::reattach::v3::wire::Side;
 use crate::proto::node_result::PeerEvent;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::packet_processor::includes::*;
@@ -557,7 +560,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                                 kem.p2p_connection_id == p2p_connection_id
                                             })
                                         {
-                                            kem.own_stage_signed = stage0_auth.is_some();
+                                            kem.own_identity = stage0_auth.as_ref().map(signer_id);
                                         }
                                         // finally, prepare the signal and send outbound
                                         // signal: PeerSignal, pqc: &Rc<PostQuantumContainer>, entropy_bank: &EntropyBank, ticket: Ticket, timestamp: i64
@@ -891,7 +894,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         .get_mut(&peer_cid)
                                         .filter(|kem| kem.p2p_connection_id == *p2p_connection_id)
                                     {
-                                        kem.own_stage_signed = stage1_auth.is_some();
+                                        kem.own_identity = stage1_auth.as_ref().map(signer_id);
                                     }
                                     let signal = PeerSignal::Kex {
                                         peer_conn_type: conn.reverse(),
@@ -1164,8 +1167,15 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         .with_kex_identity(peer_kex_identity);
                                         channel.p2p_path_cell().move_slot().set_kex_terms(
                                             KexTerms {
-                                                own_signed: kem_state.own_stage_signed,
+                                                own_signed: kem_state.own_identity.is_some(),
                                                 peer: peer_stage_orders,
+                                                resume: seed(
+                                                    P2pLink::of(&seal_context),
+                                                    Side::Initiator,
+                                                    kem_state.own_identity,
+                                                    channel.peer_kex_identity(),
+                                                    Some(peer_protocol_version),
+                                                ),
                                             },
                                         );
                                         // load the channel now that the keys have been exchanged
@@ -1366,8 +1376,19 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         let p2p_connection_id = kem.p2p_connection_id;
                                         let answered_ticket = kem.answered_ticket;
                                         let kex_terms = KexTerms {
-                                            own_signed: kem.own_stage_signed,
+                                            own_signed: kem.own_identity.is_some(),
                                             peer: kem.peer_stage_orders.take(),
+                                            resume: seed(
+                                                P2pLink {
+                                                    initiator: peer_cid,
+                                                    responder: this_cid,
+                                                    connection: kem.p2p_connection_id.0,
+                                                },
+                                                Side::Responder,
+                                                kem.own_identity,
+                                                Some(&peer_kex_identity),
+                                                Some(peer_protocol_version),
+                                            ),
                                         };
                                         let channel = match state_container
                                             .create_virtual_connection(

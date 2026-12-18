@@ -15,6 +15,15 @@ pub(crate) struct P2pLink {
 }
 
 impl P2pLink {
+    /// The link a key exchange under `context` made.
+    pub(crate) fn of(context: &P2pSealContext) -> Self {
+        Self {
+            initiator: context.initiator,
+            responder: context.responder,
+            connection: context.connection.0,
+        }
+    }
+
     /// The context the link's keys were exchanged under.
     pub(crate) fn context(&self) -> P2pSealContext {
         P2pSealContext {

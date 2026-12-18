@@ -119,6 +119,7 @@ mod a_server_chooses_whether_transient_accounts_are_allowed;
 mod a_server_holds_few_connections_before_sign_in;
 mod a_session_releases_what_it_held;
 mod a_session_survives_its_link_being_cut;
+mod a_signed_pair_resumes_by_proof;
 mod a_slow_group_does_not_hold_another_groups_messages;
 mod a_slow_server_does_not_hold_up_other_connects;
 mod a_slow_store_paces_the_sender;

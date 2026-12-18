@@ -5,10 +5,10 @@ use super::link::P2pLink;
 use crate::constants::{protocol_version_at_least, RESUME_V3_SINCE};
 use crate::proto::link::reattach::v3::wire::Side;
 use crate::proto::link::ResponderId;
-use crate::proto::peer::kex_auth::PeerKexIdentity;
+use crate::proto::peer::kex_auth::{KexAuth, PeerKexIdentity};
 
 /// What one end of a resumable pair is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ResumeSeed {
     pub(crate) link: P2pLink,
     pub(crate) side: Side,
@@ -18,13 +18,19 @@ pub(crate) struct ResumeSeed {
     pub(crate) peer: ResponderId,
 }
 
+/// The id an end issues under, from the signature on its own stage: its account's identity key,
+/// whether the identity or a device it certified signed.
+pub(crate) fn signer_id(auth: &KexAuth) -> ResponderId {
+    ResponderId::of_identity_key(&auth.identity_key)
+}
+
 /// The seed of `side`'s end of `link`, or `None` when the pair does not resume by v3: an end
 /// that signed nothing has no identity to issue under, and a peer before `RESUME_V3_SINCE` (by
-/// its signed version) takes no part. `own_identity` is the key this end signed its stage with.
+/// its signed version) takes no part. `own` is the id of the key this end signed its stage with.
 pub(crate) fn seed(
     link: P2pLink,
     side: Side,
-    own_identity: Option<&[u8]>,
+    own: Option<ResponderId>,
     peer: Option<&PeerKexIdentity>,
     peer_protocol_version: Option<u32>,
 ) -> Option<ResumeSeed> {
@@ -38,7 +44,7 @@ pub(crate) fn seed(
     Some(ResumeSeed {
         link,
         side,
-        own: ResponderId::of_identity_key(own_identity?),
+        own: own?,
         peer: ResponderId::of_identity_key(peer_identity),
     })
 }
@@ -54,7 +60,9 @@ mod tests {
         responder: 2,
         connection: 3,
     };
-    const OWN: &[u8] = &[1; 32];
+    fn own() -> ResponderId {
+        ResponderId::of_identity_key(&[1; 32])
+    }
 
     fn version(patch: usize) -> Option<u32> {
         Some(Semver::new(0, 12, patch).to_u32().unwrap())
@@ -71,19 +79,16 @@ mod tests {
     #[test]
     fn only_a_signed_pair_at_resume_v3_resumes() {
         let now = Some(*PROTOCOL_VERSION);
-        let seeded = seed(LINK, Side::Initiator, Some(OWN), Some(&signed()), now).unwrap();
+        let seeded = seed(LINK, Side::Initiator, Some(own()), Some(&signed()), now).unwrap();
         assert_eq!(
             (seeded.own, seeded.peer),
-            (
-                ResponderId::of_identity_key(OWN),
-                ResponderId::of_identity_key(&[2; 32])
-            )
+            (own(), ResponderId::of_identity_key(&[2; 32]))
         );
         assert_eq!(
             seed(
                 LINK,
                 Side::Initiator,
-                Some(OWN),
+                Some(own()),
                 Some(&signed()),
                 version(14)
             ),
@@ -95,9 +100,9 @@ mod tests {
         );
         let unsigned = PeerKexIdentity::Unsigned;
         assert_eq!(
-            seed(LINK, Side::Initiator, Some(OWN), Some(&unsigned), now),
+            seed(LINK, Side::Initiator, Some(own()), Some(&unsigned), now),
             None
         );
-        assert_eq!(seed(LINK, Side::Initiator, Some(OWN), None, now), None);
+        assert_eq!(seed(LINK, Side::Initiator, Some(own()), None, now), None);
     }
 }
