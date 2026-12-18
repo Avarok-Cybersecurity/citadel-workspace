@@ -1,11 +1,13 @@
 /**
  * The stand-ins the read tests share: a fake agent that hosts the account and
- * answers ConversationMarkRead, and `document.hasFocus`, the browser fact the
+ * answers ConversationMarkRead and GetAccountPreferences (a notice for the
+ * account reads its preview setting, account-preview.ts), and `document.hasFocus`, the browser fact the
  * read gate depends on. Everything else those tests run is production code.
  */
 import { vi } from 'vitest';
 import { act } from '@testing-library/react';
 import type { ConfigCommand, InternalServiceRequest, InternalServiceResponse } from 'citadel-workspace-client-ts';
+import type { AccountPreferences } from 'citadel-internal-service-wasm-client';
 import { P2PMessengerManager } from '@/lib/p2p';
 import { registerConversationSender } from '@/lib/agent-conversations/requests';
 import { registerCapabilityRoute, forgetCapabilities, declareOnLeaderSocket, watchGreeting, type DeclaringClient, type Greeting } from '@/lib/agent-conversations/capabilities';
@@ -14,6 +16,7 @@ import { instanceManager } from '@/lib/multi-instance';
 
 export const PEER: bigint = 77n;
 export const OWN: bigint = 5n;
+const PREFERENCES: AccountPreferences = { send_read_receipts: true, accept_requests_from_strangers: true, notify_on_screenshot: false, notification_preview: 'SenderOnly', retention: [], security_minimums: [] };
 
 export interface HostingAgent {
   /** Whether the window has the keyboard. */
@@ -62,6 +65,9 @@ export async function installHostingAgent(): Promise<HostingAgent> {
     const [variant, body] = Object.entries(request)[0] as [string, { request_id: string }];
     if (variant === 'ConversationMarkRead') {
       queueMicrotask(() => eventEmitter.emit('websocket-message', { ConversationUpdated: { request_id: body.request_id, message: null } }));
+    }
+    if (variant === 'GetAccountPreferences') {
+      queueMicrotask(() => eventEmitter.emit('websocket-message', { AccountPreferencesResponse: { request_id: body.request_id, cid: OWN, preferences: PREFERENCES } }));
     }
   });
   vi.spyOn(P2PMessengerManager.getInstance(), 'waitForReady').mockResolvedValue(undefined as never);

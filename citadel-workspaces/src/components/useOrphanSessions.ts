@@ -44,7 +44,8 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
     workspaceName: string;
   } | null>(null);
   const { glowing: glowingSessionCid, observe } = useAttentionGlow();
-  const [notificationCounts, setNotificationCounts] = useState<Map<string, number>>(new Map());
+  // Seeded from the service, not empty: the event only says what changed after this mounted.
+  const [notificationCounts, setNotificationCounts] = useState<Map<string, number>>(() => notificationService.getUnreadCountsByCid());
 
   const [loadingModal, setLoadingModal] = useState<{
     open: boolean;

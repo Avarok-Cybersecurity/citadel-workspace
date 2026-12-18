@@ -19,11 +19,8 @@ const NotificationItem: ({ notification }: NotificationItemProps) => JSX.Element
   const [isExpanded, setIsExpanded] = useState(false);
   const notificationService: NotificationService = NotificationService.getInstance();
   
-  // Mark as read when rendered
-  if (!notification.read) {
-    notificationService.markAsRead(notification.id);
-  }
-  
+  // Not read by being drawn: the panel reads the notices that are their own record once they have
+  // been on screen (NotificationCenter), and a message's notice is read when the message is.
   const handleDismiss = (): void => {
     notificationService.removeNotification(notification.id);
   };

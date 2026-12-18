@@ -5,7 +5,7 @@
  * These are the direct chat's hooks, unchanged in what they do; only their wiring moved here
  * from P2PChat, so a node channel and a peer group run the same code.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react';
 import { debugLog } from '@/lib/debug-config';
 import type { Opening } from '@/lib/chat-scroll/opening';
 import { withReadMark } from '@/lib/chat/read-marks/read-mark-history';
@@ -105,10 +105,6 @@ export function useChatPane(given: ChatTransport, pause: PauseView | null): Chat
   const fileSend: ChatFileSend = useChatFileSend({
     files: transport.files, recipient: transport.counterpart.name, viewingDocument: !dock.inFront, paused,
   });
-
-  // Notifications for this conversation are read while its messages are in front.
-  const { history } = transport;
-  useEffect((): void => { if (dock.inFront) history.clearNotices(); }, [history, dock.inFront]);
 
   const sendGate: GroupRestriction = useSyncExternalStore(transport.sendGate.subscribe, transport.sendGate.get);
 
