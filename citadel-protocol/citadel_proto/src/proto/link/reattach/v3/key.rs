@@ -48,10 +48,10 @@ pub(crate) fn on_success<R: Ratchet, T: PlatformOps>(
     Ok(())
 }
 
-/// What a v3 keep-alive carries: a sealed body, or only its `context_info`.
+/// What a v3 keep-alive carries: a sealed body, or only its `context_info` (a chain index).
 pub(super) enum Carried<'a> {
     Body(&'a [u8]),
-    Context(u128),
+    Context(u64),
 }
 
 /// Queues a sealed keep-alive `cmd_aux` on the primary stream, under `ratchet`, or the latest C2S
@@ -93,7 +93,7 @@ pub(super) fn send<R: Ratchet, T: PlatformOps>(
             now,
             security_level,
             cmd_aux,
-            context,
+            u128::from(context),
         ),
     };
     stream.unbounded_send(packet).map_err(|err| {

@@ -90,7 +90,7 @@ pub(crate) fn client_received<R: Ratchet, T: PlatformOps>(
         };
         client.advance(next.n, link);
     }
-    let ack = Carried::Context(u128::from(next.n));
+    let ack = Carried::Context(next.n);
     if let Err(err) = send(session, Some(ratchet), RESUME_CHALLENGE_ACK, ack) {
         log::warn!(target: "citadel", "Resume link {}'s acknowledgement was not sent: {err}", next.n);
     }
