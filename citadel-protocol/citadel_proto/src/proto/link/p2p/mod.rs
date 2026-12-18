@@ -36,6 +36,7 @@ pub(crate) mod moves;
 mod order;
 #[cfg(not(target_family = "wasm"))]
 mod outcome;
+pub(crate) mod park;
 #[cfg(not(target_family = "wasm"))]
 mod release;
 #[cfg(not(target_family = "wasm"))]

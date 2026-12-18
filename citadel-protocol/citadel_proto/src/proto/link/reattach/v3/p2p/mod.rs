@@ -8,6 +8,7 @@ pub(crate) mod keys;
 pub(crate) mod link;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod offer;
+pub(crate) mod park;
 pub(crate) mod seed;
 pub(crate) mod swap;
 

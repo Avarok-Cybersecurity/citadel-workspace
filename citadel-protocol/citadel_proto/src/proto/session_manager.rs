@@ -528,6 +528,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         };
 
         citadel_logging::warn!(target: "citadel", "Session {cid} is displaced by a newer, authenticated login ({why:?})");
+        displaced.ended_involuntarily.set(true);
         displaced.shutdown();
 
         if citadel_io::time::timeout(DISPLACED_SESSION_STOP_TIMEOUT, stopped)
@@ -1206,11 +1207,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                                     session_cid,
                                     peer_cid,
                                 };
+                                let peer_version = sess_mgr.sessions.get(&peer).and_then(|(_, peer_sess)| inner_state!(peer_sess.state_container).adjacent_protocol_version);
+                                let reason = crate::proto::link::reattach::v3::p2p::park::disconnect_reason(sess.ended_involuntarily.get(), peer_version);
                                 let signal = PeerSignal::Disconnect {
                                     peer_conn_type,
                                     disconnect_response: Some(PeerResponse::Disconnected(format!("{peer_cid} disconnected from {session_cid} forcibly"))),
                                     disconnect_token: None,
-                                    reason: None,
+                                    reason,
                                 };
                                 if let Err(_err) = sess_mgr.send_signal_to_peer_direct(DeviceTarget::One(peer), |peer_ratchet| {
                                     super::packet_crafter::peer_cmd::craft_peer_signal(peer_ratchet, signal.clone(), Ticket(0), timestamp, security_level)

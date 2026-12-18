@@ -5,6 +5,8 @@
 mod kill;
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod moves;
+#[cfg(all(test, feature = "localhost-testing"))]
+pub mod park;
 
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod pair {

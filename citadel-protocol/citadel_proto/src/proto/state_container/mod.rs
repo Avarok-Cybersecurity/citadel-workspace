@@ -172,6 +172,7 @@ pub(crate) mod test_support;
 mod transfer_error;
 pub(crate) mod transfer_pins;
 mod vconn_end;
+pub(crate) mod vconn_park;
 pub(crate) mod virtual_connections;
 #[cfg(not(target_family = "wasm"))]
 mod warm_standby;

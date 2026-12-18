@@ -42,7 +42,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::negotiation::displaced_accept;
 use crate::proto::peer::negotiation::level_cap::{above_maximum_error, refuse_if_above_maximum};
 use crate::proto::peer::negotiation::link_refusal::refuse_link;
-use crate::proto::peer::negotiation::reason::reported_reason;
+use crate::proto::peer::negotiation::reason::{reported_reason, DisconnectReason};
 use crate::proto::peer::negotiation::refusal::{
     decline_dial, end_attempt_refused_by, held_dial_password, refuse_accept, refuse_stamp,
     take_attempt_stamped_below,
@@ -189,11 +189,14 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 return Ok(PrimaryProcessorResult::Void);
                             }
 
+                            // The park mark is the server's, for this node: never the application's.
+                            let parks = *reason == Some(DisconnectReason::SessionParked);
+                            let carried = reason.filter(|_| !parks);
                             let mut state_container = inner_mut_state!(session.state_container);
                             // A server that rebuilt the signal without its reason cannot hide it:
                             // the peer gave it on the connection's lane before disconnecting.
                             let reason = reported_reason(
-                                *reason,
+                                carried,
                                 state_container
                                     .peer_closing_of(
                                         target,
@@ -207,6 +210,18 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 disconnect_token: *disconnect_token,
                                 reason,
                             };
+                            if parks {
+                                drop(state_container);
+                                let report = PeerEvent {
+                                    event: signal.clone(),
+                                    ticket,
+                                    session_cid,
+                                };
+                                if crate::proto::link::p2p::park::park(session, target, report) {
+                                    return Ok(PrimaryProcessorResult::Void);
+                                }
+                                state_container = inner_mut_state!(session.state_container);
+                            }
                             let _ = state_container.end_virtual_connection(target);
                             let _ = state_container
                                 .fail_transfers_with_peer(target, "the peer disconnected");

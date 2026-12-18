@@ -43,7 +43,10 @@ pub(crate) async fn server_hold<R: Ratchet, T: PlatformOps>(
     log::info!(target: "citadel", "C2S session {cid} lost its stream; held for {:?} for its client to reattach", links.reattach_grace());
     let next = citadel_io::tokio::select! {
         stream = incoming.recv() => stream,
-        () = clock.sleep_until(now.after(links.reattach_grace())) => None,
+        () = clock.sleep_until(now.after(links.reattach_grace())) => {
+            session.ended_involuntarily.set(true);
+            None
+        }
         _ = stopper.recv() => None,
     };
     let mut state = inner_mut_state!(session.state_container);
