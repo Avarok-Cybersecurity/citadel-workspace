@@ -1,6 +1,7 @@
 /**
  * The dialog's side panel: which peer, which class (the two tabs), Auto or Manual, how the class
- * travels now, and every path the agent reports, in its order, with what each offers.
+ * travels now, and every path the agent reports, in its order, with what each offers; then this
+ * device's own connection to the workspace (WebSocket or WebTransport) and its measured standbys.
  */
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { cn } from '@/lib/utils';
@@ -11,6 +12,7 @@ import { ModeControls } from './ModeControls';
 import { PathLegend } from './PathLegend';
 import { PathRowItem } from './PathRowItem';
 import { PathSummaryCard } from './PathSummaryCard';
+import { ServerPathsSection } from './ServerPathsSection';
 import type { PathRefusal } from '../use-path-commands';
 import { SECTION_HEADING } from './panel-styles';
 
@@ -68,6 +70,7 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, 
           {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} refusal={row.key === refusedKey && refused !== null ? { reason: refused.reason, dismiss: onDismissRefusal } : null} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
         </ol>
       </section>
+      <ServerPathsSection graph={graph} />
       <PathLegend />
     </aside>
   );

@@ -13,7 +13,7 @@ import { newParityContext } from '../ci-parity.mjs';
 const PHONE = 768;
 const TOUCH_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-webtransport'];
 
 const open = async (page, url, scenario) => {
   await page.goto(url(scenario));
@@ -26,7 +26,7 @@ const collisions = () => {
   const box = (el) => el.getBoundingClientRect();
   const found = [];
   const one = (id) => document.querySelector(`[data-testid="${id}"]`);
-  const rows = [...document.querySelectorAll('[data-testid="np-path-row"] > *, [data-testid="np-summary"] > *'), one('np-mode-auto')?.parentElement?.parentElement, one('np-peer')?.parentElement]
+  const rows = [...document.querySelectorAll('[data-testid="np-path-row"] > *, [data-testid="np-summary"] > *, [data-testid="np-server-path"] > *'), one('np-mode-auto')?.parentElement?.parentElement, one('np-peer')?.parentElement]
     .filter((el) => el !== null && el !== undefined);
   for (const row of rows) {
     const kids = [...row.children].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).position !== 'absolute');
@@ -36,6 +36,9 @@ const collisions = () => {
       if (x > 1 && y > 1) found.push(`${row.dataset.testid ?? row.parentElement?.dataset.testid}: <${kids[i].tagName.toLowerCase()}> "${kids[i].textContent.slice(0, 20)}" and <${kids[j].tagName.toLowerCase()}> "${kids[j].textContent.slice(0, 20)}" overlap ${Math.round(x)}x${Math.round(y)}`);
     }
     const r = box(row);
+    // A row wider than the dialog: on a phone the panel grows with it and the dialog clips it, so no scroll width shows it.
+    const dialog = one('network-path-dialog')?.getBoundingClientRect();
+    if (dialog !== undefined && (r.right > dialog.right + 1 || r.left < dialog.left - 1)) found.push(`${row.dataset.testid ?? row.parentElement?.dataset.testid}: leaves the dialog`);
     for (const k of kids) { const b = box(k); if (b.right > r.right + 1 || b.left < r.left - 1) found.push(`<${k.tagName.toLowerCase()}> "${k.textContent.slice(0, 20)}" leaves its row`); }
   }
   return found;
@@ -94,7 +97,7 @@ networkPathControlsAre44pxUnderAFinger.colourBlind = true;
 
 async function networkPathPassesAxe({ page, url }) {
   const found = [];
-  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map']) {
+  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map', 'network-path-webtransport']) {
     await open(page, url, scenario);
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-path-dialog"]').withTags(WCAG).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);

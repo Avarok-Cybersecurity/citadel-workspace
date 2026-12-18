@@ -1,6 +1,8 @@
 /** Every word the network path dialog shows for a value of the graph: one copy of each, keyed by the whole union. */
 import type { CostClass, EdgeTransport, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
 import type { PathStatus } from './paths';
+import type { ServerPathStatus } from './server-paths';
+import type { WebTransportState } from './web-transport';
 
 export const NAT_COPY: Readonly<{ [K in NatBehaviour]: { label: string; tone: 'ok' | 'hard' | 'plain'; detail: string } }> = {
   public: { label: 'Open', tone: 'ok', detail: 'No NAT in the way.' },
@@ -36,6 +38,16 @@ export const CATEGORY_COPY: Readonly<{ [K in PathCategory]: string }> = {
 
 export const STATUS_COPY: Readonly<{ [K in PathStatus | 'use']: string }> = {
   use: 'In use', ok: 'Standby', candidate: 'Candidate', failed: 'Failed', floor: 'Below quality floor',
+};
+
+/** A relay's WebTransport edge, as its card's badge says it. */
+export const WT_STATE_COPY: Readonly<{ [K in WebTransportState]: string }> = {
+  probing: 'Measuring', standby: 'Standby', unreachable: 'Unreachable', active: 'In use',
+};
+
+/** A path to the workspace server, as its row's badge says it. */
+export const SERVER_PATH_COPY: Readonly<{ [K in ServerPathStatus]: string }> = {
+  use: 'In use', standby: 'Standby', probing: 'Measuring', failed: 'Unreachable',
 };
 
 /** The in-use path's health, for the summary's pill. */

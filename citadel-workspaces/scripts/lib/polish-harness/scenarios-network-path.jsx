@@ -11,6 +11,7 @@
  *   network-path-volunteer        Priya, media through Jordan the volunteer
  *   network-path-no-policy        Sam, media, before the agent states a policy: its route order, no floor line
  *   network-path-no-map           an agent that reports no graph
+ *   network-path-webtransport     Sam, Messaging; relay 1 runs a WebTransport edge measured as a standby to the server
  */
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
@@ -18,6 +19,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { NetworkPathDialog } from '@/components/network-path/NetworkPathDialog';
 import { ConnectionPathLabel } from '@/components/p2p/ConnectionPathLabel';
 import { networkPathStore } from '@/lib/network-path/session-network';
+import { sampleTopologyWithWebTransport } from '@/test/network-topology-sample-wt';
 import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC, W } from '@/test/network-topology-sample';
 
 const ME = SAMPLE_CIDS.me;
@@ -98,6 +100,13 @@ const MEDIA_BREACH = { policy: samplePolicy(), breaches: { sam: [{ traffic_class
 /** @returns {Link[]} */
 const degradeRelay = () => sampleLinks().map((l) => (l[0] === 'txe' && l[1] === 'sam' ? /** @type {Link} */ ([l[0], l[1], W(71, 48, 2.6, 6000, 'operated'), { ...l[3], state: 'degraded' }]) : l));
 
+/** The WT sample, with the session's selections, as a WT-capable agent sends it. */
+function feedWebTransport() {
+  seq += 1n;
+  networkPathStore.ingestTopology(ME, sampleTopologyWithWebTransport(seq, Date.now() - 4000, 'standby', { policy: samplePolicy() }));
+  for (const s of sampleSelections()) networkPathStore.ingestSelection(ME, s);
+}
+
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
@@ -106,5 +115,6 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections(), MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
+  'network-path-webtransport': scenario(feedWebTransport, { cls: 'messaging', label: 'Direct' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

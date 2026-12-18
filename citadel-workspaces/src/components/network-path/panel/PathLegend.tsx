@@ -23,6 +23,7 @@ const ROWS: readonly [JSX.Element, string][] = [
   [<Waypoints key="h" className="h-[14px] w-[14px]" aria-hidden="true" />, 'Transformer (VPS)'],
   [<Cloud key="i" className="h-[14px] w-[14px]" aria-hidden="true" />, 'Cloudflare TURN'],
   [<Server key="j" className="h-[14px] w-[14px]" aria-hidden="true" />, 'Workspace server'],
+  [<span key="k" className="whitespace-nowrap rounded-full border border-success-emphasis/45 px-[4px] text-[10.5px] font-semibold leading-[15px] text-success-emphasis" aria-hidden="true">WT</span>, 'WebTransport edge on a relay'],
 ];
 
 export function PathLegend(): JSX.Element {
@@ -32,6 +33,10 @@ export function PathLegend(): JSX.Element {
       <div className="mt-[6px] grid grid-cols-2 gap-x-[10px] gap-y-[6px] text-[12px] text-foreground">
         {ROWS.map(([mark, words]) => <div key={words} className="flex items-center gap-[6px]">{mark}<span>{words}</span></div>)}
       </div>
+      <p className="mb-0 mt-[8px] text-[12px] text-muted-foreground" data-testid="np-legend-wt">
+        WebTransport: you connect over WebSocket first; the agent then measures a WebTransport path through the relay the
+        workspace chose. Standby = measured and ready, Measuring, Unreachable, In use = your connection runs over it.
+      </p>
     </details>
   );
 }
