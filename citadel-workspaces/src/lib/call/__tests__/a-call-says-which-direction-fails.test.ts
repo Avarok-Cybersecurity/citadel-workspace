@@ -14,7 +14,7 @@ import { CALL_KIND_AUDIO, CALL_KIND_VIDEO } from '@/types/p2p-commands';
 const BOB: bigint = 12345678901234n;
 
 function reading(stats: CallMediaStats, at: number, playback: 'playing' | 'blocked' = 'playing'): CallHealthReading {
-  return { at, snapshot: stats.snapshot(at), playback: new Map([[BOB, playback]]), carrier: { leader: true, session: 'self' }, videoCodec: 'vp09.00.31.08', audioRoute: 'track-processor' } as unknown as CallHealthReading;
+  return { at, snapshot: stats.snapshot(at), playback: new Map([[BOB, playback]]), carrier: { leader: true, session: 1n }, videoCodec: 'vp09.00.31.08', audioRoute: 'track-processor' } as unknown as CallHealthReading;
 }
 
 /** A rate needs two readings of a peer: the first one the readout sees, then one a second later. */

@@ -59,7 +59,8 @@ export function ScreenShareView({
         // Muted always: the screen track carries no audio (see captureScreen),
         // and an unmuted element is one more thing autoplay policy can refuse.
         muted
-        className="aspect-video w-full bg-black object-contain"
+        // Capped below the dock's own bound, so the share shows whole beside the chat without a scroll.
+        className="aspect-video max-h-[34dvh] w-full bg-black object-contain max-md:max-h-[26dvh]"
       />
 
       <AnnotationCanvas
