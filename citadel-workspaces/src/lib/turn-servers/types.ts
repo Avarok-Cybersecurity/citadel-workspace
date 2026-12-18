@@ -6,9 +6,6 @@
 import type { WorkspaceTurnLimits, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import type { TurnTestRefusal, TurnTestResponse } from 'citadel-internal-service-wasm-client';
 
-/** The regions the form offers; the server takes any name within its served `max_region_chars`. */
-export const TURN_REGIONS: readonly string[] = ['EU-West', 'EU-Central', 'US-East', 'US-West', 'APAC', 'Other'];
-
 /** What Test connection comes back with: the agent's per-URL report, or why it would not test. */
 export type TurnTestOutcome = { kind: 'report'; report: TurnTestResponse } | { kind: 'refused'; refusal: TurnTestRefusal };
 

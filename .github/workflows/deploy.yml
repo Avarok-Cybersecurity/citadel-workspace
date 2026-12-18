@@ -9,8 +9,11 @@
 #                 (scripts/agent-release-state.mjs) If not, tag agent-vX.Y.Z here.
 #     -> release: publish that tag (release-agent.yml), notarised, attested, every asset the UI
 #                 links present
-#     -> deploy:  deploy/tenant-worker/deploy.sh (its own gates, D1 migrations, smoke)
+#     -> deploy:  deploy/tenant-worker/deploy.sh --env production (its own gates, D1 migrations, smoke)
 #     -> verify:  the latest release IS this commit's agent, its downloads resolve, the site answers
+#
+# staging.avarok.net is deploy-staging.yml: after each successful run of this workflow it deploys
+# the same commit with the same action (deployment: staging), with no agent release and no Stripe.
 #
 # The preflight comes first because the release cannot be taken back: run 44968283960 published
 # agent 0.14.2, then Cloudflare refused the site's upload (code 10061, a Durable Object binding),
@@ -66,6 +69,7 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/tenant-worker-deploy
         with:
+          deployment: production
           mode: preflight
           cf-token: ${{ secrets.CITADEL_CF_DEPLOY_TOKEN }}
           stripe-key: ${{ secrets.STRIPE_TEST_RESTRICTED_KEY }}
@@ -164,6 +168,7 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/tenant-worker-deploy
         with:
+          deployment: production
           mode: deploy
           cf-token: ${{ secrets.CITADEL_CF_DEPLOY_TOKEN }}
           stripe-key: ${{ secrets.STRIPE_TEST_RESTRICTED_KEY }}

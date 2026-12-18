@@ -64,6 +64,13 @@ use uuid::Uuid;
 /// What a test agent demands of a test server's certificate: test servers are self-signed.
 pub const TEST_SERVER_CERTIFICATE: CertVerification = CertVerification::SelfSignedAccepted;
 
+/// The tenant host suffix every test agent is given: production's, which no test dials (they
+/// reach their servers by address or `ws://` URL). The agent requires one, so the tests pass one.
+pub fn test_tenant_hosts() -> citadel_internal_service::TenantHostSuffix {
+    citadel_internal_service::TenantHostSuffix::parse(".work.avarok.net")
+        .expect("the test suffix is valid")
+}
+
 /// A browser-transfer root of this test's own: a fresh temporary directory, never the
 /// shared `$TMPDIR/citadel-browser-transfers`, whose 256 MiB cap every earlier run's leftovers
 /// counted against. Call it inside the test's runtime: a task of that runtime holds the
@@ -317,6 +324,7 @@ pub async fn services_connected_to_server_at<R: Ratchet, I: BindableInterface>(
             crate::test_transfers(),
             crate::test_launcher(),
             crate::TEST_SERVER_CERTIFICATE,
+            crate::test_tenant_hosts(),
         )
         .with_notice_token(test_notice_token());
         let internal_service = test_stun_servers()
@@ -1326,6 +1334,7 @@ pub async fn sessions_on_one_configured_service(
             crate::test_transfers(),
             crate::test_launcher(),
             crate::TEST_SERVER_CERTIFICATE,
+            crate::test_tenant_hosts(),
         )
         .await?,
     );

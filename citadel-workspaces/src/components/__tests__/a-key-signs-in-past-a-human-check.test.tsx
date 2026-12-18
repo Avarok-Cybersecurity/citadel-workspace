@@ -154,7 +154,7 @@ describe('a sign-in whose workspace neither the agent nor this device knows', ()
     fireEvent.click(screen.getByTestId('login-submit'));
     expect(await screen.findByTestId('admission-message')).toHaveTextContent(ADMISSION_COPY.workspaceNeeded);
     fireEvent.change(field, { target: { value: 'not a workspace' } });
-    expect(await screen.findByTestId('admission-workspace-error')).toHaveTextContent(ADMISSION_COPY.workspaceInvalid);
+    expect(await screen.findByTestId('admission-workspace-error')).toHaveTextContent(ADMISSION_COPY.workspaceInvalid('acme.work.avarok.net'));
     fireEvent.change(field, { target: { value: 'bench.work.avarok.net' } });
     await waitFor(() => expect(turnstile.issued.at(-1)).toMatch(/@bench$/));
     expect(connects()).toHaveLength(before);

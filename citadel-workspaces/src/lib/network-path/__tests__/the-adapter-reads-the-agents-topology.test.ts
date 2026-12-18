@@ -58,6 +58,17 @@ describe('toGraph', () => {
     expect([a.metrics.rttMs, b.metrics.rttMs]).toEqual([null, null]);
   });
 
+  it('carries a relay\'s country and address, and reads a node without them (an older agent) as none', () => {
+    const t: WireTopology = sampleTopology(1n, 1_000);
+    t.nodes[0].country = 'US';
+    t.nodes[0].relay_address = '203.0.113.7';
+    t.nodes[1].country = undefined;
+    const g: TopologyGraph = toGraph(t);
+    const [relay, other] = [t.nodes[0], t.nodes[1]].map((n) => g.nodes.get(coordinateKey(n)));
+    expect([relay?.country, relay?.address]).toEqual(['US', '203.0.113.7']);
+    expect([other?.country, other?.address]).toEqual([null, null]);
+  });
+
   it('carries the agent\'s routes, cost class and usage onto each edge', () => {
     const g: TopologyGraph = toGraph(sampleTopology(1n, 1_000));
     const toRelay: GraphEdge | undefined = g.edges.get(`${coordinateKey(SPEC.me.p)}|${coordinateKey(SPEC.txe.p)}|turn_udp`);

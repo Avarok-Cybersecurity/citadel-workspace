@@ -6,6 +6,7 @@
 import { browserNetworkSignals, createInPageAgent, type InPageAgent, type InPageAgentSettings, type NetworkSignalSurfaces, type WorkerLike } from 'citadel-internal-service-wasm-client';
 import { inPageAgentSettings, type InPageAgentBrowser } from './in-page-agent';
 import { agentDownload, AGENT_DOWNLOAD_PORT, isByteProgress } from './agent-download';
+import { readTenantDomain } from '@/lib/deployment/page-meta';
 
 /** Hands a new agent worker, first of all, the port its binary's download counts come back on. */
 function countingItsDownload(worker: Worker): Worker {
@@ -37,5 +38,7 @@ export function inPageAgentBrowser(): InPageAgentBrowser {
     // A worker cannot watch the network; what this page hears is forwarded to the agent instead.
     networkSignals: browserNetworkSignals({ window, document, connection: (navigator as Navigator & { connection?: NetworkSignalSurfaces['connection'] }).connection }),
     browser: { storage: navigator.storage, indexedDb: globalThis.indexedDB },
+    // The page's deployment (page-meta.ts): a page served without its tenant domain throws here.
+    tenantHostSuffix: `.${readTenantDomain(document)}`,
   };
 }

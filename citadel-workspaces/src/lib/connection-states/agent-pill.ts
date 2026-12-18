@@ -58,14 +58,22 @@ export interface AgentPillInputs {
   promptDismissed: boolean;
   /** The blocked pill's × was pressed on this page: a deliberate refusal does not nag. */
   blockedDismissed: boolean;
+  /**
+   * A known installed agent did not answer and the page waits on the person (installed-agent-recovery.ts
+   * `needed`). With Chrome still to ask, its Allow is then the only way on, so it is shown at once,
+   * mid-update too: the permission step comes before any probe (owner, 2026-12-17).
+   */
+  waitingOnPerson: boolean;
 }
 
-export function agentPill({ notice, healthy, loopback, askable, promptDismissed, blockedDismissed }: AgentPillInputs): AgentPill {
+export function agentPill({ notice, healthy, loopback, askable, promptDismissed, blockedDismissed, waitingOnPerson }: AgentPillInputs): AgentPill {
   const down: AgentPill = loopback === 'prompt' ? 'prompt' : 'down';
+  const allowFirst: boolean = waitingOnPerson && loopback === 'prompt';
   switch (notice.kind) {
     case 'quiet':
-      return null;
+      return allowFirst ? 'prompt' : null;
     case 'pill':
+      if (allowFirst) return 'prompt';
       return notice.updating ? 'updating' : 'reconnecting';
     case 'connected':
       return 'connected';

@@ -9,6 +9,7 @@ import { connectionManager } from '@/lib/connection';
 import { readControlPlaneBase } from '@/lib/onboarding/control-plane-config';
 import { createControlPlane, type ControlPlane } from '@/lib/onboarding/control-plane-client';
 import { planAndBillingSlug } from '@/lib/onboarding/billing-portal';
+import { readBilling, type Billing } from '@/lib/deployment/page-meta';
 import { useWorkspaceAddress } from '@/hooks/use-workspace-address';
 import { usePermission } from '@/hooks/use-permission';
 import { confirms, permits } from '@/hooks/use-permission-result';
@@ -40,6 +41,8 @@ export function useAdminStanding(): AdminStanding {
   const configuresWorkspace: boolean = confirms(usePermission(WORKSPACE_ROOT_ID, 'EditWorkspaceConfig'));
   const managesNetwork: boolean = confirms(usePermission(WORKSPACE_ROOT_ID, 'ManageNetwork'));
   const controlPlaneBase: string | undefined = readControlPlaneBase(document);
+  // Only the hosted Worker fills the control plane's tag, and it always fills this one beside it.
+  const billing: Billing | undefined = controlPlaneBase === undefined ? undefined : readBilling(document);
   const api: ControlPlane | undefined = useMemo((): ControlPlane | undefined => controlPlaneBase === undefined
     ? undefined
     : createControlPlane((input: string, init?: RequestInit): Promise<Response> => fetch(input, init), controlPlaneBase),
@@ -54,6 +57,7 @@ export function useAdminStanding(): AdminStanding {
     configuresWorkspace,
     serverAddress,
     controlPlaneBase,
+    billing,
   });
 
   // A permission, not a role name: the same question TopBar's account button and the switcher's shield ask

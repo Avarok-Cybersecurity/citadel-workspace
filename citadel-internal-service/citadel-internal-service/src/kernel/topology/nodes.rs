@@ -1,5 +1,5 @@
 //! The graph's nodes (`build`): this device, infrastructure, relays and peers, with what is
-//! known of each and nothing that names an address.
+//! known of each. Only a relay names an address: its own, as the entry that listed it gives it.
 
 use super::build::PeerView;
 use super::map;
@@ -28,6 +28,8 @@ pub(super) fn metadata(
         operator: None,
         presence: NodePresence::Online,
         peer_path: None,
+        country: None,
+        relay_address: None,
     }
 }
 
@@ -59,19 +61,22 @@ pub(super) fn infrastructure(
 pub(super) fn relay_node(
     at: Coordinate,
     relay: Option<&RelayReport>,
+    origin: Option<super::origin::RelayOrigin>,
+    place: &super::origin::RelayPlace,
     class: RankedPath,
 ) -> NetworkTopologicalNode<LinkWeight> {
-    let operator = match class {
-        RankedPath::OwnedRelay => NodeOperator::Avarok,
-        _ => NodeOperator::ThirdParty,
-    };
     let (label, region) = match relay {
         Some(r) => (r.label.as_str(), r.region.clone()),
         None => ("The peer's relay", None),
     };
-    let mut relay = infrastructure(at, NodeKind::TurnRelay, label, region, operator);
-    relay.metadata.platform = Some(NodePlatform::RelayTurn);
-    relay
+    let mut meta = metadata(NodeKind::TurnRelay, label.to_owned(), None, None, None);
+    meta.region = region;
+    // By the list that named it, never by its priority (topology/origin.rs).
+    meta.operator = super::origin::operator(relay.and(origin), class);
+    meta.platform = Some(NodePlatform::RelayTurn);
+    meta.country = place.country.clone();
+    meta.relay_address = place.address.clone();
+    node(at, meta)
 }
 
 pub(super) fn peer_node(

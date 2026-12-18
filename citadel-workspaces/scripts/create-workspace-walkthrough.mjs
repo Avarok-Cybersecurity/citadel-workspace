@@ -85,10 +85,13 @@ function stripeStub(route) {
 
 async function withMeta(route) {
   const response = await route.fetch();
-  const html = (await response.text()).replace(
-    'name="citadel-control-plane" content=""',
-    'name="citadel-control-plane" content="/api"',
-  );
+  // What the hosted Worker fills in (control/ui.mjs). The tenant domain is the preview server's own
+  // (src/build/dev-page-meta.ts); the site key is Cloudflare's always-pass testing key.
+  const html = (await response.text())
+    .replace('name="citadel-control-plane" content=""', 'name="citadel-control-plane" content="/api"')
+    .replace('name="citadel-turnstile-site-key" content=""', 'name="citadel-turnstile-site-key" content="1x00000000000000000000AA"')
+    .replace('name="citadel-deployment" content=""', 'name="citadel-deployment" content="production"')
+    .replace('name="citadel-billing" content=""', 'name="citadel-billing" content="enabled"');
   return route.fulfill({ response, body: html });
 }
 

@@ -18,6 +18,7 @@ fn cloudflare_shaped(expires_at: u64) -> PeerTurnConfig {
                 label: None,
                 region: None,
                 priority: None,
+                country: None,
             },
             IceServer {
                 urls: vec![
@@ -30,6 +31,7 @@ fn cloudflare_shaped(expires_at: u64) -> PeerTurnConfig {
                 label: Some("Cloudflare TURN".into()),
                 region: None,
                 priority: Some(10),
+                country: None,
             },
         ],
         expires_at,
@@ -100,6 +102,7 @@ fn each_server_carries_the_name_its_entry_gave_it() {
         label: Some("Avarok relay 1".into()),
         region: Some("US East".into()),
         priority: Some(0),
+        country: None,
     });
     let relay = relay_config(Some(&cfg), now()).unwrap();
     let named = |host: &str| {
@@ -142,6 +145,7 @@ fn an_entry_without_a_usable_name_names_nothing() {
         label: label.map(str::to_string),
         region: None,
         priority: None,
+        country: None,
     };
     assert_eq!(relay_identity(&entry(None)), None);
     assert_eq!(relay_identity(&entry(Some(""))), None);

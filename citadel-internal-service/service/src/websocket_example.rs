@@ -70,6 +70,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         citadel_internal_service::SystemLauncher::shared(),
         // The example's own server is self-signed.
         citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+        citadel_internal_service::TenantHostSuffix::parse(".work.avarok.net")?,
     );
     let revfs_keys = service.revfs_key_source(std::sync::Arc::new(MemoryRevfsVault::default()))?;
     let kex_identity = service

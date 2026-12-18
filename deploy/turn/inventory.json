@@ -1,5 +1,5 @@
 {
-  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together. label and region are what a member's app shows for a call relayed through that server (never its host or address); priority ranks it against other relays a member is given (lower is preferred; Cloudflare's is 10 in deploy/tenant-worker/control/turn/cloudflare.mjs), so ours are chosen unless measurably slower.",
+  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together. label, region and country (ISO 3166-1 alpha-2, shown as a flag) are what a member's app shows for a call relayed through that server, beside the host its TURN URLs name; priority ranks it against other relays a member is given (lower is preferred; Cloudflare's is 10 in deploy/tenant-worker/control/turn/cloudflare.mjs), so ours are chosen unless measurably slower.",
   "realm": "turn.avarok.net",
   "usage_url": "https://work.avarok.net/api/turn-usage",
   "servers": [
@@ -8,6 +8,7 @@
       "host": "turn1.avarok.net",
       "label": "Avarok relay 1",
       "region": "US East",
+      "country": "US",
       "priority": 0,
       "ipv4": "15.204.112.112",
       "ipv6": "2604:2dc0:202:300::3b2d",
@@ -20,6 +21,7 @@
       "host": "turn2.avarok.net",
       "label": "Avarok relay 2",
       "region": "US East",
+      "country": "US",
       "priority": 0,
       "ipv4": "15.204.113.74",
       "ipv6": "2604:2dc0:202:300::3b2e",

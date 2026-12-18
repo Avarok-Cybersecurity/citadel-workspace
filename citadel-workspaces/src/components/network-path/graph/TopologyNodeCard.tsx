@@ -1,5 +1,6 @@
 /**
- * One card of the graph: what the node is (icon tile), its name and where it is, its NAT as a tag,
+ * One card of the graph: what the node is (icon tile), its name and where it is (a relay's flag
+ * when its operator declared a country), its NAT as a tag,
  * and a ribbon for our relays ("Transformer") and for volunteers (a green heart). The in-use path's
  * cards are outlined; with a peer chosen, the rest are dimmed.
  */
@@ -7,6 +8,7 @@ import { memo, type MemoExoticComponent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { CircleHelp, Globe, Server, User, type LucideIcon } from 'lucide-react';
 import { Cloud, HeartHandshake, Monitor, Waypoints } from '@/components/network-path/network-path-icons';
+import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { cn } from '@/lib/utils';
 import { hopName, NAT_COPY, PLATFORM_COPY } from '@/lib/network-path/copy';
 import type { GraphNode } from '@/lib/network-path/model';
@@ -85,7 +87,11 @@ function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Eleme
       </span>
       <span className="min-w-0">
         <span className={cn('block truncate font-semibold leading-tight', dimmed ? 'text-muted-foreground' : 'text-foreground', phone ? 'text-[12px]' : 'text-[13px]')}>{title}</span>
-        {meta !== '' && <span className="block truncate text-[11.5px] text-muted-foreground">{meta}</span>}
+        {(meta !== '' || n.country !== null) && (
+          <span className="flex min-w-0 items-center gap-[4px] text-[11.5px] text-muted-foreground">
+            <CountryFlag code={n.country} /><span className="truncate">{meta}</span>
+          </span>
+        )}
       </span>
     </div>
   );

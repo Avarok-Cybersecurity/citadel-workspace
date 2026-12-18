@@ -133,6 +133,20 @@
          deployment cannot create workspaces, which is correct for a local build and a
          self-hosted server. See src/lib/onboarding/control-plane-config.ts. -->
     <meta name="citadel-control-plane" content="" />
+    <!-- What the deployment says about itself (src/lib/deployment/page-meta.ts), filled in by
+         whoever serves the page: the hosted Worker from its wrangler.toml env (control/ui.mjs), the
+         nginx image from its environment, the vite dev and preview servers from their own explicit
+         value (src/build/dev-page-meta.ts). Empty in the build, so no deployment inherits another's.
+           citadel-tenant-domain       hosted workspaces are <slug>.<this>; required where used
+           citadel-turnstile-site-key  the create flow's Turnstile widget; required where used
+           citadel-deployment          production | staging, empty off the hosted Worker
+           citadel-billing             enabled | disabled; required by the create flow
+           citadel-staging-proof-salt  staging only: the salt of the staging password proof -->
+    <meta name="citadel-tenant-domain" content="" />
+    <meta name="citadel-turnstile-site-key" content="" />
+    <meta name="citadel-deployment" content="" />
+    <meta name="citadel-billing" content="" />
+    <meta name="citadel-staging-proof-salt" content="" />
   </head>
 
   <body>

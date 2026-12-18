@@ -17,7 +17,8 @@ import { runCandidates, type CandidateRun, type TransportCandidate } from './tra
 import { inPageConfigOf } from './page-candidates';
 import { candidatesOf, pageProbe, rememberPageEndpoints, whenInstalledAgentAnswers } from './page-loopback';
 import type { UnansweredDecision } from './installed-agent-evidence';
-import { installedAgentRecovery, InstalledAgentUnreachableError } from './installed-agent-recovery';
+import { AgentRestartingError, installedAgentRecovery, InstalledAgentUnreachableError, recoveryNeeded } from './installed-agent-recovery';
+import { agentRestartUnderway } from '@/lib/agent-update/restart-phase';
 import { pageUnanswered, pinnedConfig, transportFor } from './page-transport-config';
 import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
 import type { InstalledAgentWatchConfig } from './installed-agent-watch';
@@ -52,6 +53,8 @@ export interface ResolveTransportDeps {
   readonly candidates: readonly TransportCandidate[];
   /** Asked only when a computer's installed-agent candidates did not answer (installed-agent-evidence.ts). */
   readonly unanswered: () => Promise<UnansweredDecision>;
+  /** Whether an update this page started is restarting the agent (restart-phase.ts): silence is then expected. */
+  readonly agentRestarting: () => boolean;
 }
 
 export interface ResolvedTransport {
@@ -74,7 +77,7 @@ async function configFor(choice: TransportChoice, deps: ResolveTransportDeps, ru
     case 'probe-needed':
       return 'probe-needed';
     case 'ask-person':
-      throw new InstalledAgentUnreachableError();
+      throw new InstalledAgentUnreachableError(run?.installed ?? 'not-probed');
     case 'unavailable':
       throw new AgentTransportUnavailableError(choice.why);
   }
@@ -86,6 +89,8 @@ export async function resolveAgentTransportConfig(deps: ResolveTransportDeps): P
   const first: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, 'not-probed', 'start-in-page-agent'), deps, null);
   if (first !== 'probe-needed') return { config: first, installed: 'not-probed' };
   const run: CandidateRun = await runCandidates(deps.candidates, 'any');
+  // Not a permission still to be asked: that is no restart, and the page names it (recoveryNeeded).
+  if (run.installed !== 'answers' && run.installed !== 'permission-not-asked' && deps.agentRestarting()) throw new AgentRestartingError();
   const unanswered: UnansweredDecision = run.installed === 'answers' ? 'start-in-page-agent' : await deps.unanswered();
   const second: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, run.installed, unanswered), deps, run);
   if (second === 'probe-needed') throw new Error('the transport choice asked for a probe after one was given');
@@ -139,9 +144,9 @@ export async function agentTransportForThisPage(endpoints: readonly AgentEndpoin
   try {
     resolved = pinned !== null
       ? { config: await pinnedConfig(pinned, endpoints), installed: 'not-probed' }
-      : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), candidates: candidatesOf(endpoints, 'wait-to-be-asked'), unanswered: pageUnanswered(endpoints) });
+      : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), candidates: candidatesOf(endpoints, 'wait-to-be-asked'), unanswered: pageUnanswered(endpoints), agentRestarting: agentRestartUnderway });
   } catch (error: unknown) {
-    if (error instanceof InstalledAgentUnreachableError) installedAgentRecovery.set('needed');
+    if (error instanceof InstalledAgentUnreachableError) recoveryNeeded(error);
     throw error;
   }
   installedAgentRecovery.set('none');

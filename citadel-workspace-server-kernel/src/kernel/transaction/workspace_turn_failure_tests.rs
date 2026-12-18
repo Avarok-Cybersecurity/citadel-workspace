@@ -63,7 +63,8 @@ fn draft() -> WorkspaceTurnServerDraft {
     WorkspaceTurnServerDraft {
         label: "HQ".into(),
         urls: vec!["turn:relay.example.test:3478".into()],
-        region: "EU".into(),
+        region: Some("EU".into()),
+        country: None,
         priority: WorkspaceTurnPriority::AfterCitadel,
         enabled: true,
         credential_lifetime_secs: None,

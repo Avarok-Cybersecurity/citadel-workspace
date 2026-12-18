@@ -21,7 +21,7 @@ const NOW = 1_800_000_000;
 const TTL = 3600;
 const A = { id: "turn1", host: "turn1.example.net", ...identityOf("turn1"), secret: "a".repeat(64) };
 const B = { id: "turn2", host: "turn2.example.net", ...identityOf("turn2"), secret: "b".repeat(64) };
-const C = { id: "turn3", host: "turn3.example.net", label: "Relay 3", region: "Elsewhere", priority: 0, secret: "c".repeat(64) };
+const C = { id: "turn3", host: "turn3.example.net", label: "Relay 3", region: "Elsewhere", country: "FR", priority: 0, secret: "c".repeat(64) };
 const entryOf = ({ id, host }) => ({ id, host });
 const cloudflare = { keyId: "key", token: "token" };
 const working = (...servers) => servers.map((s) => ({ server_id: s.id, failures: 0, checked_at: NOW }));
@@ -62,18 +62,22 @@ describe("TURN_POOL", () => {
   });
 
   it("names each server as inventory.json does, and refuses one it does not describe", () => {
-    for (const server of inventory.servers) expect(identityOf(server.id)).toEqual({ label: server.label, region: server.region, priority: server.priority });
+    for (const server of inventory.servers) expect(identityOf(server.id)).toEqual({ label: server.label, region: server.region, country: server.country, priority: server.priority });
     expect(() => identityOf("turn3")).toThrow(/not a server of deploy\/turn\/inventory.json/);
     for (const bad of [{ label: "" }, { region: undefined }, { label: "x".repeat(41) }, { region: "turn1.avarok.net:443" }, { label: "<b>" }]) {
-      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", priority: 0, ...bad }]), JSON.stringify(bad)).toThrow(/needs a label and a region/);
+      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", country: "US", priority: 0, ...bad }]), JSON.stringify(bad)).toThrow(/needs a label and a region/);
+    }
+    // A flag is drawn from exactly two capital letters: anything else, or none, is refused, never guessed.
+    for (const country of [undefined, null, "", "us", "USA", "U1", "🇺🇸"]) {
+      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", country, priority: 0 }]), String(country)).toThrow(/needs a country/);
     }
     for (const priority of [undefined, -1, 256, 1.5, "0"]) {
-      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", priority }]), String(priority)).toThrow(/needs a priority/);
+      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", country: "US", priority }]), String(priority)).toThrow(/needs a priority/);
     }
   });
 
   it("in production names servers that exist, by the host their certificate is for", () => {
-    const known = inventory.servers.map(({ id, host, label, region, priority }) => ({ id, host, label, region, priority }));
+    const known = inventory.servers.map(({ id, host, label, region, country, priority }) => ({ id, host, label, region, country, priority }));
     const listed = parsePool(production().vars.TURN_POOL);
     expect(parsePool(JSON.stringify(known.map(entryOf)))).toEqual(known);
     for (const server of listed) expect(known).toContainEqual(server);
@@ -94,7 +98,7 @@ describe("what a member is given", () => {
     expect(answer.expires_at).toBe(NOW + TTL);
     for (const s of answer.ice_servers) {
       const named = s.urls[0].includes(A.host) ? A : B;
-      expect({ label: s.label, region: s.region, priority: s.priority }).toEqual({ label: named.label, region: named.region, priority: named.priority });
+      expect({ label: s.label, region: s.region, country: s.country, priority: s.priority }).toEqual({ label: named.label, region: named.region, country: named.country, priority: named.priority });
       expect(JSON.stringify([s.label, s.region])).not.toMatch(/example\.net|avarok\.net|\d+\.\d+\.\d+/);
       expect(s.username).toMatch(new RegExp(`^${NOW + TTL}:[0-9a-f]{24}\\.[0-9a-f]{24}$`));
       expect(s.credential).toMatch(/^[A-Za-z0-9+/]{27}=$/);

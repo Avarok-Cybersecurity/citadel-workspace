@@ -201,6 +201,7 @@ pub async fn spawn_identity_agent_with(
         common::test_transfers(),
         common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
+        common::test_tenant_hosts(),
     )
     .await?
     .with_identity(IdentityConfig {

@@ -20,9 +20,15 @@
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import type { WindowTimer } from '@/lib/page-timer';
 import { AGENT_GRACE_MS } from './agent-grace';
+import { RESTART_DEADLINE_MS } from '@/lib/agent-update/restart-flow';
 
 export const AGENT_PILL_DELAY_MS: number = 1_000;
-export const AGENT_UPDATE_GRACE_MS: number = 90_000;
+/**
+ * As long as the restart itself may take (restart-flow.ts): the dialog's turn comes when the restart
+ * is given up on, not before. It was 90 s against a 120 s restart, so a slow install, still on its
+ * way, read as an agent that could not be reached.
+ */
+export const AGENT_UPDATE_GRACE_MS: number = RESTART_DEADLINE_MS;
 export const AGENT_CONNECTED_PILL_MS: number = 2_000;
 
 export type AgentLossNotice =

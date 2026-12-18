@@ -34,15 +34,17 @@ describe('the in-page agent a phone runs', () => {
   });
 
   it('is an agent the client’s own transport accepts, with its WebRTC held in the page', async () => {
-    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
+    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet, tenantHostSuffix: '.staging.example.net' }));
     expect(agent.agent.webrtc).toBe('page_host');
+    // The page's tenant domain, not a constant: the agent dials <slug>.staging.example.net as hosted.
+    expect(agent.agent.tenant_host_suffix).toBe('.staging.example.net');
     expect(agent.agent.direct_path).toEqual({ probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 });
     expect(agent.readyTimeoutMs).toBe(IN_PAGE_AGENT.readyTimeoutMs);
     expect(() => createAgentTransport({ kind: 'worker', ...agent })).not.toThrow();
   });
 
   it('still signs in where the browser keeps no store, and says it will forget', async () => {
-    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
+    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet, tenantHostSuffix: '.staging.example.net' }));
     expect(agent.durable).toBe(false);
     expect(agent.agent.backend).toEqual({ kind: 'in_memory' });
   });
@@ -53,7 +55,7 @@ describe('inPageAgentSource', () => {
     let made: number = 0;
     const source: InPageAgentSource = inPageAgentSource(async (): Promise<InPageAgent> => {
       made += 1;
-      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
+      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet, tenantHostSuffix: '.staging.example.net' }));
     });
     expect(made).toBe(0);
     const [a, b]: InPageAgent[] = await Promise.all([source(), source()]);
@@ -67,7 +69,7 @@ describe('inPageAgentSource', () => {
     const source: InPageAgentSource = inPageAgentSource(async (): Promise<InPageAgent> => {
       attempts += 1;
       if (attempts === 1) throw new Error('storage probe failed');
-      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
+      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet, tenantHostSuffix: '.staging.example.net' }));
     });
     await expect(source()).rejects.toThrow('storage probe failed');
     await expect(source()).resolves.toBeDefined();

@@ -17,10 +17,12 @@ pub mod stop;
 pub mod store_lock;
 pub mod stun;
 pub mod telemetry;
+pub mod tenant_host;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updater;
 
 pub use stun::StunServers;
+pub use tenant_host::TenantHostSuffix;
 #[cfg(not(target_arch = "wasm32"))]
 pub use updater::UpdaterConfig;
 

@@ -58,6 +58,7 @@ async fn spawn_agent_linked(
         citadel_internal_service_test_common::test_transfers(),
         citadel_internal_service_test_common::test_launcher(),
         citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,
+        citadel_internal_service_test_common::test_tenant_hosts(),
     )
     .await?;
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());

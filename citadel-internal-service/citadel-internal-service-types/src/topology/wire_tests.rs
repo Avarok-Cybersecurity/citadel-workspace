@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::InternalServiceResponse;
-use serde_json::Value;
 
 fn weight() -> LinkWeight {
     LinkWeight {
@@ -66,6 +65,8 @@ fn node(point: Coordinate, kind: NodeKind, label: &str) -> NetworkTopologicalNod
             operator: None,
             presence: NodePresence::Online,
             peer_path: None,
+            country: (kind == NodeKind::Transformer).then(|| "DE".into()),
+            relay_address: (kind == NodeKind::Transformer).then(|| "203.0.113.7".into()),
         },
     }
 }
@@ -123,7 +124,7 @@ fn peer() -> NetworkTopologicalNode<LinkWeight> {
     peer
 }
 
-fn notification() -> InternalServiceResponse {
+pub(super) fn notification() -> InternalServiceResponse {
     InternalServiceResponse::NetworkTopologyNotification(NetworkTopologyNotification {
         cid: 5,
         topology: sample(),
@@ -143,6 +144,7 @@ fn a_node_s_coordinate_and_metadata_are_flattened_into_it() {
         "{me}"
     );
     assert_eq!(json["nodes"][0]["region"], "EU West");
+    assert_eq!(json["nodes"][0]["country"], "DE");
     let edge = &me["outbound_edges"][0];
     assert_eq!(
         edge["to_point"],
@@ -199,62 +201,11 @@ fn absent_optional_metadata_reads_as_none() {
     });
     let node: NetworkTopologicalNode<LinkWeight> = serde_json::from_value(json).unwrap();
     assert_eq!(node.metadata.kind, NodeKind::WorkspaceServer);
-    assert_eq!((node.metadata.cid, node.metadata.region), (None, None));
-}
-
-fn keys(value: &Value, out: &mut Vec<String>) {
-    match value {
-        Value::Object(map) => map.iter().for_each(|(k, v)| {
-            out.push(k.clone());
-            keys(v, out);
-        }),
-        Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
-        _ => {}
-    }
-}
-
-/// No key anywhere in a snapshot names an address (owner rule: never IPs, ports or hosts).
-#[test]
-fn no_field_of_a_snapshot_names_an_address() {
-    const FORBIDDEN: [&str; 8] = [
-        "ip", "addr", "address", "port", "host", "hostname", "socket", "url",
-    ];
-    let mut found = Vec::new();
-    keys(&serde_json::to_value(notification()).unwrap(), &mut found);
-    assert!(found.len() > 40, "walked too little: {found:?}");
-    for key in &found {
-        let parts: Vec<&str> = key.split('_').collect();
-        assert!(
-            !FORBIDDEN.iter().any(|f| parts.contains(f)),
-            "{key} names an address"
-        );
-    }
-}
-
-#[test]
-fn nat_behaviour_summarises_the_nat_class() {
-    let nat = |ip, port| NodeNatClass {
-        ip_translation: ip,
-        port_translation: port,
-        ipv6_enabled: false,
-    };
-    use NodeIpTranslation as Ip;
-    use NodePortTranslation as Port;
-    let of = |n: NodeNatClass| NatBehaviour::of(Some(&n));
-    assert_eq!(of(nat(Ip::Identity, Port::Identity)), NatBehaviour::Public);
+    let m = node.metadata;
     assert_eq!(
-        of(nat(Ip::Constant, Port::DeltaConstantOffset)),
-        NatBehaviour::Cone
+        (m.cid, m.region, m.country, m.relay_address),
+        (None, None, None, None)
     );
-    assert_eq!(
-        of(nat(Ip::Constant, Port::Unpredictable)),
-        NatBehaviour::Symmetric
-    );
-    assert_eq!(
-        of(nat(Ip::Unpredictable, Port::Identity)),
-        NatBehaviour::Symmetric
-    );
-    assert_eq!(NatBehaviour::of(None), NatBehaviour::Unknown);
 }
 
 #[test]

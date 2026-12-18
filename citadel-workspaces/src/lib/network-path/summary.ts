@@ -6,9 +6,10 @@ import { CATEGORY_COPY, CLASS_COPY, TRANSPORT_COPY } from './copy';
 import type { GraphNode, PathCategory, TrafficClass } from './model';
 import type { PathOption } from './paths';
 
+/** A hop's name, with the region the agent reported for it (whatever its kind) and none it did not. */
 function viaName(n: GraphNode): string {
-  if (n.kind !== 'transformer') return n.label;
-  return `${n.label} (Transformer${n.region === null ? '' : `, ${n.region}`})`;
+  const facts: string[] = [n.kind === 'transformer' ? 'Transformer' : null, n.region].filter((f: string | null): f is string => f !== null);
+  return facts.length === 0 ? n.label : `${n.label} (${facts.join(', ')})`;
 }
 
 /** "Video/Audio media · You → Sam: via Relay 1 (Transformer, eu-west) · TURN-UDP · 84 ms · encrypted end to end · relay sees only ciphertext". */

@@ -1,6 +1,6 @@
 //! The order a notice's sender name is looked for in, and what is kept.
 
-use super::{named, resolve, PeerNames};
+use super::{named, remember_all, resolve, PeerNames};
 use crate::kernel::notices::decide::NoticeSource;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -154,4 +154,29 @@ async fn a_peer_nobody_can_name_stays_unnamed() {
     let source = unnamed_sources().remove(0);
     let filled = named(&Names::default(), ME, source).await;
     assert_eq!(filled.peer_username(), None);
+}
+
+#[tokio::test]
+async fn every_peer_the_network_view_draws_is_named_from_the_accounts_records() {
+    // The live failure: after a restart the view labelled the peer "Peer <cid>".
+    let names = Names {
+        registered: some("bob"),
+        ..Names::default()
+    };
+    remember_all(&names, ME, &[BOB, 11]).await;
+    let remembered = names.remembered.lock().clone();
+    assert_eq!(
+        remembered,
+        vec![(ME, BOB, "bob".to_string()), (ME, 11, "bob".to_string())]
+    );
+}
+
+#[tokio::test]
+async fn a_peer_already_named_this_run_is_not_asked_about_again() {
+    let names = Names {
+        cached: some("bob"),
+        ..Names::default()
+    };
+    remember_all(&names, ME, &[BOB]).await;
+    assert_eq!(*names.asked.lock(), vec!["cached"]);
 }

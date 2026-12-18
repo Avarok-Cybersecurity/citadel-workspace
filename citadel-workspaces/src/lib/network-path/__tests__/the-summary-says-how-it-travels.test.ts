@@ -18,6 +18,15 @@ describe('summaryLine', () => {
     expect(summaryLine('media', 'Sam', route('owned_relay'))).toBe('Video/Audio media · You → Sam: via Avarok relay 1 (Transformer, EU-West) · TURN-UDP · 84 ms · encrypted end to end · relay sees only ciphertext');
   });
 
+  // The agent sends every relay as `turn_relay` and names its region only when the relay's config
+  // gave one (inventory.json, or the admin): the summary shows that region, and nothing in its place.
+  it("gives a relay the agent reports as turn_relay the region it reports, and none it did not", () => {
+    const owned: PathOption = route('owned_relay');
+    const as = (label: string, region: string | null): PathOption => ({ ...owned, via: owned.via.map((n) => ({ ...n, kind: 'turn_relay', label, region })) });
+    expect(summaryLine('media', 'Sam', as('Avarok relay 1', 'US East'))).toContain('via Avarok relay 1 (US East) ·');
+    expect(summaryLine('media', 'Sam', as('Cloudflare (nearest)', null))).toContain('via Cloudflare (nearest) ·');
+  });
+
   it('says direct, with no relay in the path', () => {
     expect(summaryLine('messaging', 'Sam', route('direct'))).toBe('Messaging · You → Sam: direct · UDP (hole-punched) · 41 ms · encrypted end to end · no relay in the path');
   });

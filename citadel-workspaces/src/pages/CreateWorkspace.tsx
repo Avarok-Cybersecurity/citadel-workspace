@@ -28,15 +28,18 @@ import {
 } from '@/lib/onboarding/create-flow';
 import { CouponField } from '@/components/create-workspace/CouponField';
 import { isCouponRefusal, recheckCoupon, type Recheck } from '@/lib/onboarding/coupon-recheck';
-import { requestFor } from '@/lib/onboarding/tenant-request';
+import { requestFor, type HumanCheck } from '@/lib/onboarding/tenant-request';
 import { deriveSlug, sanitizeSlugInput } from '@/lib/onboarding/slug';
 import { useSlugAvailability, type Availability } from '@/lib/onboarding/slug-availability';
 import type { PlanSelection } from '@/lib/onboarding/tiers';
+import { readBilling, type Billing } from '@/lib/deployment/page-meta';
 
 export interface CreateWorkspaceFlowProps {
   readonly api: ControlPlane;
   /** Leave for Stripe Checkout. The URL has already been checked against CHECKOUT_ORIGIN. */
   readonly redirect: (checkoutUrl: string) => void;
+  /** Whether this deployment takes payments (page-meta.ts); disabled, only the free plan is offered. */
+  readonly billing: Billing;
 }
 
 /**
@@ -47,7 +50,7 @@ export interface CreateWorkspaceFlowProps {
  * end at the claim screen, which hands over the claim code once and then sends
  * the visitor into the ordinary join wizard with the new address filled in.
  */
-export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps): JSX.Element {
+export function CreateWorkspaceFlow({ api, redirect, billing }: CreateWorkspaceFlowProps): JSX.Element {
   useAgentOptionalHere();
   const navigate: NavigateFunction = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -82,10 +85,10 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
     setFlow({ step: 'name' });
   };
 
-  const submit = async (turnstileToken: string): Promise<string | undefined> => {
+  const submit = async (check: HumanCheck): Promise<string | undefined> => {
     const draft: FlowDraft = { displayName, slug, plan, reservationToken: initial.draft?.reservationToken, coupon };
     try {
-      const result: CreateTenantResult = await api.createTenant(requestFor(draft, turnstileToken));
+      const result: CreateTenantResult = await api.createTenant(requestFor(draft, check));
       if (result.kind === 'created') {
         toClaim(result.workspaceHost, result.claimCode);
       } else {
@@ -128,6 +131,7 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
         return (
           <PlanStep
             plan={plan}
+            billing={billing}
             onChange={(next: PlanSelection) => {
               setCoupon((held: AppliedCoupon | undefined) => couponForPlan(held, plan, next));
               setPlan(next);
@@ -211,5 +215,5 @@ export default function CreateWorkspace(): JSX.Element {
       : createControlPlane((input: string, init?: RequestInit): Promise<Response> => fetch(input, init), base);
   });
   if (api === undefined) return <CreateUnavailable />;
-  return <CreateWorkspaceFlow api={api} redirect={(url: string) => window.location.assign(url)} />;
+  return <CreateWorkspaceFlow api={api} billing={readBilling(document)} redirect={(url: string) => window.location.assign(url)} />;
 }

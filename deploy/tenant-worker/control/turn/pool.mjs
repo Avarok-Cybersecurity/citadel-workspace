@@ -58,7 +58,7 @@ export async function labelFor(secret, tenantId, memberId, expiresAt) {
 
 /**
  * The pool's `IceServer` entries for a member, best first; `[]` only for an empty pool. Each names
- * its server as the app shows it (`label`, `region`), never by host or address, and ranks it
+ * its server as the app shows it (`label`, `region`, `country`; its URL carries the host), and ranks it
  * (`priority`, lower preferred) so a member's agent picks ours over Cloudflare's unless slower.
  */
 export async function poolIceServers(servers, { tenantId, memberId, expiresAt }) {
@@ -69,7 +69,7 @@ export async function poolIceServers(servers, { tenantId, memberId, expiresAt })
     urlsFor(ordered.slice(0, SERVERS_PER_ANSWER)).map(async ({ server, url }) => {
       const label = await labelFor(server.secret, tenantId, memberId, expiresAt);
       // `label` above is the credential's opaque name; the server's own is what the app shows.
-      return { urls: [url], ...(await turnCredential(server.secret, label, expiresAt)), label: server.label, region: server.region, priority: server.priority };
+      return { urls: [url], ...(await turnCredential(server.secret, label, expiresAt)), label: server.label, region: server.region, country: server.country, priority: server.priority };
     }),
   );
 }

@@ -14,9 +14,9 @@ export const ADMISSION_COPY: {
   readonly finishTitle: string;
   readonly finishBody: string;
   readonly workspaceLabel: string;
-  readonly workspaceHint: string;
+  readonly workspaceHint: (example: string) => string;
   readonly workspaceNeeded: string;
-  readonly workspaceInvalid: string;
+  readonly workspaceInvalid: (example: string) => string;
 } = {
   settingLabel: 'Require a human check (Cloudflare Turnstile) to sign in',
   settingHint: 'Everyone signing in or creating an account here completes a quick check first, which stops automated password guessing.',
@@ -32,9 +32,9 @@ export const ADMISSION_COPY: {
   finishTitle: 'Finish signing in',
   finishBody: 'Your account is ready. This workspace asks for one more quick check before you sign in.',
   workspaceLabel: 'Workspace address',
-  workspaceHint: 'The check is tied to your workspace. Enter its address, like acme.work.avarok.net.',
+  workspaceHint: (example: string): string => `The check is tied to your workspace. Enter its address, like ${example}.`,
   workspaceNeeded: 'Enter your workspace address so the human check can be tied to it.',
-  workspaceInvalid: "That isn't a workspace address. It looks like acme.work.avarok.net.",
+  workspaceInvalid: (example: string): string => `That isn't a workspace address. It looks like ${example}.`,
 } as const;
 
 /** Must match what the workspace server's siteverify expects for each form. */

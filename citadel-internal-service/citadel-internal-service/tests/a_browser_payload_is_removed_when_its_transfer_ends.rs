@@ -38,6 +38,7 @@ async fn agent(transfers: BrowserTransferRoot, backend: BackendType) -> SocketAd
         transfers,
         crate::common::test_launcher(),
         citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+        crate::common::test_tenant_hosts(),
     )
     .await
     .unwrap();

@@ -1,71 +1,9 @@
 //! The graph a session's peers make: one node per peer and relay, one edge per hop shared by the
 //! routes through it, and nothing that names an address.
 
+use super::fixtures::{all_edges, graph, peer};
 use super::*;
 use citadel_internal_service_types::{CostClass, EdgePathKind, UsageClass, WeightSource};
-use citadel_sdk::prelude::{PathRanking, PathSwitchConfig};
-use std::time::Duration;
-
-fn status(path: citadel_sdk::prelude::P2pPath) -> P2pPathStatus {
-    P2pPathStatus {
-        path,
-        relayed_both: false,
-        upgrading: false,
-        closed: false,
-    }
-}
-
-fn peer(peer_cid: u64, current: RankedPath, relay: Option<&str>) -> PeerView {
-    use citadel_sdk::prelude::P2pPath;
-    let path = match current {
-        RankedPath::Direct | RankedPath::Volunteer => P2pPath::Direct,
-        RankedPath::OwnedRelay | RankedPath::CloudflareTurn => P2pPath::Turn,
-        RankedPath::ServerRelay => P2pPath::ServerRelay,
-    };
-    PeerView {
-        peer_cid,
-        label: format!("user{peer_cid}"),
-        status: status(path),
-        current,
-        measurement: PathMeasurement {
-            rtt: Some(Duration::from_millis(30)),
-            samples: 5,
-            ..PathMeasurement::NONE
-        },
-        relay: relay.map(|label| RelayReport {
-            label: label.into(),
-            region: Some("us-east".into()),
-        }),
-        nat: None,
-        failure: (current == RankedPath::ServerRelay).then(|| "Timeout".to_string()),
-        in_call: false,
-    }
-}
-
-fn graph(peers: Vec<PeerView>) -> Built {
-    build(Snapshot {
-        policy: Some((PathRanking::OWNER_DEFAULT, PathSwitchConfig::OWNER_DEFAULT)),
-        seq: 1,
-        timestamp_ms: 0,
-        me: MeView {
-            cid: 99,
-            username: "me".into(),
-            platform: Some(NodePlatform::NativeMacos),
-        },
-        server: ServerView {
-            transport: EdgeTransport::C2sTcp,
-        },
-        peers,
-    })
-}
-
-fn all_edges(built: &Built) -> Vec<&citadel_internal_service_types::NetworkEdge<LinkWeight>> {
-    let t = &built.topology;
-    std::iter::once(&t.my_node)
-        .chain(&t.nodes)
-        .flat_map(|n| &n.outbound_edges)
-        .collect()
-}
 
 #[test]
 fn a_direct_peer_is_one_measured_free_hop() {
@@ -213,7 +151,8 @@ fn the_graph_names_no_address() {
     let mut found = Vec::new();
     keys(&value, &mut found);
     assert!(found.len() > 50, "the walk saw the graph");
-    for key in &found {
+    // A relay's own address is the one exception (place_tests.rs: no other node carries one).
+    for key in found.iter().filter(|k| *k != "relay_address") {
         assert!(!key.split('_').any(|part| banned.contains(&part)), "{key}");
     }
 }
@@ -242,3 +181,6 @@ fn only_a_real_change_is_a_new_shape() {
         super::super::change::shape(&b)
     );
 }
+
+#[path = "origin_tests.rs"]
+mod origin;

@@ -9,6 +9,7 @@ import {
   MAX_LINK_PACKS,
   MAX_STORAGE_BLOCKS,
   STORAGE_ADDON,
+  TIERS,
   addonOfferedOn,
   clampChatDocumentPacks,
   clampLinkPacks,
@@ -22,8 +23,10 @@ import {
   type BillingInterval,
   type PlanSelection,
   type Quote,
+  type Tier,
   type TierId,
 } from '@/lib/onboarding/tiers';
+import type { Billing } from '@/lib/deployment/page-meta';
 import { NumberStepper } from './NumberStepper';
 import { PlanCards } from './PlanCards';
 import { StepHeading } from './StepHeading';
@@ -35,6 +38,11 @@ export interface PlanStepProps {
   readonly onContinue: () => void;
   /** The "Have a code?" field, under the total; the page wires it to the control plane. */
   readonly coupon: JSX.Element;
+  /**
+   * Whether this deployment takes payments (page-meta.ts). Disabled (staging), only the free plan
+   * is offered, and nothing that leads to Stripe -- interval, seats, add-ons, codes -- is shown.
+   */
+  readonly billing: Billing;
 }
 
 export const INTERVAL_NAME: Readonly<Record<BillingInterval, string>> = { month: 'month', year: 'year' };
@@ -115,7 +123,9 @@ function addonSteppers(interval: BillingInterval): readonly AddonStepper[] {
 }
 
 /** Step 2: which plan, how many seats, how much extra storage and links -- and what that costs. */
-export function PlanStep({ plan, onChange, onBack, onContinue, coupon }: PlanStepProps): JSX.Element {
+export function PlanStep({ plan, onChange, onBack, onContinue, coupon, billing }: PlanStepProps): JSX.Element {
+  const billed: boolean = billing === 'enabled';
+  const offered: readonly Tier[] = billed ? TIERS : TIERS.filter((t) => !isPaid(t.id));
   const paid: boolean = isPaid(plan.tier);
   const q: Quote = quote(plan);
   const per: string = INTERVAL_NAME[plan.interval];
@@ -135,8 +145,8 @@ export function PlanStep({ plan, onChange, onBack, onContinue, coupon }: PlanSte
     <div>
       <StepHeading title="Choose a plan">Start free, or pay per seat as your team grows.</StepHeading>
 
-      <IntervalToggle interval={plan.interval} onChange={(interval) => onChange({ ...plan, interval })} />
-      <PlanCards selected={plan.tier} interval={plan.interval} onSelect={selectTier} />
+      {billed && <IntervalToggle interval={plan.interval} onChange={(interval) => onChange({ ...plan, interval })} />}
+      <PlanCards tiers={offered} selected={plan.tier} interval={plan.interval} onSelect={selectTier} />
 
       {paid && (
         <div className="mt-6 grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
@@ -204,7 +214,7 @@ export function PlanStep({ plan, onChange, onBack, onContinue, coupon }: PlanSte
           {paid && ' Paid securely through Stripe Checkout.'}
         </p>
       </div>
-      {coupon}
+      {billed && coupon}
 
       <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row justify-between">
         <Button type="button" variant="ghost" size="lg" onClick={onBack} className="h-11 gap-2">

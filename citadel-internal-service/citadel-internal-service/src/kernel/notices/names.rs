@@ -48,6 +48,14 @@ pub(crate) async fn resolve(names: &dyn PeerNames, cid: u64, peer: u64) -> Optio
     found
 }
 
+/// Fills the cache with the name of each of `peers` it lacks, from the account's own records, so a
+/// view that reads only the cache (the network view's labels) names them after a restart too.
+pub(crate) async fn remember_all(names: &dyn PeerNames, cid: u64, peers: &[u64]) {
+    for peer in peers {
+        resolve(names, cid, *peer).await;
+    }
+}
+
 /// `source` with its peer's name filled in where the event did not carry it. A notice still unnamed
 /// after that says "Someone" (decide.rs), and that is logged: no record of the name exists anywhere
 /// the agent can read.

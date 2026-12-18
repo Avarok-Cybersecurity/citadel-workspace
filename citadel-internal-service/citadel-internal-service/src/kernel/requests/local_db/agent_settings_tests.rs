@@ -57,6 +57,7 @@ async fn a_window_cannot_read_write_or_delete_the_agents_settings() {
         crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
         crate::kernel::requests::file::os_launcher_fake::recording(),
         citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+        crate::tenant_host::for_tests(),
     );
     for key in [PRIVATE_NETWORK_KEY, AUTO_INSTALL_KEY, "agent:anything"] {
         for request in requests(key) {

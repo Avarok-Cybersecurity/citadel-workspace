@@ -225,6 +225,16 @@ impl WorkspaceRelayCache {
         false
     }
 
+    /// The named relays `cid`'s held grant lists, from memory only (no question is asked): which
+    /// relays are the workspace's, and where, for the network view (topology/origin.rs).
+    pub(crate) fn granted(&self, cid: u64) -> Vec<crate::kernel::topology::origin::Listed> {
+        let state = self.state.lock();
+        let grant = state.entries.get(&cid).and_then(|e| e.grant.as_ref());
+        grant.map_or_else(Vec::new, |g| {
+            crate::kernel::topology::origin::named(&g.ice_servers)
+        })
+    }
+
     /// The session ended: what was granted to it goes with it.
     pub fn forget(&self, cid: u64) {
         let mut state = self.state.lock();

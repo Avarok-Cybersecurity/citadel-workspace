@@ -3,11 +3,12 @@
 //! route, so it weighs the route's first hop; later hops say only what they cost.
 
 use super::build::PeerView;
+use super::hop::{edge, Hop};
 use super::layout::ME;
 use super::map;
 use citadel_internal_service_types::{
-    Coordinate, Cost, EdgeMetadata, EdgePathKind, EdgeState, EdgeTransport, HopSecurity,
-    LinkWeight, NetworkEdge, OperatorView, RouteHop, UsageClass, WeightSource,
+    Coordinate, Cost, EdgePathKind, EdgeTransport, HopSecurity, LinkWeight, NetworkEdge, RouteHop,
+    UsageClass, WeightSource,
 };
 use citadel_sdk::prelude::{hop_rank, HopCost, PathMeasurement, RankedPath};
 use std::collections::BTreeMap;
@@ -70,43 +71,8 @@ fn weight(m: &PathMeasurement, cost: HopCost, source: WeightSource) -> LinkWeigh
     }
 }
 
-fn unmeasured(cost: HopCost) -> LinkWeight {
+pub(super) fn unmeasured(cost: HopCost) -> LinkWeight {
     weight(&PathMeasurement::NONE, cost, WeightSource::Derived)
-}
-
-struct Hop {
-    transport: EdgeTransport,
-    path_kind: EdgePathKind,
-    in_use_by: Vec<UsageClass>,
-    route: Option<RouteHop>,
-    security: HopSecurity,
-    operator_sees_endpoints: bool,
-    since_ms: u64,
-    failure: Option<String>,
-}
-
-fn edge(from: Coordinate, to: Coordinate, weight: LinkWeight, hop: Hop) -> NetworkEdge<LinkWeight> {
-    NetworkEdge {
-        from_point: from,
-        to_point: to,
-        weight,
-        edge_attributes: EdgeMetadata {
-            transport: hop.transport,
-            path_kind: hop.path_kind,
-            state: EdgeState::Active,
-            in_use_by: hop.in_use_by,
-            routes: hop.route.into_iter().collect(),
-            e2e_encrypted: true,
-            hop_security: hop.security,
-            hop_operator_learns: OperatorView {
-                endpoint_ips: hop.operator_sees_endpoints,
-                payload_readable: false,
-            },
-            since_ms: hop.since_ms,
-            failure: hop.failure,
-            bytes: None,
-        },
-    }
 }
 
 /// What a peer route carries: messages always, a call's media while one holds the route. Files
@@ -119,6 +85,7 @@ fn peer_classes(peer: &PeerView) -> Vec<UsageClass> {
     classes
 }
 
+/// `hop` counts from 1, as `RouteHop` says.
 fn route(peer: &PeerView, route_id: u32, hop: u8, hops: u8) -> Option<RouteHop> {
     Some(RouteHop {
         route_id,
@@ -163,7 +130,7 @@ pub(crate) fn direct_edge(
         transport: EdgeTransport::QuicHolePunchedUdp,
         path_kind: EdgePathKind::Direct,
         in_use_by: peer_classes(peer),
-        route: route(peer, route_id, 0, 1),
+        route: route(peer, route_id, 1, 1),
         security: HopSecurity::CitadelP2pQuic,
         operator_sees_endpoints: false,
         since_ms: since(peer),
@@ -177,8 +144,8 @@ pub(crate) fn direct_edge(
     )
 }
 
-fn relay_cost(peer: &PeerView) -> HopCost {
-    match peer.current {
+pub(super) fn relay_cost(class: RankedPath) -> HopCost {
+    match class {
         RankedPath::OwnedRelay => HopCost::Operated,
         _ => HopCost::ThirdPartyMetered,
     }
@@ -193,7 +160,7 @@ pub(crate) fn turn_edge(
         transport: EdgeTransport::TurnUdp,
         path_kind: EdgePathKind::Turn,
         in_use_by: peer_classes(peer),
-        route: route(peer, route_id, 0, 2),
+        route: route(peer, route_id, 1, 2),
         security: HopSecurity::NoneRelaySeesCiphertext,
         operator_sees_endpoints: true,
         since_ms: since(peer),
@@ -202,7 +169,11 @@ pub(crate) fn turn_edge(
     edge(
         ME,
         relay_at,
-        weight(&peer.measurement, relay_cost(peer), WeightSource::Measured),
+        weight(
+            &peer.measurement,
+            relay_cost(peer.current),
+            WeightSource::Measured,
+        ),
         hop,
     )
 }
@@ -217,13 +188,13 @@ pub(crate) fn relay_edge(
         transport: EdgeTransport::TurnUdp,
         path_kind: EdgePathKind::Turn,
         in_use_by: peer_classes(peer),
-        route: route(peer, route_id, 1, 2),
+        route: route(peer, route_id, 2, 2),
         security: HopSecurity::NoneRelaySeesCiphertext,
         operator_sees_endpoints: true,
         since_ms: since(peer),
         failure: None,
     };
-    edge(relay_at, peer_at, unmeasured(relay_cost(peer)), hop)
+    edge(relay_at, peer_at, unmeasured(relay_cost(peer.current)), hop)
 }
 
 pub(crate) fn server_relay_edge(
@@ -236,7 +207,7 @@ pub(crate) fn server_relay_edge(
         transport: EdgeTransport::ServerRelay,
         path_kind: EdgePathKind::ServerRelay,
         in_use_by: vec![UsageClass::P2pControl, UsageClass::Msg, UsageClass::File],
-        route: route(peer, route_id, 1, 2),
+        route: route(peer, route_id, 2, 2),
         security: HopSecurity::CitadelC2sSession,
         operator_sees_endpoints: true,
         since_ms: 0,

@@ -36,6 +36,7 @@ function leaderThatLostItsSocket(): Rig {
     },
     report: (): void => undefined,
     network: rig.network,
+    restarting: (): boolean => false,
   });
   rig.reconnect.lost();
   return rig;

@@ -8,7 +8,7 @@
  * Doubled: only the port (src/test/turn-servers-fake.ts), the workspace server's boundary.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TurnServersCard } from '../TurnServersCard';
 import { fakeTurnServers, OFFICE_TURN, type FakeTurnServers } from '@/test/turn-servers-fake';
 import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
@@ -28,7 +28,7 @@ async function openForm(api: FakeTurnServers): Promise<void> {
 
 function fillValidStatic(): void {
   type('turn-label', 'Office TURN (backup)');
-  type('turn-region', 'EU-West');
+  type('turn-region', 'Frankfurt');
   type('turn-urls', 'turn:turn.example.org:3478?transport=udp\nturns:turn.example.org:5349');
   type('turn-username', 'citadel-office');
   type('turn-password', 'correct-horse');
@@ -44,13 +44,39 @@ describe('the Add TURN server form', () => {
     fireEvent.click(save());
     await waitFor(() => expect(api.added).toHaveLength(1));
     expect(api.added[0]).toEqual({
-      label: 'Office TURN (backup)', region: 'EU-West', urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'],
+      label: 'Office TURN (backup)', region: 'Frankfurt', country: null, urls: ['turn:turn.example.org:3478?transport=udp', 'turns:turn.example.org:5349'],
       priority: 'BeforeCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'citadel-office', password: 'correct-horse' } },
     });
     // The form closes and the new row is listed, with no credential anywhere on the page.
     await screen.findByText('Office TURN (backup)');
     expect(screen.queryByTestId('turn-server-form')).toBeNull();
     expect(document.body.textContent).not.toContain('correct-horse');
+  });
+
+  it('saves a server with no region as none, and lists it with none', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    fillValidStatic();
+    type('turn-region', '');
+    fireEvent.click(save());
+    await waitFor(() => expect(api.added).toHaveLength(1));
+    expect(api.added[0].region).toBeNull();
+    const row: HTMLElement = (await screen.findByText('Office TURN (backup)')).closest('[data-testid="network-turn-row"]') as HTMLElement;
+    // The last URL runs straight into the credential kind: no region, and no separator left for one.
+    expect(row.textContent).toMatch(/5349Username \+ password/);
+  });
+
+  it('saves the country the admin typed, names it as it is typed, and lists the server with its flag', async () => {
+    const api: FakeTurnServers = fakeTurnServers([]);
+    await openForm(api);
+    fillValidStatic();
+    type('turn-country', 'de');
+    expect(screen.getByTestId('turn-country-name').textContent).toBe('\u{1F1E9}\u{1F1EA}Germany');
+    fireEvent.click(save());
+    await waitFor(() => expect(api.added).toHaveLength(1));
+    expect(api.added[0].country).toBe('DE');
+    const row: HTMLElement = (await screen.findByText('Office TURN (backup)')).closest('[data-testid="network-turn-row"]') as HTMLElement;
+    expect(within(row).getByRole('img', { name: 'Germany' }).getAttribute('title')).toBe('Germany');
   });
 
   it("shows a field's error only once it has been left, linked to the control", async () => {
@@ -142,7 +168,7 @@ describe('the Add TURN server form', () => {
     render(<TurnServersCard api={api} />);
     fireEvent.click(await screen.findByTestId('network-turn-add'));
     fillValidStatic();
-    await api.add({ label: 'Theirs', urls: ['turn:theirs.example.org'], region: 'EU-West', priority: 'AfterCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'u', password: 'password1' } } });
+    await api.add({ label: 'Theirs', urls: ['turn:theirs.example.org'], region: 'EU-West', country: null, priority: 'AfterCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'u', password: 'password1' } } });
     fireEvent.click(save());
     const notice: HTMLElement = await screen.findByTestId('recovery-turn-server.limit');
     expect(notice.textContent).toContain('A workspace may have at most 2 TURN servers. Delete a server you no longer use, then add this one.');

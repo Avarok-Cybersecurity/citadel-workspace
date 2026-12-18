@@ -1,7 +1,7 @@
 //! What the network view states of this build and of a route, from facts rather than guesses.
 
 use citadel_internal_service_types::{EdgeTransport, NodePlatform};
-use citadel_sdk::prelude::{P2pPath, P2pPathCell, RankedPath};
+use citadel_sdk::prelude::{NatClass, P2pPath, P2pPathCell, RankedPath};
 
 /// This build's platform: a fact of the binary, not a guess.
 pub(crate) fn platform() -> Option<NodePlatform> {
@@ -39,4 +39,18 @@ pub(crate) fn current(cell: &P2pPathCell) -> RankedPath {
             P2pPath::ServerRelay => RankedPath::ServerRelay,
         },
     }
+}
+
+/// This device's NAT, as any of its connections' attempts measured it; `None` before one ended.
+pub(crate) fn local_nat(cells: &[(u64, P2pPathCell)]) -> Option<NatClass> {
+    cells
+        .iter()
+        .find_map(|(_, cell)| cell.last_outcome())
+        .map(|o| o.local_nat)
+}
+
+pub(crate) fn unix_ms() -> i64 {
+    crate::rt::system_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }

@@ -41,6 +41,7 @@ pub fn config(
             label: None,
             region: None,
             priority: None,
+            country: None,
         }],
         expires_at,
     }

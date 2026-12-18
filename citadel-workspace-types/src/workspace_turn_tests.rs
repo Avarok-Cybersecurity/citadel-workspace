@@ -5,7 +5,8 @@ fn credentials_are_never_printed() {
     let draft = WorkspaceTurnServerDraft {
         label: "Office TURN".into(),
         urls: vec!["turn:t.example:3478".into()],
-        region: "EU-West".into(),
+        region: None,
+        country: None,
         priority: WorkspaceTurnPriority::OnlyOurs,
         enabled: true,
         credential_lifetime_secs: None,
@@ -49,4 +50,23 @@ fn before_is_the_rank_of_citadels_own_relays() {
     let owned = *ranks.iter().min().unwrap();
     assert_eq!(u64::from(TURN_PRIORITY_BEFORE_CITADEL), owned);
     assert!(u64::from(TURN_PRIORITY_AFTER_CITADEL) > *ranks.iter().max().unwrap());
+}
+
+/// A draft or list entry in the shape sent while the region was a required string still reads,
+/// region kept; one with the field absent reads as no region. (The reverse does not hold: a reader
+/// built when it was a `String` refuses `"region": null`. No released build has that reader:
+/// `WorkspaceTurn*` first ships with the release this change is part of.)
+#[test]
+fn a_region_in_the_earlier_string_shape_still_reads() {
+    let draft = r#"{"label":"Office TURN","urls":["turn:t.example:3478"],"region":"EU West",
+        "priority":"BeforeCitadel","enabled":true,"credential_lifetime_secs":null,"credentials":null}"#;
+    let draft: WorkspaceTurnServerDraft = serde_json::from_str(draft).unwrap();
+    assert_eq!(draft.region.as_deref(), Some("EU West"));
+    // Sent before countries existed: none, never a guess.
+    assert_eq!(draft.country, None);
+    let server = r#"{"id":"a","label":"Office TURN","urls":["turn:t.example:3478"],
+        "priority":"AfterCitadel","enabled":true,"credential_kind":"Static","credential_lifetime_secs":null,
+        "has_credentials":true,"rotate_advised":false}"#;
+    let server: WorkspaceTurnServer = serde_json::from_str(server).unwrap();
+    assert_eq!(server.region, None);
 }

@@ -2,6 +2,8 @@
  * Configuration, responses and request reading for the control plane.
  */
 import { turnPool } from "./turn/pool-config.mjs";
+import { assertBillingSettings, deploymentOf } from "./deployment.mjs";
+import { stagingProofConfig } from "./staging-proof.mjs";
 
 export const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -160,8 +162,14 @@ export function config(env) {
   if (!Number.isInteger(pendingTtl) || pendingTtl < 1800 || pendingTtl > 86400) {
     throw new Error("CHECKOUT_TTL_SECONDS is an integer from 1800 to 86400");
   }
+  const deployment = deploymentOf(required(env, "DEPLOYMENT"));
+  assertBillingSettings(deployment, env);
+  const controlHost = required(env, "CONTROL_HOST");
+  const turnstileSiteKey = required(env, "TURNSTILE_SITE_KEY");
+  const stagingProof = stagingProofConfig(deployment, env);
   return {
-    controlHost: required(env, "CONTROL_HOST"),
+    deployment,
+    controlHost,
     publicOrigin: required(env, "PUBLIC_ORIGIN"),
     allowedOrigins: required(env, "ALLOWED_ORIGINS").split(",").map((o) => o.trim()).filter(Boolean),
     pathRouting: onOff(env, "TENANT_PATH_ROUTING"),
@@ -169,10 +177,23 @@ export function config(env) {
     // entitlements, a claim-code fingerprint) only when this is on: for the local proofs, never
     // in production, where a tenant host answers WebSocket upgrades and nothing else.
     diagnostics: onOff(env, "TENANT_DIAGNOSTICS"),
-    ui: uiConfig(env),
+    // The page learns the deployment from its meta tags (control/ui.mjs pageMeta): tenants live
+    // under the control host, and the wizard offers paid plans only where billing is on.
+    ui: {
+      ...uiConfig(env),
+      tenantDomain: controlHost,
+      turnstileSiteKey,
+      deployment: deployment.name,
+      billing: deployment.billing,
+      indexable: deployment.indexable,
+      // Empty unless the staging password's proof is on: the page offers its field only then.
+      stagingProofSalt: stagingProof?.salt ?? "",
+    },
     checkoutTtl: pendingTtl,
     // Public: the widget's site key, sent to every visitor (discovery.mjs).
-    turnstileSiteKey: required(env, "TURNSTILE_SITE_KEY"),
+    turnstileSiteKey,
+    // The staging password's proof at /create, or null: off everywhere but a configured staging.
+    stagingProof,
     turnstile: optional(env, "TURNSTILE_SECRET")
       ? { secret: env.TURNSTILE_SECRET, hostnames: required(env, "TURNSTILE_HOSTNAMES") }
       : null,

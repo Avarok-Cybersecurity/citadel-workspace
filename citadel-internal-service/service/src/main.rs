@@ -5,6 +5,7 @@ use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::store_lock::StoreLock;
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
+use citadel_internal_service::tenant_host::{TenantHostSuffix, TENANT_HOST_SUFFIX_ENV};
 use citadel_internal_service::{
     sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
 };
@@ -46,6 +47,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         std::env::var(STUN_SERVERS_ENV).ok().as_deref(),
         opts.stun_servers.as_deref(),
     )?;
+    // Required for the same reason: which hosts are hosted workspaces is the deployment's call.
+    let tenant_hosts = TenantHostSuffix::resolve(
+        std::env::var(TENANT_HOST_SUFFIX_ENV).ok().as_deref(),
+        opts.tenant_host_suffix.as_deref(),
+    )?;
     // Required too: when a direct P2P route is trusted and when it falls back to the relay.
     let direct_path = direct_path::resolve(
         std::env::var(DIRECT_PATH_ENV).ok().as_deref(),
@@ -58,6 +64,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         browser_transfers,
         SystemLauncher::shared(),
         SERVER_CERTIFICATE,
+        tenant_hosts,
     )
     .await?
     .with_supervisor(citadel_internal_service::AGENT_SUPERVISOR)
@@ -350,6 +357,10 @@ struct Options {
     /// Required; `INTERNAL_SERVICE_STUN_SERVERS` env var overrides this.
     #[structopt(long)]
     stun_servers: Option<String>,
+    /// The domain hosted workspaces live one label under, with a leading dot, e.g.
+    /// ".work.avarok.net". Required; `INTERNAL_SERVICE_TENANT_HOST_SUFFIX` env var overrides this.
+    #[structopt(long)]
+    tenant_host_suffix: Option<String>,
     /// When a direct P2P route is trusted and when it is demoted to the server relay, e.g.
     /// "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000".
     /// Required; `INTERNAL_SERVICE_DIRECT_PATH` env var overrides this.

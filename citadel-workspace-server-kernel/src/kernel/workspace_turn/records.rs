@@ -15,7 +15,12 @@ pub struct StoredTurnServer {
     pub id: String,
     pub label: String,
     pub urls: Vec<String>,
-    pub region: String,
+    /// The admin's region, or `None` when not given.
+    pub region: Option<String>,
+    /// The admin's country (ISO 3166-1 alpha-2), or `None` when not given. A record stored before
+    /// countries existed has no such key and reads as `None`.
+    #[serde(default)]
+    pub country: Option<String>,
     pub priority: WorkspaceTurnPriority,
     pub enabled: bool,
     pub credential_kind: WorkspaceTurnCredentialKind,
@@ -38,6 +43,7 @@ impl StoredTurnServer {
             label: self.label.clone(),
             urls: self.urls.clone(),
             region: self.region.clone(),
+            country: self.country.clone(),
             priority: self.priority,
             enabled: self.enabled,
             credential_kind: self.credential_kind,
@@ -52,6 +58,7 @@ impl StoredTurnServer {
         self.label = draft.label.clone();
         self.urls = draft.urls.clone();
         self.region = draft.region.clone();
+        self.country = draft.country.clone();
         self.priority = draft.priority;
         self.enabled = draft.enabled;
         self.credential_lifetime_secs = draft.credential_lifetime_secs;

@@ -53,6 +53,9 @@ pub(crate) mod two_agents;
 #[path = "engine_fake.rs"]
 pub(crate) mod engine_fake;
 #[cfg(test)]
+#[path = "engine_fake_kv.rs"]
+pub(crate) mod engine_fake_kv;
+#[cfg(test)]
 #[path = "engine_tests.rs"]
 mod engine_tests;
 #[cfg(test)]
@@ -61,6 +64,9 @@ mod engine_tests_card;
 #[cfg(test)]
 #[path = "engine_tests_delivery.rs"]
 mod engine_tests_delivery;
+#[cfg(test)]
+#[path = "engine_tests_forget.rs"]
+mod engine_tests_forget;
 #[cfg(test)]
 #[path = "engine_tests_held.rs"]
 mod engine_tests_held;

@@ -6,7 +6,9 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DRAFT_KEY, clearDraft, couponForPlan, loadDraft, saveDraft, type AppliedCoupon, type FlowDraft } from '../create-flow';
-import { previewRequestFor, requestFor } from '../tenant-request';
+import { previewRequestFor, requestFor, type HumanCheck } from '../tenant-request';
+
+const TURNSTILE: HumanCheck = { kind: 'turnstile', token: 'tok' };
 import type { PlanSelection } from '../tiers';
 
 const TEAM: PlanSelection = { tier: 'team', interval: 'month', seats: 3, storageBlocks: 1, linkPacks: 2, chatDocumentPacks: 0 };
@@ -83,16 +85,16 @@ describe('a plan change', () => {
 
 describe('the requests', () => {
   it('send coupon_code with a paid plan that holds one', () => {
-    expect(requestFor(DRAFT, 'tok')).toMatchObject({ tier: 'team', seats: 3, storage_blocks: 1, link_packs: 2, coupon_code: 'LAUNCH10' });
+    expect(requestFor(DRAFT, TURNSTILE)).toMatchObject({ tier: 'team', seats: 3, storage_blocks: 1, link_packs: 2, coupon_code: 'LAUNCH10' });
   });
 
   it('send none without one', () => {
     const { coupon: _dropped, ...without } = DRAFT;
-    expect(requestFor(without, 'tok')).not.toHaveProperty('coupon_code');
+    expect(requestFor(without, TURNSTILE)).not.toHaveProperty('coupon_code');
   });
 
   it('send none on the free tier, whatever the draft holds', () => {
-    expect(requestFor({ ...DRAFT, plan: { ...TEAM, tier: 'free' } }, 'tok')).not.toHaveProperty('coupon_code');
+    expect(requestFor({ ...DRAFT, plan: { ...TEAM, tier: 'free' } }, TURNSTILE)).not.toHaveProperty('coupon_code');
   });
 
   it('ask about a code with the same clamped plan creation sends', () => {

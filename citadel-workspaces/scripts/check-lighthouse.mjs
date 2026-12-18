@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { explainShortfall } from './lighthouse-shortfall.mjs';
 import { bestPerformanceRun } from './lighthouse-best-run.mjs';
+import { auditItemLines } from './lighthouse-items.mjs';
 import { freePort } from './lib/free-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -292,21 +293,7 @@ async function main() {
           const audit = audits[ref.id];
           if (!audit || audit.score === null || audit.score >= 1) continue;
           console.log(`      ${audit.id}: ${audit.title}`);
-          for (const item of audit.details?.items ?? []) {
-            const snippet = item.node?.snippet ?? item.source?.snippet ?? '';
-            if (snippet) console.log(`        ${String(snippet).slice(0, 140)}`);
-            const why = item.node?.explanation;
-            if (why) console.log(`        why: ${String(why).slice(0, 160)}`);
-            // errors-in-console and valid-source-maps carry no `node`: the
-            // message lives in `description`, and `source` is a plain string.
-            // Reading only the snippet shapes above printed the audit title and
-            // nothing else, so CI reported THAT errors existed without ever
-            // saying what they were — across several runs.
-            const text = item.description ?? item.errorMessage ?? '';
-            if (text) console.log(`        ${String(text).slice(0, 200)}`);
-            const where = item.sourceLocation?.url ?? item.scriptUrl ?? '';
-            if (where) console.log(`        at: ${String(where).slice(0, 160)}`);
-          }
+          for (const line of auditItemLines(audit.details)) console.log(`        ${line}`);
         }
       }
     }

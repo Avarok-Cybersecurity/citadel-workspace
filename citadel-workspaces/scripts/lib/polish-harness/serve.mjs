@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stubWasmClient } from '../stub-wasm-client.mjs';
 import { boundPort } from '../free-port.mjs';
+import { harnessPageMeta } from '../harness-page-meta.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const APP_ROOT = resolve(HERE, '..', '..', '..');
@@ -40,7 +41,7 @@ export async function serveHarness() {
     worker: app.config.worker,
     // The app's build constants (__BUILD_SEQ__, vite.config.ts), which shipped modules read when they load.
     define: { ...app.config.define, __POLISH_MATERIAL__: JSON.stringify(process.env.POLISH_MATERIAL ?? '') },
-    plugins: [react(), stubWasmClient()],
+    plugins: [react(), stubWasmClient(), harnessPageMeta(app.config)],
     css: { postcss: APP_ROOT },
     resolve: {
       alias: {

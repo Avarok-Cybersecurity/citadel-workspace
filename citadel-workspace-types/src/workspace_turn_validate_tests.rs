@@ -11,7 +11,8 @@ fn draft(
             "turns:turn.example.org:5349?transport=tcp".into(),
             "turn:turn.example.org:3478?transport=udp".into(),
         ],
-        region: "EU-West".into(),
+        region: Some("Frankfurt".into()),
+        country: Some("DE".into()),
         priority: WorkspaceTurnPriority::BeforeCitadel,
         enabled: true,
         credential_lifetime_secs: lifetime,
@@ -142,9 +143,6 @@ fn fields_are_bounded() {
         assert!(validate_turn_draft(&d, None).is_err(), "{label:?}");
     }
     let mut d = draft(secret(), Some(600));
-    d.region = String::new();
-    assert!(validate_turn_draft(&d, None).is_err());
-    let mut d = draft(secret(), Some(600));
     d.urls = Vec::new();
     assert!(validate_turn_draft(&d, None).is_err());
     d.urls = vec!["turn:t.example:3478".into(); MAX_TURN_URLS + 1];
@@ -167,4 +165,41 @@ fn credentials_are_bounded() {
         password: "hunter2hunter2".into(),
     });
     assert!(validate_turn_draft(&draft(nameless, None), None).is_err());
+}
+
+/// The region is the admin's to give or leave out: unset is valid and is shown as nothing, but a
+/// region that is given is held to a label's rules, so a blank one is never stored or granted.
+#[test]
+fn a_region_is_optional_but_never_blank() {
+    let mut d = draft(secret(), Some(600));
+    d.region = None;
+    assert!(validate_turn_draft(&d, None).is_ok());
+    d.region = Some("x".repeat(MAX_TURN_REGION_CHARS));
+    assert!(validate_turn_draft(&d, None).is_ok());
+    for region in [
+        String::new(),
+        " lead".into(),
+        "trail ".into(),
+        "a\u{7}b".into(),
+        "x".repeat(MAX_TURN_REGION_CHARS + 1),
+    ] {
+        d.region = Some(region.clone());
+        assert!(validate_turn_draft(&d, None).is_err(), "{region:?}");
+    }
+}
+
+/// The country is the admin's to give or leave out, and a given one is an ISO 3166-1 alpha-2
+/// code's shape: a flag is drawn from exactly those two letters, so nothing else is stored.
+#[test]
+fn a_country_is_optional_but_only_ever_two_capital_letters() {
+    let mut d = draft(secret(), Some(600));
+    for country in [None, Some("DE"), Some("US")] {
+        d.country = country.map(Into::into);
+        assert!(validate_turn_draft(&d, None).is_ok(), "{country:?}");
+    }
+    for country in ["", "de", "D", "DEU", "D1", " DE", "🇩🇪", "ÄB"] {
+        d.country = Some(country.into());
+        let refused = validate_turn_draft(&d, None).expect_err(country);
+        assert!(refused.starts_with("country:"), "{country:?}: {refused}");
+    }
 }

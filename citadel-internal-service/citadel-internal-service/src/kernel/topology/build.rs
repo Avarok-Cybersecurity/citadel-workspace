@@ -1,6 +1,7 @@
 //! This node's view of the network as a graph (P2), from what the agent holds: the session, its
 //! workspace server, and each peer connection's path cell. Pure: the shell (`emit`) reads the
-//! cells and the clock. No address, port or hostname reaches any field.
+//! cells and the clock. No address, port or hostname reaches any field but a relay's own
+//! `relay_address`, read from the entry that listed it.
 
 use super::edges::{c2s_edge, direct_edge, relay_edge, server_relay_edge, turn_edge, Edges};
 use super::layout::{label_identity, Layout, ME};
@@ -27,12 +28,16 @@ pub(crate) struct Snapshot {
     pub(crate) me: MeView,
     pub(crate) server: ServerView,
     pub(crate) peers: Vec<PeerView>,
+    /// The relays this end was granted (`standby::granted`); those no route rides are drawn idle.
+    pub(crate) standby: Vec<super::standby::StandbyRelay>,
 }
 
 pub(crate) struct MeView {
     pub(crate) cid: u64,
     pub(crate) username: String,
     pub(crate) platform: Option<NodePlatform>,
+    /// This end's NAT, as the latest attempt on any of its connections measured it.
+    pub(crate) nat: Option<NatClass>,
 }
 
 pub(crate) struct ServerView {
@@ -48,6 +53,10 @@ pub(crate) struct PeerView {
     pub(crate) measurement: PathMeasurement,
     /// The relay carrying a TURN route, when this end allocated it and it was named.
     pub(crate) relay: Option<RelayReport>,
+    /// Which list named `relay` (topology/origin.rs); `None` when neither did.
+    pub(crate) relay_origin: Option<super::origin::RelayOrigin>,
+    /// Where that list says `relay` is; unknown when no list named it.
+    pub(crate) relay_place: super::origin::RelayPlace,
     pub(crate) nat: Option<NatClass>,
     pub(crate) failure: Option<String>,
     pub(crate) in_call: bool,
@@ -58,6 +67,18 @@ pub(crate) struct PeerView {
 pub(crate) struct RouteNodes {
     pub(crate) peer: Coordinate,
     pub(crate) hops: Vec<Coordinate>,
+}
+
+impl RouteNodes {
+    /// The route's nodes as a selection names them (`PathSelection::hops`): this device, the
+    /// nodes between, the peer.
+    pub(crate) fn walk(&self) -> Vec<Coordinate> {
+        let mut walk = Vec::with_capacity(self.hops.len() + 2);
+        walk.push(ME);
+        walk.extend(&self.hops);
+        walk.push(self.peer);
+        walk
+    }
 }
 
 pub(crate) struct Built {
@@ -73,6 +94,7 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
         me,
         server,
         mut peers,
+        standby,
     } = snapshot;
     peers.sort_by_key(|p| p.peer_cid);
     let omitted_peers = u32::try_from(peers.len().saturating_sub(MAX_PEERS)).unwrap_or(u32::MAX);
@@ -117,7 +139,13 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
                     .map_or(!peer.peer_cid, |r| label_identity(&r.label));
                 let relay_at = *relays.entry(identity).or_insert_with(|| {
                     let at = layout.place(identity, 1);
-                    nodes.push(relay_node(at, peer.relay.as_ref(), peer.current));
+                    nodes.push(relay_node(
+                        at,
+                        peer.relay.as_ref(),
+                        peer.relay_origin,
+                        &peer.relay_place,
+                        peer.current,
+                    ));
                     at
                 });
                 edges.add(turn_edge(relay_at, route_id, peer));
@@ -129,7 +157,7 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
                 let hop = RouteHop {
                     route_id,
                     peer_cid: peer.peer_cid,
-                    hop: 0,
+                    hop: 1,
                     hops: 2,
                 };
                 first.edge_attributes.routes.push(hop);
@@ -147,11 +175,34 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
             },
         );
     }
+    for idle in standby {
+        let identity = label_identity(&idle.relay.label);
+        if relays.contains_key(&identity) {
+            continue;
+        }
+        let at = layout.place(identity, 1);
+        relays.insert(identity, at);
+        let report = crate::kernel::requests::peer::turn::relay_report(idle.relay);
+        nodes.push(relay_node(
+            at,
+            Some(&report),
+            idle.origin,
+            &idle.place,
+            idle.class,
+        ));
+        edges.add(super::standby::standby_edge(at, idle.class));
+    }
     let mut my_node = NetworkTopologicalNode {
         point: ME,
         inbound_edges: vec![],
         outbound_edges: vec![],
-        metadata: metadata(NodeKind::Me, me.username, Some(me.cid), me.platform, None),
+        metadata: metadata(
+            NodeKind::Me,
+            me.username,
+            Some(me.cid),
+            me.platform,
+            me.nat.map(super::map::nat),
+        ),
     };
     my_node.outbound_edges = edges.from(ME);
     for node in &mut nodes {
@@ -169,6 +220,15 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
     Built { topology, routes }
 }
 
+#[cfg(test)]
+#[path = "build_fixtures.rs"]
+mod fixtures;
+#[cfg(test)]
+#[path = "route_contract_tests.rs"]
+mod route_contract_tests;
+#[cfg(test)]
+#[path = "standby_tests.rs"]
+mod standby_tests;
 #[cfg(test)]
 #[path = "build_tests.rs"]
 mod tests;

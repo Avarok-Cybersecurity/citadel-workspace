@@ -108,7 +108,8 @@ mod tests {
             "stun_servers": ["a:1", "b:2", "c:3"], "backend": {"kind": "in_memory"},
             "server_certificate": "required", "store_lock_wait_ms": 1,
             "role": {"kind": "active", "lease_ttl_ms": 1}, "webrtc": "none",
-            "direct_path": {"probe_interval_ms": 2000, "probe_timeout_ms": 10000, "ack_timeout_ms": 10000}}}))
+            "direct_path": {"probe_interval_ms": 2000, "probe_timeout_ms": 10000, "ack_timeout_ms": 10000},
+            "tenant_host_suffix": ".work.avarok.net"}}))
         .unwrap();
         assert!(matches!(start, PageToAgent::Start { .. }));
     }

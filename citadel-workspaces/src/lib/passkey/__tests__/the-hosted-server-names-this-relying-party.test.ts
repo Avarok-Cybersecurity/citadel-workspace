@@ -17,8 +17,10 @@ function deployed(toml: string): string[] {
 }
 
 describe('the hosted relying party', () => {
-  it('is deployed once, as the ID this UI enrolled every key under', () => {
-    expect(deployed(WRANGLER)).toEqual([PRODUCTION_RP_ID]);
+  // Production first (the top level), then [env.staging]: staging's own ID, a registrable suffix
+  // of staging.avarok.net and its tenant hosts, so no staging key is ever valid on production.
+  it('is deployed once per deployment, production as the ID this UI enrolled every key under', () => {
+    expect(deployed(WRANGLER)).toEqual([PRODUCTION_RP_ID, 'staging.avarok.net']);
   });
 
   it('is what this UI resolves on the control host and on a tenant subdomain', () => {
@@ -29,6 +31,6 @@ describe('the hosted relying party', () => {
   it('would be caught if the deploy named another', () => {
     const changed: string = WRANGLER.replace(`PQ_SECURITY_KEY_RP_ID = "${PRODUCTION_RP_ID}"`, 'PQ_SECURITY_KEY_RP_ID = "avarok.net"');
     expect(changed).not.toBe(WRANGLER);
-    expect(deployed(changed)).not.toEqual([PRODUCTION_RP_ID]);
+    expect(deployed(changed)).not.toEqual([PRODUCTION_RP_ID, 'staging.avarok.net']);
   });
 });
