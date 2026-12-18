@@ -852,6 +852,7 @@ dependencies = [
  "log",
  "parking_lot",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",

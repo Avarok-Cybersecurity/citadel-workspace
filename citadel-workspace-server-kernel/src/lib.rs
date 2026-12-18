@@ -30,6 +30,10 @@ pub mod path_policy;
 mod path_policy_tests;
 mod platform;
 pub mod server_limits;
+#[cfg(not(target_family = "wasm"))]
+pub mod tls_provider;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tls_provider_tests;
 pub mod web_listener;
 #[cfg(test)]
 mod web_listener_tests;

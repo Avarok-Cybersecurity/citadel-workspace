@@ -1215,6 +1215,7 @@ dependencies = [
  "reqwest",
  "rstest",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",
