@@ -92,7 +92,7 @@ export class CallManager {
       observedLink: (cid) => o.observedLink?.(cid),
       linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link)),
       peerSeen: (cid) => this.liveness.peerSeen(cid), lastSignOfLife: () => this.liveness.signOfLife(),
-      resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (caller) => o.onDeclinedWhileBusy(caller),
+      resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (declined) => o.onDeclinedWhileBusy(declined),
     };
   }
 

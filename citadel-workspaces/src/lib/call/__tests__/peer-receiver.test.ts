@@ -128,6 +128,24 @@ describe('PeerReceiver', () => {
     expect(onNeedKeyframe).toHaveBeenCalledWith(1);
   });
 
+  it('decodes nothing after a video gap until the next keyframe', () => {
+    // A restarted sender (its media rebuilt on a new socket) is reported as a gap. Its deltas
+    // reference frames this decoder never had; decoding them paints a smeared picture.
+    const onNeedKeyframe: Mock = vi.fn();
+    const receiver: PeerReceiver = new PeerReceiver({ ...options, onNeedKeyframe });
+    receiver.accept(frame(CALL_KIND_VIDEO));
+    receiver.accept(frame(CALL_KIND_VIDEO, 0));
+    expect(decoderInstances[0].decode).toHaveBeenCalledTimes(2);
+
+    receiver.handleGap(1, true);
+    receiver.accept(frame(CALL_KIND_VIDEO, 0));
+    expect(decoderInstances[0].decode, 'a delta after the gap reached the decoder').toHaveBeenCalledTimes(2);
+    expect(onNeedKeyframe).toHaveBeenCalledWith(1);
+
+    receiver.accept(frame(CALL_KIND_VIDEO));
+    expect(decoderInstances[0].decode).toHaveBeenCalledTimes(3);
+  });
+
   it('does not ask for a keyframe after an audio gap', () => {
     // Opus frames decode independently; the missing ones are simply gone, and
     // requesting a keyframe would be asking for something meaningless.

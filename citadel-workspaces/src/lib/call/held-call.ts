@@ -13,6 +13,7 @@ import { closeIfFinished } from './media-session-lifecycle';
 import { presentPeers } from './call-liveness-binding';
 import type { CallManagerInternals } from './call-manager-internals';
 import type { CallState } from './call-state';
+import type { CallSignalPayload } from '@/types/p2p-commands';
 
 export type HeldCall = 'none' | 'live' | 'ghost' | 'left-by-inviter';
 
@@ -31,13 +32,15 @@ export function heldCallFor(state: CallState | null, inviter: bigint, lastSignOf
  * Before an invite is adopted: false when a live call makes this tab busy (the caller is
  * declined and the person told), true once any held call that is not live has been ended.
  */
-export async function makeRoomFor(m: CallManagerInternals, from: bigint, username: string, callId: string): Promise<boolean> {
+export async function makeRoomFor(
+  m: CallManagerInternals, from: bigint, username: string, invite: Extract<CallSignalPayload, { kind: 'CallInvite' }>,
+): Promise<boolean> {
   const current: CallState | null = m.getState();
   const held: HeldCall = heldCallFor(current, from, m.lastSignOfLife(), m.now());
   if (held === 'none') return true;
   if (held === 'live') {
-    await m.transport.sendSignal(from, { kind: 'CallDecline', call_id: callId, reason: 'busy' });
-    m.declinedWhileBusy(username);
+    await m.transport.sendSignal(from, { kind: 'CallDecline', call_id: invite.call_id, reason: 'busy' });
+    m.declinedWhileBusy({ caller: { cid: from, username }, video: invite.media.video, direct: !invite.group });
     return false;
   }
   if (current && held === 'ghost') {

@@ -6,6 +6,7 @@
 import type { ConversationEvent } from 'citadel-internal-service-wasm-client';
 import { debugLog, errorLog } from '@/lib/debug-config';
 import { createConversationEventApplier, conversationEventOf, type ConversationEventDeps } from './conversation-events';
+import { HISTORY_CHANGED, type HistoryChanged } from './history-changed';
 import type { AgentActionDeps } from './agent-actions';
 import { chatAdvancedSettings } from '../p2p/chat-advanced-settings';
 import { pushAccountPreferences } from './push-preferences';
@@ -31,7 +32,13 @@ export type AgentBindings = AgentActionDeps & { focusChanged: () => void };
 
 /** Apply every ConversationEvent this window receives; answer what agent actions need. */
 export function bindAgentConversations(listen: Listen, parts: AgentConversationParts): AgentBindings {
-  const apply: (event: ConversationEvent) => Promise<void> = createConversationEventApplier(parts);
+  // Read again what the agent holds, and the open chat with it: this window may have missed events.
+  const catchUp = async (): Promise<void> => {
+    const open: bigint | null = parts.activePeer();
+    if (open !== null) parts.emit(HISTORY_CHANGED, { peerCid: open } satisfies HistoryChanged);
+    await parts.resync();
+  };
+  const apply: (event: ConversationEvent) => Promise<void> = createConversationEventApplier({ ...parts, resync: catchUp });
   const watchers: Set<(event: ConversationEvent) => void> = new Set();
 
   // One at a time, in arrival order: applying awaits, and an Updated overtaking
@@ -70,6 +77,13 @@ export function bindAgentConversations(listen: Listen, parts: AgentConversationP
     const { cid }: ClaimedEvent = event as ClaimedEvent;
     reporter.claimed(cid).catch(failed);
     teller.claimed(cid).catch(untold);
+    // A claim follows a time no connection carried the session (a new leader tab, a socket that
+    // came back): what the agent announced then -- a receipt, a message -- reached no window.
+    // Beside the event queue, not in it: a read the agent is slow to answer must not hold up
+    // live events, and the re-read keeps the messages the window holds (loadFromStorage).
+    parts.ownCid()
+      .then((own: bigint | null): Promise<void> | undefined => (own === cid ? catchUp() : undefined))
+      .catch((error: unknown): void => errorLog('AgentConversations', 'could not read the conversations again after a claim', error));
   });
   window.addEventListener('focus', focusChanged);
   window.addEventListener('blur', focusChanged);

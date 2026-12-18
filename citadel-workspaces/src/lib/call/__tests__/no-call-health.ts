@@ -6,7 +6,7 @@
  * sessions, where what a heartbeat's media report says changes nothing. It reports nothing sent
  * or received and ignores what peers report.
  */
-import type { CallHealthPort } from '../call-manager-internals';
+import type { CallHealthPort, DeclinedInvite } from '../call-manager-internals';
 
 export const NO_CALL_HEALTH: CallHealthPort = {
   reportFor: () => ({ sent: { audio: 0, video: 0 }, received: { audio: 0, video: 0 }, playback: 'none' }),
@@ -17,4 +17,4 @@ export const NO_CALL_HEALTH: CallHealthPort = {
  * Nobody to tell about a call declined as busy: CallManagerOptions.onDeclinedWhileBusy is required,
  * and these tests are not about the notice (a-ghost-call-does-not-make-me-busy.test.ts is).
  */
-export const NO_BUSY_NOTICE: (caller: string) => void = (): void => undefined;
+export const NO_BUSY_NOTICE: (declined: DeclinedInvite) => void = (): void => undefined;

@@ -13,6 +13,7 @@ import { CALL_HEARTBEAT_TIMEOUT_MS } from '../call-constants';
 import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { NO_CALL_HEALTH } from './no-call-health';
+import type { DeclinedInvite } from '../call-manager-internals';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -23,7 +24,7 @@ interface World {
   manager: CallManager;
   sendSignal: Mock;
   closeSession: Mock;
-  busyNotices: string[];
+  busyNotices: DeclinedInvite[];
   advance: (ms: number) => void;
   sentTo: (cid: bigint) => CallSignalPayload[];
 }
@@ -32,7 +33,7 @@ function world(): World {
   let clock: number = 1_000;
   const sendSignal: Mock = vi.fn().mockResolvedValue(undefined);
   const closeSession: Mock = vi.fn().mockResolvedValue(undefined);
-  const busyNotices: string[] = [];
+  const busyNotices: DeclinedInvite[] = [];
   const transport: CallTransport = {
     openSession: vi.fn().mockResolvedValue(undefined), closeSession, sendFrame: vi.fn(), sendSignal,
   } as unknown as CallTransport;
@@ -48,7 +49,7 @@ function world(): World {
     onStateChanged: (): void => undefined,
     onKeyframeRequested: (): void => undefined,
     resolvePeerName: (cid: bigint): string => `peer-${cid}`,
-    onDeclinedWhileBusy: (caller: string): void => { busyNotices.push(caller); },
+    onDeclinedWhileBusy: (declined: DeclinedInvite): void => { busyNotices.push(declined); },
   });
   return {
     manager, sendSignal, closeSession, busyNotices,
@@ -109,7 +110,8 @@ describe('a call that has ended, or only looks held', () => {
     w.advance(5_000);
     await w.manager.handleSignal(CAROL, 'carol', invite('second'));
     expect(declinedAsBusy(w, CAROL)).toBe(true);
-    expect(w.busyNotices).toEqual(['carol']);
+    // Who called and how, so the notice can call them back (busy-notice.ts).
+    expect(w.busyNotices).toEqual([{ caller: { cid: CAROL, username: 'carol' }, video: false, direct: true }]);
     expect(w.manager.getState()).toMatchObject({ callId: 'first' });
   });
 });
