@@ -23,6 +23,11 @@ pub(crate) mod heal_event;
 mod holds;
 mod proof;
 pub(crate) mod serve;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the v3 core is not yet wired to a session")
+)]
+pub(crate) mod v3;
 
 use serde::{Deserialize, Serialize};
 
