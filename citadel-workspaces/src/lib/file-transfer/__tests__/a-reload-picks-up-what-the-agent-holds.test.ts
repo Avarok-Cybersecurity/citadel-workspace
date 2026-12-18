@@ -81,7 +81,8 @@ describe('a sender whose page reloaded', () => {
     expect(transferView({}, restored, false, 'sent').reason).toBeUndefined();
 
     fromPeer({ type: MessagingLayerType.FileTransferResponse, transfer_id: 'awaiting-answer', accepted: true });
-    tick('req-send-1', { TransferTick: [1, 2, 0] });
+    // A tick names the group just finished, counted from 0.
+    tick('req-send-1', { TransferTick: [0, 2, 0] });
     await settle();
     expect(service.getTransfer('awaiting-answer')).toMatchObject({ state: 'transferring', progress: 50 });
 
@@ -108,7 +109,8 @@ describe('a recipient whose page reloaded', () => {
   it('follows the reception the agent kept running, and keeps where it is saved', async () => {
     expect(service.getTransfer('receiving')).toMatchObject({ state: 'transferring', resuming: true });
 
-    tick('req-recv-1', { ReceptionTick: [3, 4, 0] });
+    // A tick names the group just finished, counted from 0.
+    tick('req-recv-1', { ReceptionTick: [2, 4, 0] });
     await settle();
     expect(service.getTransfer('receiving')).toMatchObject({ progress: 75, resuming: false });
 

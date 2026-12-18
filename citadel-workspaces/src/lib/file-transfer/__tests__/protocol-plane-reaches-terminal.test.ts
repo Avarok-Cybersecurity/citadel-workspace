@@ -7,7 +7,7 @@
  * and object-shaped completes. The real enum (generated from Rust in
  * @avarok/citadel-protocol-types) is
  *
- *   TransferTick / ReceptionTick: [group, total_groups, Mb/s]
+ *   TransferTick / ReceptionTick: [group just finished (from 0), total_groups, Mb/s]
  *   TransferComplete / ReceptionComplete: bare strings
  *   Fail: { Fail: "message" }
  *   ReceptionBeginning: [download_path, VirtualObjectMetadata]
@@ -55,7 +55,7 @@ const metadata = (over: Partial<VirtualObjectMetadata> = {}): VirtualObjectMetad
 
 describe('parseTickNotification against the canonical wire shapes', () => {
   it('parses a canonical ReceptionTick tuple into a percentage', () => {
-    const parsed: ParsedTick = parseTickNotification(tick({ ReceptionTick: [1, 2, 50] }), correlation());
+    const parsed: ParsedTick = parseTickNotification(tick({ ReceptionTick: [0, 2, 50] }), correlation());
     expect(parsed).toMatchObject({ kind: 'progress', direction: 'incoming', percentage: 50 });
   });
 
@@ -86,7 +86,7 @@ describe('parseTickNotification against the canonical wire shapes', () => {
 
     // The ticks and the complete carry NO id of any kind — only the
     // request_id join made above lets them name the transfer.
-    const mid: ParsedTick = parseTickNotification(tick({ ReceptionTick: [1, 2, 50] }), ctx);
+    const mid: ParsedTick = parseTickNotification(tick({ ReceptionTick: [0, 2, 50] }), ctx);
     expect(mid).toMatchObject({ transferId: 'uuid-1', percentage: 50 });
 
     const done: ParsedTick = parseTickNotification(tick('ReceptionComplete'), ctx);

@@ -14,7 +14,7 @@
  * what it is rather than a frozen 0 %, and does not time it.
  */
 import { transferFailureReason } from '@/lib/file-transfer/transfer-failure';
-import { percentage } from '@/lib/file-transfer/tick-events';
+import { finishedPercentage } from '@/lib/file-transfer/tick-events';
 
 /** Where a push stands, as the person uploading sees it. */
 export type PushPhase =
@@ -46,7 +46,7 @@ export function readPushTick(status: unknown): PushTickReading {
   if (reason !== null) return { kind: 'failed', reason };
   if (isTransferTick(status)) {
     // The agent's counts are u64, which reach the page as BigInt whatever the binding says.
-    return { kind: 'tick', percentage: percentage(Number(status.TransferTick[0]), Number(status.TransferTick[1])) };
+    return { kind: 'tick', percentage: finishedPercentage(Number(status.TransferTick[0]), Number(status.TransferTick[1])) };
   }
   return { kind: 'other' };
 }
