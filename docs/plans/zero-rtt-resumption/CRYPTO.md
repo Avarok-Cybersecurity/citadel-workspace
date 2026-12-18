@@ -140,3 +140,67 @@ sig   = Sign(sk, "citadel/resume/v3/sig" ‖ enc(binding) ‖ proof)
 - **The signature is pure FN-DSA** (`DOMAIN_NONE`, `HASH_ID_RAW`) over the domain-tagged bytes.
   The domain tag is in the message, not in an FN-DSA context, so it is the same under every
   scheme listed above.
+
+## 3. The challenge chain (owner decision, 2026-12-18)
+
+> "When a 0-RTT credential is successfully used, the new one is regenerated, ratcheting off the
+> previous challenge."
+
+Challenges therefore form a chain: each one is derived from the one before it, not drawn
+independently. Rule:
+
+```
+c_0     = (a, b) from the CSPRNG, issued sealed in the connect SUCCESS   (as before)
+c_{n+1} = SHA3-256( "citadel/resume/chain/v1"
+                    ‖ u64be(n+1) ‖ u32be(v)
+                    ‖ c_n                       (32 B: a ‖ b)
+                    ‖ r_{n+1}                   (32 B, fresh from the server's CSPRNG)
+                    ‖ s_v )                     (32 B, the ratchet secret at version v)
+(a, b)_{n+1} = the two 16-byte halves of c_{n+1}
+```
+
+- **`r_{n+1}`** is drawn by the server. It is delivered sealed, and only `r` travels, never
+  `c_{n+1}`:
+  - after a resume, inside `Resumed`, on the new connection;
+  - after a rekey, inside `RESUME_CHALLENGE`.
+- **`v`** is the ratchet version the frame carrying `r_{n+1}` is sealed under. Both ends know it
+  from the frame's header.
+- **`s_v`** is a secret both ends derive from ratchet version `v`. No such API exists today: the
+  ratchet KDF chain is `pub(crate)` inside `citadel_pqcrypto`. v3 therefore adds one exporter,
+  `Ratchet::export_secret(label, context) -> [u8; 32]`. It is HKDF-SHA3-256 over version `v`'s
+  shared key material, the same on both ends whichever one is Alice, under the label
+  `"citadel/resume/chain/v1"`. It exports and never encrypts, so it cannot collide with any
+  message key.
+- **Same rule at a rekey.** The rotation of DESIGN.md §5 and Q11 is the same derivation with
+  `n+1`. One chain covers both triggers, so `n` counts links, not resumes.
+- **`n` is in what is sealed and signed.** `ResumeBinding.epoch` is the chain index `n`, so it
+  sits in the transcript the proof seals and in the bytes the FN-DSA signature covers
+  (§2, "Signing order").
+- **The server keeps two links at most:**
+  - the current link `c_n`;
+  - the previous link `c_{n-1}`, only until the client acknowledges `r_n` (Q11). Commit-on-confirm
+    counts as acknowledgement after a resume. After a rekey, the journal ACK passing the
+    `RESUME_CHALLENGE` frame does.
+
+  A proof over any older link, or over `c_{n-1}` once retired, counts as reuse, and the Q10
+  theft handling applies: the session ends and the device's PQ resume credential is revoked. The
+  server needs no history to judge this. A proof names its `n`, and any `n` below the current or
+  previous link is old, provided the proof opens and verifies. A proof that does not open is a
+  plain refusal and never counts as theft, because anyone can claim an index.
+
+### What the chain buys, and what it does not
+
+- **Unpredictable to a thief who saw one link.** Suppose a thief learned `c_n` (a log, a crash
+  dump, a one-time read of client memory). To compute `c_{n+1}` they also need:
+  - `r_{n+1}`, which only ever travels sealed under version `v`;
+  - `s_v`, which only an end holding ratchet version `v` can derive.
+
+  So knowing a link gives nothing about later links unless the thief also keeps the live
+  ratchet, and then they hold the session anyway (THREATS.md R2).
+- **Clones fall behind detectably.** A clone that stops tracking the session's frames misses
+  `r_{n+1}`. It is left holding only links that turn into reuse once the real client advances.
+  That is the stale-clone detection of DESIGN.md §5, now tied to the chain.
+- **No new trust in the server's RNG.** The server's randomness mixes with the client-shared
+  ratchet secret, so a weak `r` alone does not make the chain predictable to an outsider.
+- **Cost:** one SHA3-256 and one exporter derivation per link on each end, and 32 B on the wire
+  where the design used to send 32 B of fresh `(a, b)`. The design is otherwise unchanged.

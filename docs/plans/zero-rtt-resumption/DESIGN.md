@@ -79,7 +79,8 @@ C draws an FN-DSA-512 keypair off the critical path and registers the verifying 
 `RESUME_KEY` frame. Until S holds that key, resumption is unavailable for the session.
 
 **Rotate.** Each time S's `L` advances (a rekey lands), and after every committed resume, S
-queues a sealed `RESUME_CHALLENGE { epoch+1, a', b' }` frame on the session. The previous
+queues a sealed `RESUME_CHALLENGE { epoch+1, r }` frame on the session. Both ends derive the next
+challenge from the previous one, `r` and a ratchet secret (the challenge chain, CRYPTO.md §3). The previous
 challenge stays valid until the journal acknowledgement shows C counted the frame that carried
 its successor (§6).
 

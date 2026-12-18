@@ -59,8 +59,10 @@ C                                   old path                    new path        
    - S then switches its reader to the new path.
 4. **S commits on `RESUME_CONFIRM`.**
    - S's writer writes `CUTOVER { sent: Ss }` on the old path and moves to the new one.
-   - The challenge is consumed, `next_challenge` becomes current, and the hold entry records the
-     commit's attempt and `path_nonce` (DESIGN.md §5).
+   - The challenge is consumed, and the next link of the challenge chain becomes current. Both
+     ends derive it from the consumed link, the `r` sent sealed in `Resumed`, and the ratchet
+     secret (CRYPTO.md §3). The hold entry records the commit's attempt, `path_nonce` and chain
+     index (DESIGN.md §5).
 5. **C reads both paths.** C reads the old path until it has counted S's `CUTOVER`, buffering the
    new path meanwhile, then switches over.
 6. **Close.** Each end has written its `CUTOVER` as its last frame, so it FINs the old path and
@@ -98,8 +100,10 @@ In v3:
 - S fences the old stream, as `Ended::Displaced` does today, and takes its final count `k ≥ a`.
 - S skips `k − a` raw frames, which need no validation, and processes from `k+1`. This is
   dedup by count. It loses nothing, duplicates nothing, and needs no reorder buffer.
-- S answers sealed `Resumed { received: k, .. }` and immediately writes its own resends after C's
-  bound `received` count, followed by new data.
+- S answers sealed `Resumed { received: k, r, .. }` and immediately writes its own resends after
+  C's bound `received` count, followed by new data. `r` extends the challenge chain (CRYPTO.md
+  §3). Both ends move to the new link at commit, never before, so a lost `Resumed` leaves both on
+  the old link.
 - So S→C traffic resumes after 0.5 RTT and C→S after 0 RTT.
 - Commit-on-confirm still applies. If the path was a diversion (THREATS.md), S's writes go to
   the attacker, who cannot read them. They stay in the journal, and C's next attempt resumes from

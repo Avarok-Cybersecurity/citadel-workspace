@@ -74,7 +74,7 @@ pub struct Resumed {
     pub attempt: u64, pub path_nonce: [u8; 32],   // echoes: ties the answer to the request
     pub latest_version: u32, pub received: u64,
     pub confirm_nonce: [u8; 32],
-    pub next_challenge: ResumptionChallenge,
+    pub next_r: [u8; 32],             // extends the challenge chain (CRYPTO.md §3)
 }
 ```
 
@@ -109,7 +109,7 @@ These are new `KEEP_ALIVE` `cmd_aux` values. 1 to 3 are taken by `PROBE`, `PROBE
 | Frame | Direction | Body | Purpose |
 |---|---|---|---|
 | `RESUME_KEY` | C→S | `scheme`, verifying key (897 B) | registers the session's resume key; accepted once per session |
-| `RESUME_CHALLENGE` | S→C | `ResumptionChallenge` | rotation, sent each time `L` advances |
+| `RESUME_CHALLENGE` | S→C | `epoch`, `r` (32 B) | rotation, sent each time `L` advances; the next link is derived, never sent (CRYPTO.md §3) |
 | `RESUME_CONFIRM` | C→S | `H(confirm_nonce)`, `first_seq` | the first frame on the new path; S commits on it |
 | `CUTOVER` | both | `sent` | the last frame on the old path |
 | `REWIND` / `REWIND_MARK` | both | `after` | recovery when the old path dies mid-cutover (SWAP.md §2) |

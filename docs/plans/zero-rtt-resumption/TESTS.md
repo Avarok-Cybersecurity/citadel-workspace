@@ -35,6 +35,15 @@
 | B5 | `the_challenge_rotates_on_every_rekey`: force N rekeys and see N new epochs. The old epoch is accepted until the ACK passes its successor's frame, then refused. | rotate only at connect; and, separately, retire the old epoch at send instead of at ACK (an honest resume during the gap is refused) |
 | B6 | `two_racing_resumes_commit_once` | allow two tentative paths |
 
+### Challenge chain (owner decision, CRYPTO.md §3)
+
+| # | Test | Negative control |
+|---|---|---|
+| B7 | `the_next_challenge_is_the_kdf_of_its_inputs`: the link both ends derive equals the SHA3-256 of the domain, `n+1`, `v`, `c_n`, `r_{n+1}` and `s_v` computed independently in the test, and equals across client and server ratchets | derive the next link from the CSPRNG instead of the chain: the equality fails |
+| B8 | `a_challenge_two_links_back_is_refused_as_theft`: advance the chain twice (one resume, one rekey), then present a valid proof over `c_{n-2}`; the result is `TheftSuspected`, the session ends, and the device's PQ resume credential is revoked | treat any known-but-old link as `StaleAttempt` (no alarm); and, separately, keep the session but skip the credential revocation, which the revocation assertion catches |
+| B9 | `changing_any_single_chain_input_changes_the_next_link` (proptest over the five inputs: `n`, `v`, `c_n`, `r`, `s_v`): flip one bit of one input, and the output differs. This is the testable form of "knowing `c_n` without `s_v` and `r` does not give `c_{n+1}`". | drop one input from the hash (one control per input: `r`, `s_v`, `c_n`, `n`, `v`); the proptest finds the unchanged output for that input |
+| B10 | `a_proof_naming_an_unopened_old_index_is_a_plain_refusal`: a junk proof claiming an old `n` never triggers theft | alarm on the claimed index before the proof opens |
+
 ## C. Recency window (item 3: T12)
 
 | # | Test | Negative control |

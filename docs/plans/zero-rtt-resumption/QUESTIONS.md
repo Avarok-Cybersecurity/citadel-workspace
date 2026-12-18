@@ -31,3 +31,16 @@ recommended answer.
   revoked, so the thief cannot sign in again without the account's factors.
 - **Q14:** F1 and F2 are hot-fixed in today's reattach (v2) for the next release, ahead of v3.
   That work is on branch `fix/reattach-integrity`. Reattach v3 follows as a separate task.
+- **Challenge chain (added 2026-12-18):** "When a 0-RTT credential is successfully used, the new
+  one is regenerated, ratcheting off the previous challenge."
+  - Each challenge is derived from the previous one:
+    `c_{n+1} = SHA3-256("citadel/resume/chain/v1" ‖ n+1 ‖ v ‖ c_n ‖ r_{n+1} ‖ s_v)`.
+    `r_{n+1}` is fresh server randomness, delivered sealed. `s_v` is a new ratchet exporter's
+    secret at version `v`.
+  - The same derivation runs at a rekey.
+  - The chain index `n` is sealed and signed.
+  - The server keeps the current link, plus the previous one until the client acknowledges.
+  - A valid proof over any older link is reuse: end the session and revoke the PQ resume
+    credential (Q10).
+  - Specified in CRYPTO.md §3 and SWAP.md, tested in TESTS.md B7 to B10. It does not change the
+    F1/F2 hot-fix.
