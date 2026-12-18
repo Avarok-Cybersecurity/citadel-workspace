@@ -47,8 +47,10 @@ forge or move it, because the responder id, link name and token it binds are the
 
 `ResumeHolds::new(grace, rate)` (C2S: `of_node(&ManagedLinks)`; the rate is the link policy's
 required `resume: ResumePolicy`). Per link: `issue(link, token, c0, latest, now)`,
-`register_key(link, token, key)` (once), `has_key` (locks the link to v3), `rotate`,
-`acknowledged`, `dropped`, `release`, `refusals`, `current`. A resume:
+`register_key(link, token, key)` (once), `has_key` (locks the link to v3),
+`rotate(link, token, latest, derive: FnOnce(n, &c_n) -> c_{n+1})` (returns `None`, issuing
+nothing, while the previous link is unacknowledged; WIRE.md §4), `acknowledged(link, token, n)`,
+`dropped`, `release`, `refusals`, `current`. A resume:
 `admit(frame, now, &mut impl LinkKeys, prepare) -> Result<n, ResumeRefusal>` (cheap checks, then
 AEAD, then signature; nothing consumed), then `commit(link, attempt, confirm_digest)` on the
 confirmation, or `abandon(link, attempt)`. `TheftSuspected` removes the link; the caller ends it
@@ -59,7 +61,10 @@ cannot extend the chain (refused `OutsideWindow`).
 ## Theft (`theft.rs`)
 
 `TheftRecorder` (the SBIO port; `AccountManager` implements it), `revocation`, `revoke`. C2S
-revokes the device's PQ resume credential, or marks it for full factors.
+revokes the device's PQ resume credential, or marks it for full factors. `stolen(recorder, sink,
+cid, device, credential)` is the whole response, in order: `TheftSink::end` (the link ends),
+the revocation, then `TheftSink::report(ResumeTheftSuspected)`. A link type implements
+`TheftSink` (C2S: `serve.rs::StolenSession`, which reports to the server's kernel).
 
 ## The C2S glue, as the model
 
@@ -70,6 +75,7 @@ revokes the device's PQ resume credential, or marks it for full factors.
 | Resumer's state (memory only) | `client.rs::ClientResume`, on `SessionLink::resume()` |
 | Responder answers a path | `admit_session.rs` (a `LinkKeys` over the held session), `serve.rs` |
 | Resumer's attempt | `heal.rs::resume_once`; an unsealed refusal costs one path (`HealFailure::RefusedUnsealed`) |
+| Rotation on rekey | `rotation.rs`: responder `server_rotates` (from the rekey listener), resumer `client_received` + `RESUME_CHALLENGE_ACK`, responder `server_acknowledged` |
 | Drop, end | `server.rs::resume_dropped`, `resume_released` |
 
 P2P differs only in that **both** peers issue a challenge and register a key, so either can

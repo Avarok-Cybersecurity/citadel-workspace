@@ -57,6 +57,27 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .is_some_and(|holds| holds.has_key(&(*key).into()))
     }
 
+    /// A rekey landed at `latest`: `key`'s session's next link, if one may be issued now.
+    pub(crate) fn rotate_resumption(
+        &self,
+        key: &SessionKey,
+        token: &ResumeToken,
+        latest: u32,
+        derive: impl FnOnce(u64, &Challenge) -> Challenge,
+    ) -> Option<u64> {
+        inner_mut!(self)
+            .resume_holds
+            .as_mut()?
+            .rotate(&(*key).into(), token, latest, derive)
+    }
+
+    /// The client applied link `n`: its predecessor retires.
+    pub(crate) fn resume_acknowledged(&self, key: &SessionKey, token: &ResumeToken, n: u64) {
+        if let Some(holds) = inner_mut!(self).resume_holds.as_mut() {
+            holds.acknowledged(&(*key).into(), token, n);
+        }
+    }
+
     pub(crate) fn resume_dropped(&self, key: &SessionKey, token: &ResumeToken, now: Millis) {
         if let Some(holds) = inner_mut!(self).resume_holds.as_mut() {
             holds.dropped(&(*key).into(), token, now);

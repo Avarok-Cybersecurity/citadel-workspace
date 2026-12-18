@@ -80,6 +80,20 @@ pub async fn process_keep_alive<R: Ratchet, T: PlatformOps>(
                 }
                 return Ok(PrimaryProcessorResult::Void);
             }
+            {
+                use crate::proto::link::reattach::v3::rotation;
+                match (header.cmd_aux, session.is_server) {
+                    (rotation::RESUME_CHALLENGE, false) => {
+                        rotation::client_received(session, &payload, &ratchet);
+                        return Ok(PrimaryProcessorResult::Void);
+                    }
+                    (rotation::RESUME_CHALLENGE_ACK, true) => {
+                        rotation::server_acknowledged(session, header.context_info.get());
+                        return Ok(PrimaryProcessorResult::Void);
+                    }
+                    _ => {}
+                }
+            }
             if header.cmd_aux == crate::proto::link::journal::ack::LINK_ACK {
                 let count = crate::proto::link::journal::ack::count_of(header.context_info.get());
                 if let (Some(ledger), Some(received)) = (session.link.ledger(), count) {

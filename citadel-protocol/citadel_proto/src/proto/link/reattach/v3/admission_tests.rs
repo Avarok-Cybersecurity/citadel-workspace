@@ -57,7 +57,13 @@ fn a_lost_resumed_answer_does_not_look_like_theft() {
 fn the_challenge_rotates_on_every_rekey() {
     let (mut holds, token) = held(RATE);
     for n in 1..=3u64 {
-        assert_eq!(holds.rotate(&KEY, &token, link(n as u8), 10), Some(n));
+        assert_eq!(
+            holds.rotate(&KEY, &token, 10, |_, _| link(n as u8)),
+            Some(n)
+        );
+        if n < 3 {
+            holds.acknowledged(&KEY, &token, n);
+        }
     }
     let before_ack = admit(&mut holds, &frame(2, 1, 10), &mut Keys::over(link(2)));
     assert_eq!(
@@ -68,6 +74,30 @@ fn the_challenge_rotates_on_every_rekey() {
     holds.acknowledged(&KEY, &token, 3);
     let after_ack = admit(&mut holds, &frame(2, 2, 10), &mut Keys::over(link(2)));
     assert_eq!(after_ack, Err(ResumeRefusal::TheftSuspected));
+}
+
+#[test]
+fn no_link_is_issued_while_its_predecessor_is_unacknowledged() {
+    let (mut holds, token) = held(RATE);
+    assert_eq!(holds.rotate(&KEY, &token, 10, |_, _| link(1)), Some(1));
+    assert_eq!(holds.rotate(&KEY, &token, 10, |_, _| link(2)), None);
+    let behind = admit(&mut holds, &frame(0, 1, 10), &mut Keys::over(link(0)));
+    assert_eq!(
+        behind,
+        Ok(0),
+        "a client that missed the rotation still resumes"
+    );
+}
+
+#[test]
+fn a_rotation_derives_the_next_link_from_the_current_one() {
+    let (mut holds, token) = held(RATE);
+    let mut seen = None;
+    let _ = holds.rotate(&KEY, &token, 10, |n, c| {
+        seen = Some((n, *c));
+        link(1)
+    });
+    assert_eq!(seen.map(|(n, c)| (n, c.0)), Some((1, link(0).0)));
 }
 
 #[test]
@@ -94,7 +124,7 @@ fn two_racing_resumes_commit_once() {
 fn a_challenge_two_links_back_is_refused_as_theft() {
     let (mut holds, token) = held(RATE);
     let _ = resume_and_commit(&mut holds, 0, 1);
-    assert_eq!(holds.rotate(&KEY, &token, link(2), 10), Some(2));
+    assert_eq!(holds.rotate(&KEY, &token, 10, |_, _| link(2)), Some(2));
     holds.acknowledged(&KEY, &token, 2);
     let reuse = admit(&mut holds, &frame(0, 5, 10), &mut Keys::over(link(0)));
     assert_eq!(reuse, Err(ResumeRefusal::TheftSuspected));

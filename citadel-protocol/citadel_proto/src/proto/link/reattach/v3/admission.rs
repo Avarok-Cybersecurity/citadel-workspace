@@ -157,21 +157,22 @@ impl ResumeHolds {
         self.held.get(key).is_some_and(|held| held.key.is_some())
     }
 
-    /// A rekey landed: `next` is the next link, issued at `latest`. The current one stays
-    /// acceptable until the client acknowledges its successor.
+    /// A rekey landed at `latest`: the next link is `derive(n + 1, c_n)`. The current one stays
+    /// acceptable until the client acknowledges its successor, and until then no further link is
+    /// issued: an honest client is never more than one link behind, so one two back is theft.
     pub(crate) fn rotate(
         &mut self,
         key: &LinkName,
         token: &ResumeToken,
-        next: Challenge,
         latest: u32,
+        derive: impl FnOnce(u64, &Challenge) -> Challenge,
     ) -> Option<u64> {
-        let held = self.of(key, token)?;
+        let held = self.of(key, token).filter(|held| held.previous.is_none())?;
         let n = held.current.n + 1;
         held.previous = Some(held.current);
         held.current = Link {
             n,
-            c: next,
+            c: derive(n, &held.current.c),
             issued_at: latest,
         };
         held.tentative = None;

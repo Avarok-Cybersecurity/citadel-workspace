@@ -37,7 +37,7 @@ pub(crate) fn on_success<R: Ratchet, T: PlatformOps>(
     let body = key
         .serialize_to_vector()
         .map_err(|err| NetworkError::msg(err.into_string()))?;
-    send(session, &body)?;
+    send(session, None, RESUME_KEY, Carried::Body(&body))?;
     *session.link.resume() = Some(ClientResume {
         server,
         n: 0,
@@ -48,9 +48,19 @@ pub(crate) fn on_success<R: Ratchet, T: PlatformOps>(
     Ok(())
 }
 
-fn send<R: Ratchet, T: PlatformOps>(
+/// What a v3 keep-alive carries: a sealed body, or only its `context_info`.
+pub(super) enum Carried<'a> {
+    Body(&'a [u8]),
+    Context(u128),
+}
+
+/// Queues a sealed keep-alive `cmd_aux` on the primary stream, under `ratchet`, or the latest C2S
+/// version when none is given. Keep-alives are journaled, so it survives a drop.
+pub(super) fn send<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
-    body: &[u8],
+    ratchet: Option<&R>,
+    cmd_aux: u8,
+    carried: Carried<'_>,
 ) -> Result<(), NetworkError> {
     let state = inner_state!(session.state_container);
     let security_level = state
@@ -58,24 +68,37 @@ fn send<R: Ratchet, T: PlatformOps>(
         .as_ref()
         .map(|settings| settings.security_level)
         .ok_or_else(|| NetworkError::msg("a connected session has no security settings"))?;
-    let ratchet = state
-        .get_virtual_connection_crypto(C2S_IDENTITY_CID)
-        .and_then(|crypto| crypto.get_ratchet(None))
-        .ok_or_else(|| NetworkError::msg("a connected session has no C2S ratchet"))?;
+    let ratchet = match ratchet {
+        Some(ratchet) => ratchet.clone(),
+        None => state
+            .get_virtual_connection_crypto(C2S_IDENTITY_CID)
+            .and_then(|crypto| crypto.get_ratchet(None))
+            .ok_or_else(|| NetworkError::msg("a connected session has no C2S ratchet"))?,
+    };
     let stream = session
         .to_primary_stream
         .as_ref()
         .ok_or_else(|| NetworkError::msg("a connected session has no primary stream"))?;
-    let packet = packet_crafter::keep_alive::craft_keep_alive_packet_carrying(
-        &ratchet,
-        session.time_tracker.get_global_time_ns(),
-        security_level,
-        RESUME_KEY,
-        body,
-    );
-    stream
-        .unbounded_send(packet)
-        .map_err(|err| NetworkError::msg(format!("the resume key could not be queued: {err}")))
+    let now = session.time_tracker.get_global_time_ns();
+    let packet = match carried {
+        Carried::Body(body) => packet_crafter::keep_alive::craft_keep_alive_packet_carrying(
+            &ratchet,
+            now,
+            security_level,
+            cmd_aux,
+            body,
+        ),
+        Carried::Context(context) => packet_crafter::keep_alive::craft_keep_alive_packet_with(
+            &ratchet,
+            now,
+            security_level,
+            cmd_aux,
+            context,
+        ),
+    };
+    stream.unbounded_send(packet).map_err(|err| {
+        NetworkError::msg(format!("keep-alive {cmd_aux} could not be queued: {err}"))
+    })
 }
 
 /// Server, on a `RESUME_KEY`: registers it for the session, once. A second, or one for a session

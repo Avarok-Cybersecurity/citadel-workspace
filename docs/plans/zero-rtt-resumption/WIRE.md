@@ -109,10 +109,21 @@ These are new `KEEP_ALIVE` `cmd_aux` values. 1 to 3 are taken by `PROBE`, `PROBE
 | Frame | Direction | Body | Purpose |
 |---|---|---|---|
 | `RESUME_KEY` | C→S | `scheme`, verifying key (897 B) | registers the session's resume key; accepted once per session |
-| `RESUME_CHALLENGE` | S→C | `epoch`, `r` (32 B) | rotation, sent each time `L` advances; the next link is derived, never sent (CRYPTO.md §3) |
+| `RESUME_KEY` = 4, `RESUME_CHALLENGE` = 5, `RESUME_CHALLENGE_ACK` = 6 | | | the values as built |
+| `RESUME_CHALLENGE` | S→C | `n`, `r` (32 B), sealed under the new version `v` | rotation, sent each time a rekey lands; the next link is derived, never sent (CRYPTO.md §3) |
+| `RESUME_CHALLENGE_ACK` | C→S | `n`, in `context_info` | the client derived link `n`; its predecessor retires |
 | `RESUME_CONFIRM` | C→S | `H(confirm_nonce)`, `first_seq` | the first frame on the new path; S commits on it |
 | `CUTOVER` | both | `sent` | the last frame on the old path |
 | `REWIND` / `REWIND_MARK` | both | `after` | recovery when the old path dies mid-cutover (SWAP.md §2) |
+
+**Rotation waits for its acknowledgement (owner-approved refinement).** The server issues no
+link while the one before it is unacknowledged: a rekey that lands meanwhile does not rotate,
+and the next one does. Without this, two rekeys while the client is cut off would leave an
+honest client two links back, which the theft rule (DESIGN.md §5) cannot tell from a clone.
+So an honest client is never more than one link behind, and the acknowledgement is an explicit
+frame, `RESUME_CHALLENGE_ACK`, rather than the journal's count, which would need the index the
+writer gave the rotation frame. A rotation frame the journal sends again after a resume
+committed names a link the client has passed, and is ignored.
 
 ## 5. Old peers
 

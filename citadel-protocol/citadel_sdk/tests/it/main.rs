@@ -230,6 +230,7 @@ mod stress_reconnect_c2s;
 mod stress_reconnect_p2p;
 mod stress_tests;
 mod the_c2s_journal_resends_what_a_cut_lost;
+mod the_resume_link_rotates_on_every_rekey;
 mod the_session_suite;
 mod turn_relay_p2p;
 mod two_accounts_on_one_node_sign_in_at_once;
