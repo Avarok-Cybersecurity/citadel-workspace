@@ -100,7 +100,8 @@ describe('asking the agent', () => {
     expect(screen.getByTestId('np-health')).toHaveTextContent('Below quality floor');
     expect(screen.getByTestId('np-floor')).toHaveTextContent('round trip up to 300 ms · loss up to 2% · jitter up to 30 ms');
     expect(screen.getByRole('heading', { name: 'Paths, best first' })).toBeInTheDocument();
-    expect(screen.getAllByTestId('np-path-row')[0].querySelector('b')?.textContent).toBe('Our relays (VPS)');
+    expect(screen.getAllByTestId('np-path-row')[0].querySelector('b')?.textContent).toBe('Direct');
+    expect(screen.getByTestId('np-order')).toHaveTextContent('Server relay only when nothing else works.');
   });
 
   it('with no policy, shows no floor line and the agent\'s order under its own heading', () => {

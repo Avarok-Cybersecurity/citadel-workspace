@@ -87,7 +87,7 @@ export function samplePolicy(): PathPolicyReport {
     opportunistic_upgrade: false,
     classes: [
       { traffic_class: 'reliable', order: ['direct', 'volunteer', 'owned_relay', 'cloudflare_turn', 'server_relay'], floor: { max_rtt_ms: 400, max_loss_pct: 5, max_jitter_ms: 200 } },
-      { traffic_class: 'unreliable', order: ['owned_relay', 'direct', 'volunteer', 'cloudflare_turn', 'server_relay'], floor: { max_rtt_ms: 300, max_loss_pct: 2, max_jitter_ms: 30 } },
+      { traffic_class: 'unreliable', order: ['direct', 'owned_relay', 'cloudflare_turn', 'volunteer', 'server_relay'], floor: { max_rtt_ms: 300, max_loss_pct: 2, max_jitter_ms: 30 } },
     ],
   };
 }

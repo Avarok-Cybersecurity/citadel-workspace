@@ -5,6 +5,7 @@
  */
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { cn } from '@/lib/utils';
+import { orderLine } from '@/lib/network-path/copy';
 import type { GraphNode, PathChoices, TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import { commandFor, panelView, selectablePeers, type PanelView, type PathCommand, type PathRowView } from '@/lib/network-path/selection';
 import { ClassTabs, PANEL_ID, tabId } from './ClassTabs';
@@ -55,6 +56,7 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, 
     if (command !== null) send?.(command);
   };
   const label: string = peer?.label ?? 'this peer';
+  const order: string | null = orderLine(cls, graph.policy?.get(cls) ?? null);
   const refused: PathRefusal | null = refusal !== null && peer?.cid === refusal.peerCid && refusal.cls === cls ? refusal : null;
   const refusedKey: string | null = refused === null ? null : view.rows.find((r: PathRowView): boolean => r.category === refused.category)?.key ?? null;
   return (
@@ -66,6 +68,7 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, 
         <ModeControls view={view} cls={cls} peerLabel={label} onMode={send === null ? null : (mode): void => ask({ mode })} />
         <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} status={view.inUseStatus} />
         <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>{view.ranked ? 'Paths, best first' : 'Paths the agent reports'}</h3>
+        {order !== null && <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-order">{order}</p>}
         <ol className="m-0 grid list-none gap-[6px] p-0">
           {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} refusal={row.key === refusedKey && refused !== null ? { reason: refused.reason, dismiss: onDismissRefusal } : null} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
         </ol>

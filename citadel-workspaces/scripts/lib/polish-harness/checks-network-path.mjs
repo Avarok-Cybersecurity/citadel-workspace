@@ -7,13 +7,13 @@ import { newParityContext } from '../ci-parity.mjs';
  * The network path dialog, measured by bounding box (scenarios-network-path). It fits the window at
  * every width and nothing in it scrolls sideways. No two things in a path row, the mode line or the
  * header overlap; a wrapped badge landing on the row's title is the defect no viewport check sees.
- * The graph's on-path labels stay inside the canvas. Every control is 44px under a finger, and axe
+ * The graph's on-path labels stay inside the canvas, and the minimap covers no card. Every control is 44px under a finger, and axe
  * finds nothing serious once the dialog's animations have settled.
  */
 const PHONE = 768;
 const TOUCH_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-webtransport'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-webtransport', 'network-path-direct-call'];
 
 const open = async (page, url, scenario) => {
   await page.goto(url(scenario));
@@ -61,6 +61,20 @@ const labelsOutsideTheCanvas = () => {
     .filter(({ b }) => b.left < c.left - 1 || b.right > c.right + 1 || b.top < c.top - 1 || b.bottom > c.bottom + 1).map(({ t }) => t);
 };
 
+/**
+ * Cards the minimap covers once the graph is fitted (live: it hid the workspace server and its NAT
+ * tag). A card's box is its own and every descendant's, so a tag drawn outside the card counts.
+ */
+const cardsUnderTheMinimap = () => {
+  const map = document.querySelector('[data-testid="np-canvas"] .react-flow__minimap');
+  if (map === null || map.getClientRects().length === 0 || getComputedStyle(map).visibility === 'hidden') return [];
+  const m = map.getBoundingClientRect();
+  return [...document.querySelectorAll('[data-testid="np-canvas"] .react-flow__node')].filter((card) => [card, ...card.querySelectorAll('*')]
+    .map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0)
+    .some((b) => Math.min(b.right, m.right) - Math.max(b.left, m.left) > 0.5 && Math.min(b.bottom, m.bottom) - Math.max(b.top, m.top) > 0.5))
+    .map((card) => card.getAttribute('aria-label')?.split(',')[0] ?? card.dataset.id);
+};
+
 async function networkPathFitsAndNothingCollides({ page, url }) {
   for (const scenario of SCENARIOS) {
     await open(page, url, scenario);
@@ -71,6 +85,8 @@ async function networkPathFitsAndNothingCollides({ page, url }) {
     assert.deepEqual(found, [], `${scenario}: ${found.join(' | ')}`);
     const out = await page.evaluate(labelsOutsideTheCanvas);
     assert.deepEqual(out, [], `${scenario}: labels outside the canvas: ${out.join(', ')}`);
+    const covered = await page.evaluate(cardsUnderTheMinimap);
+    assert.deepEqual(covered, [], `${scenario}: the minimap covers ${covered.join(', ')}`);
   }
 }
 networkPathFitsAndNothingCollides.colourBlind = true;

@@ -2,15 +2,16 @@ use super::{PathRanking, PathRankingError, RankedPath, RankedPath::*, TrafficCla
 use crate::proto::{PathClass, PathKind};
 
 #[test]
-fn reliable_traffic_prefers_direct_and_unreliable_prefers_our_relay() {
+fn reliable_traffic_prefers_direct_and_media_prefers_direct_then_our_relays() {
     let r = PathRanking::default();
     assert_eq!(
         r.order(TrafficClass::Reliable),
         &[Direct, Volunteer, OwnedRelay, CloudflareTurn, ServerRelay]
     );
+    // Owner rule 2026-12-18: direct, our VPS relays, Cloudflare, the workspace server last.
     assert_eq!(
         r.order(TrafficClass::Unreliable),
-        &[OwnedRelay, Direct, Volunteer, CloudflareTurn, ServerRelay]
+        &[Direct, OwnedRelay, CloudflareTurn, Volunteer, ServerRelay]
     );
     assert_eq!(r, PathRanking::OWNER_DEFAULT);
 }
@@ -103,4 +104,12 @@ fn ranked_paths_are_policy_path_kinds_and_traffic_follows_policy_classes() {
         .collect();
     use TrafficClass::{Reliable, Unreliable};
     assert_eq!(traffic, [Reliable, Reliable, Reliable, Unreliable]);
+}
+
+/// Media's last path is a last resort: measurement never lifts it over another. Messaging has none.
+#[test]
+fn the_workspace_server_is_medias_last_resort_and_messaging_has_none() {
+    let r = PathRanking::OWNER_DEFAULT;
+    assert_eq!(r.last_resort(TrafficClass::Unreliable), Some(ServerRelay));
+    assert_eq!(r.last_resort(TrafficClass::Reliable), None);
 }

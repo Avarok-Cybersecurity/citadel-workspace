@@ -1,15 +1,17 @@
 /**
- * The live graph: pan by dragging, zoom by wheel or pinch, the controls, a minimap on a wide
- * screen, and the keyboard (Tab between cards, Enter on a peer to show its paths, + and − to zoom,
- * 0 to fit, arrows to pan). The chosen peer's path for the open tab is drawn over everything else.
+ * The live graph: pan by dragging, zoom by wheel or pinch, the controls, a minimap on a wide screen
+ * in a corner no card reaches (lib/network-path/minimap.ts), and the keyboard (Tab between cards,
+ * Enter on a peer to show its paths, + and − to zoom, 0 to fit, arrows to pan). The chosen peer's
+ * path for the open tab is drawn over everything else.
  * Built on React Flow, which loads with the dialog and never with the app.
  */
 import { useCallback, useMemo, useState, type KeyboardEvent, type FocusEvent } from 'react';
-import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeTypes, type Node, type NodeTypes, type ReactFlowInstance, type Viewport } from '@xyflow/react';
+import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useViewport, type EdgeTypes, type Node, type NodeTypes, type ReactFlowInstance, type Viewport } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import '../network-path.css';
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import { cn } from '@/lib/utils';
+import { cardBoxes, MINIMAP, minimapCorner, type MinimapCorner } from '@/lib/network-path/minimap';
 import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import type { PathOption } from '@/lib/network-path/paths';
 import { flowElements } from './flow-elements';
@@ -53,6 +55,8 @@ function Canvas({ graph, cls, chosenId, path, phone, moving, onChoosePeer }: Top
     () => flowElements({ graph, cls, chosenId, pathNodes, pathEdges, draining, phone, moving }),
     [graph, cls, chosenId, pathNodes, pathEdges, draining, phone, moving],
   );
+  const view: Viewport = useViewport();
+  const corner: MinimapCorner | null = useMemo(() => minimapCorner(cardBoxes(nodes, view), { width, height }), [nodes, view, width, height]);
   const local = (x: number, y: number): [number, number] => {
     const box: DOMRect | undefined = ref.current?.getBoundingClientRect();
     return box === undefined ? [x, y] : [x - box.left, y - box.top];
@@ -108,7 +112,7 @@ function Canvas({ graph, cls, chosenId, path, phone, moving, onChoosePeer }: Top
         onPaneClick={(): void => setTip(null)}
         onMoveStart={(): void => setTip(null)}
       >
-        {!phone && <MiniMap pannable ariaLabel={null} className="np-minimap" nodeClassName={(n: TopologyFlowNode): string => (n.data.onPath ? 'np-mm-on' : 'np-mm')} nodeBorderRadius={2} />}
+        {!phone && corner !== null && <MiniMap pannable ariaLabel={null} className="np-minimap" position={corner} style={MINIMAP} nodeClassName={(n: TopologyFlowNode): string => (n.data.onPath ? 'np-mm-on' : 'np-mm')} nodeBorderRadius={2} />}
       </ReactFlow>
       <GraphControls phone={phone} onZoomIn={(): void => { void flow.zoomIn(); }} onZoomOut={(): void => { void flow.zoomOut(); }} onFit={fit} />
       {tip !== null && <GraphTooltip graph={graph} tip={tip} width={width} height={height} />}

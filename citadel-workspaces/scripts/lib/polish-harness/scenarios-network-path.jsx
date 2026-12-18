@@ -12,6 +12,7 @@
  *   network-path-no-policy        Sam, media, before the agent states a policy: its route order, no floor line
  *   network-path-no-map           an agent that reports no graph
  *   network-path-webtransport     Sam, Messaging; relay 1 runs a WebTransport edge measured as a standby to the server
+ *   network-path-direct-call      Sam, media direct, the server alone at the bottom right where the minimap sits (live, 0.15.30)
  */
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
@@ -20,6 +21,7 @@ import { NetworkPathDialog } from '@/components/network-path/NetworkPathDialog';
 import { ConnectionPathLabel } from '@/components/p2p/ConnectionPathLabel';
 import { networkPathStore } from '@/lib/network-path/session-network';
 import { sampleTopologyWithWebTransport } from '@/test/network-topology-sample-wt';
+import { directCallSelections, sampleDirectCallTopology } from '@/test/network-topology-sample-direct';
 import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC, W } from '@/test/network-topology-sample';
 
 const ME = SAMPLE_CIDS.me;
@@ -107,6 +109,13 @@ function feedWebTransport() {
   for (const s of sampleSelections()) networkPathStore.ingestSelection(ME, s);
 }
 
+/** The owner's live call: direct for both classes, no relay granted, the server where the minimap sits. */
+function feedDirectCall() {
+  seq += 1n;
+  networkPathStore.ingestTopology(ME, sampleDirectCallTopology(seq, Date.now() - 4000, { policy: samplePolicy() }));
+  for (const s of directCallSelections()) networkPathStore.ingestSelection(ME, s);
+}
+
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
@@ -116,5 +125,6 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
   'network-path-webtransport': scenario(feedWebTransport, { cls: 'messaging', label: 'Direct' }),
+  'network-path-direct-call': scenario(feedDirectCall, { cls: 'media', label: 'Direct' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

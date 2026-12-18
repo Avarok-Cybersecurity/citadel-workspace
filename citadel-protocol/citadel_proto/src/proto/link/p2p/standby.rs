@@ -113,15 +113,7 @@ impl StandbyCounters for Connection {
     }
 
     fn read(&self, at: Duration) -> LinkSample {
-        let stats = self.stats();
-        LinkSample {
-            at,
-            rtt: Some(stats.path.rtt),
-            sent_packets: stats.path.sent_packets,
-            lost_packets: stats.path.lost_packets,
-            sent_bytes: stats.udp_tx.bytes,
-            cwnd_bytes: Some(stats.path.cwnd),
-        }
+        super::sampler::reading(self, at)
     }
 }
 

@@ -42,6 +42,7 @@ fn sample(at: Duration, rtt_ms: u64) -> LinkSample {
         sent_packets: 10,
         lost_packets: 0,
         sent_bytes: 1_000,
+        received_bytes: 0,
         cwnd_bytes: None,
     }
 }
