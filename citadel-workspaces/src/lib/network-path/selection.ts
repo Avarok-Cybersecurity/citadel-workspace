@@ -24,6 +24,8 @@ export interface PathRowView {
   pinned: boolean;
   /** Failed or not yet up: there are no figures to show. */
   down: boolean;
+  /** Why a failed hop failed, in the agent's words; never dropped when it gives one. */
+  failure: string | null;
   metrics: PathMetrics;
   /** Which figures the agent judged past the class's floor: the path in use only, the one it reports on. */
   breaches: FloorBreachReport | null;
@@ -98,6 +100,7 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
     return {
       place: i + 1, key: p.key, category: categoryOf(p), status,
       inUse: isInUse, pinned: isInUse && pinned, down: status === 'failed' || status === 'candidate', metrics: p.metrics,
+      failure: p.edges.find((e): boolean => e.state === 'failed' && e.failure !== null)?.failure ?? null,
       breaches: isInUse ? breaches : null,
       hops: p.nodeIds.map((id: string): GraphNode => graph.nodes.get(id) as GraphNode),
       transports: [...new Set(p.edges.map((e) => e.transport))], action,

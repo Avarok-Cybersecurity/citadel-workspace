@@ -14,6 +14,7 @@
  *   network-path-relay-ips        Sam, media, each relay's address given: relay 1's resolved, Cloudflare's not
  *   network-path-webtransport     Sam, Messaging; relay 1 runs a WebTransport edge measured as a standby to the server
  *   network-path-direct-call      Sam, media direct, the server alone at the bottom right where the minimap sits (live, 0.15.30)
+ *   network-path-relays-unavailable  the same call, whose relay lookup timed out a minute ago: the panel says so
  */
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
@@ -21,6 +22,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { NetworkPathDialog } from '@/components/network-path/NetworkPathDialog';
 import { ConnectionPathLabel } from '@/components/p2p/ConnectionPathLabel';
 import { networkPathStore } from '@/lib/network-path/session-network';
+import { relayLookups } from '@/lib/ice-servers/relay-lookups';
 import { sampleTopologyWithWebTransport } from '@/test/network-topology-sample-wt';
 import { directCallSelections, sampleDirectCallTopology } from '@/test/network-topology-sample-direct';
 import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC, W } from '@/test/network-topology-sample';
@@ -127,6 +129,12 @@ function feedDirectCall() {
   for (const s of directCallSelections()) networkPathStore.ingestSelection(ME, s);
 }
 
+/** The live call again, with the relay lookup that never answered recorded as the lookup records it. */
+function feedRelaysUnavailable() {
+  relayLookups.record(ME, { kind: 'unreachable', cause: 'timed_out', reason: 'request failed: GetIceServers: no answer within 15000ms', atMs: Date.now() - 60_000 });
+  feedDirectCall();
+}
+
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
@@ -138,5 +146,6 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-relay-ips': scenario(() => feed(sampleLinks(), sampleSelections(), RELAY_ADDRESSES), { cls: 'media', label: 'Relayed' }),
   'network-path-webtransport': scenario(feedWebTransport, { cls: 'messaging', label: 'Direct' }),
   'network-path-direct-call': scenario(feedDirectCall, { cls: 'media', label: 'Direct' }),
+  'network-path-relays-unavailable': scenario(feedRelaysUnavailable, { cls: 'media', label: 'Direct' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

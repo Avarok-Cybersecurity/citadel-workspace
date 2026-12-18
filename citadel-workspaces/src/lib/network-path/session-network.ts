@@ -6,6 +6,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { warnLog } from '@/lib/debug-config';
 import { NetworkPathStore, type SessionNetwork } from './store';
 import type { GraphNode, TopologyGraph } from './model';
+import { relayLookups, type RelayLookup } from '@/lib/ice-servers/relay-lookups';
 
 export const networkPathStore: NetworkPathStore = new NetworkPathStore((cid: bigint, error: unknown): void => {
   warnLog('NetworkPath', `a network graph for session ${cid.toString().slice(0, 8)}… was refused; the last one stays`, error);
@@ -35,4 +36,10 @@ export function relayRtts(graph: TopologyGraph | null): ReadonlyMap<string, numb
 /** The relay round trips of a session, as they change. */
 export function useRelayRtts(cid: bigint | null): ReadonlyMap<string, number> {
   return relayRtts(useSessionNetwork(cid).graph);
+}
+
+/** The session's last relay lookup, as it changes. */
+export function useRelayLookup(cid: bigint | null): RelayLookup | null {
+  const read: () => RelayLookup | null = useCallback((): RelayLookup | null => relayLookups.get(cid), [cid]);
+  return useSyncExternalStore((listener: () => void): (() => void) => relayLookups.subscribe(listener), read, read);
 }

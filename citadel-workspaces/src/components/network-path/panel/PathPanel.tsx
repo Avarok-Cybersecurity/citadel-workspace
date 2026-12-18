@@ -6,6 +6,7 @@
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { cn } from '@/lib/utils';
 import { orderLine } from '@/lib/network-path/copy';
+import type { RelayAvailability } from '@/lib/network-path/relay-availability';
 import type { GraphNode, PathChoices, TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import { commandFor, panelView, selectablePeers, type PanelView, type PathCommand, type PathRowView } from '@/lib/network-path/selection';
 import { ClassTabs, PANEL_ID, tabId } from './ClassTabs';
@@ -29,6 +30,8 @@ interface PathPanelProps {
   /** The agent's last refused pin, shown on the first row of the kind it named. */
   refusal: PathRefusal | null;
   onDismissRefusal: () => void;
+  /** Why this session has no relays, or why its last relay lookup failed; null when there is nothing to say. */
+  relays: RelayAvailability | null;
 }
 
 function PeerPicker({ peers, peerId, onPeer }: { peers: readonly GraphNode[]; peerId: string; onPeer: (id: string) => void }): JSX.Element {
@@ -48,7 +51,7 @@ function PeerPicker({ peers, peerId, onPeer }: { peers: readonly GraphNode[]; pe
   );
 }
 
-export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, refusal, onDismissRefusal }: PathPanelProps): JSX.Element {
+export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, refusal, onDismissRefusal, relays }: PathPanelProps): JSX.Element {
   const peer: GraphNode | undefined = graph.nodes.get(peerId);
   const view: PanelView = panelView(graph, choices, peerId, cls);
   const ask = (a: { row: PathRowView } | { mode: 'auto' | 'manual' }): void => {
@@ -69,6 +72,12 @@ export function PathPanel({ graph, choices, peerId, cls, onPeer, onClass, send, 
         <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} status={view.inUseStatus} />
         <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>{view.ranked ? 'Paths, best first' : 'Paths the agent reports'}</h3>
         {order !== null && <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-order">{order}</p>}
+        {relays !== null && (
+          <p role="status" data-testid="np-relays" data-tone={relays.tone}
+            className={cn('m-0 rounded-[6px] px-[8px] py-[6px] text-[12px]', relays.tone === 'missing' ? 'bg-warning/10 text-warning-emphasis' : 'bg-muted text-muted-foreground')}>
+            {relays.text}
+          </p>
+        )}
         <ol className="m-0 grid list-none gap-[6px] p-0">
           {view.rows.map((row: PathRowView) => <PathRowItem key={row.key} row={row} refusal={row.key === refusedKey && refused !== null ? { reason: refused.reason, dismiss: onDismissRefusal } : null} onAct={send === null ? null : (r): void => ask({ row: r })} />)}
         </ol>
