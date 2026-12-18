@@ -40,7 +40,7 @@ impl Frame {
                 header: header.clone(),
                 payload: payload.clone(),
             }),
-            OutboundPacket::Flush(_) => None,
+            OutboundPacket::Flush(_) | OutboundPacket::Raw(_) => None,
         }
     }
 

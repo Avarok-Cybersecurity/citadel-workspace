@@ -8,8 +8,10 @@ use super::answer::{open_confirm, ResumeAnswer};
 use super::frame::{encode_answer, read_confirm};
 use super::theft::{stolen, TheftSink};
 use super::wire::Resume;
+use super::zero_rtt::{server_reads_confirm, server_skips_known, zero_rtt_with};
 use crate::proto::link::journal::resume::server_resends;
 use crate::proto::link::reattach::frame::write_frame;
+use crate::proto::link::reattach::frame::Preface;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, ResumeTheftSuspected};
 use crate::proto::session::CitadelSession;
@@ -41,6 +43,7 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         key,
         ratchet,
         answer,
+        received,
     } = tentative;
     let abandon = |why: &str| {
         log::info!(target: "citadel", "{}'s resume attempt {} was abandoned: {why}", b.link, b.attempt);
@@ -55,15 +58,40 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         abandon("the node no longer manages links");
         return Ok(());
     };
+    // From a client that sends ahead: the frames it sent after `resend_from - 1`, which must not
+    // pass this server's count, so none is missed.
+    let ahead = zero_rtt_with(inner_state!(session.state_container).adjacent_protocol_version);
+    let known = match b.resend_from.checked_sub(1).filter(|a| *a <= received) {
+        Some(acked) if ahead => received - acked,
+        None if ahead => {
+            abandon("it sends ahead from past this server's count");
+            return Ok(());
+        }
+        _ => 0,
+    };
+    log::debug!(target: "citadel", "{}: counted {received}, resends from {}; {known} already read", b.link, b.resend_from);
     let deadline = links.clock().now().after(links.policy().seal_deadline);
+    let read = async {
+        if ahead {
+            server_reads_confirm(&mut stream, links.policy().journal.max_bytes).await
+        } else {
+            read_confirm(&mut stream)
+                .await
+                .map(|sealed| (sealed, Vec::new()))
+        }
+    };
     let confirm = citadel_io::tokio::select! {
-        read = read_confirm(&mut stream) => read,
+        read = read => read,
         () = links.clock().sleep_until(deadline) => Err(NetworkError::msg("no confirmation within the seal deadline")),
     };
-    let confirmed = confirm
-        .ok()
-        .and_then(|sealed| open_confirm(&ratchet, &sealed))
-        .filter(|(attempt, _)| *attempt == b.attempt);
+    let (sealed, kept) = match confirm {
+        Ok(read) => read,
+        Err(err) => {
+            abandon(&err.into_string());
+            return Ok(());
+        }
+    };
+    let confirmed = open_confirm(&ratchet, &sealed).filter(|(attempt, _)| *attempt == b.attempt);
     let Some((_, digest)) = confirmed else {
         abandon("no valid confirmation arrived");
         return Ok(());
@@ -78,7 +106,18 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         return Ok(());
     }
     log::info!(target: "citadel", "{} resumed; its chain is at link {n}", b.link);
-    if !session.link.offer(stream) {
+    let preface = if ahead {
+        match server_skips_known(&mut stream, kept, known).await {
+            Ok(kept) => Some(Preface::Frames(kept)),
+            Err(err) => {
+                log::warn!(target: "citadel", "{} resumed, then its path failed: {err}", b.link);
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
+    if !session.link.offer(stream, preface) {
         log::warn!(target: "citadel", "{} ended before its resumed stream reached it", b.link);
     }
     Ok(())

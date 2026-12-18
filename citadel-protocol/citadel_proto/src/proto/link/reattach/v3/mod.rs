@@ -18,6 +18,7 @@ pub(crate) mod server;
 pub(crate) mod theft;
 pub(crate) mod transcript;
 pub(crate) mod wire;
+pub(crate) mod zero_rtt;
 
 #[cfg(test)]
 mod admission_fixture;

@@ -62,6 +62,8 @@ pub(crate) struct Tentative<R: Ratchet, T: PlatformOps> {
     /// Seals the answer, and opens the confirmation.
     pub(crate) ratchet: R,
     pub(crate) answer: Vec<u8>,
+    /// The server's final count of the client's frames on the stream the resume fenced.
+    pub(crate) received: u64,
 }
 
 /// Why a resume was not admitted, and the session a theft ended.
@@ -167,6 +169,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             key,
             ratchet,
             answer,
+            received,
         })
     }
 

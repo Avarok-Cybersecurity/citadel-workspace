@@ -12,6 +12,13 @@
   own connect.
 - A resume only ever goes to the server the session was made with, so the client always knows
   that server's version.
+- **As shipped:** 0.12.15 carries v3 with the 1-RTT Redial (the constant is `RESUME_V3_SINCE`).
+  The swap's new behaviour is gated on the next patch, `SWAP_SINCE = (0, 12, 16)`, with
+  `PATCH_VERSION` going from 15 to 16, the same way: each end tests it against the other's
+  `adjacent_protocol_version`. Zero-RTT Redial (SWAP.md §3) adds one frame, the client's
+  confirmation written among its data as a raw primary-stream frame (`OutboundPacket::Raw`), never
+  obfuscated, journaled or counted; it is the same `MAGIC_V3` confirmation frame 0.12.15 sends
+  alone.
 
 ## 2. Fields added to existing messages
 
@@ -129,7 +136,9 @@ committed names a link the client has passed, and is ignored.
 
 | Client | Server | Behaviour |
 |---|---|---|
-| ≥ 0.12.15 | ≥ 0.12.15 | v3: Migrate and zero-RTT Redial |
+| ≥ 0.12.16 | ≥ 0.12.16 | v3 with the swap: zero-RTT Redial (Migrate to follow) |
+| 0.12.15 | ≥ 0.12.15 | v3 with the 1-RTT Redial: the client waits for `Resumed` before it writes |
+| ≥ 0.12.16 | 0.12.15 | v3 with the 1-RTT Redial: the server reads only the confirmation before it commits |
 | ≥ 0.12.15 | 0.12.10 to 0.12.14 | The server issues no challenge. The client never sends `MAGIC_V3` and heals with v2 as today. It has no Migrate: the WebTransport upgrade waits for the server to upgrade. |
 | 0.12.10 to 0.12.14 | ≥ 0.12.15 | The server issues no challenge, because the STAGE0 header shows the old version. It keeps answering v2 for that session until `OLDEST_PEER_PROTOCOL_VERSION` passes 0.12.15. Then v2 is deleted, leaving one code path. |
 | 0.12.9 | any | as today (`MAGIC_V1`, answered `NotHeld`) |

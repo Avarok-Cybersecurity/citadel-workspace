@@ -109,6 +109,7 @@ impl<W: FrameSink + ContextRequirements + 'static> DirectFrameWriter<W> {
                 let _ = ack.send(());
                 Ok(())
             }
+            OutboundPacket::Raw(frame) => self.write_raw_frame(frame).await,
         }
     }
 

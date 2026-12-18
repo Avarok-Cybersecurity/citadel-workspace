@@ -7,20 +7,21 @@
 //! packets queued behind the old stream carry on over the next stream. Only when no stream comes
 //! does the session end, as it always did when its stream ended.
 
-use super::journal::{LinkLedger, StreamJournal};
+use super::journal::StreamJournal;
 use super::reattach::frame::Preface;
 use super::reattach::heal::client_heal;
+use super::reattach::v3::zero_rtt::client_reads_answer;
 pub(crate) use super::session_link::SessionLink;
 use super::writer_task::WriterTask;
-use crate::constants::{protocol_version_at_least, LINK_JOURNAL_SINCE};
+#[path = "swap_hold.rs"]
+mod hold;
+use super::session_link::Swapped;
 use crate::proto::link::drain::DRAIN_DEADLINE;
-use crate::proto::link::ManagedLinks;
 use crate::proto::misc;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::outbound_sender::OutboundPrimaryStreamReceiver;
 use crate::proto::packet::HeaderObfuscator;
-use crate::proto::session::{CitadelSession, SessionEnd, SessionState};
-use crate::proto::session_resume::ResumeToken;
+use crate::proto::session::{CitadelSession, SessionEnd};
 use crate::proto::traffic::meter::StreamMeter;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
@@ -28,46 +29,7 @@ use citadel_io::tokio::sync::mpsc::UnboundedReceiver;
 use citadel_io::NetworkError;
 use citadel_wire::exports::Connection;
 use futures::StreamExt;
-
-/// Why a session may be held rather than ended when its stream ends.
-pub(crate) enum Hold {
-    /// Server: wait for the client's reattach.
-    Server {
-        links: ManagedLinks,
-        cid: u64,
-        token: ResumeToken,
-    },
-    /// Client: heal the path.
-    Client {
-        links: ManagedLinks,
-        cid: u64,
-        token: ResumeToken,
-    },
-}
-
-/// Whether `session`, its stream gone, is held: only a connected session of a managed node whose
-/// session was issued a resume token, and only between two ends that journal what they send
-/// (`LINK_JOURNAL_SINCE`), so the session it keeps has lost no frame. A session ending on purpose
-/// is never held.
-pub(crate) fn hold_for<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) -> Option<Hold> {
-    let links = session.session_manager.link_mode().managed()?.clone();
-    if session.state.get() != SessionState::Connected {
-        return None;
-    }
-    let peer_version = inner_state!(session.state_container).adjacent_protocol_version;
-    let journals = session.link.ledger().is_some_and(LinkLedger::is_on);
-    if !journals || !protocol_version_at_least(peer_version, LINK_JOURNAL_SINCE) {
-        return None;
-    }
-    let cid = session.session_cid.get()?;
-    if session.is_server {
-        let token = session.resume.get().issued()?;
-        return Some(Hold::Server { links, cid, token });
-    }
-    session.link.dial()?;
-    let token = session.session_manager.resume_token(cid)?;
-    Some(Hold::Client { links, cid, token })
-}
+pub(crate) use hold::{hold_for, Hold};
 
 /// How one stream's run ended.
 enum Ended<S> {
@@ -76,7 +38,7 @@ enum Ended<S> {
     Finished,
     Stream(Result<(), NetworkError>),
     /// A reattach took the session over from a stream the server still thought alive.
-    Displaced(S),
+    Displaced(S, Option<Preface>),
     /// A reattached stream could not send again what the other end lacks: the session ends.
     Unresumable(NetworkError),
 }
@@ -108,9 +70,9 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
         let res = match ended {
             Ended::Deliberate(res) => return res.map(|_| SessionEnd::Deliberate),
             Ended::Finished => return Ok(SessionEnd::Stream),
-            Ended::Displaced(stream) => {
+            Ended::Displaced(stream, preface) => {
                 log::info!(target: "citadel", "C2S session {:?} moved to a reattached stream", session.session_cid.get());
-                next = (stream, None);
+                next = (stream, preface);
                 continue;
             }
             Ended::Unresumable(err) => return Err(err),
@@ -129,12 +91,14 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
                 .await
             }
             Some(Hold::Client { links, cid, token }) => {
-                client_heal(&session, &links, cid, token, &mut stopper).await
+                client_heal(&session, &links, cid, token, &mut stopper)
+                    .await
+                    .map(|stream| (stream, None))
             }
             None => None,
         };
         match healed {
-            Some(stream) => next = (stream, None),
+            Some(swapped) => next = swapped,
             None => return res.map(|_| SessionEnd::Stream),
         }
     }
@@ -147,7 +111,7 @@ async fn run_one<R: Ratchet, T: PlatformOps>(
     outbound: &mut OutboundPrimaryStreamReceiver,
     meter: &StreamMeter,
     stopper: &mut broadcast::Receiver<()>,
-    incoming: &mut Option<UnboundedReceiver<T::Stream>>,
+    incoming: &mut Option<UnboundedReceiver<Swapped<T>>>,
 ) -> Ended<T::Stream> {
     if let Some(quic) =
         T::take_p2p_connection(&mut stream).and_then(|c| c.downcast::<Connection>().ok())
@@ -159,14 +123,15 @@ async fn run_one<R: Ratchet, T: PlatformOps>(
     let _open = session.outbound_drain.stream();
     let (writer, mut reader) = misc::safe_split_stream(stream);
     let first = match preface {
-        Some(Preface::Frame(frame)) => Some(frame),
+        Some(Preface::Frame(frame)) => vec![frame],
+        Some(Preface::Frames(frames)) => frames,
         Some(Preface::Prefix(prefix)) => {
             reader.read_buffer_mut().extend_from_slice(&prefix);
-            None
+            vec![]
         }
-        None => None,
+        None => vec![],
     };
-    let reader = futures::stream::iter(first.map(Ok)).chain(reader);
+    let reader = futures::stream::iter(first.into_iter().map(Ok)).chain(reader);
     let obfuscator = HeaderObfuscator::new(session.is_server, session.header_obfuscator_settings);
     let mut journal = match StreamJournal::start(session) {
         Ok(journal) => journal,
@@ -181,14 +146,20 @@ async fn run_one<R: Ratchet, T: PlatformOps>(
         meter.clone(),
         journal.writer(),
     );
-    let reader = CitadelSession::execute_inbound_stream(
-        reader,
-        session.clone(),
-        None,
-        obfuscator,
-        meter.clone(),
-        journal.generation,
-    );
+    // A resume sent ahead (`reattach::v3::zero_rtt`): its answer is the stream's first frame.
+    let pending = session.link.pending().take();
+    let (inbound, generation) = (session.clone(), journal.generation);
+    let meter_in = meter.clone();
+    let reader = async move {
+        let mut reader = reader;
+        if let Some(pending) = pending {
+            client_reads_answer(&inbound, pending, &mut reader).await?;
+        }
+        CitadelSession::execute_inbound_stream(
+            reader, inbound, None, obfuscator, meter_in, generation,
+        )
+        .await
+    };
     citadel_io::tokio::pin!(reader);
     let repath = session.link.repath.notified();
     let displaced = async {
@@ -242,7 +213,7 @@ async fn run_one<R: Ratchet, T: PlatformOps>(
             Ended::Deliberate(res.map(|_| ()).map_err(|err| NetworkError::generic(err.to_string())))
         }
         () = repath => Ended::Stream(Err(NetworkError::msg("the path was found dead"))),
-        Some(stream) = displaced => Ended::Displaced(stream),
+        Some((stream, preface)) = displaced => Ended::Displaced(stream, preface),
         res = &mut reader => Ended::Stream(res),
     };
     writer.stop().await;

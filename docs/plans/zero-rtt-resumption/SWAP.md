@@ -109,6 +109,21 @@ In v3:
   the attacker, who cannot read them. They stay in the journal, and C's next attempt resumes from
   C's real count.
 
+### As built (E6, `SWAP_SINCE`)
+
+- C's `resume_once` writes the `Resume` with `resend_from = a + 1` and hands the stream to the
+  session at once (`Attempt::Sent`); the heal's progress rides with it (`PendingResume`). The
+  session's reader takes the answer as the stream's first frame (`v3::zero_rtt`), seals the
+  confirmation and queues it as a raw frame behind the frames already written, then advances the
+  chain. A refusal or a failed answer ends the stream, and the heal carries on from that attempt
+  (`Unanswered`), so its count and its one unsealed refusal (A6) are the same as at 0.12.15.
+- S answers, then reads C's frames until the confirmation, keeping them (at most the journal's
+  `max_bytes`, within the seal deadline). On commit it drops `k − a` of them after C's key frame,
+  reading on if it kept fewer, and hands the rest to the session as the stream's preface
+  (`Preface::Frames`). Nothing is read by the session before the commit.
+- S's own resends start at the commit, not with the answer: commit-on-confirm keeps a diverted
+  path from receiving anything, so S→C resumes after 1 RTT; C→S after 0.
+
 ## 4. Neighbouring code paths
 
 | Code path | Effect of the swap |

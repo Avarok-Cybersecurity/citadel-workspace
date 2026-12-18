@@ -79,7 +79,8 @@ pub const MINOR_VERSION: u8 = 12;
 // 14 -> 15: a reattach's proof covers its journal counts, and the server's answer is sealed
 // (`REATTACH_INTEGRITY_SINCE`), and a session resumes by signed proof over a challenge chain
 // (`RESUME_V3_SINCE`).
-pub const PATCH_VERSION: u8 = 15;
+// 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`).
+pub const PATCH_VERSION: u8 = 16;
 
 /// Each end of a pair names the transports it can open a direct path on, and a probe over a
 /// WebRTC path names the certificates its sender sees. An older browser is met as before, with
@@ -212,6 +213,12 @@ pub const REATTACH_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 15);
 /// as `REATTACH_INTEGRITY_SINCE`; a 0.12.15 client that registers no resume key heals with v2, so
 /// the server locks a session to v3 only once its key is registered.
 pub const RESUME_V3_SINCE: (u8, u8, u8) = (0, 12, 15);
+
+/// The v3 swap (SWAP.md): a resuming client writes its journal's resends and new data straight
+/// after its `Resume`, before the server's answer, and confirms with a raw frame among them; the
+/// server reads them after its answer, skips by count what it already has, and commits on the
+/// confirmation. Between two ends at or after it; a 0.12.15 end keeps the 1-RTT heal.
+pub const SWAP_SINCE: (u8, u8, u8) = (0, 12, 16);
 
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).

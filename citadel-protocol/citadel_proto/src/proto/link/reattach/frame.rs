@@ -49,6 +49,8 @@ pub(crate) enum Preface {
     /// Only the length prefix of a first frame too long to be a reattach. The session reads its
     /// body under the stream's own bound, as it reads every other frame.
     Prefix([u8; LEN_PREFIX_LEN]),
+    /// Whole frames' bodies, in order: what a server read past a v3 resume before it committed.
+    Frames(Vec<BytesMut>),
 }
 
 fn encode<T: serde::Serialize + serde::de::DeserializeOwned>(

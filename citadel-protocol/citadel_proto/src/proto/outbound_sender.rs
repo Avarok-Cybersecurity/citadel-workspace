@@ -137,6 +137,9 @@ pub enum OutboundPacket {
     /// fixed sleep. Best-effort on the writer side — a flush failure is swallowed (still acks), so it
     /// can never resolve the writer task with an error / change the session exit reason.
     Flush(citadel_io::tokio::sync::oneshot::Sender<()>),
+    /// A frame of the link's own, outside the session's packets: written as it is, never
+    /// obfuscated, journaled or counted (a v3 resume's confirmation, `reattach::v3::zero_rtt`).
+    Raw(Bytes),
 }
 
 impl OutboundPacket {
@@ -147,6 +150,7 @@ impl OutboundPacket {
             OutboundPacket::Contiguous(buf) => buf.len(),
             OutboundPacket::Split { header, payload } => header.len() + payload.len(),
             OutboundPacket::Flush(_) => 0,
+            OutboundPacket::Raw(frame) => frame.len(),
         }
     }
 }

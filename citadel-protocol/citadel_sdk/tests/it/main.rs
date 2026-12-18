@@ -103,6 +103,7 @@ mod a_peer_that_stops_at_once_delivers_what_it_sent;
 mod a_reattach_altered_in_flight_is_refused;
 mod a_reattach_completes_a_login_whose_ack_was_lost;
 mod a_reconnected_peer_can_send_files_again;
+mod a_redial_sends_its_data_before_the_answer;
 mod a_refused_accept_is_not_left_as_a_dial;
 mod a_refused_connect_reads_the_same;
 mod a_refused_login_can_be_retried_at_once;

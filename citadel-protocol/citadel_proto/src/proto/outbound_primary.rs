@@ -72,6 +72,11 @@ impl OutboundPrimaryStreamSender {
         self.send(OutboundPacket::Split { header, payload }, Class::Bulk)
     }
 
+    /// Queues a frame of the link's own, written as it is ([`OutboundPacket::Raw`]).
+    pub(crate) fn send_raw_frame(&self, frame: Bytes) -> Result<(), SendError<OutboundPacket>> {
+        self.send(OutboundPacket::Raw(frame), Class::Control)
+    }
+
     /// Queue a flush-barrier: the writer flushes everything queued before this marker, then signals
     /// `ack`. See [`OutboundPacket::Flush`].
     #[inline]
