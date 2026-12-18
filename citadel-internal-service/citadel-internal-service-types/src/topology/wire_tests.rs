@@ -208,7 +208,14 @@ fn absent_optional_metadata_reads_as_none() {
     assert_eq!(node.metadata.kind, NodeKind::WorkspaceServer);
     let m = node.metadata;
     assert_eq!(
-        (m.cid, m.region, m.country, m.relay_address, m.relay_ips, m.web_transport),
+        (
+            m.cid,
+            m.region,
+            m.country,
+            m.relay_address,
+            m.relay_ips,
+            m.web_transport
+        ),
         (None, None, None, None, None, None)
     );
 }
