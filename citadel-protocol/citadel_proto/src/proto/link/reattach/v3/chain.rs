@@ -6,6 +6,8 @@
 //! without the live ratchet. One chain covers both triggers, a committed resume and a rekey, so
 //! its index counts links.
 
+use citadel_crypt::ratchets::Ratchet;
+use citadel_io::NetworkError;
 use sha3::{Digest, Sha3_256};
 
 const ANSWER_DOMAIN: &[u8] = b"citadel/resume/v3/answer";
@@ -55,5 +57,17 @@ impl Challenge {
                 .finalize()
                 .into(),
         )
+    }
+
+    /// Link `next_index` as both ends derive it: `r` arrived sealed under `ratchet`'s version,
+    /// and `s_v` is that version's exported secret.
+    pub(crate) fn next_under<R: Ratchet>(
+        &self,
+        next_index: u64,
+        r: &[u8; 32],
+        ratchet: &R,
+    ) -> Result<Self, NetworkError> {
+        let s_v = ratchet.export_secret(CHAIN_DOMAIN, &[])?;
+        Ok(self.next(next_index, ratchet.version(), r, &s_v))
     }
 }

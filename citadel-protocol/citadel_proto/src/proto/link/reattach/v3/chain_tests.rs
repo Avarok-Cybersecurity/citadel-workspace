@@ -74,3 +74,21 @@ proptest! {
         prop_assert_ne!(base, moved);
     }
 }
+
+/// B7, across the wire: both ends of a session derive the same next link from their own ratchet,
+/// and another session's ratchet derives another.
+#[test]
+fn both_ends_derive_the_same_next_link() {
+    use crate::proto::link::reattach::tests::session_keys;
+    use citadel_crypt::ratchets::Ratchet;
+    let ((client, server), (_, stranger)) = (session_keys(), session_keys());
+    let (c, r) = (challenge(5, 6), [0x33; 32]);
+    let at_client = c.next_under(1, &r, &client).unwrap();
+    assert_eq!(at_client, c.next_under(1, &r, &server).unwrap());
+    assert_ne!(at_client, c.next_under(1, &r, &stranger).unwrap());
+    let s_v = server
+        .export_secret(b"citadel/resume/chain/v1", &[])
+        .unwrap();
+    assert_eq!(at_client, c.next(1, server.version(), &r, &s_v));
+    assert_ne!(s_v, server.export_secret(b"another label", &[]).unwrap());
+}
