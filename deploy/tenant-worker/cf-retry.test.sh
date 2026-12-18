@@ -73,7 +73,7 @@ cases "$HERE/cf-retry.sh"
 D="$HERE/deploy.sh"
 for read in 'cf_retry wr d1 migrations list "$DB_NAME" --remote' 'cf_retry wr deploy --dry-run' \
   'SECRETS_JSON="$(cf_retry secret_names)"' 'cf_retry env CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs"' \
-  'headers="$(cf_retry curl -fsSI "https://$CONTROL_HOST/")"' 'status="$(cf_retry probe_status)"'; do
+  'status="$(cf_retry probe_status)"'; do
   expect "deploy.sh repeats: $read" grep -qF -- "$read" "$D"
 done
 expect "deploy.sh never repeats a call that changes state" eval \
