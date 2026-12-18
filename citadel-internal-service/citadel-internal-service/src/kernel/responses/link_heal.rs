@@ -88,6 +88,8 @@ fn reason_of(failure: HealFailure) -> RetryReason {
         HealFailure::TimedOut => RetryReason::TimedOut,
         // A path that delivered an answer which did not authenticate: the path, not this node.
         HealFailure::AnswerInvalid => RetryReason::Interrupted,
+        // An unsealed refusal (reattach v3) costs the path, which anyone in it could have sent.
+        HealFailure::RefusedUnsealed => RetryReason::Interrupted,
         // `Local`, and any reason newer than this agent: nothing the network did.
         _ => RetryReason::Local,
     }

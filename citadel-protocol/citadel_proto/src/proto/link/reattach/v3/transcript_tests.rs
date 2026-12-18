@@ -1,16 +1,16 @@
 //! The proof and signature, with the real AEAD and FN-DSA-512 (TESTS.md A4, D2; T10).
 
-use super::admission_fixture::frame;
+use super::admission_fixture::{frame, DEVICE};
 use super::chain::Challenge;
 use super::transcript::*;
-use super::wire::{ResumeBinding, ResumeSigScheme};
+use super::wire::{LinkName, ResumeBinding, ResumeSigScheme};
 use crate::proto::link::reattach::frame::MAX_FIRST_FRAME_LEN;
 use crate::proto::link::reattach::tests::session_keys;
 use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_user::serialization::SyncIO;
 
-const SERVER: ServerId = ServerId::new([0x5E; 32]);
+const SERVER: ResponderId = ResponderId::new([0x5E; 32]);
 const LINK: Challenge = Challenge([3; 32]);
 
 fn binding(v: u32) -> ResumeBinding {
@@ -26,11 +26,17 @@ fn binding(v: u32) -> ResumeBinding {
 fn altered(b: ResumeBinding) -> Vec<ResumeBinding> {
     vec![
         ResumeBinding {
-            cid: b.cid + 1,
+            link: LinkName::C2s {
+                cid: 43,
+                device: DEVICE,
+            },
             ..b
         },
         ResumeBinding {
-            device: [9; 16],
+            link: LinkName::C2s {
+                cid: 42,
+                device: [9; 16],
+            },
             ..b
         },
         ResumeBinding {
@@ -95,7 +101,7 @@ fn a_tampered_count_in_a_resume_is_refused() {
             "{moved:?}"
         );
     }
-    let elsewhere = ServerId::new([0x5F; 32]);
+    let elsewhere = ResponderId::new([0x5F; 32]);
     assert!(
         !proof_opens(&server, &elsewhere, &b, &token, Some(&LINK), &proof),
         "another server"

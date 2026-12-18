@@ -204,6 +204,9 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
     /// Server side, when managed: each session's reattach state (`proto::link::reattach`).
     pub(crate) reattach_holds: Option<crate::proto::link::reattach::ReattachHolds>,
+    /// A managed server's v3 resume state (`link::reattach::v3`); `None` on a client or a legacy
+    /// node.
+    pub(crate) resume_holds: Option<crate::proto::link::reattach::v3::admission::ResumeHolds>,
     /// When a connection may switch to a better path (`PathSwitchConfig`; P3 acts on it).
     path_switch: citadel_types::proto::PathSwitchConfig,
     /// How relays of different priority are chosen among; stamped on every attempt's config.
@@ -275,6 +278,10 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .managed()
             .filter(|_| local_node_type.is_server())
             .map(crate::proto::link::reattach::ReattachHolds::new);
+        let resume_holds = link_mode
+            .managed()
+            .filter(|_| local_node_type.is_server())
+            .map(crate::proto::link::reattach::v3::admission::ResumeHolds::of_node);
         let inner = HdpSessionManagerInner {
             ledger: SessionLedger::default(),
             hypernode_peer_layer: CitadelNodePeerLayer::new(
@@ -307,6 +314,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             direct_transports,
             server_load,
             reattach_holds,
+            resume_holds,
             path_switch,
             turn_preference,
             path_ranking,
@@ -1066,6 +1074,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                     //log::trace!(target: "citadel", "[safe] Deleting full connection from CID {} (IP: {})", cid, &peer_addr);
                     if let Some(token) = new_session.resume.get().issued() {
                         session_manager.reattach_released(cid, &token);
+                        if let Some(key) = new_session.session_key() {
+                            session_manager.resume_released(&key, &token);
+                        }
                     }
                     if let Some(key) = new_session.session_key() {
                         session_manager.clear_session(key, init_time);

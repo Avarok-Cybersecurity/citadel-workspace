@@ -1,6 +1,6 @@
 //! A v3 resume's proof and signature (CRYPTO.md §2, "Signing order").
 //!
-//! `proof = seal_v(SHA3-256("citadel/resume/v3" ‖ server_id ‖ enc(binding) ‖ token ‖ answer))`
+//! `proof = seal_v(SHA3-256("citadel/resume/v3" ‖ responder_id ‖ enc(binding) ‖ token ‖ answer))`
 //! and `sig = FN-DSA-512(sk, "citadel/resume/v3/sig" ‖ enc(binding) ‖ proof)`. Every byte the
 //! server acts on is under both; the proof does not depend on the signature, so the server opens
 //! the AEAD first and verifies only a proof that opened.
@@ -19,7 +19,7 @@ use zeroize::Zeroizing;
 const PROOF_DOMAIN: &[u8] = b"citadel/resume/v3";
 const SIG_DOMAIN: &[u8] = b"citadel/resume/v3/sig";
 
-pub(crate) use crate::proto::link::ServerId;
+pub(crate) use crate::proto::link::ResponderId;
 
 /// A session's resume signing key: client memory only, never persisted, zeroized on drop.
 pub(crate) struct SigningKey(Zeroizing<Vec<u8>>);
@@ -44,14 +44,14 @@ fn encoded(binding: &ResumeBinding) -> Result<Vec<u8>, NetworkError> {
 
 /// The digest a proof seals.
 pub(crate) fn proof_digest(
-    server: &ServerId,
+    responder: &ResponderId,
     binding: &ResumeBinding,
     token: &ResumeToken,
     link: &Challenge,
 ) -> Result<[u8; 32], NetworkError> {
     Ok(Sha3_256::new()
         .chain_update(PROOF_DOMAIN)
-        .chain_update(server.as_bytes())
+        .chain_update(responder.as_bytes())
         .chain_update(encoded(binding)?)
         .chain_update(token.to_bytes())
         .chain_update(link.answer())
@@ -62,13 +62,13 @@ pub(crate) fn proof_digest(
 /// The client seals its proof under its live ratchet, the version `binding` names.
 pub(crate) fn seal_proof<R: Ratchet>(
     ratchet: &R,
-    server: &ServerId,
+    responder: &ResponderId,
     binding: &ResumeBinding,
     token: &ResumeToken,
     link: &Challenge,
 ) -> Result<Vec<u8>, NetworkError> {
     ratchet
-        .encrypt(proof_digest(server, binding, token, link)?)
+        .encrypt(proof_digest(responder, binding, token, link)?)
         .map_err(|err| NetworkError::msg(format!("resume proof: {err}")))
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn seal_proof<R: Ratchet>(
 /// at all for a link no longer kept, which proves only that its sealer held the session's keys.
 pub(crate) fn proof_opens<R: Ratchet>(
     ratchet: &R,
-    server: &ServerId,
+    responder: &ResponderId,
     binding: &ResumeBinding,
     token: &ResumeToken,
     link: Option<&Challenge>,
@@ -88,7 +88,7 @@ pub(crate) fn proof_opens<R: Ratchet>(
     let Some(link) = link else {
         return true;
     };
-    proof_digest(server, binding, token, link).is_ok_and(|expected| {
+    proof_digest(responder, binding, token, link).is_ok_and(|expected| {
         opened.len() == expected.len()
             && opened
                 .iter()

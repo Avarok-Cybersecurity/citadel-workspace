@@ -36,6 +36,9 @@ pub(crate) async fn server_hold<R: Ratchet, T: PlatformOps>(
     let clock = links.clock().clone();
     let now = clock.now();
     session.session_manager.reattach_dropped(cid, token, now);
+    if let Some(key) = session.session_key() {
+        session.session_manager.resume_dropped(&key, &token, now);
+    }
     inner_mut_state!(session.state_container).link_held = true;
     log::info!(target: "citadel", "C2S session {cid} lost its stream; held for {:?} for its client to reattach", links.reattach_grace());
     let next = citadel_io::tokio::select! {
@@ -119,17 +122,19 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 )
                 .await
             }
-            Ok(FirstFrame::Reattach(frame)) => Ok(Some(frame)),
-            Ok(FirstFrame::Outdated) => Ok(None),
+            Ok(frame) => Ok(frame),
             Err(err) => Err(err),
         };
         session.shutdown();
         self.clear_provisional_session(&session.provisional_key, session.init_time);
         match frame? {
-            Some(frame) => serve(&self, stream, frame).await,
-            None => write_frame(&mut stream, &encode_outdated_answer()?)
-                .await
-                .map_err(|err| NetworkError::generic(err.to_string())),
+            FirstFrame::Reattach(frame) => serve(&self, stream, frame).await,
+            FirstFrame::Resume(frame) => super::v3::serve::serve(&self, stream, frame).await,
+            FirstFrame::Outdated | FirstFrame::Other(_) => {
+                write_frame(&mut stream, &encode_outdated_answer()?)
+                    .await
+                    .map_err(|err| NetworkError::generic(err.to_string()))
+            }
         }
     }
 
@@ -183,6 +188,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         } else {
             tried.find(|(_, _, opened)| opens(opened)).unwrap_or(first)
         };
+        if session
+            .session_key()
+            .is_some_and(|key| self.resumes_only_by_v3(&key))
+        {
+            log::warn!(target: "citadel", "C2S session {} resumes only by v3; its v2 reattach is refused as a downgrade", binding.cid);
+            return (refused(ReattachRefusal::ProofInvalid), None);
+        }
         let (sealer, latest_version) = opened.map_or((None, None), |o| (o.sealer, o.latest));
         let opens = sealer.is_some();
         let admitted = inner_mut!(self)

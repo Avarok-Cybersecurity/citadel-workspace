@@ -1,17 +1,16 @@
 //! What the admission tests share. The cryptography is a fake here, justified: these tests are
 //! about which check runs, in which order, and what is consumed, not about the AEAD or signature.
 
-use super::admission::{Pending, ResumeHolds, ResumeKey, SessionKeys};
+use super::admission::{LinkKeys, Pending, ResumeHolds, ResumeKey};
 use super::bucket::ResumeRate;
 use super::chain::Challenge;
 use super::wire::*;
 use crate::proto::link::Millis;
-use crate::proto::session_map::SessionKey;
 use crate::proto::session_resume::ResumeToken;
 use std::time::Duration;
 
 pub(super) const DEVICE: [u8; 16] = [7; 16];
-pub(super) const KEY: SessionKey = SessionKey {
+pub(super) const KEY: LinkName = LinkName::C2s {
     cid: 42,
     device: DEVICE,
 };
@@ -52,7 +51,7 @@ impl Keys {
     }
 }
 
-impl SessionKeys for Keys {
+impl LinkKeys for Keys {
     fn latest(&self) -> u32 {
         self.latest
     }
@@ -75,8 +74,7 @@ pub(super) fn link(seed: u8) -> Challenge {
 
 pub(super) fn frame(epoch: u64, attempt: u64, v: u32) -> Resume {
     let binding = ResumeBinding {
-        cid: KEY.cid,
-        device: DEVICE,
+        link: KEY,
         epoch,
         attempt,
         mode: ResumeMode::Migrate,
@@ -115,11 +113,13 @@ pub(super) fn held(rate: ResumeRate) -> (ResumeHolds, ResumeToken) {
 }
 
 /// The commit installs `link(n + 1)` after a resume over link `n`, confirmed by `[attempt; 32]`.
-pub(super) fn prepare(attempt: u64) -> impl FnOnce(&Challenge, u64) -> Pending {
-    move |_, n| Pending {
-        confirm: [attempt as u8; 32],
-        next: link(n as u8 + 1),
-        latest: 10,
+pub(super) fn prepare(attempt: u64) -> impl FnOnce(&Challenge, u64) -> Option<Pending> {
+    move |_, n| {
+        Some(Pending {
+            confirm: [attempt as u8; 32],
+            next: link(n as u8 + 1),
+            latest: 10,
+        })
     }
 }
 

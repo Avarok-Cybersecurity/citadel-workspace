@@ -110,14 +110,51 @@ pub async fn next_step(steps: &mut UnboundedReceiver<LinkHealEvent>) -> HealStep
         .step
 }
 
-/// The heal's steps until it ends; the last one is returned.
+/// The heal's steps until it ends, each retry let run at once; the last step is returned.
 pub async fn heal_ends(rig: &mut Rig) -> HealStep {
     loop {
         match next_step(&mut rig.steps).await {
+            HealStep::Failed {
+                next_retry_in: Some(wait),
+                ..
+            } => rig.clock.advance(wait),
             HealStep::Failed { .. } => continue,
             end => return end,
         }
     }
+}
+
+/// A heal the server refuses for `reason`, and so ends the session: that refusal is unsealed, so
+/// it costs the client one path (`HealFailure::RefusedUnsealed`), and the next path is refused
+/// `NotHeld`, which ends the heal.
+pub async fn refused_then_ended(rig: &mut Rig, reason: ReattachRefusal) {
+    loop {
+        match next_step(&mut rig.steps).await {
+            HealStep::Failed {
+                reason: HealFailure::RefusedUnsealed,
+                detail,
+                next_retry_in: Some(wait),
+            } => {
+                assert!(
+                    detail.contains(&format!("{reason:?}")),
+                    "refused for {detail}, not {reason:?}"
+                );
+                rig.clock.advance(wait);
+                break;
+            }
+            HealStep::Failed {
+                next_retry_in: Some(wait),
+                ..
+            } => rig.clock.advance(wait),
+            other => panic!("the heal took {other:?} before the server refused it {reason:?}"),
+        }
+    }
+    assert_eq!(
+        heal_ends(rig).await,
+        HealStep::Refused {
+            reason: ReattachRefusal::NotHeld
+        }
+    );
 }
 
 /// Signs in again once the refused session is gone on both ends, and echoes over it.

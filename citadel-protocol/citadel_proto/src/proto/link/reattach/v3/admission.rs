@@ -1,5 +1,5 @@
 //! The server's v3 resume bookkeeping and its admission rule. Pure: the caller supplies the time,
-//! the session's keys ([`SessionKeys`]) and what a commit installs, so every refusal is reachable
+//! the session's keys ([`LinkKeys`]) and what a commit installs, so every refusal is reachable
 //! from a test (TESTS.md, "Pure logic first").
 //!
 //! Checks run cheapest first and stop at the first that fails (THREATS.md §2): lookup, the
@@ -11,22 +11,21 @@
 
 use super::bucket::{Bucket, ResumeRate};
 use super::chain::Challenge;
-use super::wire::ResumeSigScheme;
+use super::wire::{LinkName, ResumeSigScheme};
 use crate::proto::link::Millis;
-use crate::proto::session_map::SessionKey;
 use crate::proto::session_resume::ResumeToken;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-/// A session's registered resume key.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A session's registered resume key, as its client's `RESUME_KEY` carries it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ResumeKey {
     pub(crate) scheme: ResumeSigScheme,
     pub(crate) verifying: Vec<u8>,
 }
 
 /// What admission asks of the held session's keys, in cost order.
-pub(crate) trait SessionKeys {
+pub(crate) trait LinkKeys {
     /// The server's latest usable ratchet version, `L`.
     fn latest(&self) -> u32;
     /// Whether ratchet version `v` is still held.
@@ -84,10 +83,16 @@ struct Held {
 pub(crate) struct ResumeHolds {
     grace: Duration,
     rate: ResumeRate,
-    held: HashMap<SessionKey, Held>,
+    held: HashMap<LinkName, Held>,
 }
 
 impl ResumeHolds {
+    /// A managed server's holds: the node's reattach grace and its policy's resume rate, both
+    /// required, neither defaulted.
+    pub(crate) fn of_node(links: &crate::proto::link::ManagedLinks) -> Self {
+        Self::new(links.reattach_grace(), links.policy().resume)
+    }
+
     pub(crate) fn new(grace: Duration, rate: ResumeRate) -> Self {
         Self {
             grace,
@@ -99,7 +104,7 @@ impl ResumeHolds {
     /// `key`'s session, issued `token` and its first link `c0` at connect, when `L` was `latest`.
     pub(crate) fn issue(
         &mut self,
-        key: SessionKey,
+        key: LinkName,
         token: ResumeToken,
         c0: Challenge,
         latest: u32,
@@ -125,7 +130,7 @@ impl ResumeHolds {
         let _ = self.held.insert(key, held);
     }
 
-    fn of(&mut self, key: &SessionKey, token: &ResumeToken) -> Option<&mut Held> {
+    fn of(&mut self, key: &LinkName, token: &ResumeToken) -> Option<&mut Held> {
         self.held
             .get_mut(key)
             .filter(|held| held.token.same_as(token))
@@ -134,7 +139,7 @@ impl ResumeHolds {
     /// The session's resume key: accepted once.
     pub(crate) fn register_key(
         &mut self,
-        key: &SessionKey,
+        key: &LinkName,
         token: &ResumeToken,
         resume_key: ResumeKey,
     ) -> bool {
@@ -147,11 +152,16 @@ impl ResumeHolds {
         }
     }
 
+    /// Whether `key`'s session registered its resume key.
+    pub(crate) fn has_key(&self, key: &LinkName) -> bool {
+        self.held.get(key).is_some_and(|held| held.key.is_some())
+    }
+
     /// A rekey landed: `next` is the next link, issued at `latest`. The current one stays
     /// acceptable until the client acknowledges its successor.
     pub(crate) fn rotate(
         &mut self,
-        key: &SessionKey,
+        key: &LinkName,
         token: &ResumeToken,
         next: Challenge,
         latest: u32,
@@ -169,33 +179,33 @@ impl ResumeHolds {
     }
 
     /// The client counted the frame that carried link `n`: its predecessor retires.
-    pub(crate) fn acknowledged(&mut self, key: &SessionKey, token: &ResumeToken, n: u64) {
+    pub(crate) fn acknowledged(&mut self, key: &LinkName, token: &ResumeToken, n: u64) {
         if let Some(held) = self.of(key, token).filter(|held| held.current.n == n) {
             held.previous = None;
         }
     }
 
     /// The session's path dropped at `now`: it is held for the grace.
-    pub(crate) fn dropped(&mut self, key: &SessionKey, token: &ResumeToken, now: Millis) {
+    pub(crate) fn dropped(&mut self, key: &LinkName, token: &ResumeToken, now: Millis) {
         if let Some(held) = self.of(key, token) {
             held.dropped_at = Some(now);
         }
     }
 
     /// The session ended for good.
-    pub(crate) fn release(&mut self, key: &SessionKey, token: &ResumeToken) {
+    pub(crate) fn release(&mut self, key: &LinkName, token: &ResumeToken) {
         if self.of(key, token).is_some() {
             let _ = self.held.remove(key);
         }
     }
 
     /// Refusals counted against `key`'s session: spam is counted, and never ends it (F7).
-    pub(crate) fn refusals(&self, key: &SessionKey) -> Option<u64> {
+    pub(crate) fn refusals(&self, key: &LinkName) -> Option<u64> {
         self.held.get(key).map(|held| held.refusals)
     }
 
     /// The current link's index.
-    pub(crate) fn current(&self, key: &SessionKey) -> Option<u64> {
+    pub(crate) fn current(&self, key: &LinkName) -> Option<u64> {
         self.held.get(key).map(|held| held.current.n)
     }
 }

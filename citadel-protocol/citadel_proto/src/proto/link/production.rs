@@ -12,7 +12,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use citadel_link::{Backoff, FlapPolicy, HealPolicy, JournalPolicy, LinkPolicy};
+use citadel_link::{Backoff, FlapPolicy, HealPolicy, JournalPolicy, LinkPolicy, ResumePolicy};
 
 use super::{LinkManagerMode, ManagedLinks, ManagedLinksError, RuntimeClock};
 
@@ -55,6 +55,11 @@ pub const PRODUCTION_LINK_POLICY: LinkPolicy = LinkPolicy {
         max_frames: 8192,
         max_bytes: 32 * 1024 * 1024,
         ack_every: 64,
+    },
+    // The owner's bound (Q16): eight resume attempts a minute per session, refused or not.
+    resume: ResumePolicy {
+        burst: 8,
+        per: secs(60),
     },
 };
 

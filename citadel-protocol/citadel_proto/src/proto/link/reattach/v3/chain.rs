@@ -67,7 +67,11 @@ impl Challenge {
         r: &[u8; 32],
         ratchet: &R,
     ) -> Result<Self, NetworkError> {
-        let s_v = ratchet.export_secret(CHAIN_DOMAIN, &[])?;
-        Ok(self.next(next_index, ratchet.version(), r, &s_v))
+        Ok(self.next(next_index, ratchet.version(), r, &exported(ratchet)?))
     }
+}
+
+/// `s_v`: the chain's secret of `ratchet`'s version, which both ends export alike.
+pub(crate) fn exported<R: Ratchet>(ratchet: &R) -> Result<[u8; 32], NetworkError> {
+    ratchet.export_secret(CHAIN_DOMAIN, &[])
 }

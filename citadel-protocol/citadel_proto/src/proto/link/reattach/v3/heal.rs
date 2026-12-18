@@ -1,0 +1,134 @@
+//! The client's v3 attempt on a new path (DESIGN.md §4): a signed proof over the session's
+//! current chain link, the server's sealed answer checked against this attempt and path, then the
+//! confirmation that commits it. The chain advances only once the confirmation is written.
+
+use super::answer::{open_resumed, seal_confirm, ResumeAnswer};
+use super::frame::{decode_answer, encode_confirm, encode_resume};
+use super::transcript::{seal_proof, sign};
+use super::wire::{Resume, ResumeBinding, ResumeMode};
+use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
+use crate::proto::link::journal::resume::{client_journal, client_resumes};
+use crate::proto::link::reattach::frame::{read_frame, write_frame, MAX_FIRST_FRAME_LEN};
+use crate::proto::link::reattach::heal::{failed, Attempt, Failure, HealDial};
+use crate::proto::link::reattach::heal_event::HealFailure;
+use crate::proto::link::{C2sEstablisher, C2sPath};
+use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::session::CitadelSession;
+use crate::proto::session_resume::{random_bytes, ResumeToken};
+use citadel_crypt::ratchets::Ratchet;
+use citadel_io::NetworkError;
+
+fn local(why: &'static str) -> Failure {
+    failed(HealFailure::Local)(NetworkError::msg(why))
+}
+
+/// The frame this attempt sends, and the ratchet that sealed it, which opens the answer.
+fn resume_frame<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    token: &ResumeToken,
+    attempt: u64,
+    journal: &crate::proto::link::journal::resume::ClientJournal,
+) -> Result<(Resume, R), Failure> {
+    let link = session
+        .session_key()
+        .ok_or_else(|| local("a resuming session has no device"))?
+        .into();
+    let resume = session.link.resume();
+    let held = resume
+        .as_ref()
+        .ok_or_else(|| local("the session holds no resumption"))?;
+    EndpointCryptoAccessor::C2S(session.state_container.clone())
+        .borrow_hr(None, |ratchet, _| {
+            let binding = ResumeBinding {
+                link,
+                epoch: held.n,
+                attempt,
+                mode: ResumeMode::Redial,
+                ratchet_version: ratchet.version(),
+                path_nonce: random_bytes(),
+                transport_binding: None,
+                received: journal.received,
+                resend_floor: journal.resend_floor,
+                sent: journal.sent,
+                rekey_abandoned: journal.rekey_abandoned,
+                // Nothing is written behind this frame until the resume commits.
+                resend_from: journal.sent + 1,
+                sig_scheme: held.scheme,
+            };
+            let proof = seal_proof(ratchet, &held.server, &binding, token, &held.link)?;
+            let sig = sign(&held.signing, &binding, &proof)?;
+            Ok((
+                Resume {
+                    binding,
+                    proof,
+                    sig,
+                },
+                ratchet.clone(),
+            ))
+        })
+        .map_err(failed(HealFailure::Local))?
+        .map_err(failed(HealFailure::Local))
+}
+
+pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    dial: &HealDial,
+    token: &ResumeToken,
+) -> Result<Attempt<T::Stream>, Failure> {
+    let journal = match client_journal(session) {
+        Ok(journal) => journal,
+        Err(reason) => return Ok(Attempt::Refused(reason)),
+    };
+    let attempt = session.link.next_attempt();
+    let (frame, ratchet) = resume_frame(session, token, attempt, &journal)?;
+    let b = frame.binding;
+    let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
+        &session.client_config,
+        dial.verification,
+        session.remote_peer,
+        dial.endpoint.clone(),
+        &session.session_manager.local_rebinder(),
+    )
+    .await
+    .map_err(failed(HealFailure::Unreachable))?;
+    let broke = |err: std::io::Error| {
+        failed(HealFailure::Interrupted)(NetworkError::generic(err.to_string()))
+    };
+    let encoded = encode_resume(&frame).map_err(failed(HealFailure::Local))?;
+    write_frame(&mut stream, &encoded).await.map_err(broke)?;
+    let answer = read_frame(&mut stream, MAX_FIRST_FRAME_LEN)
+        .await
+        .map_err(broke)?;
+    let sealed = match decode_answer(&answer).map_err(failed(HealFailure::Interrupted))? {
+        ResumeAnswer::Refused(reason) => {
+            log::warn!(target: "citadel", "{}: the server refused the resume, unsealed: {reason:?}", b.link);
+            return Ok(Attempt::RefusedUnsealed(reason));
+        }
+        ResumeAnswer::Resumed(sealed) => sealed,
+    };
+    let resumed = open_resumed(&ratchet, &sealed, &b).ok_or_else(|| Failure {
+        reason: HealFailure::AnswerInvalid,
+        err: NetworkError::msg("the resume's answer did not open for this attempt and path"),
+    })?;
+    if let Err(reason) = client_resumes(session, resumed.received) {
+        return Ok(Attempt::Refused(reason));
+    }
+    let next = {
+        let resume = session.link.resume();
+        let held = resume
+            .as_ref()
+            .ok_or_else(|| local("the session holds no resumption"))?;
+        held.link
+            .next_under(b.epoch + 1, &resumed.next_r, &ratchet)
+            .map_err(failed(HealFailure::Local))?
+    };
+    let confirm = seal_confirm(&ratchet, b.attempt, &resumed.confirm_nonce)
+        .and_then(|sealed| encode_confirm(&sealed))
+        .map_err(failed(HealFailure::Local))?;
+    write_frame(&mut stream, &confirm).await.map_err(broke)?;
+    if let Some(held) = session.link.resume().as_mut() {
+        held.advance(b.epoch + 1, next);
+    }
+    log::info!(target: "citadel", "{} resumed at ratchet version {}; its chain is at link {}", b.link, resumed.latest_version, b.epoch + 1);
+    Ok(Attempt::Reattached(stream))
+}

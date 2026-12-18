@@ -2,15 +2,10 @@
 //! Integer arithmetic in units of `1 / burst` ms, so nothing rounds.
 
 use crate::proto::link::Millis;
-use std::time::Duration;
 
-/// How many resume attempts a session may make (THREATS.md §2, step 4). Required wherever holds
-/// are built: there is no default (Q16).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ResumeRate {
-    pub(crate) burst: u32,
-    pub(crate) per: Duration,
-}
+/// How many resume attempts a session may make (THREATS.md §2, step 4): the link policy's
+/// required `resume` bound (Q16).
+pub(crate) type ResumeRate = citadel_link::ResumePolicy;
 
 pub(crate) struct Bucket {
     /// Scaled tokens: one attempt costs `per` in ms.

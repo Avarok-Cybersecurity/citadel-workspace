@@ -39,6 +39,7 @@ mod tests {
             code: None,
             web_endpoint: None,
             server_id: None,
+            resumption: None,
         };
         let bytes = current.serialize_to_vector().unwrap();
         let read = DoConnectFinalStatusPacket::deserialize_from_vector(&bytes).unwrap();

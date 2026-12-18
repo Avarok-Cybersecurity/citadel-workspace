@@ -77,7 +77,8 @@ pub const MINOR_VERSION: u8 = 12;
 // 13 -> 14: a signed key-exchange stage carries the stage order its sender asks for per traffic
 // class, and a managed pair moves a live route between Direct and TURN (`PATH_MOVES_SINCE`).
 // 14 -> 15: a reattach's proof covers its journal counts, and the server's answer is sealed
-// (`REATTACH_INTEGRITY_SINCE`).
+// (`REATTACH_INTEGRITY_SINCE`), and a session resumes by signed proof over a challenge chain
+// (`RESUME_V3_SINCE`).
 pub const PATCH_VERSION: u8 = 15;
 
 /// Each end of a pair names the transports it can open a direct path on, and a probe over a
@@ -205,6 +206,12 @@ pub const LINK_JOURNAL_SINCE: (u8, u8, u8) = (0, 12, 10);
 /// keep the older form, which the older end reads. Mandatory later: once
 /// `version_gate::OLDEST_PEER_PROTOCOL_VERSION` reaches this release, the older form goes.
 pub const REATTACH_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 15);
+
+/// Reattach v3 (`proto::link::reattach::v3`): a managed server issues each session a challenge in
+/// its sealed SUCCESS, and its client resumes by signed proof over it. Shipped in the same release
+/// as `REATTACH_INTEGRITY_SINCE`; a 0.12.15 client that registers no resume key heals with v2, so
+/// the server locks a session to v3 only once its key is registered.
+pub const RESUME_V3_SINCE: (u8, u8, u8) = (0, 12, 15);
 
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).

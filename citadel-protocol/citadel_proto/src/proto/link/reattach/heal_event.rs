@@ -56,6 +56,10 @@ pub enum HealFailure {
     /// way, or did not come from the server. The path is dropped and the next attempt dials a
     /// fresh one.
     AnswerInvalid,
+    /// The server refused unsealed (reattach v3). Anyone in the path could have sent that, so it
+    /// costs this path only, and the next attempt dials a fresh one; a second refusal ends the
+    /// heal ([`HealStep::Refused`]).
+    RefusedUnsealed,
 }
 
 /// How long from `now` until `at`; zero for a time already reached.

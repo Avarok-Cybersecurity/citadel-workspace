@@ -274,6 +274,15 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                     (None, Vec::new(), ServicesObject::default())
                                 };
 
+                                let resumption = session.session_key().and_then(|key| {
+                                    session.session_manager.issue_resumption(
+                                        key,
+                                        issued_resume_token,
+                                        ratchet.version(),
+                                        Some(adjacent_protocol_version),
+                                        session.server_id.get().is_some(),
+                                    )
+                                });
                                 let success_packet =
                                     packet_crafter::do_connect::craft_final_status_packet(
                                         &ratchet,
@@ -294,6 +303,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                             code: None,
                                             web_endpoint: session.web_endpoint.clone(),
                                             server_id: session.server_id.get(),
+                                            resumption,
                                         },
                                     );
 
@@ -508,6 +518,13 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 .session_manager
                                 .on_connect_success_resume_token(cid, payload.resume_token);
                             session.server_id.set(payload.server_id);
+                            if let Err(err) = crate::proto::link::reattach::v3::key::on_success(
+                                session,
+                                payload.resumption,
+                                payload.server_id,
+                            ) {
+                                log::warn!(target: "citadel", "C2S session {cid} could not take up v3 resumption; it heals as v2: {err}");
+                            }
 
                             let (resume, resume_max_lifetime_s) = {
                                 let mut state = inner_mut_state!(session.state_container);

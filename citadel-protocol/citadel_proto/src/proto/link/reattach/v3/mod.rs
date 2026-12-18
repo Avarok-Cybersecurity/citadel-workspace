@@ -4,8 +4,16 @@
 //! to the session, the connect SUCCESS and the swap follows.
 
 pub(crate) mod admission;
+pub(crate) mod admit_session;
+pub(crate) mod answer;
 pub(crate) mod bucket;
 pub(crate) mod chain;
+pub(crate) mod client;
+pub(crate) mod frame;
+pub(crate) mod heal;
+pub(crate) mod key;
+pub(crate) mod serve;
+pub(crate) mod server;
 pub(crate) mod theft;
 pub(crate) mod transcript;
 pub(crate) mod wire;
@@ -19,6 +27,10 @@ mod admission_order_tests;
 #[cfg(test)]
 mod admission_tests;
 #[cfg(test)]
+mod answer_tests;
+#[cfg(test)]
 mod chain_tests;
+#[cfg(test)]
+mod frame_tests;
 #[cfg(test)]
 mod transcript_tests;

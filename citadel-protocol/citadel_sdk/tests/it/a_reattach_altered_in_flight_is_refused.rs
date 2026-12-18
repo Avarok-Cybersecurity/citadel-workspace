@@ -5,15 +5,14 @@
 //! be able to rewrite either count in flight: the session then carried on with a hole in it, the
 //! frames between the true count and the written one never sent again, and nothing said so.
 //!
-//! Both counts are now sealed: the reattach's in its proof, the answer's in a seal of its own.
-//! A rewritten reattach is refused, and the client signs in afresh; a rewritten answer is
-//! rejected by the client as a failed attempt, and the next one reattaches whole.
+//! Both counts are now sealed (reattach v3): the resume's in its proof, the answer's by its
+//! encryption. A rewritten resume is refused, unsealed, which costs the client that path; a
+//! rewritten answer is rejected by the client as a failed attempt. Either way the next attempt
+//! resumes whole.
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
-    use crate::common::journal_rig::{
-        heal_ends, next_step, run, signs_in_afresh, Rig, GROUP_HEADER, PATIENCE,
-    };
+    use crate::common::journal_rig::{next_step, run, Rig, GROUP_HEADER, PATIENCE};
     use crate::common::link_kill::Edit;
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
@@ -68,40 +67,60 @@ mod tests {
         Ok(())
     }
 
-    /// F1: the client's count of the server's frames, raised in its reattach, made the server
-    /// skip the echoes it lost. Now the reattach's proof no longer opens.
+    /// Every echo, once and in order.
+    async fn every_echo_once(rx: &mut PeerChannelRecvHalf<StackedRatchet>) {
+        for i in 0..N {
+            let echo = tokio::time::timeout(PATIENCE, rx.next()).await;
+            let echo = echo.unwrap_or_else(|_| panic!("no echo of {}", msg(i)));
+            assert_eq!(
+                String::from_utf8_lossy(echo.expect("the channel ended").as_ref()),
+                msg(i),
+                "a message arrived twice, early, or not at all"
+            );
+        }
+    }
+
+    /// A4 (F1): the client's count of the server's frames, raised in its resume, made the server
+    /// skip the echoes it lost. Now the resume's proof no longer opens, so the server refuses it.
+    /// That refusal is unsealed, so it costs the client this path only: its next attempt, on an
+    /// untouched path, resumes whole.
     #[citadel_io::tokio::test(flavor = "multi_thread")]
-    async fn a_reattach_whose_count_was_raised_in_flight_is_refused() {
+    async fn a_tampered_count_in_a_resume_is_refused() {
         run(localhost_link_policy(), |mut conn, mut rig| async move {
             let (mut tx, mut rx) = conn.take_channel().unwrap().split();
             send_lose_and_cut(&rig, &mut tx, true, Edit::ClientReceived(SKIP)).await?;
-            let end = heal_ends(&mut rig).await;
+            match next_step(&mut rig.steps).await {
+                HealStep::Failed {
+                    reason: HealFailure::RefusedUnsealed,
+                    detail,
+                    next_retry_in: Some(wait),
+                } => {
+                    assert!(detail.contains("ProofInvalid"), "{detail}");
+                    rig.clock.advance(wait)
+                }
+                other => panic!(
+                    "a rewritten resume was taken as {other:?}; the echoes that followed: {:?}",
+                    echoes(&mut rx).await
+                ),
+            }
             assert_eq!(
                 rig.proxy.tamper.applied(),
                 1,
-                "the reattach was not rewritten"
+                "the resume was not rewritten"
             );
-            if end
-                != (HealStep::Refused {
-                    reason: ReattachRefusal::ProofInvalid,
-                })
-            {
-                panic!(
-                    "a rewritten reattach ended its heal {end:?}; the echoes that followed: {:?}",
-                    echoes(&mut rx).await
-                );
-            }
-            signs_in_afresh(&conn, &rig).await?;
+            assert_eq!(next_step(&mut rig.steps).await, HealStep::Reattached);
+            every_echo_once(&mut rx).await;
             conn.shutdown_kernel().await
         })
         .await;
     }
 
-    /// F2: the server's count of the client's frames, raised in its answer, made the client skip
-    /// the messages the link lost. Now the client rejects the answer, and its next attempt (on an
-    /// untouched path) sends every one of them again, once and in order.
+    /// A5 (F2): the server's count of the client's frames, raised in its answer, made the client
+    /// skip the messages the link lost. Now the answer is sealed: the client rejects the altered
+    /// one, never confirms it, and its next attempt (on an untouched path) sends every message
+    /// again, once and in order.
     #[citadel_io::tokio::test(flavor = "multi_thread")]
-    async fn an_answer_whose_count_was_raised_in_flight_is_rejected_and_nothing_is_lost() {
+    async fn a_tampered_resumed_answer_is_ignored() {
         run(localhost_link_policy(), |mut conn, mut rig| async move {
             let (mut tx, mut rx) = conn.take_channel().unwrap().split();
             send_lose_and_cut(&rig, &mut tx, false, Edit::AnswerReceived(SKIP)).await?;
@@ -122,15 +141,7 @@ mod tests {
                 "the answer was not rewritten"
             );
             assert_eq!(next_step(&mut rig.steps).await, HealStep::Reattached);
-            for i in 0..N {
-                let echo = tokio::time::timeout(PATIENCE, rx.next()).await;
-                let echo = echo.unwrap_or_else(|_| panic!("no echo of {}", msg(i)));
-                assert_eq!(
-                    String::from_utf8_lossy(echo.expect("the channel ended").as_ref()),
-                    msg(i),
-                    "a message arrived twice, early, or not at all"
-                );
-            }
+            every_echo_once(&mut rx).await;
             conn.shutdown_kernel().await
         })
         .await;

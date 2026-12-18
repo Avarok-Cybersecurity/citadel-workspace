@@ -80,6 +80,7 @@ fn the_connect_failure_carries_the_challenge_and_reads_in_both_directions() {
         code: None,
         web_endpoint: None,
         server_id: None,
+        resumption: None,
     };
     let bytes = new.serialize_to_vector().unwrap();
     let here = DoConnectFinalStatusPacket::deserialize_from_vector(&bytes).unwrap();

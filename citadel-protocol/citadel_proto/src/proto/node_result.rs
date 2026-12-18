@@ -79,6 +79,16 @@ pub struct DevicesRevoked {
     pub devices: Vec<citadel_user::device_cert::DeviceId>,
 }
 
+/// Server side: the session of account `cid` on `device` was resumed by a second holder of its
+/// keys. `revoked` is what the device lost: the resume credential it held, or, holding none,
+/// sign-in without the account's factors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumeTheftSuspected {
+    pub cid: u64,
+    pub device: citadel_user::device_cert::DeviceId,
+    pub revoked: Option<citadel_user::auth::pq::resume::TheftRevocation>,
+}
+
 #[derive(Debug)]
 pub struct RegisterFailure {
     pub ticket: Ticket,
@@ -320,6 +330,10 @@ pub enum NodeResult<R: Ratchet> {
     /// Server side, unsolicited: a published revocation list removed some of an account's
     /// devices.
     DevicesRevoked(DevicesRevoked),
+    /// Server side, unsolicited: a second holder of a session's keys tried to resume it over a
+    /// link already consumed (reattach v3). The session has been ended and its device's resume
+    /// credential revoked.
+    ResumeTheftSuspected(ResumeTheftSuspected),
     /// For shutdowns
     Shutdown,
 }
@@ -486,7 +500,8 @@ impl<R: Ratchet> NodeResult<R> {
             NodeResult::Shutdown
             | NodeResult::PeerPathOutcome(_)
             | NodeResult::LinkHeal(_)
-            | NodeResult::DevicesRevoked(_) => None,
+            | NodeResult::DevicesRevoked(_)
+            | NodeResult::ResumeTheftSuspected(_) => None,
             NodeResult::ReKeyResult(ReKeyResult {
                 ticket,
                 session_cid,

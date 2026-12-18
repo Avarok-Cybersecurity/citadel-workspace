@@ -87,6 +87,7 @@ mod wire {
             code: None,
             web_endpoint,
             server_id: None,
+            resumption: None,
         }
         .serialize_to_vector()
         .unwrap()

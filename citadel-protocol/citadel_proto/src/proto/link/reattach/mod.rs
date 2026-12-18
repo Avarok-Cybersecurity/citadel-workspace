@@ -93,6 +93,18 @@ pub enum ReattachRefusal {
     /// A rekey round was abandoned on one end while its stream was down; the other end may still
     /// finish it, which would leave the two a key version apart.
     RekeyAbandoned,
+    /// v3 from here (WIRE.md §3): the epoch is not the current link, nor the previous one while
+    /// still unacknowledged.
+    UnknownEpoch,
+    /// The ratchet version is outside `L_e ..= L + 1`, or no longer held.
+    OutsideWindow,
+    /// The session registered no resume key, or one of another scheme.
+    SchemeMismatch,
+    /// A valid proof over a consumed link: the session has been ended, and the device's resume
+    /// credential revoked.
+    TheftSuspected,
+    /// The session's resume attempts are past the link policy's rate. The session is kept.
+    RateLimited,
 }
 
 /// The server's refusal.

@@ -14,12 +14,22 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 const LEN_PREFIX: usize = 4;
+/// Reattach v2's frames, which a session heals with until its server issued it a challenge.
 const MAGIC: &[u8; 16] = b"citadel-reattac2";
 /// `Reattach.binding.received`: after the magic, `cid` (8), `attempt` (8), `ratchet_version` (4).
 const REATTACH_RECEIVED: Range<usize> = 16 + 20..16 + 28;
 /// `received` of the answer's `Reattached`: after the magic, the variant (4) and
 /// `latest_version` (4). Every variant that carries a `Reattached` carries it first.
 const ANSWER_RECEIVED: Range<usize> = 16 + 8..16 + 16;
+/// Reattach v3's frames (`proto::link::reattach::v3::frame`).
+const MAGIC_V3: &[u8; 16] = b"citadel-reattac3";
+/// `Resume.binding.received`: after the magic, the link (variant 4, `cid` 8, `device` 16),
+/// `epoch` (8), `attempt` (8), `mode` (4), `ratchet_version` (4), `path_nonce` (32) and an empty
+/// `transport_binding` (1).
+const RESUME_RECEIVED: Range<usize> = 16 + 85..16 + 93;
+/// Eight bytes of a `Resumed` answer's ciphertext: after the magic, the variant (4) and the sealed
+/// bytes' length (8). The answer is encrypted, so whatever these were, they now are not.
+const RESUMED_SEALED: Range<usize> = 16 + 12..16 + 20;
 
 /// What to rewrite on the next link that carries a reattach.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -80,9 +90,15 @@ impl Tamper {
         let edit = self.take();
         let up = async {
             let mut first = read_frame(client_rx).await?;
-            let is_reattach = first[LEN_PREFIX..].starts_with(MAGIC);
-            if let (true, Some(Edit::ClientReceived(add))) = (is_reattach, edit) {
-                bump(&mut first, REATTACH_RECEIVED, add);
+            let field = form_of(&first).map(|v3| {
+                if v3 {
+                    RESUME_RECEIVED
+                } else {
+                    REATTACH_RECEIVED
+                }
+            });
+            if let (Some(field), Some(Edit::ClientReceived(add))) = (field, edit) {
+                bump(&mut first, field, add);
                 self.applied.send_modify(|n| *n += 1);
             }
             server_tx.write_all(&first).await
@@ -90,13 +106,14 @@ impl Tamper {
         let down = async {
             loop {
                 let mut frame = read_frame(server_rx).await?;
-                let is_answer = frame[LEN_PREFIX..].starts_with(MAGIC);
-                if let (true, Some(Edit::AnswerReceived(add))) = (is_answer, edit) {
-                    bump(&mut frame, ANSWER_RECEIVED, add);
+                let field =
+                    form_of(&frame).map(|v3| if v3 { RESUMED_SEALED } else { ANSWER_RECEIVED });
+                if let (Some(field), Some(Edit::AnswerReceived(add))) = (field.clone(), edit) {
+                    bump(&mut frame, field, add);
                     self.applied.send_modify(|n| *n += 1);
                 }
                 client_tx.write_all(&frame).await?;
-                if is_answer {
+                if field.is_some() {
                     return Ok(());
                 }
             }
@@ -106,6 +123,16 @@ impl Tamper {
 
     fn take(&self) -> Option<Edit> {
         self.armed.lock().unwrap().take()
+    }
+}
+
+/// Whether `frame` is a reattach frame: `Some(true)` for v3, `Some(false)` for v2.
+fn form_of(frame: &[u8]) -> Option<bool> {
+    let body = &frame[LEN_PREFIX..];
+    match (body.starts_with(MAGIC_V3), body.starts_with(MAGIC)) {
+        (true, _) => Some(true),
+        (_, true) => Some(false),
+        _ => None,
     }
 }
 

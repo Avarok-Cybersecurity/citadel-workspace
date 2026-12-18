@@ -53,18 +53,22 @@ pub(crate) fn next_attempt(
 }
 
 /// What one attempt came to.
-enum Attempt<S> {
+pub(super) enum Attempt<S> {
     Reattached(S),
+    /// Refused where the refusal is authenticated, or by this client itself: the heal ends.
     Refused(ReattachRefusal),
+    /// Refused unsealed (v3): anyone in the path could have sent it, so it costs this path only.
+    /// A second ends the heal (THREATS.md T5, R4).
+    RefusedUnsealed(ReattachRefusal),
 }
 
 /// Why one attempt did not come to anything, as reported and as logged.
-struct Failure {
-    reason: HealFailure,
-    err: NetworkError,
+pub(super) struct Failure {
+    pub(super) reason: HealFailure,
+    pub(super) err: NetworkError,
 }
 
-fn failed(reason: HealFailure) -> impl FnOnce(NetworkError) -> Failure {
+pub(super) fn failed(reason: HealFailure) -> impl FnOnce(NetworkError) -> Failure {
     move |err| Failure { reason, err }
 }
 
@@ -100,6 +104,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
     let dropped = clock.now();
     let mut due = next_attempt(links.policy(), dropped, dropped, 1);
     let mut attempt = 0u32;
+    let mut refused_unsealed = false;
     while let Some(at) = due {
         attempt += 1;
         citadel_io::tokio::select! {
@@ -108,12 +113,22 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
         }
         let deadline = clock.now().after(links.policy().seal_deadline);
         let outcome = citadel_io::tokio::select! {
-            outcome = reattach_once(session, &dial, cid, &token) => outcome,
+            outcome = attempt_once(session, &dial, cid, &token) => outcome,
             () = clock.sleep_until(deadline) => Err(Failure {
                 reason: HealFailure::TimedOut,
                 err: NetworkError::msg("the reattach took longer than the seal deadline"),
             }),
             _ = stopper.recv() => return None,
+        };
+        let outcome = match outcome {
+            Ok(Attempt::RefusedUnsealed(reason)) if !refused_unsealed => {
+                refused_unsealed = true;
+                Err(Failure {
+                    reason: HealFailure::RefusedUnsealed,
+                    err: NetworkError::msg(format!("the server refused, unsealed: {reason:?}")),
+                })
+            }
+            outcome => outcome,
         };
         match outcome {
             Ok(Attempt::Reattached(stream)) => {
@@ -121,7 +136,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                 report(session, cid, attempt, HealStep::Reattached);
                 return Some(stream);
             }
-            Ok(Attempt::Refused(reason)) => {
+            Ok(Attempt::Refused(reason) | Attempt::RefusedUnsealed(reason)) => {
                 report(session, cid, attempt, HealStep::Refused { reason });
                 return None;
             }
@@ -142,6 +157,21 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
     }
     report(session, cid, attempt, HealStep::GaveUp);
     None
+}
+
+/// One attempt: by v3 once the server issued the session a challenge, by v2 otherwise.
+async fn attempt_once<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    dial: &HealDial,
+    cid: u64,
+    token: &ResumeToken,
+) -> Result<Attempt<T::Stream>, Failure> {
+    let resumes_by_v3 = session.link.resume().is_some();
+    if resumes_by_v3 {
+        super::v3::heal::resume_once(session, dial, token).await
+    } else {
+        reattach_once(session, dial, cid, token).await
+    }
 }
 
 async fn reattach_once<R: Ratchet, T: PlatformOps>(

@@ -1,10 +1,9 @@
 //! The admission rule and the commit.
 
-use super::{Held, Link, Pending, ResumeHolds, SessionKeys, Tentative};
+use super::{Held, Link, LinkKeys, Pending, ResumeHolds, Tentative};
 use crate::proto::link::reattach::v3::chain::Challenge;
-use crate::proto::link::reattach::v3::wire::{Resume, ResumeRefusal};
+use crate::proto::link::reattach::v3::wire::{LinkName, Resume, ResumeRefusal};
 use crate::proto::link::Millis;
-use crate::proto::session_map::SessionKey;
 use citadel_user::serialization::SyncIO;
 use sha3::{Digest, Sha3_256};
 
@@ -38,18 +37,19 @@ fn named(held: &Held, n: u64) -> Option<Named> {
 
 impl ResumeHolds {
     /// Admits `frame` at `now` as the session's one tentative path, returning the index of the
-    /// link it answered; `prepare` makes what its commit installs from that link. Nothing is
+    /// link it answered; `prepare` makes what its commit installs from that link, `None` when the
+    /// session's keys cannot extend the chain (refused `OutsideWindow`). Nothing is
     /// consumed here. A refusal never ends the session, except `TheftSuspected`, after which the
     /// caller ends it and revokes the device's resume credential.
     pub(crate) fn admit(
         &mut self,
         frame: &Resume,
         now: Millis,
-        keys: &mut impl SessionKeys,
-        prepare: impl FnOnce(&Challenge, u64) -> Pending,
+        keys: &mut impl LinkKeys,
+        prepare: impl FnOnce(&Challenge, u64) -> Option<Pending>,
     ) -> Result<u64, ResumeRefusal> {
         let b = frame.binding;
-        let session = SessionKey::new(b.cid, b.device);
+        let session = b.link;
         let (grace, rate) = (self.grace, self.rate);
         let held = self.held.get_mut(&session).ok_or(ResumeRefusal::NotHeld)?;
         if !held.bucket.take(rate, now) {
@@ -63,8 +63,11 @@ impl ResumeHolds {
         let verdict = Self::judge(held, frame, keys);
         match verdict {
             Ok(link) => {
+                let Some(pending) = prepare(&link.c, link.n) else {
+                    held.refusals += 1;
+                    return Err(ResumeRefusal::OutsideWindow);
+                };
                 held.last_attempt = Some(b.attempt);
-                let pending = prepare(&link.c, link.n);
                 held.tentative = Some(Tentative {
                     attempt: b.attempt,
                     next_n: link.n + 1,
@@ -84,11 +87,7 @@ impl ResumeHolds {
         }
     }
 
-    fn judge(
-        held: &Held,
-        frame: &Resume,
-        keys: &mut impl SessionKeys,
-    ) -> Result<Link, ResumeRefusal> {
+    fn judge(held: &Held, frame: &Resume, keys: &mut impl LinkKeys) -> Result<Link, ResumeRefusal> {
         let b = frame.binding;
         let named = named(held, b.epoch).ok_or(ResumeRefusal::UnknownEpoch)?;
         let key = held
@@ -133,7 +132,7 @@ impl ResumeHolds {
     /// `None` when nothing tentative matches.
     pub(crate) fn commit(
         &mut self,
-        session: &SessionKey,
+        session: &LinkName,
         attempt: u64,
         confirm: &[u8; 32],
     ) -> Option<u64> {
@@ -159,7 +158,7 @@ impl ResumeHolds {
     }
 
     /// `attempt`'s path did not confirm within the seal deadline: dropped, nothing consumed.
-    pub(crate) fn abandon(&mut self, session: &SessionKey, attempt: u64) {
+    pub(crate) fn abandon(&mut self, session: &LinkName, attempt: u64) {
         if let Some(held) = self.held.get_mut(session) {
             if held
                 .tentative

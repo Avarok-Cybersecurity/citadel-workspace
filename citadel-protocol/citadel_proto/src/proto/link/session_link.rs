@@ -3,6 +3,7 @@
 
 use super::journal::LinkLedger;
 use super::reattach::heal::HealDial;
+use super::reattach::v3::client::ClientResume;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::platform_ops::PlatformOps;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -22,6 +23,8 @@ pub(crate) struct SessionLink<T: PlatformOps> {
     pub(super) repath: Notify,
     /// A managed session's journal and count (`super::journal`); `None` on a legacy node.
     ledger: Option<Arc<LinkLedger>>,
+    /// Client side: the session's v3 resumption, once its server issued one (`reattach::v3`).
+    resume: citadel_io::Mutex<Option<ClientResume>>,
 }
 
 impl<T: PlatformOps> SessionLink<T> {
@@ -34,6 +37,7 @@ impl<T: PlatformOps> SessionLink<T> {
             dial,
             repath: Notify::new(),
             ledger: ledger.map(Arc::new),
+            resume: citadel_io::Mutex::new(None),
         }
     }
 
@@ -65,6 +69,11 @@ impl<T: PlatformOps> SessionLink<T> {
 
     pub(crate) fn dial(&self) -> Option<&HealDial> {
         self.dial.as_ref()
+    }
+
+    /// The session's v3 resumption, to resume by or to advance.
+    pub(crate) fn resume(&self) -> citadel_io::MutexGuard<'_, Option<ClientResume>> {
+        self.resume.lock()
     }
 
     pub(super) fn take_incoming(&self) -> Option<UnboundedReceiver<T::Stream>> {
