@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for the WebTransport edge's renewed certificate every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=3600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

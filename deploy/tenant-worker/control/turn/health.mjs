@@ -16,14 +16,20 @@ export const FRESH_SECONDS = 300;
  * wrong, an empty list always is.
  */
 export function believed(servers, readings, now) {
-  const fresh = new Map(readings.filter((r) => now - r.checked_at <= FRESH_SECONDS).map((r) => [r.server_id, r]));
-  const up = servers.filter((s) => (fresh.get(s.id)?.failures ?? 0) < FAILURES_TO_DROP);
+  const fresh = freshReadings(readings, now);
+  const up = servers.filter((s) => !knownFailing(fresh, s.id));
   return {
     usable: up.length > 0 ? up : servers,
     allFailing: up.length === 0,
     confirmed: servers.filter((s) => fresh.get(s.id)?.failures === 0).length,
   };
 }
+
+/** The readings recent enough to speak for their server, by server id. */
+export const freshReadings = (readings, now) => new Map(readings.filter((r) => now - r.checked_at <= FRESH_SECONDS).map((r) => [r.server_id, r]));
+
+/** Whether fresh checks have failed `id` often enough to leave it out. Unknown is not failing. */
+export const knownFailing = (fresh, id) => (fresh.get(id)?.failures ?? 0) >= FAILURES_TO_DROP;
 
 export class TurnHealthStore {
   constructor(db) {

@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 import react from "@vitejs/plugin-react-swc";
 import { VitePWA } from 'vite-plugin-pwa';
 import path from "path";
-import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path"; import { withDevWorkspaceSocket } from "./src/lib/csp/dev-workspace-socket";
+import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path"; import { withDevWorkspaceSocket } from "./src/lib/csp/dev-workspace-socket"; import { withWtEdges } from "./src/lib/csp/wt-edges";
 import { IN_PAGE_AGENT_WASM_CACHE, IN_PAGE_AGENT_WASM_PATH } from "./src/lib/mobile-onboarding/agent-wasm-cache";
 import { manifestForBuild, checkedMinSeq, crateVersion, recordedUxScore } from "./src/lib/pwa/version-manifest";
 import { MIN_BUILD_SEQ } from "./src/lib/pwa/min-build-seq";
@@ -514,7 +514,7 @@ export default defineConfig(({ mode }) => {
       // deliberate decision with a compensating control — see lib/mdx-integrity.ts. The remaining
       // difference is 'unsafe-inline', which only Vite's dev transform needs.
       headers: {
-        'Content-Security-Policy': mode === 'production' ? PRODUCTION_CSP : withDevWorkspaceSocket(DEV_CSP, process.env.DEV_WORKSPACE_SOCKET)
+        'Content-Security-Policy': withWtEdges(mode === 'production' ? PRODUCTION_CSP : withDevWorkspaceSocket(DEV_CSP, process.env.DEV_WORKSPACE_SOCKET), process.env.WT_EDGES)
       },
 
       // Configure middleware for WASM files
@@ -545,7 +545,7 @@ export default defineConfig(({ mode }) => {
     // gets this policy from nginx; preview stands in for nginx, so it has to send it too.
     preview: {
       proxy: agentProxy,
-      headers: { 'Content-Security-Policy': PRODUCTION_CSP },
+      headers: { 'Content-Security-Policy': withWtEdges(PRODUCTION_CSP, process.env.WT_EDGES) },
     },
 
     // Your existing alias configuration

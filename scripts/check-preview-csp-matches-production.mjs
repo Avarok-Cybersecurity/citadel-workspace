@@ -92,7 +92,7 @@ for (const raw of unique) {
   // hosted deployment sets, and preview would then be more permissive than the
   // stack it is modelling -- the exact inversion this check exists to prevent.
   // `${CITADEL_TENANT_DOMAIN}` is the image's own value (docker/ui/Dockerfile): production's.
-  const policy = raw.replace('${CITADEL_TENANT_DOMAIN}', 'work.avarok.net').replace('${LOOPBACK_AGENT_ORIGIN}', '').replace('${LOOPBACK_BRIDGE_ORIGIN}', '').replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
+  const policy = raw.replace('${CITADEL_TENANT_DOMAIN}', 'work.avarok.net').replace('${LOOPBACK_AGENT_ORIGIN}', '').replace('${LOOPBACK_BRIDGE_ORIGIN}', '').replace('${WT_EDGES}', '').replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
   if (policy !== declared[1]) {
     problems.push(
       'PRODUCTION_CSP does not match the policy nginx serves.\n' +
@@ -112,13 +112,23 @@ if (typeof contentSecurityPolicy !== 'function') {
   console.error(`${WORKER_UI} exports no contentSecurityPolicy — this check verified nothing about the Worker.`);
   process.exit(1);
 }
-const workerPolicy = contentSecurityPolicy('', '', '', 'work.avarok.net');
+// No WebTransport edges: WT_ROUTES off, as nginx's empty ${WT_EDGES} and vite without WT_EDGES.
+const workerPolicy = contentSecurityPolicy('', '', '', 'work.avarok.net', '');
 if (workerPolicy !== declared[1]) {
   problems.push(
     'PRODUCTION_CSP does not match the policy the tenant Worker serves.\n' +
       `      preview: ${declared[1]}\n` +
       `      worker:  ${workerPolicy}`,
   );
+}
+
+// Switched on, the relays' WebTransport edges join both the same way (nginx's ${WT_EDGES}; the
+// Worker's WT_ROUTES). vite places them with the same rule (src/lib/csp/wt-edges.ts, its own test).
+const EDGES = 'https://*.wt.avarok.net';
+const nginxOn = unique[0].replace('${CITADEL_TENANT_DOMAIN}', 'work.avarok.net').replace('${LOOPBACK_AGENT_ORIGIN}', '').replace('${LOOPBACK_BRIDGE_ORIGIN}', '').replace('${WT_EDGES}', EDGES).replace(/\s+/g, ' ').replace(/\s+;/g, ';').trim();
+const workerOn = contentSecurityPolicy('', '', '', 'work.avarok.net', EDGES);
+if (nginxOn !== workerOn || !workerOn.includes(` ${EDGES} `)) {
+  problems.push(`with the WebTransport edges on, nginx and the Worker differ.\n      nginx:  ${nginxOn}\n      worker: ${workerOn}`);
 }
 
 if (problems.length > 0) {
