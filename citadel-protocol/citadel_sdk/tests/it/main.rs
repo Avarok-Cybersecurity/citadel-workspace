@@ -113,6 +113,7 @@ mod a_released_turn_route_frees_its_allocation;
 mod a_replaced_udp_channel_spares_its_successor;
 mod a_replay_past_what_the_log_keeps_is_named;
 mod a_restarted_client_presents_its_stored_resume_token;
+mod a_resume_cannot_be_diverted;
 mod a_returning_member_is_replayed_turn_by_turn;
 mod a_second_dial_keeps_the_live_udp_offer;
 mod a_server_chooses_whether_transient_accounts_are_allowed;

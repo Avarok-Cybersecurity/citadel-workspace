@@ -6,7 +6,7 @@
 use super::admit_session::{Refused, Tentative};
 use super::answer::{open_confirm, ResumeAnswer};
 use super::frame::{encode_answer, read_confirm};
-use super::theft::revoke;
+use super::theft::{stolen, TheftSink};
 use super::wire::Resume;
 use crate::proto::link::journal::resume::server_resends;
 use crate::proto::link::reattach::frame::write_frame;
@@ -84,31 +84,45 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
     Ok(())
 }
 
-/// Ends a session a second holder of its keys tried to resume, revokes what its device resumes
-/// with, and tells the server's kernel.
+/// The C2S session's side of a theft: it ends, and its server's kernel is told.
+struct StolenSession<'a, R: Ratchet, T: PlatformOps>(&'a CitadelSession<R, T>);
+
+impl<R: Ratchet, T: PlatformOps> TheftSink for StolenSession<'_, R, T> {
+    fn end(&self) {
+        self.0.shutdown();
+    }
+
+    fn report(&self, theft: ResumeTheftSuspected) {
+        let cid = theft.cid;
+        if self
+            .0
+            .kernel_tx
+            .unbounded_send(NodeResult::ResumeTheftSuspected(theft))
+            .is_err()
+        {
+            log::warn!(target: "citadel", "Kernel gone before C2S session {cid}'s theft could be reported");
+        }
+    }
+}
+
+/// A second holder of a session's keys tried to resume it: it ends, its device's resume
+/// credential is revoked, and the server's kernel is told.
 async fn stolen_session<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     cid: u64,
     device: citadel_user::device_cert::DeviceId,
 ) {
-    log::error!(target: "citadel", "C2S session {cid} was resumed over a consumed link: a second holder of its keys. It ends, and its device's resume credential is revoked");
-    session.shutdown();
+    log::error!(target: "citadel", "C2S session {cid} was resumed over a consumed link: a second holder of its keys");
     let credential = inner_state!(session.state_container)
         .connect_state
         .pq
         .resume_credential;
-    let revoked = revoke(&session.account_manager, cid, device, credential)
-        .await
-        .inspect_err(|err| {
-            log::error!(target: "citadel", "C2S session {cid}'s theft could not be recorded against its account: {err}");
-        })
-        .ok();
-    let event = NodeResult::ResumeTheftSuspected(ResumeTheftSuspected {
+    stolen(
+        &session.account_manager,
+        &StolenSession(session),
         cid,
         device,
-        revoked,
-    });
-    if session.kernel_tx.unbounded_send(event).is_err() {
-        log::warn!(target: "citadel", "Kernel gone before C2S session {cid}'s theft could be reported");
-    }
+        credential,
+    )
+    .await;
 }

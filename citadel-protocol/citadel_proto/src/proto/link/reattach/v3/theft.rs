@@ -1,6 +1,7 @@
 //! What a detected theft takes, and the port it is written through (Q10). The link layer decides;
 //! the account manager stores (SBIO), so the decision is tested without storage.
 
+use crate::proto::node_result::ResumeTheftSuspected;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_user::account_manager::AccountManager;
 use citadel_user::auth::pq::resume::{CredentialFingerprint, TheftRevocation};
@@ -46,6 +47,42 @@ pub(crate) async fn revoke(
     recorder.record_theft(cid, taken).await?;
     Ok(taken)
 }
+
+/// Where a detected theft is acted on besides the account: the link it ends, and whoever is told.
+pub(crate) trait TheftSink {
+    /// Ends the stolen link on every path.
+    fn end(&self);
+    /// Tells the responder's application.
+    fn report(&self, theft: ResumeTheftSuspected);
+}
+
+/// A second holder of `device`'s keys resumed account `cid`'s link: it ends first, so nothing
+/// more is carried for either holder, then what the device resumes with is revoked, then the
+/// application is told. A revocation that could not be recorded is reported as `None`.
+pub(crate) async fn stolen(
+    recorder: &impl TheftRecorder,
+    sink: &impl TheftSink,
+    cid: u64,
+    device: DeviceId,
+    credential: Option<CredentialFingerprint>,
+) {
+    sink.end();
+    let revoked = revoke(recorder, cid, device, credential)
+        .await
+        .inspect_err(|err| {
+            log::error!(target: "citadel", "Account {cid}'s resume theft could not be recorded: {err}");
+        })
+        .ok();
+    sink.report(ResumeTheftSuspected {
+        cid,
+        device,
+        revoked,
+    });
+}
+
+#[cfg(test)]
+#[path = "theft_tests.rs"]
+mod stolen_tests;
 
 #[cfg(test)]
 mod tests {

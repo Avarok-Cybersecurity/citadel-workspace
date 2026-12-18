@@ -38,12 +38,18 @@ pub enum Edit {
     ClientReceived(u64),
     /// Adds this to the server's count of the client's frames, in its answer.
     AnswerReceived(u64),
+    /// Keeps the client's resume from the server, as a party that diverts the path does, and ends
+    /// the link; the frame is kept for [`Tamper::captured`].
+    Divert,
+    /// Loses the server's answer on its way to the client.
+    DropAnswer,
 }
 
 #[derive(Clone)]
 pub struct Tamper {
     armed: Arc<Mutex<Option<Edit>>>,
     applied: watch::Sender<usize>,
+    captured: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 impl Default for Tamper {
@@ -51,6 +57,7 @@ impl Default for Tamper {
         Self {
             armed: Arc::default(),
             applied: watch::channel(0).0,
+            captured: Arc::default(),
         }
     }
 }
@@ -63,6 +70,16 @@ impl Tamper {
 
     pub fn is_armed(&self) -> bool {
         self.armed.lock().unwrap().is_some()
+    }
+
+    /// The frame a [`Edit::Divert`] kept, length prefix included.
+    pub fn captured(&self) -> Option<Vec<u8>> {
+        self.captured.lock().unwrap().clone()
+    }
+
+    /// The count of edits applied, to wait on.
+    pub fn watch_applied(&self) -> watch::Receiver<usize> {
+        self.applied.subscribe()
     }
 
     /// How many edits were applied so far.
@@ -97,9 +114,14 @@ impl Tamper {
                     REATTACH_RECEIVED
                 }
             });
-            if let (Some(field), Some(Edit::ClientReceived(add))) = (field, edit) {
+            if let (Some(field), Some(Edit::ClientReceived(add))) = (field.clone(), edit) {
                 bump(&mut first, field, add);
                 self.applied.send_modify(|n| *n += 1);
+            }
+            if let (Some(_), Some(Edit::Divert)) = (field, edit) {
+                *self.captured.lock().unwrap() = Some(first);
+                self.applied.send_modify(|n| *n += 1);
+                return Err(io::Error::other("the resume was diverted"));
             }
             server_tx.write_all(&first).await
         };
@@ -111,6 +133,10 @@ impl Tamper {
                 if let (Some(field), Some(Edit::AnswerReceived(add))) = (field.clone(), edit) {
                     bump(&mut frame, field, add);
                     self.applied.send_modify(|n| *n += 1);
+                }
+                if let (Some(_), Some(Edit::DropAnswer)) = (field.clone(), edit) {
+                    self.applied.send_modify(|n| *n += 1);
+                    return Ok(());
                 }
                 client_tx.write_all(&frame).await?;
                 if field.is_some() {
