@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useCall } from '@/lib/call/call-context';
 import { canChooseOutput, chosenOutput } from '@/lib/call/audio-output';
 import { warnLog } from '@/lib/debug-config';
-import { registerPlayback } from './call-playback';
+import { registerPlayback } from './call-playback-elements';
 
 /**
  * Where remote call audio actually plays.

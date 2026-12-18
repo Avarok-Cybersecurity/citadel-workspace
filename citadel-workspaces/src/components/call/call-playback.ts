@@ -10,19 +10,10 @@ import { soundAwaitsTap } from './call-stage-presence';
 import { callAudioState, resumeCallAudio } from '@/lib/call/worklet-audio/call-audio-context';
 import type { PlaybackState } from '@/lib/call/call-media-stats';
 import { warnLog } from '@/lib/debug-config';
-
-const elements: Map<bigint, HTMLMediaElement> = new Map<bigint, HTMLMediaElement>();
-
-/** CallAudioHost's element for `peer`, until the returned function is called. */
-export function registerPlayback(peer: bigint, element: HTMLMediaElement): () => void {
-  elements.set(peer, element);
-  return (): void => {
-    if (elements.get(peer) === element) elements.delete(peer);
-  };
-}
+import { playbackElement, playbackElements } from './call-playback-elements';
 
 export function playbackOf(peer: bigint): PlaybackState {
-  const element: HTMLMediaElement | undefined = elements.get(peer);
+  const element: HTMLMediaElement | undefined = playbackElement(peer);
   if (element === undefined) return 'none';
   if (soundAwaitsTap.get()) return 'blocked';
   const context: AudioContextState | null = callAudioState();
@@ -33,9 +24,9 @@ export function playbackOf(peer: bigint): PlaybackState {
 /** Run the audio graph and play every peer's element; meant for a press, which counts as a gesture. */
 export async function resumePlayback(): Promise<void> {
   await resumeCallAudio().catch((error: unknown): void => warnLog('Call', 'the call audio graph stays suspended:', error));
-  await Promise.all([...elements.values()].map(async (element: HTMLMediaElement): Promise<void> => {
+  await Promise.all(playbackElements().map(async (element: HTMLMediaElement): Promise<void> => {
     element.muted = false;
     await element.play().catch((error: unknown): void => warnLog('Call', 'call sound did not start:', error));
   }));
-  if ([...elements.values()].every((element: HTMLMediaElement): boolean => !element.paused)) soundAwaitsTap.set(false);
+  if (playbackElements().every((element: HTMLMediaElement): boolean => !element.paused)) soundAwaitsTap.set(false);
 }
