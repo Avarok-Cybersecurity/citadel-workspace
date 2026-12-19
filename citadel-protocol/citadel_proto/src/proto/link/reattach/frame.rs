@@ -7,6 +7,7 @@
 //! stream's own: a big-endian `u32` length, then the body.
 
 use super::{Reattach, ReattachAnswer, ReattachRefusal, ReattachRefused};
+use crate::proto::link::drain::DRAIN_DEADLINE;
 use crate::proto::misc::primary_frame::LEN_PREFIX_LEN;
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -175,4 +176,28 @@ pub(crate) async fn write_frame<S: AsyncWrite + Unpin>(io: &mut S, body: &[u8]) 
     io.write_all(&len.to_be_bytes()).await?;
     io.write_all(body).await?;
     io.flush().await
+}
+
+/// Writes `body` as the stream's last frame, then closes it in order: this end's FIN, then what
+/// the peer sent is read and dropped until it closes too, within [`DRAIN_DEADLINE`]. A stream
+/// dropped with bytes it never read is reset, and a reset end may discard what it received before
+/// reading it: a client that sent ahead of its answer (`SWAP_SINCE`) lost the refusal it was sent.
+pub(crate) async fn write_last_frame<S: AsyncRead + AsyncWrite + Unpin>(
+    io: &mut S,
+    body: &[u8],
+) -> io::Result<()> {
+    write_frame(io, body).await?;
+    io.shutdown().await?;
+    let mut discard = [0u8; 4096];
+    let drained = citadel_io::time::timeout(DRAIN_DEADLINE, async {
+        while io.read(&mut discard).await? != 0 {}
+        io::Result::Ok(())
+    })
+    .await;
+    match drained {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => log::debug!(target: "citadel", "A path ended after its last frame: {err}"),
+        Err(_) => log::warn!(target: "citadel", "A peer did not close within the drain's deadline after the last frame"),
+    }
+    Ok(())
 }

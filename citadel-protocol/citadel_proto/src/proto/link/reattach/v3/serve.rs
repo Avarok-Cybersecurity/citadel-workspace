@@ -11,7 +11,7 @@ use super::theft::{stolen, TheftSink};
 use super::wire::{Resume, ResumeMode};
 use super::zero_rtt::{server_reads_confirm, server_skips_known, zero_rtt_with};
 use crate::proto::link::journal::resume::server_resends;
-use crate::proto::link::reattach::frame::write_frame;
+use crate::proto::link::reattach::frame::{write_frame, write_last_frame};
 use crate::proto::link::reattach::frame::Preface;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, ResumeTheftSuspected};
@@ -34,8 +34,9 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
             if let (Some(session), Some(key)) = (stolen, b.link.c2s()) {
                 stolen_session(&session, key.cid, key.device).await;
             }
+            // Its client may have sent ahead of this answer, bytes this end never reads.
             let answer = encode_answer(&ResumeAnswer::Refused(reason))?;
-            return write_frame(&mut stream, &answer)
+            return write_last_frame(&mut stream, &answer)
                 .await
                 .map_err(|err| NetworkError::generic(err.to_string()));
         }
