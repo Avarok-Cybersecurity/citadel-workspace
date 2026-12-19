@@ -15,7 +15,6 @@ mod send;
 pub use send::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-
 #[path = "test_hooks_replay.rs"]
 mod replay;
 pub use replay::*;
@@ -33,7 +32,8 @@ mod session_end;
 pub use session_end::*;
 #[path = "test_hooks_kex.rs"]
 pub mod kex;
-
+#[path = "test_hooks_reads.rs"]
+pub mod reads;
 struct Hold {
     arrived: watch::Sender<bool>,
     released: watch::Receiver<bool>,
