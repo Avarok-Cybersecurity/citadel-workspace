@@ -85,6 +85,11 @@ impl ParkSlot {
         *self.parked.borrow()
     }
 
+    /// The current park's generation, as it changes (`peer::dead_link`).
+    pub(crate) fn watch_parked(&self) -> watch::Receiver<Option<u64>> {
+        self.parked.subscribe()
+    }
+
     /// The resuming end waits here for the peer's answer to the resume it presents on `ticket`;
     /// a later wait replaces an earlier one.
     #[cfg(not(target_family = "wasm"))]
