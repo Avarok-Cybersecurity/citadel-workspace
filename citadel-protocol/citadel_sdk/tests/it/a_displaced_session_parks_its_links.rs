@@ -13,7 +13,7 @@ mod tests {
         login_after_local_teardown, server_teardown_notices, standard, PASSWORD,
     };
     use crate::relay_pair::park::{run_parked, End};
-    use crate::relay_pair::resign::{heal_runs_out, next};
+    use crate::relay_pair::resign::{heal_runs_out, joined_by_the_resume, next};
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::wait_for_peers;
@@ -51,11 +51,7 @@ mod tests {
         let got = next(&mut rx, "the new session's message").await;
         assert_eq!(got.as_ref(), FROM_THE_NEW_SESSION);
         assert!(!cell.is_parked(), "the resumed link is still parked");
-        assert_eq!(
-            cell.routes_joined_by_proof(),
-            Some(joined + 1),
-            "the link was not joined by one proof"
-        );
+        joined_by_the_resume(&cell, joined, "the parked end");
         tx.send(SecBuffer::from(FROM_THE_PARKED_END)).await?;
         assert_eq!(server_teardown_notices(&end.state), 0, "the link ended");
         wait_for_peers().await;

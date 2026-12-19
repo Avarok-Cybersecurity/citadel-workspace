@@ -16,7 +16,7 @@ mod tests {
         login_after_local_teardown, server_teardown_notices, standard, PASSWORD,
     };
     use crate::relay_pair::park::expire_server_hold;
-    use crate::relay_pair::resign::{heal_runs_out, next};
+    use crate::relay_pair::resign::{heal_runs_out, joined_by_the_resume, next};
     use crate::relay_pair::trio::{run_trio, Linked, TrioEnd};
     use citadel_io::tokio;
     use citadel_proto::test_hooks::p2p_resume::{
@@ -91,13 +91,11 @@ mod tests {
 
     async fn parks_and_resumes_once(end: TrioEnd) -> Result<(), NetworkError> {
         let mut link = end.links.into_iter().next().expect("a link with peer 0");
-        let joined = link
-            .cell
-            .routes_joined_by_proof()
-            .expect("the link resumes by proof");
         sends_across_the_cut(&mut link, end.me).await;
         let cell = link.cell.clone();
         expire_server_hold(&end.server_clock, || cell.is_parked()).await;
+        // Read once parked: a direct join the campaign completes before the cut is not the resume's.
+        let joined = cell.routes_joined_by_proof().expect("resumes by proof");
         wait_for_peers().await;
         link.tx.send(SecBuffer::from(AFTER)).await?;
         reads_the_peer_s(&mut link).await;
@@ -107,12 +105,7 @@ mod tests {
         // parked link sends nothing: peer 0 reads it before this barrier only once we unparked.
         wait_for_peers().await;
         assert!(!link.cell.is_parked(), "peer {}: still parked", end.me);
-        assert_eq!(
-            link.cell.routes_joined_by_proof(),
-            Some(joined + 1),
-            "peer {}: not joined by exactly one proof",
-            end.me
-        );
+        joined_by_the_resume(&cell, joined, &format!("peer {}", end.me));
         Ok(())
     }
 

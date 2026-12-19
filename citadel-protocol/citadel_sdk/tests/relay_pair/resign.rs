@@ -1,10 +1,10 @@
 //! What the resigning end of a parked pair does ([`super::park`]): its heal runs out on its own
-//! clock, and it reads what the link brings it.
+//! clock, and it reads what the link brings it; and what its resume joins at the parked end.
 
 use super::park::STEP_WITHIN;
 use crate::common::NodeState;
 use citadel_io::tokio;
-use citadel_sdk::prelude::{PeerResponse, SecBuffer};
+use citadel_sdk::prelude::{P2pPathCell, PeerResponse, SecBuffer};
 use citadel_sdk::test_common::ManualClock;
 use futures::StreamExt;
 use std::sync::atomic::Ordering;
@@ -55,4 +55,17 @@ pub fn unresumed(end_state: &NodeState) -> usize {
         .iter()
         .filter(|r| matches!(r, Some(PeerResponse::Disconnected(why)) if why.ends_with("was not resumed")))
         .count()
+}
+
+/// The parked end's count of routes joined by proof, read once parked (`at_park`), after the
+/// resume: one more, or two when a join answered here lost its confirmation to the cut, which the
+/// resume commits by naming the link that join left the resumer on (P2P.md §6, "Lost
+/// confirmation"). A copy the relay replays is refused, which the misrelay tests assert apart.
+pub fn joined_by_the_resume(cell: &P2pPathCell, at_park: u64, who: &str) {
+    let now = cell.routes_joined_by_proof().expect("resumes by proof");
+    let joined = now.checked_sub(at_park);
+    assert!(
+        matches!(joined, Some(1 | 2)),
+        "{who}: the resume joined {joined:?} routes by proof"
+    );
 }

@@ -16,7 +16,7 @@ mod tests {
         login_after_local_teardown, server_teardown_notices, standard, PASSWORD,
     };
     use crate::relay_pair::park::{expire_server_hold, run_parked, End};
-    use crate::relay_pair::resign::{heal_runs_out, next};
+    use crate::relay_pair::resign::{heal_runs_out, joined_by_the_resume, next};
     use citadel_io::tokio;
     use citadel_proto::test_hooks::p2p_resume::{
         misrelay_answers, misrelay_p2p_resume, Misrelay, MisrelayAnswer,
@@ -84,20 +84,15 @@ mod tests {
 
     async fn parks_and_resumes_once(end: End) -> Result<(), NetworkError> {
         let (cell, mut tx, mut rx) = (end.cell, end.tx, end.rx);
-        let joined = cell
-            .routes_joined_by_proof()
-            .expect("the link resumes by proof");
         sends_across_the_cut(&mut tx, end.me).await;
         expire_server_hold(&end.server_clock, || cell.is_parked()).await;
+        // Read once parked: a direct join the campaign completes before the cut is not the resume's.
+        let joined = cell.routes_joined_by_proof().expect("resumes by proof");
         wait_for_peers().await;
         tx.send(SecBuffer::from(AFTER)).await?;
         reads_the_peer_s(&mut rx, end.me).await?;
         assert!(!cell.is_parked(), "the resumed link is still parked");
-        assert_eq!(
-            cell.routes_joined_by_proof(),
-            Some(joined + 1),
-            "not joined by one proof"
-        );
+        joined_by_the_resume(&cell, joined, "the parked end");
         assert_eq!(server_teardown_notices(&end.state), 0, "the link ended");
         wait_for_peers().await;
         Ok(())
