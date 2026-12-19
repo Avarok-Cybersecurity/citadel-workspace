@@ -474,7 +474,10 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
     name: The ${{ matrix.target }} agent ships no build-machine home path
-    timeout-minutes: 60
+    # The Intel Mac leg cross-compiles on Apple Silicon, and the agent crate alone is most of it:
+    # 42 min of a 52m40s build on master (run 50360246429), and still compiling after 47 min when
+    # 0.15.31 hit the old 60-minute bound (run 50410979642). The same bound as the release leg.
+    timeout-minutes: 90
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
