@@ -54,7 +54,11 @@ async fn a_last_frame_reaches_a_client_that_sent_ahead_and_the_path_ends_cleanly
     })
     .await;
     assert_eq!(frame.expect("the last frame was lost"), ANSWER);
-    assert_eq!(end.expect("the path was reset, not ended"), 0, "the path did not end");
+    assert_eq!(
+        end.expect("the path was reset, not ended"),
+        0,
+        "the path did not end"
+    );
 }
 
 /// Negative control: the close it replaces, a write and a drop, resets the path, and the client
@@ -66,5 +70,8 @@ async fn a_frame_written_then_dropped_over_unread_bytes_resets_the_path() {
     })
     .await;
     let orderly = frame.as_deref().ok() == Some(ANSWER) && matches!(end, Ok(0));
-    assert!(!orderly, "a dropped stream ended in order: {frame:?}, {end:?}");
+    assert!(
+        !orderly,
+        "a dropped stream ended in order: {frame:?}, {end:?}"
+    );
 }

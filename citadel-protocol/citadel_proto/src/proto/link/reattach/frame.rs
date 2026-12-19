@@ -193,7 +193,9 @@ pub(crate) async fn write_last_frame<S: AsyncRead + AsyncWrite + Unpin>(
     match drained {
         Ok(Ok(())) => {}
         Ok(Err(err)) => log::debug!(target: "citadel", "A path ended after its last frame: {err}"),
-        Err(_) => log::warn!(target: "citadel", "A peer did not close within the drain's deadline after the last frame"),
+        Err(_) => {
+            log::warn!(target: "citadel", "A peer did not close within the drain's deadline after the last frame")
+        }
     }
     Ok(())
 }
