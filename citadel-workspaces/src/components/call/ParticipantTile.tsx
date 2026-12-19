@@ -156,7 +156,8 @@ function TileFace({ username, name, note, noteTestId }: { username: string; name
         name={name}
         // A phone's tile is too short for the avatar and the notice between the badge and the
         // name plate; there the notice alone stands where the picture was, and the plate names them.
-        className={cn('h-16 w-16 text-lg', note !== null && '[@container(max-width:287px)]:hidden')}
+        // A face in the strip beside a shared screen is ~105x59px on a phone: the avatar shrinks to fit it.
+        className={cn('h-16 w-16 text-lg [@container(max-width:160px)]:h-10 [@container(max-width:160px)]:w-10 [@container(max-width:160px)]:text-sm', note !== null && '[@container(max-width:287px)]:hidden')}
       />
       {note !== null && (
         <span role="status" className="px-2 text-center text-xs text-muted-foreground" data-testid={noteTestId}>
