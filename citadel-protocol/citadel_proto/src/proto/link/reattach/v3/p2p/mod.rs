@@ -4,6 +4,7 @@
 //! resume, over any transport, directly or relayed through the server, which only routes it.
 
 pub(crate) mod end;
+pub(crate) mod gate;
 pub(crate) mod keys;
 pub(crate) mod link;
 #[cfg(not(target_family = "wasm"))]

@@ -6,9 +6,8 @@
 
 use super::feed_carry::CarriedFeed;
 use super::parked_links::{report_all, CarriedLink, ParkedLinks};
-use crate::constants::{
-    protocol_version_at_least, MAX_OUTGOING_UNPROCESSED_REQUESTS, RESUME_V3_SINCE,
-};
+use crate::constants::MAX_OUTGOING_UNPROCESSED_REQUESTS;
+use crate::proto::link::reattach::v3::p2p::gate;
 use crate::proto::link::ManagedLinks;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::CitadelSession;
@@ -19,7 +18,8 @@ use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 use std::sync::atomic::Ordering;
 
 /// The ending `session`'s links that resume by proof go to the node's `parked` links, when it
-/// ended involuntarily on a node whose links are `managed`; the rest end with it, as before. Its
+/// ended involuntarily on a node whose links are `managed`, under a server that routes P2P resumes;
+/// the rest end with it, as before. Its
 /// caller holds the session manager's lock, so what it needs from there is passed in.
 pub(crate) fn carry<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
@@ -28,6 +28,9 @@ pub(crate) fn carry<R: Ratchet, T: PlatformOps>(
     parked: &ParkedLinks<R>,
 ) {
     if session.is_server || !session.ended_involuntarily.load(Ordering::SeqCst) {
+        return;
+    }
+    if !gate::takes_part(state.adjacent_protocol_version) {
         return;
     }
     let (Some(links), Some(cid)) = (managed, session.session_cid.get()) else {
@@ -66,7 +69,7 @@ pub(crate) fn adopt<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) 
         return;
     }
     let server_version = inner_state!(session.state_container).adjacent_protocol_version;
-    if !protocol_version_at_least(server_version, RESUME_V3_SINCE) {
+    if !gate::takes_part(server_version) {
         log::warn!(target: "citadel", "The server cannot route P2P resumes; {} parked link(s) of {cid} end", carried.len());
         report_all(&session.kernel_tx, cid, carried);
         return;

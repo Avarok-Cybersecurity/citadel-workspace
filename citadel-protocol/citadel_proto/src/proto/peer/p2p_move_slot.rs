@@ -162,7 +162,7 @@ impl P2pPathCell {
     }
 
     /// Whether this connection resumes by proof (reattach v3): both ends signed their key
-    /// exchange, are at protocol 0.12.15 or later, and exchanged their resumption offers. A new
+    /// exchange, are at protocol 0.12.16 (`P2P_RESUME_SINCE`) or later, and exchanged their resumption offers. A new
     /// route then joins the live connection by one signed proof, relayed or direct.
     pub fn resumes_by_proof(&self) -> bool {
         self.move_slot().resume.lock().is_some()

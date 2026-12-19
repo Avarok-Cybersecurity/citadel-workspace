@@ -1,5 +1,5 @@
 //! Reattach v3 for P2P (`docs/plans/zero-rtt-resumption/P2P.md` §3, Issue): when both ends of a
-//! managed pair signed their key exchange at protocol 0.12.15 or later, each issues the other a
+//! managed pair signed their key exchange at protocol 0.12.16 (`P2P_RESUME_SINCE`) or later, each issues the other a
 //! resumption offer over the pair's sealed coordination endpoint, and both then hold the link's
 //! resumption, and its first direct route joins the link by one resume (P2P.md §5): the dialling
 //! end proves, the other admits and commits. A pair whose stages are unsigned exchanges nothing

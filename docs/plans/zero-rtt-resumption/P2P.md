@@ -1,6 +1,7 @@
 # Reattach v3 for peer-to-peer links
 
-Status: core built on `feat/reattach-v3` 0b2835931 (protocol 0.12.15, unreleased), names as in
+Status: built on `feat/reattach-v3-p2p` (protocol 0.12.16, unreleased; 0.12.15 shipped C2S v3
+without any of this), names as in
 API.md. Extends
 DESIGN.md through SWAP.md to P2P; everything not restated here carries over unchanged.
 
@@ -50,7 +51,7 @@ pair).
 
 ## 3. Issue, rotate, resume, commit
 
-**Issue.** When a signed P2P KEX completes and both stages name ≥ 0.12.15, each end sends one
+**Issue.** When a signed P2P KEX completes and both stages name ≥ 0.12.16 (`P2P_RESUME_SINCE`), each end sends one
 sealed (P2P ratchet) `P2pResumeOffer { c0, token, key: ResumeKey }` on the vconn: the first link
 of the chain it issues, the `ResumeToken` it holds that chain under, and its own verifying key for
 the chain it will resume by. Until both offers are counted, neither end offers v3 and the pair
@@ -109,7 +110,7 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
   On QUIC routes (direct and TURN: TURN relays UDP, QUIC stays end to end)
   `transport_binding = export_keying_material("EXPORTER-citadel-resume-p2p-v3", link ‖ resumer,
   32)` is set and compared before any AEAD (phase 1 for P2P, unlike C2S). `quic_binding` stays
-  for pairs below 0.12.15.
+  for pairs below 0.12.16.
 - **Counts.** CUTOVER/REWIND need per-direction frame counts across routes. v3 pairs replace the
   message-only `direct_journal` with a per-vconn `LinkLedger` (`link/journal`, the C2S journal's
   type), counting every sealed P2P frame whatever route carries it. `CUTOVER { sent }`,
@@ -168,16 +169,23 @@ server cannot check a P2P proof, so any peer could then revoke another account's
 | S3 | direct → TURN and QUIC → TCP via the same path | — (S1's control) |
 | S4 | resume after a peer's C2S re-sign-in; no PeerConnect KEX runs | end the vconn on `Disconnect` |
 | T1 | a clone's proof over a consumed link ends the vconn and revokes the device | stale-attempt instead |
-| V1 | a 0.12.14 peer is sent no offer and moves routes as today | offer regardless of version |
+| V1 | a 0.12.15 (C2S-v3-only) peer is sent no offer and no park mark, and its pair stays pre-v3 (`gate`, `seed`, `park` unit tests) | gate on `RESUME_V3_SINCE` |
 
 ## 9. Versions and wire
 
-- Same gate as C2S: `ZERO_RTT_RESUME_SINCE = 0.12.15`, read from each peer's **signed** KEX
-  version (`kex_version`) and, for §6, from the server's version. No new constant.
+- Its own gate, `P2P_RESUME_SINCE = 0.12.16`, one patch after C2S v3 (`RESUME_V3_SINCE =
+  0.12.15`). Release 0.12.15 (agent 0.15.31) shipped C2S v3 without any P2P resumption, so a
+  0.12.15 node is treated as a pre-v3 P2P peer. 0.12.16 is the same next patch the C2S swap
+  (`SWAP_SINCE`, SWAP.md) gates on. Read from each peer's **signed** KEX version (`kex_version`)
+  and, for §6, from the server's version (and, by the server, from each target session's).
+  Every check goes through `v3::p2p::gate`: the offers (and with them a route joining by proof
+  and the journal on every route), the `SessionParked` mark on a server's `Disconnect`, the
+  server routing a `P2pResume`, and a client carrying or adopting parked links. A 0.12.15 peer
+  or server is sent none of them, and its pairs behave as before v3.
 - New P2P frames are `KEEP_ALIVE` `cmd_aux` values sealed under the P2P ratchet, next free after
-  C2S's; a peer below 0.12.15 is never sent one. `PeerSignal::P2pResume` is appended last; a
-  server below 0.12.15 is never sent it.
-- Agent stays 0.15.31; protocol stays 0.12.15.
+  C2S's; a peer below 0.12.16 is never sent one. `PeerSignal::P2pResume` is appended last; a
+  server below 0.12.16 is never sent it.
+- Protocol 0.12.16 (`PATCH_VERSION = 16`); the agent version moves with the release that ships it.
 
 ## 10. Questions, with the recommendation taken
 
@@ -190,4 +198,4 @@ server cannot check a P2P proof, so any peer could then revoke another account's
 | PQ5 | Theft revocation reach? | Local per device (§7); no cross-account report. **Owner to confirm** — it is a security policy, but it only narrows today's behaviour, so work proceeds. |
 | PQ6 | Exporter on P2P QUIC now? | Yes: both ends are Citadel nodes, no TLS proxy between them. |
 | PQ7 | Crossed simultaneous resumes? | `pair_role::leads` wins; the other is refused `Crossed`. |
-| PQ8 | Replace `quic_binding` and `direct_journal`? | For v3 pairs only; keep both for older pairs until the oldest admitted version passes 0.12.15. |
+| PQ8 | Replace `quic_binding` and `direct_journal`? | For v3 pairs only; keep both for older pairs until the oldest admitted version passes 0.12.16. |

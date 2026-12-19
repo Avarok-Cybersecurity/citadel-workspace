@@ -10,7 +10,7 @@
 //!   forging routes between two sessions that asked for each other is all it is trusted with.
 //! - `Confirm` is relayed only along the routes so forged.
 //!
-//! Nothing is sent to a node before `RESUME_V3_SINCE`, which could not decode the signal.
+//! Nothing is sent to a node before `P2P_RESUME_SINCE`, which could not decode the signal.
 
 use super::super::peer_cmd_packet::{
     reply_to_sender, reply_to_sender_err, route_signal_and_register_ticket_forwards_with_lock,
@@ -18,11 +18,11 @@ use super::super::peer_cmd_packet::{
 };
 use super::post_connect::forge_routes;
 use super::relay_consent::unconsented_relay;
-use crate::constants::RESUME_V3_SINCE;
 use crate::error::NetworkError;
 use crate::prelude::{PeerConnectionType, PeerSignal};
 use crate::proto::link::reattach::v3::answer::ResumeAnswer;
 use crate::proto::link::reattach::v3::frame::decode_answer;
+use crate::proto::link::reattach::v3::p2p::gate;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_crafter;
 use crate::proto::packet_processor::PrimaryProcessorResult;
@@ -72,7 +72,7 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
     }
     if !session
         .session_manager
-        .all_signed_in_since(target_cid, RESUME_V3_SINCE)
+        .all_signed_in_since(target_cid, gate::SINCE)
     {
         return refuse("the peer has no session that resumes links");
     }

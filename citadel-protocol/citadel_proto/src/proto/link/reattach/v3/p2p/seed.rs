@@ -2,7 +2,7 @@
 //! key exchange completes, before any path work.
 
 use super::link::P2pLink;
-use crate::constants::{protocol_version_at_least, RESUME_V3_SINCE};
+use super::gate;
 use crate::proto::link::reattach::v3::wire::Side;
 use crate::proto::link::ResponderId;
 use crate::proto::peer::kex_auth::{KexAuth, PeerKexIdentity};
@@ -25,7 +25,7 @@ pub(crate) fn signer_id(auth: &KexAuth) -> ResponderId {
 }
 
 /// The seed of `side`'s end of `link`, or `None` when the pair does not resume by v3: an end
-/// that signed nothing has no identity to issue under, and a peer before `RESUME_V3_SINCE` (by
+/// that signed nothing has no identity to issue under, and a peer before `P2P_RESUME_SINCE` (by
 /// its signed version) takes no part. `own` is the id of the key this end signed its stage with.
 pub(crate) fn seed(
     link: P2pLink,
@@ -38,7 +38,7 @@ pub(crate) fn seed(
         PeerKexIdentity::Signed { identity_key, .. } => identity_key,
         PeerKexIdentity::Unsigned => return None,
     };
-    if !protocol_version_at_least(peer_protocol_version, RESUME_V3_SINCE) {
+    if !gate::takes_part(peer_protocol_version) {
         return None;
     }
     Some(ResumeSeed {
@@ -75,9 +75,9 @@ mod tests {
         }
     }
 
-    /// Control: drop the version check, and the 0.12.14 peer is seeded.
+    /// Control: gate on `RESUME_V3_SINCE`, and the 0.12.15 peer is seeded and sent offers.
     #[test]
-    fn only_a_signed_pair_at_resume_v3_resumes() {
+    fn only_a_signed_pair_at_p2p_resume_resumes() {
         let now = Some(*PROTOCOL_VERSION);
         let seeded = seed(LINK, Side::Initiator, Some(own()), Some(&signed()), now).unwrap();
         assert_eq!(
@@ -90,7 +90,7 @@ mod tests {
                 Side::Initiator,
                 Some(own()),
                 Some(&signed()),
-                version(14)
+                version(15)
             ),
             None
         );

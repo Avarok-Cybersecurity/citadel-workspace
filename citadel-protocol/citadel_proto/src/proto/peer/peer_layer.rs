@@ -1068,7 +1068,7 @@ pub enum PeerSignal {
         message: citadel_user::auth::pq::messages::ManagementMessage,
     },
     /// A link parked across a C2S session's replacement resumes by proof (reattach v3, P2P.md
-    /// §6.3). Appended: sent only to and through nodes at `RESUME_V3_SINCE` or later.
+    /// §6.3). Appended: sent only to and through nodes at `P2P_RESUME_SINCE` or later.
     P2pResume {
         peer_conn_type: PeerConnectionType,
         step: super::p2p_resume_step::P2pResumeStep,
