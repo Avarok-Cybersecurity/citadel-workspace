@@ -13,8 +13,9 @@ pub(crate) struct ParkSlot {
     parked: watch::Sender<Option<u64>>,
     /// The resuming end: where the peer's answer to its resume goes (`link::p2p::resume_relayed`).
     answer: Mutex<Option<oneshot::Sender<Vec<u8>>>>,
-    /// The issuing end: the ratchet version of the resume it answered, whose confirmation commits.
-    answered_at: Mutex<Option<u32>>,
+    /// The issuing end: the ratchet version of the resume it answered, whose confirmation commits,
+    /// and how many of this end's messages the resumer said it holds.
+    answered_at: Mutex<Option<(u32, u64)>>,
 }
 
 // By hand: the browser's `Mutex` has no `Debug`.
@@ -72,13 +73,14 @@ impl ParkSlot {
             .is_some_and(|waiting| waiting.send(answer).is_ok())
     }
 
-    /// The issuing end answered a resume sealed at `version`.
-    pub(crate) fn answered(&self, version: u32) {
-        *self.answered_at.lock() = Some(version);
+    /// The issuing end answered a resume sealed at `version`, whose resumer holds `received` of
+    /// this end's messages.
+    pub(crate) fn answered(&self, version: u32, received: u64) {
+        *self.answered_at.lock() = Some((version, received));
     }
 
-    /// The version of the resume this end answered, taken once by its confirmation.
-    pub(crate) fn take_answered(&self) -> Option<u32> {
+    /// The resume this end answered, taken once by its confirmation.
+    pub(crate) fn take_answered(&self) -> Option<(u32, u64)> {
         self.answered_at.lock().take()
     }
 

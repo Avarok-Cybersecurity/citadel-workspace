@@ -43,7 +43,7 @@ pub(crate) fn on_step<R: Ratchet, T: PlatformOps>(
         }
         P2pResumeStep::Present(_) => {}
         P2pResumeStep::Confirm(seal) => {
-            let Some(version) = path.park_slot().take_answered() else {
+            let Some((version, received)) = path.park_slot().take_answered() else {
                 return;
             };
             let held = held(session, peer_cid);
@@ -54,7 +54,10 @@ pub(crate) fn on_step<R: Ratchet, T: PlatformOps>(
                         .with_resumption(|end| confirmed(end, &ratchet, &seal))
                 })
                 .flatten();
-            if committed.is_some() && path.park_slot().unpark() {
+            let resent = committed.and_then(|_| {
+                inner_state!(session.state_container).resend_from(peer_cid, received)
+            });
+            if resent.is_some() && path.park_slot().unpark() {
                 log::info!(target: "citadel", "The parked link with {peer_cid} resumed by proof");
             }
         }
@@ -76,15 +79,19 @@ fn admit<R: Ratchet, T: PlatformOps>(
         .ok_or_else(|| NetworkError::msg("not a managed node"))?;
     let frame = decode_resume(&BytesMut::from(bytes))
         .ok_or_else(|| NetworkError::msg("not a resume"))??;
+    let received = inner_state!(session.state_container)
+        .delivered_from(peer_cid)
+        .ok_or_else(|| NetworkError::msg("no link"))?;
     let held = held(session, peer_cid);
     let (r, nonce) = (random_bytes(), random_bytes());
     let answered = path
         .move_slot()
-        .with_resumption(|end| answer(end, &frame, None, now, &held, 0, r, nonce))
+        .with_resumption(|end| answer(end, &frame, None, now, &held, received, r, nonce))
         .unwrap_or(Err(ResumeRefusal::NotHeld));
     let reply = match answered {
         Ok(answered) => {
-            path.park_slot().answered(frame.binding.ratchet_version);
+            path.park_slot()
+                .answered(frame.binding.ratchet_version, frame.binding.received);
             ResumeAnswer::Resumed(answered.sealed)
         }
         Err(reason) => {

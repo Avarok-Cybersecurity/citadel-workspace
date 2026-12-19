@@ -670,6 +670,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
                 ledger,
                 revfs_keys,
                 p2p_kex_identity,
+                session_init_params.journal,
             ),
             to_primary_stream: DualLateInit::default(),
             state,
@@ -2293,15 +2294,19 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
                                         let weight = crate::proto::send_credit::weight(&other);
                                         // Queued only once the stream is within its flow window, so a
                                         // peer that reads slowly holds the application's sends back.
-                                        let (stream, parked) = {
+                                        let (stream, parked, journal) = {
                                             let state = inner_state!(this.state_container);
                                             let target = virtual_connection_type.get_target_cid();
-                                            (state.get_preferred_stream(target).cloned(), state.parked_path(target))
+                                            (state.get_preferred_stream(target).cloned(), state.parked_path(target), state.journal_for(target).cloned())
                                         };
-                                        // A parked link sends nothing until its peer resumes it (P2P.md §6.1).
+                                        // A parked link sends nothing until its peer resumes it (P2P.md §6.1),
+                                        // and a full journal nothing until the peer acknowledges.
                                         let ready = |stream: OutboundPrimaryStreamSender| async move {
                                             if let Some(parked) = parked {
                                                 parked.park_slot().running().await;
+                                            }
+                                            if let Some(journal) = journal {
+                                                crate::proto::peer::link_journal::room(&journal).await;
                                             }
                                             stream.room().await
                                         };

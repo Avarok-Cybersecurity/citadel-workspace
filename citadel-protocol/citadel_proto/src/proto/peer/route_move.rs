@@ -3,7 +3,7 @@
 //!
 //! The new route is open, bound and sealed before this runs; it then replaces the old one in
 //! the connection's slot in one step, and every message the peer has not acknowledged is sent
-//! again on it ahead of anything new ([`DirectJournal`]), so nothing in flight on the old route
+//! again on it ahead of anything new ([`LinkJournal`]), so nothing in flight on the old route
 //! is lost and the receiver drops the copies it already delivered. Unlike an upgrade's attach,
 //! no tie-breaker runs: both ends agreed the move and open the same connection.
 //!
@@ -11,7 +11,7 @@
 //! (once both ends have moved) or keeps it warm, carrying nothing (a TURN allocation kept until
 //! the call ends, owner decision 3).
 
-use crate::proto::peer::direct_journal::{DirectJournal, JournaledMessage};
+use crate::proto::peer::link_journal::{JournaledMessage, LinkJournal};
 use crate::proto::peer::p2p_conn_handler::DirectP2PRemote;
 use bytes::BytesMut;
 
@@ -30,7 +30,7 @@ pub(crate) fn move_onto(
     mut provisional: DirectP2PRemote,
     from_route: u64,
     peer_cid: u64,
-    journal: &mut DirectJournal,
+    journal: &mut LinkJournal,
     reseal: impl Fn(&JournaledMessage) -> Option<BytesMut>,
 ) -> Result<DirectP2PRemote, MoveRefused> {
     if slot.as_ref().map(|r| r.route_id) != Some(from_route) {

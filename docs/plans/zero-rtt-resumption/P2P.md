@@ -14,7 +14,7 @@ a direct QUIC route, or a TURN route.
 | Event | Today (file) | Gap |
 |---|---|---|
 | C2S stream drops, server holds the session, client reattaches | vconns and relay entries survive; relayed frames wait in the held session's queue (`link/reattach/serve.rs`, `link/swap.rs`) | none |
-| Direct route dies | falls back to the relay, resealing unacked messages (`link/p2p/stream_end.rs`, `peer/direct_journal.rs`) | messages only (GROUP_HEADER_ACK); other frame kinds can be lost; no count-exact cutover |
+| Direct route dies | falls back to the relay, resealing unacked messages (`link/p2p/stream_end.rs`, `peer/link_journal.rs`, formerly the `direct_journal` module) | messages only (GROUP_HEADER_ACK); other frame kinds can be lost; no count-exact cutover |
 | Direct ↔ TURN | make-before-break, bound by certificate names over the sealed coordination stream (`link/p2p/moves.rs`, `peer/quic_binding.rs`) | one relayed round trip per move to bind; QUIC only |
 | Relay → direct after a punch | attach by `quic_binding`, journal resend | same as above |
 | Either end's C2S **session** ends (grace expiry, `NotHeld`, re-sign-in) | server tears down both relay entries and signals `Disconnect`; the peer ends the vconn and keeps the ratchet only for `STALE_P2P_RATCHET_TTL` (`session_manager.rs:1170-1262`, `state_container/vconn_end.rs`) | the whole P2P link is lost: a fresh signed KEX (PeerConnect) on every C2S re-sign-in |

@@ -38,7 +38,7 @@
 //! - File transfers are encrypted end-to-end
 
 use self::includes::*;
-use crate::proto::peer::direct_journal::DirectJournal;
+use crate::proto::peer::link_journal::SharedJournal;
 use crate::proto::peer::negotiation::floor::MessageFloor;
 use crate::proto::peer::p2p_path::P2pPathCell;
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
@@ -156,6 +156,7 @@ mod group_owners;
 mod group_state_saving;
 pub(crate) mod inbound_group_bounds;
 mod inbound_transfer;
+mod link_resend;
 mod liveness;
 mod monitoring;
 mod outbound_group_expiry;
@@ -185,6 +186,9 @@ pub struct StateContainerInner<R: Ratchet> {
     pub(crate) revfs_keys: Option<citadel_crypt::revfs_seal::RevfsKeys>,
     /// The accounts' identity keys and pins for P2P key exchanges; `None` when the node was given none.
     pub(crate) p2p_kex_identity: Option<crate::proto::peer::kex_auth::P2pKexIdentities>,
+    /// The node's journal bounds (`LinkPolicy.journal`), for each P2P link's journal; `None` on a
+    /// legacy node.
+    pub(crate) journal_bound: Option<citadel_link::JournalPolicy>,
     pub(super) pre_connect_state: PreConnectState<R>,
     pub(super) node_remote: NodeRemote<R>,
     /// No hashmap here, since register is only for a single target
@@ -474,7 +478,7 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     /// Shared with the application's `PeerChannel`.
     pub(crate) p2p_path: P2pPathCell,
     /// Messages sent over the direct route and not yet acknowledged, re-sent when that route ends.
-    pub(crate) direct_journal: citadel_io::Mutex<DirectJournal>,
+    pub(crate) link_journal: SharedJournal,
     /// The direct route under probe (a candidate not yet carrying traffic, or the promoted
     /// route), where probes are answered and answers delivered. See `peer::direct_probe`.
     pub(crate) direct_probe: Option<crate::proto::peer::direct_probe_link::DirectProbeLink>,
@@ -693,10 +697,12 @@ impl<R: Ratchet> StateContainerInner<R> {
         ledger: crate::proto::session_ledger::SessionLedger,
         revfs_keys: Option<citadel_crypt::revfs_seal::RevfsKeys>,
         p2p_kex_identity: Option<crate::proto::peer::kex_auth::P2pKexIdentities>,
+        journal_bound: Option<citadel_link::JournalPolicy>,
     ) -> StateContainer<R> {
         let inner = Self {
             revfs_keys,
             p2p_kex_identity,
+            journal_bound,
             outgoing_peer_connect_attempts: Default::default(),
             peer_closings: Default::default(),
             peer_turn_configs: Default::default(),

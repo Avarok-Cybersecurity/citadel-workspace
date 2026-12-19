@@ -1,6 +1,6 @@
 //! A journaled message re-sent after its route ended must be accepted by the receiver however far
 //! the receiver's anti-replay window has moved since it was first sealed (see
-//! `peer::direct_journal`).
+//! `peer::link_journal`).
 #![cfg(test)]
 
 use crate::constants::HDP_HEADER_BYTE_LEN;
@@ -8,7 +8,7 @@ use crate::proto::outbound_sender::{unbounded, OutboundPacket, OutboundPrimarySt
 use crate::proto::packet::HdpHeader;
 use crate::proto::packet_crafter::group::{reseal, seal};
 use crate::proto::packet_crafter::ObjectTransmitter;
-use crate::proto::peer::direct_journal::DirectJournal;
+use crate::proto::peer::link_journal::LinkJournal;
 use crate::proto::remote::Ticket;
 use crate::proto::state_container::virtual_connections::resealer;
 use crate::proto::state_container::VirtualTargetType;
@@ -114,7 +114,7 @@ fn more_than_a_window_of_unacknowledged_messages_crosses_to_the_relay_once_and_i
         session_cid: sender.get_cid(),
         peer_cid: receiver.get_cid(),
     };
-    let journal = citadel_io::Mutex::new(DirectJournal::default());
+    let journal = citadel_io::Mutex::new(LinkJournal::new(None));
     let (direct_tx, mut direct_rx) = unbounded();
     let direct = OutboundPrimaryStreamSender::from(direct_tx);
     for group in 0..TOTAL {

@@ -113,11 +113,14 @@ async fn resume<R: Ratchet, T: PlatformOps>(
     let ratchet = held
         .at(held.latest())
         .ok_or_else(|| NetworkError::msg("no live P2P ratchet"))?;
+    let received = inner_state!(session.state_container)
+        .delivered_from(peer_cid)
+        .ok_or_else(|| NetworkError::msg("no link"))?;
     let new_path = NewPath {
         mode: ResumeMode::Redial,
         path_nonce: random_bytes(),
         transport_binding: None,
-        received: 0,
+        received,
         resend_floor: 0,
         sent: 0,
         rekey_abandoned: false,
@@ -145,11 +148,15 @@ async fn resume<R: Ratchet, T: PlatformOps>(
             return Err(NetworkError::msg(format!("refused: {reason:?}")))
         }
     };
-    let (confirm, _) = path
+    let (confirm, answer) = path
         .move_slot()
         .with_resumption(|end| resumed(end, &ratchet, &frame, &sealed))
         .ok_or_else(|| NetworkError::msg("no chain to resume by"))??;
     send(session, peer_cid, P2pResumeStep::Confirm(confirm), ticket)?;
+    // What the peer lacks goes before anything new: new sends wait for the unpark.
+    inner_state!(session.state_container)
+        .resend_from(peer_cid, answer.received)
+        .ok_or_else(|| NetworkError::msg("the link ended"))?;
     let _ = path.park_slot().unpark();
     Ok(())
 }

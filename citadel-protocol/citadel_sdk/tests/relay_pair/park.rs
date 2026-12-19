@@ -54,8 +54,9 @@ async fn resumable(p2p: &PeerConnectSuccess<StackedRatchet>, me: usize) {
     .unwrap_or_else(|_| panic!("peer {me}: the link never resumed by proof"));
 }
 
-/// Settles the link, so a cut loses nothing in flight: each end sends one message and reads the
-/// other's, then peer 0 leads a rekey round to its end. A message may start a round, and a round
+/// Settles the link, so each scenario starts with nothing in flight (what is in flight at a cut
+/// is the link journal's, `a_resumed_link_loses_nothing_sent_across_the_cut`): each end sends one
+/// message and reads the other's, then peer 0 leads a rekey round to its end. A message may start a round, and a round
 /// ends with the loser's `LeaderCanFinish` to the leader; peer 0's own round begins only once no
 /// other runs, so when it returns, neither end has anything on its way.
 async fn settle(
@@ -105,6 +106,11 @@ pub async fn expire_server_hold(server_clock: &ManualClock, done: impl Fn() -> b
 /// Runs the pair: each end registers, signs in, links with the other and waits until the link
 /// resumes by proof, then runs `body`.
 pub async fn run_parked(body: Body) {
+    run_parked_with(|_| {}, body).await
+}
+
+/// [`run_parked`], with the peers' link policy as `edit` leaves the test policy.
+pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
     citadel_logging::setup_log();
     TestBarrier::setup(2);
     let server_clock = ManualClock::new();
@@ -166,7 +172,7 @@ pub async fn run_parked(body: Body) {
         let _ = builder
             .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
             .with_direct_path(DirectPathPolicy::CONSERVATIVE)
-            .with_link_manager(citadel_sdk::test_common::managed(clock))
+            .with_link_manager(peer_links(clock, edit))
             .with_p2p_kex_identity(port)
             .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level());
         let client = builder.build(kernel).unwrap();
@@ -186,6 +192,13 @@ pub async fn run_parked(body: Body) {
     .await
     .expect("the test timed out");
     assert!(result.is_ok(), "{result:?}");
+}
+
+/// A peer's links on `clock`, under the test policy as `edit` leaves it.
+fn peer_links(clock: Arc<ManualClock>, edit: fn(&mut LinkPolicy)) -> LinkManagerMode {
+    let mut policy = citadel_sdk::test_common::localhost_link_policy();
+    edit(&mut policy);
+    LinkManagerMode::Managed(ManagedLinks::new(clock, policy).expect("a valid test policy"))
 }
 
 /// Links with `peer` over the server relay only.
