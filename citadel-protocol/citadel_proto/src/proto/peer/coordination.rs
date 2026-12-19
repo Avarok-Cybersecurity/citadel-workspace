@@ -42,6 +42,13 @@ pub(crate) const PATH_MOVE: Topic = Topic::new(0x5032_000B);
 /// A sideways move's steps: each end's terms, the start of the stage, each end's outcome.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) const PATH_MOVE_STEP: Topic = Topic::new(0x5032_000C);
+/// Each end of a pair that resumes by proof sends its resumption offer once
+/// (`link::reattach::v3::p2p::offer`).
+#[cfg(not(target_family = "wasm"))]
+pub(crate) const P2P_RESUME_OFFER: Topic = Topic::new(0x5032_000D);
+/// A new route of a pair that resumes by proof joins its link by one resume (`link::p2p::resume`).
+#[cfg(not(target_family = "wasm"))]
+pub(crate) const P2P_PATH_RESUME: Topic = Topic::new(0x5032_000E);
 /// [`LINK_MODE`] as a node before protocol 0.12.12 sends it: on [`PATH_LOST`]'s id, which it
 /// shared by mistake. Kept only to meet such a node.
 const LINK_MODE_SHARED_WITH_PATH_LOST: Topic = Topic::new(0x5032_0005);

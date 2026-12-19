@@ -65,16 +65,7 @@ impl QuicBinding {
             log::warn!(target: "citadel", "P2P QUIC connection is transport-unbound: the peer predates certificate binding, so only the session's encryption protects it");
             return Ok(TransportBinding::Unbound);
         }
-        let conn = match stream {
-            GenericNetworkStream::P2P(_, _, _, conn, _) => conn.as_ref(),
-            _ => None,
-        };
-        let seen = conn
-            .and_then(peer_certificate_digest)
-            .map(|remote| Fingerprints {
-                local: self.identity.digest(),
-                remote,
-            });
+        let seen = seen(self.identity.digest(), stream);
         let topic = app.on(QUIC_CERT_BINDING);
         let peer = match timeout(P2P_STAGE_TIMEOUT, topic.sync_exchange_payload(seen)).await {
             Ok(Ok(peer)) => peer,
@@ -92,6 +83,17 @@ impl QuicBinding {
         })?;
         Ok(TransportBinding::Bound)
     }
+}
+
+/// The certificates an end that presented `local` sees on `stream`'s connection: its own, and
+/// the peer's.
+pub(crate) fn seen(local: [u8; 32], stream: &GenericNetworkStream) -> Option<Fingerprints> {
+    let conn = match stream {
+        GenericNetworkStream::P2P(_, _, _, conn, _) => conn.as_ref(),
+        _ => None,
+    };
+    conn.and_then(peer_certificate_digest)
+        .map(|remote| Fingerprints { local, remote })
 }
 
 /// Whether what this end `seen` and what the `peer` saw describe one connection with nothing in

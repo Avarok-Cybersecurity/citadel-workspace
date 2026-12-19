@@ -75,3 +75,12 @@ impl Challenge {
 pub(crate) fn exported<R: Ratchet>(ratchet: &R) -> Result<[u8; 32], NetworkError> {
     ratchet.export_secret(CHAIN_DOMAIN, &[])
 }
+
+/// `s_v` of a P2P ratchet, whose two ends carry different CIDs: exported without the CID, under
+/// `pair`, the link's ids in its place.
+pub(crate) fn exported_for_pair<R: Ratchet>(
+    ratchet: &R,
+    pair: &[u8],
+) -> Result<[u8; 32], NetworkError> {
+    ratchet.export_pair_secret(CHAIN_DOMAIN, pair)
+}

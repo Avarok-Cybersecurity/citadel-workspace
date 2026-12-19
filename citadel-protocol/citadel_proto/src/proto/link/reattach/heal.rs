@@ -18,6 +18,7 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::{CertVerification, NetworkError, WebSocketEndpoint};
 use citadel_link::{LinkPolicy, Role};
+use std::sync::atomic::Ordering;
 
 /// How a client dialled its server, to dial it again the same way.
 #[derive(Clone, Debug)]
@@ -183,6 +184,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                 return Some(stream);
             }
             Ok(Attempt::Refused(reason) | Attempt::RefusedUnsealed(reason)) => {
+                session.ended_involuntarily.store(true, Ordering::SeqCst);
                 report(session, cid, attempt, HealStep::Refused { reason });
                 return None;
             }
@@ -201,6 +203,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             }
         }
     }
+    session.ended_involuntarily.store(true, Ordering::SeqCst);
     report(session, cid, attempt, HealStep::GaveUp);
     None
 }

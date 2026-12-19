@@ -139,6 +139,12 @@ pub const RESUME_V3_SINCE: (u8, u8, u8) = (0, 12, 15);
 /// server reads them after its answer, skips by count what it already has, and commits on the
 /// confirmation. Between two ends at or after it; a 0.12.15 end keeps the 1-RTT heal.
 pub const SWAP_SINCE: (u8, u8, u8) = (0, 12, 16);
+/// Reattach v3 for P2P links (docs/plans/zero-rtt-resumption/P2P.md): resumption offers, a new
+/// route joining its link by proof, a link parked across its peer's involuntary session end
+/// (`DisconnectReason::SessionParked`), `PeerSignal::P2pResume` and the per-link journal on every
+/// route. Not in 0.12.15, which ships C2S v3 alone: a 0.12.15 peer or server is sent none of it,
+/// and its pairs keep the pre-v3 behaviour.
+pub const P2P_RESUME_SINCE: (u8, u8, u8) = (0, 12, 16);
 
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).

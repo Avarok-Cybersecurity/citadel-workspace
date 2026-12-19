@@ -61,6 +61,12 @@ struct Tentative {
     /// A Migrate's: until then no rekey moves the chain, as its client may still hold the link
     /// it answered (SWAP.md §2, "The freeze").
     frozen_until: Option<Millis>,
+    /// When it was admitted and answered: a P2P end remembers its next link until a lookahead
+    /// window past this ([`ResumeHolds::with_lookahead`]).
+    at: Millis,
+    /// Its path did not confirm in time: no confirmation commits it any more, though a P2P end
+    /// still admits a proof over its next link within the lookahead window.
+    abandoned: bool,
     /// The index the commit installs: one past the link the resume answered.
     next_n: u64,
     pending: Pending,
@@ -90,6 +96,9 @@ pub(crate) struct ResumeHolds {
     rate: ResumeRate,
     /// The longest a Migrate freezes the chain: its seal deadline.
     freeze: Duration,
+    /// P2P only (P2P.md §6, "Lost confirmation"): how long an answered attempt's next link stays
+    /// admissible after its confirmation was lost. `None` for C2S, whose behaviour is unchanged.
+    lookahead: Option<Duration>,
     held: HashMap<LinkName, Held>,
 }
 
@@ -106,7 +115,17 @@ impl ResumeHolds {
             grace,
             rate,
             freeze,
+            lookahead: None,
             held: HashMap::new(),
+        }
+    }
+
+    /// A P2P end's holds: an answered attempt's next link, and only that one, stays admissible
+    /// for `window` after the answer, as if its lost confirmation had arrived.
+    pub(crate) fn with_lookahead(self, window: Duration) -> Self {
+        Self {
+            lookahead: Some(window),
+            ..self
         }
     }
 
@@ -169,42 +188,6 @@ impl ResumeHolds {
         self.held.get(key).is_some_and(|held| held.key.is_some())
     }
 
-    /// A rekey landed at `latest`, at `now`: the next link is `derive(n + 1, c_n)`. The current
-    /// one stays acceptable until the client acknowledges its successor, and until then no further
-    /// link is issued: an honest client is never more than one link behind, so one two back is
-    /// theft. While an admitted Migrate freezes the chain, the rekey is held instead: it neither
-    /// moves the chain nor drops the Migrate ([`Self::take_held_rotation`]).
-    pub(crate) fn rotate(
-        &mut self,
-        key: &LinkName,
-        token: &ResumeToken,
-        (latest, now): (u32, Millis),
-        derive: impl FnOnce(u64, &Challenge) -> Challenge,
-    ) -> Option<u64> {
-        let held = self.of(key, token).filter(|held| held.previous.is_none())?;
-        let frozen = held.tentative.as_ref().and_then(|t| t.frozen_until);
-        if frozen.is_some_and(|until| now < until) {
-            held.rotation_held = true;
-            return None;
-        }
-        held.rotation_held = false;
-        let n = held.current.n + 1;
-        held.previous = Some(held.current);
-        held.current = Link {
-            n,
-            c: derive(n, &held.current.c),
-            issued_at: latest,
-        };
-        held.tentative = None;
-        Some(n)
-    }
-
-    /// Whether a rekey was held by a Migrate's freeze, which ended (commit or abandonment).
-    pub(crate) fn take_held_rotation(&mut self, key: &LinkName) -> bool {
-        let held = self.held.get_mut(key);
-        held.is_some_and(|held| std::mem::take(&mut held.rotation_held))
-    }
-
     /// The client counted the frame that carried link `n`: its predecessor retires.
     pub(crate) fn acknowledged(&mut self, key: &LinkName, token: &ResumeToken, n: u64) {
         if let Some(held) = self.of(key, token).filter(|held| held.current.n == n) {
@@ -239,3 +222,5 @@ impl ResumeHolds {
 
 #[path = "admit.rs"]
 mod admit;
+#[path = "admission_rekey.rs"]
+mod rekey;

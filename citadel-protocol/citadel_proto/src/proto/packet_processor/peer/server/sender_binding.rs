@@ -23,6 +23,7 @@ pub(crate) fn as_sent_by(mut signal: PeerSignal, sender: u64) -> PeerSignal {
         | PeerSignal::DeregistrationSuccess { peer_conn_type }
         | PeerSignal::Kex { peer_conn_type, .. }
         | PeerSignal::WebRtcSignaling { peer_conn_type, .. }
+        | PeerSignal::P2pResume { peer_conn_type, .. }
         | PeerSignal::SignalError {
             peer_connection_type: peer_conn_type,
             ..

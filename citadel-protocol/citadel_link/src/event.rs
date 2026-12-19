@@ -104,6 +104,11 @@ pub enum DisconnectReason {
         setting: SettingId,
         reason: RenegotiationReason,
     },
+    /// Sent by the server, never by a peer: the peer's C2S session ended involuntarily (its hold's
+    /// grace expired, or the same device's newer sign-in displaced it), so a link that resumes by
+    /// proof is parked for the grace rather than ended (reattach v3, P2P.md §6.1). Appended, and
+    /// sent only to nodes at or after `P2P_RESUME_SINCE`.
+    SessionParked,
 }
 
 /// Why a link truly closed (§7.3).

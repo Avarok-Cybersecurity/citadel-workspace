@@ -13,6 +13,7 @@ pub(crate) mod frame;
 pub(crate) mod heal;
 pub(crate) mod key;
 pub(crate) mod migrate;
+pub(crate) mod p2p;
 pub(crate) mod rotation;
 pub(crate) mod serve;
 mod serve_migrate;

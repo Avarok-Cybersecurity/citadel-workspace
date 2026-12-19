@@ -19,49 +19,9 @@ mod relay_pair;
 #[cfg(feature = "localhost-testing")]
 use common::group;
 #[cfg(feature = "localhost-testing")]
-#[path = "../common/byte_stream.rs"]
-mod byte_stream;
+mod helpers;
 #[cfg(feature = "localhost-testing")]
-#[path = "../../../citadel_wire/tests/common/coturn.rs"]
-mod coturn;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/dials.rs"]
-#[allow(dead_code)]
-mod dials;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/disk_holder.rs"]
-mod disk_holder;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/host_sql_server.rs"]
-mod host_sql_server;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/kex_identity.rs"]
-#[allow(dead_code)]
-mod kex_identity;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/key_epoch_log.rs"]
-#[allow(dead_code)]
-mod key_epoch_log;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/lane.rs"]
-#[allow(dead_code)]
-mod lane;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/negotiation_shell.rs"]
-#[allow(dead_code)]
-mod shell;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/negotiation_shell_parts.rs"]
-#[allow(dead_code)]
-mod shell_parts;
-#[cfg(feature = "localhost-testing")]
-#[path = "../../../citadel_user/tests/common/sqlite_host.rs"]
-#[allow(dead_code)]
-mod sqlite_host;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/key_epoch_steps.rs"]
-#[allow(dead_code)]
-mod steps;
+use helpers::*;
 
 mod a_byte_stream_at_its_edges;
 mod a_byte_stream_carries_bytes_between_peers;
@@ -75,6 +35,7 @@ mod a_dead_path_is_healed_on_request;
 mod a_dial_back_during_the_first_exchange_connects_both_ends;
 mod a_dial_over_a_live_link_is_answered;
 mod a_disconnect_reason_crosses_the_server;
+mod a_displaced_session_parks_its_links;
 mod a_dropped_link_redialled_from_both_ends_connects;
 mod a_duplicate_dial_does_not_outlive_its_link;
 mod a_group_message_sealed_across_a_removal_is_read;
@@ -101,7 +62,10 @@ mod a_message_lost_with_its_link_is_sent_again;
 mod a_message_overtakes_a_transfer_on_a_slow_link;
 mod a_message_sent_again_is_relayed_once;
 mod a_migrate_never_pauses_traffic;
+mod a_misrelayed_resume_is_refused;
 mod a_p2p_key_exchange_is_signed_by_each_identity;
+mod a_parked_link_resumes_on_the_next_sign_in;
+mod a_parked_link_waits_for_its_peer;
 mod a_peer_that_stops_at_once_delivers_what_it_sent;
 mod a_reattach_altered_in_flight_is_refused;
 mod a_reattach_completes_a_login_whose_ack_was_lost;
@@ -120,6 +84,9 @@ mod a_replaced_udp_channel_spares_its_successor;
 mod a_replay_past_what_the_log_keeps_is_named;
 mod a_restarted_client_presents_its_stored_resume_token;
 mod a_resume_cannot_be_diverted;
+mod a_resume_redirected_to_a_third_peer_is_refused;
+mod a_resume_that_cannot_complete_ends_on_time;
+mod a_resumed_link_loses_nothing_sent_across_the_cut;
 mod a_returning_member_is_replayed_turn_by_turn;
 mod a_second_dial_keeps_the_live_udp_offer;
 mod a_server_chooses_whether_transient_accounts_are_allowed;
@@ -128,6 +95,7 @@ mod a_session_migrates_onto_webtransport;
 mod a_session_migrates_without_losing_a_frame;
 mod a_session_releases_what_it_held;
 mod a_session_survives_its_link_being_cut;
+mod a_signed_pair_resumes_by_proof;
 mod a_slow_group_does_not_hold_another_groups_messages;
 mod a_slow_server_does_not_hold_up_other_connects;
 mod a_slow_store_paces_the_sender;

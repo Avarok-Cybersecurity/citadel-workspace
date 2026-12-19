@@ -130,6 +130,15 @@ impl<T> OrderedChannel<T> {
         }
     }
 
+    /// How many ids were delivered in order: every id below it. A resumed link tells its peer
+    /// this count, sealed, and the peer re-sends from it.
+    pub fn delivered(&self) -> u64 {
+        self.state
+            .lock()
+            .last_message_received
+            .map_or(0, |last| last + 1)
+    }
+
     /// Number of out-of-order packets currently held in the reorder buffer. Exposed for tests that
     /// assert the buffer does not retain duplicates.
     #[cfg(test)]

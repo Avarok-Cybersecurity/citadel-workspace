@@ -79,7 +79,9 @@ pub const MINOR_VERSION: u8 = 12;
 // 14 -> 15: a reattach's proof covers its journal counts, and the server's answer is sealed
 // (`REATTACH_INTEGRITY_SINCE`), and a session resumes by signed proof over a challenge chain
 // (`RESUME_V3_SINCE`).
-// 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`).
+// 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`), and a P2P
+// link resumes by signed proof, on a new route and across a C2S session's replacement, with a
+// per-link journal (`P2P_RESUME_SINCE`).
 pub const PATCH_VERSION: u8 = 16;
 
 #[path = "constants_since.rs"]

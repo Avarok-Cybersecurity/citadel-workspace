@@ -562,6 +562,9 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 ticket,
                             );
                             session.send_to_primary_stream(None, success_ack)?;
+                            // Links the account's previous session carried resume on this one.
+                            #[cfg(not(target_family = "wasm"))]
+                            crate::proto::link::p2p::carry::adopt(session);
 
                             let connect_success = NodeResult::ConnectSuccess(ConnectSuccess {
                                 ticket: kernel_ticket,
