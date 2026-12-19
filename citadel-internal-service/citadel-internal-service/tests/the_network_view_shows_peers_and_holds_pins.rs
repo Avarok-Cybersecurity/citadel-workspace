@@ -60,7 +60,7 @@ mod tests {
             node.metadata.peer_path.as_ref().map(|p| p.current),
             Some(PathCategory::Direct)
         );
-        // The node's own policy, per class: media starts on our relay, messaging on Direct.
+        // The node's own policy, per class: both start on Direct (the owner's ranking of 2026-12-18).
         let policy = view.topology.policy.as_ref().expect("the session's policy");
         let first = |class| {
             policy
@@ -71,7 +71,7 @@ mod tests {
         };
         assert_eq!(
             first(TrafficClassReport::Unreliable),
-            Some(PathCategory::OwnedRelay)
+            Some(PathCategory::Direct)
         );
         assert_eq!(
             first(TrafficClassReport::Reliable),
