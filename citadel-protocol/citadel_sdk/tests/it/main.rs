@@ -89,6 +89,7 @@ mod a_joiner_reads_everything_sent_after_its_channel_opens;
 mod a_key_round_above_the_maximum_is_not_built;
 mod a_late_credentialed_login_is_a_timeout;
 mod a_level_above_the_maximum_is_refused;
+mod a_link_lost_with_its_resume_key_still_heals;
 mod a_live_route_moves_between_direct_and_turn;
 mod a_login_reports_success_with_its_peers_in_place;
 mod a_lost_direct_route_is_not_a_disconnect;

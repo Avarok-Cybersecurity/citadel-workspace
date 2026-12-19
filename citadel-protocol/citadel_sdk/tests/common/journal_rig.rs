@@ -39,6 +39,16 @@ where
     F: FnOnce(CitadelClientServerConnection<StackedRatchet>, Rig) -> Fut + Send + 'static,
     Fut: Future<Output = Result<(), NetworkError>> + Send + 'static,
 {
+    run_dying_at(policy, NO_FRAME, body).await
+}
+
+/// [`run`], with the client's first link dying at its first frame headed `dies_at`, which may be
+/// one the sign-in itself writes.
+pub async fn run_dying_at<F, Fut>(policy: LinkPolicy, dies_at: (u8, u8), body: F)
+where
+    F: FnOnce(CitadelClientServerConnection<StackedRatchet>, Rig) -> Fut + Send + 'static,
+    Fut: Future<Output = Result<(), NetworkError>> + Send + 'static,
+{
     citadel_logging::setup_log();
     let (server, server_addr) = server_info_reactive::<_, _, StackedRatchet>(
         |mut connection| async move {
@@ -53,7 +63,7 @@ where
         },
     );
     let proxy = KillableProxy::start(server_addr).await;
-    proxy.withhold.arm(NO_FRAME.0, NO_FRAME.1);
+    proxy.withhold.arm(dies_at.0, dies_at.1);
     proxy.withhold_down.arm(NO_FRAME.0, NO_FRAME.1);
     let username = format!("jr_{}", &Uuid::new_v4().to_string()[..8]);
     let clock = ManualClock::new();

@@ -160,6 +160,12 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
 }
 
 /// One attempt: by v3 once the server issued the session a challenge, by v2 otherwise.
+///
+/// A v3 resume refused `SchemeMismatch` found no key registered for the session: its
+/// `RESUME_KEY` was lost with the link that carried it, and is still in the journal. Until the key
+/// lands the server takes a v2 reattach, whose resend delivers it, so the attempt goes on as v2
+/// over a new path. The downgrade lock stays the server's: once the key is registered it refuses
+/// any v2 reattach, so a forged `SchemeMismatch` gains nothing.
 async fn attempt_once<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     dial: &HealDial,
@@ -167,10 +173,15 @@ async fn attempt_once<R: Ratchet, T: PlatformOps>(
     token: &ResumeToken,
 ) -> Result<Attempt<T::Stream>, Failure> {
     let resumes_by_v3 = session.link.resume().is_some();
-    if resumes_by_v3 {
-        super::v3::heal::resume_once(session, dial, token).await
-    } else {
-        reattach_once(session, dial, cid, token).await
+    if !resumes_by_v3 {
+        return reattach_once(session, dial, cid, token).await;
+    }
+    match super::v3::heal::resume_once(session, dial, token).await? {
+        Attempt::RefusedUnsealed(ReattachRefusal::SchemeMismatch) => {
+            log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
+            reattach_once(session, dial, cid, token).await
+        }
+        attempt => Ok(attempt),
     }
 }
 
