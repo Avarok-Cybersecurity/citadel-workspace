@@ -91,6 +91,24 @@ impl<R: Ratchet, T: PlatformOps> OutboundContext<'_, R, T> {
         Ok(())
     }
 
+    pub(super) fn migrate_session(
+        self,
+        request: crate::proto::node_request::MigrateSession,
+        ticket_id: Ticket,
+        request_cid: Option<u64>,
+    ) -> Result<(), NetworkError> {
+        let OutboundContext {
+            session_manager,
+            to_kernel_tx,
+            ..
+        } = self;
+        let crate::proto::node_request::MigrateSession { session_cid, to } = request;
+        if let Err(err) = session_manager.migrate_session(session_cid, to, ticket_id) {
+            send_error(to_kernel_tx, ticket_id, request_cid, err)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn abort_link(self, request: crate::proto::node_request::AbortLink) {
         let OutboundContext {
             session_manager,

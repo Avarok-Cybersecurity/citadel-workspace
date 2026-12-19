@@ -114,6 +114,76 @@ path**. As built, the boundary instead goes **first on the new path**, and the s
 - `REWIND` and `REWIND_MARK` are sealed the same way, so a forged mark cannot make the receiver
   skip frames.
 
+### The freeze (approved 2026-12-18): no chain rotation while a Migrate is in flight
+
+A Migrate's old path is alive, so a rekey can land in the middle of it, and every rekey rotates
+the resume chain (DESIGN.md §3). Unfrozen, that raced the Migrate two ways, both seen in testing:
+
+- **Theft by an honest client.** C reads link `n` and seals its resume over it. A rotation's
+  `RESUME_CHALLENGE { n+1 }` then reaches C on the old path; C advances and acknowledges it, and S
+  retires link `n`. The resume over `n` arrives naming a link two back, which S must read as theft:
+  the session ends and the device's resume credential is revoked. A migrate right after login is
+  enough, as the login's own rekey is still landing.
+- **A lost commit.** A rekey landing between S admitting the Migrate and its confirmation rotated
+  the chain, which drops the tentative resume. The confirmation then matched nothing, after C had
+  already moved to the new path, and the session was lost.
+
+The freeze, on both ends:
+
+- **Client.** C sets its migrating flag before it reads the link its resume answers, and
+  `RESUME_CHALLENGE` checks the flag under the same lock. While it is set, a link that arrives is
+  kept, not applied and not acknowledged, so S keeps link `n` acceptable as the previous one. When
+  the Migrate ends, however it ends, C clears the flag and applies the kept link if it still
+  follows its own (a committed Migrate moved past it, and it is dropped).
+- **Server.** Only a Migrate that passed admission (a valid proof over a link S holds) freezes;
+  an unverified request freezes nothing, and a Redial never does. While the admitted Migrate is
+  tentative, a rekey neither rotates the chain nor drops the Migrate; it is held. The freeze ends
+  at the commit, at the abandonment, or at the seal deadline, whichever is first, and a held rekey
+  then rotates the chain at once, under the latest ratchet.
+- **Bounded by the rate.** Every Migrate is admitted through the session's resume rate limit
+  (`ResumeRate`, 8 a minute in production), so repeated Migrates cannot keep the chain frozen for
+  long.
+
+**The cost.** The previous link stays acceptable for up to one seal deadline longer (30 s in
+production), and one rotation is skipped; the Migrate's own commit moves the chain with fresh
+randomness in its place. Theft detection is otherwise unchanged: the state is the one an
+unacknowledged rotation already leaves, and a resume over a link two back is still theft. A
+Migrate over an old link is *not* exempted from theft detection: a thief could then label its
+resume a Migrate.
+
+Tests: `admission_freeze_tests` (pure: held rekey, abandonment, the deadline, unverified requests,
+Redials, the rate) and `migrate_freeze_e2e_tests` (both races and a failed Migrate, each run in
+one order by a gate on the new path; each red with its half of the freeze removed).
+
+### As built (M2)
+
+- **Writer.** `WriterTask::cut` queues a `Cutover` packet on the control queue; the writer's queue
+  receiver stops at it between frames, the writer flushes and its drop FINs the old path. `B` is
+  `ledger.sent()` once the writer is joined. A writer that does not reach the marker within
+  `DRAIN_DEADLINE` is stopped where it is, and the other end rewinds. Nothing is fenced: the
+  writer restarts on the new path with what was still queued, on the same journal generation.
+- **Reader.** Every stream's reader is a `MergedReader` (`link/merge.rs`, `merge_cut.rs`) feeding
+  `cutover.rs`. A path that arrives before the previous Migrate switched waits for that switch.
+  After the switch the old path is read to its end within `DRAIN_DEADLINE`, so it closes with a FIN.
+- **REWIND.** A `Rewind` packet carries the sealed mark; the writer's queue receiver resolves the
+  journal's frames after `k` when it takes the packet, so the resend is in the writer's order.
+- **Server.** `v3/serve_migrate.rs` admits without fencing (`server_admits_migrate` checks only
+  the rekey state), reads the confirmation within the seal deadline, commits, and hands the stream
+  to the session, which cuts over (`link/swap_cut.rs`). An old path that ends while an admitted
+  Migrate's path is on its way is not the session's end: the reader waits up to the seal deadline.
+- **Client.** `NodeRequest::MigrateSession { session_cid, to: MigratePath }`, answered by
+  `NodeResult::Migrate` (no SDK wrapper: the crate root is at its length cap; send the request on
+  the `NodeRemote`). The new path is dialled through `link::path_dialer::PathDialer`, so the
+  Migrate names no transport; `C2sPathDialer` dials as the session's first path was. The new path
+  reuses the old path's header-obfuscation key, so the client writes no key frame on it.
+- **A Migrate ends when S's commit is seen**, not when C moves: once S's first swap frame on the
+  new path (its `CUTOVER`, or a `REWIND_MARK` after a tampered one) opens, which S writes only after
+  it committed. Bound: two seal deadlines (the boundary, then the rewind). Ending at C's move let a
+  second Migrate name the link S had not committed yet (`UnknownEpoch`, found by E4).
+- **Known limitation.** A lost confirmation: C advances its chain when it writes the confirmation;
+  if S never reads it, S abandons, the Migrate is reported failed, and C's next Redial names a link
+  S never installed (`UnknownEpoch`): the session ends and C signs in afresh.
+
 ## 3. Redial: break-then-make, the zero-RTT path
 
 This is the existing heal (`reattach/heal.rs`), made zero-RTT. Today C waits for `Reattached` to

@@ -7,6 +7,7 @@ use crate::proto::outbound_sender::{unbounded, OutboundPacket, UnboundedReceiver
 use crate::proto::outbound_total::OutboundTotal;
 use citadel_io::tokio_stream::wrappers::UnboundedReceiverStream;
 use futures::task::{Context, Poll};
+use futures::Stream;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -42,6 +43,7 @@ pub(crate) fn windowed_primary_channel(
             control: UnboundedReceiverStream::new(control_rx),
             bulk: Some(UnboundedReceiverStream::new(bulk_rx)),
             budget: Some(budget),
+            cut: false,
         }),
     )
 }
@@ -54,6 +56,7 @@ impl From<UnboundedReceiver<OutboundPacket>> for OutboundPrimaryStreamReceiver {
             control: UnboundedReceiverStream::new(inner),
             bulk: None,
             budget: None,
+            cut: false,
         })
     }
 }
@@ -65,9 +68,34 @@ pub struct BudgetedReceiver {
     control: UnboundedReceiverStream<OutboundPacket>,
     bulk: Option<UnboundedReceiverStream<OutboundPacket>>,
     budget: Option<Arc<OutboundBudget>>,
+    /// A cutover was reached: the writer reading now reads nothing more ([`OutboundPacket::Cutover`]).
+    cut: bool,
 }
 
 impl BudgetedReceiver {
+    /// A new writer takes the queue: what follows a cutover is its to read.
+    pub(crate) fn reopen(&mut self) {
+        self.cut = false;
+    }
+
+    /// The link's own packets, met between two frames: a cutover ends the writer's read; a
+    /// rewind reads its frames from the journal now, in the writer's order. `None`: read on.
+    fn between_frames(&mut self, packet: OutboundPacket) -> Option<Poll<Option<OutboundPacket>>> {
+        match packet {
+            OutboundPacket::Cutover(reached) if reached.is_closed() => None,
+            OutboundPacket::Cutover(reached) => {
+                let _ = reached.send(());
+                self.cut = true;
+                Some(Poll::Ready(None))
+            }
+            OutboundPacket::Rewind(mut rewind) => {
+                rewind.resolve();
+                Some(Poll::Ready(Some(OutboundPacket::Rewind(rewind))))
+            }
+            packet => Some(Poll::Ready(Some(packet))),
+        }
+    }
+
     fn took(
         &self,
         next: Poll<Option<OutboundPacket>>,
@@ -80,11 +108,25 @@ impl BudgetedReceiver {
     }
 }
 
-impl futures::Stream for BudgetedReceiver {
+impl Stream for BudgetedReceiver {
     type Item = OutboundPacket;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.budget.as_ref().is_some_and(|b| b.is_exhausted()) {
+        loop {
+            let next = self.poll_queues(cx);
+            let Poll::Ready(Some(packet)) = next else {
+                return next;
+            };
+            if let Some(next) = self.between_frames(packet) {
+                return next;
+            }
+        }
+    }
+}
+
+impl BudgetedReceiver {
+    fn poll_queues(&mut self, cx: &mut Context<'_>) -> Poll<Option<OutboundPacket>> {
+        if self.cut || self.budget.as_ref().is_some_and(|b| b.is_exhausted()) {
             return Poll::Ready(None);
         }
         let control = Pin::new(&mut self.control).poll_next(cx);

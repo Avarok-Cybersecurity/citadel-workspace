@@ -162,6 +162,11 @@ impl<R: Ratchet> NodeResult<R> {
                 session_cid,
                 ..
             }) => Some(CallbackKey::new(*ticket, *session_cid)),
+            NodeResult::Migrate(crate::proto::session_migrate::MigrateResult {
+                ticket,
+                session_cid,
+                ..
+            }) => Some(CallbackKey::new(*ticket, *session_cid)),
             NodeResult::Shutdown
             | NodeResult::PeerPathOutcome(_)
             | NodeResult::LinkHeal(_)

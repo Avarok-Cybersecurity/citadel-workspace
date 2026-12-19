@@ -72,6 +72,35 @@ pub(crate) fn client_journal<R: Ratchet, T: PlatformOps>(
     })
 }
 
+/// Client, before it seals a Migrate: what it reports of its journal, fencing nothing. Its stream
+/// carries on until the cutover (`link::swap_cut`), so these counts only describe it.
+pub(crate) fn client_journal_live<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+) -> Result<ClientJournal, ReattachRefusal> {
+    let ledger = ledger(session)?;
+    let (resend_floor, sent) = ledger.resendable();
+    Ok(ClientJournal {
+        received: ledger.received(),
+        resend_floor,
+        sent,
+        rekey_abandoned: !rekey_settled(session, ledger),
+    })
+}
+
+/// Server, on a Migrate whose proof opened: whether the session can move, and its count so far.
+/// Nothing is fenced and nothing is sent again: the old stream runs until the cutover, and the
+/// merge reads both (`link::merge`).
+pub(crate) fn server_admits_migrate<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    client: &ClientJournal,
+) -> Result<u64, ReattachRefusal> {
+    let ledger = ledger(session)?;
+    if client.rekey_abandoned || !rekey_settled(session, ledger) {
+        return Err(ReattachRefusal::RekeyAbandoned);
+    }
+    Ok(ledger.received())
+}
+
 /// Client, on the server's `Reattached`: the new stream first sends every frame after the
 /// server's count. The server checked that count against the client's bound journal.
 pub(crate) fn client_resumes<R: Ratchet, T: PlatformOps>(

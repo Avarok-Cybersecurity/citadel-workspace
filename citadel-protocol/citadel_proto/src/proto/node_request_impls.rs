@@ -33,6 +33,7 @@ impl NodeRequest {
             NodeRequest::ProbeServer(ProbeServer { session_cid, .. }) => Some(*session_cid),
             NodeRequest::AbandonSession(AbandonSession { session_cid }) => Some(*session_cid),
             NodeRequest::RepathSession(RepathSession { session_cid }) => Some(*session_cid),
+            NodeRequest::MigrateSession(MigrateSession { session_cid, .. }) => Some(*session_cid),
             NodeRequest::AbortLink(_) => None,
             NodeRequest::GetActiveSessions => None,
             NodeRequest::Shutdown => None,

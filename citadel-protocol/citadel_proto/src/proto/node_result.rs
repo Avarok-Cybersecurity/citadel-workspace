@@ -104,6 +104,8 @@ pub enum NodeResult<R: Ratchet> {
     ServerProbe(crate::proto::server_probe::ServerProbeResult),
     /// Whether a C2S session's path found dead is being healed
     Repath(crate::proto::session_repath::RepathResult),
+    /// Whether a C2S session moved onto the new path it was asked to
+    Migrate(crate::proto::session_migrate::MigrateResult),
     /// How one background P2P upgrade attempt ended (which path won, and why the others did
     /// not). Unsolicited, one per attempt; a kernel that does not measure paths can ignore it.
     PeerPathOutcome(crate::proto::peer::p2p_outcome::PeerPathOutcome),

@@ -78,6 +78,22 @@ impl OutboundPrimaryStreamSender {
         self.send(OutboundPacket::Raw(frame), Class::Control)
     }
 
+    /// Queues a cutover: the writer reading it ends its stream there ([`OutboundPacket::Cutover`]).
+    pub(crate) fn send_cutover(
+        &self,
+        reached: citadel_io::tokio::sync::oneshot::Sender<()>,
+    ) -> Result<(), SendError<OutboundPacket>> {
+        self.send(OutboundPacket::Cutover(reached), Class::Control)
+    }
+
+    /// Queues a rewind's mark and resend ([`OutboundPacket::Rewind`]).
+    pub(crate) fn send_rewind(
+        &self,
+        rewind: crate::proto::link::rewind::Rewind,
+    ) -> Result<(), SendError<OutboundPacket>> {
+        self.send(OutboundPacket::Rewind(rewind), Class::Control)
+    }
+
     /// Queue a flush-barrier: the writer flushes everything queued before this marker, then signals
     /// `ack`. See [`OutboundPacket::Flush`].
     #[inline]

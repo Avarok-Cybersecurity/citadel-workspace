@@ -58,6 +58,9 @@ struct Link {
 
 struct Tentative {
     attempt: u64,
+    /// A Migrate's: until then no rekey moves the chain, as its client may still hold the link
+    /// it answered (SWAP.md §2, "The freeze").
+    frozen_until: Option<Millis>,
     /// The index the commit installs: one past the link the resume answered.
     next_n: u64,
     pending: Pending,
@@ -77,26 +80,32 @@ struct Held {
     dropped_at: Option<Millis>,
     bucket: Bucket,
     refusals: u64,
+    /// A rekey landed while a Migrate froze the chain: it moves the chain once the freeze ends.
+    rotation_held: bool,
 }
 
 /// Each v3 session's resume state, by account and device.
 pub(crate) struct ResumeHolds {
     grace: Duration,
     rate: ResumeRate,
+    /// The longest a Migrate freezes the chain: its seal deadline.
+    freeze: Duration,
     held: HashMap<LinkName, Held>,
 }
 
 impl ResumeHolds {
-    /// A managed server's holds: the node's reattach grace and its policy's resume rate, both
-    /// required, neither defaulted.
+    /// A managed server's holds: the node's reattach grace, its policy's resume rate and seal
+    /// deadline, all required, none defaulted.
     pub(crate) fn of_node(links: &crate::proto::link::ManagedLinks) -> Self {
-        Self::new(links.reattach_grace(), links.policy().resume)
+        let policy = links.policy();
+        Self::new(links.reattach_grace(), policy.resume, policy.seal_deadline)
     }
 
-    pub(crate) fn new(grace: Duration, rate: ResumeRate) -> Self {
+    pub(crate) fn new(grace: Duration, rate: ResumeRate, freeze: Duration) -> Self {
         Self {
             grace,
             rate,
+            freeze,
             held: HashMap::new(),
         }
     }
@@ -126,6 +135,7 @@ impl ResumeHolds {
             dropped_at: None,
             bucket: Bucket::full(self.rate, now),
             refusals: 0,
+            rotation_held: false,
         };
         let _ = self.held.insert(key, held);
     }
@@ -157,17 +167,25 @@ impl ResumeHolds {
         self.held.get(key).is_some_and(|held| held.key.is_some())
     }
 
-    /// A rekey landed at `latest`: the next link is `derive(n + 1, c_n)`. The current one stays
-    /// acceptable until the client acknowledges its successor, and until then no further link is
-    /// issued: an honest client is never more than one link behind, so one two back is theft.
+    /// A rekey landed at `latest`, at `now`: the next link is `derive(n + 1, c_n)`. The current
+    /// one stays acceptable until the client acknowledges its successor, and until then no further
+    /// link is issued: an honest client is never more than one link behind, so one two back is
+    /// theft. While an admitted Migrate freezes the chain, the rekey is held instead: it neither
+    /// moves the chain nor drops the Migrate ([`Self::take_held_rotation`]).
     pub(crate) fn rotate(
         &mut self,
         key: &LinkName,
         token: &ResumeToken,
-        latest: u32,
+        (latest, now): (u32, Millis),
         derive: impl FnOnce(u64, &Challenge) -> Challenge,
     ) -> Option<u64> {
         let held = self.of(key, token).filter(|held| held.previous.is_none())?;
+        let frozen = held.tentative.as_ref().and_then(|t| t.frozen_until);
+        if frozen.is_some_and(|until| now < until) {
+            held.rotation_held = true;
+            return None;
+        }
+        held.rotation_held = false;
         let n = held.current.n + 1;
         held.previous = Some(held.current);
         held.current = Link {
@@ -177,6 +195,12 @@ impl ResumeHolds {
         };
         held.tentative = None;
         Some(n)
+    }
+
+    /// Whether a rekey was held by a Migrate's freeze, which ended (commit or abandonment).
+    pub(crate) fn take_held_rotation(&mut self, key: &LinkName) -> bool {
+        let held = self.held.get_mut(key);
+        held.is_some_and(|held| std::mem::take(&mut held.rotation_held))
     }
 
     /// The client counted the frame that carried link `n`: its predecessor retires.
@@ -208,6 +232,17 @@ impl ResumeHolds {
     /// The current link's index.
     pub(crate) fn current(&self, key: &LinkName) -> Option<u64> {
         self.held.get(key).map(|held| held.current.n)
+    }
+
+    /// The current link, the unacknowledged previous one, and whether a rekey is held.
+    #[cfg(test)]
+    pub(crate) fn chain(&self, key: &LinkName) -> Option<(u64, Option<u64>, bool)> {
+        let held = self.held.get(key)?;
+        Some((
+            held.current.n,
+            held.previous.map(|l| l.n),
+            held.rotation_held,
+        ))
     }
 }
 

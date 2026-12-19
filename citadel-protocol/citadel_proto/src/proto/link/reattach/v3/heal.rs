@@ -44,18 +44,27 @@ fn resume_frame<R: Ratchet, T: PlatformOps>(
         .as_ref()
         .map(|held| (held.n, held.link))
         .ok_or_else(|| local("the session holds no resumption"))?;
-    resume_frame_over(session, token, attempt, journal, n, c, ahead)
+    resume_frame_over(
+        session,
+        token,
+        attempt,
+        journal,
+        (n, c),
+        ResumeMode::Redial,
+        ahead,
+    )
 }
 
 /// A resume over link `n`, `c`, signed and sealed with the session's keys; `ahead`, whether its
-/// sender writes the journal's frames behind it before the answer (`zero_rtt`).
-pub(super) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
+/// sender writes the journal's frames behind it before the answer (`zero_rtt`). A Migrate never
+/// sends ahead: its old stream carries everything until the cutover.
+pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     token: &ResumeToken,
     attempt: u64,
     journal: &crate::proto::link::journal::resume::ClientJournal,
-    n: u64,
-    c: Challenge,
+    (n, c): (u64, Challenge),
+    mode: ResumeMode,
     ahead: bool,
 ) -> Result<(Resume, R), Failure> {
     let link = session
@@ -72,7 +81,7 @@ pub(super) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
                 link,
                 epoch: n,
                 attempt,
-                mode: ResumeMode::Redial,
+                mode,
                 ratchet_version: ratchet.version(),
                 path_nonce: random_bytes(),
                 transport_binding: None,

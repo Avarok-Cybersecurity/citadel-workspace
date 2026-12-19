@@ -128,7 +128,9 @@ keep-alives:** a frame opening with `b"citadel-swap-v01"` and then the frame's k
 sealed under the session's keys like the confirmation, over the direction, the resume's attempt
 and `path_nonce`, and the count. The raw frame only delimits; a receiver acts on a count only once
 its seal opened for this resume and this direction (SWAP.md §2). They exist only between two ends
-at or after `SWAP_SINCE`.
+at or after `SWAP_SINCE`. A swap frame that does not open is dropped, never acted on: a tampered
+`CUTOVER` costs one seal deadline, then a `REWIND`. The client's first opened swap frame from the
+server ends its Migrate, since the server writes one only after it committed.
 
 **Rotation waits for its acknowledgement (owner-approved refinement).** The server issues no
 link while the one before it is unacknowledged: a rekey that lands meanwhile does not rotate,
@@ -163,8 +165,10 @@ is today's behaviour.
 
 ## 7. TypeScript and the agent API
 
-- `NodeRequest::MigrateSession { cid, endpoint }` and `NodeResult::LinkHeal(Migrated { from, to })`
-  are SDK API changes. They reach the TS bindings through `citadel-protocol-types-ts`.
+- `NodeRequest::MigrateSession { session_cid, to: MigratePath { addr, endpoint } }` and
+  `NodeResult::Migrate(MigrateResult { ticket, session_cid, outcome })`, as built (M2). The planned
+  `LinkHeal(Migrated { from, to })` step is not emitted yet. They reach the TS bindings through
+  `citadel-protocol-types-ts`.
 - `ResumeTheftSuspected` is new. The agent surfaces it as a `SupervisorNotification` and ends the
   window's session.
 - No UI change is required to ship. The windows may show the transport the session is on.

@@ -162,6 +162,17 @@ pub struct RepathSession {
     pub session_cid: u64,
 }
 
+pub use crate::proto::session_migrate::{MigratePath, MigrateResult};
+
+/// Moves the C2S session `session_cid` onto a new path to its server, make-before-break: the old
+/// path carries its traffic until the new one is answered, then the session cuts over at a frame
+/// boundary (reattach v3, `proto::session_migrate`). Answered with a `NodeResult::Migrate`; on
+/// failure the session is where it was.
+pub struct MigrateSession {
+    pub session_cid: u64,
+    pub to: crate::proto::session_migrate::MigratePath,
+}
+
 /// Aborts the connect (or registration) that `ticket` requested, at whatever stage it reached:
 /// hashing, dialling, or the handshake (`proto::link`'s abort). Only the requester's own ticket
 /// names it. A managed node frees what the connect held before reading its next request; a
@@ -208,6 +219,8 @@ pub enum NodeRequest {
     AbandonSession(AbandonSession),
     /// Heals a C2S session's path found dead, over a new one
     RepathSession(RepathSession),
+    /// Moves a C2S session onto a new path, make-before-break
+    MigrateSession(MigrateSession),
     /// Aborts an in-flight connect by the ticket that requested it
     AbortLink(AbortLink),
     /// Returns a list of connected sessions

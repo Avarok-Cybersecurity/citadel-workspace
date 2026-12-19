@@ -12,10 +12,11 @@ pub(crate) mod client;
 pub(crate) mod frame;
 pub(crate) mod heal;
 pub(crate) mod key;
+pub(crate) mod migrate;
 pub(crate) mod rotation;
 pub(crate) mod serve;
+mod serve_migrate;
 pub(crate) mod server;
-#[cfg(test)] // wired into the swap in the next step
 pub(crate) mod swap_frame;
 pub(crate) mod theft;
 pub(crate) mod transcript;
@@ -24,6 +25,8 @@ pub(crate) mod zero_rtt;
 
 #[cfg(test)]
 mod admission_fixture;
+#[cfg(test)]
+mod admission_freeze_tests;
 #[cfg(test)]
 mod admission_life_tests;
 #[cfg(test)]
@@ -37,7 +40,13 @@ mod chain_tests;
 #[cfg(test)]
 mod frame_tests;
 #[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+mod migrate_freeze_e2e_tests;
+#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+mod migrate_tamper_e2e_tests;
+#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
 mod rig;
+#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+mod rig_gate;
 #[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
 mod rig_proxy;
 #[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]

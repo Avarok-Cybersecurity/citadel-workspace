@@ -6,11 +6,13 @@ use super::reattach::frame::Preface;
 use super::reattach::heal::HealDial;
 use super::reattach::v3::client::ClientResume;
 use super::reattach::v3::zero_rtt::{PendingResume, Unanswered};
+use super::swap_cut::MigrateHandoff;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::packet::HeaderObfuscator;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use citadel_io::tokio::sync::Notify;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 /// A session's side of the swap: where a server's reattach hands it a new stream, how a client
@@ -32,6 +34,14 @@ pub(crate) struct SessionLink<T: PlatformOps> {
     pending: citadel_io::Mutex<Option<PendingResume>>,
     /// Client side: a resume sent ahead that was not answered, for its heal to carry on from.
     unanswered: citadel_io::Mutex<Option<Unanswered>>,
+    /// Client side: migrates whose new path was answered, for the running stream to move to.
+    handoffs: UnboundedSender<MigrateHandoff<T>>,
+    handoffs_rx: DualRwLock<Option<UnboundedReceiver<MigrateHandoff<T>>>>,
+    /// Client side: a migrate is under way; server side: one was admitted and its path is on its
+    /// way to the session (`super::merge`).
+    migrating: Arc<AtomicBool>,
+    /// The header obfuscator of the stream the session runs on: a migrated stream continues it.
+    obfuscator: citadel_io::Mutex<Option<HeaderObfuscator>>,
 }
 
 /// A stream the session moves to, and what was already read from it, to be read again first.
@@ -40,6 +50,7 @@ pub(crate) type Swapped<T> = (<T as citadel_io::ProtocolIO>::Stream, Option<Pref
 impl<T: PlatformOps> SessionLink<T> {
     pub(crate) fn new(dial: Option<HealDial>, ledger: Option<LinkLedger>) -> Self {
         let (swaps, incoming) = unbounded_channel();
+        let (handoffs, handoffs_rx) = unbounded_channel();
         Self {
             swaps,
             incoming: DualRwLock::from(Some(incoming)),
@@ -50,7 +61,31 @@ impl<T: PlatformOps> SessionLink<T> {
             resume: citadel_io::Mutex::new(None),
             pending: citadel_io::Mutex::new(None),
             unanswered: citadel_io::Mutex::new(None),
+            handoffs,
+            handoffs_rx: DualRwLock::from(Some(handoffs_rx)),
+            migrating: Arc::default(),
+            obfuscator: citadel_io::Mutex::new(None),
         }
+    }
+
+    /// Client side: hands the running stream a migrate's answered path. `false` once the session
+    /// no longer runs.
+    pub(crate) fn hand_off(&self, handoff: MigrateHandoff<T>) -> bool {
+        self.handoffs.send(handoff).is_ok()
+    }
+
+    pub(super) fn take_handoffs(&self) -> Option<UnboundedReceiver<MigrateHandoff<T>>> {
+        inner_mut!(self.handoffs_rx).take()
+    }
+
+    /// See the field: shared with the stream's reader.
+    pub(crate) fn migrating(&self) -> &Arc<AtomicBool> {
+        &self.migrating
+    }
+
+    /// The obfuscator a stream starts with: the last stream's, for a migrated one.
+    pub(super) fn obfuscator(&self) -> citadel_io::MutexGuard<'_, Option<HeaderObfuscator>> {
+        self.obfuscator.lock()
     }
 
     pub(crate) fn ledger(&self) -> Option<&LinkLedger> {

@@ -137,4 +137,6 @@ mod frame_v1_tests;
 #[cfg(test)]
 mod integrity_tests;
 #[cfg(test)]
+pub(crate) mod session_keys;
+#[cfg(test)]
 mod tests;

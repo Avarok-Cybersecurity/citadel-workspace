@@ -2,7 +2,7 @@
 
 use super::{Held, Link, LinkKeys, Pending, ResumeHolds, Tentative};
 use crate::proto::link::reattach::v3::chain::Challenge;
-use crate::proto::link::reattach::v3::wire::{LinkName, Resume, ResumeRefusal};
+use crate::proto::link::reattach::v3::wire::{LinkName, Resume, ResumeMode, ResumeRefusal};
 use crate::proto::link::Millis;
 use citadel_user::serialization::SyncIO;
 use sha3::{Digest, Sha3_256};
@@ -50,7 +50,7 @@ impl ResumeHolds {
     ) -> Result<u64, ResumeRefusal> {
         let b = frame.binding;
         let session = b.link;
-        let (grace, rate) = (self.grace, self.rate);
+        let (grace, rate, freeze) = (self.grace, self.rate, self.freeze);
         let held = self.held.get_mut(&session).ok_or(ResumeRefusal::NotHeld)?;
         if !held.bucket.take(rate, now) {
             held.refusals += 1;
@@ -70,6 +70,7 @@ impl ResumeHolds {
                 held.last_attempt = Some(b.attempt);
                 held.tentative = Some(Tentative {
                     attempt: b.attempt,
+                    frozen_until: (b.mode == ResumeMode::Migrate).then(|| now.after(freeze)),
                     next_n: link.n + 1,
                     pending,
                     frame: digest(frame),
