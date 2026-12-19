@@ -44,7 +44,7 @@ pub struct End {
 pub type Body = Arc<dyn Fn(End) -> BoxFuture<'static, Result<(), NetworkError>> + Send + Sync>;
 
 /// Waits until the pair's link resumes by proof: both offers were exchanged.
-async fn resumable(p2p: &PeerConnectSuccess<StackedRatchet>, me: usize) {
+pub(super) async fn resumable(p2p: &PeerConnectSuccess<StackedRatchet>, me: usize) {
     let cell = p2p.channel.p2p_path_cell();
     tokio::time::timeout(STEP_WITHIN, async {
         while !cell.resumes_by_proof() {
@@ -60,7 +60,7 @@ async fn resumable(p2p: &PeerConnectSuccess<StackedRatchet>, me: usize) {
 /// message and reads the other's, then peer 0 leads a rekey round to its end. A message may start a round, and a round
 /// ends with the loser's `LeaderCanFinish` to the leader; peer 0's own round begins only once no
 /// other runs, so when it returns, neither end has anything on its way.
-async fn settle(
+pub(super) async fn settle(
     p2p: PeerConnectSuccess<StackedRatchet>,
     me: usize,
 ) -> Result<
@@ -128,22 +128,7 @@ pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
         let own_clock = clock.clone();
         let state = Arc::new(NodeState::default());
         let kernel = ReconnectionTestKernel::new(state, move |remote, state| async move {
-            let name = usernames[me].as_str();
-            remote
-                .register_with_defaults(
-                    addr,
-                    name,
-                    name,
-                    PASSWORD,
-                    CertVerification::SelfSignedAccepted,
-                )
-                .await?;
-            let conn = remote
-                .connect_with_defaults(
-                    AuthenticationRequest::credentialed(name.to_string(), PASSWORD),
-                    CertVerification::SelfSignedAccepted,
-                )
-                .await?;
+            let conn = sign_up(&remote, addr, &usernames[me]).await?;
             wait_for_peers().await;
             let p2p = connect(&conn, &usernames[1 - me]).await?;
             resumable(&p2p, me).await;
@@ -167,23 +152,65 @@ pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
             wait_for_peers().await;
             remote.shutdown().await
         });
-        let mut builder = node_builder();
-        let key = crate::kex_identity::Key::new(me as u8 + 1);
-        let port: P2pKexIdentities = Arc::new(crate::kex_identity::Store::new(key));
-        let _ = builder
-            .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
-            .with_direct_path(DirectPathPolicy::CONSERVATIVE)
-            .with_link_manager(peer_links(clock, edit))
-            .with_p2p_kex_identity(port)
-            .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level());
-        let client = builder.build(kernel).unwrap();
-        clients.push(async move { client.await.map(|_| ()) });
+        clients.push(peer_node(me, kernel, clock, edit));
     }
+    drive(server, clients).await;
+}
+
+/// Registers `name` with the server at `addr` and signs it in.
+pub(super) async fn sign_up(
+    remote: &NodeRemote<StackedRatchet>,
+    addr: std::net::SocketAddr,
+    name: &str,
+) -> Result<CitadelClientServerConnection<StackedRatchet>, NetworkError> {
+    remote
+        .register_with_defaults(
+            addr,
+            name,
+            name,
+            PASSWORD,
+            CertVerification::SelfSignedAccepted,
+        )
+        .await?;
+    remote
+        .connect_with_defaults(
+            AuthenticationRequest::credentialed(name.to_string(), PASSWORD),
+            CertVerification::SelfSignedAccepted,
+        )
+        .await
+}
+
+/// Peer `me`'s node on `clock`, running `kernel`: its own KEX identity, the conservative direct
+/// path, and managed links under the test policy as `edit` leaves it.
+pub(super) fn peer_node(
+    me: usize,
+    kernel: impl NetKernel<StackedRatchet> + 'static,
+    clock: Arc<ManualClock>,
+    edit: fn(&mut LinkPolicy),
+) -> BoxFuture<'static, Result<(), NetworkError>> {
+    let mut builder = node_builder();
+    let key = crate::kex_identity::Key::new(me as u8 + 1);
+    let port: P2pKexIdentities = Arc::new(crate::kex_identity::Store::new(key));
+    let _ = builder
+        .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(DirectPathPolicy::CONSERVATIVE)
+        .with_link_manager(peer_links(clock, edit))
+        .with_p2p_kex_identity(port)
+        .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level());
+    let client = builder.build(kernel).unwrap();
+    Box::pin(async move { client.await.map(|_| ()) })
+}
+
+/// Runs every peer's node beside the server until all end, each as it should.
+pub(super) async fn drive<O, E>(
+    server: impl std::future::Future<Output = Result<O, E>>,
+    clients: futures::stream::FuturesUnordered<BoxFuture<'static, Result<(), NetworkError>>>,
+) {
     let clients = async move {
         use futures::TryStreamExt;
         clients.try_collect::<()>().await
     };
-    // A hang guard for the whole pair, not a latency assertion.
+    // A hang guard for the whole run, not a latency assertion.
     let result = tokio::time::timeout(Duration::from_secs(240), async move {
         tokio::select! {
             res = server => Err(NetworkError::msg(format!("the server ended first: {:?}", res.is_ok()))),
@@ -203,7 +230,7 @@ fn peer_links(clock: Arc<ManualClock>, edit: fn(&mut LinkPolicy)) -> LinkManager
 }
 
 /// Links with `peer`, starting on the server relay, UDP off.
-async fn connect(
+pub(super) async fn connect(
     conn: &CitadelClientServerConnection<StackedRatchet>,
     peer: &str,
 ) -> Result<PeerConnectSuccess<StackedRatchet>, NetworkError> {

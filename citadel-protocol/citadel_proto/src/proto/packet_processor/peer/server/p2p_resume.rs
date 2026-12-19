@@ -77,9 +77,10 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
         return refuse("the peer has no session that resumes links");
     }
     #[cfg(feature = "localhost-testing")]
-    for (to, ticket, signal) in
-        crate::test_hooks::p2p_resume::before_relay((session_cid, target_cid), &step)
-    {
+    let relay_hook =
+        crate::test_hooks::p2p_resume::before_relay((session_cid, target_cid), &step, ticket);
+    #[cfg(feature = "localhost-testing")]
+    for (to, ticket, signal) in relay_hook.sends {
         let sent = relay(
             session,
             DeviceTarget::AllOf(to),
@@ -89,6 +90,10 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
             security_level,
         );
         log::warn!(target: "citadel", "Test relay misrelayed a P2P resume to {to}: {sent:?}");
+    }
+    #[cfg(feature = "localhost-testing")]
+    if relay_hook.withhold {
+        return Ok(PrimaryProcessorResult::Void);
     }
     let signal = PeerSignal::P2pResume {
         peer_conn_type,

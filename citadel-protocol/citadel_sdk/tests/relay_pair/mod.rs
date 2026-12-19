@@ -9,6 +9,8 @@ pub mod moves;
 pub mod park;
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod resign;
+#[cfg(all(test, feature = "localhost-testing"))]
+pub mod trio;
 
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod pair {

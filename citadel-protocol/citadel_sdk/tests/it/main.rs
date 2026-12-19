@@ -116,6 +116,7 @@ mod a_released_turn_route_frees_its_allocation;
 mod a_replaced_udp_channel_spares_its_successor;
 mod a_replay_past_what_the_log_keeps_is_named;
 mod a_restarted_client_presents_its_stored_resume_token;
+mod a_resume_redirected_to_a_third_peer_is_refused;
 mod a_resumed_link_loses_nothing_sent_across_the_cut;
 mod a_returning_member_is_replayed_turn_by_turn;
 mod a_second_dial_keeps_the_live_udp_offer;

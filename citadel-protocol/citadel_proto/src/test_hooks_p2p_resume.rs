@@ -3,6 +3,10 @@
 //! reflect or divert what it relays. It does that here once per resume, beside relaying the
 //! genuine step, and records what the node it misrelayed to answered (the answer goes no
 //! further), so a test can see each copy refused while the genuine resume still lands.
+//!
+//! A redirect holds back the resumer's confirmation to the node it redirects to until the copy
+//! has gone, so that node still holds its link parked when the copy arrives, whichever of the
+//! resumer's links presents first.
 
 use super::lock;
 use crate::proto::link::reattach::v3::answer::ResumeAnswer;
@@ -25,6 +29,17 @@ pub enum Misrelay {
     Reflect,
     /// The peer is sent the proof as if another account, `as_from`, had presented it.
     Divert { as_from: u64 },
+    /// `to`, which holds a parked link with the resumer too, is sent the proof the resumer
+    /// presents to another peer, as the resumer's.
+    Redirect { to: u64 },
+}
+
+/// What the server does about one step, beside relaying it.
+pub(crate) struct Relay {
+    /// Copies, and released steps, each to the account it names, on the ticket it names.
+    pub(crate) sends: Vec<(u64, Ticket, PeerSignal)>,
+    /// The step is held back (released later among `sends`), not relayed now.
+    pub(crate) withhold: bool,
 }
 
 /// What a node answered to a copy the server sent it.
@@ -39,6 +54,8 @@ struct Armed {
     /// The genuine proof, once relayed.
     present: Option<Vec<u8>>,
     done: bool,
+    /// A redirect's held-back confirmation, with its ticket.
+    withheld: Option<(Ticket, PeerSignal)>,
 }
 
 static ARMED: OnceLock<Mutex<HashMap<u64, Armed>>> = OnceLock::new();
@@ -51,6 +68,7 @@ pub fn misrelay_p2p_resume(resumer: u64, how: Misrelay) {
         how,
         present: None,
         done: false,
+        withheld: None,
     };
     let _ = lock(&ARMED, HashMap::new).insert(resumer, armed);
 }
@@ -64,17 +82,22 @@ pub fn misrelay_answers(resumer: u64) -> Vec<(Misrelay, MisrelayAnswer)> {
         .collect()
 }
 
-/// Called by a server about to relay `step` from `from` to `to`: the copies it misrelays beside
-/// it, each to the account it names, on a ticket of its own.
-pub(crate) fn before_relay(
-    (from, to): (u64, u64),
-    step: &P2pResumeStep,
-) -> Vec<(u64, Ticket, PeerSignal)> {
+/// Called by a server about to relay `step` from `from` to `to` on `ticket`: what it misrelays
+/// beside it, and whether it holds the step back.
+pub(crate) fn before_relay((from, to): (u64, u64), step: &P2pResumeStep, ticket: Ticket) -> Relay {
     let mut armed = lock(&ARMED, HashMap::new);
+    let mut released = None;
     let (resumer, how, (as_from, target), copy) = match step {
+        P2pResumeStep::Present(_)
+            if armed
+                .get(&from)
+                .is_some_and(|entry| !entry.done && entry.how == (Misrelay::Redirect { to })) =>
+        {
+            return Relay::none();
+        }
         P2pResumeStep::Present(proof) => {
             let Some(entry) = armed.get_mut(&from).filter(|entry| !entry.done) else {
-                return Vec::new();
+                return Relay::none();
             };
             entry.present = Some(proof.clone());
             entry.done = !matches!(entry.how, Misrelay::Replay);
@@ -83,21 +106,47 @@ pub(crate) fn before_relay(
                 Misrelay::Alter => (from, how, (from, to), altered(proof)),
                 Misrelay::Reflect => (from, how, (to, from), proof.clone()),
                 Misrelay::Divert { as_from } => (from, how, (as_from, to), proof.clone()),
-                Misrelay::Replay => return Vec::new(),
+                Misrelay::Redirect { to: third } => {
+                    released = entry.withheld.take();
+                    (from, how, (from, third), proof.clone())
+                }
+                Misrelay::Replay => return Relay::none(),
             }
         }
         // The peer's genuine answer is on its way back: the proof goes to it once more.
         P2pResumeStep::Answer(_) => {
-            let Some(entry) = armed.get_mut(&to).filter(|entry| !entry.done) else {
-                return Vec::new();
+            let Some(entry) = armed
+                .get_mut(&to)
+                .filter(|entry| !entry.done && entry.how == Misrelay::Replay)
+            else {
+                return Relay::none();
             };
             let Some(proof) = entry.present.clone() else {
-                return Vec::new();
+                return Relay::none();
             };
             entry.done = true;
             (to, Misrelay::Replay, (to, from), proof)
         }
-        P2pResumeStep::Confirm(_) => return Vec::new(),
+        P2pResumeStep::Confirm(_) => {
+            let Some(entry) = armed
+                .get_mut(&from)
+                .filter(|entry| !entry.done && entry.how == (Misrelay::Redirect { to }))
+            else {
+                return Relay::none();
+            };
+            let signal = PeerSignal::P2pResume {
+                peer_conn_type: PeerConnectionType::LocalGroupPeer {
+                    session_cid: from,
+                    peer_cid: to,
+                },
+                step: step.clone(),
+            };
+            entry.withheld = Some((ticket, signal));
+            return Relay {
+                sends: Vec::new(),
+                withhold: true,
+            };
+        }
     };
     drop(armed);
     let ticket = Ticket(u128::from_be_bytes(random_bytes()));
@@ -109,7 +158,21 @@ pub(crate) fn before_relay(
         },
         step: P2pResumeStep::Present(copy),
     };
-    vec![(target, ticket, signal)]
+    let mut sends = vec![(target, ticket, signal)];
+    sends.extend(released.map(|(ticket, signal)| (target, ticket, signal)));
+    Relay {
+        sends,
+        withhold: false,
+    }
+}
+
+impl Relay {
+    fn none() -> Self {
+        Self {
+            sends: Vec::new(),
+            withhold: false,
+        }
+    }
 }
 
 /// Called by a server relaying an answer on `ticket`: `true` when it answers a misrelayed copy,

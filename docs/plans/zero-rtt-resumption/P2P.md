@@ -170,6 +170,8 @@ server cannot check a P2P proof, so any peer could then revoke another account's
 | R4 | relay replays a committed resume → `StaleAttempt`, no theft | alarm on any consumed link |
 | R5 | relay alters the signature → refused | verify the AEAD only |
 | R6 | relay forges `Resumed` → ignored | accept an unsealed answer |
+| R7 | relay redirects the resumer's proof for one peer to a third peer that holds a parked link with the resumer → refused `NotHeld`, nothing taken: that link's genuine resume still lands, joined by one proof (`a_resume_redirected_to_a_third_peer_is_refused`; the test server holds back the resumer's confirmation to the third peer until the copy has gone, so it arrives while that link is parked) | end the parked link on any refusal |
+| S5 | a link carried off a live direct route resumes, nothing lost (`a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`) | carry the route with the link (`detach_routes` a no-op) |
 | S1 | relay → direct Migrate: every numbered frame once, in order | switch reader before `CUTOVER` |
 | S2 | direct dies mid-traffic → Redial on relay, nothing lost or doubled | drop `resend_from` skip |
 | S3 | direct → TURN and QUIC → TCP via the same path | — (S1's control) |
