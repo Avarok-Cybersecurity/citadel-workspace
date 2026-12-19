@@ -124,7 +124,8 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    the surviving end parks the vconn for `reattach_grace` (ratchet, ledger, both chains) instead
    of ending it, and reports nothing to the kernel until the grace ends (as a held C2S session).
    Only an **involuntary** end parks (grace expiry, `NotHeld`, displacement by the same device's
-   new sign-in). A logout, a peer `Disconnect`, a deregister or a revoked device never parks: the
+   new sign-in: `a_displaced_session_parks_its_links`, whose peer parks with its server's clock
+   never moved). A logout, a peer `Disconnect`, a deregister or a revoked device never parks: the
    server's `Disconnect` signal carries which it was, and an unflagged one ends the vconn.
 2. **Carry.** On the resigning end, a session ending with resumable vconns hands them to the
    node's `ParkedLinks` (memory only, zeroized, `reattach_grace` TTL). A new session of the same
@@ -135,12 +136,39 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    test under load: every failure was a pair that had gone direct;
    `a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`). What the direct route had
    not delivered is journaled and re-sent after the relayed resume; the pair may go direct again.
+
+   **Same node only, by design.** `ParkedLinks` is keyed by the account's CID and lives in the
+   node's memory: the per-link chains, ratchets and journal it carries are never written to disk
+   (no resumption secret at rest), so only a later session *of the same running node* can
+   adopt them. A sign-in from another device, or from this device after its node restarted,
+   finds nothing carried: it resumes nothing, the peer's park runs out at its grace and reports
+   the one disconnect, and the application connects afresh (a signed KEX). The CID key is enough
+   on one node because a node holds one session per account; it is not an identity check (the
+   resume is: §3), only where the carried links are found.
 3. **Resume.** The new session sends `PeerSignal::P2pResume { resume }` to the peer through the
    server, which checks only what it checks for a PeerConnect (both sessions live, mutual
    registration, posting rate) and routes it. The peer admits it (§3) and answers sealed; the
    server forges the relay route when it relays an answer flagged `accepted` (it can forge routes
    anyway: routing is all it is trusted with). 0 KEX round trips; data rides behind the resume.
-4. **Refused or timed out** → today's fresh signed KEX.
+4. **Refused or timed out** → today's fresh signed KEX. Each wait has its own bound, never the
+   grace:
+   - The server refuses to route the resume (the peer has no session that resumes links, or the
+     checks of step 3 fail): its `SignalError` names the resume's ticket, and the resuming end's
+     wait ends at once (`ParkSlot::refuse`), not at `P2P_STAGE_TIMEOUT`; the link ends and the
+     application sees its one disconnect (`a_resume_the_server_will_not_route_ends_at_once`).
+   - The peer answered but no confirmation arrives: like a C2S resume (`v3::serve`), the
+     answered attempt is abandoned at the seal deadline on the parked end's links clock, the
+     park is given up there instead of at the grace's end, and the resuming end is told the link
+     ended (`a_resume_answered_but_never_confirmed_ends_at_the_seal_deadline`).
+   - No answer at all: the resuming end ends the link at `P2P_STAGE_TIMEOUT`.
+
+   **Threat model: a relay can block a resume.** The server carries every step, so a malicious
+   or failing relay can drop any of them and the resume does not happen; the cases above bound
+   how long either end waits, and the fallback is a fresh connect. Blocking is out of scope by
+   design: the relay is already able to deny service by not relaying the link's traffic at all,
+   and nothing in reattach v3 tries to make the server deliver. What v3 does guarantee against
+   the relay is that it cannot complete, redirect or replay a resume (§8 R1–R7): it can stop the
+   link, never take it over.
 
 ## 7. Theft, per device, for P2P (proposal)
 
@@ -172,6 +200,9 @@ server cannot check a P2P proof, so any peer could then revoke another account's
 | R6 | relay forges `Resumed` → ignored | accept an unsealed answer |
 | R7 | relay redirects the resumer's proof for one peer to a third peer that holds a parked link with the resumer → refused `NotHeld`, nothing taken: that link's genuine resume still lands, joined by one proof (`a_resume_redirected_to_a_third_peer_is_refused`; the test server holds back the resumer's confirmation to the third peer until the copy has gone, so it arrives while that link is parked) | end the parked link on any refusal |
 | S5 | a link carried off a live direct route resumes, nothing lost (`a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`) | carry the route with the link (`detach_routes` a no-op) |
+| D1 | a session displaced by its own device's sign-in parks its peers' links, which resume by proof with the server's clock never moved (`a_displaced_session_parks_its_links`) | displacement leaves `ended_involuntarily` unset |
+| W1 | a resume the server will not route ends at once, well inside `P2P_STAGE_TIMEOUT` (`a_resume_the_server_will_not_route_ends_at_once`) | the `SignalError` never reaches the waiting resume |
+| W2 | an answered resume never confirmed ends at the seal deadline on the parked end's clock, and the resuming end is told (`a_resume_answered_but_never_confirmed_ends_at_the_seal_deadline`) | no seal deadline after the answer |
 | S1 | relay → direct Migrate: every numbered frame once, in order | switch reader before `CUTOVER` |
 | S2 | direct dies mid-traffic → Redial on relay, nothing lost or doubled | drop `resend_from` skip |
 | S3 | direct → TURN and QUIC → TCP via the same path | — (S1's control) |

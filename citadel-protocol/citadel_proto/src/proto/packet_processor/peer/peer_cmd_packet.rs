@@ -1685,8 +1685,20 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                         PeerSignal::SignalError {
                             ticket: refused,
                             peer_connection_type,
-                            ..
+                            error,
                         } => {
+                            // A refusal to route this node's resume of a parked link is its own.
+                            #[cfg(not(target_family = "wasm"))]
+                            if crate::proto::link::p2p::resume_relayed::refused_by_server(
+                                session,
+                                peer_connection_type.get_original_target_cid(),
+                                *refused,
+                                error,
+                            ) {
+                                return Ok(PrimaryProcessorResult::Void);
+                            }
+                            #[cfg(target_family = "wasm")]
+                            let _ = error;
                             end_attempt_refused_by(
                                 &mut inner_mut_state!(session.state_container),
                                 peer_connection_type,

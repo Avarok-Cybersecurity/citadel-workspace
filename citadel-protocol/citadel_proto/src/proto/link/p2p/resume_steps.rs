@@ -1,7 +1,8 @@
 //! The parked end's part in a resume through the server (P2P.md §6.3), and where every step that
 //! arrives goes: the resigning end's answer to the resume it waits on; a presented resume, which
 //! only a parked link admits, under the chain it issued, answering sealed or `ProofInvalid`; and
-//! the confirmation that commits what it answered, whereupon the link runs again.
+//! the confirmation that commits what it answered, whereupon the link runs again. An answered
+//! resume not confirmed within the seal deadline is abandoned, and the park given up.
 
 use super::resume_relayed::{end, held, path_of, send};
 use crate::proto::link::reattach::v3::answer::ResumeAnswer;
@@ -90,8 +91,12 @@ fn admit<R: Ratchet, T: PlatformOps>(
         .unwrap_or(Err(ResumeRefusal::NotHeld));
     let reply = match answered {
         Ok(answered) => {
-            path.park_slot()
-                .answered(frame.binding.ratchet_version, frame.binding.received);
+            path.park_slot().answered(
+                answered.attempt,
+                frame.binding.ratchet_version,
+                frame.binding.received,
+            );
+            seal_deadline(session, path, answered.attempt);
             ResumeAnswer::Resumed(answered.sealed)
         }
         Err(reason) => {
@@ -103,4 +108,26 @@ fn admit<R: Ratchet, T: PlatformOps>(
         }
     };
     Ok(P2pResumeStep::Answer(encode_answer(&reply)?.to_vec()))
+}
+
+/// The resume answered as `attempt` commits only by a confirmation within the seal deadline, as a
+/// C2S resume does (`reattach::v3::serve`): past it, the attempt is abandoned and the park given
+/// up (`link::p2p::park`), rather than held to the grace's end for a confirmation that is lost.
+fn seal_deadline<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    path: &P2pPathCell,
+    attempt: u64,
+) {
+    let Some(links) = session.session_manager.link_mode().managed().cloned() else {
+        return;
+    };
+    let deadline = links.clock().now().after(links.policy().seal_deadline);
+    let path = path.clone();
+    spawn!(async move {
+        links.clock().sleep_until(deadline).await;
+        if path.park_slot().take_unconfirmed(attempt) {
+            let _ = path.move_slot().with_resumption(|end| end.abandon(attempt));
+            path.park_slot().give_up();
+        }
+    });
 }

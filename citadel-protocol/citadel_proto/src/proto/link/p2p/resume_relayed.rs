@@ -130,8 +130,8 @@ async fn resume<R: Ratchet, T: PlatformOps>(
         .move_slot()
         .with_resumption(|end| open_path(end, &ratchet, None, new_path))
         .ok_or_else(|| NetworkError::msg("no chain to resume by"))??;
-    let answered = path.park_slot().await_answer();
     let ticket = Ticket(u128::from_be_bytes(random_bytes()));
+    let answered = path.park_slot().await_answer(ticket);
     send(
         session,
         peer_cid,
@@ -141,7 +141,8 @@ async fn resume<R: Ratchet, T: PlatformOps>(
     let bytes = citadel_io::time::timeout(P2P_STAGE_TIMEOUT, answered)
         .await
         .map_err(|_| NetworkError::msg("no answer"))?
-        .map_err(|_| NetworkError::msg("the link ended"))?;
+        .map_err(|_| NetworkError::msg("the link ended"))?
+        .map_err(|why| NetworkError::msg(format!("the server would not route it: {why}")))?;
     let sealed = match decode_answer(&bytes)? {
         ResumeAnswer::Resumed(sealed) => sealed,
         ResumeAnswer::Refused(reason) => {
@@ -159,6 +160,18 @@ async fn resume<R: Ratchet, T: PlatformOps>(
         .ok_or_else(|| NetworkError::msg("the link ended"))?;
     let _ = path.park_slot().unpark();
     Ok(())
+}
+
+/// The server refused to route the resume presented to `peer_cid` on `ticket`: its wait ends now
+/// (and the link with it), not at the stage timeout. `false` when no resume waits on it: the
+/// refusal is someone else's.
+pub(crate) fn refused_by_server<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    peer_cid: u64,
+    ticket: Ticket,
+    why: &str,
+) -> bool {
+    path_of(session, peer_cid).is_some_and(|path| path.park_slot().refuse(ticket, why.to_string()))
 }
 
 /// Ends the link with `peer_cid` here, as its unresumed end, and reports it.

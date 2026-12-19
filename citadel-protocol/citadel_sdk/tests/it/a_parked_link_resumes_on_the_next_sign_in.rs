@@ -14,9 +14,8 @@ mod tests {
     use crate::common::half_open::{
         login_after_local_teardown, server_teardown_notices, standard, PASSWORD,
     };
-    use crate::common::NodeState;
     use crate::relay_pair::park::{expire_server_hold, run_parked, End, PAST_GRACE, STEP_WITHIN};
-    use crate::relay_pair::resign::{heal_runs_out, next};
+    use crate::relay_pair::resign::{heal_runs_out, next, unresumed};
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::wait_for_peers;
@@ -77,17 +76,6 @@ mod tests {
         );
         wait_for_peers().await;
         Ok(())
-    }
-
-    /// The disconnects this end's application was told of for a carried link nobody took up.
-    fn unresumed(end_state: &NodeState) -> usize {
-        end_state
-            .p2p_disconnect_responses
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|r| matches!(r, Some(PeerResponse::Disconnected(why)) if why.ends_with("was not resumed")))
-            .count()
     }
 
     async fn resigns_and_stays_away(end: End) -> Result<(), NetworkError> {

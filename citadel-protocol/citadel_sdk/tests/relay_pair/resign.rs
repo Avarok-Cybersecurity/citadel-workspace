@@ -4,7 +4,7 @@
 use super::park::STEP_WITHIN;
 use crate::common::NodeState;
 use citadel_io::tokio;
-use citadel_sdk::prelude::SecBuffer;
+use citadel_sdk::prelude::{PeerResponse, SecBuffer};
 use citadel_sdk::test_common::ManualClock;
 use futures::StreamExt;
 use std::sync::atomic::Ordering;
@@ -44,4 +44,15 @@ pub async fn next(
         .await
         .unwrap_or_else(|_| panic!("{what} never arrived"))
         .unwrap_or_else(|| panic!("the link ended before {what}"))
+}
+
+/// The disconnects this end's application was told of for a carried link that did not resume.
+pub fn unresumed(end_state: &NodeState) -> usize {
+    end_state
+        .p2p_disconnect_responses
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| matches!(r, Some(PeerResponse::Disconnected(why)) if why.ends_with("was not resumed")))
+        .count()
 }

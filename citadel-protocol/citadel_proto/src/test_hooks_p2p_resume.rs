@@ -32,6 +32,9 @@ pub enum Misrelay {
     /// `to`, which holds a parked link with the resumer too, is sent the proof the resumer
     /// presents to another peer, as the resumer's.
     Redirect { to: u64 },
+    /// The resumer's confirmation is never relayed: the peer answered a resume that is never
+    /// confirmed.
+    LoseConfirm,
 }
 
 /// What the server does about one step, beside relaying it.
@@ -100,7 +103,7 @@ pub(crate) fn before_relay((from, to): (u64, u64), step: &P2pResumeStep, ticket:
                 return Relay::none();
             };
             entry.present = Some(proof.clone());
-            entry.done = !matches!(entry.how, Misrelay::Replay);
+            entry.done = !matches!(entry.how, Misrelay::Replay | Misrelay::LoseConfirm);
             let how = entry.how;
             match how {
                 Misrelay::Alter => (from, how, (from, to), altered(proof)),
@@ -110,7 +113,7 @@ pub(crate) fn before_relay((from, to): (u64, u64), step: &P2pResumeStep, ticket:
                     released = entry.withheld.take();
                     (from, how, (from, third), proof.clone())
                 }
-                Misrelay::Replay => return Relay::none(),
+                Misrelay::Replay | Misrelay::LoseConfirm => return Relay::none(),
             }
         }
         // The peer's genuine answer is on its way back: the proof goes to it once more.
@@ -126,6 +129,19 @@ pub(crate) fn before_relay((from, to): (u64, u64), step: &P2pResumeStep, ticket:
             };
             entry.done = true;
             (to, Misrelay::Replay, (to, from), proof)
+        }
+        P2pResumeStep::Confirm(_)
+            if armed
+                .get(&from)
+                .is_some_and(|entry| !entry.done && entry.how == Misrelay::LoseConfirm) =>
+        {
+            if let Some(entry) = armed.get_mut(&from) {
+                entry.done = true;
+            }
+            return Relay {
+                sends: Vec::new(),
+                withhold: true,
+            };
         }
         P2pResumeStep::Confirm(_) => {
             let Some(entry) = armed
