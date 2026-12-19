@@ -165,8 +165,10 @@ is today's behaviour.
 
 ## 7. TypeScript and the agent API
 
-- `NodeRequest::MigrateSession { session_cid, to: MigratePath { addr, endpoint } }` and
-  `NodeResult::Migrate(MigrateResult { ticket, session_cid, outcome })`, as built (M2). The planned
+- `NodeRequest::MigrateSession { session_cid, to: MigratePath }` (`Home`, `To { addr, endpoint }`
+  or `WebTransport(WebTransportPath)`) and `NodeResult::Migrate(MigrateResult { ticket,
+  session_cid, outcome })`, whose `Err` is a `MigrateFailure` (`ServerPredatesMigrate` before
+  anything is dialled, or `Failed`), as built (M2, then the WebTransport upgrade). The planned
   `LinkHeal(Migrated { from, to })` step is not emitted yet. They reach the TS bindings through
   `citadel-protocol-types-ts`.
 - `ResumeTheftSuspected` is new. The agent surfaces it as a `SupervisorNotification` and ends the

@@ -174,7 +174,12 @@ one order by a gate on the new path; each red with its half of the freeze remove
 - **Client.** `NodeRequest::MigrateSession { session_cid, to: MigratePath }`, answered by
   `NodeResult::Migrate` (no SDK wrapper: the crate root is at its length cap; send the request on
   the `NodeRemote`). The new path is dialled through `link::path_dialer::PathDialer`, so the
-  Migrate names no transport; `C2sPathDialer` dials as the session's first path was. The new path
+  Migrate names no transport; `C2sPathDialer` dials as the session's first path was (`Home`, or
+  `To` a named address), and `WebTransportPathDialer` one stream of a WebTransport session
+  (`PlatformOps::dial_webtransport`; natively, the server's own WebTransport or a relay's edge
+  that forwards to its WebSocket), its certificate verified as the session's server's was or
+  pinned by hash. A server older than 0.12.16 is answered `MigrateFailure::ServerPredatesMigrate`
+  before anything is dialled. The new path
   reuses the old path's header-obfuscation key, so the client writes no key frame on it.
 - **A Migrate ends when S's commit is seen**, not when C moves: once S's first swap frame on the
   new path (its `CUTOVER`, or a `REWIND_MARK` after a tampered one) opens, which S writes only after

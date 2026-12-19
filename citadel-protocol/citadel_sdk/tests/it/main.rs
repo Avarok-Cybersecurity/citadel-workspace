@@ -124,6 +124,7 @@ mod a_returning_member_is_replayed_turn_by_turn;
 mod a_second_dial_keeps_the_live_udp_offer;
 mod a_server_chooses_whether_transient_accounts_are_allowed;
 mod a_server_holds_few_connections_before_sign_in;
+mod a_session_migrates_onto_webtransport;
 mod a_session_migrates_without_losing_a_frame;
 mod a_session_releases_what_it_held;
 mod a_session_survives_its_link_being_cut;

@@ -1014,6 +1014,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "bytes",
+ "citadel-wtransport",
  "citadel_crypt",
  "citadel_io",
  "citadel_logging",

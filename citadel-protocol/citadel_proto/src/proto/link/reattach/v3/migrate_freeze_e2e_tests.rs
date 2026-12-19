@@ -69,7 +69,7 @@ pub(super) async fn settled() -> (Rig, u64) {
 }
 
 pub(super) async fn migrate(rig: &Rig, gate: &GateProxy) {
-    let to = MigratePath {
+    let to = MigratePath::To {
         addr: gate.addr,
         endpoint: None,
     };
@@ -83,7 +83,9 @@ pub(super) async fn migrate(rig: &Rig, gate: &GateProxy) {
 pub(super) async fn migrated(rig: &mut Rig) -> Result<(), String> {
     let cid = rig.cid;
     event(&mut rig.client, |e| match e {
-        NodeResult::Migrate(result) if result.session_cid == cid => Some(result.outcome),
+        NodeResult::Migrate(result) if result.session_cid == cid => {
+            Some(result.outcome.map_err(|failure| failure.to_string()))
+        }
         _ => None,
     })
     .await

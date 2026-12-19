@@ -4,6 +4,8 @@
 
 #[path = "migrate_rig.rs"]
 pub mod migrate_rig;
+#[path = "wt_migrate_rig.rs"]
+pub mod wt_migrate_rig;
 
 use super::half_open::{login_after_local_teardown, standard};
 use super::heal_steps::Observed;

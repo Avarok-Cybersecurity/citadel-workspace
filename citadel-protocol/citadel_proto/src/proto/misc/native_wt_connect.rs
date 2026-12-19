@@ -14,7 +14,9 @@ use super::net::GenericNetworkStream;
 use crate::constants::TCP_CONN_TIMEOUT;
 use crate::proto::packet_processor::includes::Duration;
 use crate::proto::peer::p2p_conn_handler::generic_error;
+use crate::proto::session_migrate::{WebTransportPath, WebTransportPathTrust};
 use citadel_io::WebTransportTimings;
+use wtransport::tls::Sha256Digest;
 
 /// Dial the server known as `endpoint`: its WebTransport route raced against its WebSocket when
 /// `config`'s routes name one (`route_race`), the WebSocket alone otherwise.
@@ -53,22 +55,55 @@ pub async fn c2s_connect_webtransport(
     timings: WebTransportTimings,
 ) -> io::Result<GenericNetworkStream> {
     client_config.admits(verification)?;
-    citadel_io::time::timeout(
-        timeout.unwrap_or(TCP_CONN_TIMEOUT),
-        dial(endpoint, client_config, timings),
-    )
-    .await
-    .map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!("timed out connecting to {endpoint}"),
-        )
-    })?
+    let tls = Tls::Custom(client_config);
+    within(timeout, endpoint, dial(endpoint, tls, timings)).await
+}
+
+/// A migrate's WebTransport path (`MigratePath::WebTransport`): one stream of a session at
+/// `path`, whose certificate is verified as the session's server's was, or must have one of the
+/// pinned hashes.
+pub(crate) async fn c2s_dial_path(
+    client_config: NativeClientConfig,
+    path: WebTransportPath,
+    verification: citadel_io::CertVerification,
+) -> io::Result<GenericNetworkStream> {
+    let tls = match &path.trust {
+        WebTransportPathTrust::WebPki => {
+            client_config.admits(verification)?;
+            Tls::Custom(&client_config)
+        }
+        WebTransportPathTrust::CertificateHashes(hashes) => Tls::Pinned(hashes),
+    };
+    let dialled = dial(&path.endpoint, tls, path.timings);
+    within(None, &path.endpoint, dialled).await
+}
+
+async fn within(
+    timeout: Option<Duration>,
+    endpoint: &citadel_io::WebTransportEndpoint,
+    dial: impl std::future::Future<Output = io::Result<GenericNetworkStream>>,
+) -> io::Result<GenericNetworkStream> {
+    citadel_io::time::timeout(timeout.unwrap_or(TCP_CONN_TIMEOUT), dial)
+        .await
+        .map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("timed out connecting to {endpoint}"),
+            )
+        })?
+}
+
+/// What the server's certificate is checked against.
+enum Tls<'a> {
+    /// The node's client config: its roots, or its accept-any verifier.
+    Custom(&'a NativeClientConfig),
+    /// A certificate whose SHA-256 is one of these.
+    Pinned(&'a [[u8; 32]]),
 }
 
 async fn dial(
     endpoint: &citadel_io::WebTransportEndpoint,
-    client_config: &NativeClientConfig,
+    tls: Tls<'_>,
     timings: WebTransportTimings,
 ) -> io::Result<GenericNetworkStream> {
     log::trace!(target: "citadel", "C2S WebTransport connect to {endpoint}");
@@ -89,11 +124,18 @@ async fn dial(
             Ipv6DualStackConfig::Deny,
         ),
     };
-    // HTTP/3 is the only protocol a WebTransport session runs on.
-    let mut tls = (*client_config.config).clone();
-    tls.alpn_protocols = vec![b"h3".to_vec()];
+    let builder = match tls {
+        Tls::Custom(client_config) => {
+            // HTTP/3 is the only protocol a WebTransport session runs on.
+            let mut tls = (*client_config.config).clone();
+            tls.alpn_protocols = vec![b"h3".to_vec()];
+            builder.with_custom_tls(tls)
+        }
+        Tls::Pinned(hashes) => {
+            builder.with_server_certificate_hashes(hashes.iter().map(|h| Sha256Digest::new(*h)))
+        }
+    };
     let config = builder
-        .with_custom_tls(tls)
         .keep_alive_interval(Some(timings.keep_alive))
         .max_idle_timeout(Some(timings.max_idle))
         .map_err(|err| generic_error(format!("WebTransport idle timeout: {err}")))?

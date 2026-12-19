@@ -19,20 +19,20 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 #[path = "test_hooks_replay.rs"]
 mod replay;
 pub use replay::*;
-
 #[path = "test_hooks_transfer.rs"]
 mod transfer;
 pub use transfer::*;
-
 #[path = "test_hooks_window.rs"]
 mod window;
 pub use window::*;
-
 #[path = "test_hooks_session_end.rs"]
 mod session_end;
 pub use session_end::*;
 #[path = "test_hooks_kex.rs"]
 pub mod kex;
+#[path = "test_hooks_version.rs"]
+mod version;
+pub use version::*;
 
 struct Hold {
     arrived: watch::Sender<bool>,

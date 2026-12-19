@@ -23,16 +23,40 @@ pub async fn migrate_session(
     session_cid: u64,
     to: SocketAddr,
 ) -> Result<(), NetworkError> {
-    let to = MigratePath {
-        addr: to,
-        endpoint: None,
-    };
+    migrate_session_to(
+        remote,
+        session_cid,
+        MigratePath::To {
+            addr: to,
+            endpoint: None,
+        },
+    )
+    .await
+}
+
+/// Moves the C2S session `session_cid` of the node `remote` onto `to`, however it is dialled.
+pub async fn migrate_session_to(
+    remote: &NodeRemote<StackedRatchet>,
+    session_cid: u64,
+    to: MigratePath,
+) -> Result<(), NetworkError> {
+    migrate_outcome(remote, session_cid, to)
+        .await?
+        .map_err(|failure| NetworkError::msg(failure.to_string()))
+}
+
+/// The node's answer to a migrate of `session_cid` onto `to`; `Err` when it could not be asked.
+pub async fn migrate_outcome(
+    remote: &NodeRemote<StackedRatchet>,
+    session_cid: u64,
+    to: MigratePath,
+) -> Result<Result<(), MigrateFailure>, NetworkError> {
     let request = NodeRequest::MigrateSession(MigrateSession { session_cid, to });
     let mut answers = remote.send_callback_subscription(request).await?;
     let answered = async {
         while let Some(answer) = answers.next().await {
             if let NodeResult::Migrate(MigrateResult { outcome, .. }) = answer {
-                return outcome.map_err(NetworkError::msg);
+                return Ok(outcome);
             }
         }
         Err(NetworkError::msg(
@@ -59,8 +83,23 @@ pub async fn migrate_amid_traffic(
 /// [`migrate_amid_traffic`], calling `then` as soon as the migrate returned.
 pub async fn migrate_amid_traffic_then(
     conn: &CitadelClientServerConnection<StackedRatchet>,
-    (tx, rx): Halves<'_>,
+    halves: Halves<'_>,
     to: SocketAddr,
+    traffic: (&str, usize, usize, Duration),
+    then: impl FnOnce(),
+) -> Result<Vec<Instant>, NetworkError> {
+    let to = MigratePath::To {
+        addr: to,
+        endpoint: None,
+    };
+    migrate_onto_amid_traffic_then(conn, halves, to, traffic, then).await
+}
+
+/// [`migrate_amid_traffic_then`] onto a path of any kind.
+pub async fn migrate_onto_amid_traffic_then(
+    conn: &CitadelClientServerConnection<StackedRatchet>,
+    (tx, rx): Halves<'_>,
+    to: MigratePath,
     (tag, count, at, every): (&str, usize, usize, Duration),
     then: impl FnOnce(),
 ) -> Result<Vec<Instant>, NetworkError> {
@@ -87,7 +126,7 @@ pub async fn migrate_amid_traffic_then(
     };
     let migrate = async {
         starts.await.expect("the sender stopped");
-        let moved = migrate_to(conn, to).await;
+        let moved = migrate_session_to(conn.remote(), conn.cid, to).await;
         then();
         moved
     };

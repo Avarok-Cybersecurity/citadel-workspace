@@ -2,13 +2,14 @@
 //! migrate asks a [`PathDialer`] for a stream to the session's server and does the rest (the
 //! resume, its answer and the cutover) the same way whatever carries it. [`C2sPathDialer`] dials
 //! the way the session's first path was dialled, to the address and endpoint a request names; a
-//! transport the platform does not dial that way (a WebTransport edge, a relayed channel) is a
-//! dialer of its own.
+//! transport the platform does not dial that way is a dialer of its own: [`WebTransportPathDialer`]
+//! for one stream of a WebTransport session (a relay's edge, or the server's own).
 
 use super::{C2sEstablisher, C2sPath};
 use crate::macros::FutureRequirements;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::session_migrate::WebTransportPath;
 use citadel_io::{CertVerification, NetworkError, WebSocketEndpoint};
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -54,6 +55,30 @@ impl<T: PlatformOps> PathDialer<T> for C2sPathDialer<T> {
             let opened =
                 C2sEstablisher::<T>::open_path(&config, verification, addr, endpoint, &rebinder);
             opened.await.map(|C2sPath { stream, .. }| stream)
+        })
+    }
+}
+
+/// One stream of a WebTransport session at `path`, as the platform dials it
+/// ([`PlatformOps::dial_webtransport`]).
+pub(crate) struct WebTransportPathDialer<T: PlatformOps> {
+    pub(crate) config: T::ClientConfig,
+    pub(crate) verification: CertVerification,
+    pub(crate) path: WebTransportPath,
+}
+
+impl<T: PlatformOps> PathDialer<T> for WebTransportPathDialer<T> {
+    fn describe(&self) -> String {
+        format!("WebTransport {}", self.path.endpoint)
+    }
+
+    fn dial(&self) -> Dialing<T> {
+        let (config, verification, path) =
+            (self.config.clone(), self.verification, self.path.clone());
+        Box::pin(async move {
+            T::dial_webtransport(&config, path, verification)
+                .await
+                .map_err(|err| NetworkError::socket(err.to_string()))
         })
     }
 }

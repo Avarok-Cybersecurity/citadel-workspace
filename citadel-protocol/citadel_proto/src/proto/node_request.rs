@@ -162,7 +162,9 @@ pub struct RepathSession {
     pub session_cid: u64,
 }
 
-pub use crate::proto::session_migrate::{MigratePath, MigrateResult};
+pub use crate::proto::session_migrate::{
+    MigrateFailure, MigratePath, MigrateResult, WebTransportPath, WebTransportPathTrust,
+};
 
 /// Moves the C2S session `session_cid` onto a new path to its server, make-before-break: the old
 /// path carries its traffic until the new one is answered, then the session cuts over at a frame
