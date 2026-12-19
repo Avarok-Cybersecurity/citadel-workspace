@@ -3,7 +3,11 @@
 # Pinned to the runtime's Debian release: the floating `nightly-slim` tag moved
 # to trixie on 2026-10-03, and a binary linked there needs GLIBC_2.38, which the
 # bookworm runtime below does not have ("version `GLIBC_2.38' not found").
-FROM rustlang/rust:nightly-bookworm-slim AS builder
+# Pinned by digest too: the nightly of 2026-12-18 (rustc f80689d74) newly reports eight enum
+# variants in citadel_user and citadel_proto under their deny(variant_size_differences), which no
+# pinned stable toolchain does, and failed this build on unchanged source. Move the digest
+# deliberately, with those lints addressed.
+FROM rustlang/rust:nightly-bookworm-slim@sha256:5061cd2cb17a0e8a6fd7589ecec71debaf1e62bf468d4f4dc8899cdadd67c9ad AS builder
 
 WORKDIR /app
 
