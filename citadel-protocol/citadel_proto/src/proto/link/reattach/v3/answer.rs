@@ -44,7 +44,11 @@ pub(crate) fn confirm_digest(nonce: &[u8; 32]) -> [u8; 32] {
         .into()
 }
 
-fn sealed<R: Ratchet>(ratchet: &R, domain: &[u8], body: &[u8]) -> Result<Vec<u8>, NetworkError> {
+pub(super) fn sealed<R: Ratchet>(
+    ratchet: &R,
+    domain: &[u8],
+    body: &[u8],
+) -> Result<Vec<u8>, NetworkError> {
     let mut plain = domain.to_vec();
     plain.extend_from_slice(body);
     ratchet
@@ -52,7 +56,7 @@ fn sealed<R: Ratchet>(ratchet: &R, domain: &[u8], body: &[u8]) -> Result<Vec<u8>
         .map_err(|err| NetworkError::msg(format!("resume answer seal: {err}")))
 }
 
-fn opened<R: Ratchet>(ratchet: &R, domain: &[u8], seal: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn opened<R: Ratchet>(ratchet: &R, domain: &[u8], seal: &[u8]) -> Option<Vec<u8>> {
     let plain = ratchet.decrypt(seal).ok()?;
     plain.strip_prefix(domain).map(<[u8]>::to_vec)
 }

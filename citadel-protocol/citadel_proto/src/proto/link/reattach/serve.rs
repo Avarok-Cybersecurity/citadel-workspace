@@ -10,7 +10,7 @@ use super::{
 };
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::link::journal::resume::{ends_the_session, server_resumes};
-use crate::proto::link::{login_deadline, ManagedLinks};
+use crate::proto::link::{login_deadline, session_link::Swapped, ManagedLinks};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::session::CitadelSession;
@@ -29,9 +29,9 @@ pub(crate) async fn server_hold<R: Ratchet, T: PlatformOps>(
     links: &ManagedLinks,
     cid: u64,
     token: ResumeToken,
-    incoming: &mut Option<UnboundedReceiver<T::Stream>>,
+    incoming: &mut Option<UnboundedReceiver<Swapped<T>>>,
     stopper: &mut broadcast::Receiver<()>,
-) -> Option<T::Stream> {
+) -> Option<Swapped<T>> {
     let incoming = incoming.as_mut()?;
     let clock = links.clock().clone();
     let now = clock.now();
@@ -68,7 +68,7 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         .map_err(|err| NetworkError::generic(err.to_string()))?;
     match (answer, session) {
         (ReattachAnswer::Reattached(_) | ReattachAnswer::Sealed(_), Some(session)) => {
-            if !session.link.offer(stream) {
+            if !session.link.offer(stream, None) {
                 log::warn!(target: "citadel", "C2S session {} ended before its reattached stream reached it", frame.binding.cid);
             }
         }

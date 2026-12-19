@@ -17,6 +17,7 @@ use crate::proto::link::journal::WriterJournal;
 use crate::proto::misc::panic_future::OwnedTask;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::PrimaryStreamWriter;
+use crate::proto::outbound_primary::OutboundPrimaryStreamSender;
 use crate::proto::outbound_sender::OutboundPrimaryStreamReceiver;
 use crate::proto::packet::HeaderObfuscator;
 use crate::proto::session::CitadelSession;
@@ -27,6 +28,7 @@ use citadel_io::NetworkError;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 /// What the task hands back: the queue, and how the writer ended (`None`: it was stopped).
 type Ended = (
@@ -42,15 +44,32 @@ pub(crate) struct WriterTask<'a> {
 }
 
 impl<'a> WriterTask<'a> {
-    /// Takes the queue out of `slot` and starts writing it to `writer`.
-    pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
-        slot: &'a mut OutboundPrimaryStreamReceiver,
+    /// The writer of `slot`'s queue, writing nothing until it is [restarted](Self::restart).
+    pub(crate) fn idle(slot: &'a mut OutboundPrimaryStreamReceiver) -> Self {
+        Self {
+            slot,
+            task: None,
+            stop: None,
+        }
+    }
+
+    /// Whether a writer runs (it may have ended by itself, not yet joined).
+    pub(crate) fn is_running(&self) -> bool {
+        self.task.is_some()
+    }
+
+    /// Starts writing the queue to `writer`: a new path's, once the one before was stopped or
+    /// cut, or the stream's first.
+    pub(crate) fn restart<R: Ratchet, T: PlatformOps>(
+        &mut self,
         writer: PrimaryStreamWriter<T::Stream>,
         obfuscator: HeaderObfuscator,
         meter: StreamMeter,
         journal: Option<WriterJournal>,
-    ) -> Self {
-        let mut outbound = std::mem::replace(slot, closed_queue());
+    ) {
+        debug_assert!(self.task.is_none(), "a writer restarted while one runs");
+        let mut outbound = std::mem::replace(self.slot, closed_queue());
+        outbound.0.reopen();
         let (stop, stopped) = oneshot::channel::<()>();
         let task = spawn_handle!(async move {
             let ended = {
@@ -69,11 +88,8 @@ impl<'a> WriterTask<'a> {
             };
             (outbound, ended)
         });
-        Self {
-            slot,
-            task: Some(task),
-            stop: Some(stop),
-        }
+        self.task = Some(task);
+        self.stop = Some(stop);
     }
 
     /// Stops the writer, abandoning the write in progress, and gives the queue back.
@@ -83,6 +99,23 @@ impl<'a> WriterTask<'a> {
             let (outbound, _) = Self::joined(task.await);
             *self.slot = outbound;
         }
+    }
+
+    /// Stops the writer at a frame boundary (a Migrate's cutover, `super::swap_cut`): it writes
+    /// every frame it took, closes its stream (FIN) and gives the queue back. One that does not
+    /// get there within `patience`, its path stalled, is stopped where it is; the other end then
+    /// asks for what it lacks (a rewind).
+    pub(crate) async fn cut(&mut self, queue: &OutboundPrimaryStreamSender, patience: Duration) {
+        if !self.is_running() {
+            return;
+        }
+        let (reached, at) = oneshot::channel();
+        if queue.send_cutover(reached).is_ok() {
+            let _ = citadel_io::time::timeout(patience, &mut *self).await;
+        }
+        self.stop().await;
+        // A cutover not reached is skipped by the next writer: nobody waits on it.
+        drop(at);
     }
 
     fn joined(joined: Result<Ended, citadel_io::tokio::task::JoinError>) -> Ended {

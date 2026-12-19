@@ -77,6 +77,22 @@ impl LinkLedger {
         })
     }
 
+    /// The frames received so far, without fencing: a Migrate keeps reading the stream it
+    /// replaces (`link::merge`).
+    pub(crate) fn received(&self) -> u64 {
+        self.inbound.lock().received()
+    }
+
+    /// The frames the writers took so far: where a writer stopped at a cutover.
+    pub(crate) fn sent(&self) -> u64 {
+        self.journal.lock().sent()
+    }
+
+    /// Every frame after the other end's `received`, as first sent: a Migrate's rewind.
+    pub(crate) fn tail_after(&self, received: u64) -> Result<Vec<OutboundPacket>, TailError> {
+        self.journal.lock().tail_after(received)
+    }
+
     /// Fences the current stream and returns the final count of frames received.
     pub(crate) fn fence(&self) -> u64 {
         self.inbound.lock().fence()

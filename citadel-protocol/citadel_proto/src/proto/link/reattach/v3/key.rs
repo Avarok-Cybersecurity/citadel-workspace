@@ -44,6 +44,7 @@ pub(crate) fn on_success<R: Ratchet, T: PlatformOps>(
         link: Challenge(challenge.c0),
         scheme: SCHEME,
         signing,
+        deferred: None,
     });
     Ok(())
 }

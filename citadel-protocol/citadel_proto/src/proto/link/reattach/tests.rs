@@ -7,32 +7,13 @@ use crate::proto::link::test_policy::policy;
 use crate::proto::link::{ManagedLinks, Millis, RuntimeClock};
 use crate::proto::session_resume::ResumeToken;
 use bytes::BytesMut;
-use citadel_crypt::endpoint_crypto_container::EndpointRatchetConstructor;
-use citadel_crypt::prelude::ConstructorOpts;
 use citadel_crypt::ratchets::stacked::StackedRatchet;
-use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio;
-use citadel_types::crypto::SecurityLevel;
 use std::sync::Arc;
 
-type Constructor = <StackedRatchet as Ratchet>::Constructor;
+pub(super) use super::session_keys::session_keys;
 
 pub(super) const CID: u64 = 77;
-
-/// One C2S session's keys: the client's end, which seals, and the server's, which opens.
-pub(super) fn session_keys() -> (StackedRatchet, StackedRatchet) {
-    let opts = ConstructorOpts::new_vec_init(
-        crate::proto::misc::session_security_settings::DEFAULT_SESSION_CRYPTO_PARAMS,
-        SecurityLevel::Standard,
-    );
-    let psks: &[&[u8]] = &[b"session"];
-    let mut client = Constructor::new_alice(opts.clone(), CID, 0).unwrap();
-    let mut server = Constructor::new_bob(CID, opts, client.stage0_alice().unwrap(), psks).unwrap();
-    client
-        .stage1_alice(server.stage0_bob().unwrap(), psks)
-        .unwrap();
-    (client.finish().unwrap(), server.finish().unwrap())
-}
 
 fn holds() -> ReattachHolds {
     ReattachHolds::new(&ManagedLinks::new(Arc::new(RuntimeClock::new()), policy()).unwrap())

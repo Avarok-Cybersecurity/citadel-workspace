@@ -4,6 +4,9 @@
 //! [`KillableProxy::refuse`] makes it close every new link at once, as a server out of reach does.
 //! [`KillableProxy::tamper`] rewrites a reattach, or its answer, in flight.
 
+#[path = "link_delay.rs"]
+pub mod link_delay;
+
 use citadel_io::tokio;
 use citadel_io::tokio::net::{TcpListener, TcpStream};
 use citadel_io::tokio::sync::{watch, Notify};

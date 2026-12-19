@@ -64,6 +64,14 @@
 
 ## E. The swap (item 6)
 
+As built (M2): E1 and E7 in `a_session_migrates_without_losing_a_frame.rs`, E2
+`an_old_path_lost_mid_migrate_is_rewound.rs`, E3 `a_migrate_never_pauses_traffic.rs`, E4
+`a_rekey_across_a_migrate_completes.rs`, E5 `a_relayed_peer_channel_survives_a_migrate.rs` (SDK
+`tests/it`); the tampered `CUTOVER` and the freeze races in `v3/migrate_*_e2e_tests.rs`, the merge
+in `link/merge_tests.rs`. Each file's header names the control actually run; they differ from the
+plan below where the plan's control could not discriminate (E1, E2, E4). E1 and E2 are fixed
+cut points over a 60 ms path, not proptests.
+
 | # | Test | Negative control |
 |---|---|---|
 | E1 | `a_migrated_session_loses_and_duplicates_nothing` (proptest): continuous traffic both ways, migrate at a random frame, every frame numbered; the receiver sees `1..=N` exactly | switch the reader to the new path without waiting for `CUTOVER` |

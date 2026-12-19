@@ -97,6 +97,7 @@ mod session_inbound_frame;
 pub(crate) mod session_ledger;
 pub(crate) mod session_manager;
 pub(crate) mod session_map;
+pub(crate) mod session_migrate;
 mod session_probe;
 pub(crate) mod session_queue_handler;
 #[cfg(test)]
