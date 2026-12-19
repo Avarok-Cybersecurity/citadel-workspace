@@ -25,7 +25,7 @@ pub(crate) fn ratchet() -> StackedRatchet {
     alice.finish().unwrap()
 }
 
-pub(super) fn ek(seed: u8) -> EncapsulationKey {
+pub(crate) fn ek(seed: u8) -> EncapsulationKey {
     let keypair = FactorKeypair::derive(&FactorSeed::new([seed; SEED_LEN])).unwrap();
     keypair.encapsulation_key().clone()
 }

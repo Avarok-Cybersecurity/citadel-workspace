@@ -66,7 +66,12 @@ fn node(point: Coordinate, kind: NodeKind, label: &str) -> NetworkTopologicalNod
             presence: NodePresence::Online,
             peer_path: None,
             country: (kind == NodeKind::Transformer).then(|| "DE".into()),
-            relay_address: (kind == NodeKind::Transformer).then(|| "203.0.113.7".into()),
+            relay_address: (kind == NodeKind::Transformer).then(|| "turn1.example.net".into()),
+            relay_ips: (kind == NodeKind::Transformer)
+                .then(|| vec!["203.0.113.7".into(), "2001:db8::7".into()]),
+            web_transport: (kind == NodeKind::Transformer).then_some(WebTransportCapability {
+                state: WebTransportState::Standby,
+            }),
         },
     }
 }
@@ -203,9 +208,23 @@ fn absent_optional_metadata_reads_as_none() {
     assert_eq!(node.metadata.kind, NodeKind::WorkspaceServer);
     let m = node.metadata;
     assert_eq!(
-        (m.cid, m.region, m.country, m.relay_address),
-        (None, None, None, None)
+        (
+            m.cid,
+            m.region,
+            m.country,
+            m.relay_address,
+            m.relay_ips,
+            m.web_transport
+        ),
+        (None, None, None, None, None, None)
     );
+}
+
+#[test]
+fn a_relays_web_transport_edge_is_its_state() {
+    let json = serde_json::to_value(&sample().nodes[0]).unwrap();
+    let expected = serde_json::json!({"state": "standby"});
+    assert_eq!(json["web_transport"], expected);
 }
 
 #[test]

@@ -29,7 +29,7 @@ const shots = `${mkdtempSync(`${tmpdir()}/loopback-wt-shots-`)}/`;
 function startAgent(port, root, origin) {
   const data = `${root}/data`;
   const child = spawn(AGENT, ['--bind', `127.0.0.1:${port}`, '--backend', 'filesystem', '--data-dir', data, '--allowed-origins', origin,
-    '--tenant-host-suffix', '.work.avarok.net', '--stun-servers', STUN, '--identity-unlock-idle-secs', '900', '--direct-path', 'probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000'],
+    '--tenant-host-suffix', '.work.avarok.net', '--stun-servers', STUN, '--identity-unlock-idle-secs', '900', '--direct-path', 'probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000', '--webtransport', 'off'],
     { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: `${root}/home`, TMPDIR: root } });
   let log = ''; child.stderr.on('data', (d) => { log += d; });
   return { child, log: () => log, link: () => until('the agent link', () => { const f = `${data}/loopback-wt/link`; const t = existsSync(f) && readFileSync(f, 'utf8'); return t && t.endsWith('\n') ? t.trim() : null; }) };

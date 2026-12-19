@@ -5,6 +5,10 @@ import { debugLog } from '@/lib/debug-config';
 import { isOwnGroupMessage } from './own-message';
 import { groupInFront } from './group-in-front';
 import { groupNoticeTitle } from './group-notice-title';
+import { groupNoticeReads } from './group-notice-reads';
+import { areGroupsHydrated, getGroups, subscribeToGroups } from './group-store';
+import { registerNoticeReadSource } from '@/lib/notification-service/notice-reads';
+import type { GroupConversation } from '@/types/group';
 
 /**
  * Raise a bell notification for an incoming group message.
@@ -30,6 +34,12 @@ let started: boolean = false;
 export function startGroupNotificationBindings(selfUsername: () => string | undefined, groupName: (groupId: string) => string | undefined): void {
   if (started) return;
   started = true;
+  // Its notices are read as the group is: the store's count (group-notice-reads.ts).
+  registerNoticeReadSource(groupNoticeReads({
+    group: (id: string): GroupConversation | undefined => getGroups().find((g: GroupConversation): boolean => g.id === id),
+    hydrated: areGroupsHydrated,
+    subscribe: subscribeToGroups,
+  }));
 
   eventEmitter.on('group:message-received', (data: {
     groupId: string;

@@ -64,7 +64,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let hash = hex(&certs.borrow().hashes()[0]);
     drop(tokio::spawn(driver.run()));
-    let wt = WebTransportInterface::bind(bind.port(), origins, certs)?;
+    let wt = WebTransportInterface::bind(bind.port(), origins, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::ring::default_provider()))?;
     let io = BrowserInterface::new(None, Some(wt))?;
     serve(io, &dir, format!("wt://{bind} link {}.{hash}", bind.port())).await
 }

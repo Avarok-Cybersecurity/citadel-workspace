@@ -23,7 +23,7 @@ function Harness({ selections, links, extras, send, start = 'media' }: { selecti
   for (const s of selections) { const { peerId, cls, choice } = toChoice(s); choices.set(peerId, (choices.get(peerId) ?? new Map()).set(cls, choice)); }
   const [cls, setCls] = useState<TrafficClass>(start);
   const [peer, setPeer] = useState<string>(coordinateKey(SPEC.sam.p));
-  return <PathPanel graph={graph} choices={choices as PathChoices} peerId={peer} cls={cls} onPeer={setPeer} onClass={setCls} send={send} refusal={null} onDismissRefusal={vi.fn()} />;
+  return <PathPanel graph={graph} choices={choices as PathChoices} peerId={peer} cls={cls} onPeer={setPeer} onClass={setCls} send={send} refusal={null} onDismissRefusal={vi.fn()} relays={null} />;
 }
 
 const base = (): WireSelection[] => [sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false), sampleSelection('sam', 'reliable', 'direct', [], false)];
@@ -100,7 +100,8 @@ describe('asking the agent', () => {
     expect(screen.getByTestId('np-health')).toHaveTextContent('Below quality floor');
     expect(screen.getByTestId('np-floor')).toHaveTextContent('round trip up to 300 ms · loss up to 2% · jitter up to 30 ms');
     expect(screen.getByRole('heading', { name: 'Paths, best first' })).toBeInTheDocument();
-    expect(screen.getAllByTestId('np-path-row')[0].querySelector('b')?.textContent).toBe('Our relays (VPS)');
+    expect(screen.getAllByTestId('np-path-row')[0].querySelector('b')?.textContent).toBe('Direct');
+    expect(screen.getByTestId('np-order')).toHaveTextContent('Server relay only when nothing else works.');
   });
 
   it('with no policy, shows no floor line and the agent\'s order under its own heading', () => {

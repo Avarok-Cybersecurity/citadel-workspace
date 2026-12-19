@@ -45,6 +45,7 @@ mod link_preview;
 pub(crate) mod media;
 pub(crate) mod message;
 mod notices;
+mod operator_stats;
 pub(crate) mod recover_account;
 mod register;
 pub(crate) mod remove_local_account;
@@ -486,6 +487,9 @@ where
         }
         InternalServiceRequest::TestTurnServer { .. } => {
             turn_test::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::OperatorStats { .. } => {
+            operator_stats::handle(this, uuid, command).await
         }
         InternalServiceRequest::AppFetch { .. }
         | InternalServiceRequest::AppFetchCredit { .. }

@@ -256,6 +256,27 @@ pub trait Ratchet:
         Ok(())
     }
 
+    /// A 32-byte secret both ends of this ratchet version derive alike, whichever one is Alice:
+    /// HKDF-SHA3-256 over the version's message-layer KEM shared secret, salted with the CID and
+    /// the version, under `label` and `context`. It is exported, never used to encrypt, so it
+    /// cannot collide with a message key.
+    fn export_secret(&self, label: &[u8], context: &[u8]) -> Result<[u8; 32], CryptError> {
+        use hkdf::Hkdf;
+        use sha3::Sha3_256;
+        let (pqc, _) = self.get_message_pqc_and_entropy_bank_at_layer(None)?;
+        let ikm = pqc.get_shared_secret()?;
+        let mut salt = self.get_cid().to_be_bytes().to_vec();
+        salt.extend_from_slice(&self.version().to_be_bytes());
+        let mut info = (label.len() as u64).to_be_bytes().to_vec();
+        info.extend_from_slice(label);
+        info.extend_from_slice(context);
+        let mut out = [0u8; 32];
+        Hkdf::<Sha3_256>::new(Some(&salt), ikm)
+            .expand(&info, &mut out)
+            .map_err(|_| CryptError::msg("a 32-byte HKDF-SHA3-256 expansion"))?;
+        Ok(out)
+    }
+
     /// decrypts using a custom nonce configuration
     fn decrypt<T: AsRef<[u8]>>(&self, contents: T) -> Result<Vec<u8>, CryptError> {
         let (pqc, entropy_bank) = self.get_message_pqc_and_entropy_bank_at_layer(None)?;

@@ -100,6 +100,10 @@ use citadel_types::proto::{
     MessageGroupOptions, UdpMode,
 };
 
+// Lock order: the session manager, then a session's state container, then its peer's. The
+// manager is never taken while a state container is held, and never read twice on one thread:
+// parking_lot queues a second read behind a waiting writer (each C2S rekey's v3 rotation writes
+// the manager), so that thread waits on itself.
 define_outer_struct_wrapper!(CitadelSessionManager, HdpSessionManagerInner, <R: Ratchet, T: PlatformOps>, <R, T>);
 
 /// What identifies an in-flight (provisional) connection. The remote address alone is not enough
@@ -204,6 +208,9 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
     /// Server side, when managed: each session's reattach state (`proto::link::reattach`).
     pub(crate) reattach_holds: Option<crate::proto::link::reattach::ReattachHolds>,
+    /// A managed server's v3 resume state (`link::reattach::v3`); `None` on a client or a legacy
+    /// node.
+    pub(crate) resume_holds: Option<crate::proto::link::reattach::v3::admission::ResumeHolds>,
     /// When a connection may switch to a better path (`PathSwitchConfig`; P3 acts on it).
     path_switch: citadel_types::proto::PathSwitchConfig,
     /// How relays of different priority are chosen among; stamped on every attempt's config.
@@ -275,6 +282,10 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .managed()
             .filter(|_| local_node_type.is_server())
             .map(crate::proto::link::reattach::ReattachHolds::new);
+        let resume_holds = link_mode
+            .managed()
+            .filter(|_| local_node_type.is_server())
+            .map(crate::proto::link::reattach::v3::admission::ResumeHolds::of_node);
         let inner = HdpSessionManagerInner {
             ledger: SessionLedger::default(),
             hypernode_peer_layer: CitadelNodePeerLayer::new(
@@ -307,6 +318,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             direct_transports,
             server_load,
             reattach_holds,
+            resume_holds,
             path_switch,
             turn_preference,
             path_ranking,
@@ -1066,6 +1078,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                     //log::trace!(target: "citadel", "[safe] Deleting full connection from CID {} (IP: {})", cid, &peer_addr);
                     if let Some(token) = new_session.resume.get().issued() {
                         session_manager.reattach_released(cid, &token);
+                        if let Some(key) = new_session.session_key() {
+                            session_manager.resume_released(&key, &token);
+                        }
                     }
                     if let Some(key) = new_session.session_key() {
                         session_manager.clear_session(key, init_time);
@@ -2641,12 +2656,23 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 .remove_answered_posting(target_cid, ticket, session_cid, answer)
         };
         if let Some((tracked_posting, origin)) = tracked_posting {
-            // The answer goes to the device whose session posted the request.
-            let this = inner!(self);
-            if let Some(target_sess) = this.sessions.get(&SessionKey::new(target_cid, origin)) {
-                //let ret = target_sess.clone();
-
-                let sess_ref = &target_sess.1;
+            // The answer goes to the device whose session posted the request. The session is
+            // taken out of the map, not answered under its lock: `post_send` reads the session
+            // manager again (forging a route tells the account's other devices), and a second
+            // read with a writer queued behind the first (a v3 rotation) never returns.
+            let target_sess = {
+                let this = inner!(self);
+                #[cfg(all(
+                    feature = "localhost-testing",
+                    feature = "multi-threaded",
+                    not(target_family = "wasm")
+                ))]
+                crate::test_hooks::reads::answering(target_cid, || self.inner.try_read().is_none());
+                this.sessions
+                    .get(&SessionKey::new(target_cid, origin))
+                    .map(|(_, sess)| sess.clone())
+            };
+            if let Some(sess_ref) = target_sess.as_ref() {
                 let peer_sender = sess_ref.to_primary_stream.as_ref().unwrap();
                 let accessor = EndpointCryptoAccessor::C2S(sess_ref.state_container.clone());
 

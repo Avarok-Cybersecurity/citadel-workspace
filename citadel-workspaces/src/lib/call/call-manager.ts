@@ -84,15 +84,15 @@ export class CallManager {
   private internals(): CallManagerInternals {
     const o: CallManagerOptions = this.options;
     return {
-      transport: o.transport, selfCid: o.selfCid, capabilities: o.capabilities,
+      transport: o.transport, selfCid: o.selfCid, capabilities: o.capabilities, health: o.health,
       codecs: this.codecs, openSessions: this.openSessions, openingSessions: this.openingSessions,
       now: o.now, schedule: o.schedule, getState: () => this.state,
       apply: (event) => this.apply(event),
       keyframeRequested: (track) => o.onKeyframeRequested(track),
       observedLink: (cid) => o.observedLink?.(cid),
       linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link)),
-      peerSeen: (cid) => this.liveness.peerSeen(cid),
-      resolvePeerName: (cid) => o.resolvePeerName(cid),
+      peerSeen: (cid) => this.liveness.peerSeen(cid), lastSignOfLife: () => this.liveness.signOfLife(),
+      resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (declined) => o.onDeclinedWhileBusy(declined),
     };
   }
 

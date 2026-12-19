@@ -14,6 +14,8 @@ import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { LookingForAgent, NoAgent } from '@/components/agent-update/NoAgent';
 import { useRestartToUpdate, type RestartControl } from '@/components/agent-update/use-restart-to-update';
 import { useUpdater, type Updater } from '@/components/agent-update/use-updater';
+import { OperatorLink } from '@/components/operator/OperatorLink';
+import { askOperator } from '@/lib/operator/operator-wire';
 
 export type AgentTab = 'about' | 'updates' | 'apps';
 
@@ -47,7 +49,10 @@ export default function Agent(): JSX.Element {
           <PageBackLink label="Back to Citadel" fallback="/" />
           <CitadelLogo variant="horizontal" height={30} />
         </header>
-        <h1 className="mb-4 text-2xl font-semibold">Citadel Agent</h1>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-2xl font-semibold">Citadel Agent</h1>
+          {updater.presence === 'present' && <OperatorLink ask={askOperator} />}
+        </div>
         <Tabs value={tab} onValueChange={(value: string): void => open(tabFromHash(`#${value}`))}>
           <TabsList className="mb-4 grid h-auto w-full grid-cols-3 sm:inline-flex sm:w-auto" aria-label="Citadel Agent">
             <TabsTrigger value="about" data-testid="agent-tab-about">About</TabsTrigger>

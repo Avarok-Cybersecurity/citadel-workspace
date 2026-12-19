@@ -243,7 +243,7 @@ ENV LISTEN_ADDR=0.0.0.0
 # That makes this an injection guard: whoever can set env vars on the container could
 # otherwise alter the proxy's behaviour, including the headers it forwards. The smoke
 # test asserts the property directly by starting the image with a colliding variable.
-ENV NGINX_ENVSUBST_FILTER=^(AGENT_UPSTREAM|WS_PROXY_ENABLED|LISTEN_ADDR|LOOPBACK_AGENT_ORIGIN|LOOPBACK_BRIDGE_ORIGIN|DEFAULT_WORKSPACE_SERVER|CITADEL_TENANT_DOMAIN)$
+ENV NGINX_ENVSUBST_FILTER=^(AGENT_UPSTREAM|WS_PROXY_ENABLED|LISTEN_ADDR|LOOPBACK_AGENT_ORIGIN|LOOPBACK_BRIDGE_ORIGIN|DEFAULT_WORKSPACE_SERVER|CITADEL_TENANT_DOMAIN|WT_EDGES)$
 
 # The off-origin socket a hosted page opens to the agent on the VISITOR'S own machine:
 # exactly https://127.0.0.1:<port> (WebTransport, pinned by certificate hash).
@@ -260,6 +260,9 @@ ENV LOOPBACK_AGENT_ORIGIN=
 # BRIDGE: the same agent's old address, wss://local.avarok.net:12345, tried second for agents
 # released before WebTransport. Empty means no bridge. Removed with the shared certificate.
 ENV LOOPBACK_BRIDGE_ORIGIN=
+# Our relays' WebTransport edges in connect-src (https://*.wt.avarok.net), or empty for none: off
+# until the edges are rolled out (deploy/turn/README.md).
+ENV WT_EDGES=
 # The workspace server this deployment serves, as host:port, e.g.
 # citadel.example.com:12400. Empty means the join wizard asks, which is correct
 # for a local build. Unlike LOOPBACK_AGENT_ORIGIN this is NOT in the CSP: the

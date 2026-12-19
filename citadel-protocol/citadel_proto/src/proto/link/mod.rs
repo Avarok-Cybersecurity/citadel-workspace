@@ -18,6 +18,9 @@ mod mode;
 pub(crate) mod p2p;
 mod production;
 pub(crate) mod reattach;
+mod server_id;
+#[cfg(test)]
+mod server_id_tests;
 mod session_link;
 pub(crate) mod swap;
 #[cfg(test)]
@@ -31,6 +34,7 @@ pub use clock::RuntimeClock;
 pub(crate) use deadline::{is_login_deadline, login_deadline, login_deadline_error, LoginDeadline};
 pub use mode::{LinkManagerMode, ManagedLinks, ManagedLinksError};
 pub use production::PRODUCTION_LINK_POLICY;
+pub use server_id::{ResponderId, ServerId};
 
 /// The port a managed node's deadlines read, and the time it speaks in.
 pub use citadel_link::{Clock, Millis};

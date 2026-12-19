@@ -94,7 +94,7 @@ impl Listeners for SystemListeners {
         origins: OriginPolicy,
         certs: watch::Receiver<ServedCerts>,
     ) -> std::io::Result<WebTransportInterface> {
-        WebTransportInterface::bind(port, origins, certs)
+        WebTransportInterface::bind(port, origins, certs, crate::agent_tls::provider())
     }
 }
 
@@ -141,3 +141,7 @@ pub(crate) async fn bind(
 #[cfg(test)]
 #[path = "browser_transports_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "browser_transports_tls_tests.rs"]
+mod tls_tests;

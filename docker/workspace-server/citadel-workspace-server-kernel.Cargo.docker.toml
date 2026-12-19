@@ -93,3 +93,6 @@ citadel_sdk = { workspace = true, features = ["sql"] }
 zeroize = "1"
 # Turnstile's siteverify (kernel::sign_in::native::siteverify).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+# The process TLS provider (src/tls_provider.rs): ring, named so a sibling's aws-lc-rs cannot
+# leave rustls without a default.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

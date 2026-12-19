@@ -7,6 +7,7 @@
  */
 import type { CaptureFailure } from './media-capture';
 import type { WireFrame } from './frame-codec';
+import type { CallMediaStats } from './call-media-stats';
 
 export interface CallSessionCallbacks {
   /** Called for every encoded frame, to be fanned out to participants. */
@@ -38,4 +39,6 @@ export interface CallSessionCallbacks {
   onTrackEnded: (kind: 'audio' | 'video') => void;
   /** Video paused for a weak link (audio only), or back again. Only on a CHANGE. */
   onVideoPausedForLink: (paused: boolean) => void;
+  /** Where the session counts what it captures, encodes and receives; see call-media-stats.ts. */
+  stats: CallMediaStats;
 }

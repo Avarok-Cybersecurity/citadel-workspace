@@ -64,7 +64,7 @@ pub use identity::{
     SIGN_SUBKEY_LABEL,
 };
 pub use keys::{
-    fingerprint, fingerprint_grouped, MlDsa65Pk, SignatureError, FINGERPRINT_BYTES,
+    fingerprint, fingerprint_grouped, server_id, MlDsa65Pk, SignatureError, FINGERPRINT_BYTES,
     FINGERPRINT_DOMAIN, PUBLIC_KEY_LEN, SEED_LEN, SIGNATURE_LEN,
 };
 pub use names::{

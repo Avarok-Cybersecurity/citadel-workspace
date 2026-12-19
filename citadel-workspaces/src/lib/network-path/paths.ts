@@ -73,9 +73,14 @@ function option(graph: TopologyGraph, edges: readonly GraphEdge[], nodeIds: read
   return { key: edges.map((e: GraphEdge): string => e.id).join('>'), edges, nodeIds, via, category: categoryOf(via, edges), metrics: aggregate(edges) };
 }
 
-/** The edges between two nodes, outbound first, a working one before a failed one, then by rank. */
+/**
+ * The edges between two nodes, outbound first, a working one before a failed one, then by rank. A
+ * C2S edge not carrying the session (a measured WebTransport standby to a relay) comes last: it
+ * carries no peer's traffic, so a peer's path over that relay is its relay edge, never it.
+ */
 function between(graph: TopologyGraph, a: string, b: string): GraphEdge[] {
-  const score = (e: GraphEdge): number => (e.source === a ? 0 : 2) + (e.state === 'failed' ? 1 : 0);
+  const idleC2s = (e: GraphEdge): boolean => e.pathKind === 'c2s' && e.state !== 'active' && e.state !== 'degraded';
+  const score = (e: GraphEdge): number => (idleC2s(e) ? 4 : 0) + (e.source === a ? 0 : 2) + (e.state === 'failed' ? 1 : 0);
   return [...graph.edges.values()]
     .filter((e: GraphEdge): boolean => (e.source === a && e.target === b) || (e.source === b && e.target === a))
     .sort((x, y) => score(x) - score(y) || (x.metrics.rank ?? Infinity) - (y.metrics.rank ?? Infinity));

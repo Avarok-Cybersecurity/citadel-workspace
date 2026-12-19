@@ -272,9 +272,22 @@ impl<R: Ratchet> StateContainerInner<R> {
         let kernel_tx = self.kernel_tx.clone();
         let session_cid = virtual_connection_type.get_session_cid();
         let triggered_rekeys = self.triggered_rekeys.clone();
+        // A server rotates its C2S session's resume link on every rekey (reattach v3).
+        let rotates = (sess.is_server
+            && matches!(
+                virtual_connection_type,
+                VirtualConnectionType::LocalGroupServer { .. }
+            ))
+        .then(|| sess.as_weak());
         // On each rekey finished, take the received ratchet, R, and send it through the kernel_tx
         let task_rekey_finished_listener = async move {
             while let Some(rekey_finished) = rekey_rx.recv().await {
+                if let Some(session) = rotates.as_ref().and_then(CitadelSession::upgrade_weak) {
+                    crate::proto::link::reattach::v3::rotation::server_rotates(
+                        &session,
+                        &rekey_finished,
+                    );
+                }
                 let mut lock = triggered_rekeys.lock();
                 // An exact lookup, not a scan. The scan matched on target_cid
                 // and took whichever entry hash order produced, so with more

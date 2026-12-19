@@ -27,11 +27,20 @@ describe('panelView', () => {
     const sel: WireSelection[] = [sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false)];
     const { graph, choices } = world(sel, sampleLinks(), { policy: samplePolicy() });
     const media: PanelView = panelView(graph, choices, id('sam'), 'media');
-    expect(media.rows.map((r) => r.category)).toEqual(['owned_relay', 'direct', 'cloudflare_turn', 'server_relay']);
+    expect(media.rows.map((r) => r.category)).toEqual(['direct', 'owned_relay', 'cloudflare_turn', 'server_relay']);
     expect(media.ranked).toBe(true);
     expect(media.floor).toEqual({ max_rtt_ms: 300, max_loss_pct: 2, max_jitter_ms: 30 });
     expect(panelView(graph, choices, id('priya'), 'messaging').rows.map((r) => r.category)).toEqual(['direct', 'volunteer', 'owned_relay', 'server_relay']);
-    expect(panelView(graph, choices, id('priya'), 'media').rows.map((r) => r.category)).toEqual(['owned_relay', 'direct', 'volunteer', 'server_relay']);
+    expect(panelView(graph, choices, id('priya'), 'media').rows.map((r) => r.category)).toEqual(['direct', 'owned_relay', 'volunteer', 'server_relay']);
+  });
+
+  it('lists our relays above the workspace server for media, even when the server is far faster', () => {
+    const fastServer: Link[] = withLink('srv', 'sam', (l: Link): Link => [l[0], l[1], W(5, 1, 0, 50_000, 'server_metered'), l[3]]);
+    const { graph, choices } = world([], fastServer, { policy: samplePolicy() });
+    const rows: string[] = panelView(graph, choices, id('sam'), 'media').rows.map((r) => r.category);
+    expect(rows.indexOf('owned_relay')).toBeLessThan(rows.indexOf('server_relay'));
+    expect(rows.indexOf('cloudflare_turn')).toBeLessThan(rows.indexOf('server_relay'));
+    expect(rows[rows.length - 1]).toBe('server_relay');
   });
 
   it('with no policy, keeps the agent\'s route order and states no floor', () => {

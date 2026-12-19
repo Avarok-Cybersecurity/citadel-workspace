@@ -43,6 +43,7 @@ function poolWithStreams(streams: { video?: boolean; audio?: boolean; screen?: b
     onStreamsChanged: (): void => { counter.n += 1; },
     onNeedKeyframe: (): void => {},
     fallbackCodec: () => 'vp8',
+    onAudioDecoded: (): void => {}, onAudioDecodeError: (): void => {},
   });
 
   // Replace the receiver factory's product with a stub the test controls.

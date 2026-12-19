@@ -59,6 +59,7 @@ mod failure_reason;
 mod held_transfers;
 mod multi_window;
 mod notices;
+mod operator_stats;
 mod pulled_read;
 mod received_file_action;
 mod resume;
@@ -128,6 +129,9 @@ pub use multi_window::{
 pub use notices::{
     AccountRow, NativeNotice, NoticeFailure, NoticeKind, NoticeRows, NoticeTarget,
     NoticesHeardNotification,
+};
+pub use operator_stats::{
+    OperatorStatsAction, OperatorStatsFailure, OperatorStatsRefusal, OperatorStatsResponse,
 };
 pub use pulled_read::{ReadPulledFileChunkFailure, ReadPulledFileChunkSuccess};
 pub use received_file_action::{
@@ -1473,6 +1477,8 @@ pub enum InternalServiceResponse {
     LinkPreviewFailure(LinkPreviewFailure),
     TurnTestResponse(TurnTestResponse),
     TurnTestFailure(TurnTestFailure),
+    OperatorStatsResponse(OperatorStatsResponse),
+    OperatorStatsFailure(OperatorStatsFailure),
     AppKvResponse(AppKvResponse),
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
@@ -2463,6 +2469,13 @@ pub enum InternalServiceRequest {
         cid: u64,
         server_id: String,
     },
+    /// The owner's operator dashboard: an agent holding an operator key signs a read to the
+    /// control plane and answers `OperatorStatsResponse` with what it said; any other agent
+    /// answers `OperatorStatsFailure { NotAvailable }` and sends nothing (kernel/operator.rs).
+    OperatorStats {
+        request_id: Uuid,
+        action: OperatorStatsAction,
+    },
     /// An app's host egress (`net.host`), outbound from this agent only; see `apps_net.rs`.
     /// Answered with `AppFetchResponse`, or with `stream` by `AppFetchStreamHead`, chunks
     /// against credit and `AppFetchStreamEnd`; `AppFetchFailure` otherwise.
@@ -3215,6 +3228,8 @@ impl InternalServiceRequest {
             //   RegisterIdentity /
             //   ConnectIdentity        — the agent's identity, and accounts with no
             //                            session yet (kernel/identity).
+            //   OperatorStats          — the agent's own operator key, no session's;
+            //                            read-only counts (kernel/operator.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3250,7 +3265,8 @@ impl InternalServiceRequest {
             | Self::UpdateSetActivity { .. }
             | Self::UpdateInstallResult { .. }
             | Self::SecurityKeyAnswer { .. }
-            | Self::SecurityKeyDecline { .. } => None,
+            | Self::SecurityKeyDecline { .. }
+            | Self::OperatorStats { .. } => None,
         }
     }
 }

@@ -26,9 +26,11 @@ export const CHAT_HEADER_STATES = {
   'chat-header-unverified-relayed': [{ route: RELAYED, view: UNVERIFIED }, ['Online', 'Relayed', 'neutral', false]],
   'chat-header-reconnecting': [{ supervisor: 'healing' }, ['Online', 'Reconnecting…', 'safe', false]],
   'chat-header-away': [{ presence: presence('Away'), route: RELAYED }, ['Away', 'Relayed', 'safe', false]],
-  'chat-header-offline': [{ presence: presence('Offline'), connected: false }, ['Offline', null, 'safe', false]],
+  'chat-header-offline': [{ presence: presence('Offline'), connected: false }, ['Offline', 'Not connected', 'safe', false]],
+  // Connected, no path report yet: the chip stays, and says so, rather than vanishing.
+  'chat-header-measuring': [{ route: null }, ['Online', 'Measuring…', 'safe', false]],
   'chat-header-custom': [{ presence: presence('CustomState', { customText: 'In a meeting', customColor: '#8b5cf6' }) }, ['In a meeting', 'Direct', 'safe', false]],
-  'chat-header-paused': [{ paused: true, connected: false }, ['Paused', null, 'safe', false]],
+  'chat-header-paused': [{ paused: true, connected: false }, ['Paused', 'Not connected', 'safe', false]],
   'chat-header-typing': [{ typing: true }, ['Online', 'Direct', 'safe', true]],
   'chat-header-key-changed': [{ view: CHANGED }, ['Online', 'Direct', 'alert', false]],
   'chat-header-long-name': [{ name: 'Alejandro Maximiliano de la Santísima Trinidad Torre y Fernández-Villaverde de Montenegro y Castellanos del Río Grande, Duque de Alba de Tormes y Marqués de la Ensenada de San Sebastián' }, ['Online', 'Direct', 'safe', false]],

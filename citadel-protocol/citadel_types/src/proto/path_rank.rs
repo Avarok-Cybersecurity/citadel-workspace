@@ -41,7 +41,8 @@ pub struct Candidate {
 /// `Less` when `a` should carry `traffic` rather than `b`, `Greater` when `b` should, `Equal` for
 /// two paths of one class. The lower-ranked path wins only when both are measured and it has been
 /// better by at least `switch.improvement_ratio` of the other's round trip AND by at least
-/// `switch.min_improvement`, for at least `switch.sustain`.
+/// `switch.min_improvement`, for at least `switch.sustain`, and is not its traffic's last resort
+/// ([`PathRanking::last_resort`]).
 pub fn rank(
     a: &Candidate,
     b: &Candidate,
@@ -57,6 +58,9 @@ pub fn rank(
         Ordering::Less => (a, b),
         Ordering::Greater => (b, a),
     };
+    if ranking.last_resort(traffic) == Some(lower.class) {
+        return static_order;
+    }
     match clears_margins(&higher.quality, &lower.quality, switch) {
         true => static_order.reverse(),
         false => static_order,

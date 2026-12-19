@@ -6,6 +6,7 @@
   "createDone": "/create/done",
   "legal": "/legal/:doc",
   "agent": "/agent",
+  "operator": "/operator",
   "signIn": "/sign-in",
   "deviceSettings": "/device-settings",
   "deviceSettingsSection": "/device-settings/:section",

@@ -1,10 +1,11 @@
 //! Which kind of path a connection prefers, per traffic class (owner decision, 2026-12-16).
 //!
 //! Reliable, ordered traffic (messaging, control, files) wants the shortest path that holds:
-//! direct first. Unreliable, unordered traffic (streaming media, datagrams) wants the steadiest:
-//! our own relay first, since a relay on a well-peered VPS loses fewer packets than most direct
-//! paths across consumer NATs. The order is only where measurement starts: measured quality
-//! overrides it beyond [`PathSwitchConfig`](super::PathSwitchConfig)'s margins (`path_rank`).
+//! direct first. Unreliable, unordered traffic (calls, datagrams) follows the owner's rule of
+//! 2026-12-18: direct, then our VPS relays, then Cloudflare's, and the workspace server only as
+//! the last resort ([`PathRanking::last_resort`]). The order is only where measurement starts:
+//! measured quality overrides it beyond [`PathSwitchConfig`](super::PathSwitchConfig)'s margins
+//! (`path_rank`), except that nothing measured lifts a last resort over another path.
 //!
 //! This is the node's own preference among the paths the server's
 //! [`PathPolicy`](super::PathPolicy) allows. It names the same paths as [`PathKind`], with TURN
@@ -122,10 +123,10 @@ impl PathRanking {
             RankedPath::ServerRelay,
         ],
         unreliable: [
-            RankedPath::OwnedRelay,
             RankedPath::Direct,
-            RankedPath::Volunteer,
+            RankedPath::OwnedRelay,
             RankedPath::CloudflareTurn,
+            RankedPath::Volunteer,
             RankedPath::ServerRelay,
         ],
     };
@@ -172,6 +173,16 @@ impl PathRanking {
             .iter()
             .position(|c| *c == class)
             .expect("a validated ranking holds every class")
+    }
+
+    /// The path `traffic` takes only when no other works: media's last-ranked (the workspace
+    /// server, by default), which a faster round trip never lifts over a relay. Messaging has
+    /// none: its order is only where measurement starts.
+    pub fn last_resort(&self, traffic: TrafficClass) -> Option<RankedPath> {
+        match traffic {
+            TrafficClass::Reliable => None,
+            TrafficClass::Unreliable => Some(self.unreliable[4]),
+        }
     }
 
     /// Whether a TURN allocation should race our relays ahead of Cloudflare's. One allocation

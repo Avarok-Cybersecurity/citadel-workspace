@@ -6,7 +6,7 @@
 //! `{"Response":{"ServerIdentity":{"domain","pk","sig"}}}`), which the shipped codec gets from
 //! `citadel-workspace-types` in the parent repository; this repository does not depend on it.
 
-use citadel_identity::{canonical_domain, fingerprint, ServerKey};
+use citadel_identity::{canonical_domain, fingerprint, server_id, ServerKey};
 use citadel_internal_service::kernel::identity::{
     IdentityConfig, MemoryIdentityStore, MonotonicClock, SignLimits,
 };
@@ -113,10 +113,13 @@ pub async fn spawn_challenge_server_admitting(
         },
     );
     let bound = listener.local_addr()?;
+    // As a real server: its sessions resume under the key it first answers with.
+    let resumes_under = server_id(ServerKey::from_seed(&seed.lock()).public_key());
     let (server, _) = common::server_test_node_on_listener(
         Box::new(kernel) as Box<dyn NetKernel<StackedRatchet>>,
         listener,
         |builder| {
+            let _ = builder.with_server_id(citadel_sdk::prelude::ServerId::new(resumes_under));
             let _ = builder.with_server_misc_settings(ServerMiscSettings {
                 admission,
                 ..common::pq::pq_server_misc()

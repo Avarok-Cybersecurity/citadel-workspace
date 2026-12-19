@@ -1,7 +1,7 @@
 /**
  * One of the agent's paths: its place in the agent's order, kind, status (below the quality floor in
  * red), the hops it takes (a green heart for a volunteer, the Transformer mark for our relays, a
- * relay's flag, region and address when the agent reported them), its
+ * relay's flag, region and address when the agent reported them, the address's IPs in a popover), its
  * live figures (a figure not measured is left out, never shown as zero), and the one thing it
  * offers: "Use this path" or, in use under Auto, "Pin this path".
  */
@@ -9,6 +9,7 @@ import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { HeartHandshake, Pin, Waypoints } from '@/components/network-path/network-path-icons';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
+import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
 import { CATEGORY_COPY, hopName, ms, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
@@ -32,13 +33,13 @@ function Hop({ node }: { node: GraphNode }): JSX.Element {
       {node.kind === 'volunteer' && <HeartHandshake className="h-[12px] w-[12px] text-success-emphasis" aria-label="Volunteer" />}
       <CountryFlag code={node.country} />
       {hopName(node.kind, node.label)}{node.region !== null && ` (${node.region})`}
-      {node.address !== null && <span className="break-all font-mono" title="Relay address" data-testid="np-relay-address">{node.address}</span>}
+      {node.address !== null && <RelayAddress host={node.address} ips={node.ips} size="inline" />}
     </span>
   );
 }
 
 function Figures({ row }: { row: PathRowView }): JSX.Element {
-  if (row.down) return <span>{row.status === 'failed' ? 'No connection' : 'Not established yet'}</span>;
+  if (row.down) return <span data-testid="np-row-figures">{row.status === 'failed' ? `No connection${row.failure === null ? '' : ` (${row.failure})`}` : 'Not established yet'}</span>;
   const m: PathRowView['metrics'] = row.metrics;
   const jitter: string | null = ms(m.jitterMs);
   const rtt: string | null = ms(m.rttMs);

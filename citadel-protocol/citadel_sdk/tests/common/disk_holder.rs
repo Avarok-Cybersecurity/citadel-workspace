@@ -122,6 +122,7 @@ impl DiskHolder {
             citadel_sdk::test_common::server_test_node(StorageServerKernel(remote), |builder| {
                 let _ = builder
                     .with_node_type(NodeType::Server(self.addr))
+                    .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
                     .with_underlying_protocol(ServerMode::OrderedReliable(listener))
                     .with_backend(self.store("holder"));
             });

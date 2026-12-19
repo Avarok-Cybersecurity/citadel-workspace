@@ -26,7 +26,10 @@ mod delivers_tests;
 pub(crate) mod lane;
 mod outbound;
 pub(crate) mod pump;
+#[cfg(test)]
+mod pump_restart_tests;
 mod send_queue;
+mod sender_restart;
 #[cfg(test)]
 mod tests;
 mod udp_state;

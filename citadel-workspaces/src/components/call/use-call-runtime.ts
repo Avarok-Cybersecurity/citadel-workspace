@@ -3,10 +3,10 @@
  * CallSession pair.
  *
  * Owns the race-safety rules (memoised in-flight construction, re-check after
- * awaited imports) and the on-demand imports that keep the codec table and
- * WebCodecs pipeline out of the entry chunk. Split from CallProvider.tsx so
- * the provider exposes call actions while the how-the-machinery-comes-to-exist
- * story lives here.
+ * awaited imports) and the on-demand imports that keep the codec table, the
+ * call health counters and the WebCodecs pipeline out of the entry chunk.
+ * Split from CallProvider.tsx so the provider exposes call actions while the
+ * how-the-machinery-comes-to-exist story lives here.
  */
 
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction , type MutableRefObject } from 'react';
@@ -16,6 +16,8 @@ import { CallManager } from '@/lib/call/call-manager';
 import { WebSocketCallTransport } from '@/lib/call/websocket-call-transport';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
+import type { CallHealth } from '@/lib/call/call-health';
+import { announceDeclinedWhileBusy, busyNoticeChoices } from './busy-notice';
 import type { CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
@@ -35,11 +37,13 @@ export function useCallRuntime({
   setCall,
   setStreamsVersion,
   setCaptureFailure,
-}: UseCallRuntimeParams): { managerRef: MutableRefObject<CallManager | null>; sessionRef: MutableRefObject<CallSession | null>; teardown: () => void; ensureManager: () => Promise<CallManager | null>; ensureSession: () => Promise<CallSession>; } {
+}: UseCallRuntimeParams): { managerRef: MutableRefObject<CallManager | null>; sessionRef: MutableRefObject<CallSession | null>; healthRef: MutableRefObject<CallHealth | null>; teardown: () => void; ensureManager: () => Promise<CallManager | null>; ensureSession: () => Promise<CallSession>; } {
   const managerRef: MutableRefObject<CallManager | null> = useRef<CallManager | null>(null);
   /** In-flight construction, so two callers cannot each build a manager. */
   const managerPromiseRef: MutableRefObject<Promise<CallManager | null> | null> = useRef<Promise<CallManager | null> | null>(null);
   const sessionRef: MutableRefObject<CallSession | null> = useRef<CallSession | null>(null);
+  /** One per runtime, so one call's counts never read as the next's; see lib/call/call-health. */
+  const healthRef: MutableRefObject<CallHealth | null> = useRef<CallHealth | null>(null);
   /**
    * Which CID the current manager — or the one being built — belongs to.
    *
@@ -56,16 +60,16 @@ export function useCallRuntime({
   const teardown: () => void = useCallback((): void => {
     sessionRef.current?.close();
     sessionRef.current = null;
+    healthRef.current = null;
     managerRef.current = null;
     managerPromiseRef.current = null;
     managerCidRef.current = null;
     setStreamsVersion((v) => v + 1);
   }, [setStreamsVersion]);
 
-  // Identity changed, so the runtime built for the previous CID must not
-  // outlive it. Hanging up first is best-effort — the transport it would go out
-  // on belongs to the old identity — but a peer left ringing on a call nobody
-  // is in waits out their whole timeout, so it is worth attempting.
+  // Identity changed, so the runtime built for the previous CID must not outlive it. Hanging up
+  // first is best-effort (its transport belongs to the old identity), but a peer left ringing on a
+  // call nobody is in waits out their whole timeout, so it is worth attempting.
   useEffect(() => {
     const builtFor: bigint | null = managerCidRef.current;
     if (builtFor === null || builtFor === selfCid) return;
@@ -91,10 +95,12 @@ export function useCallRuntime({
     const builtFor: bigint = selfCid;
     managerCidRef.current = builtFor;
     const build: Promise<CallManager | null> = (async (): Promise<CallManager | null> => {
-      const { localCapabilities } = await import('@/lib/call/codec-support');
+      const [{ localCapabilities }, { createCallHealth }] = await Promise.all([import('@/lib/call/codec-support'), import('./call-health-deps')]);
       const capabilities: CallCodecCapabilities = await localCapabilities();
+      const callHealth: CallHealth = (healthRef.current ??= createCallHealth(() => sessionRef.current, builtFor));
       const manager: CallManager = new CallManager({
-        transport: new WebSocketCallTransport({ selfCid, senderConfig, relayFor: callRelayFor }),
+        transport: callHealth.counting(new WebSocketCallTransport({ selfCid, senderConfig, relayFor: callRelayFor })),
+        health: callHealth.port(), onDeclinedWhileBusy: (declined): void => announceDeclinedWhileBusy(declined, busyNoticeChoices((): void => void managerRef.current?.end('hangup'))),
         selfCid,
         capabilities,
         now: () => Date.now(),
@@ -176,13 +182,9 @@ export function useCallRuntime({
   }, [selfCid, senderConfig, teardown, setCall]);
 
   /**
-   * Loaded on demand, not at import time.
-   *
-   * CallSession pulls in the capture pump, the WebCodecs pipeline, the codec
-   * table and the receive path — none of which can possibly be needed before
-   * there is a call. Imported statically it landed in the landing-page entry
-   * chunk, so every visitor downloaded a video encoder before the login form
-   * had painted.
+   * Loaded on demand: CallSession pulls in capture, WebCodecs, the codec table and the receive
+   * path. Imported statically it landed in the landing-page entry chunk, so every visitor
+   * downloaded a video encoder before the login form had painted.
    */
   const ensureSession: () => Promise<CallSession> = useCallback(async (): Promise<CallSession> => {
     if (sessionRef.current) return sessionRef.current;
@@ -190,7 +192,10 @@ export function useCallRuntime({
     // Re-checked after the await: two callers can race this import, and the
     // second must not replace a session the first already started capturing on.
     if (sessionRef.current) return sessionRef.current;
+    const callHealth: CallHealth | null = healthRef.current;
+    if (managerCidRef.current === null || callHealth === null) throw new Error('a call session needs its manager first');
     const session: CallSession = new CallSession({
+      stats: callHealth.stats,
       onFrame: (frame) => managerRef.current?.sendFrame(frame),
       onStreamsChanged: () => setStreamsVersion((v) => v + 1),
       // The other half of the speaking indicator. The reducer, the `speaking`
@@ -241,5 +246,5 @@ export function useCallRuntime({
     return session;
   }, [setStreamsVersion, setCaptureFailure]);
 
-  return { managerRef, sessionRef, teardown, ensureManager, ensureSession };
+  return { managerRef, sessionRef, healthRef, teardown, ensureManager, ensureSession };
 }

@@ -32,6 +32,8 @@ pub(crate) const MAX_FIRST_FRAME_LEN: usize = 4096;
 pub(crate) enum FirstFrame {
     /// A client reattaching a held session.
     Reattach(Reattach),
+    /// A client resuming a held session by v3 (`super::v3`).
+    Resume(super::v3::wire::Resume),
     /// A 0.12.9 client's reattach (`MAGIC_V1`), refused unread.
     Outdated,
     /// Anything else, for the session to read again.
@@ -100,6 +102,9 @@ pub(crate) fn encode_outdated_answer() -> Result<Bytes, NetworkError> {
 pub(crate) fn sort_first_frame(body: BytesMut) -> Result<FirstFrame, NetworkError> {
     if body.starts_with(MAGIC_V1) {
         return Ok(FirstFrame::Outdated);
+    }
+    if let Some(resume) = super::v3::frame::decode_resume(&body) {
+        return resume.map(FirstFrame::Resume);
     }
     match decode::<Reattach>(&body) {
         Some(frame) => frame.map(FirstFrame::Reattach),

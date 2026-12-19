@@ -1,0 +1,41 @@
+[package]
+name = "citadel-wt-edge"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Relays browser WebTransport sessions to hosted workspaces' WebSocket ingress."
+publish = false
+
+# Its own workspace: CI builds it alone from this directory (.github/workflows/wt-edge-release.yml),
+# and a `cargo build --workspace` at the repository root never pulls it into the agent's tree.
+[workspace]
+
+[dependencies]
+# aws-lc-rs, not ring: its rustls provider offers the hybrid X25519MLKEM768 key exchange first
+# (plan D3), on the browser-facing QUIC and on the edge's own wss:// dial alike.
+# citadel-wtransport: wtransport 0.7.2 plus the split-SETTINGS fixes (#327, #331) the root
+# workspace patches in too; a server on upstream 0.7.2 drops some browsers' CONNECTs.
+wtransport = { package = "citadel-wtransport", version = "=0.7.2", default-features = false, features = ["aws-lc-rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "logging"] }
+webpki-roots = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync", "signal", "fs"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+log = "0.4"
+env_logger = { version = "0.11", default-features = false }
+
+[dev-dependencies]
+wtransport = { package = "citadel-wtransport", version = "=0.7.2", default-features = false, features = ["aws-lc-rs", "self-signed", "dangerous-configuration"] }
+
+[profile.release]
+overflow-checks = true
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# The root workspace's quinn-proto patch (Cargo.toml there gives the reason); a [patch] reaches
+# only the workspace that declares it.
+[patch.crates-io]
+quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }

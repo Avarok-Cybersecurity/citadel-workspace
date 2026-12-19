@@ -24,6 +24,7 @@ import { instanceManager, instanceChannel } from '@/lib/multi-instance';
 import { getWorkspacePath } from '@/lib/workspace-navigation';
 import { eventEmitter } from '@/lib/event-emitter';
 import { postAuthSetup } from '@/lib/post-auth-setup';
+import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { debugLog } from '@/lib/debug-config';
 import type { ToastOptions } from '@/hooks/use-toast';
 
@@ -93,12 +94,13 @@ export async function switchToSession(session: SwitchTarget, callbacks: SwitchCa
       serverAddress: session.server_address, activationType: 'claim' as const
     });
 
-    // Back where they were, when there is a where. An in-tab refresh keeps
-    // its place because the URL is the state; this path -- the actual second
-    // session, from the landing page -- navigated to the workspace root with
-    // no params, so a user who closed the browser mid-conversation landed on
-    // the default office and re-found it by hand, every day.
-    navigate(readLastLocation(session.cid) ?? getWorkspacePath());
+    // A secure link the visitor arrived with first; otherwise back where they were, when there is
+    // a where. An in-tab refresh keeps its place because the URL is the state; this path -- the
+    // actual second session, from the landing page -- navigated to the workspace root with no
+    // params, so a user who closed the browser mid-conversation landed on the default office.
+    // Going straight to the last place ignored a waiting link: a link to a folder, opened by
+    // picking one's own account, landed in the chat the link had been clicked in.
+    await resolvePendingRedirect(navigate, readLastLocation(session.cid) ?? getWorkspacePath());
 
     toast(notices.connected);
   } catch (error) {

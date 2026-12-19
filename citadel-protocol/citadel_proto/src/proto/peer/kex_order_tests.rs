@@ -140,9 +140,15 @@ fn an_unsigned_request_is_ignored_on_both_ends() {
         agreed(&PathRanking::OWNER_DEFAULT, false, Some(MEDIA_RELAY_FIRST)),
         None
     );
-    // Control: both signed, both asked.
+    // Control: both signed, both asked (this end ranks a relay above direct for media).
+    use RankedPath::*;
+    let media_relay_first = PathRanking::new(
+        PathRanking::OWNER_DEFAULT.order(citadel_types::proto::TrafficClass::Reliable),
+        &[OwnedRelay, Direct, Volunteer, CloudflareTurn, ServerRelay],
+    )
+    .unwrap();
     assert_eq!(
-        agreed(&PathRanking::OWNER_DEFAULT, true, Some(MEDIA_RELAY_FIRST)),
+        agreed(&media_relay_first, true, Some(MEDIA_RELAY_FIRST)),
         Some(MEDIA_RELAY_FIRST)
     );
 }

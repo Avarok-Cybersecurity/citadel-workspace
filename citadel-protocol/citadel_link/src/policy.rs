@@ -76,6 +76,16 @@ pub struct LinkPolicy {
     /// The wait between attempts to move a link off the server relay onto a P2P route.
     pub rearm: Backoff,
     pub journal: JournalPolicy,
+    pub resume: ResumePolicy,
+}
+
+/// How many resume attempts one held session may make (THREATS.md §2): `burst` at once, refilled
+/// at `burst` per `per`. A refused attempt costs one as an admitted one does, and running out
+/// refuses the attempt without ending the session (owner Q16: 8 a minute in production).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ResumePolicy {
+    pub burst: u32,
+    pub per: Duration,
 }
 
 /// A policy that cannot bound a link.
@@ -91,6 +101,8 @@ pub enum PolicyError {
     ZeroJournal(&'static str),
     /// `journal.ack_every` above `journal.max_frames`.
     AckBeyondJournal,
+    /// `resume.burst` of zero: no session could ever resume.
+    ZeroResumeBurst,
 }
 
 impl Backoff {
@@ -157,7 +169,11 @@ impl LinkPolicy {
         for (span, name) in deadlines {
             nonzero(span, PolicyError::ZeroDeadline(name))?;
         }
-        self.journal.validate()
+        self.journal.validate()?;
+        if self.resume.burst == 0 {
+            return Err(PolicyError::ZeroResumeBurst);
+        }
+        nonzero(self.resume.per, PolicyError::ZeroWait("resume.per"))
     }
 
     /// The wait before heal attempt `attempt` (1-based) for a side with `role`: the first is

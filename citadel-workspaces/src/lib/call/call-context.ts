@@ -3,6 +3,7 @@ import type { CallHome, CallState } from './call-state';
 import type { CaptureFailure } from './media-capture';
 import type { CallMediaKinds } from '@/types/p2p-commands';
 import type { VideoQuality } from './video-quality';
+import type { CallHealth } from './call-health';
 import type { ConnectionQuality } from '@/components/call/ParticipantTile';
 
 export interface CallContextValue {
@@ -45,6 +46,8 @@ export interface CallContextValue {
   /** The chosen quality ceiling for outgoing video; see lib/call/video-quality. */
   videoQuality: VideoQuality;
   setVideoQuality: (quality: VideoQuality) => void;
+  /** This call's health readout, or null between calls; see lib/call/call-health. */
+  health: () => CallHealth | null;
 }
 
 /**
@@ -74,6 +77,7 @@ export const CallContext: Context<CallContextValue> = createContext<CallContextV
   annotate: () => {},
   videoQuality: 'auto',
   setVideoQuality: () => {},
+  health: () => null,
 });
 
 export function useCall(): CallContextValue {

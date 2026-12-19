@@ -33,6 +33,7 @@ pub struct Options {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     setup_log();
+    citadel_workspace_server_kernel::tls_provider::install()?;
 
     // Log startup information for observability
     info!(target: "citadel_workspace_server_kernel",

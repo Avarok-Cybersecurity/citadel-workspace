@@ -22,6 +22,7 @@ import {
   WorkspaceOperations,
 } from '../websocket';
 import { lazyTurnSource } from '../ice-servers/lazy-turn-source';
+import { relayLookups, type RelayLookup } from '../ice-servers/relay-lookups';
 import { TIMEOUT } from '../timeout-constants';
 import { ReconnectBackoff, AGENT_RECONNECT_BACKOFF, systemClock } from '../websocket/reconnect-backoff';
 import { registerCapabilityRoute, type LeaderAnswer } from '../agent-conversations/capabilities';
@@ -83,7 +84,7 @@ export function createServiceModules(
   const turnFor: TurnSource = lazyTurnSource(async () => (await import('../ice-servers/workspace-turn-source')).createWorkspaceTurnSource({
     send: (cid: bigint, request: 'GetIceServers'): Promise<void> => workspaceOps.sendWorkspaceRequest(cid, request, null),
     timeoutMs: TIMEOUT.SERVER_REQUEST_MS,
-  }));
+  }), (cid: bigint, lookup: RelayLookup): void => relayLookups.record(cid, lookup));
   registerCallRelaySource(turnFor);
 
   const p2pOps: P2POperations = new P2POperations({

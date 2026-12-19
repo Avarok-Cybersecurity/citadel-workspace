@@ -74,4 +74,12 @@ function follow(sessionCid: bigint): () => void {
   return (): void => { eventEmitter.off('websocket-message', onMessage); };
 }
 
+/** The agent's current selections for a session, asked once (the chat header's missing route). */
+export async function currentSelections(sessionCid: bigint): Promise<Variant<'GetNetworkTopologySuccess'>['selections']> {
+  const requestId: string = crypto.randomUUID();
+  const answer: Variant<'GetNetworkTopologySuccess'> = await ask({ GetNetworkTopology: { request_id: requestId, cid: sessionCid } }, requestId,
+    'GetNetworkTopologySuccess', 'GetNetworkTopologyFailure', (a: Record<string, unknown>): Variant<'GetNetworkTopologySuccess'> => a as Variant<'GetNetworkTopologySuccess'>);
+  return answer.selections;
+}
+
 export const networkPathAgent: NetworkPathAgent = { follow, send };

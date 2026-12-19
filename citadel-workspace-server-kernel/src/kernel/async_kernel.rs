@@ -593,6 +593,11 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         self.ice_servers = source;
     }
 
+    /// The host's relay source, or none: also what chooses a member's WebTransport relay.
+    pub(crate) fn ice_server_source(&self) -> &crate::kernel::ice_servers::IceServerSourceHandle {
+        &self.ice_servers
+    }
+
     /// `GetIceServers` for `user_id`: an enrolled member's servers, from the host's source.
     pub async fn ice_servers_for(&self, user_id: &str) -> WorkspaceProtocolResponse {
         use crate::kernel::ice_servers::{answer, may_have_ice_servers};

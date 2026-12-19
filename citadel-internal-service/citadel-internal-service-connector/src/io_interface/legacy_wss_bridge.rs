@@ -20,6 +20,7 @@
 use citadel_io::tokio::net::TcpStream;
 use std::io;
 use std::sync::Arc;
+use tokio_rustls::rustls::crypto::CryptoProvider;
 use tokio_rustls::{rustls, server::TlsStream, TlsAcceptor};
 
 /// The first byte of a TLS record carrying a handshake message (a ClientHello).
@@ -33,10 +34,20 @@ pub struct LegacyWssBridge {
 }
 
 impl LegacyWssBridge {
-    /// `name` is the certificate's DNS name; the bridge admits only that Host.
-    pub fn new(certificate_chain: &[u8], private_key: &[u8], name: &str) -> io::Result<Self> {
+    /// `name` is the certificate's DNS name; the bridge admits only that Host. `provider` is the
+    /// process's TLS crypto provider (the agent's agent_tls.rs), never rustls's implicit default.
+    pub fn new(
+        certificate_chain: &[u8],
+        private_key: &[u8],
+        name: &str,
+        provider: Arc<CryptoProvider>,
+    ) -> io::Result<Self> {
         Ok(Self {
-            acceptor: TlsAcceptor::from(Arc::new(tls_config(certificate_chain, private_key)?)),
+            acceptor: TlsAcceptor::from(Arc::new(tls_config(
+                certificate_chain,
+                private_key,
+                provider,
+            )?)),
             name: name.to_string(),
         })
     }
@@ -58,7 +69,11 @@ impl LegacyWssBridge {
 
 /// Build a rustls server config from PEM bytes (chain leaf-first; PKCS#8 or RSA key), naming
 /// what was wrong on failure.
-fn tls_config(certificate_chain: &[u8], private_key: &[u8]) -> io::Result<rustls::ServerConfig> {
+fn tls_config(
+    certificate_chain: &[u8],
+    private_key: &[u8],
+    provider: Arc<CryptoProvider>,
+) -> io::Result<rustls::ServerConfig> {
     let invalid = |why: String| io::Error::new(io::ErrorKind::InvalidData, why);
     let certs: Vec<_> = rustls_pemfile::certs(&mut &certificate_chain[..])
         .collect::<Result<Vec<_>, _>>()
@@ -71,7 +86,13 @@ fn tls_config(certificate_chain: &[u8], private_key: &[u8]) -> io::Result<rustls
     let key = rustls_pemfile::private_key(&mut &private_key[..])
         .map_err(|e| invalid(format!("private key is not valid PEM: {e}")))?
         .ok_or_else(|| invalid("private key contained no PRIVATE KEY block".into()))?;
-    rustls::ServerConfig::builder()
+    rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| {
+            invalid(format!(
+                "the TLS provider supports no safe protocol version: {e}"
+            ))
+        })?
         .with_no_client_auth()
         .with_single_cert(certs, key)
         // The commonest cause is a key that does not match the chain; rustls says so.

@@ -3,14 +3,16 @@
  * and encodes a source of known content, and a second one decodes and plays it.
  *
  * Query: `seconds`; `transforms=off` takes away the two Chromium-only track transforms, so
- * Chromium takes the route of Safari and Firefox; `codec` limits what the receiver can decode.
+ * Chromium takes the route of Safari and Firefox; `codec` limits what the receiver can decode;
+ * `channels` and `rate` shape the microphone (default one channel at 48 kHz).
  */
+import { CallMediaStats } from '@/lib/call/call-media-stats';
 import { CallSession } from '@/lib/call/call-session';
 import { probeMediaCapabilities, supportedVideoDecoders, type MediaCapabilityReport } from '@/lib/call/codec-support';
 import type { WireFrame } from '@/lib/call/frame-codec';
 import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 import { receive, type Received } from './receiver';
-import { knownSource, type KnownSource } from './source';
+import { knownSource, type KnownSource, type MicShape } from './source';
 
 const PEER: bigint = 1n;
 type Decoders = Awaited<ReturnType<typeof supportedVideoDecoders>>;
@@ -43,7 +45,8 @@ async function run(): Promise<CallMediaResult> {
   const probe: MediaCapabilityReport = await probeMediaCapabilities();
   const context: AudioContext = new AudioContext({ sampleRate: 48_000 });
   await context.resume();
-  const source: KnownSource = knownSource(context, seconds);
+  const mic: MicShape = { channels: Number(query.get('channels') ?? 1), sampleRate: Number(query.get('rate') ?? 48_000) };
+  const source: KnownSource = knownSource(seconds, mic);
   navigator.mediaDevices.getUserMedia = (): Promise<MediaStream> => Promise.resolve(source.stream);
 
   const sent: CallMediaResult['sent'] = { audio: 0, video: 0 };
@@ -55,6 +58,8 @@ async function run(): Promise<CallMediaResult> {
     onTrackEnded: () => {},
     onNeedKeyframe: () => sessions[other]?.requestKeyframe(),
     onCaptureFailed: (failure) => { throw new Error(`capture failed: ${failure.message}`); },
+    onVideoPausedForLink: () => {},
+    stats: new CallMediaStats(),
   });
   const callee: CallSession = session(() => {}, 'caller');
   const caller: CallSession = session((frame) => {

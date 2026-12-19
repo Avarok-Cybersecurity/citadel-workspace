@@ -64,3 +64,17 @@ export async function resolvePendingRedirectWith(deps: RedirectDeps, fallback: s
   // From the loader the visitor is in the workspace already; elsewhere the fallback is it.
   deps.navigate(fallback ?? getWorkspacePath());
 }
+
+/**
+ * A link caught while this tab is already signed in (clicked inside the app): open it now, through
+ * this session, when that session is on the link's server. Otherwise it is left waiting, untouched,
+ * for the sign-in the landing page offers. True when it was answered here, either way.
+ */
+export async function resolveInPlaceWith(deps: RedirectDeps): Promise<boolean> {
+  const pending: PendingRedirect | null = deps.peek();
+  if (pending === null || !deps.ready()) return false;
+  const server: string | null = await deps.sessionServer();
+  if (server === null || !sessionIsOnServer({ server_address: server }, pending.server)) return false;
+  await resolvePendingRedirectWith(deps, null);
+  return true;
+}

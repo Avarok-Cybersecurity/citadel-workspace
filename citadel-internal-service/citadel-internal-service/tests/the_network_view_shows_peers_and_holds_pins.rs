@@ -8,7 +8,7 @@ mod tests {
     use crate::common::turn_harness::*;
     use citadel_internal_service_types::{
         InternalServiceRequest, InternalServiceResponse, NodeKind, P2pPathReport, PathCategory,
-        PathSelection, SelectionReason, TrafficClassReport,
+        PathSelection, PathWarning, SelectionReason, TrafficClassReport,
     };
     use std::error::Error;
     use uuid::Uuid;
@@ -60,7 +60,7 @@ mod tests {
             node.metadata.peer_path.as_ref().map(|p| p.current),
             Some(PathCategory::Direct)
         );
-        // The node's own policy, per class: media starts on our relay, messaging on Direct.
+        // The node's own policy, per class: both start on Direct (the owner's ranking of 2026-12-18).
         let policy = view.topology.policy.as_ref().expect("the session's policy");
         let first = |class| {
             policy
@@ -71,7 +71,7 @@ mod tests {
         };
         assert_eq!(
             first(TrafficClassReport::Unreliable),
-            Some(PathCategory::OwnedRelay)
+            Some(PathCategory::Direct)
         );
         assert_eq!(
             first(TrafficClassReport::Reliable),
@@ -100,7 +100,11 @@ mod tests {
             traffic_class: class,
             path,
         };
-        tx.send(pin(TrafficClassReport::Reliable, PathCategory::Direct))?;
+        // The pin names a path the ranking would not choose: messaging ranks Direct first, and
+        // Direct is up. No relay runs in this harness, so the class cannot move there; the pin is
+        // held all the same, reported over the ranking's choice, and warns that its path is not
+        // working. (Moving onto a working pinned path: path_selector_pin_tests.)
+        tx.send(pin(TrafficClassReport::Reliable, PathCategory::ServerRelay))?;
         next_matching(rx, "the pin's answer", |r| {
             matches!(r, InternalServiceResponse::PinPathSuccess(_)).then_some(())
         })
@@ -112,12 +116,30 @@ mod tests {
         )
         .await;
         assert_eq!(
-            (pinned.pinned, pinned.reason, pinned.category),
-            (true, SelectionReason::Pinned, PathCategory::Direct)
+            (pinned.pinned, pinned.reason, pinned.warning),
+            (
+                true,
+                SelectionReason::Pinned,
+                Some(PathWarning::PinnedPathFailing)
+            ),
+            "a pin the ranking would not choose is held, and says its path is not working"
         );
+        tx.send(InternalServiceRequest::GetNetworkTopology {
+            request_id: Uuid::new_v4(),
+            cid,
+        })?;
+        let held = next_matching(rx, "the view while pinned", |r| match r {
+            InternalServiceResponse::GetNetworkTopologySuccess(s) => s
+                .selections
+                .into_iter()
+                .find(|s| s.peer_cid == peer && s.traffic_class == TrafficClassReport::Reliable),
+            _ => None,
+        })
+        .await;
         assert_eq!(
-            pinned.warning, None,
-            "a working pinned path warns of nothing"
+            (held.pinned, held.warning),
+            (true, Some(PathWarning::PinnedPathFailing)),
+            "the pin is still held, not dropped for the ranking's Direct"
         );
 
         // Negative: media cannot ride the server relay, so that pin is refused, not held.
@@ -147,8 +169,9 @@ mod tests {
         )
         .await;
         assert_eq!(
-            (auto.pinned, auto.reason, auto.category),
-            (false, SelectionReason::Unpinned, PathCategory::Direct)
+            (auto.pinned, auto.reason, auto.category, auto.warning),
+            (false, SelectionReason::Unpinned, PathCategory::Direct, None),
+            "unpinned, the ranking's Direct is the selection again, with nothing to warn of"
         );
         Ok(())
     }

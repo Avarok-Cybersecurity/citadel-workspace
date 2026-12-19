@@ -1,5 +1,6 @@
 //! The graph's nodes (`build`): this device, infrastructure, relays and peers, with what is
-//! known of each. Only a relay names an address: its own, as the entry that listed it gives it.
+//! known of each. Only a relay names an address: its own, as the entry that listed it gives it,
+//! and what the agent resolved that to.
 
 use super::build::PeerView;
 use super::map;
@@ -30,6 +31,8 @@ pub(super) fn metadata(
         peer_path: None,
         country: None,
         relay_address: None,
+        relay_ips: None,
+        web_transport: None,
     }
 }
 
@@ -76,6 +79,7 @@ pub(super) fn relay_node(
     meta.platform = Some(NodePlatform::RelayTurn);
     meta.country = place.country.clone();
     meta.relay_address = place.address.clone();
+    meta.relay_ips = place.ips.clone();
     node(at, meta)
 }
 

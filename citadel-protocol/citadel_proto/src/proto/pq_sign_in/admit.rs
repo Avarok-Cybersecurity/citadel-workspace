@@ -78,8 +78,20 @@ pub(crate) async fn validate_stage0<R: Ratchet, T: PlatformOps>(
                 .record_pq_sign_in(cid, &verified.used)
                 .await
                 .map_err(|_| failed())?;
+            if let (true, Some(device)) = (verified.by_factors, session.device.get()) {
+                account_manager
+                    .signed_in_with_factors(cid, &device)
+                    .await
+                    .map_err(|_| failed())?;
+            }
             let asked = stage0.resume_request.as_ref();
             let resume_grant = super::resume::grant(session, cnac, &verified, asked);
+            if let (Some(_), Some(asked)) = (&resume_grant, asked) {
+                inner_mut_state!(session.state_container)
+                    .connect_state
+                    .pq
+                    .resume_credential = Some(asked.device_ek.fingerprint());
+            }
             Admission {
                 scope: verified.scope,
                 session_key: Some(verified.session_key),

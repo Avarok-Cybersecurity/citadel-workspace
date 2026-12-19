@@ -67,6 +67,7 @@ function ctx(overrides: Partial<CallContextValue> = {}): CallContextValue {
     annotate: (): void => {},
     videoQuality: 'auto' as const,
     setVideoQuality: (): void => {},
+    health: (): null => null,
     ...overrides,
   };
 }

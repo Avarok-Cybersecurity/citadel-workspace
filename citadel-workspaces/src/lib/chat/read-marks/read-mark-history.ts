@@ -81,9 +81,12 @@ export function withReadMark(history: HistoryPort, { store, key, onOpening, repo
     },
     subscribe: (listener: (event: HistoryEvent) => void): (() => void) =>
       history.subscribe((event: HistoryEvent): void => { learnEvent(event); listener(event); }),
+    // The read is what reads the conversation's notices: a notice that is its own record (a node
+    // channel's) is read here, with the messages, and not on a layout change that reads nothing.
     markRead: async (messageIds: readonly string[] | null): Promise<void> => {
       advance(messageIds);
       await history.markRead(messageIds);
+      history.clearNotices();
     },
   };
 }

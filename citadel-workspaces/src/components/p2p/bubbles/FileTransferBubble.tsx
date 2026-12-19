@@ -23,7 +23,7 @@ import { ChatFileOpened } from '@/components/chat/attachments/ChatFileOpened';
  * States (sender view):
  * - queued: "Will send when {name} is online" + Cancel button
  * - pending: "Waiting for acceptance..." + Cancel button
- * - transferring: Progress bar with percentage
+ * - transferring: "Starting to send…" until the first group is acknowledged, then a progress bar
  * - complete: "Sent successfully"
  * - declined: "Transfer declined"
  * - cancelled: "Transfer cancelled"
@@ -32,9 +32,9 @@ import { ChatFileOpened } from '@/components/chat/attachments/ChatFileOpened';
  *
  * States (receiver view):
  * - pending: Accept/Decline buttons
- * - transferring: "Downloading..." + progress bar
- * - complete: "Downloaded" (clickable: opens in the app that opens it, else the browser downloads
- *   the original; its menu, on a button and on right-click, offers both)
+ * - transferring: "Starting download…" until the first group arrives, then "Downloading..." + progress bar
+ * - complete: "Downloaded" (clickable: opens in the app that opens it, else saves a copy through
+ *   the browser; its menu, on a button and on right-click, offers both)
  * - declined: "You declined this file"
  * - cancelled: "Sender cancelled transfer"
  */
@@ -59,7 +59,7 @@ export function FileTransferBubble({ onAccept, onDecline, onCancel, onOpen, ...p
   const fileSize: number = message.file_size || 0;
   const fileType: string = message.file_type || 'application/octet-stream';
 
-  const status: StatusContent = getStatusContent(state, isOwn, view.reason, view.resuming);
+  const status: StatusContent = getStatusContent(state, isOwn, view.reason, view.resuming, view.progress);
   // The offer's thumbnail is the sender's string: drawn only when it is an inline raster picture.
   const thumbnail: string | null = safeThumbnail(message.file_thumbnail);
 
@@ -147,7 +147,7 @@ export function FileTransferBubble({ onAccept, onDecline, onCancel, onOpen, ...p
 
             {/* Status section */}
             <div className="flex items-center gap-2 mb-2">
-              {status.icon}
+              <span className="grid h-4 w-4 shrink-0 place-items-center" aria-hidden="true">{status.icon}</span>
               <span className="text-xs">{status.text}</span>
             </div>
 
@@ -198,9 +198,11 @@ export function FileTransferBubble({ onAccept, onDecline, onCancel, onOpen, ...p
 
             {isOwn && view.resendable && message.transfer_id && <ResendLostFile transferId={message.transfer_id} />}
 
-            {/* Click hint for completed downloads */}
+            {/* What a click on a finished download does. It is downloaded already: with no app to
+                open it, a click saves a copy through the browser, and "Click to download" under
+                "Downloaded" said the opposite of the line above it. */}
             {status.clickable && (
-              <p className="text-xs mt-1">{opening.menu.open === null ? 'Click to download' : `Click to open in ${opening.menu.open.name}`}</p>
+              <p className="text-xs mt-1">{opening.menu.open === null ? 'Click to save a copy' : `Click to open in ${opening.menu.open.name}`}</p>
             )}
             <ChatFileOpened source={source} opening={opening} />
           </div>

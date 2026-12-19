@@ -13,6 +13,7 @@ pub mod admission;
 pub mod certs;
 pub mod frame_codec;
 pub mod session;
+pub mod tls;
 
 use crate::io_interface::origin_policy::OriginPolicy;
 use crate::io_interface::IOInterface;
@@ -24,11 +25,11 @@ use citadel_io::tokio::sync::watch;
 use citadel_io::tokio::time::timeout;
 use session::{announce, spawn_pumps, WebTransportSink, WebTransportStream};
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use wtransport::endpoint::endpoint_side::Server;
 use wtransport::endpoint::IncomingSession;
+use wtransport::tls::rustls::crypto::CryptoProvider;
 use wtransport::{Endpoint, ServerConfig};
 
 /// How long each phase of opening a session may take (request, accept, control stream). A browser takes
@@ -43,35 +44,36 @@ pub struct WebTransportInterface {
     port: u16,
     origins: OriginPolicy,
     certs: watch::Receiver<ServedCerts>,
+    provider: Arc<CryptoProvider>,
     incoming: Option<UnboundedReceiver<(WebTransportSink, WebTransportStream)>>,
 }
 
-fn server_config(port: u16, certs: &ServedCerts) -> io::Result<ServerConfig> {
-    let identity = certs.served.identity().map_err(io::Error::other)?;
-    ServerConfig::builder()
-        .with_bind_address(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
-        .with_identity(identity)
-        .keep_alive_interval(Some(KEEP_ALIVE))
-        .max_idle_timeout(Some(MAX_IDLE))
-        .map_err(|e| io::Error::other(e.to_string()))
-        .map(|b| b.build())
+fn server_config(
+    port: u16,
+    certs: &ServedCerts,
+    provider: &Arc<CryptoProvider>,
+) -> io::Result<ServerConfig> {
+    tls::server_config(port, certs, provider.clone(), KEEP_ALIVE, MAX_IDLE)
 }
 
 impl WebTransportInterface {
     /// Bind UDP `127.0.0.1:port`, serving whatever `certs` holds now and switching when it
-    /// changes. `origins` is required, as on the WebSocket.
+    /// changes. `origins` is required, as on the WebSocket. `provider` is the process's TLS
+    /// crypto provider (tls.rs).
     pub fn bind(
         port: u16,
         origins: OriginPolicy,
         certs: watch::Receiver<ServedCerts>,
+        provider: Arc<CryptoProvider>,
     ) -> io::Result<Self> {
-        let endpoint = Endpoint::server(server_config(port, &certs.borrow())?)?;
+        let endpoint = Endpoint::server(server_config(port, &certs.borrow(), &provider)?)?;
         let port = endpoint.local_addr()?.port();
         Ok(Self {
             endpoint: Some(Arc::new(endpoint)),
             port,
             origins,
             certs,
+            provider,
             incoming: None,
         })
     }
@@ -86,6 +88,7 @@ async fn follow_certificates(
     endpoint: Arc<Endpoint<Server>>,
     port: u16,
     mut certs: watch::Receiver<ServedCerts>,
+    provider: Arc<CryptoProvider>,
 ) {
     let mut served = certs.borrow_and_update().served.hash();
     while certs.changed().await.is_ok() {
@@ -93,7 +96,7 @@ async fn follow_certificates(
         if now.served.hash() == served {
             continue;
         }
-        match server_config(port, &now).and_then(|c| endpoint.reload_config(c, false)) {
+        match server_config(port, &now, &provider).and_then(|c| endpoint.reload_config(c, false)) {
             Ok(()) => served = now.served.hash(),
             Err(e) => {
                 log::error!(target: "citadel", "could not switch the loopback certificate: {e}")
@@ -221,6 +224,7 @@ impl IOInterface for WebTransportInterface {
                 endpoint.clone(),
                 self.port,
                 self.certs.clone(),
+                self.provider.clone(),
             )));
             drop(citadel_io::tokio::task::spawn(accept_loop(
                 endpoint,

@@ -42,6 +42,7 @@ export function buildCallContext(input: {
   videoQuality: VideoQuality;
   setVideoQuality: (quality: VideoQuality) => void;
   annotate: (stroke: { strokeId: string; point: { x: number; y: number } }) => void;
+  health: CallContextValue['health'];
 }): CallContextValue {
   const { session, actions } = input;
   const empty: Map<bigint, MediaStream> = new Map<bigint, MediaStream>();
@@ -65,6 +66,7 @@ export function buildCallContext(input: {
     videoQuality: input.videoQuality,
     setVideoQuality: input.setVideoQuality,
     annotate: input.annotate,
+    health: input.health,
   };
 }
 

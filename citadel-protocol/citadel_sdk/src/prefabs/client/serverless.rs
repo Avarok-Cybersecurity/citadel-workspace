@@ -91,6 +91,7 @@ impl<R: Ratchet> NetKernel<R> for ServerlessKernel<R> {
                 device: connect_success.device,
                 session_security_settings: connect_success.session_security_settings,
                 path_policy: connect_success.path_policy,
+                server_id: None,
                 resume: None,
                 resume_max_lifetime_s: None,
             });
@@ -117,6 +118,7 @@ impl<R: Ratchet> NetKernel<R> for ServerlessKernel<R> {
             udp_rx_opt: udp_channel_rx,
             session_security_settings,
             path_policy,
+            server_id: _,
             resume: _,
             resume_max_lifetime_s: _,
         }) = message
@@ -138,6 +140,7 @@ impl<R: Ratchet> NetKernel<R> for ServerlessKernel<R> {
                 device,
                 session_security_settings,
                 path_policy,
+                server_id: None,
                 resume: None,
                 resume_max_lifetime_s: None,
             });
