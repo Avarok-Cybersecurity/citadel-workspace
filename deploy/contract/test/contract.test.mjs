@@ -8,6 +8,7 @@ import { CONTRACT, CONTRACT_SCHEMA } from "../contract.mjs";
 import { contractProblems, environmentOf, INVARIANT_IDS, pointerEnvironments } from "../rules.mjs";
 import { schemaProblems } from "../schema.mjs";
 import { SMOKE_IDS } from "../smoke.mjs";
+import { environmentFromProfile } from "../environments.mjs";
 import { INVARIANT_CHECK_IDS } from "../conformance.mjs";
 
 const problems = (c) => contractProblems(c, CONTRACT_SCHEMA, SMOKE_IDS);
@@ -30,7 +31,8 @@ test("the shape is enforced: unknown keys, missing fields and wrong types are re
   assert.match(broken((c) => delete c.environments.production.billing), /billing is required/);
   assert.match(broken((c) => (c.environments.staging.indexed = "no")), /indexed: is not boolean/);
   assert.match(broken((c) => (c.environments.staging.apex = "Staging.avarok.net")), /does not match/);
-  assert.match(broken((c) => (c.environments.staging.secrets[0].role = "misc")), /role: is not one of/);
+  assert.match(broken((c) => (c.environments.staging.secrets[0].role = "misc")), /role "misc", which no contract port gives/);
+  assert.match(broken((c) => delete c.ports), /ports is required/);
 });
 
 test("a schema keyword the validator does not implement fails loudly instead of being ignored", () => {
@@ -83,4 +85,15 @@ test("an environment's derived values come from its apex, and an unknown name is
   assert.throws(() => environmentOf(CONTRACT, "prod"), /no environment "prod".*there is no default/);
   assert.throws(() => environmentOf(CONTRACT, "hasOwnProperty"), /no environment/);
   assert.deepEqual(pointerEnvironments(CONTRACT), ["production"]);
+});
+
+test("environments come only from the profiles' renders, and a render that lacks a field or names an unknown port is refused", () => {
+  const rendered = { ...structuredClone(CONTRACT.environments.staging), secrets: { "human-check": ["TURNSTILE_SECRET"], relay: [{ name: "TURN_KEY_ID", required: false }] } };
+  assert.deepEqual(environmentFromProfile("staging", rendered, CONTRACT.ports).secrets, [
+    { name: "TURNSTILE_SECRET", role: "bot-check", required: true },
+    { name: "TURN_KEY_ID", role: "relay", required: false },
+  ]);
+  const { compute: _, ...noCompute } = rendered;
+  assert.throws(() => environmentFromProfile("staging", noCompute, CONTRACT.ports), /compute not rendered/);
+  assert.throws(() => environmentFromProfile("staging", { ...rendered, secrets: { mystery: ["X"] } }, CONTRACT.ports), /no contract port gives secrets of mystery a role/);
 });

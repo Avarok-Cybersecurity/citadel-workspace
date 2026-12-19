@@ -1,0 +1,69 @@
+package citadel.apps@1;
+
+// Seams a4 (app egress and its meter), a5 (artifact fetch), a18 (executor transports).
+
+use citadel.common.{Hostname};
+
+type AppId = string @len(1..128) @class(id);
+type Url = string @len(1..2048) @class(host);
+enum EgressError { Disabled @final, OverQuota @final, Unavailable @retryable, }
+enum FetchError { NotFound @final, Unavailable @retryable, }
+enum TransportError { Refused @final, Unavailable @retryable, }
+
+/// An app's outbound requests, metered (kernel apps EgressFetcher, UsageMeter).
+port app-egress@1 {
+  @timeout(10s)
+  fn fetch(app: AppId, url: Url) -> bytes @class(content) ! EgressError;
+
+  semantics { egress_is_metered: every byte fetched is recorded against the app before it is returned; }
+  observe {}
+  suite "deploy/ports/suites/app-egress" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// App artifacts, fetched by URL (kernel apps ArtifactFetcher).
+port artifact-fetch@1 {
+  @readonly @timeout(30s)
+  fn fetch(url: Url) -> bytes @class(content) ! FetchError;
+
+  observe {}
+  suite "deploy/ports/suites/artifact-fetch" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// Where the executor runs a command (citadel-workspace-executor ExecutionTransport).
+port execution-transport@1 {
+  @timeout(30m)
+  fn run(host: Hostname, command: string @class(content)) -> bytes @class(content) ! TransportError;
+
+  observe {}
+  suite "deploy/ports/suites/execution-transport" { runner: "cargo", manifest: "cases.json" }
+}
+
+adapter native-egress implements app-egress@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/apps/egress_native.rs"; vendor: none;
+}
+
+/// Hosted tenants meter usage but have no egress fetcher (lib.rs passes none).
+adapter hosted-meter-only implements app-egress@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/usage.rs"; vendor: none;
+}
+
+adapter native-https-fetch implements artifact-fetch@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/apps/fetcher_native.rs"; vendor: none;
+}
+
+adapter no-artifact-fetch implements artifact-fetch@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/apps/fetcher.rs"; vendor: none;
+}
+
+adapter ssh implements execution-transport@1 {
+  lang: rust; module: "citadel-workspace-executor/src/transports/ssh.rs"; vendor: none;
+}
+
+adapter central-server implements execution-transport@1 {
+  lang: rust; module: "citadel-workspace-executor/src/transports/central_server.rs"; vendor: none;
+}
+
+/// Declared, and refuses every call.
+adapter fly-io implements execution-transport@1 {
+  lang: rust; module: "citadel-workspace-executor/src/transports/fly_io.rs"; vendor: fly;
+}

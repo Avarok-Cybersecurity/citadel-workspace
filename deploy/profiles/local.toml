@@ -1,0 +1,145 @@
+#:schema profile.schema.json
+# Local: the Tilt/docker compose stack (docker-compose.yml, docker/workspace-server/kernel.toml):
+# the native kernel on its filesystem backend, the agent, loopback STUN responders and the Vite
+# UI. There is no tenant Worker and no control plane locally.
+profile = 1
+name = "local"
+
+[environment]
+label = "local"
+apex = "localhost"
+billing = false
+indexed = false
+source = { kind = "working-tree" }
+
+[identity]
+security_key_rp_id = "localhost"
+registration_names = "allow_legacy"
+resume_max_lifetime_secs = 604800
+argon = { lanes = 1, mem_kib = 19456, time_cost = 2 }
+pq_ksf = { mem_kib = 19456, iterations = 2, lanes = 1 }
+
+[network]
+loopback_agent_origin = "https://127.0.0.1:12345"
+loopback_bridge_origin = ""
+default_workspace_server = "localhost:12349"
+tenant_path_routing = "on"
+tenant_diagnostics = "on"
+
+[log]
+filter = "citadel=info,ism=info,citadel_crypt=warn"
+
+[agent]
+distribution = "source"
+data_dir = ".citadel-agent"
+
+[privacy]
+hide = { cid = false, username = false, client_ip = false }
+
+[ports.actor-storage]
+adapter = "native-backend"
+criticality = "critical"
+params = { backend = "filesystem" }
+slo = { objective = 0.99, window = "30d", indicator = "operation.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.mailbox]
+adapter = "native-mailbox"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.plan-limits]
+adapter = "kernel-config-limits"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.support-grants]
+adapter = "no-support-mirror"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.product-telemetry]
+adapter = "no-telemetry-store"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+# The native kernel is built without a relay source: it answers IceServersUnavailable.
+[ports.relay]
+adapter = "no-relay"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.wt-edge]
+adapter = "no-wt-edge"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.stun]
+adapter = "stun-list"
+criticality = "degradable"
+params = { servers = ["127.0.0.1:3478", "127.0.0.1:3479", "127.0.0.1:3480"] }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+# kernel.toml admission = "none".
+[ports.human-check]
+adapter = "no-human-check"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.sign-in-settings]
+adapter = "settings-file"
+criticality = "critical"
+slo = { objective = 0.99, window = "30d", indicator = "operation.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.server-identity]
+adapter = "key-file"
+criticality = "critical"
+params = { server_key_file = "/data/server/identity/server-key" }
+slo = { objective = 0.99, window = "30d", indicator = "operation.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.control-io]
+adapter = "no-control-plane"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.billing]
+adapter = "billing-off"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.push]
+adapter = "no-push"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.email]
+adapter = "no-email"
+criticality = "optional"
+readiness = { state = "planned", expires = 2027-06-30 }
+
+[ports.app-egress]
+adapter = "native-egress"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.artifact-fetch]
+adapter = "native-https-fetch"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.execution-transport]
+adapter = "ssh"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.release-channel]
+adapter = "no-updates"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.deploy]
+adapter = "compose"
+criticality = "degradable"
+readiness = { state = "planned", expires = 2027-06-30 }

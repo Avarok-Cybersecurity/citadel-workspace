@@ -1,0 +1,1 @@
+{ "cases": ["get.readonly", "get.timeout", "put.idempotent", "put.durability", "put.timeout", "delete.idempotent", "delete.timeout", "semantics.read_after_write", "semantics.too_large_is_refused", "fails_closed"] }
