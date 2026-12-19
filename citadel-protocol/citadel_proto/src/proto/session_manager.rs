@@ -100,6 +100,10 @@ use citadel_types::proto::{
     MessageGroupOptions, UdpMode,
 };
 
+// Lock order: the session manager, then a session's state container, then its peer's. The
+// manager is never taken while a state container is held, and never read twice on one thread:
+// parking_lot queues a second read behind a waiting writer (each C2S rekey's v3 rotation writes
+// the manager), so that thread waits on itself.
 define_outer_struct_wrapper!(CitadelSessionManager, HdpSessionManagerInner, <R: Ratchet, T: PlatformOps>, <R, T>);
 
 /// What identifies an in-flight (provisional) connection. The remote address alone is not enough
@@ -2652,12 +2656,23 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 .remove_answered_posting(target_cid, ticket, session_cid, answer)
         };
         if let Some((tracked_posting, origin)) = tracked_posting {
-            // The answer goes to the device whose session posted the request.
-            let this = inner!(self);
-            if let Some(target_sess) = this.sessions.get(&SessionKey::new(target_cid, origin)) {
-                //let ret = target_sess.clone();
-
-                let sess_ref = &target_sess.1;
+            // The answer goes to the device whose session posted the request. The session is
+            // taken out of the map, not answered under its lock: `post_send` reads the session
+            // manager again (forging a route tells the account's other devices), and a second
+            // read with a writer queued behind the first (a v3 rotation) never returns.
+            let target_sess = {
+                let this = inner!(self);
+                #[cfg(all(
+                    feature = "localhost-testing",
+                    feature = "multi-threaded",
+                    not(target_family = "wasm")
+                ))]
+                crate::test_hooks::reads::answering(target_cid, || self.inner.try_read().is_none());
+                this.sessions
+                    .get(&SessionKey::new(target_cid, origin))
+                    .map(|(_, sess)| sess.clone())
+            };
+            if let Some(sess_ref) = target_sess.as_ref() {
                 let peer_sender = sess_ref.to_primary_stream.as_ref().unwrap();
                 let accessor = EndpointCryptoAccessor::C2S(sess_ref.state_container.clone());
 
