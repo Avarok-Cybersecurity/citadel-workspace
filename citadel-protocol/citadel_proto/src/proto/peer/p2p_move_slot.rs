@@ -11,13 +11,17 @@ use citadel_types::proto::{DrainReason, StageOrders};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayIdentity;
 
 use super::p2p_path::{P2pPath, P2pPathCell};
+use crate::proto::link::reattach::v3::p2p::end::LinkEnd;
+use crate::proto::link::reattach::v3::p2p::seed::ResumeSeed;
 
-/// What each end proved at the key exchange: whether it signed its own stage, and the order the
-/// peer's signed stage asked for. Read once, by the launch, which agrees the order.
+/// What each end proved at the key exchange: whether it signed its own stage, the order the
+/// peer's signed stage asked for, and what this end resumes the link as, when both signed and the
+/// peer is at reattach v3. Read once, by the launch, which agrees the order and offers resumption.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct KexTerms {
     pub(crate) own_signed: bool,
     pub(crate) peer: Option<StageOrders>,
+    pub(crate) resume: Option<ResumeSeed>,
 }
 
 #[derive(Default)]
@@ -29,6 +33,13 @@ pub(crate) struct MoveSlot {
     asked_changed: Notify,
     draining: Mutex<Option<(P2pPath, DrainReason)>>,
     media_attempt: AtomicBool,
+    /// This end of the link's resumption, once both ends' offers were exchanged.
+    resume: Mutex<Option<LinkEnd>>,
+    /// Set once the offers' exchange ended, held or not (native: a browser offers nothing).
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    resume_settled: AtomicBool,
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    resume_settled_changed: Notify,
 }
 
 // By hand: the browser's `Mutex` has no `Debug`.
@@ -57,6 +68,41 @@ impl MoveSlot {
 
     pub(crate) fn orders(&self) -> Option<StageOrders> {
         *self.orders.lock()
+    }
+
+    /// `f` over this end's resumption, when the link resumes by proof.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn with_resumption<O>(&self, f: impl FnOnce(&mut LinkEnd) -> O) -> Option<O> {
+        self.resume.lock().as_mut().map(f)
+    }
+
+    /// The offers' exchange ended: a route opened from now on knows whether it joins by proof.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn settle_resumption(&self) {
+        self.resume_settled.store(true, Ordering::Release);
+        self.resume_settled_changed.notify_waiters();
+    }
+
+    /// Waits for [`Self::settle_resumption`] when this end seeded a resumption: both ends seed
+    /// alike, so neither joins a route by proof while the other cannot yet answer.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) async fn resumption_settled(&self) {
+        if self.kex_terms().resume.is_none() {
+            return;
+        }
+        loop {
+            let changed = self.resume_settled_changed.notified();
+            if self.resume_settled.load(Ordering::Acquire) {
+                return;
+            }
+            changed.await;
+        }
+    }
+
+    /// A managed pair's offers were exchanged (`reattach::v3::p2p::offer`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn hold_resumption(&self, end: LinkEnd) {
+        *self.resume.lock() = Some(end);
     }
 
     /// A managed pair that agreed an order carries moves from now on.
@@ -115,6 +161,19 @@ impl P2pPathCell {
     /// then keeps the server-stamped order and makes no sideways moves).
     pub fn stage_orders(&self) -> Option<StageOrders> {
         self.move_slot().orders()
+    }
+
+    /// Whether this connection resumes by proof (reattach v3): both ends signed their key
+    /// exchange, are at protocol 0.12.16 (`P2P_RESUME_SINCE`) or later, and exchanged their resumption offers. A new
+    /// route then joins the live connection by one signed proof, relayed or direct.
+    pub fn resumes_by_proof(&self) -> bool {
+        self.move_slot().resume.lock().is_some()
+    }
+
+    /// How many new routes the peer has joined to this connection by proof: the index of the
+    /// chain this end issued it. `None` when the connection does not resume by proof.
+    pub fn routes_joined_by_proof(&self) -> Option<u64> {
+        self.move_slot().resume.lock().as_ref()?.issued_current()
     }
 
     /// Takes the current P2P route out of service while it still works (a relay shutting down,

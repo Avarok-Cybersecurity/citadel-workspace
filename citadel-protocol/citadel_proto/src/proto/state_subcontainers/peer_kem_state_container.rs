@@ -62,9 +62,10 @@ pub struct PeerKemStateContainer<R: Ratchet> {
     /// The initiator's protocol version as the responder authenticated it from Stage0
     /// (`kex_version`), for the channel it builds at Stage2, whose own claim is unsigned.
     pub(crate) peer_protocol_version: Option<u32>,
-    /// Whether this side signed the stage it sent, and the stage order the peer's signed stage
-    /// asked for (`kex_order`): what the pair's agreed order is made from.
-    pub(crate) own_stage_signed: bool,
+    /// The id of the identity key this side signed the stage it sent with (`None`: unsigned), and
+    /// the stage order the peer's signed stage asked for (`kex_order`): what the pair's agreed
+    /// order, and its resumption (`reattach::v3::p2p::seed`), are made from.
+    pub(crate) own_identity: Option<crate::proto::link::ResponderId>,
     pub(crate) peer_stage_orders: Option<citadel_types::proto::StageOrders>,
     /// The ticket of the Stage0 this side answered as responder; a refusal on it ends the
     /// exchange.
@@ -93,7 +94,7 @@ impl<R: Ratchet> PeerKemStateContainer<R> {
             stage0_digest: None,
             peer_kex_identity: None,
             peer_protocol_version: None,
-            own_stage_signed: false,
+            own_identity: None,
             peer_stage_orders: None,
             answered_ticket: None,
         }

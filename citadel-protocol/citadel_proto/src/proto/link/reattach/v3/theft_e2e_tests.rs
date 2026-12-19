@@ -57,7 +57,17 @@ async fn present(rig: &Rig, (n, c): (u64, Challenge)) -> ResumeAnswer {
     let session = rig.client_session();
     let token = session.session_manager.resume_token(rig.cid).unwrap();
     let journal = client_journal(&session).unwrap();
-    let Ok((frame, _)) = resume_frame_over(&session, &token, THIEF_ATTEMPT, &journal, n, c) else {
+    let redial = super::wire::ResumeMode::Redial;
+    let link = (n, c);
+    let Ok((frame, _)) = resume_frame_over(
+        &session,
+        &token,
+        THIEF_ATTEMPT,
+        &journal,
+        link,
+        redial,
+        false,
+    ) else {
         panic!("the thief's resume could not be made");
     };
     on_own_path(rig, &encode_resume(&frame).unwrap(), decode_answer).await

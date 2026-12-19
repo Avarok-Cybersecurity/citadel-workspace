@@ -10,7 +10,7 @@ use super::{
 };
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::link::journal::resume::{ends_the_session, server_resumes};
-use crate::proto::link::{login_deadline, ManagedLinks};
+use crate::proto::link::{login_deadline, session_link::Swapped, ManagedLinks};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::session::CitadelSession;
@@ -29,9 +29,9 @@ pub(crate) async fn server_hold<R: Ratchet, T: PlatformOps>(
     links: &ManagedLinks,
     cid: u64,
     token: ResumeToken,
-    incoming: &mut Option<UnboundedReceiver<T::Stream>>,
+    incoming: &mut Option<UnboundedReceiver<Swapped<T>>>,
     stopper: &mut broadcast::Receiver<()>,
-) -> Option<T::Stream> {
+) -> Option<Swapped<T>> {
     let incoming = incoming.as_mut()?;
     let clock = links.clock().clone();
     let now = clock.now();
@@ -43,7 +43,10 @@ pub(crate) async fn server_hold<R: Ratchet, T: PlatformOps>(
     log::info!(target: "citadel", "C2S session {cid} lost its stream; held for {:?} for its client to reattach", links.reattach_grace());
     let next = citadel_io::tokio::select! {
         stream = incoming.recv() => stream,
-        () = clock.sleep_until(now.after(links.reattach_grace())) => None,
+        () = clock.sleep_until(now.after(links.reattach_grace())) => {
+            session.ended_involuntarily.store(true, std::sync::atomic::Ordering::SeqCst);
+            None
+        }
         _ = stopper.recv() => None,
     };
     let mut state = inner_mut_state!(session.state_container);
@@ -68,7 +71,7 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         .map_err(|err| NetworkError::generic(err.to_string()))?;
     match (answer, session) {
         (ReattachAnswer::Reattached(_) | ReattachAnswer::Sealed(_), Some(session)) => {
-            if !session.link.offer(stream) {
+            if !session.link.offer(stream, None) {
                 log::warn!(target: "citadel", "C2S session {} ended before its reattached stream reached it", frame.binding.cid);
             }
         }
@@ -94,157 +97,8 @@ impl<R> Opened<R> {
     }
 }
 
-impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
-    /// Runs a new inbound path: a reattach is answered and handed to its session, and `session`
-    /// (the provisional one made for the path) is discarded; anything else runs `session`, which
-    /// reads the first frame again as its own.
-    pub(crate) async fn run_inbound(
-        self,
-        session: CitadelSession<R, T>,
-        peer_addr: std::net::SocketAddr,
-        mut stream: T::Stream,
-    ) -> Result<(), NetworkError> {
-        // The path's first frame is bounded by the login deadline the session would have had, on
-        // the same clock: a reattach is a login by other means.
-        let deadline = login_deadline(&self.link_mode());
-        let first = citadel_io::tokio::select! {
-            read = read_first_frame(&mut stream) => read,
-            () = deadline.reached() => Err(NetworkError::msg("no first frame arrived within the login deadline")),
-        };
-        let frame = match first {
-            Ok(FirstFrame::Other(preface)) => {
-                return Self::execute_session_with_safe_shutdown(
-                    self,
-                    session,
-                    peer_addr,
-                    stream,
-                    Some(preface),
-                )
-                .await
-            }
-            Ok(frame) => Ok(frame),
-            Err(err) => Err(err),
-        };
-        session.shutdown();
-        self.clear_provisional_session(&session.provisional_key, session.init_time);
-        match frame? {
-            FirstFrame::Reattach(frame) => serve(&self, stream, frame).await,
-            FirstFrame::Resume(frame) => super::v3::serve::serve(&self, stream, frame).await,
-            FirstFrame::Outdated | FirstFrame::Other(_) => {
-                write_frame(&mut stream, &encode_outdated_answer()?)
-                    .await
-                    .map_err(|err| NetworkError::generic(err.to_string()))
-            }
-        }
-    }
+// What `inbound` names as `super::v3`, its path from here before it moved.
+use super::v3;
 
-    /// The answer to `frame`, and the session it reattaches when it is admitted.
-    pub(crate) fn admit_reattach(
-        &self,
-        frame: &Reattach,
-    ) -> (ReattachAnswer, Option<CitadelSession<R, T>>) {
-        let refused = |reason| ReattachAnswer::Refused(ReattachRefused { reason });
-        let Some(links) = self.link_mode().managed().cloned() else {
-            return (refused(ReattachRefusal::NotHeld), None);
-        };
-        let binding = frame.binding;
-        // Each signed-in device of the account holds its own session; the proof opens under
-        // the one this client's link belongs to.
-        let sessions: Vec<_> = inner!(self)
-            .sessions
-            .of_cid(binding.cid)
-            .map(|(_, (_, session))| session.clone())
-            .collect();
-        if sessions.is_empty() {
-            return (refused(ReattachRefusal::NotHeld), None);
-        }
-        let now = links.clock().now();
-        let mut tried = sessions.into_iter().map(|session| {
-            let token = session.resume.get().issued();
-            // Opened before the manager's lock is taken: the session's state is never locked
-            // under it. The client's version is the one its login announced.
-            let opened = token.and_then(|token| {
-                EndpointCryptoAccessor::C2S(session.state_container.clone())
-                    .borrow_hr(Some(binding.ratchet_version), |ratchet, state| {
-                        let latest = state
-                            .get_virtual_connection_crypto(C2S_IDENTITY_CID)
-                            .and_then(|crypto| crypto.get_ratchet(None))
-                            .map(|latest| latest.version());
-                        let integrity = Integrity::with_peer(state.adjacent_protocol_version);
-                        let opens = proof_opens(ratchet, integrity, &binding, &token, &frame.proof);
-                        Opened {
-                            sealer: opens.then(|| (ratchet.clone(), integrity)),
-                            latest,
-                        }
-                    })
-                    .ok()
-            });
-            (session, token, opened)
-        });
-        let opens = |opened: &Option<Opened<R>>| opened.as_ref().is_some_and(Opened::opens);
-        let first = tried.next().expect("at least one session");
-        let (session, token, opened) = if opens(&first.2) {
-            first
-        } else {
-            tried.find(|(_, _, opened)| opens(opened)).unwrap_or(first)
-        };
-        if session
-            .session_key()
-            .is_some_and(|key| self.resumes_only_by_v3(&key))
-        {
-            log::warn!(target: "citadel", "C2S session {} resumes only by v3; its v2 reattach is refused as a downgrade", binding.cid);
-            return (refused(ReattachRefusal::ProofInvalid), None);
-        }
-        let (sealer, latest_version) = opened.map_or((None, None), |o| (o.sealer, o.latest));
-        let opens = sealer.is_some();
-        let admitted = inner_mut!(self)
-            .reattach_holds
-            .as_mut()
-            .map(|holds| holds.admit(frame, token, now, |_| opens))
-            .unwrap_or(Err(ReattachRefusal::NotHeld));
-        let resumed = admitted.and_then(|()| {
-            server_resumes(&session, &binding).inspect_err(|reason| {
-                if ends_the_session(*reason) {
-                    log::warn!(target: "citadel", "C2S session {} cannot resume whole ({reason:?}); it ends, and its client signs in afresh", binding.cid);
-                    session.shutdown();
-                }
-            })
-        });
-        match (resumed, latest_version, sealer) {
-            (Ok(received), Some(latest_version), Some((ratchet, integrity))) => {
-                let reattached = Reattached {
-                    latest_version,
-                    received,
-                };
-                match answer(&ratchet, integrity, &binding, reattached) {
-                    Ok(answer) => (answer, Some(session)),
-                    Err(err) => {
-                        log::warn!(target: "citadel", "C2S session {}'s reattach could not be answered: {err}", binding.cid);
-                        (refused(ReattachRefusal::ProofInvalid), None)
-                    }
-                }
-            }
-            (Ok(_), _, _) => (refused(ReattachRefusal::ProofInvalid), None),
-            (Err(reason), _, _) => (refused(reason), None),
-        }
-    }
-
-    /// Server side: `cid`'s session, issued `token`, lost its stream at `now`.
-    pub(crate) fn reattach_dropped(
-        &self,
-        cid: u64,
-        token: ResumeToken,
-        now: crate::proto::link::Millis,
-    ) {
-        if let Some(holds) = inner_mut!(self).reattach_holds.as_mut() {
-            holds.dropped(cid, token, now);
-        }
-    }
-
-    /// Server side: `cid`'s session, issued `token`, ended for good.
-    pub(crate) fn reattach_released(&self, cid: u64, token: &ResumeToken) {
-        if let Some(holds) = inner_mut!(self).reattach_holds.as_mut() {
-            holds.release(cid, token);
-        }
-    }
-}
+#[path = "serve_inbound.rs"]
+mod inbound;

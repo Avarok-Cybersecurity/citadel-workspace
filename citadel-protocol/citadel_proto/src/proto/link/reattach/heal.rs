@@ -7,13 +7,9 @@
 //! one always did and its application signs in again. Every step is reported to the kernel
 //! ([`super::heal_event`]).
 
-use super::answer::authenticated;
-use super::frame::{decode_answer, encode_reattach, read_frame, write_frame, MAX_FIRST_FRAME_LEN};
 use super::heal_event::{wait_until, HealFailure, HealStep, LinkHealEvent};
-use super::heal_frame::reattach_frame;
 use super::ReattachRefusal;
-use crate::proto::link::journal::resume::{client_journal, client_resumes};
-use crate::proto::link::{C2sEstablisher, C2sPath, ManagedLinks, Millis};
+use crate::proto::link::{ManagedLinks, Millis};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::NodeResult;
 use crate::proto::session::CitadelSession;
@@ -22,6 +18,7 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::{CertVerification, NetworkError, WebSocketEndpoint};
 use citadel_link::{LinkPolicy, Role};
+use std::sync::atomic::Ordering;
 
 /// How a client dialled its server, to dial it again the same way.
 #[derive(Clone, Debug)]
@@ -52,9 +49,20 @@ pub(crate) fn next_attempt(
     (at < dropped.after(limit)).then_some(at)
 }
 
+/// Where a heal stands: carried over a resume sent ahead until its answer is read.
+#[derive(Clone, Copy)]
+pub(crate) struct HealProgress {
+    dropped: Millis,
+    pub(crate) attempt: u32,
+    refused_unsealed: bool,
+}
+
 /// What one attempt came to.
 pub(super) enum Attempt<S> {
     Reattached(S),
+    /// A v3 resume written ahead of its answer (`v3::zero_rtt`): the session runs on, and reads
+    /// the answer first.
+    Sent(S, super::v3::wire::ResumeBinding),
     /// Refused where the refusal is authenticated, or by this client itself: the heal ends.
     Refused(ReattachRefusal),
     /// Refused unsealed (v3): anyone in the path could have sent it, so it costs this path only.
@@ -63,7 +71,7 @@ pub(super) enum Attempt<S> {
 }
 
 /// Why one attempt did not come to anything, as reported and as logged.
-pub(super) struct Failure {
+pub(crate) struct Failure {
     pub(super) reason: HealFailure,
     pub(super) err: NetworkError,
 }
@@ -73,7 +81,7 @@ pub(super) fn failed(reason: HealFailure) -> impl FnOnce(NetworkError) -> Failur
 }
 
 /// Tells the session's kernel of one step of the heal. A kernel that is gone has nobody to tell.
-fn report<R: Ratchet, T: PlatformOps>(
+pub(super) fn report<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     cid: u64,
     attempt: u32,
@@ -101,24 +109,53 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
 ) -> Option<T::Stream> {
     let dial = session.link.dial()?.clone();
     let clock = links.clock().clone();
-    let dropped = clock.now();
-    let mut due = next_attempt(links.policy(), dropped, dropped, 1);
-    let mut attempt = 0u32;
-    let mut refused_unsealed = false;
+    // A heal whose last attempt sent its resume ahead carries on from that attempt's answer.
+    let mut carried = session.link.unanswered().take();
+    let HealProgress {
+        dropped,
+        mut attempt,
+        mut refused_unsealed,
+    } = carried.as_ref().map_or(
+        HealProgress {
+            dropped: clock.now(),
+            attempt: 0,
+            refused_unsealed: false,
+        },
+        |unanswered| unanswered.progress,
+    );
+    let mut due = match carried {
+        Some(_) => Some(clock.now()),
+        None => next_attempt(links.policy(), dropped, dropped, 1),
+    };
     while let Some(at) = due {
-        attempt += 1;
-        citadel_io::tokio::select! {
-            () = clock.sleep_until(at) => {}
-            _ = stopper.recv() => return None,
-        }
-        let deadline = clock.now().after(links.policy().seal_deadline);
-        let outcome = citadel_io::tokio::select! {
-            outcome = attempt_once(session, &dial, cid, &token) => outcome,
-            () = clock.sleep_until(deadline) => Err(Failure {
-                reason: HealFailure::TimedOut,
-                err: NetworkError::msg("the reattach took longer than the seal deadline"),
-            }),
-            _ = stopper.recv() => return None,
+        let answered = carried.take().map(|unanswered| unanswered.outcome);
+        // A resume sent ahead and refused `SchemeMismatch` goes on as v2 at once (`no_key_yet`).
+        let no_key = matches!(answered, Some(Ok(ReattachRefusal::SchemeMismatch)));
+        let outcome = if let (Some(outcome), false) = (answered, no_key) {
+            outcome.map(Attempt::RefusedUnsealed)
+        } else {
+            if !no_key {
+                attempt += 1;
+                citadel_io::tokio::select! {
+                    () = clock.sleep_until(at) => {}
+                    _ = stopper.recv() => return None,
+                }
+            }
+            let deadline = clock.now().after(links.policy().seal_deadline);
+            let attempted = async {
+                match no_key {
+                    true => no_key_yet(session, &dial, cid, &token).await,
+                    false => attempt_once(session, &dial, cid, &token).await,
+                }
+            };
+            citadel_io::tokio::select! {
+                outcome = attempted => outcome,
+                () = clock.sleep_until(deadline) => Err(Failure {
+                    reason: HealFailure::TimedOut,
+                    err: NetworkError::msg("the reattach took longer than the seal deadline"),
+                }),
+                _ = stopper.recv() => return None,
+            }
         };
         let outcome = match outcome {
             Ok(Attempt::RefusedUnsealed(reason)) if !refused_unsealed => {
@@ -131,12 +168,23 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             outcome => outcome,
         };
         match outcome {
+            Ok(Attempt::Sent(stream, binding)) => {
+                let progress = HealProgress {
+                    dropped,
+                    attempt,
+                    refused_unsealed,
+                };
+                let pending = super::v3::zero_rtt::PendingResume { binding, progress };
+                *session.link.pending() = Some(pending);
+                return Some(stream);
+            }
             Ok(Attempt::Reattached(stream)) => {
                 log::info!(target: "citadel", "C2S session {cid} reattached on attempt {attempt}");
                 report(session, cid, attempt, HealStep::Reattached);
                 return Some(stream);
             }
             Ok(Attempt::Refused(reason) | Attempt::RefusedUnsealed(reason)) => {
+                session.ended_involuntarily.store(true, Ordering::SeqCst);
                 report(session, cid, attempt, HealStep::Refused { reason });
                 return None;
             }
@@ -155,6 +203,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             }
         }
     }
+    session.ended_involuntarily.store(true, Ordering::SeqCst);
     report(session, cid, attempt, HealStep::GaveUp);
     None
 }
@@ -174,66 +223,26 @@ async fn attempt_once<R: Ratchet, T: PlatformOps>(
 ) -> Result<Attempt<T::Stream>, Failure> {
     let resumes_by_v3 = session.link.resume().is_some();
     if !resumes_by_v3 {
-        return reattach_once(session, dial, cid, token).await;
+        return super::heal_frame::reattach_once(session, dial, cid, token).await;
     }
     match super::v3::heal::resume_once(session, dial, token).await? {
         Attempt::RefusedUnsealed(ReattachRefusal::SchemeMismatch) => {
-            log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
-            reattach_once(session, dial, cid, token).await
+            no_key_yet(session, dial, cid, token).await
         }
         attempt => Ok(attempt),
     }
 }
 
-async fn reattach_once<R: Ratchet, T: PlatformOps>(
+/// The v2 reattach after a v3 resume refused `SchemeMismatch`, whether the refusal answered the
+/// attempt or a resume sent ahead of it (`client_heal`).
+async fn no_key_yet<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     dial: &HealDial,
     cid: u64,
     token: &ResumeToken,
 ) -> Result<Attempt<T::Stream>, Failure> {
-    let journal = match client_journal(session) {
-        Ok(journal) => journal,
-        Err(reason) => return Ok(Attempt::Refused(reason)),
-    };
-    let attempt = session.link.next_attempt();
-    let (frame, ratchet, integrity) = reattach_frame(session, cid, token, attempt, &journal)?;
-    let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
-        &session.client_config,
-        dial.verification,
-        session.remote_peer,
-        dial.endpoint.clone(),
-        &session.session_manager.local_rebinder(),
-    )
-    .await
-    .map_err(failed(HealFailure::Unreachable))?;
-    let broke = |err: std::io::Error| {
-        failed(HealFailure::Interrupted)(NetworkError::generic(err.to_string()))
-    };
-    let encoded = encode_reattach(&frame).map_err(failed(HealFailure::Local))?;
-    write_frame(&mut stream, &encoded).await.map_err(broke)?;
-    let answer = read_frame(&mut stream, MAX_FIRST_FRAME_LEN)
-        .await
-        .map_err(broke)?;
-    let answer = decode_answer(&answer).map_err(failed(HealFailure::Interrupted))?;
-    match authenticated(answer, &ratchet, integrity, &frame.binding) {
-        Ok(Ok(reattached)) => {
-            if reattached.latest_version != frame.binding.ratchet_version {
-                log::info!(target: "citadel", "C2S session {cid} reattached at ratchet version {} (sealed under {})", reattached.latest_version, frame.binding.ratchet_version);
-            }
-            Ok(match client_resumes(session, reattached.received) {
-                Ok(()) => Attempt::Reattached(stream),
-                Err(reason) => Attempt::Refused(reason),
-            })
-        }
-        Ok(Err(reason)) => {
-            log::warn!(target: "citadel", "C2S session {cid}: the server refused the reattach: {reason:?}");
-            Ok(Attempt::Refused(reason))
-        }
-        Err(err) => Err(Failure {
-            reason: HealFailure::AnswerInvalid,
-            err,
-        }),
-    }
+    log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
+    super::heal_frame::reattach_once(session, dial, cid, token).await
 }
 
 #[cfg(test)]

@@ -13,6 +13,7 @@
  *   network-path-no-map           an agent that reports no graph
  *   network-path-relay-ips        Sam, media, each relay's address given: relay 1's resolved, Cloudflare's not
  *   network-path-webtransport     Sam, Messaging; relay 1 runs a WebTransport edge measured as a standby to the server
+ *   network-path-webtransport-active  the same, after the session moved onto that edge: the WebSocket is the standby
  *   network-path-direct-call      Sam, media direct, the server alone at the bottom right where the minimap sits (live, 0.15.30)
  *   network-path-relays-unavailable  the same call, whose relay lookup timed out a minute ago: the panel says so
  */
@@ -115,10 +116,11 @@ const RELAY_ADDRESSES = {
     turn: { address: 'turn.cloudflare.example', ips: null },
   },
 };
-/** The WT sample, with the session's selections, as a WT-capable agent sends it. */
-function feedWebTransport() {
+/** The WT sample with the edge in `state`, and the session's selections, as a WT-capable agent sends it. */
+/** @param {import('@/lib/network-path/web-transport').WebTransportState} state */
+function feedWebTransport(state) {
   seq += 1n;
-  networkPathStore.ingestTopology(ME, sampleTopologyWithWebTransport(seq, Date.now() - 4000, 'standby', { policy: samplePolicy() }));
+  networkPathStore.ingestTopology(ME, sampleTopologyWithWebTransport(seq, Date.now() - 4000, state, { policy: samplePolicy() }));
   for (const s of sampleSelections()) networkPathStore.ingestSelection(ME, s);
 }
 
@@ -144,7 +146,8 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
   'network-path-relay-ips': scenario(() => feed(sampleLinks(), sampleSelections(), RELAY_ADDRESSES), { cls: 'media', label: 'Relayed' }),
-  'network-path-webtransport': scenario(feedWebTransport, { cls: 'messaging', label: 'Direct' }),
+  'network-path-webtransport': scenario(() => feedWebTransport('standby'), { cls: 'messaging', label: 'Direct' }),
+  'network-path-webtransport-active': scenario(() => feedWebTransport('active'), { cls: 'messaging', label: 'Direct' }),
   'network-path-direct-call': scenario(feedDirectCall, { cls: 'media', label: 'Direct' }),
   'network-path-relays-unavailable': scenario(feedRelaysUnavailable, { cls: 'media', label: 'Direct' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),

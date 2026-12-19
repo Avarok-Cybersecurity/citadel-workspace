@@ -60,6 +60,8 @@ pub struct BudgetedReceiver {
     bulk: Option<UnboundedReceiverStream<OutboundPacket>>,
     budget: Option<Arc<OutboundBudget>>,
     turns: Turns,
+    /// A cutover was reached: the writer reading now reads nothing more ([`OutboundPacket::Cutover`]).
+    cut: bool,
 }
 
 impl BudgetedReceiver {
@@ -73,6 +75,30 @@ impl BudgetedReceiver {
             bulk,
             budget,
             turns: Turns::default(),
+            cut: false,
+        }
+    }
+
+    /// A new writer takes the queue: what follows a cutover is its to read.
+    pub(crate) fn reopen(&mut self) {
+        self.cut = false;
+    }
+
+    /// The link's own packets, met between two frames: a cutover ends the writer's read; a
+    /// rewind reads its frames from the journal now, in the writer's order. `None`: read on.
+    fn between_frames(&mut self, packet: OutboundPacket) -> Option<Poll<Option<OutboundPacket>>> {
+        match packet {
+            OutboundPacket::Cutover(reached) if reached.is_closed() => None,
+            OutboundPacket::Cutover(reached) => {
+                let _ = reached.send(());
+                self.cut = true;
+                Some(Poll::Ready(None))
+            }
+            OutboundPacket::Rewind(mut rewind) => {
+                rewind.resolve();
+                Some(Poll::Ready(Some(OutboundPacket::Rewind(rewind))))
+            }
+            packet => Some(Poll::Ready(Some(packet))),
         }
     }
 
@@ -111,7 +137,21 @@ impl Stream for BudgetedReceiver {
     type Item = OutboundPacket;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.budget.as_ref().is_some_and(|b| b.is_exhausted()) {
+        loop {
+            let next = self.poll_queues(cx);
+            let Poll::Ready(Some(packet)) = next else {
+                return next;
+            };
+            if let Some(next) = self.between_frames(packet) {
+                return next;
+            }
+        }
+    }
+}
+
+impl BudgetedReceiver {
+    fn poll_queues(&mut self, cx: &mut Context<'_>) -> Poll<Option<OutboundPacket>> {
+        if self.cut || self.budget.as_ref().is_some_and(|b| b.is_exhausted()) {
             return Poll::Ready(None);
         }
         if self.turns.bulk_due() {

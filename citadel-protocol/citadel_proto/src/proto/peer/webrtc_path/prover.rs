@@ -150,7 +150,7 @@ async fn watch<R: Ratchet, T: PlatformOps>(
             _ = &mut route.ended => break,
             _ = sleep(tick(policy)) => {
                 let oldest = inner_state!(session.state_container)
-                    .direct_journal_for(route.peer_cid)
+                    .journal_for(route.peer_cid)
                     .and_then(|journal| journal.lock().oldest_wait(Instant::now()));
                 probe.on_tick(started.elapsed(), oldest)
             }

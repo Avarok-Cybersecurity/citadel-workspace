@@ -605,6 +605,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel_identity_digest"
+version = "0.15.1"
+dependencies = [
+ "sha3",
+]
+
+[[package]]
 name = "citadel_io"
 version = "0.15.1"
 dependencies = [
@@ -725,6 +732,7 @@ dependencies = [
  "chrono",
  "citadel-wtransport",
  "citadel_crypt",
+ "citadel_identity_digest",
  "citadel_io",
  "citadel_link",
  "citadel_logging",

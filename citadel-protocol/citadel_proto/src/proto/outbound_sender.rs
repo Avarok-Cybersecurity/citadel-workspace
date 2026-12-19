@@ -137,6 +137,17 @@ pub enum OutboundPacket {
     /// fixed sleep. Best-effort on the writer side — a flush failure is swallowed (still acks), so it
     /// can never resolve the writer task with an error / change the session exit reason.
     Flush(citadel_io::tokio::sync::oneshot::Sender<()>),
+    /// A frame of the link's own, outside the session's packets: written as it is, never
+    /// obfuscated, journaled or counted (a v3 resume's confirmation, `reattach::v3::zero_rtt`).
+    Raw(Bytes),
+    /// Ends the writer's stream here, between two frames: a Migrate's cutover (`link::swap_cut`).
+    /// The queue's receiver takes it, signals it reached, and ends what the writer reads, so the
+    /// writer flushes and closes its stream; the next writer takes what follows. One nobody waits
+    /// on any more is skipped.
+    Cutover(citadel_io::tokio::sync::oneshot::Sender<()>),
+    /// A Migrate's rewind (SWAP.md §2): a mark written as it is, then the journal's frames after a
+    /// count, as first sent. The queue's receiver reads them from the journal as it takes it.
+    Rewind(crate::proto::link::rewind::Rewind),
 }
 
 impl OutboundPacket {
@@ -147,6 +158,10 @@ impl OutboundPacket {
             OutboundPacket::Contiguous(buf) => buf.len(),
             OutboundPacket::Split { header, payload } => header.len() + payload.len(),
             OutboundPacket::Flush(_) => 0,
+            OutboundPacket::Raw(frame) => frame.len(),
+            OutboundPacket::Cutover(_) => 0,
+            // The frames it sends again were counted against the budget when first sent.
+            OutboundPacket::Rewind(rewind) => rewind.mark_len(),
         }
     }
 }

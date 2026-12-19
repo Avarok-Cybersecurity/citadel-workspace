@@ -58,7 +58,10 @@ Every flag matters:
 - **`--webtransport` is whether the agent measures a faster path to your
   workspace** through the relay the workspace server offers. Pass `off`, the
   value every installer ships until that path is live; `measure` only measures
-  it and shows it in the network view, never moving your connection. The agent
+  it and shows it in the network view, never moving your connection; `upgrade`
+  also moves your live connection onto it once it measures good, with nothing
+  interrupted, and back to the WebSocket if it degrades. A workspace server
+  older than 0.12.16 is never moved. The agent
   refuses to start without it; `INTERNAL_SERVICE_WEBTRANSPORT` does the same and
   takes precedence.
 - **Apps reach your private network only if you say so,** on the agent page

@@ -58,6 +58,15 @@ struct Link {
 
 struct Tentative {
     attempt: u64,
+    /// A Migrate's: until then no rekey moves the chain, as its client may still hold the link
+    /// it answered (SWAP.md §2, "The freeze").
+    frozen_until: Option<Millis>,
+    /// When it was admitted and answered: a P2P end remembers its next link until a lookahead
+    /// window past this ([`ResumeHolds::with_lookahead`]).
+    at: Millis,
+    /// Its path did not confirm in time: no confirmation commits it any more, though a P2P end
+    /// still admits a proof over its next link within the lookahead window.
+    abandoned: bool,
     /// The index the commit installs: one past the link the resume answered.
     next_n: u64,
     pending: Pending,
@@ -77,27 +86,46 @@ struct Held {
     dropped_at: Option<Millis>,
     bucket: Bucket,
     refusals: u64,
+    /// A rekey landed while a Migrate froze the chain: it moves the chain once the freeze ends.
+    rotation_held: bool,
 }
 
 /// Each v3 session's resume state, by account and device.
 pub(crate) struct ResumeHolds {
     grace: Duration,
     rate: ResumeRate,
+    /// The longest a Migrate freezes the chain: its seal deadline.
+    freeze: Duration,
+    /// P2P only (P2P.md §6, "Lost confirmation"): how long an answered attempt's next link stays
+    /// admissible after its confirmation was lost. `None` for C2S, whose behaviour is unchanged.
+    lookahead: Option<Duration>,
     held: HashMap<LinkName, Held>,
 }
 
 impl ResumeHolds {
-    /// A managed server's holds: the node's reattach grace and its policy's resume rate, both
-    /// required, neither defaulted.
+    /// A managed server's holds: the node's reattach grace, its policy's resume rate and seal
+    /// deadline, all required, none defaulted.
     pub(crate) fn of_node(links: &crate::proto::link::ManagedLinks) -> Self {
-        Self::new(links.reattach_grace(), links.policy().resume)
+        let policy = links.policy();
+        Self::new(links.reattach_grace(), policy.resume, policy.seal_deadline)
     }
 
-    pub(crate) fn new(grace: Duration, rate: ResumeRate) -> Self {
+    pub(crate) fn new(grace: Duration, rate: ResumeRate, freeze: Duration) -> Self {
         Self {
             grace,
             rate,
+            freeze,
+            lookahead: None,
             held: HashMap::new(),
+        }
+    }
+
+    /// A P2P end's holds: an answered attempt's next link, and only that one, stays admissible
+    /// for `window` after the answer, as if its lost confirmation had arrived.
+    pub(crate) fn with_lookahead(self, window: Duration) -> Self {
+        Self {
+            lookahead: Some(window),
+            ..self
         }
     }
 
@@ -126,6 +154,7 @@ impl ResumeHolds {
             dropped_at: None,
             bucket: Bucket::full(self.rate, now),
             refusals: 0,
+            rotation_held: false,
         };
         let _ = self.held.insert(key, held);
     }
@@ -157,28 +186,6 @@ impl ResumeHolds {
     /// Whether `key`'s session registered its resume key.
     pub(crate) fn has_key(&self, key: &LinkName) -> bool {
         self.held.get(key).is_some_and(|held| held.key.is_some())
-    }
-
-    /// A rekey landed at `latest`: the next link is `derive(n + 1, c_n)`. The current one stays
-    /// acceptable until the client acknowledges its successor, and until then no further link is
-    /// issued: an honest client is never more than one link behind, so one two back is theft.
-    pub(crate) fn rotate(
-        &mut self,
-        key: &LinkName,
-        token: &ResumeToken,
-        latest: u32,
-        derive: impl FnOnce(u64, &Challenge) -> Challenge,
-    ) -> Option<u64> {
-        let held = self.of(key, token).filter(|held| held.previous.is_none())?;
-        let n = held.current.n + 1;
-        held.previous = Some(held.current);
-        held.current = Link {
-            n,
-            c: derive(n, &held.current.c),
-            issued_at: latest,
-        };
-        held.tentative = None;
-        Some(n)
     }
 
     /// The client counted the frame that carried link `n`: its predecessor retires.
@@ -215,3 +222,5 @@ impl ResumeHolds {
 
 #[path = "admit.rs"]
 mod admit;
+#[path = "admission_rekey.rs"]
+mod rekey;

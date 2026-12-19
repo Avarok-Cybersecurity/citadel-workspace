@@ -119,11 +119,13 @@ pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
 pub(crate) mod p2p_move_slot;
+pub(crate) mod p2p_park_slot;
 pub mod p2p_path;
 pub(crate) mod p2p_path_quality;
 pub mod p2p_path_select;
 pub(crate) mod p2p_plan;
 pub(crate) mod p2p_plan_refresh;
+pub mod p2p_resume_step;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
 pub(crate) mod p2p_select_paths;
@@ -134,10 +136,11 @@ pub(crate) mod p2p_standby;
 pub mod p2p_outcome;
 pub(crate) mod p2p_outcome_context;
 
-pub(crate) mod direct_journal;
+pub(crate) mod dead_link;
 /// Whether a WebRTC route has earned, and keeps, the connection's traffic.
 pub mod direct_probe;
 pub(crate) mod direct_probe_link;
+pub(crate) mod link_journal;
 
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;

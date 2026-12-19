@@ -4,6 +4,23 @@
 
 ### Added
 
+- **A resumed session sends without waiting a round trip (protocol 0.12.16).** A resuming client
+  writes its journal's resends and new data straight after its `Resume`, before the server's
+  answer, and confirms with a sealed raw frame among them; the server reads them after its
+  answer, skips by count what it already has, and commits on the confirmation. Between two ends
+  at or after `SWAP_SINCE`; with a 0.12.15 end both keep the 1-RTT heal.
+- **A live session moves to another path, and back, without a gap (protocol 0.12.16).**
+  `CitadelSessionManager::migrate_session` moves a client session onto a new path make-before-
+  break, with the reattach chain frozen while it runs; the outcome says why a session stayed
+  where it was (`MigrateFailure`). The agent's `--webtransport upgrade` uses it to move a
+  WebSocket session onto the WebTransport edge, and home again when the edge goes.
+- **P2P links resume by proof (protocol 0.12.16).** A new route joins its link by proof, every
+  route carries a per-link journal so nothing is lost or doubled across a resume, and a link
+  outlives its peer's involuntary session end: the server parks it with
+  `DisconnectReason::SessionParked` and it resumes on the next sign-in. A confirmation lost on the
+  way no longer leaves the issuer a link behind. Sent only to peers and servers at or after
+  `P2P_RESUME_SINCE`; older pairs keep the earlier behaviour.
+
 - **A browser node sends, receives and keeps files.** A node whose accounts are in OPFS or
   IndexedDB takes file transfers and holds RE-VFS objects as one on a filesystem does; it had
   refused both. `BackendType::file_store()` gives an application the store and the directory its
@@ -88,6 +105,13 @@
   A backend drains it as before; what feeds it now waits while the backend is behind.
 
 ### Fixed
+
+- **A peer can no longer park the other end.** `DisconnectReason::is_server_only` names the
+  reasons only a server may set; a server rebuilding a peer's `Disconnect` drops them, and a node
+  takes none from its peer, whether relayed or sealed directly between the pair.
+- **A peer connection whose rekeys keep failing is ended**, so a working one can be made.
+  `RatchetManager::failed_rounds_in_a_row` counts them; rounds that fail while a link is parked
+  are not counted, and a link that can park is ended only after its grace has also passed.
 
 - **A reattach whose counts were rewritten on the way is refused, and nothing is lost (protocol
   0.12.15).** A reattach's proof bound the session, the attempt, the token and the ratchet

@@ -106,6 +106,7 @@ async fn a_stopped_hop_hands_over_every_message_it_holds_in_order() {
         kernel_tx,
         V_CONN,
         credit(),
+        None,
     );
     tokio::time::timeout(Duration::from_secs(5), hop)
         .await
@@ -141,6 +142,7 @@ async fn a_hop_whose_sender_is_gone_reports_each_message_it_held_rejected() {
         kernel_tx,
         V_CONN,
         credit(),
+        None,
     );
     tokio::time::timeout(Duration::from_secs(5), hop)
         .await

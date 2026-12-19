@@ -12,6 +12,13 @@
   own connect.
 - A resume only ever goes to the server the session was made with, so the client always knows
   that server's version.
+- **As shipped:** 0.12.15 carries v3 with the 1-RTT Redial (the constant is `RESUME_V3_SINCE`).
+  The swap's new behaviour is gated on the next patch, `SWAP_SINCE = (0, 12, 16)`, with
+  `PATCH_VERSION` going from 15 to 16, the same way: each end tests it against the other's
+  `adjacent_protocol_version`. Zero-RTT Redial (SWAP.md §3) adds one frame, the client's
+  confirmation written among its data as a raw primary-stream frame (`OutboundPacket::Raw`), never
+  obfuscated, journaled or counted; it is the same `MAGIC_V3` confirmation frame 0.12.15 sends
+  alone.
 
 ## 2. Fields added to existing messages
 
@@ -113,8 +120,17 @@ These are new `KEEP_ALIVE` `cmd_aux` values. 1 to 3 are taken by `PROBE`, `PROBE
 | `RESUME_CHALLENGE` | S→C | `n`, `r` (32 B), sealed under the new version `v` | rotation, sent each time a rekey lands; the next link is derived, never sent (CRYPTO.md §3) |
 | `RESUME_CHALLENGE_ACK` | C→S | `n`, in `context_info` | the client derived link `n`; its predecessor retires |
 | `RESUME_CONFIRM` | C→S | `H(confirm_nonce)`, `first_seq` | the first frame on the new path; S commits on it |
-| `CUTOVER` | both | `sent` | the last frame on the old path |
+| `CUTOVER` | both | `sent` | **changed (SWAP.md §2, design change):** the first frame on the new path, not the last on the old |
 | `REWIND` / `REWIND_MARK` | both | `after` | recovery when the old path dies mid-cutover (SWAP.md §2) |
+
+**As built, `CUTOVER`, `REWIND` and `REWIND_MARK` are raw link frames on the new path, not
+keep-alives:** a frame opening with `b"citadel-swap-v01"` and then the frame's kind and its body,
+sealed under the session's keys like the confirmation, over the direction, the resume's attempt
+and `path_nonce`, and the count. The raw frame only delimits; a receiver acts on a count only once
+its seal opened for this resume and this direction (SWAP.md §2). They exist only between two ends
+at or after `SWAP_SINCE`. A swap frame that does not open is dropped, never acted on: a tampered
+`CUTOVER` costs one seal deadline, then a `REWIND`. The client's first opened swap frame from the
+server ends its Migrate, since the server writes one only after it committed.
 
 **Rotation waits for its acknowledgement (owner-approved refinement).** The server issues no
 link while the one before it is unacknowledged: a rekey that lands meanwhile does not rotate,
@@ -129,7 +145,9 @@ committed names a link the client has passed, and is ignored.
 
 | Client | Server | Behaviour |
 |---|---|---|
-| ≥ 0.12.15 | ≥ 0.12.15 | v3: Migrate and zero-RTT Redial |
+| ≥ 0.12.16 | ≥ 0.12.16 | v3 with the swap: zero-RTT Redial (Migrate to follow) |
+| 0.12.15 | ≥ 0.12.15 | v3 with the 1-RTT Redial: the client waits for `Resumed` before it writes |
+| ≥ 0.12.16 | 0.12.15 | v3 with the 1-RTT Redial: the server reads only the confirmation before it commits |
 | ≥ 0.12.15 | 0.12.10 to 0.12.14 | The server issues no challenge. The client never sends `MAGIC_V3` and heals with v2 as today. It has no Migrate: the WebTransport upgrade waits for the server to upgrade. |
 | 0.12.10 to 0.12.14 | ≥ 0.12.15 | The server issues no challenge, because the STAGE0 header shows the old version. It keeps answering v2 for that session until `OLDEST_PEER_PROTOCOL_VERSION` passes 0.12.15. Then v2 is deleted, leaving one code path. |
 | 0.12.9 | any | as today (`MAGIC_V1`, answered `NotHeld`) |
@@ -147,8 +165,12 @@ is today's behaviour.
 
 ## 7. TypeScript and the agent API
 
-- `NodeRequest::MigrateSession { cid, endpoint }` and `NodeResult::LinkHeal(Migrated { from, to })`
-  are SDK API changes. They reach the TS bindings through `citadel-protocol-types-ts`.
+- `NodeRequest::MigrateSession { session_cid, to: MigratePath }` (`Home`, `To { addr, endpoint }`
+  or `WebTransport(WebTransportPath)`) and `NodeResult::Migrate(MigrateResult { ticket,
+  session_cid, outcome })`, whose `Err` is a `MigrateFailure` (`ServerPredatesMigrate` before
+  anything is dialled, or `Failed`), as built (M2, then the WebTransport upgrade). The planned
+  `LinkHeal(Migrated { from, to })` step is not emitted yet. They reach the TS bindings through
+  `citadel-protocol-types-ts`.
 - `ResumeTheftSuspected` is new. The agent surfaces it as a `SupervisorNotification` and ends the
   window's session.
 - No UI change is required to ship. The windows may show the transport the session is on.

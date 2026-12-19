@@ -57,6 +57,11 @@ pub(crate) fn decode_answer(body: &[u8]) -> Result<ResumeAnswer, NetworkError> {
 }
 
 /// Reads the client's confirmation: the next frame on the path, and nothing after it.
+/// A frame's body read as a confirmation; `None` when it is not one (no v3 magic).
+pub(crate) fn decode_confirm(body: &[u8]) -> Option<Result<Vec<u8>, NetworkError>> {
+    decode::<Vec<u8>>(body)
+}
+
 pub(crate) async fn read_confirm<S: AsyncRead + Unpin>(
     io: &mut S,
 ) -> Result<Vec<u8>, NetworkError> {

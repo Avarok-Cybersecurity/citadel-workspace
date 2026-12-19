@@ -25,6 +25,31 @@ pub(crate) enum ResumeSigScheme {
 pub(crate) enum LinkName {
     /// A C2S session: the account's CID and the signed-in device.
     C2s { cid: u64, device: DeviceId },
+    /// One of a P2P link's two chains (P2P.md §2): the virtual connection a signed key exchange
+    /// made, by the ids its keys are derived from, and the end that resumes by this chain.
+    P2p {
+        initiator: u64,
+        responder: u64,
+        connection: u128,
+        resumer: Side,
+    },
+}
+
+/// An end of a P2P link, by its role in the key exchange: two devices of one account share a
+/// CID, so a CID cannot say which end is meant.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub(crate) enum Side {
+    Initiator,
+    Responder,
+}
+
+impl Side {
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::Initiator => Self::Responder,
+            Self::Responder => Self::Initiator,
+        }
+    }
 }
 
 impl LinkName {
@@ -32,6 +57,7 @@ impl LinkName {
     pub(crate) fn c2s(&self) -> Option<SessionKey> {
         match *self {
             Self::C2s { cid, device } => Some(SessionKey::new(cid, device)),
+            Self::P2p { .. } => None,
         }
     }
 }
@@ -49,6 +75,15 @@ impl std::fmt::Display for LinkName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::C2s { cid, .. } => write!(f, "C2S session {cid}"),
+            Self::P2p {
+                initiator,
+                responder,
+                resumer,
+                ..
+            } => write!(
+                f,
+                "P2P link {initiator}<->{responder} ({resumer:?} resumes)"
+            ),
         }
     }
 }

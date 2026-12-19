@@ -12,7 +12,7 @@ use std::time::Duration;
 #[test]
 fn a_proof_sealed_one_version_either_side_of_latest_opens() {
     let token = ResumeToken::generate();
-    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE);
+    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE, FREEZE);
     holds.issue(KEY, token, link(0), 9, T0);
     let key = ResumeKey {
         scheme: ResumeSigScheme::FnDsa512Pornin03,
@@ -69,7 +69,7 @@ fn junk_never_reaches_signature_verify() {
 
 #[test]
 fn a_session_with_no_resume_key_is_refused_as_a_scheme_mismatch() {
-    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE);
+    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE, FREEZE);
     holds.issue(KEY, ResumeToken::generate(), link(0), 10, T0);
     let refused = admit(&mut holds, &frame(0, 1, 10), &mut Keys::over(link(0)));
     assert_eq!(refused, Err(ResumeRefusal::SchemeMismatch));

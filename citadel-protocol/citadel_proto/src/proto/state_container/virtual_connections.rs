@@ -3,8 +3,9 @@
 
 use super::includes::*;
 use super::relay_route::{self, ForgedRoute};
-use crate::proto::peer::direct_journal::{DirectJournal, JournaledMessage};
+use crate::proto::link::p2p::feed_carry::FeedCarry;
 use crate::proto::peer::direct_route;
+use crate::proto::peer::link_journal::{JournaledMessage, LinkJournal, SharedJournal};
 use crate::proto::peer::negotiation::floor::MessageFloor;
 use crate::proto::peer::negotiation::key_epoch::KeyEpochHandle;
 use crate::proto::peer::negotiation::reason::PeerClosing;
@@ -121,7 +122,7 @@ impl<R: Ratchet> StateContainerInner<R> {
                     provisional,
                     implcid,
                     peer_cid,
-                    &mut endpoint_container.direct_journal.lock(),
+                    &mut endpoint_container.link_journal.lock(),
                     reseal,
                 );
                 if !installed {
@@ -149,13 +150,11 @@ impl<R: Ratchet> StateContainerInner<R> {
         Err(error!(ErrorCode::StateVconnUpgradeFailed))
     }
 
-    /// The unacknowledged-message journal of `peer_cid`'s direct route, when its traffic runs over
-    /// one. `None` on the server relay and for the C2S connection, whose stream is journaled
-    /// frame by frame instead (`proto::link::journal`).
-    pub(crate) fn direct_journal_for(
-        &self,
-        peer_cid: u64,
-    ) -> Option<&citadel_io::Mutex<DirectJournal>> {
+    /// The unacknowledged-message journal of `peer_cid`'s link, when its traffic is journaled:
+    /// on every route for a link that resumes by proof, otherwise on a direct route only
+    /// (`peer::link_journal`). `None` for the C2S connection, whose stream is journaled frame by
+    /// frame instead (`proto::link::journal`).
+    pub(crate) fn journal_for(&self, peer_cid: u64) -> Option<&SharedJournal> {
         if peer_cid == C2S_IDENTITY_CID {
             return None;
         }
@@ -164,8 +163,8 @@ impl<R: Ratchet> StateContainerInner<R> {
             .get(&peer_cid)?
             .endpoint_container
             .as_ref()?;
-        endpoint.direct_p2p_remote.as_ref()?;
-        Some(&endpoint.direct_journal)
+        (endpoint.direct_p2p_remote.is_some() || endpoint.p2p_path.resumes_by_proof())
+            .then_some(&endpoint.link_journal)
     }
 
     /// Ends the current direct route to `peer_cid` from this side, as its loss would: the peer
@@ -221,7 +220,13 @@ impl<R: Ratchet> StateContainerInner<R> {
         // Dropping the remote fires its stopper; its handler is already on its way out.
         drop(endpoint.direct_p2p_remote.take());
         let reseal = resealer(endpoint.ratchet_manager.get_ratchet(None), time_tracker);
-        let resent = endpoint.direct_journal.lock().drain_onto(&relay, reseal);
+        // A link that resumes by proof outlives the session the relay rides: what it re-sends
+        // stays journaled until acknowledged.
+        let resent = if endpoint.p2p_path.resumes_by_proof() {
+            endpoint.link_journal.lock().replay_onto(&relay, reseal)
+        } else {
+            endpoint.link_journal.lock().drain_onto(&relay, reseal)
+        };
         endpoint.p2p_path.fall_back_to_server_relay();
         log::warn!(target: "citadel", "Direct route to peer {peer_cid} ended; fell back to the server relay and re-sent {resent} unacknowledged message(s)");
         // Transfers are NOT failed here: C2S is up, so a transfer's completion (its final ack
@@ -259,6 +264,13 @@ impl<R: Ratchet> StateContainerInner<R> {
         let (tx_to_outbound, rx_for_outbound) =
             crate::proto::outbound_sender::channel(MAX_OUTGOING_UNPROCESSED_REQUESTS);
         let (rekey_tx, mut rekey_rx) = tokio::sync::mpsc::unbounded_channel::<R>();
+        let p2p_path = P2pPathCell::server_relayed();
+        // A P2P link's feed may outlive this session (`link::p2p::feed_carry`).
+        let feed_carry = matches!(
+            virtual_connection_type,
+            VirtualConnectionType::LocalGroupPeer { .. }
+        )
+        .then(|| FeedCarry::new(sess.ended_involuntarily.clone(), p2p_path.clone()));
         // Ratchet manager's messages, to the outbound sender
         let task_outbound = crate::proto::session_unsent::forward_to_sender(
             rx_from_ratchet_manager_to_outbound,
@@ -267,6 +279,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             self.kernel_tx.clone(),
             virtual_connection_type,
             send_credit.clone(),
+            feed_carry.clone(),
         );
 
         let kernel_tx = self.kernel_tx.clone();
@@ -356,9 +369,13 @@ impl<R: Ratchet> StateContainerInner<R> {
         let is_server = sess.is_server;
 
         let combined_task = async move {
+            tokio::pin!(task_rekey_finished_listener);
             tokio::select! {
-                _ = task_rekey_finished_listener => {}
-                _ = task_outbound => {}
+                _ = &mut task_rekey_finished_listener => {}
+                // A carried link's rekeys are still reported, whichever session it is on.
+                carried = task_outbound => if carried {
+                    task_rekey_finished_listener.await
+                }
             };
 
             citadel_logging::warn!(target: "citadel", "Combined task for {virtual_connection_type} ended (is_server: {is_server})");
@@ -374,8 +391,15 @@ impl<R: Ratchet> StateContainerInner<R> {
             }),
             _ => None, // C2S connections don't use P2P disconnect tokens in the channel
         };
+        crate::proto::peer::dead_link::watch(
+            virtual_connection_type,
+            ratchet_manager.failed_rounds_in_a_row(),
+            &p2p_path,
+            &sess.session_manager.link_mode(),
+            self.node_remote.clone(),
+            disconnect_token,
+        );
 
-        let p2p_path = P2pPathCell::server_relayed();
         if let VirtualConnectionType::LocalGroupPeer { .. } = virtual_connection_type {
             self.relay_index
                 .register(target_cid, p2p_path.byte_counters());
@@ -425,7 +449,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             #[cfg(not(target_family = "wasm"))]
             warm_standby: None,
             p2p_path,
-            direct_journal: Default::default(),
+            link_journal: LinkJournal::shared(self.journal_bound),
             direct_probe: None,
             ratchet_manager,
             channel_signal: None,
@@ -438,6 +462,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             udp_restored,
             message_floor,
             wave_binding: WaveBinding::Bound,
+            feed_carry,
         });
         if let VirtualConnectionType::LocalGroupPeer { .. } = virtual_connection_type {
             self.peer_closings

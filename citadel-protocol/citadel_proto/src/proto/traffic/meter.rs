@@ -100,7 +100,10 @@ impl StreamMeter {
             OutboundPacket::Split { header, payload } => {
                 (&header[..], header.len() + payload.len())
             }
-            OutboundPacket::Flush(_) => return,
+            OutboundPacket::Flush(_)
+            | OutboundPacket::Raw(_)
+            | OutboundPacket::Cutover(_)
+            | OutboundPacket::Rewind(_) => return,
         };
         match self {
             Self::Route(route) => {

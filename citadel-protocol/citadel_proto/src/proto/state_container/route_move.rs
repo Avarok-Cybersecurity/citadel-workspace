@@ -34,7 +34,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             provisional,
             from_route,
             peer_cid,
-            &mut endpoint.direct_journal.lock(),
+            &mut endpoint.link_journal.lock(),
             reseal,
         )
         .map_err(|MoveRefused::RouteChanged| {

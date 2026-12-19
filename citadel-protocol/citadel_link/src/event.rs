@@ -104,6 +104,23 @@ pub enum DisconnectReason {
         setting: SettingId,
         reason: RenegotiationReason,
     },
+    /// Sent by the server, never by a peer: the peer's C2S session ended involuntarily (its hold's
+    /// grace expired, or the same device's newer sign-in displaced it), so a link that resumes by
+    /// proof is parked for the grace rather than ended (reattach v3, P2P.md §6.1). Appended, and
+    /// sent only to nodes at or after `P2P_RESUME_SINCE`.
+    SessionParked,
+}
+
+impl DisconnectReason {
+    /// Whether only a server may set this reason, never a peer. A server rebuilding a peer's
+    /// `Disconnect` drops such a reason, and a node never takes one from its peer. Exhaustive, so
+    /// a new reason is classed where it is added.
+    pub fn is_server_only(&self) -> bool {
+        match self {
+            Self::Renegotiation { .. } => false,
+            Self::SessionParked => true,
+        }
+    }
 }
 
 /// Why a link truly closed (§7.3).

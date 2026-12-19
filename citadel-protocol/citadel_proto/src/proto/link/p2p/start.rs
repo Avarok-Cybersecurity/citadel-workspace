@@ -7,8 +7,8 @@ use std::sync::Arc;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
 use citadel_link::{
-    ConnectionId, LinkConfig, LinkCore, LinkKind, LinkPolicy, LinkSettings, NatClass, PathPlan,
-    PathStage, PeerCaps, TimedStage,
+    ConnectionId, LinkConfig, LinkCore, LinkKind, LinkSettings, NatClass, PathPlan, PathStage,
+    PeerCaps, TimedStage,
 };
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
@@ -19,6 +19,8 @@ use super::establisher::P2pEstablisher;
 use super::handles::P2pChannel;
 use super::managed::{run_managed, OutcomeSink, P2pPorts};
 use super::moves::MoveSettings;
+use crate::proto::link::reattach::v3::p2p::offer::exchange;
+use crate::proto::link::ManagedLinks;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -34,9 +36,8 @@ use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 
 /// One pair's facts, for the manager.
 pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
-    pub(crate) policy: LinkPolicy,
-    /// The node's `ManagedLinks::clock`: every deadline of the pair's manager reads it.
-    pub(crate) clock: Arc<dyn citadel_link::Clock>,
+    /// The node's: its policy, and the clock every deadline of the pair's manager reads.
+    pub(crate) links: ManagedLinks,
     pub(crate) session: WeakSession<R, T>,
     pub(crate) session_cid: DualRwLock<Option<u64>>,
     pub(crate) rebinder: LocalRebinder,
@@ -99,7 +100,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
                 peer_cid,
             },
             connection: self.connection,
-            policy: self.policy,
+            policy: *self.links.policy(),
             // Both ends carry the negotiation lane; a P2P route
             // is resealed under the live keys; a P2P seal is never reattached (C2S only); a pair
             // that agreed a stage order meets before each heal (`link::p2p::order`).
@@ -135,6 +136,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         };
         let plan = link_plan(&self.plan, self.direct_impossible);
         let ports = P2pPorts::new(app.clone(), plan, peer_cid, self.rebinder, sink);
+        let (offer_app, latest) = (app.clone(), self.endpoint_ratchet.version());
         let ctx = P2pLinkContext {
             session: self.session,
             session_cid: self.session_cid,
@@ -154,7 +156,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             sync_time: self.sync_time,
             cell: self.cell.clone(),
         };
-        let clock = self.clock;
+        let clock = self.links.clock().clone();
         let establisher = P2pEstablisher {
             ctx: Arc::new(ctx),
             clock: clock.clone(),
@@ -165,7 +167,22 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             udp_mode: self.udp_mode,
             keep_relay_for_calls: self.relay_keepalive_until_call_end,
         });
-        run_managed(core, establisher, ports, clock, channel, self.cell, moves).await;
+        let resume = self.cell.move_slot().kex_terms().resume;
+        let offers = async {
+            if let Some(seed) = resume {
+                exchange(&offer_app, &self.cell, seed, &self.links, latest).await;
+            }
+        };
+        let managed = run_managed(
+            core,
+            establisher,
+            ports,
+            clock,
+            channel,
+            self.cell.clone(),
+            moves,
+        );
+        let ((), ()) = futures::join!(offers, managed);
     }
 }
 

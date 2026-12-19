@@ -168,6 +168,21 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         None
     }
 
+    /// One stream of a WebTransport session at `path`, as a C2S path (a migrate's), its
+    /// certificate checked as `path.trust` says (under `verification` when that is the WebPKI).
+    /// Default: refused, a platform that dials no WebTransport this way.
+    fn dial_webtransport(
+        _config: &Self::ClientConfig,
+        path: crate::proto::session_migrate::WebTransportPath,
+        _verification: citadel_io::CertVerification,
+    ) -> impl Future<Output = io::Result<Self::Stream>> + ContextRequirements {
+        let refused = format!(
+            "this platform dials no WebTransport path ({})",
+            path.endpoint
+        );
+        async move { Err(io::Error::new(io::ErrorKind::Unsupported, refused)) }
+    }
+
     // ── UDP session ──
 
     /// Spawn the UDP socket loader for a session.

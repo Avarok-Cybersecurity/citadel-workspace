@@ -1,18 +1,20 @@
 //! The outbound queue of one stream: a session's primary stream, a direct P2P stream, or a
 //! node-local relay. A peer-facing stream's queue carries an [`OutboundBudget`], and is two
 //! queues: file payload waits in its own, which the writer takes from when nothing else waits or
-//! when its turn comes (see [`BudgetedReceiver`]), so a message or an acknowledgement waits behind
+//! when its turn comes (see [`crate::proto::outbound_receiver::BudgetedReceiver`]), so a message or an acknowledgement waits behind
 //! at most one turn of a file (see [`Class`]).
 
-use crate::proto::outbound_budget::{Class, OutboundBudget, STREAM_FLOW_WINDOW_BYTES};
-pub use crate::proto::outbound_receiver::BudgetedReceiver;
-use crate::proto::outbound_sender::{
-    unbounded, OutboundPacket, SendError, UnboundedReceiver, UnboundedSender,
-};
-use crate::proto::outbound_total::OutboundTotal;
+use crate::proto::outbound_budget::{Class, OutboundBudget};
+use crate::proto::outbound_sender::{OutboundPacket, SendError, UnboundedSender};
 use bytes::{Bytes, BytesMut};
-use citadel_io::tokio_stream::wrappers::UnboundedReceiverStream;
 use std::sync::Arc;
+
+#[path = "outbound_primary_receiver.rs"]
+mod receiver;
+pub(crate) use receiver::budgeted_primary_channel;
+#[cfg(test)]
+pub(crate) use receiver::windowed_primary_channel;
+pub use receiver::OutboundPrimaryStreamReceiver;
 
 /// A stream's outbound queue: with a budget (see [`OutboundBudget`]) and a queue for file
 /// payload for a peer-facing stream, with neither for a node-local queue, whose one queue takes
@@ -70,6 +72,27 @@ impl OutboundPrimaryStreamSender {
         payload: Bytes,
     ) -> Result<(), SendError<OutboundPacket>> {
         self.send(OutboundPacket::Split { header, payload }, Class::Bulk)
+    }
+
+    /// Queues a frame of the link's own, written as it is ([`OutboundPacket::Raw`]).
+    pub(crate) fn send_raw_frame(&self, frame: Bytes) -> Result<(), SendError<OutboundPacket>> {
+        self.send(OutboundPacket::Raw(frame), Class::Control)
+    }
+
+    /// Queues a cutover: the writer reading it ends its stream there ([`OutboundPacket::Cutover`]).
+    pub(crate) fn send_cutover(
+        &self,
+        reached: citadel_io::tokio::sync::oneshot::Sender<()>,
+    ) -> Result<(), SendError<OutboundPacket>> {
+        self.send(OutboundPacket::Cutover(reached), Class::Control)
+    }
+
+    /// Queues a rewind's mark and resend ([`OutboundPacket::Rewind`]).
+    pub(crate) fn send_rewind(
+        &self,
+        rewind: crate::proto::link::rewind::Rewind,
+    ) -> Result<(), SendError<OutboundPacket>> {
+        self.send(OutboundPacket::Rewind(rewind), Class::Control)
     }
 
     /// Queue a flush-barrier: the writer flushes everything queued before this marker, then signals
@@ -144,53 +167,5 @@ impl From<UnboundedSender<OutboundPacket>> for OutboundPrimaryStreamSender {
             bulk: None,
             budget: None,
         }
-    }
-}
-
-/// The channel of a peer-facing stream, whose queue holds at most `limit` bytes, and whose bytes
-/// also count against the node's `total`, when it has one. Its flow window is
-/// [`STREAM_FLOW_WINDOW_BYTES`].
-pub(crate) fn budgeted_primary_channel(
-    limit: usize,
-    total: Option<Arc<OutboundTotal>>,
-) -> (OutboundPrimaryStreamSender, OutboundPrimaryStreamReceiver) {
-    windowed_primary_channel(limit, STREAM_FLOW_WINDOW_BYTES, total)
-}
-
-/// [`budgeted_primary_channel`] with a flow window of `window` bytes.
-pub(crate) fn windowed_primary_channel(
-    limit: usize,
-    window: usize,
-    total: Option<Arc<OutboundTotal>>,
-) -> (OutboundPrimaryStreamSender, OutboundPrimaryStreamReceiver) {
-    let (control, control_rx) = unbounded();
-    let (bulk, bulk_rx) = unbounded();
-    let budget = match total {
-        Some(total) => OutboundBudget::within(limit, window, total),
-        None => OutboundBudget::new(limit, window),
-    };
-    (
-        OutboundPrimaryStreamSender {
-            control,
-            bulk: Some(bulk),
-            budget: Some(budget.clone()),
-        },
-        OutboundPrimaryStreamReceiver(BudgetedReceiver::new(
-            UnboundedReceiverStream::new(control_rx),
-            Some(UnboundedReceiverStream::new(bulk_rx)),
-            Some(budget),
-        )),
-    )
-}
-
-pub struct OutboundPrimaryStreamReceiver(pub BudgetedReceiver);
-
-impl From<UnboundedReceiver<OutboundPacket>> for OutboundPrimaryStreamReceiver {
-    fn from(inner: UnboundedReceiver<OutboundPacket>) -> Self {
-        Self(BudgetedReceiver::new(
-            UnboundedReceiverStream::new(inner),
-            None,
-            None,
-        ))
     }
 }

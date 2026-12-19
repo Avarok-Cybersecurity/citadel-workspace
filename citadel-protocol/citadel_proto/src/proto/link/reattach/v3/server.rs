@@ -65,10 +65,11 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         latest: u32,
         derive: impl FnOnce(u64, &Challenge) -> Challenge,
     ) -> Option<u64> {
+        let now = self.link_mode().managed()?.clock().now();
         inner_mut!(self)
             .resume_holds
             .as_mut()?
-            .rotate(&(*key).into(), token, latest, derive)
+            .rotate(&(*key).into(), token, (latest, now), derive)
     }
 
     /// The client applied link `n`: its predecessor retires.

@@ -21,6 +21,7 @@ members = [
     "citadel_phrase",
     "citadel_link",
     "citadel_kv",
+    "citadel_identity_digest",
     "example-library",
 ]
 
@@ -91,6 +92,7 @@ citadel_phrase = { path = "./citadel_phrase", version = "0.15.1" }
 citadel_link = { path = "./citadel_link", version = "0.15.1" }
 citadel_kv = { path = "./citadel_kv", default-features = false, version = "0.15.1" }
 citadel_media = { path = "./citadel_media", default-features = false, version = "0.15.1" }
+citadel_identity_digest = { path = "./citadel_identity_digest", version = "0.15.1" }
 netbeam = { path = "./netbeam", default-features = false, version = "0.15.1" }
 firebase-rtdb = { path = "./firebase-rtdb", default-features = false, version = "0.15.1" }
 async_ip = { path = "./async_ip", default-features = false, version = "0.15.1" }

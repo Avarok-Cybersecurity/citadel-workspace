@@ -203,3 +203,35 @@ fn the_native_agent_names_a_hosted_tenants_websocket() {
         assert_eq!(c2s_transport("203.0.113.9:25021"), EdgeTransport::C2sTcp);
     }
 }
+
+#[test]
+fn once_moved_onto_it_the_edge_carries_the_session_and_the_websocket_stands_by() {
+    let built = graph(Some(view(WebTransportState::Active)), true);
+    let server = all_edges(&built)
+        .into_iter()
+        .find(|e| e.from_point == ME && e.edge_attributes.transport == EdgeTransport::C2sWebSocket)
+        .expect("the WebSocket is still drawn");
+    assert_eq!(server.edge_attributes.state, EdgeState::Standby);
+    assert!(server.edge_attributes.in_use_by.is_empty(), "{server:?}");
+    let wt = wt_edges(&built);
+    assert_eq!(wt.len(), 1);
+    assert_eq!(wt[0].edge_attributes.state, EdgeState::Active);
+    assert!(wt[0].edge_attributes.in_use_by.contains(&UsageClass::C2s));
+    let onward = all_edges(&built)
+        .into_iter()
+        .find(|e| {
+            e.from_point == wt[0].to_point && e.edge_attributes.path_kind == EdgePathKind::C2s
+        })
+        .unwrap();
+    assert_eq!(onward.edge_attributes.state, EdgeState::Active);
+    assert_eq!(
+        onward.edge_attributes.in_use_by,
+        wt[0].edge_attributes.in_use_by
+    );
+    // Exactly one path from here carries the session.
+    let carrying = all_edges(&built)
+        .into_iter()
+        .filter(|e| e.from_point == ME && e.edge_attributes.in_use_by.contains(&UsageClass::C2s))
+        .count();
+    assert_eq!(carrying, 1);
+}

@@ -6,6 +6,7 @@ unsupported = ["firebase-rtdb"]
 crate = [
     { name = "async_ip" },
     { name = "citadel_crypt" },
+    { name = "citadel_identity_digest" },
     { name = "citadel_io" },
     { name = "citadel_io_macros" },
     { name = "citadel_kv" },

@@ -58,7 +58,7 @@ fn the_challenge_rotates_on_every_rekey() {
     let (mut holds, token) = held(RATE);
     for n in 1..=3u64 {
         assert_eq!(
-            holds.rotate(&KEY, &token, 10, |_, _| link(n as u8)),
+            holds.rotate(&KEY, &token, (10, T0), |_, _| link(n as u8)),
             Some(n)
         );
         if n < 3 {
@@ -79,8 +79,11 @@ fn the_challenge_rotates_on_every_rekey() {
 #[test]
 fn no_link_is_issued_while_its_predecessor_is_unacknowledged() {
     let (mut holds, token) = held(RATE);
-    assert_eq!(holds.rotate(&KEY, &token, 10, |_, _| link(1)), Some(1));
-    assert_eq!(holds.rotate(&KEY, &token, 10, |_, _| link(2)), None);
+    assert_eq!(
+        holds.rotate(&KEY, &token, (10, T0), |_, _| link(1)),
+        Some(1)
+    );
+    assert_eq!(holds.rotate(&KEY, &token, (10, T0), |_, _| link(2)), None);
     let behind = admit(&mut holds, &frame(0, 1, 10), &mut Keys::over(link(0)));
     assert_eq!(
         behind,
@@ -93,7 +96,7 @@ fn no_link_is_issued_while_its_predecessor_is_unacknowledged() {
 fn a_rotation_derives_the_next_link_from_the_current_one() {
     let (mut holds, token) = held(RATE);
     let mut seen = None;
-    let _ = holds.rotate(&KEY, &token, 10, |n, c| {
+    let _ = holds.rotate(&KEY, &token, (10, T0), |n, c| {
         seen = Some((n, *c));
         link(1)
     });
@@ -124,7 +127,10 @@ fn two_racing_resumes_commit_once() {
 fn a_challenge_two_links_back_is_refused_as_theft() {
     let (mut holds, token) = held(RATE);
     let _ = resume_and_commit(&mut holds, 0, 1);
-    assert_eq!(holds.rotate(&KEY, &token, 10, |_, _| link(2)), Some(2));
+    assert_eq!(
+        holds.rotate(&KEY, &token, (10, T0), |_, _| link(2)),
+        Some(2)
+    );
     holds.acknowledged(&KEY, &token, 2);
     let reuse = admit(&mut holds, &frame(0, 5, 10), &mut Keys::over(link(0)));
     assert_eq!(reuse, Err(ResumeRefusal::TheftSuspected));

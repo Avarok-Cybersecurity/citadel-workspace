@@ -20,6 +20,8 @@ pub(super) const RATE: ResumeRate = ResumeRate {
     per: Duration::from_secs(60),
 };
 pub(super) const T0: Millis = Millis(1_000);
+/// The production seal deadline (`PRODUCTION_LINK_POLICY`): how long a Migrate freezes the chain.
+pub(super) const FREEZE: Duration = Duration::from_secs(30);
 
 /// The held session's keys, faked: the proof opens only over `answers`, and the signature
 /// verifies when `signed`. Counts every AEAD and signature call.
@@ -98,7 +100,7 @@ pub(super) fn frame(epoch: u64, attempt: u64, v: u32) -> Resume {
 /// A held session at link 0 (`link(0)`), issued at version 10, with its key registered.
 pub(super) fn held(rate: ResumeRate) -> (ResumeHolds, ResumeToken) {
     let token = ResumeToken::generate();
-    let mut holds = ResumeHolds::new(Duration::from_secs(300), rate);
+    let mut holds = ResumeHolds::new(Duration::from_secs(300), rate, FREEZE);
     holds.issue(KEY, token, link(0), 10, T0);
     let key = ResumeKey {
         scheme: ResumeSigScheme::FnDsa512Pornin03,
