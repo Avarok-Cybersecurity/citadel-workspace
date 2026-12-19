@@ -162,6 +162,9 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
      ended (`a_resume_answered_but_never_confirmed_ends_at_the_seal_deadline`).
    - No answer at all: the resuming end ends the link at `P2P_STAGE_TIMEOUT`.
 
+   **Lost confirmation (decided 2026-12-19, A; owner to review, PQ9).** The resumer advances on the answer; a lost confirmation left the issuer one link behind (`UnknownEpoch`, 2/200 in the park loop after a direct join). P2P issuers only (`ResumeHolds::with_lookahead`; C2S keeps SWAP.md's limitation) admit the next link of the one attempt they answered sealed, for seal deadline + grace, and admitting it commits that attempt as if confirmed: link n is consumed, so a later valid proof over n is theft, as for any consumed link. n+2 stays unknown; a proof over n+1 that fails is refused `UnknownEpoch`, as before (`lost_confirm_tests`).
+   Rejected, **C** (advance only on the issuer's sealed acknowledgement): a lost acknowledgement leaves the resumer behind, and its next proof, over consumed n, *is* theft — by honest C2S drops at today's rate, and at will by a relay that drops the ack then the session. **B** (C, plus "try n+1, fall back to n on `UnknownEpoch`"): needs sealed refusals that name the check, a second relayed attempt, and still reads theft if n+1 is refused for any other reason. No ordering of messages removes the split (two generals); A only chooses that the issuer may be behind, and makes that side recoverable.
+
    **Threat model: a relay can block a resume.** The server carries every step, so a malicious
    or failing relay can drop any of them and the resume does not happen; the cases above bound
    how long either end waits, and the fallback is a fresh connect. Blocking is out of scope by
@@ -238,3 +241,4 @@ server cannot check a P2P proof, so any peer could then revoke another account's
 | PQ6 | Exporter on P2P QUIC now? | Yes: both ends are Citadel nodes, no TLS proxy between them. |
 | PQ7 | Crossed simultaneous resumes? | `pair_role::leads` wins; the other is refused `Crossed`. |
 | PQ8 | Replace `quic_binding` and `direct_journal`? | For v3 pairs only; keep both for older pairs until the oldest admitted version passes 0.12.16. |
+| PQ9 | Lost confirmation (§6.4)? | A: P2P issuers admit the answered attempt's next link for seal deadline + grace. **Owner to review.** |

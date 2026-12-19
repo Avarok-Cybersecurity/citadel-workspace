@@ -27,6 +27,7 @@ fn terms(links: &ManagedLinks, latest: u32) -> Option<EndTerms> {
         .ok()?;
     Some(EndTerms {
         grace: links.reattach_grace(),
+        seal_deadline: links.policy().seal_deadline,
         rate: links.policy().resume,
         c0: Challenge(random_bytes()),
         token: ResumeToken::generate(),

@@ -58,6 +58,12 @@ struct Link {
 
 struct Tentative {
     attempt: u64,
+    /// When it was admitted and answered: a P2P end remembers its next link until a lookahead
+    /// window past this ([`ResumeHolds::with_lookahead`]).
+    at: Millis,
+    /// Its path did not confirm in time: no confirmation commits it any more, though a P2P end
+    /// still admits a proof over its next link within the lookahead window.
+    abandoned: bool,
     /// The index the commit installs: one past the link the resume answered.
     next_n: u64,
     pending: Pending,
@@ -83,6 +89,9 @@ struct Held {
 pub(crate) struct ResumeHolds {
     grace: Duration,
     rate: ResumeRate,
+    /// P2P only (P2P.md §6, "Lost confirmation"): how long an answered attempt's next link stays
+    /// admissible after its confirmation was lost. `None` for C2S, whose behaviour is unchanged.
+    lookahead: Option<Duration>,
     held: HashMap<LinkName, Held>,
 }
 
@@ -97,7 +106,17 @@ impl ResumeHolds {
         Self {
             grace,
             rate,
+            lookahead: None,
             held: HashMap::new(),
+        }
+    }
+
+    /// A P2P end's holds: an answered attempt's next link, and only that one, stays admissible
+    /// for `window` after the answer, as if its lost confirmation had arrived.
+    pub(crate) fn with_lookahead(self, window: Duration) -> Self {
+        Self {
+            lookahead: Some(window),
+            ..self
         }
     }
 

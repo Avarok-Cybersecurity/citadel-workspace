@@ -21,6 +21,8 @@ mod end_tests;
 #[cfg(test)]
 mod fixture;
 #[cfg(test)]
+mod lost_confirm_tests;
+#[cfg(test)]
 mod proof_tests;
 #[cfg(test)]
 mod relay_tests;

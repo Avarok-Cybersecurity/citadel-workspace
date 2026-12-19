@@ -29,6 +29,8 @@ pub(super) const RATE: ResumeRate = ResumeRate {
     burst: 8,
     per: Duration::from_secs(60),
 };
+/// The production seal deadline.
+pub(super) const SEAL: Duration = Duration::from_secs(30);
 pub(super) const C0: Challenge = Challenge([0xC0; 32]);
 /// The token each chain here is held under.
 pub(super) fn token() -> ResumeToken {
@@ -126,7 +128,8 @@ pub(super) fn issued(link: P2pLink, resumer: Side) -> (Issuer, Resumer) {
 pub(super) fn issued_on(ends: &Ends, link: P2pLink, resumer: Side) -> (Issuer, Resumer) {
     let (key, signing) = generate(ResumeSigScheme::FnDsa512Pornin03).unwrap();
     let chain = link.chain(resumer);
-    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE);
+    let grace = Duration::from_secs(300);
+    let mut holds = ResumeHolds::new(grace, RATE).with_lookahead(SEAL + grace);
     holds.issue(chain, token(), C0, 0, T0);
     assert!(holds.register_key(&chain, &token(), key.clone()));
     let issuer = Issuer {
@@ -190,6 +193,7 @@ impl Issuer {
 pub(super) fn end(side: Side, c0: u8) -> (LinkEnd, P2pResumeOffer) {
     let terms = EndTerms {
         grace: Duration::from_secs(300),
+        seal_deadline: SEAL,
         rate: RATE,
         c0: Challenge([c0; 32]),
         token: ResumeToken::generate(),

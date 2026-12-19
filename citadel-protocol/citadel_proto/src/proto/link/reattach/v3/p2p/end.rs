@@ -44,6 +44,9 @@ pub(crate) struct NewPath {
 /// What makes a link end: the node's grace and resume rate, and what it draws for its offer.
 pub(crate) struct EndTerms {
     pub(crate) grace: Duration,
+    /// How long an answered resume waits for its confirmation; with the grace, how long its next
+    /// link stays admissible once the confirmation is lost (P2P.md §6, "Lost confirmation").
+    pub(crate) seal_deadline: Duration,
     pub(crate) rate: ResumeRate,
     /// The first link of the chain this end issues, and the token it holds that chain under.
     pub(crate) c0: Challenge,
@@ -85,7 +88,8 @@ impl LinkEnd {
         terms: EndTerms,
     ) -> (Self, P2pResumeOffer) {
         let (key, signing) = terms.keys;
-        let mut issued = ResumeHolds::new(terms.grace, terms.rate);
+        let lookahead = terms.seal_deadline + terms.grace;
+        let mut issued = ResumeHolds::new(terms.grace, terms.rate).with_lookahead(lookahead);
         let peers = link.chain(side.other());
         issued.issue(peers, terms.token, terms.c0, terms.latest, terms.now);
         let offer = P2pResumeOffer {
