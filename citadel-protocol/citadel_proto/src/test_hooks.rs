@@ -32,8 +32,6 @@ mod session_end;
 pub use session_end::*;
 #[path = "test_hooks_kex.rs"]
 pub mod kex;
-// Its only caller (route_signal_response_primary) and its SDK test are multi-threaded only.
-#[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
 #[path = "test_hooks_reads.rs"]
 pub mod reads;
 struct Hold {
