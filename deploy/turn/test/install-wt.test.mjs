@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -44,6 +44,9 @@ test("a dry run names every change and makes none", { skip: process.getuid?.() =
     "+EDGE_HOST=turn1.wt.avarok.net",
   ]) assert.ok(r.stdout.includes(said), `${said}\n---\n${r.stdout}`);
   assert.match(r.stdout, /would run: sh -c umask 077; openssl rand -hex 32 > \/etc\/wt-edge\/secret/);
+  // The edge runs as wt-edge, so its key must be group-readable; every run says so, which also
+  // repairs a key an earlier run left owner-only.
+  assert.ok(r.stdout.includes("would run: chmod 640 /etc/wt-edge/tls/privkey.pem"), r.stdout);
   for (const path of ["/etc/wt-edge", "/opt/citadel-wt-edge"]) assert.equal(existsSync(path), false, path);
 });
 
@@ -58,4 +61,15 @@ test("nothing installs before a release is pinned", () => {
   const r = dryRun(staged({ pinned: false }));
   assert.equal(r.status, 1);
   assert.match(r.stderr, /pins no sha256/);
+});
+
+// Why the chmod: OpenSSL 3 writes a private key 0600 whatever the umask, so `umask 027` alone
+// left turn1's edge unable to read its key (Permission denied, a restart loop).
+test("openssl writes a new private key owner-only, whatever the umask", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wt-key-"));
+  const key = join(dir, "privkey.pem");
+  execFileSync("sh", ["-c", `umask 027; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out ${key}`]);
+  const mode = statSync(key).mode & 0o777;
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(mode, 0o600);
 });

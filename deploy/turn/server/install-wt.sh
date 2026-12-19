@@ -48,6 +48,8 @@ act install -d -m 750 -o root -g wt-edge "$ETC" "$TLS"
 if [ ! -s $TLS/privkey.pem ]; then
   act sh -c "umask 027; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $TLS/privkey.pem && chgrp wt-edge $TLS/privkey.pem"
 fi
+# OpenSSL writes a private key 0600 whatever the umask; the edge (User=wt-edge) reads it by group.
+act chmod 640 $TLS/privkey.pem
 if [ ! -s $ETC/request.csr ]; then
   act openssl req -new -key $TLS/privkey.pem -subj "/CN=$HOST" -addext "subjectAltName=DNS:$HOST" -out $ETC/request.csr
 fi
