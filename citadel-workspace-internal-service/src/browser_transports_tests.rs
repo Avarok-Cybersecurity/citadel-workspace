@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::listen_failure::{ListenFailure, Transport};
+use citadel_internal_service_test_common as common;
 use std::io::ErrorKind;
 
 struct Refusing {
@@ -38,7 +39,10 @@ impl Listeners for Refusing {
 
 async fn start(listeners: Refusing) -> Result<BrowserTransports, Box<dyn Error>> {
     let origins = OriginPolicy::parse("http://localhost:5291").expect("a valid origin list");
-    let loopback: SocketAddr = "127.0.0.1:0".parse().expect("an address");
+    // Not `:0`: `bind` serves WebTransport on the port its TCP listener got, and an ephemeral
+    // port can lie in a range Windows reserves for UDP (10013), refusing the "granted" case. The
+    // shared allocator hands out ports below every ephemeral range.
+    let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, common::get_free_port()));
     bind(&listeners, loopback, false, origins, &BackendType::InMemory).await
 }
 
