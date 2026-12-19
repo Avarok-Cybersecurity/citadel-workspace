@@ -63,6 +63,9 @@ mod support;
 #[cfg(unix)]
 #[path = "udp_sockets_support/mod.rs"]
 mod udp_sockets;
+#[allow(dead_code)]
+#[path = "wt_upgrade_support/mod.rs"]
+mod wt_upgrade;
 
 // The tests, one module per file.
 mod a_browser_file_is_staged_in_chunks_and_sent;
@@ -110,6 +113,7 @@ mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
 mod a_server_link_heals_before_the_agent_signs_in_again;
 mod a_session_lists_the_groups_it_is_in;
+mod a_session_upgrades_onto_webtransport;
 mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_in_window_pairs_and_withdraws;

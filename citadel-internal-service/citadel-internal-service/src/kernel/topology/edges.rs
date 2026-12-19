@@ -7,8 +7,8 @@ use super::hop::{edge, Hop};
 use super::layout::ME;
 use super::map;
 use citadel_internal_service_types::{
-    Coordinate, Cost, EdgePathKind, EdgeTransport, HopSecurity, LinkWeight, NetworkEdge, RouteHop,
-    UsageClass, WeightSource,
+    Coordinate, Cost, EdgePathKind, EdgeState, EdgeTransport, HopSecurity, LinkWeight, NetworkEdge,
+    RouteHop, UsageClass, WeightSource,
 };
 use citadel_sdk::prelude::{hop_rank, HopCost, PathMeasurement, RankedPath};
 use std::collections::BTreeMap;
@@ -47,6 +47,16 @@ impl Edges {
                 }
             }
         }
+    }
+
+    /// The WebSocket edge `from` → `to` no longer carries anything: it becomes a standby path,
+    /// and what it carried is returned for the path that does.
+    pub(crate) fn stand_by(&mut self, from: Coordinate, to: Coordinate) -> Vec<UsageClass> {
+        let Some(held) = self.0.get_mut(&(from, to, false)) else {
+            return vec![];
+        };
+        held.edge_attributes.state = EdgeState::Standby;
+        std::mem::take(&mut held.edge_attributes.in_use_by)
     }
 
     pub(crate) fn from(&self, point: Coordinate) -> Vec<NetworkEdge<LinkWeight>> {

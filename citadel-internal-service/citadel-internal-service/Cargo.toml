@@ -99,6 +99,9 @@ citadel-app-sdk-types = { path = "../citadel-app-sdk-types" }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 tracing-log = { version = "0.2", default-features = false, features = ["std"] }
 regex = "1"
+# A link preview's picture (kernel/link_preview), and the WebTransport route's pinned certificate
+# hashes (kernel/web_transport/carrier.rs), which the in-page agent reads too.
+base64 = "0.22"
 
 # Native: real sockets, a multi-threaded SDK runtime and the OS route socket.
 # The wasm32 build is the in-page agent (docs/IN-PAGE-AGENT.md): the SDK runs
@@ -127,7 +130,6 @@ semver = "1"
 # A link preview's picture (kernel/link_preview/picture.rs): decoded under limits and encoded
 # afresh, which drops its metadata. Pure Rust; only the four formats the web shows pictures in.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
-base64 = "0.22"
 # Measuring the WebTransport edge the workspace server chose (kernel/web_transport/probe_native.rs):
 # the SDK's own copy and TLS provider, so nothing new is compiled.
 wtransport = { package = "citadel-wtransport", version = "0.7.2", default-features = false, features = ["ring"] }

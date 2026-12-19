@@ -45,8 +45,12 @@ pub(super) fn add(
     relay.metadata.web_transport = Some(WebTransportCapability { state: view.state });
     let relay_at = relay.point;
     let state = edge_state(view.state);
-    // The live session rides it only once v3 has moved it there.
-    let carries = (view.state == WebTransportState::Active).then_some(UsageClass::C2s);
+    // The live session rides it only once v3 has moved it there; then everything the WebSocket
+    // carried rides it, and the WebSocket waits as the standby path.
+    let carries: Vec<UsageClass> = match view.state {
+        WebTransportState::Active => edges.stand_by(ME, server_at),
+        _ => vec![],
+    };
     let mut to_relay = edge(
         ME,
         relay_at,
@@ -54,7 +58,7 @@ pub(super) fn add(
         Hop {
             transport: EdgeTransport::WebTransport,
             path_kind: EdgePathKind::C2s,
-            in_use_by: carries.into_iter().collect(),
+            in_use_by: carries.clone(),
             route: None,
             security: HopSecurity::CitadelC2sSession,
             operator_sees_endpoints: true,
@@ -71,7 +75,7 @@ pub(super) fn add(
         Hop {
             transport: EdgeTransport::C2sWebSocket,
             path_kind: EdgePathKind::C2s,
-            in_use_by: carries.into_iter().collect(),
+            in_use_by: carries,
             route: None,
             security: HopSecurity::CitadelC2sSession,
             operator_sees_endpoints: true,

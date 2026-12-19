@@ -1,14 +1,17 @@
 //! WebTransport, stable first (owner, 2026-12-18): a session connects over the WebSocket and is
 //! fully usable there. Afterwards, in the background, the agent asks its workspace server which
 //! relay's WebTransport edge to use (the server chooses by health and load), measures that path,
-//! and reports it to the network view as a standby path. It never moves the live session: that
-//! is reattach v3's migrate call (`seam`), which does not exist yet.
+//! and reports it to the network view as a standby path. `Upgrade` then moves the live session
+//! onto that path once it measures good, through reattach v3's Migrate (`seam`, `upgrade`), and
+//! back to its WebSocket when it degrades.
 //!
 //! Whether any of this runs is the binary's REQUIRED setting `WebTransportUpgrade` (no default):
 //! `Off` asks nothing and dials nothing. The question's encoding is the workspace protocol's, so
 //! the agent binary supplies it (`WebTransportRouteCodec`), as it does for the workspace's relays.
 
+pub mod carrier;
 pub mod measure;
+pub mod policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod probe_native;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -17,8 +20,12 @@ pub mod seam;
 mod standby;
 #[cfg(test)]
 mod tests;
+mod upgrade;
+#[cfg(test)]
+mod upgrade_tests;
 
 pub use measure::{Measured, ProbeFailure, ProbeOutcome, ProbeSamples, ProbeStage};
+pub use policy::{UpgradePolicy, AGENT_UPGRADE_POLICY};
 pub use standby::{StandbyView, WebTransportStandby};
 
 use crate::kernel::CitadelWorkspaceService;
@@ -31,29 +38,38 @@ use std::sync::Arc;
 impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// What this agent does with the WebTransport route a session's server offers: the binary's
     /// required setting. `Off` asks nothing and dials nothing; `Measure` asks over `codec`,
-    /// measures with `prober`, and reports a standby path, never switching.
+    /// measures with `prober`, and reports a standby path, never switching; `Upgrade` also moves
+    /// the session onto it, and back, under its policy.
     pub fn with_web_transport(
         mut self,
         upgrade: WebTransportUpgrade,
         codec: Arc<dyn WebTransportRouteCodec>,
         prober: Arc<dyn WebTransportProber>,
     ) -> Self {
-        self.web_transport = match upgrade {
-            WebTransportUpgrade::Off => None,
-            WebTransportUpgrade::Measure => Some(Arc::new(WebTransportStandby::new(codec, prober))),
+        let policy = match upgrade {
+            WebTransportUpgrade::Off => {
+                self.web_transport = None;
+                return self;
+            }
+            WebTransportUpgrade::Measure => None,
+            WebTransportUpgrade::Upgrade(policy) => Some(policy),
         };
+        self.web_transport = Some(Arc::new(WebTransportStandby::new(codec, prober, policy)));
         self
     }
 }
 
 /// What the agent does with a WebTransport route its server offers. Required: every binary
 /// states it, and production states `Off` until the edge is live.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum WebTransportUpgrade {
     /// Ask nothing, dial nothing (what `NO_WEBTRANSPORT_UNTIL_THE_EDGE` meant).
     Off,
     /// Ask for a route and measure it; report it as a standby path. Never switch the session.
     Measure,
+    /// Measure it, and move the live session onto it while it is good (stable first: the
+    /// session starts on its WebSocket), under this policy.
+    Upgrade(UpgradePolicy),
 }
 
 impl FromStr for WebTransportUpgrade {
@@ -62,8 +78,9 @@ impl FromStr for WebTransportUpgrade {
         match value {
             "off" => Ok(Self::Off),
             "measure" => Ok(Self::Measure),
+            "upgrade" => Ok(Self::Upgrade(AGENT_UPGRADE_POLICY)),
             other => Err(format!(
-                "WebTransport upgrade is off or measure, not {other:?}"
+                "WebTransport upgrade is off, measure or upgrade, not {other:?}"
             )),
         }
     }
@@ -80,7 +97,7 @@ pub fn resolve(env: Option<&str>, cli: Option<&str>) -> Result<WebTransportUpgra
         .or(cli.filter(|s| !s.is_empty()))
         .ok_or_else(|| {
             format!(
-                "no {WEBTRANSPORT_FLAG} configured (whether to measure the WebTransport path                  the workspace server offers). Pass {WEBTRANSPORT_FLAG} off|measure, or set                  {WEBTRANSPORT_ENV}."
+                "no {WEBTRANSPORT_FLAG} configured (whether to measure, or move onto, the WebTransport path                  the workspace server offers). Pass {WEBTRANSPORT_FLAG} off|measure|upgrade, or set                  {WEBTRANSPORT_ENV}."
             )
         })?;
     spec.trim()
