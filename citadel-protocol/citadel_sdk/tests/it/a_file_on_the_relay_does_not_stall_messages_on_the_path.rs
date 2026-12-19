@@ -64,7 +64,19 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_file_on_the_relay_does_not_stall_messages_on_the_path() {
-        let peer: Peer = Arc::new(|me, mut conn: PeerConnectSuccess<StackedRatchet>| {
+        files_beside_messages(Duration::from_millis(5)).await
+    }
+
+    /// The same with a message every millisecond each way, so a rekey is in flight on the peer
+    /// connection, in either role, for nearly all of each transfer: in CI the page was mid-rekey,
+    /// as the loser, when everything from its peer stopped.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_file_on_the_relay_does_not_stall_messages_while_rekeys_run() {
+        files_beside_messages(Duration::from_millis(1)).await
+    }
+
+    async fn files_beside_messages(every: Duration) {
+        let peer: Peer = Arc::new(move |me, mut conn: PeerConnectSuccess<StackedRatchet>| {
             Box::pin(async move {
                 let cell = conn.channel.p2p_path_cell();
                 let direct = tokio::time::timeout(STEP, cell.ensure_direct()).await;
@@ -79,7 +91,7 @@ mod tests {
                     while !done.load(Ordering::SeqCst) {
                         tx.send(data(seq)).await.unwrap();
                         seq += 1;
-                        tokio::time::sleep(Duration::from_millis(5)).await;
+                        tokio::time::sleep(every).await;
                     }
                     tx.send(end(seq)).await.unwrap();
                 };
