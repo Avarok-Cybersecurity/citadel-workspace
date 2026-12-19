@@ -147,7 +147,7 @@ export function FileTransferBubble({ onAccept, onDecline, onCancel, onOpen, ...p
 
             {/* Status section */}
             <div className="flex items-center gap-2 mb-2">
-              {status.icon}
+              <span className="grid h-4 w-4 shrink-0 place-items-center" aria-hidden="true">{status.icon}</span>
               <span className="text-xs">{status.text}</span>
             </div>
 
