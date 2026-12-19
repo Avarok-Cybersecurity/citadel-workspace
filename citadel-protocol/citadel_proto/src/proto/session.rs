@@ -353,7 +353,7 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// Client side: this session's group messages written and not yet answered by the server.
     pub(crate) group_send_window: std::sync::Arc<crate::proto::peer::group_send_window::SendWindow>,
     /// The streams this session runs over, one at a time (`proto::link::swap`).
-    pub(crate) link: crate::proto::link::swap::SessionLink<T>,
+    pub(crate) link: crate::proto::link::swap::SessionLink<R, T>,
     /// What a deliberate stop still owes the stream (`proto::link::drain`).
     pub(crate) outbound_drain: crate::proto::link::drain::OutboundDrain,
 }

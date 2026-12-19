@@ -50,10 +50,10 @@ pub(super) async fn serve_migrate<R: Ratchet, T: PlatformOps>(
         return Ok(());
     };
     log::info!(target: "citadel", "{} migrates to a new path; its chain is at link {n}", b.link);
+    session.link.hold_migrate_ratchet(b.attempt, ratchet);
     let preface = Preface::Migrate {
         attempt: b.attempt,
         path_nonce: b.path_nonce,
-        ratchet_version: b.ratchet_version,
     };
     if !session.link.offer(stream, Some(preface)) {
         session.link.migrating().store(false, Ordering::SeqCst);

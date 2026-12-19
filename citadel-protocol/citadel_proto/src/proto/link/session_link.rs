@@ -10,6 +10,7 @@ use super::swap_cut::MigrateHandoff;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet::HeaderObfuscator;
+use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use citadel_io::tokio::sync::Notify;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -17,7 +18,7 @@ use std::sync::Arc;
 
 /// A session's side of the swap: where a server's reattach hands it a new stream, how a client
 /// dials one, and the attempt counter every reattach proof binds.
-pub(crate) struct SessionLink<T: PlatformOps> {
+pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     swaps: UnboundedSender<Swapped<T>>,
     incoming: DualRwLock<Option<UnboundedReceiver<Swapped<T>>>>,
     attempts: AtomicU64,
@@ -42,12 +43,14 @@ pub(crate) struct SessionLink<T: PlatformOps> {
     migrating: Arc<AtomicBool>,
     /// The header obfuscator of the stream the session runs on: a migrated stream continues it.
     obfuscator: citadel_io::Mutex<Option<HeaderObfuscator>>,
+    /// The ratchet a Migrate's attempt was answered under, for its cutover (`swap_cut`).
+    migrate_ratchet: citadel_io::Mutex<Option<(u64, R)>>,
 }
 
 /// A stream the session moves to, and what was already read from it, to be read again first.
 pub(crate) type Swapped<T> = (<T as citadel_io::ProtocolIO>::Stream, Option<Preface>);
 
-impl<T: PlatformOps> SessionLink<T> {
+impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
     pub(crate) fn new(dial: Option<HealDial>, ledger: Option<LinkLedger>) -> Self {
         let (swaps, incoming) = unbounded_channel();
         let (handoffs, handoffs_rx) = unbounded_channel();
@@ -65,6 +68,25 @@ impl<T: PlatformOps> SessionLink<T> {
             handoffs_rx: DualRwLock::from(Some(handoffs_rx)),
             migrating: Arc::default(),
             obfuscator: citadel_io::Mutex::new(None),
+            migrate_ratchet: citadel_io::Mutex::new(None),
+        }
+    }
+
+    /// Holds the ratchet `attempt`'s Migrate was answered under until its cutover takes it: a
+    /// lookup by version then could miss, as the session's rekeys go on meanwhile.
+    pub(crate) fn hold_migrate_ratchet(&self, attempt: u64, ratchet: R) {
+        *self.migrate_ratchet.lock() = Some((attempt, ratchet));
+    }
+
+    /// The ratchet held for `attempt`, taken; `None` when none is held for that attempt.
+    pub(super) fn take_migrate_ratchet(&self, attempt: u64) -> Option<R> {
+        let mut held = self.migrate_ratchet.lock();
+        match held.take() {
+            Some((at, ratchet)) if at == attempt => Some(ratchet),
+            other => {
+                *held = other;
+                None
+            }
         }
     }
 

@@ -16,7 +16,6 @@ use crate::proto::link::journal::StreamJournal;
 use crate::proto::misc;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet::HeaderObfuscator;
-use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::session::CitadelSession;
 use crate::proto::traffic::meter::StreamMeter;
 use bytes::Bytes;
@@ -76,14 +75,16 @@ pub(super) fn merge_link<R: Ratchet, T: PlatformOps>(
     })
 }
 
-fn ratchet_at<R: Ratchet, T: PlatformOps>(
+/// The ratchet `attempt` was answered under, held since: the rekeys the session runs meanwhile
+/// can drop its version from the ratchets kept in memory, so it is never looked up again.
+fn held_ratchet<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
-    version: u32,
+    attempt: u64,
 ) -> Result<R, NetworkError> {
-    inner_state!(session.state_container)
-        .get_virtual_connection_crypto(C2S_IDENTITY_CID)
-        .and_then(|crypto| crypto.get_ratchet(Some(version)))
-        .ok_or_else(|| NetworkError::msg("the migrate's ratchet version is gone"))
+    session
+        .link
+        .take_migrate_ratchet(attempt)
+        .ok_or_else(|| NetworkError::msg("the migrate holds no ratchet for its attempt"))
 }
 
 impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
@@ -170,7 +171,7 @@ impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
         confirm: Bytes,
         done: &mut Option<Committed>,
     ) -> Result<(), NetworkError> {
-        let ratchet = ratchet_at(self.session, b.ratchet_version)?;
+        let ratchet = held_ratchet(self.session, b.attempt)?;
         let sent = self.cut().await?;
         let mine = SwapBinding {
             attempt: b.attempt,
@@ -188,10 +189,10 @@ impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
     pub(super) async fn server_moves(
         &mut self,
         stream: T::Stream,
-        (attempt, path_nonce, version): (u64, [u8; 32], u32),
+        (attempt, path_nonce): (u64, [u8; 32]),
     ) -> Result<(), NetworkError> {
         let moved = async {
-            let ratchet = ratchet_at(self.session, version)?;
+            let ratchet = held_ratchet(self.session, attempt)?;
             let sent = self.cut().await?;
             let mine = SwapBinding {
                 attempt,

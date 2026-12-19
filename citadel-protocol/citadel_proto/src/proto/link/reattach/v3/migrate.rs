@@ -127,6 +127,7 @@ async fn answered<R: Ratchet, T: PlatformOps>(
         .ok_or_else(|| refused("the migrate's answer did not open for this attempt and path"))?;
     let next = link.1.next_under(b.epoch + 1, &resumed.next_r, &ratchet)?;
     let confirm = encode_confirm(&seal_confirm(&ratchet, b.attempt, &resumed.confirm_nonce)?)?;
+    session.link.hold_migrate_ratchet(b.attempt, ratchet);
     let (done, moved) = oneshot::channel();
     let handoff = MigrateHandoff {
         stream,

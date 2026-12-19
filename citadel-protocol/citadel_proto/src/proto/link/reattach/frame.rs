@@ -53,13 +53,9 @@ pub(crate) enum Preface {
     /// Whole frames' bodies, in order: what a server read past a v3 resume before it committed.
     Frames(Vec<BytesMut>),
     /// Nothing read ahead: the stream a v3 Migrate committed, to read beside the one it replaces
-    /// (`link::swap_cut`). Its swap frames open under the ratchet of `ratchet_version` for this
-    /// attempt and path.
-    Migrate {
-        attempt: u64,
-        path_nonce: [u8; 32],
-        ratchet_version: u32,
-    },
+    /// (`link::swap_cut`). Its swap frames open, for this attempt and path, under the ratchet the
+    /// session holds for the attempt (`SessionLink::hold_migrate_ratchet`).
+    Migrate { attempt: u64, path_nonce: [u8; 32] },
 }
 
 fn encode<T: serde::Serialize + serde::de::DeserializeOwned>(

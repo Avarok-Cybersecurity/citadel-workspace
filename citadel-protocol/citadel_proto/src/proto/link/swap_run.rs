@@ -64,8 +64,7 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
         Some(Preface::Migrate {
             attempt,
             path_nonce,
-            ratchet_version,
-        }) => Some((attempt, path_nonce, ratchet_version)),
+        }) => Some((attempt, path_nonce)),
         _ => None,
     };
     let kept = migrated.and_then(|_| session.link.obfuscator().clone());
@@ -180,8 +179,8 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
             }
             () = &mut repath => Ended::Stream(Err(NetworkError::msg("the path was found dead"))),
             Some((stream, preface)) = displaced => match preface {
-                Some(Preface::Migrate { attempt, path_nonce, ratchet_version }) => {
-                    match paths.server_moves(stream, (attempt, path_nonce, ratchet_version)).await {
+                Some(Preface::Migrate { attempt, path_nonce }) => {
+                    match paths.server_moves(stream, (attempt, path_nonce)).await {
                         Ok(()) => continue,
                         Err(err) => Ended::Stream(Err(err)),
                     }
