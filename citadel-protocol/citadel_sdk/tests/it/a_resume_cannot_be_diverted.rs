@@ -5,6 +5,10 @@
 //! - A1/A2: the client's resume is kept from the server and replayed on a path the client does
 //!   not hold. The server admits and answers it, but the replayer cannot confirm, so nothing
 //!   commits; the client's next attempt resumes whole, and every frame arrives exactly once.
+//! - The same replay after the client's next attempt was admitted (that attempt's answer held
+//!   back, so it stays tentative) is refused as stale; the client's attempt after that resumes
+//!   whole. Refusal is as safe an outcome for a replay as an answer nobody can confirm: both
+//!   orders happen, since the replay and the client's retry race on a real network.
 //! - B4: the server's answer is lost. The client retries over the same chain link, which was
 //!   never consumed, and that is not taken for theft.
 //!
@@ -59,17 +63,32 @@ mod tests {
         }
     }
 
-    /// The failed attempt's wait, after which the next attempt runs.
-    async fn failed_with(rig: &mut Rig, expected: HealFailure) {
+    /// The failed attempt's wait: the next attempt runs once the client's clock has moved by it,
+    /// which only the test does.
+    async fn failed_with(rig: &mut Rig, expected: HealFailure) -> std::time::Duration {
         match next_step(&mut rig.steps).await {
             HealStep::Failed {
                 reason,
                 next_retry_in: Some(wait),
                 ..
-            } if reason == expected => rig.clock.advance(wait),
+            } if reason == expected => wait,
             other => panic!("expected a {expected:?} attempt, got {other:?}"),
         }
     }
+
+    /// The diverted resume, which the server never saw.
+    fn diverted(rig: &Rig) -> Vec<u8> {
+        let frame = rig.proxy.tamper.captured().expect("no resume was diverted");
+        assert!(
+            frame[4..].starts_with(MAGIC_V3),
+            "the heal did not resume by v3"
+        );
+        frame
+    }
+
+    /// The answer's variant (`ResumeAnswer`), then the refusal's (`ReattachRefusal`).
+    const RESUMED: [u8; 4] = [0, 0, 0, 0];
+    const REFUSED_STALE_ATTEMPT: [u8; 8] = [1, 0, 0, 0, 2, 0, 0, 0];
 
     /// Replays `frame` on a path of its own and returns the server's answer's body.
     async fn replay(rig: &Rig, frame: &[u8]) -> Vec<u8> {
@@ -96,20 +115,51 @@ mod tests {
         run(localhost_link_policy(), |mut conn, mut rig| async move {
             let (mut tx, mut rx) = conn.take_channel().unwrap().split();
             send_lose_and_cut(&rig, &mut tx, Edit::Divert).await?;
-            failed_with(&mut rig, HealFailure::Interrupted).await;
-            // The client's next attempt waits on its clock, which only this test moves: the
-            // replay reaches the server first.
-            let frame = rig.proxy.tamper.captured().expect("no resume was diverted");
-            assert!(
-                frame[4..].starts_with(MAGIC_V3),
-                "the heal did not resume by v3"
-            );
-            let answer = replay(&rig, &frame).await;
+            let wait = failed_with(&mut rig, HealFailure::Interrupted).await;
+            // The client's next attempt waits for its clock, moved only after the replay is
+            // answered, so the replay reaches the server first. (Moved before, the retry raced
+            // the replay and could be admitted first, which refuses the replay as stale: the
+            // test below.)
+            let answer = replay(&rig, &diverted(&rig)).await;
             assert_eq!(
                 answer[16..20],
-                [0, 0, 0, 0],
+                RESUMED,
                 "the replay was not admitted and answered"
             );
+            rig.clock.advance(wait);
+            assert_eq!(next_step(&mut rig.steps).await, HealStep::Reattached);
+            every_echo_once(&mut rx).await;
+            conn.shutdown_kernel().await
+        })
+        .await;
+    }
+
+    #[citadel_io::tokio::test(flavor = "multi_thread")]
+    async fn a_diverted_resume_replayed_after_the_retry_is_refused_and_nothing_is_lost() {
+        let policy = localhost_link_policy();
+        run(policy, move |mut conn, mut rig| async move {
+            let (mut tx, mut rx) = conn.take_channel().unwrap().split();
+            send_lose_and_cut(&rig, &mut tx, Edit::Divert).await?;
+            let wait = failed_with(&mut rig, HealFailure::Interrupted).await;
+            let frame = diverted(&rig);
+            // The retry is admitted first; its answer is held back, so it stays tentative.
+            rig.proxy.tamper.arm(Edit::DropAnswer);
+            let mut applied = rig.proxy.tamper.watch_applied();
+            let before = *applied.borrow();
+            rig.clock.advance(wait);
+            tokio::time::timeout(PATIENCE, applied.wait_for(|n| *n > before))
+                .await
+                .expect("the retry's answer was never held back")
+                .unwrap();
+            let answer = replay(&rig, &frame).await;
+            assert_eq!(
+                answer[16..24],
+                REFUSED_STALE_ATTEMPT,
+                "a replay older than the admitted retry was not refused as stale"
+            );
+            rig.clock.advance(policy.seal_deadline);
+            let wait = failed_with(&mut rig, HealFailure::TimedOut).await;
+            rig.clock.advance(wait);
             assert_eq!(next_step(&mut rig.steps).await, HealStep::Reattached);
             every_echo_once(&mut rx).await;
             conn.shutdown_kernel().await
@@ -129,7 +179,8 @@ mod tests {
                 .expect("the answer was never dropped")
                 .unwrap();
             rig.clock.advance(policy.seal_deadline);
-            failed_with(&mut rig, HealFailure::TimedOut).await;
+            let wait = failed_with(&mut rig, HealFailure::TimedOut).await;
+            rig.clock.advance(wait);
             assert_eq!(next_step(&mut rig.steps).await, HealStep::Reattached);
             every_echo_once(&mut rx).await;
             conn.shutdown_kernel().await

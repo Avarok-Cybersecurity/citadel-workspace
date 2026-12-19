@@ -39,8 +39,6 @@ pub mod p2p_resume;
 #[path = "test_hooks_slow.rs"]
 mod slow;
 pub use slow::*;
-// Its only caller (route_signal_response_primary) and its SDK test are multi-threaded only.
-#[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
 #[path = "test_hooks_reads.rs"]
 pub mod reads;
 
