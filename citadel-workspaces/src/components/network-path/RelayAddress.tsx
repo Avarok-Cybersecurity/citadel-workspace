@@ -35,7 +35,7 @@ export function RelayAddress({ host, ips, size }: RelayAddressProps): JSX.Elemen
           data-testid="np-relay-address"
           className={cn(
             'nodrag nopan min-w-0 rounded-[4px] text-left font-mono underline decoration-dotted underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            size === 'inline' ? 'tap-target inline-flex items-center break-all' : 'block max-w-full truncate text-[11px] leading-[14px] text-muted-foreground',
+            size === 'inline' ? 'tap-target inline-flex items-center break-all' : 'block max-w-full truncate text-xs leading-[14px] text-muted-foreground',
           )}
           onPointerEnter={(e: PointerEvent<HTMLButtonElement>): void => { if (e.pointerType === 'mouse') openBy('hover'); }}
           onPointerLeave={(e: PointerEvent<HTMLButtonElement>): void => { if (e.pointerType === 'mouse') closeIf('hover'); }}
