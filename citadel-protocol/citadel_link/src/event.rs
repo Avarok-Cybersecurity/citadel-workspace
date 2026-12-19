@@ -111,6 +111,18 @@ pub enum DisconnectReason {
     SessionParked,
 }
 
+impl DisconnectReason {
+    /// Whether only a server may set this reason, never a peer. A server rebuilding a peer's
+    /// `Disconnect` drops such a reason, and a node never takes one from its peer. Exhaustive, so
+    /// a new reason is classed where it is added.
+    pub fn is_server_only(&self) -> bool {
+        match self {
+            Self::Renegotiation { .. } => false,
+            Self::SessionParked => true,
+        }
+    }
+}
+
 /// Why a link truly closed (§7.3).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CloseReason {

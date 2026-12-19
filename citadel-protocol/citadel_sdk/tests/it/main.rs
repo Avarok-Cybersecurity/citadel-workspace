@@ -40,6 +40,7 @@ mod a_displaced_session_parks_its_links;
 mod a_dropped_link_redialled_from_both_ends_connects;
 mod a_duplicate_dial_does_not_outlive_its_link;
 mod a_file_on_the_relay_does_not_stall_messages_on_the_path;
+mod a_forged_park_mark_does_not_park;
 mod a_group_message_sealed_across_a_removal_is_read;
 mod a_group_owners_handler_ends_when_it_returns;
 mod a_half_open_session_yields_to_force_login;

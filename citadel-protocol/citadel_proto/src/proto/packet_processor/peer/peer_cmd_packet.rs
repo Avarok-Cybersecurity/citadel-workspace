@@ -163,6 +163,16 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                 );
                 let timestamp = session.time_tracker.get_global_time_ns();
                 let ticket = header.context_info.get().into();
+                // A signal opened with the pair's own keys was sealed by the peer, and a client
+                // acts on signals as its server's (the park mark among them). Every node sends
+                // its signals to its server, which rebuilds what it relays; none seals one for
+                // its peer.
+                if !session.is_server && endpoint_cid_info.is_some() {
+                    log::warn!(target: "citadel", "Refusing a peer signal sealed by peer {}: signals come from the server", header.session_cid.get());
+                    #[cfg(feature = "localhost-testing")]
+                    crate::test_hooks::forge::refused(session_cid);
+                    return Ok(PrimaryProcessorResult::Void);
+                }
                 if !session.is_server {
                     // forward the signal to the kernel, with some exceptions.
                     match &signal {
@@ -2346,6 +2356,9 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
             disconnect_token,
             reason,
         } => {
+            // The peer's reason, never one only this server sets: the park mark is sent from the
+            // server's own park path (`session_manager`), not relayed.
+            let reason = crate::proto::peer::negotiation::reason::from_peer(reason);
             match peer_conn_type {
                 PeerConnectionType::LocalGroupPeer {
                     session_cid,
@@ -2392,7 +2405,7 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                             // one that has since replaced it.
                             disconnect_token,
                             // This signal is rebuilt, not relayed: a field not copied here
-                            // never reaches the peer (`DisconnectReason`).
+                            // never reaches the peer, and a server-only reason was dropped above.
                             reason,
                         };
 

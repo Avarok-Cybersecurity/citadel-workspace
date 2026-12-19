@@ -2407,6 +2407,18 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
 
         // TODO: send errors if any commands have Some() responses
         if let Some(to_primary_stream) = this.to_primary_stream.as_ref() {
+            #[cfg(feature = "localhost-testing")]
+            if crate::test_hooks::forge::sent_sealed(
+                this.session_cid.get(),
+                &state_container.active_virtual_connections,
+                to_primary_stream,
+                &peer_command,
+                ticket,
+                timestamp,
+                security_level,
+            ) {
+                return Ok(());
+            }
             // A dial of ours made over the link a disconnect ends, sent again after it.
             let mut repost: Option<(Ticket, PeerSignal)> = None;
             let signal_processed = match peer_command {

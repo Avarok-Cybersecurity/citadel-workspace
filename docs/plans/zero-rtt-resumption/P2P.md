@@ -173,6 +173,13 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    the relay is that it cannot complete, redirect or replay a resume (§8 R1–R7): it can stop the
    link, never take it over.
 
+   **Threats from a peer.** The park mark is the server's alone; a peer that could set it would
+   hold the other end parked for a resume nobody presents.
+
+   | Threat | Mitigation | Test |
+   |---|---|---|
+   | Forged park mark: a peer puts `SessionParked` (or any reason `DisconnectReason::is_server_only`) on its own `Disconnect`, through the server, past it sealed under the pair's keys, or on the negotiation lane | The server drops a server-only reason from every `Disconnect` it rebuilds (`reason::from_peer`), so the peer's end is a plain disconnect; the mark is set only on the server's own park path. A client refuses any signal opened with the pair's keys (no node seals one for its peer), and the lane never records a server-only reason. Peers before 0.12.16 never send the mark and are unaffected | `a_park_mark_a_peer_sends_through_the_server_does_not_park`, `a_signal_a_peer_sends_past_the_server_is_refused`, `a_reason_only_a_server_sets_is_never_taken_from_a_peer` |
+
 ## 7. Theft, per device, for P2P (proposal)
 
 A valid proof over a consumed link of the chain an end issued means two holders of the peer's
