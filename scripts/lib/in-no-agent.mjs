@@ -8,10 +8,14 @@
  * build_types_hash.rs). Cargo's own records of what those builds read (its .d files and the build
  * scripts' rerun-if-changed) name nothing else of it, and nothing of the E2E's page. Of the
  * messaging layer's tests/ folder they name nothing either: only its own test binaries read it.
+ * The connector's CI test server (ci/Dockerfile.websocket-server and the compose file that builds
+ * it) is never shipped: no release workflow or agent image reads either file.
  */
 export const IN_NO_AGENT = [
   ":(exclude,glob)citadel-internal-service/typescript-client/src/*.ts", // not its folders
   ":(exclude)citadel-internal-service/typescript-client/src/transport",
   ":(exclude)citadel-internal-service/citadel-internal-service-wasm-agent/e2e",
   ":(exclude)citadel-internal-service/intersession-layer-messaging/tests",
+  ":(exclude)citadel-internal-service/ci/Dockerfile.websocket-server",
+  ":(exclude)citadel-internal-service/ci/docker-compose.test.yml",
 ];
