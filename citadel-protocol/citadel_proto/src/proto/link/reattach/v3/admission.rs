@@ -136,7 +136,8 @@ impl ResumeHolds {
             .filter(|held| held.token.same_as(token))
     }
 
-    /// The session's resume key: accepted once.
+    /// The session's resume key: accepted once. It arrives over a live path, so a drop recorded
+    /// before it (one a v2 reattach healed while no key was registered) no longer runs a grace.
     pub(crate) fn register_key(
         &mut self,
         key: &LinkName,
@@ -146,6 +147,7 @@ impl ResumeHolds {
         match self.of(key, token) {
             Some(held) if held.key.is_none() => {
                 held.key = Some(resume_key);
+                held.dropped_at = None;
                 true
             }
             _ => false,
