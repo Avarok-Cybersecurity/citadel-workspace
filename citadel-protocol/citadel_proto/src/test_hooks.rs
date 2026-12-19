@@ -15,7 +15,6 @@ mod send;
 pub use send::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-
 #[path = "test_hooks_replay.rs"]
 mod replay;
 pub use replay::*;
@@ -38,6 +37,10 @@ pub mod p2p_resume;
 #[path = "test_hooks_slow.rs"]
 mod slow;
 pub use slow::*;
+// Its only caller (route_signal_response_primary) and its SDK test are multi-threaded only.
+#[cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
+#[path = "test_hooks_reads.rs"]
+pub mod reads;
 
 struct Hold {
     arrived: watch::Sender<bool>,

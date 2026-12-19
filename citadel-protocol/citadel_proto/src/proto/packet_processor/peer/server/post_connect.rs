@@ -86,6 +86,8 @@ pub(crate) async fn handle_response_phase_post_connect<R: Ratchet, T: PlatformOp
                                   log::trace!(target: "citadel", "{session_cid} did not accept {target_cid}'s connect request; no route forged");
                                   return;
                               }
+                              // forge_routes releases both state containers before the session manager is
+                              // read below: it is read under them elsewhere in the reverse order.
                               let Some(this_key) = forge_routes(this_sess, peer_sess, session_cid, target_cid, ticket) else {
                                   return;
                               };
