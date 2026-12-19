@@ -103,6 +103,7 @@ impl LinkJournal {
 
     /// The peer holds every message below `count` (a sealed count, from a resume): they are
     /// acknowledged at once. Returns how many were.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn ack_below(&mut self, count: u64) -> usize {
         let kept = self.unacked.split_off(&count);
         let acked = std::mem::replace(&mut self.unacked, kept);

@@ -35,8 +35,10 @@ pub(crate) struct MoveSlot {
     media_attempt: AtomicBool,
     /// This end of the link's resumption, once both ends' offers were exchanged.
     resume: Mutex<Option<LinkEnd>>,
-    /// Set once the offers' exchange ended, held or not.
+    /// Set once the offers' exchange ended, held or not (native: a browser offers nothing).
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     resume_settled: AtomicBool,
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     resume_settled_changed: Notify,
 }
 

@@ -13,7 +13,9 @@ use citadel_io::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// The feed's receiving end and its credit, as the hop held them.
+/// The feed's receiving end and its credit, as the hop held them. A browser hands a feed over
+/// but never takes one up: it carries no link to a next session.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(crate) struct CarriedFeed {
     pub(crate) from_ratchet: UnboundedReceiver<RatchetOut>,
     pub(crate) credit: Arc<SendCredit>,
@@ -41,6 +43,7 @@ impl FeedCarry {
     }
 
     /// The same link's carry, for the session that takes it up.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn rebound(&self, involuntary: Arc<AtomicBool>) -> Self {
         Self::new(involuntary, self.path.clone())
     }
@@ -56,6 +59,7 @@ impl FeedCarry {
     }
 
     /// The feed, once the hop handed it over.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) async fn take(&self) -> Option<CarriedFeed> {
         let mut handed = self.handed.subscribe();
         handed.wait_for(|handed| *handed).await.ok()?;

@@ -11,8 +11,12 @@ use citadel_io::Mutex;
 pub(crate) struct ParkSlot {
     /// The generation of the current park, or `None` while the connection runs.
     parked: watch::Sender<Option<u64>>,
+    // Native only: a browser neither resumes nor admits a parked link.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     /// The resuming end: where the peer's answer to its resume goes (`link::p2p::resume_relayed`).
     answer: Mutex<Option<oneshot::Sender<Vec<u8>>>>,
+    // Native only: a browser neither resumes nor admits a parked link.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     /// The issuing end: the ratchet version of the resume it answered, whose confirmation commits,
     /// and how many of this end's messages the resumer said it holds.
     answered_at: Mutex<Option<(u32, u64)>>,
@@ -59,6 +63,7 @@ impl ParkSlot {
     }
 
     /// The resuming end waits for the peer's answer here; a later wait replaces an earlier one.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn await_answer(&self) -> oneshot::Receiver<Vec<u8>> {
         let (tx, rx) = oneshot::channel();
         *self.answer.lock() = Some(tx);
@@ -66,6 +71,7 @@ impl ParkSlot {
     }
 
     /// The peer's answer arrived: `false` when no resume of this end waits for one.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn deliver_answer(&self, answer: Vec<u8>) -> bool {
         self.answer
             .lock()
@@ -75,11 +81,13 @@ impl ParkSlot {
 
     /// The issuing end answered a resume sealed at `version`, whose resumer holds `received` of
     /// this end's messages.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn answered(&self, version: u32, received: u64) {
         *self.answered_at.lock() = Some((version, received));
     }
 
     /// The resume this end answered, taken once by its confirmation.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn take_answered(&self) -> Option<(u32, u64)> {
         self.answered_at.lock().take()
     }

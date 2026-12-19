@@ -63,12 +63,14 @@ impl<R: Ratchet> StateContainerInner<R> {
 }
 
 /// A link taken out of an ending session to be carried to the next (P2P.md §6.2).
+#[cfg(not(target_family = "wasm"))]
 pub(crate) type TakenLink<R> = (
     u64,
     VirtualConnection<R>,
     Option<(Ticket, crate::proto::peer::negotiation::reason::PeerClosing)>,
 );
 
+#[cfg(not(target_family = "wasm"))]
 impl<R: Ratchet> StateContainerInner<R> {
     /// Takes out every link that resumes by proof, parked: nothing is sent on it until its peer
     /// commits the resume. Its UDP channel goes with the session.

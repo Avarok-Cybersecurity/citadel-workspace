@@ -156,6 +156,7 @@ mod group_owners;
 mod group_state_saving;
 pub(crate) mod inbound_group_bounds;
 mod inbound_transfer;
+#[cfg(not(target_family = "wasm"))]
 mod link_resend;
 mod liveness;
 mod monitoring;
@@ -501,6 +502,7 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     /// How this node seals file and object waves for the peer, from the peer's version.
     pub(crate) wave_binding: WaveBinding,
     /// P2P: where the link's outbound feed is handed over when its session ends involuntarily.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) feed_carry: Option<crate::proto::link::p2p::feed_carry::FeedCarry>,
 }
 
