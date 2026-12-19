@@ -260,8 +260,10 @@ the directory. `--dry-run` builds without it, provisioning no first-party app.
 8. `wrangler deploy`: the routes `work.avarok.net/*` and `*.work.avarok.net/*`, the assets, the
    Durable Object migrations not yet applied (`v1`; `v2`, the reset, below; `v3`, which only adds
    `PairingShard`, the UI host's pairing drop box, and touches no tenant).
-9. Smoke: `https://work.avarok.net/create` carries `citadel-control-plane=/api`,
-   `citadel-deployment=production` and a CSP that allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`;
+9. Smoke: waits up to 60s for `https://work.avarok.net/create` to be served by the version just
+   uploaded (it loads the entry chunk `ui-dist/version.json` names, and says
+   `citadel-deployment=production`; smoke.sh), then checks that page carries
+   `citadel-control-plane=/api` and a CSP that allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`;
    `https://work.avarok.net/pair/v1/<64 zeros>/offer` answers `404` in JSON (the pairing drop box).
 10. Identity upgrade: waits, at most 20 minutes, until the registry holds no tenant still to be
    upgraded to server identities (below), and fails naming any that remain. With none it passes at
