@@ -3068,6 +3068,8 @@ jobs:
     env:
       CITADEL_INTEGRATION_COMPOSE: '1'
       COMPOSE_PROJECT_NAME: citadel-workspace
+      # The in-page agent's delivery and rekey lines, forwarded from its worker (forward-console.ts).
+      PW_FORWARD_AGENT_CONSOLE: '1'
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 41m; this is generous headroom over it, not a target.
@@ -3133,6 +3135,10 @@ jobs:
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
         run: ./scripts/ci-stack.sh load "$RUNNER_TEMP/ci-stack"
+      - name: Record the delivery layer at debug
+        # The agents' delivery layer logs which side holds which message only at debug
+        # (docker/ci/compose.delivery-diagnostics.yml says why). Playwright legs only.
+        run: echo "COMPOSE_FILE=$COMPOSE_FILE:$GITHUB_WORKSPACE/docker/ci/compose.delivery-diagnostics.yml" >> "$GITHUB_ENV"
       - name: Start Services
         # Its own budget, below the job's, because a JOB timeout cancels and
         # every `if: failure()` dump below is skipped on cancellation. Two legs
