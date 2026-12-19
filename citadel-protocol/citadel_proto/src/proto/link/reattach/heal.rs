@@ -127,17 +127,28 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
         None => next_attempt(links.policy(), dropped, dropped, 1),
     };
     while let Some(at) = due {
-        let outcome = if let Some(unanswered) = carried.take() {
-            unanswered.outcome.map(Attempt::RefusedUnsealed)
+        let answered = carried.take().map(|unanswered| unanswered.outcome);
+        // A resume sent ahead and refused `SchemeMismatch` goes on as v2 at once (`no_key_yet`).
+        let no_key = matches!(answered, Some(Ok(ReattachRefusal::SchemeMismatch)));
+        let outcome = if let (Some(outcome), false) = (answered, no_key) {
+            outcome.map(Attempt::RefusedUnsealed)
         } else {
-            attempt += 1;
-            citadel_io::tokio::select! {
-                () = clock.sleep_until(at) => {}
-                _ = stopper.recv() => return None,
+            if !no_key {
+                attempt += 1;
+                citadel_io::tokio::select! {
+                    () = clock.sleep_until(at) => {}
+                    _ = stopper.recv() => return None,
+                }
             }
             let deadline = clock.now().after(links.policy().seal_deadline);
+            let attempted = async {
+                match no_key {
+                    true => no_key_yet(session, &dial, cid, &token).await,
+                    false => attempt_once(session, &dial, cid, &token).await,
+                }
+            };
             citadel_io::tokio::select! {
-                outcome = attempt_once(session, &dial, cid, &token) => outcome,
+                outcome = attempted => outcome,
                 () = clock.sleep_until(deadline) => Err(Failure {
                     reason: HealFailure::TimedOut,
                     err: NetworkError::msg("the reattach took longer than the seal deadline"),
@@ -213,11 +224,22 @@ async fn attempt_once<R: Ratchet, T: PlatformOps>(
     }
     match super::v3::heal::resume_once(session, dial, token).await? {
         Attempt::RefusedUnsealed(ReattachRefusal::SchemeMismatch) => {
-            log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
-            super::heal_frame::reattach_once(session, dial, cid, token).await
+            no_key_yet(session, dial, cid, token).await
         }
         attempt => Ok(attempt),
     }
+}
+
+/// The v2 reattach after a v3 resume refused `SchemeMismatch`, whether the refusal answered the
+/// attempt or a resume sent ahead of it (`client_heal`).
+async fn no_key_yet<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    dial: &HealDial,
+    cid: u64,
+    token: &ResumeToken,
+) -> Result<Attempt<T::Stream>, Failure> {
+    log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
+    super::heal_frame::reattach_once(session, dial, cid, token).await
 }
 
 #[cfg(test)]
