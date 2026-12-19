@@ -3237,6 +3237,12 @@ jobs:
         # green run is where that number lives (run 33356652733 went green and told us nothing).
         if: always()
         run: ./scripts/ci-dump-service-logs.sh udp
+      # ALWAYS too: the in-page agent's restore after a crash failed 2 of 3 attempts and passed on
+      # the third (run 50410979642), so the job was green and no failure dump ran. The server's
+      # refusal (SchemeMismatch, a theft suspicion, an expired grace) is the line that names it.
+      - name: Reattach and resume refusals
+        if: always()
+        run: ./scripts/ci-dump-service-logs.sh reattach
       - name: Dump Service Logs on Test Failure
         # The filters, and the failures behind each, are in scripts/ci-dump-service-logs.sh, which
         # the integration batches use too.
