@@ -117,7 +117,8 @@ const RELAY_ADDRESSES = {
   },
 };
 /** The WT sample with the edge in `state`, and the session's selections, as a WT-capable agent sends it. */
-function feedWebTransport(state = 'standby') {
+/** @param {import('@/lib/network-path/web-transport').WebTransportState} state */
+function feedWebTransport(state) {
   seq += 1n;
   networkPathStore.ingestTopology(ME, sampleTopologyWithWebTransport(seq, Date.now() - 4000, state, { policy: samplePolicy() }));
   for (const s of sampleSelections()) networkPathStore.ingestSelection(ME, s);
