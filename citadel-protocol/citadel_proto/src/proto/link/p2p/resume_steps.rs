@@ -8,7 +8,7 @@ use super::resume_relayed::{end, held, path_of, send};
 use crate::proto::link::reattach::v3::answer::ResumeAnswer;
 use crate::proto::link::reattach::v3::frame::{decode_resume, encode_answer};
 use crate::proto::link::reattach::v3::p2p::keys::LinkRatchets;
-use crate::proto::link::reattach::v3::p2p::swap::{answer, confirmed};
+use crate::proto::link::reattach::v3::p2p::swap::{answer_held, confirmed};
 use crate::proto::link::reattach::v3::wire::ResumeRefusal;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPathCell;
@@ -85,10 +85,17 @@ fn admit<R: Ratchet, T: PlatformOps>(
         .ok_or_else(|| NetworkError::msg("no link"))?;
     let held = held(session, peer_cid);
     let (r, nonce) = (random_bytes(), random_bytes());
-    let answered = path
-        .move_slot()
-        .with_resumption(|end| answer(end, &frame, None, now, &held, received, r, nonce))
-        .unwrap_or(Err(ResumeRefusal::NotHeld));
+    let answered = answer_held(
+        path.move_slot(),
+        &frame,
+        None,
+        now,
+        &held,
+        received,
+        r,
+        nonce,
+    )
+    .unwrap_or(Err(ResumeRefusal::NotHeld));
     let reply = match answered {
         Ok(answered) => {
             path.park_slot().answered(

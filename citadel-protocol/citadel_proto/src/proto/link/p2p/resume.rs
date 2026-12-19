@@ -18,7 +18,7 @@ use crate::proto::link::reattach::v3::answer::ResumeAnswer;
 use crate::proto::link::reattach::v3::p2p::end::NewPath;
 use crate::proto::link::reattach::v3::p2p::keys::LinkRatchets;
 use crate::proto::link::reattach::v3::p2p::swap::{
-    answer, confirmed, open_path, resumed, PathCerts,
+    answer_held, confirmed, open_path, resumed, PathCerts,
 };
 use crate::proto::link::reattach::v3::wire::{Resume, ResumeMode, ResumeRefusal};
 use crate::proto::link::Millis;
@@ -145,8 +145,7 @@ pub(crate) async fn join_by_proof<R: Ratchet, T: PlatformOps>(
             _ => return Err(refused("the peer presented no proof")),
         };
         let (r, nonce) = (random_bytes(), random_bytes());
-        let answered = slot
-            .with_resumption(|end| answer(end, &frame, certs, now, &held, 0, r, nonce))
+        let answered = answer_held(slot, &frame, certs, now, &held, 0, r, nonce)
             .unwrap_or(Err(ResumeRefusal::NotHeld));
         let reply = match &answered {
             Ok(a) => ResumeAnswer::Resumed(a.sealed.clone()),

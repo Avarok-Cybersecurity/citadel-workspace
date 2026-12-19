@@ -19,6 +19,36 @@ pub(crate) trait LinkRatchets<R: Ratchet> {
     fn at(&self, v: u32) -> Option<R>;
 }
 
+/// The two values of a link's P2P ratchet one presented frame's admission reads: version `v`
+/// and the latest. Read before the link's end is locked, never under it: that lock is a leaf. A
+/// send holds the session's state while it asks whether the link resumes by proof, which locks
+/// the end, so reading the ratchets (the session's state) under the end deadlocked against it.
+pub(crate) struct ReadRatchets<R> {
+    v: u32,
+    at_v: Option<R>,
+    latest: u32,
+}
+
+impl<R: Ratchet> ReadRatchets<R> {
+    pub(crate) fn of(ratchets: &impl LinkRatchets<R>, v: u32) -> Self {
+        Self {
+            v,
+            at_v: ratchets.at(v),
+            latest: ratchets.latest(),
+        }
+    }
+}
+
+impl<R: Ratchet> LinkRatchets<R> for ReadRatchets<R> {
+    fn latest(&self) -> u32 {
+        self.latest
+    }
+
+    fn at(&self, v: u32) -> Option<R> {
+        self.at_v.clone().filter(|_| v == self.v)
+    }
+}
+
 /// The issuer's keys for one presented `frame`: the version it names, read once.
 pub(crate) struct IssuerKeys<'a, R> {
     frame: &'a Resume,

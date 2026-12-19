@@ -4,15 +4,16 @@
 //! both ends of that path present (none for the server relay, which the link's ratchet alone
 //! binds): a path spliced by anything in between shows the two ends different certificates, and
 //! its proof is refused before anything is consumed. Pure: the caller draws the randomness and
-//! carries the frames.
+//! carries the frames; [`answer_held`] alone locks the end it answers by.
 
 use super::end::{LinkEnd, NewPath};
-use super::keys::LinkRatchets;
+use super::keys::{LinkRatchets, ReadRatchets};
 use crate::proto::link::reattach::v3::answer::{
     open_confirm, open_resumed, seal_confirm, seal_resumed, Resumed,
 };
 use crate::proto::link::reattach::v3::wire::{Resume, ResumeRefusal};
 use crate::proto::link::Millis;
+use crate::proto::peer::p2p_move_slot::MoveSlot;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::NetworkError;
 use sha3::{Digest, Sha3_256};
@@ -84,6 +85,27 @@ pub(crate) fn answer<R: Ratchet>(
     })
 }
 
+/// [`answer`] by the end `slot` holds, `None` when the link does not resume by proof. The
+/// ratchets are read first and the end locked after (`ReadRatchets`): the end's lock is a leaf.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn answer_held<R: Ratchet>(
+    slot: &MoveSlot,
+    frame: &Resume,
+    seen: Option<PathCerts>,
+    now: Millis,
+    held: &impl LinkRatchets<R>,
+    received: u64,
+    r: [u8; 32],
+    confirm_nonce: [u8; 32],
+) -> Option<Result<Answered, ResumeRefusal>> {
+    let read = ReadRatchets::of(held, frame.binding.ratchet_version);
+    slot.with_resumption(|end| {
+        #[cfg(test)]
+        admitting::run();
+        answer(end, frame, seen, now, &read, received, r, confirm_nonce)
+    })
+}
+
 /// The resumer reads the issuer's answer to `frame`: the confirmation to write on the new path,
 /// and what the issuer has received. Its chain advances only here, once the answer is genuine.
 pub(crate) fn resumed<R: Ratchet>(
@@ -119,4 +141,18 @@ pub(crate) fn open_path<R: Ratchet>(
         ..path
     };
     end.resume(ratchet, path)
+}
+
+/// A test's hook into [`answer_held`], run once while the end is locked.
+#[cfg(test)]
+pub(crate) mod admitting {
+    pub(crate) static HOOK: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>> =
+        std::sync::Mutex::new(None);
+
+    pub(super) fn run() {
+        let hook = HOOK.lock().ok().and_then(|mut hook| hook.take());
+        if let Some(hook) = hook {
+            hook()
+        }
+    }
 }

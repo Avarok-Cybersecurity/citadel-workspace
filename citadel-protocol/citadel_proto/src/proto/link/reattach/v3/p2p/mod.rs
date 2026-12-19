@@ -13,6 +13,9 @@ pub(crate) mod park;
 pub(crate) mod seed;
 pub(crate) mod swap;
 
+// Two threads on one state container: only a multi-threaded build has the lock to deadlock on.
+#[cfg(all(test, feature = "multi-threaded", not(target_family = "wasm")))]
+mod answer_lock_tests;
 #[cfg(test)]
 mod end_tests;
 #[cfg(test)]

@@ -45,7 +45,7 @@ pub(crate) mod parked_links;
 #[cfg(not(target_family = "wasm"))]
 mod release;
 #[cfg(not(target_family = "wasm"))]
-mod resume;
+pub(crate) mod resume;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod resume_relayed;
 #[cfg(not(target_family = "wasm"))]
