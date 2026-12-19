@@ -101,6 +101,11 @@ mod tests {
         wait_for_peers().await;
         link.tx.send(SecBuffer::from(AFTER)).await?;
         reads_the_peer_s(&mut link).await;
+        assert_eq!(server_teardown_notices(&end.state), 0, "the link ended");
+        // The resumer's confirmation and its data reach this end by different server paths, so
+        // reading the data proves nothing about the unpark. `AFTER` was sent while parked, and a
+        // parked link sends nothing: peer 0 reads it before this barrier only once we unparked.
+        wait_for_peers().await;
         assert!(!link.cell.is_parked(), "peer {}: still parked", end.me);
         assert_eq!(
             link.cell.routes_joined_by_proof(),
@@ -108,8 +113,6 @@ mod tests {
             "peer {}: not joined by exactly one proof",
             end.me
         );
-        assert_eq!(server_teardown_notices(&end.state), 0, "the link ended");
-        wait_for_peers().await;
         Ok(())
     }
 
