@@ -12,7 +12,7 @@ use citadel_io::tokio;
 use citadel_sdk::prelude::*;
 use citadel_sdk::remote_ext::results::PeerConnectSuccess;
 use citadel_sdk::test_common::{node_builder, server_on, wait_for_peers, ManualClock, TestBarrier};
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, LocalBoxFuture};
 use futures::StreamExt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -187,7 +187,7 @@ pub(super) fn peer_node(
     kernel: impl NetKernel<StackedRatchet> + 'static,
     clock: Arc<ManualClock>,
     edit: fn(&mut LinkPolicy),
-) -> BoxFuture<'static, Result<(), NetworkError>> {
+) -> LocalBoxFuture<'static, Result<(), NetworkError>> {
     let mut builder = node_builder();
     let key = crate::kex_identity::Key::new(me as u8 + 1);
     let port: P2pKexIdentities = Arc::new(crate::kex_identity::Store::new(key));
@@ -204,7 +204,7 @@ pub(super) fn peer_node(
 /// Runs every peer's node beside the server until all end, each as it should.
 pub(super) async fn drive<O, E>(
     server: impl std::future::Future<Output = Result<O, E>>,
-    clients: futures::stream::FuturesUnordered<BoxFuture<'static, Result<(), NetworkError>>>,
+    clients: futures::stream::FuturesUnordered<LocalBoxFuture<'static, Result<(), NetworkError>>>,
 ) {
     let clients = async move {
         use futures::TryStreamExt;
