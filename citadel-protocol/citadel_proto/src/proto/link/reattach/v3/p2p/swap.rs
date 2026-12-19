@@ -7,12 +7,15 @@
 //! carries the frames; [`answer_held`] alone locks the end it answers by.
 
 use super::end::{LinkEnd, NewPath};
-use super::keys::{LinkRatchets, ReadRatchets};
+use super::keys::LinkRatchets;
+#[cfg(not(target_family = "wasm"))]
+use super::keys::ReadRatchets;
 use crate::proto::link::reattach::v3::answer::{
     open_confirm, open_resumed, seal_confirm, seal_resumed, Resumed,
 };
 use crate::proto::link::reattach::v3::wire::{Resume, ResumeRefusal};
 use crate::proto::link::Millis;
+#[cfg(not(target_family = "wasm"))]
 use crate::proto::peer::p2p_move_slot::MoveSlot;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::NetworkError;
@@ -87,6 +90,7 @@ pub(crate) fn answer<R: Ratchet>(
 
 /// [`answer`] by the end `slot` holds, `None` when the link does not resume by proof. The
 /// ratchets are read first and the end locked after (`ReadRatchets`): the end's lock is a leaf.
+#[cfg(not(target_family = "wasm"))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn answer_held<R: Ratchet>(
     slot: &MoveSlot,

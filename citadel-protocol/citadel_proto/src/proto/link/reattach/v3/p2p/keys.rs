@@ -23,12 +23,14 @@ pub(crate) trait LinkRatchets<R: Ratchet> {
 /// and the latest. Read before the link's end is locked, never under it: that lock is a leaf. A
 /// send holds the session's state while it asks whether the link resumes by proof, which locks
 /// the end, so reading the ratchets (the session's state) under the end deadlocked against it.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) struct ReadRatchets<R> {
     v: u32,
     at_v: Option<R>,
     latest: u32,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl<R: Ratchet> ReadRatchets<R> {
     pub(crate) fn of(ratchets: &impl LinkRatchets<R>, v: u32) -> Self {
         Self {
@@ -39,6 +41,7 @@ impl<R: Ratchet> ReadRatchets<R> {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl<R: Ratchet> LinkRatchets<R> for ReadRatchets<R> {
     fn latest(&self) -> u32 {
         self.latest
