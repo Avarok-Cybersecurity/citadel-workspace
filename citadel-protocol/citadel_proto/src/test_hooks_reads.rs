@@ -1,6 +1,10 @@
 //! A hook on a server answering a peer signal while it reads its session map: it holds there
 //! until a writer of the session manager is queued behind it, the interleaving in which a second
 //! read on the same thread would wait on that writer and the writer on the first read.
+//!
+//! Multi-threaded native builds only, as its one caller is: the single-threaded build's session
+//! manager is a `RefCell`, which has no queued writer to wait for.
+#![cfg(all(feature = "multi-threaded", not(target_family = "wasm")))]
 
 use super::lock;
 use citadel_io::tokio::sync::mpsc;
