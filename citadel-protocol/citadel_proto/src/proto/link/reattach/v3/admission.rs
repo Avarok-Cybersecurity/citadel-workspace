@@ -235,17 +235,6 @@ impl ResumeHolds {
     pub(crate) fn current(&self, key: &LinkName) -> Option<u64> {
         self.held.get(key).map(|held| held.current.n)
     }
-
-    /// The current link, the unacknowledged previous one, and whether a rekey is held.
-    #[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
-    pub(crate) fn chain(&self, key: &LinkName) -> Option<(u64, Option<u64>, bool)> {
-        let held = self.held.get(key)?;
-        Some((
-            held.current.n,
-            held.previous.map(|l| l.n),
-            held.rotation_held,
-        ))
-    }
 }
 
 #[path = "admit.rs"]

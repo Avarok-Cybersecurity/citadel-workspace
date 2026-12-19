@@ -39,17 +39,51 @@ mod answer_tests;
 mod chain_tests;
 #[cfg(test)]
 mod frame_tests;
-#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+// The two-node rig spawns each node's future on the multi-threaded runtime. Single-threaded, a
+// node's state is Rc-based and runs in a LocalSet that these tests never enter, so the rig and its
+// end-to-end tests build only with `multi-threaded` (the single-threaded test step failed to
+// compile on `tokio::spawn` of a non-Send RuntimeFuture).
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod migrate_freeze_e2e_tests;
-#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod migrate_tamper_e2e_tests;
-#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod rig;
-#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod rig_gate;
-#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod rig_proxy;
-#[cfg(all(test, feature = "localhost-testing", not(target_family = "wasm")))]
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod theft_e2e_tests;
 #[cfg(test)]
 mod transcript_tests;

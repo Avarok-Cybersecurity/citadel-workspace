@@ -36,6 +36,23 @@ fn named(held: &Held, n: u64) -> Option<Named> {
 }
 
 impl ResumeHolds {
+    /// The current link, the unacknowledged previous one, and whether a rekey is held (for the
+    /// two-node rig's tests, which build only multi-threaded).
+    #[cfg(all(
+        test,
+        feature = "localhost-testing",
+        feature = "multi-threaded",
+        not(target_family = "wasm")
+    ))]
+    pub(crate) fn chain(&self, key: &LinkName) -> Option<(u64, Option<u64>, bool)> {
+        let held = self.held.get(key)?;
+        Some((
+            held.current.n,
+            held.previous.map(|l| l.n),
+            held.rotation_held,
+        ))
+    }
+
     /// Admits `frame` at `now` as the session's one tentative path, returning the index of the
     /// link it answered; `prepare` makes what its commit installs from that link, `None` when the
     /// session's keys cannot extend the chain (refused `OutsideWindow`). Nothing is

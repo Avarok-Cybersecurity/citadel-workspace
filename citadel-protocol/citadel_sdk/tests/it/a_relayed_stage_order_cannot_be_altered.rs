@@ -1,6 +1,6 @@
 #![cfg(not(target_family = "wasm"))]
 //! Each end's signed key-exchange stage asks for a stage order per traffic class (protocol
-//! 0.12.14): media relay-first by the owner's ranking, messaging Direct first. The request sits in
+//! 0.12.14): both classes Direct first by the owner's ranking of 2026-12-18. The request sits in
 //! the transfer the stage's signature covers, so a server that alters it in relay is refused, and
 //! an unaltered pair agrees the same orders on both ends. A pair whose stages are not signed
 //! agrees none, on both ends, and keeps the plan's order.
@@ -32,9 +32,11 @@ mod tests {
         Stage1,
     }
 
+    /// The default ranking's orders (PathRanking::DEFAULT, 2026-12-18: media Direct first too).
+    /// The refusals below hold whatever the value: they come from the signature, not the order.
     const OWNER: StageOrders = StageOrders {
         reliable: StageOrder::DirectFirst,
-        unreliable: StageOrder::RelayFirst,
+        unreliable: StageOrder::DirectFirst,
     };
 
     /// One end: `a_…` dials, `b_…` accepts. The orders its channel's path agreed, or `None` when
