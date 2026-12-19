@@ -374,6 +374,14 @@ impl<R: Ratchet> StateContainerInner<R> {
             }),
             _ => None, // C2S connections don't use P2P disconnect tokens in the channel
         };
+        if let Some(peer_conn_type) = virtual_connection_type.try_as_peer_connection() {
+            spawn!(crate::proto::peer::dead_link::end_when_dead(
+                ratchet_manager.failed_rounds_in_a_row(),
+                self.node_remote.clone(),
+                peer_conn_type,
+                disconnect_token,
+            ));
+        }
 
         let p2p_path = P2pPathCell::server_relayed();
         if let VirtualConnectionType::LocalGroupPeer { .. } = virtual_connection_type {
