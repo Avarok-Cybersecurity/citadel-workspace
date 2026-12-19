@@ -32,7 +32,6 @@ use citadel_types::crypto::{PreSharedKey, SecurityLevel};
 use citadel_types::proto::{ConnectMode, SessionSecuritySettings, UdpMode};
 use citadel_types::proto::{TrafficClass, TransferType};
 use citadel_user::auth::proposed_credentials::ProposedCredentials;
-use std::fmt::{Debug, Formatter};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -62,35 +61,9 @@ pub struct RegisterToHypernode {
     pub recovery_domain: Option<String>,
 }
 
-pub use super::node_request_device::{DeviceEnrolment, EnrolDevice, NewDeviceAsk};
-
-/// Recovers an account on this device, which holds no bundle for it, with the account's recovery
-/// phrase (see `pq_sign_in::recover`). The server installs the new device's bundle in place of
-/// every other device's. Answered with `NodeResult::RecoverOkay`, or a `RegisterFailure` that
-/// reads exactly the same for a wrong phrase, an unknown name, a throttled or refused attempt.
-pub struct RecoverAccount {
-    pub remote_addr: SocketAddr,
-    /// The server's WebSocket URL, as for `RegisterToHypernode::endpoint`.
-    pub endpoint: Option<citadel_io::WebSocketEndpoint>,
-    pub static_security_settings: SessionSecuritySettings,
-    pub session_password: PreSharedKey,
-    /// What this connection demands of the server's certificate. Required: there is no default.
-    pub cert_verification: citadel_io::CertVerification,
-    pub recovery: AccountRecovery,
-}
-
-/// Which account to recover, with what, and what to call this device.
-#[derive(Clone, Debug)]
-pub struct AccountRecovery {
-    pub username: String,
-    /// The phrase as this server knows it: the seed, bound to the server's canonical domain.
-    pub phrase: citadel_user::auth::pq::phrase::RecoveryPhrase,
-    /// 1 to 64 characters, shown with the account's security events.
-    pub device_label: String,
-    /// The admission token (a Turnstile response for the `recover` action), for a server that
-    /// asks for one. Sent only inside the new key exchange's channel.
-    pub admission: Option<String>,
-}
+pub use super::node_request_device::{
+    AccountRecovery, DeviceEnrolment, EnrolDevice, NewDeviceAsk, RecoverAccount,
+};
 
 pub struct PeerCommand {
     pub session_cid: u64,
@@ -243,45 +216,5 @@ pub enum NodeRequest {
     Shutdown,
 }
 
-impl NodeRequest {
-    pub fn session_cid(&self) -> Option<u64> {
-        match self {
-            NodeRequest::RegisterToHypernode(_)
-            | NodeRequest::RecoverAccount(_)
-            | NodeRequest::EnrolDevice(_) => None,
-            NodeRequest::PeerCommand(PeerCommand { session_cid, .. }) => Some(*session_cid),
-            NodeRequest::DeregisterFromHypernode(DeregisterFromHypernode {
-                session_cid, ..
-            }) => Some(*session_cid),
-            NodeRequest::ConnectToHypernode(connect) => connect.auth_request.session_cid(),
-            NodeRequest::ReKey(rk) => Some(rk.v_conn_type.get_session_cid()),
-            NodeRequest::SendObject(SendObject { session_cid, .. }) => Some(*session_cid),
-            NodeRequest::PullObject(pull) => Some(pull.v_conn.get_session_cid()),
-            NodeRequest::DeleteObject(del) => Some(del.v_conn.get_session_cid()),
-            NodeRequest::GroupBroadcastCommand(GroupBroadcastCommand { session_cid, .. }) => {
-                Some(*session_cid)
-            }
-            NodeRequest::DisconnectFromHypernode(DisconnectFromHypernode { session_cid }) => {
-                Some(*session_cid)
-            }
-            NodeRequest::SetPeerTurnConfig(SetPeerTurnConfig { session_cid, .. }) => {
-                Some(*session_cid)
-            }
-            NodeRequest::SetPeerConnectIntent(SetPeerConnectIntent { session_cid, .. }) => {
-                Some(*session_cid)
-            }
-            NodeRequest::ProbeServer(ProbeServer { session_cid, .. }) => Some(*session_cid),
-            NodeRequest::AbandonSession(AbandonSession { session_cid }) => Some(*session_cid),
-            NodeRequest::RepathSession(RepathSession { session_cid }) => Some(*session_cid),
-            NodeRequest::AbortLink(_) => None,
-            NodeRequest::GetActiveSessions => None,
-            NodeRequest::Shutdown => None,
-        }
-    }
-}
-
-impl Debug for NodeRequest {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "NodeRequest")
-    }
-}
+#[path = "node_request_impls.rs"]
+mod impls;
