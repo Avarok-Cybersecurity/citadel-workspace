@@ -50,6 +50,12 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
 ) -> Result<PrimaryProcessorResult, NetworkError> {
     let session_cid = peer_conn_type.get_original_session_cid();
     let target_cid = peer_conn_type.get_original_target_cid();
+    #[cfg(feature = "localhost-testing")]
+    if let P2pResumeStep::Answer(answer) = &step {
+        if crate::test_hooks::p2p_resume::swallow_answer(ticket, answer) {
+            return Ok(PrimaryProcessorResult::Void);
+        }
+    }
     let refuse = |why: &str| {
         log::warn!(target: "citadel", "Not routing a P2P resume from {session_cid} to {target_cid}: {why}");
         reply_to_sender_err(
@@ -69,6 +75,20 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
         .all_signed_in_since(target_cid, RESUME_V3_SINCE)
     {
         return refuse("the peer has no session that resumes links");
+    }
+    #[cfg(feature = "localhost-testing")]
+    for (to, ticket, signal) in
+        crate::test_hooks::p2p_resume::before_relay((session_cid, target_cid), &step)
+    {
+        let sent = relay(
+            session,
+            DeviceTarget::AllOf(to),
+            &signal,
+            ticket,
+            timestamp,
+            security_level,
+        );
+        log::warn!(target: "citadel", "Test relay misrelayed a P2P resume to {to}: {sent:?}");
     }
     let signal = PeerSignal::P2pResume {
         peer_conn_type,
@@ -143,19 +163,8 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
                 let refusal = unconsented_relay(session_cid, target_cid, ticket);
                 return reply_to_sender(refusal, sess_ratchet, ticket, timestamp, security_level);
             };
-            let sent = inner!(session.session_manager).send_signal_to_peer_direct(
-                DeviceTarget::One(route_to),
-                |peer_ratchet| {
-                    packet_crafter::peer_cmd::craft_peer_signal(
-                        peer_ratchet,
-                        signal.clone(),
-                        ticket,
-                        timestamp,
-                        security_level,
-                    )
-                },
-            );
-            match sent {
+            let to = DeviceTarget::One(route_to);
+            match relay(session, to, &signal, ticket, timestamp, security_level) {
                 Ok(()) => Ok(PrimaryProcessorResult::Void),
                 Err(err) => reply_to_sender_err(
                     err,
@@ -168,4 +177,24 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
             }
         }
     }
+}
+
+/// Sends `signal` to `to`, sealed for each of its sessions.
+fn relay<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    to: DeviceTarget,
+    signal: &PeerSignal,
+    ticket: Ticket,
+    timestamp: i64,
+    security_level: SecurityLevel,
+) -> Result<(), NetworkError> {
+    inner!(session.session_manager).send_signal_to_peer_direct(to, |peer_ratchet| {
+        packet_crafter::peer_cmd::craft_peer_signal(
+            peer_ratchet,
+            signal.clone(),
+            ticket,
+            timestamp,
+            security_level,
+        )
+    })
 }

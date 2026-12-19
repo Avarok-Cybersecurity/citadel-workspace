@@ -33,6 +33,8 @@ mod session_end;
 pub use session_end::*;
 #[path = "test_hooks_kex.rs"]
 pub mod kex;
+#[path = "test_hooks_p2p_resume.rs"]
+pub mod p2p_resume;
 
 struct Hold {
     arrived: watch::Sender<bool>,

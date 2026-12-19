@@ -12,41 +12,21 @@
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
     use crate::common::half_open::{login_after_local_teardown, standard, PASSWORD};
-    use crate::common::NodeState;
     use crate::relay_pair::park::{
         expire_server_hold, run_parked, run_parked_with, End, STEP_WITHIN,
     };
+    use crate::relay_pair::resign::heal_runs_out;
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
-    use citadel_sdk::test_common::{wait_for_peers, ManualClock};
+    use citadel_sdk::test_common::wait_for_peers;
     use futures::StreamExt;
-    use std::sync::atomic::Ordering;
     use std::sync::Arc;
-    use std::time::Duration;
 
     const ACROSS_THE_CUT: u8 = 5;
     const END: &[u8] = b"end";
-    /// The resigning end's heal ticks: short of the 300s grace its carried links wait out.
-    const HEAL_TICK: Duration = Duration::from_secs(2);
-    const HEAL_TICKS: u32 = 60;
 
     fn message(from: usize, n: u8) -> Vec<u8> {
         vec![from as u8, n]
-    }
-
-    async fn heal_runs_out(state: &NodeState, clock: &ManualClock) {
-        let mut ticks = 0;
-        tokio::time::timeout(STEP_WITHIN, async {
-            while state.c2s_disconnect_count.load(Ordering::SeqCst) == 0 {
-                if ticks < HEAL_TICKS {
-                    clock.advance(HEAL_TICK);
-                    ticks += 1;
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-        })
-        .await
-        .expect("the heal never ended the session");
     }
 
     async fn send_all(
