@@ -153,7 +153,9 @@ impl<T> OrderedChannel<T> {
         packet: T,
     ) -> Result<(), tokio::sync::mpsc::error::SendError<T>> {
         self.send_unconditional(state, new_id, packet)?;
-        if !state.map.is_empty() {
+        // A skipped id just above this one must be stepped over now, even with nothing held
+        // behind it: the next message to arrive would otherwise wait for it forever.
+        if !state.map.is_empty() || !state.skipped.is_empty() {
             self.scan_send(state, new_id)
         } else {
             Ok(())
@@ -196,6 +198,10 @@ impl<T> OrderedChannel<T> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "ordered_channel_early_skip_tests.rs"]
+mod early_skip_tests;
 
 #[cfg(test)]
 mod skipped_group_tests {
