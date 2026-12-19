@@ -14,8 +14,7 @@ pub(crate) fn disconnect_reason(
     involuntary: bool,
     peer_version: Option<u32>,
 ) -> Option<DisconnectReason> {
-    (involuntary && gate::takes_part(peer_version))
-        .then_some(DisconnectReason::SessionParked)
+    (involuntary && gate::takes_part(peer_version)).then_some(DisconnectReason::SessionParked)
 }
 
 #[cfg(test)]

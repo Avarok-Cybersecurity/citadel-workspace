@@ -1,8 +1,8 @@
 //! Whether a pair resumes by v3, and what it resumes as (P2P.md §9, PQ1): known when its signed
 //! key exchange completes, before any path work.
 
-use super::link::P2pLink;
 use super::gate;
+use super::link::P2pLink;
 use crate::proto::link::reattach::v3::wire::Side;
 use crate::proto::link::ResponderId;
 use crate::proto::peer::kex_auth::{KexAuth, PeerKexIdentity};

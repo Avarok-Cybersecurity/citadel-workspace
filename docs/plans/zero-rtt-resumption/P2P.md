@@ -128,7 +128,13 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    server's `Disconnect` signal carries which it was, and an unflagged one ends the vconn.
 2. **Carry.** On the resigning end, a session ending with resumable vconns hands them to the
    node's `ParkedLinks` (memory only, zeroized, `reattach_grace` TTL). A new session of the same
-   CID and device adopts them.
+   CID and device adopts them. A carried vconn keeps nothing bound to the session it leaves: its
+   direct route, warm standby, probe link and route disconnect reporter are dropped at the carry
+   (`vconn_park::detach_routes`). Their tasks hold that session; kept, they kept it alive, so its
+   end was never reported and the application never signed in again (found by looping the cut
+   test under load: every failure was a pair that had gone direct;
+   `a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`). What the direct route had
+   not delivered is journaled and re-sent after the relayed resume; the pair may go direct again.
 3. **Resume.** The new session sends `PeerSignal::P2pResume { resume }` to the peer through the
    server, which checks only what it checks for a PeerConnect (both sessions live, mutual
    registration, posting rate) and routes it. The peer admits it (§3) and answers sealed; the

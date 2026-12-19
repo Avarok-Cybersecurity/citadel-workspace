@@ -138,6 +138,31 @@ mod tests {
         .await;
     }
 
+    /// A link carried off a live direct route (found by looping under load, P2P.md §6): the route
+    /// was bound to the session it left, so its tasks kept that session alive, the end was never
+    /// reported, and the application never signed in again. Control: keep the route on the
+    /// carried link, and the resigning end's heal never reports its end.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing() {
+        run_parked(Arc::new(|end: End| {
+            Box::pin(async move {
+                let path = end.cell.ensure_direct().await?;
+                assert_eq!(
+                    path,
+                    P2pPath::Direct,
+                    "peer {}: the link never went direct",
+                    end.me
+                );
+                wait_for_peers().await;
+                match end.me {
+                    0 => resigns(end).await,
+                    _ => stays(end).await,
+                }
+            })
+        }))
+        .await;
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn messages_sent_across_a_peer_s_sign_out_arrive_once_each_in_order() {
         run_parked(Arc::new(|end: End| {

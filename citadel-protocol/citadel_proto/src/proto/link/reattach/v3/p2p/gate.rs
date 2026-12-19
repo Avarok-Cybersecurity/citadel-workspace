@@ -5,8 +5,8 @@
 //! carrying its links to its next session. A peer or server before it is sent none of them, and
 //! its pairs behave as they did before v3.
 
-pub(crate) use crate::constants::P2P_RESUME_SINCE as SINCE;
 use crate::constants::protocol_version_at_least;
+pub(crate) use crate::constants::P2P_RESUME_SINCE as SINCE;
 
 /// Whether a node announcing `version` takes part in P2P resumption.
 pub(crate) fn takes_part(version: Option<u32>) -> bool {

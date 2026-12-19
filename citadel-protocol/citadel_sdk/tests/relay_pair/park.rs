@@ -2,7 +2,8 @@
 //! server on its own clock, for the tests of a link parked across a C2S session's end (reattach
 //! v3, P2P.md §6). Peer 0 reaches the server through a [`KillableProxy`], so its stream can be cut
 //! and its reattach refused until the server's grace expires. Registered (not transient)
-//! accounts, so peer 0 can sign in again. The pair stays on the server relay (UDP off).
+//! accounts, so peer 0 can sign in again. UDP is off, but the managed campaign may still take
+//! the pair direct mid-test: a test that depends on the path pins it (`ensure_direct`).
 
 use crate::common::half_open::PASSWORD;
 use crate::common::link_kill::KillableProxy;
@@ -201,7 +202,7 @@ fn peer_links(clock: Arc<ManualClock>, edit: fn(&mut LinkPolicy)) -> LinkManager
     LinkManagerMode::Managed(ManagedLinks::new(clock, policy).expect("a valid test policy"))
 }
 
-/// Links with `peer` over the server relay only.
+/// Links with `peer`, starting on the server relay, UDP off.
 async fn connect(
     conn: &CitadelClientServerConnection<StackedRatchet>,
     peer: &str,

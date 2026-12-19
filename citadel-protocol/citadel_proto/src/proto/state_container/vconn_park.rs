@@ -73,7 +73,8 @@ pub(crate) type TakenLink<R> = (
 #[cfg(not(target_family = "wasm"))]
 impl<R: Ratchet> StateContainerInner<R> {
     /// Takes out every link that resumes by proof, parked: nothing is sent on it until its peer
-    /// commits the resume. Its UDP channel goes with the session.
+    /// commits the resume. Its UDP channel and every route bound to the ending session go with
+    /// the session ([`detach_routes`]).
     pub(crate) fn take_resumable_links(&mut self) -> Vec<TakenLink<R>> {
         let resumable: Vec<u64> = self
             .active_virtual_connections
@@ -90,7 +91,8 @@ impl<R: Ratchet> StateContainerInner<R> {
             .into_iter()
             .filter_map(|peer_cid| {
                 self.remove_udp_channel(peer_cid);
-                let vconn = self.active_virtual_connections.remove(&peer_cid)?;
+                let mut vconn = self.active_virtual_connections.remove(&peer_cid)?;
+                detach_routes(&mut vconn);
                 if let Some(endpoint) = vconn.endpoint_container.as_ref() {
                     let _ = endpoint.p2p_path.park_slot().park();
                 }
@@ -109,5 +111,26 @@ impl<R: Ratchet> StateContainerInner<R> {
             self.peer_closings.insert(peer_cid, closing);
         }
         self.active_virtual_connections.insert(peer_cid, vconn);
+    }
+}
+
+/// A carried link keeps nothing bound to the session it leaves. Its direct route, warm standby
+/// and probe link are read and written by tasks of that session, which hold it: kept, they would
+/// keep the ended session alive, so its end would never be reported and the application would
+/// never sign in again to resume the link. Each is dropped here, which stops it, and with it the
+/// route's disconnect reporter. What the direct route had not delivered is journaled, and goes
+/// again after the resume, which is relayed (P2P.md §6.3); the link may go direct again later.
+#[cfg(not(target_family = "wasm"))]
+fn detach_routes<R: Ratchet>(vconn: &mut VirtualConnection<R>) {
+    vconn.sender = None;
+    let Some(endpoint) = vconn.endpoint_container.as_mut() else {
+        return;
+    };
+    let had_route = endpoint.direct_p2p_remote.take().is_some();
+    drop(endpoint.warm_standby.take());
+    drop(endpoint.direct_probe.take());
+    drop(endpoint.p2p_disconnect_notifier.take());
+    if had_route {
+        endpoint.p2p_path.fall_back_to_server_relay();
     }
 }
