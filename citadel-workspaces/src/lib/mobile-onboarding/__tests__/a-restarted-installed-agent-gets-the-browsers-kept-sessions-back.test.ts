@@ -138,6 +138,20 @@ describe('giving the kept sessions back', () => {
     expect(s.log).toEqual(['standby ExportAccountRecords']);
   });
 
+  it('gives the agent nothing but kept sessions: the browser\'s copy of an account file never goes back this way', async () => {
+    // The standby also holds each account's file (credentials, the peer list, the signing key) and
+    // other records, mirrored up to ten seconds before the restart. The agent's own are on its disk
+    // and newer; sent under the lease this hand-back takes, the browser's would replace them.
+    const others: AccountRecord[] = [
+      { key: { Account: { cid: ALICE } }, generation: { lease: 3n, seq: 100n }, bytes: new Uint8Array([9]) },
+      { key: { MailboxKey: { cid: ALICE } }, generation: { lease: 3n, seq: 101n }, bytes: new Uint8Array([9]) },
+      { key: 'PeerPins', generation: { lease: 3n, seq: 102n }, bytes: new Uint8Array([9]) },
+    ];
+    const s: Script = script({ copy: [...others, kept(ALICE, new Uint8Array([1]))] });
+    await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 5_000);
+    expect(s.imported.map((r: AccountRecord) => r.key)).toEqual([{ KeptSession: { cid: ALICE } }]);
+  });
+
   it('takes a lease above the one the standby follows, and waits only for what the agent took', async () => {
     const s: Script = script({ signsIn: [] });
     const given: KeptSessionsGiven = await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 1_000);
