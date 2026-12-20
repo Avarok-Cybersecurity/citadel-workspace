@@ -884,6 +884,20 @@ jobs:
       - name: Check crate coverage
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-crate-coverage.mjs
+      # portolan, built from its public repository at the commit deploy/ports/portolan.rev names
+      # (scripts/lib/portolan-binary.mjs); a cold build is a few minutes, once per rev.
+      - name: Cache portolan at its pinned commit
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: target/portolan
+          key: portolan-${{ runner.os }}-${{ hashFiles('deploy/ports/portolan.rev') }}
+      - name: Ports and profiles (G1 G2 G3 G5) - vendor code in adapters, deployment values in profiles, renders current
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-ports-and-profiles.mjs
+      - name: Each ports gate fails on its negative control
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/portolan-gates.test.mjs scripts/lib/portolan-gates-controls.test.mjs
       - name: No internal tracking identifier enters public history
         # A push to master adds no commit to judge, and its checkout records no remote default.
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'pull_request' }}

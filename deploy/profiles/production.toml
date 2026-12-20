@@ -1,0 +1,165 @@
+#:schema profile.schema.json
+# Production: work.avarok.net, which runs the commit deploy/environments/production.json names
+# once staging has verified it. The only per-environment source (owner decision P2):
+# deploy/contract/environments/production.json is rendered from this file; wrangler.toml's
+# top-level [vars] follow (deferred). Secrets are named only.
+profile = 1
+name = "production"
+
+[environment]
+label = "production"
+apex = "work.avarok.net"
+billing = true
+indexed = true
+source = { kind = "pointer", pointer = "deploy/environments/production.json", verified_by = "staging" }
+
+[identity]
+security_key_rp_id = "work.avarok.net"
+registration_names = "allow_legacy"
+resume_max_lifetime_secs = 604800
+control_server_key_issued_at = 1794930356
+argon = { lanes = 1, mem_kib = 19456, time_cost = 2 }
+pq_ksf = { mem_kib = 19456, iterations = 2, lanes = 1 }
+
+[network]
+loopback_agent_origin = "https://127.0.0.1:12345"
+loopback_bridge_origin = "wss://local.avarok.net:12345"
+default_workspace_server = ""
+tenant_path_routing = "off"
+tenant_diagnostics = "off"
+
+[log]
+filter = "citadel=warn"
+
+[agent]
+distribution = "release"
+data_dir = ".citadel-agent"
+
+# P10: the ops plane may carry these; set one to true to hide it in this environment.
+[privacy]
+hide = { cid = false, username = false, client_ip = false }
+
+[ports.actor-storage]
+adapter = "do-sqlite"
+criticality = "critical"
+slo = { objective = 0.9999, window = "30d", indicator = "operation.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.mailbox]
+adapter = "do-mailbox"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.plan-limits]
+adapter = "control-plane-plan"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.support-grants]
+adapter = "d1-support-mirror"
+criticality = "degradable"
+secrets = ["CITADEL_SUPPORT_MLDSA_PUBLIC_KEY"]
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.product-telemetry]
+adapter = "do-telemetry"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+# Our relay hosts first (deploy/turn/inventory.json), Cloudflare's relay when they cannot answer.
+# Each host's secret is TURN_SECRET_<ID> (turn-secret-names.mjs), put by turn-secrets.yml.
+[ports.relay]
+adapter = "relay-chain"
+members = ["turn-hosts", "cloudflare-realtime-turn"]
+criticality = "degradable"
+params = { credential_ttl_secs = 3600, pool = [{ id = "turn1", host = "turn1.avarok.net" }, { id = "turn2", host = "turn2.avarok.net" }], realm = "turn.avarok.net" }
+secrets = [{ name = "TURN_KEY_ID", required = false }, { name = "TURN_KEY_API_TOKEN", required = false }]
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+# P20: the relay hosts serve the WebTransport edge too, so the edge shares the relay binding. It
+# is never required: a member whose edge is down keeps working over WebSocket (the port's
+# ws_stays_the_floor case). Provisional until PR #389's edge runs on them.
+[ports.wt-edge]
+adapter = "turn-hosts"
+shares = "relay"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.stun]
+adapter = "stun-list"
+criticality = "degradable"
+params = { servers = ["stun.cloudflare.com:3478", "stun1.l.google.com:19302", "stun4.l.google.com:19302"] }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.human-check]
+adapter = "turnstile"
+criticality = "critical"
+params = { site_key = "0x4AAAAAAFAR1uNZSc7lTBiy" }
+secrets = ["TURNSTILE_SECRET"]
+slo = { objective = 0.9999, window = "30d", indicator = "verify.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.sign-in-settings]
+adapter = "do-settings"
+criticality = "critical"
+slo = { objective = 0.9999, window = "30d", indicator = "operation.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.server-identity]
+adapter = "do-identity-seed"
+criticality = "critical"
+slo = { objective = 0.9999, window = "30d", indicator = "operation.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.control-io]
+adapter = "workers-io"
+criticality = "critical"
+secrets = [{ name = "CITADEL_ADMIN_MLDSA_PUBLIC_KEY", required = false }, { name = "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY", required = false }]
+slo = { objective = 0.9999, window = "30d", indicator = "request.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.billing]
+adapter = "stripe"
+criticality = "critical"
+params = { portal_configuration = "bpc_1UIbClCgLMkhvcEsvf9lxARd", checkout_ttl_secs = 7200 }
+secrets = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+slo = { objective = 0.9999, window = "30d", indicator = "checkout.success_ratio" }
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.push]
+adapter = "web-push-vapid"
+criticality = "degradable"
+secrets = ["WEB_PUSH_VAPID_KEY"]
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+# Email Sending on mail.avarok.net lands with the billing branches.
+[ports.email]
+adapter = "cloudflare-email"
+criticality = "optional"
+readiness = { state = "planned", expires = 2027-06-30 }
+
+[ports.app-egress]
+adapter = "hosted-meter-only"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.artifact-fetch]
+adapter = "no-artifact-fetch"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.execution-transport]
+adapter = "ssh"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.release-channel]
+adapter = "github-releases"
+criticality = "degradable"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
+[ports.deploy]
+adapter = "cloudflare-github"
+criticality = "degradable"
+params = { account_id = "91406fa25a69f484d7e0524644f13ce8", compute = "citadel-tenant", control_db = "citadel-control", control_db_id = "5bddb8d9-13b6-4196-8a28-7458132a04a3" }
+readiness = { state = "planned", expires = 2027-06-30 }
