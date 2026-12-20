@@ -31,7 +31,7 @@ use crate::proto::peer::peer_layer::{Answer, Crossing};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_map::DeviceTarget;
-use crate::proto::state_container::relay_route::{admits_key_exchange, route_end};
+use crate::proto::state_container::relay_route::{admits_key_exchange, route_end, ForgedBy};
 use citadel_crypt::ratchets::Ratchet;
 use citadel_types::crypto::SecurityLevel;
 use citadel_types::proto::timing::POSTING_TTL;
@@ -150,7 +150,14 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
                 sess_ratchet,
                 |this_sess, peer_sess, _| {
                     if resumed {
-                        let _ = forge_routes(this_sess, peer_sess, session_cid, target_cid, ticket);
+                        let _ = forge_routes(
+                            this_sess,
+                            peer_sess,
+                            session_cid,
+                            target_cid,
+                            ticket,
+                            ForgedBy::Resume,
+                        );
                     }
                 },
                 security_level,
