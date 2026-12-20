@@ -65,6 +65,7 @@ pub mod operator;
 pub(crate) mod peer_path;
 pub(crate) mod peer_paths;
 pub(crate) mod peer_session_passwords;
+pub(crate) mod peer_sync;
 pub(crate) mod pending_group_invites;
 pub(crate) mod pending_requests;
 pub(crate) mod picked_files;
