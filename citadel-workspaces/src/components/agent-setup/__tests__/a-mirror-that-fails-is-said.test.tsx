@@ -14,7 +14,7 @@ import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { agentSide } from '@/lib/update/agent-side';
 import { NO_AGENT_SIDE } from '@/lib/update/update-surface';
 import { UPDATE_LANDING_COPY } from '@/lib/mobile-onboarding/mirror-notice';
-import { MIRROR_NOTICE_GRACE_MS, MirrorStatusNotice } from '../MirrorStatusNotice';
+import { MIRROR_NOTICE_GRACE_MS, MirrorStatusNotice, UPDATE_LANDING_FOR_MS } from '../MirrorStatusNotice';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 40_000n };
 const UPDATE: string = "A live update is about to land; your work won't be interrupted. Speed ahead!";
@@ -50,6 +50,17 @@ describe('copying the installed agent back into this browser', () => {
     fail(status, 'expected AccountRecordsExported, got DecodeError');
     expect(notice()?.textContent).toContain(UPDATE);
     expect(notice()?.textContent).not.toContain(PLAIN);
+  });
+
+  it('still failing after an update would have landed, stops saying one is landing and says so plainly', () => {
+    const status: MirrorStatusSource = mounted();
+    act((): void => agentSide.set({ ...NO_AGENT_SIDE, compat: 'out-of-step', mismatchSince: Date.now() }));
+    fail(status, 'refused');
+    wait(UPDATE_LANDING_FOR_MS - 1);
+    expect(notice()?.textContent).toContain(UPDATE);
+    wait(1);
+    expect(notice()?.textContent).toContain(PLAIN);
+    expect(notice()?.textContent).not.toContain(UPDATE);
   });
 
   it('failing while the agent is being replaced, or the update\'s press runs, says the same', () => {

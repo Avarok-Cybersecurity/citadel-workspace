@@ -7,12 +7,18 @@ import { describe, expect, it } from 'vitest';
 import { mirrorNotice, updateInFlight, type MirrorNoticeFacts } from '../mirror-notice';
 
 const GRACE: number = 20_000;
-const facts = (over: Partial<MirrorNoticeFacts>): MirrorNoticeFacts => ({ failing: true, failingSinceMs: 1_000, updateInFlight: false, nowMs: 1_000, graceMs: GRACE, ...over });
+const WINDOW: number = 120_000;
+const facts = (over: Partial<MirrorNoticeFacts>): MirrorNoticeFacts => ({ failing: true, failingSinceMs: 1_000, updateInFlight: false, nowMs: 1_000, graceMs: GRACE, updateWindowMs: WINDOW, ...over });
 
 describe('a mirror that fails', () => {
   it('while an update is in flight, is said as the update, at once', () => {
     expect(mirrorNotice(facts({ updateInFlight: true }))).toBe('update-landing');
-    expect(mirrorNotice(facts({ updateInFlight: true, nowMs: 1_000 + GRACE * 5 }))).toBe('update-landing');
+    expect(mirrorNotice(facts({ updateInFlight: true, nowMs: 1_000 + WINDOW - 1 }))).toBe('update-landing');
+  });
+
+  it('for longer than an update takes, is no longer put down to one, whatever else is true', () => {
+    expect(mirrorNotice(facts({ updateInFlight: true, nowMs: 1_000 + WINDOW }))).toBe('not-copying');
+    expect(mirrorNotice(facts({ updateInFlight: true, nowMs: 1_000 + WINDOW * 50 }))).toBe('not-copying');
   });
 
   it('with no update behind it, is never said as one: nothing within the grace, then the plain notice', () => {

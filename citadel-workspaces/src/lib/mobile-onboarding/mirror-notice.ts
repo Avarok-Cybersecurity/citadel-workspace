@@ -9,7 +9,10 @@
  * - anything else (the socket dropped mid-copy, the agent refused, the browser's store could not
  *   be written): said plainly, and only once it has lasted a grace, since one missed copy in a
  *   ten-second schedule is not news.
- * The update's words are never used for the second kind: they would be false there.
+ * The update's words are never used for the second kind: they would be false there. Nor are they
+ * said for long: an update that is "about to land" lands within minutes, so mirrors that still
+ * fail after `updateWindowMs` are failing for some other reason, whatever else is true, and get
+ * the plain notice (2026-12-20: the mirror failed on every plain reload of 0.15.32, with no update).
  */
 
 /**
@@ -44,11 +47,14 @@ export interface MirrorNoticeFacts {
   readonly nowMs: number;
   /** How long a failure with no update behind it must last before it is said. */
   readonly graceMs: number;
+  /** How long failing mirrors may be put down to an update in flight. */
+  readonly updateWindowMs: number;
 }
 
 export function mirrorNotice(facts: MirrorNoticeFacts): MirrorNotice {
   if (!facts.failing) return 'none';
-  if (facts.updateInFlight) return 'update-landing';
-  if (facts.failingSinceMs === null || facts.nowMs - facts.failingSinceMs < facts.graceMs) return 'none';
+  const lasted: number | null = facts.failingSinceMs === null ? null : facts.nowMs - facts.failingSinceMs;
+  if (facts.updateInFlight && (lasted === null || lasted < facts.updateWindowMs)) return 'update-landing';
+  if (lasted === null || lasted < facts.graceMs) return 'none';
   return 'not-copying';
 }
