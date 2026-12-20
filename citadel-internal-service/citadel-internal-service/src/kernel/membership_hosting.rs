@@ -61,6 +61,7 @@ where
         }
         match self.ilm_hosts.ensure(cid, io).await {
             Ok(_) => {
+                crate::kernel::peer_sync::sync_after_connect(self.remote(), cid);
                 self.supervise(cid);
                 self.look_over_conversations(cid);
                 self.hand_frames_to_windows(cid);
