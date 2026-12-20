@@ -32,9 +32,41 @@ async fn bounded<T>(what: &str, fut: impl Future<Output = T>) -> T {
     }
 }
 
+/// Each candidate a description offers, as `typ/address kind`: an mDNS name the engine must
+/// resolve, or a literal address. Named in a timeout, it says which the two ends had to meet on.
+fn candidates(description: &SessionDescription) -> Vec<String> {
+    let lines = description.sdp.lines().filter_map(|l| l.strip_prefix("a="));
+    let trickled = description
+        .ice_candidates
+        .iter()
+        .map(|c| c.candidate.as_str());
+    lines
+        .chain(trickled)
+        .filter(|c| c.starts_with("candidate:"))
+        .map(|c| {
+            let fields: Vec<&str> = c.split_whitespace().collect();
+            let address = fields.get(4).copied().unwrap_or("");
+            let kind = if address.ends_with(".local") {
+                "mdns"
+            } else if address.contains(':') {
+                "ipv6"
+            } else {
+                "ipv4"
+            };
+            let typ = fields
+                .iter()
+                .skip_while(|f| **f != "typ")
+                .nth(1)
+                .copied()
+                .unwrap_or("?");
+            format!("{typ}/{kind}")
+        })
+        .collect()
+}
+
 /// Two in-page peer connections joined to each other, and each end's datagram channel. The
 /// connections are returned too: dropping one releases it.
-async fn connection() -> ([Box<dyn RtcPeer>; 2], RtcChannel, RtcChannel) {
+async fn connection(what: &str) -> ([Box<dyn RtcPeer>; 2], RtcChannel, RtcChannel) {
     let spec = |role| RtcPeerSpec {
         ice_servers: vec![],
         role,
@@ -46,13 +78,24 @@ async fn connection() -> ([Box<dyn RtcPeer>; 2], RtcChannel, RtcChannel) {
     let far = PageRtcHost
         .create_peer(spec(RtcRole::Responder))
         .expect("peer");
-    let offer = near.create_offer().await.expect("offer");
-    let answer = far.accept_offer(offer).await.expect("answer");
-    near.apply_answer(answer).await.expect("applied");
-    let (at_near, at_far) = futures::join!(
-        near.open_channel(RtcChannelKind::Unreliable),
-        far.open_channel(RtcChannelKind::Unreliable),
-    );
+    let offer = bounded(what, near.create_offer()).await.expect("offer");
+    let offered = candidates(&offer);
+    let answer = bounded(what, far.accept_offer(offer))
+        .await
+        .expect("answer");
+    let answered = candidates(&answer);
+    bounded(what, near.apply_answer(answer))
+        .await
+        .expect("applied");
+    let seen = format!("{what} (offered {offered:?}, answered {answered:?})");
+    let (at_near, at_far) = bounded(
+        &seen,
+        futures::future::join(
+            near.open_channel(RtcChannelKind::Unreliable),
+            far.open_channel(RtcChannelKind::Unreliable),
+        ),
+    )
+    .await;
     let channels = (at_near.expect("near channel"), at_far.expect("far channel"));
     ([near, far], channels.0, channels.1)
 }
@@ -147,8 +190,8 @@ async fn a_browser_forwards_a_tunnel_over_two_webrtc_connections() {
 
 async fn forwards_a_tunnel() {
     let mut b = ForwarderProbe::start(B);
-    let (_ab, mut at_a, b_for_a) = bounded("A's connection", connection()).await;
-    let (_cb, mut at_c, b_for_c) = bounded("C's connection", connection()).await;
+    let (_ab, mut at_a, b_for_a) = connection("A's connection").await;
+    let (_cb, mut at_c, b_for_c) = connection("C's connection").await;
     let mut a = b.join(A, b_for_a);
     let mut c = b.join(C, b_for_c);
     bounded("B offers itself to A", advert(&mut a)).await;
