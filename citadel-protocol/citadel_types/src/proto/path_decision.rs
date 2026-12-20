@@ -133,7 +133,8 @@ fn breaches(q: &MeasuredQuality, floor: &QualityFloor) -> bool {
     floor.breached_by(q)
 }
 
-/// The best of `candidates`: those meeting the floor first, then by [`rank`].
+/// The best of `candidates`: those meeting the floor first, then by [`rank`]. A volunteer path
+/// is a candidate only when measured best (`volunteer_rule`).
 fn best<'a>(
     candidates: &[&'a Candidate],
     traffic: TrafficClass,
@@ -141,11 +142,13 @@ fn best<'a>(
     ranking: &PathRanking,
     cfg: &PathSwitchConfig,
 ) -> Option<&'a Candidate> {
-    candidates.iter().copied().min_by(|a, b| {
-        breaches(&a.quality, floor)
-            .cmp(&breaches(&b.quality, floor))
-            .then_with(|| rank(a, b, traffic, ranking, cfg))
-    })
+    super::volunteer_rule::admissible(candidates, cfg)
+        .into_iter()
+        .min_by(|a, b| {
+            breaches(&a.quality, floor)
+                .cmp(&breaches(&b.quality, floor))
+                .then_with(|| rank(a, b, traffic, ranking, cfg))
+        })
 }
 
 #[cfg(test)]

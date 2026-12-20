@@ -1,0 +1,215 @@
+//! The volunteer's tunnel table (VOLUNTEER-RELAY.md §2.4): which (peer, tunnel id) on one leg
+//! maps to which on the other, and the caps on what each tunnel forwards. It holds no keys and
+//! never looks inside a datagram (S2): it sees an end and a length, and answers where to send it.
+
+use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
+
+use super::tunnel_types::{ClosedTunnel, Forward, TunnelCloseReason, TunnelEnd, TunnelOpenError};
+use super::{TokenBucket, VolunteerRelayConfig};
+use crate::proto::PathClasses;
+
+use super::tunnel_types::TunnelId;
+
+#[derive(Clone, Debug)]
+struct Tunnel {
+    a: TunnelEnd,
+    c: TunnelEnd,
+    classes: PathClasses,
+    opened: Duration,
+    last_active: Duration,
+    bucket: TokenBucket,
+    bytes_a_to_c: u64,
+    bytes_c_to_a: u64,
+}
+
+/// Every tunnel a volunteer forwards.
+#[derive(Clone, Debug)]
+pub struct TunnelTable {
+    tunnels: BTreeMap<TunnelId, Tunnel>,
+    by_end: HashMap<TunnelEnd, TunnelId>,
+    next_id: TunnelId,
+    next_tid: u32,
+    total: TokenBucket,
+    max_tunnels: usize,
+    tunnel_kbps: u32,
+}
+
+impl TunnelTable {
+    pub fn new(cfg: &VolunteerRelayConfig, now: Duration) -> Self {
+        Self {
+            tunnels: BTreeMap::new(),
+            by_end: HashMap::new(),
+            next_id: 1,
+            next_tid: 1,
+            total: TokenBucket::new(cfg.max_total_kbps(), now),
+            max_tunnels: cfg.max_tunnels() as usize,
+            tunnel_kbps: cfg.max_tunnel_kbps(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.tunnels.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tunnels.is_empty()
+    }
+
+    pub fn classes(&self, id: TunnelId) -> Option<PathClasses> {
+        self.tunnels.get(&id).map(|t| t.classes)
+    }
+
+    /// Opens a tunnel between peers `a` and `c`, with a fresh tunnel id on each leg.
+    pub fn open(
+        &mut self,
+        a: u64,
+        c: u64,
+        classes: PathClasses,
+        now: Duration,
+    ) -> Result<(TunnelId, TunnelEnd, TunnelEnd), TunnelOpenError> {
+        if a == c {
+            return Err(TunnelOpenError::SamePeer);
+        }
+        if self.tunnels.len() >= self.max_tunnels {
+            return Err(TunnelOpenError::AtTunnelCap);
+        }
+        let a = self.fresh_end(a);
+        let c = self.fresh_end(c);
+        let id = self.next_id;
+        self.next_id += 1;
+        self.by_end.insert(a, id);
+        self.by_end.insert(c, id);
+        let bucket = TokenBucket::new(self.tunnel_kbps, now);
+        let tunnel = Tunnel {
+            a,
+            c,
+            classes,
+            opened: now,
+            last_active: now,
+            bucket,
+            bytes_a_to_c: 0,
+            bytes_c_to_a: 0,
+        };
+        self.tunnels.insert(id, tunnel);
+        Ok((id, a, c))
+    }
+
+    fn fresh_end(&mut self, peer: u64) -> TunnelEnd {
+        loop {
+            let end = TunnelEnd {
+                peer,
+                tid: self.next_tid,
+            };
+            self.next_tid = self.next_tid.wrapping_add(1).max(1);
+            if !self.by_end.contains_key(&end) {
+                return end;
+            }
+        }
+    }
+
+    /// Where a datagram of `len` bytes arriving on `from` goes at `now`. Both the tunnel's and
+    /// the volunteer's buckets must hold it; neither is charged for a dropped datagram.
+    pub fn forward(&mut self, from: TunnelEnd, len: usize, now: Duration) -> Forward {
+        let Some(id) = self.by_end.get(&from).copied() else {
+            return Forward::Unknown;
+        };
+        let tunnel = self
+            .tunnels
+            .get_mut(&id)
+            .expect("by_end names live tunnels");
+        let fits =
+            tunnel.bucket.available(now) >= len as u64 && self.total.available(now) >= len as u64;
+        if !fits {
+            return Forward::OverCap;
+        }
+        tunnel.bucket.take(len, now);
+        self.total.take(len, now);
+        tunnel.last_active = now;
+        match from == tunnel.a {
+            true => {
+                tunnel.bytes_a_to_c += len as u64;
+                Forward::To(tunnel.c)
+            }
+            false => {
+                tunnel.bytes_c_to_a += len as u64;
+                Forward::To(tunnel.a)
+            }
+        }
+    }
+
+    pub fn close(
+        &mut self,
+        id: TunnelId,
+        reason: TunnelCloseReason,
+        now: Duration,
+    ) -> Option<ClosedTunnel> {
+        let t = self.tunnels.remove(&id)?;
+        self.by_end.remove(&t.a);
+        self.by_end.remove(&t.c);
+        Some(ClosedTunnel {
+            id,
+            between: [t.a.peer, t.c.peer],
+            reason,
+            bytes_a_to_c: t.bytes_a_to_c,
+            bytes_c_to_a: t.bytes_c_to_a,
+            duration: now.saturating_sub(t.opened),
+        })
+    }
+
+    /// Closes every tunnel touching `peer`, for a leg that went away.
+    pub fn close_peer(&mut self, peer: u64, now: Duration) -> Vec<ClosedTunnel> {
+        let ids: Vec<_> = self
+            .tunnels
+            .iter()
+            .filter(|(_, t)| t.a.peer == peer || t.c.peer == peer)
+            .map(|(id, _)| *id)
+            .collect();
+        self.close_ids(ids, TunnelCloseReason::LegLost, now)
+    }
+
+    /// Closes tunnels with no datagram for `idle_timeout`.
+    pub fn reap_idle(&mut self, idle_timeout: Duration, now: Duration) -> Vec<ClosedTunnel> {
+        let ids: Vec<_> = self
+            .tunnels
+            .iter()
+            .filter(|(_, t)| now.saturating_sub(t.last_active) >= idle_timeout)
+            .map(|(id, _)| *id)
+            .collect();
+        self.close_ids(ids, TunnelCloseReason::Idle, now)
+    }
+
+    /// Takes new caps. Tunnels over the new count close newest first, with `CapLowered`.
+    pub fn apply(&mut self, cfg: &VolunteerRelayConfig, now: Duration) -> Vec<ClosedTunnel> {
+        if !cfg.enabled() {
+            return self.stop(now);
+        }
+        self.max_tunnels = cfg.max_tunnels() as usize;
+        self.tunnel_kbps = cfg.max_tunnel_kbps();
+        self.total = TokenBucket::new(cfg.max_total_kbps(), now);
+        for t in self.tunnels.values_mut() {
+            t.bucket = TokenBucket::new(self.tunnel_kbps, now);
+        }
+        let excess = self.tunnels.len().saturating_sub(self.max_tunnels);
+        let ids: Vec<_> = self.tunnels.keys().rev().take(excess).copied().collect();
+        self.close_ids(ids, TunnelCloseReason::CapLowered, now)
+    }
+
+    /// The emergency stop: every tunnel closes at once with `VolunteerStopped`.
+    pub fn stop(&mut self, now: Duration) -> Vec<ClosedTunnel> {
+        self.max_tunnels = 0;
+        let ids: Vec<_> = self.tunnels.keys().copied().collect();
+        self.close_ids(ids, TunnelCloseReason::VolunteerStopped, now)
+    }
+
+    fn close_ids(
+        &mut self,
+        ids: Vec<TunnelId>,
+        reason: TunnelCloseReason,
+        now: Duration,
+    ) -> Vec<ClosedTunnel> {
+        ids.into_iter()
+            .filter_map(|id| self.close(id, reason, now))
+            .collect()
+    }
+}

@@ -37,6 +37,8 @@ mod stage_order;
 pub mod timing;
 mod transfer_failure;
 mod turn_preference;
+pub mod volunteer;
+mod volunteer_rule;
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};
 pub use group_end::{GroupEndReason, GroupStateSource};
 pub use group_limits::{GroupMessageLimits, GroupMessageLimitsError, GroupMessageRefusal};
