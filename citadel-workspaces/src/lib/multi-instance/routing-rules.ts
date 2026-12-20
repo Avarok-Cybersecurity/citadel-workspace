@@ -11,6 +11,7 @@ import type { ResponseType } from 'citadel-workspace-client-ts';
 import { SUPERVISOR_NOTIFICATION } from '@/types/agent-supervisor';
 import { AGENT_RECONNECT_NOTIFICATIONS } from '@/types/agent-reconnect';
 import { RESUME_EXPIRED_NOTIFICATION } from '@/lib/resume/expiry-notice';
+import { CONTACTS_REMOVED_NOTIFICATION } from '@/lib/contacts-removed/read';
 
 // Message types that should be broadcast to all instances.
 //
@@ -97,6 +98,9 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   // cid = the session whose links the supervisor is healing; unsolicited, so
   // without cid routing it would reach no tab (types/agent-supervisor.ts).
   SUPERVISOR_NOTIFICATION,
+  // cid = the session whose contacts the agent's peer sync removed. Unsolicited (request_id
+  // null): without cid routing no tab would say who removed them, or another account's would.
+  CONTACTS_REMOVED_NOTIFICATION,
   // Multi-window (agent 0.8.6): addressed to the account, never to a request.
   // A ConversationEvent's request_id names the window's own send; routed by it,
   // the event would consume the pending entry the send's answer is waiting on.

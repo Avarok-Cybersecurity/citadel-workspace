@@ -3,6 +3,7 @@ import { WorkspaceEventHandler } from './WorkspaceEventHandler';
 import { ErrorDisplay } from './ui/error-display';
 import { ProtocolWarning } from './ui/protocol-warning';
 import { ConnectionRetryModal } from './ConnectionRetryModal';
+import { RemovedContactsDialog } from './contacts/RemovedContactsDialog';
 import { permissionDialogOpen, retryDialogOpen } from './connection-retry-types';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
@@ -76,6 +77,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
 
         <ErrorDisplay />
         <ProtocolWarning />
+        <RemovedContactsDialog />
 
         {/* Not while the browser reports no network. OfflineBanner is already
             saying so across the top, and this dialog would sit on top of it
