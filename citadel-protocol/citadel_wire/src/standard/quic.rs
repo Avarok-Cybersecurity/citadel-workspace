@@ -235,8 +235,7 @@ use transport::{configure_server_self_signed, load_hole_punch_friendly_quic_tran
 pub use transport::{
     direct_client_config, generate_self_signed_cert, peer_relayed_client_config,
     relayed_client_config, rustls_client_config_to_quinn_config, QuicPath, DIRECT_INITIAL_MTU,
-    QUIC_DATAGRAM_SEND_BUFFER_BYTES,
-    RELAYED_QUIC_MTU, SELF_SIGNED_DOMAIN,
+    QUIC_DATAGRAM_SEND_BUFFER_BYTES, RELAYED_QUIC_MTU, SELF_SIGNED_DOMAIN,
 };
 
 #[cfg(test)]

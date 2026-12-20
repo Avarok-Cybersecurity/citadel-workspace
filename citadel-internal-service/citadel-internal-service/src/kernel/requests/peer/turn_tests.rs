@@ -165,5 +165,8 @@ fn policy_maps_through() {
 fn a_volunteer_s_path_is_reported_as_itself() {
     assert_eq!(path_report(P2pPath::PeerRelay), P2pPathReport::PeerRelay);
     assert_eq!(path_report(P2pPath::Turn), P2pPathReport::Turn);
-    assert_eq!(path_report(P2pPath::ServerRelay), P2pPathReport::ServerRelay);
+    assert_eq!(
+        path_report(P2pPath::ServerRelay),
+        P2pPathReport::ServerRelay
+    );
 }
