@@ -80,6 +80,7 @@ test('CI and the published image state committed; a developer states build', () 
 
 test('the sync image compiles with the toolchain the committed package is built with', () => {
   const pinned = /^WASM_RUST_TOOLCHAIN=(\S+)$/m.exec(read('scripts/wasm-toolchain.env'))[1];
-  const image = /^FROM rust:(\S+)$/m.exec(read('docker/sync/Dockerfile'))[1];
+  // Our GHCR copy of rust:<version>, by digest (copy-ci-base-images.yml); the version is the tag.
+  const image = /^FROM ghcr\.io\/avarok-cybersecurity\/ci-base\/rust:([^@\s]+)@sha256:[0-9a-f]{64}$/m.exec(read('docker/sync/Dockerfile'))[1];
   assert.equal(image, pinned, 'docker/sync/Dockerfile and scripts/wasm-toolchain.env name different compilers');
 });

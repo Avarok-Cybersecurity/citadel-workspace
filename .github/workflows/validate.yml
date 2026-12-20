@@ -1737,6 +1737,13 @@ jobs:
         # credential is refused; the refusals locked the runners' IPs out and all of CI went red,
         # master's Publish included (run 49895454093).
         run: node --test scripts/lib/docker-hub-login.test.mjs scripts/lib/folded-local-actions.test.mjs && node scripts/check-docker-hub-pulls-log-in.mjs
+      - name: Digest-pinned base images come from our GHCR copies, not Docker Hub
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A Docker Hub outage refused the agent test server's pinned nightly, and mirror.gcr.io
+        # never held that digest: every stack job died before its first test. The copies are made
+        # by copy-ci-base-images.yml, by the same digest, and only a shrinking list of tag-pinned
+        # images may still come from Docker Hub.
+        run: node --test scripts/lib/ci-base-images.test.mjs && node scripts/check-ci-base-images-avoid-docker-hub.mjs
       - name: The workspace-missing sentinel is a string the kernel sends
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # useMessageEventSetup decides whether to offer workspace initialization

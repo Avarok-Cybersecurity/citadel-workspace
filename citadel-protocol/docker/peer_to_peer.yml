@@ -85,17 +85,17 @@ services:
       - ALL
     privileged: true
   stun0:
-    image: coturn/coturn:4.6.1-debian
+    image: ghcr.io/avarok-cybersecurity/ci-base/coturn/coturn:4.6.1-debian@sha256:276a800848f9a94d979cc5c6d254d827243c8129d64944c7c2fb72a12e79f253
     networks:
       frontend:
         ipv4_address: 172.28.0.10
   stun1:
-    image: coturn/coturn:4.6.1-debian
+    image: ghcr.io/avarok-cybersecurity/ci-base/coturn/coturn:4.6.1-debian@sha256:276a800848f9a94d979cc5c6d254d827243c8129d64944c7c2fb72a12e79f253
     networks:
       frontend:
         ipv4_address: 172.28.0.11
   stun2:
-    image: coturn/coturn:4.6.1-debian
+    image: ghcr.io/avarok-cybersecurity/ci-base/coturn/coturn:4.6.1-debian@sha256:276a800848f9a94d979cc5c6d254d827243c8129d64944c7c2fb72a12e79f253
     networks:
       frontend:
         ipv4_address: 172.28.0.12
