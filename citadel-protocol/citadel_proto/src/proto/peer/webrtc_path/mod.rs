@@ -14,4 +14,4 @@ pub(crate) mod proof;
 mod prover;
 mod signalling;
 pub mod transports;
-mod volunteer_leg;
+pub(crate) mod volunteer_leg;

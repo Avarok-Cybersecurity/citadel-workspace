@@ -249,7 +249,7 @@ jobs:
         if: ${{ !cancelled() && steps.sdk_wbg.outcome == 'success' }}
         with:
           tool: wasm-bindgen@${{ steps.sdk_wbg.outputs.version }}
-      - name: The browser file stores, in Chromium
+      - name: The browser file stores and volunteer forwarder, in Chromium
         if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
         working-directory: citadel-protocol
         # The SDK pins its own toolchain (its rust-toolchain.toml), which rustup installs here without

@@ -13,12 +13,15 @@ mod driver_tests;
 pub(crate) mod facts;
 #[cfg(test)]
 mod facts_tests;
+#[cfg(all(feature = "localhost-testing", target_family = "wasm"))]
+pub(crate) mod forwarder_probe;
 pub(crate) mod hub_tunnels;
 pub(crate) mod hubs;
 #[cfg(test)]
 mod hubs_tests;
 pub(crate) mod link;
 pub(crate) mod pair;
+pub(crate) mod pair_control;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod pair_fixtures;
 #[cfg(all(test, not(target_family = "wasm")))]

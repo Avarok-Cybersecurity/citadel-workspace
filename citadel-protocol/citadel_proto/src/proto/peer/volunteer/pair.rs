@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use citadel_io::time::interval;
 use citadel_io::tokio::sync::watch;
-use netbeam::reliable_conn::ReliableOrderedStreamToTarget;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::subscription::Subscribable;
 
@@ -19,6 +18,7 @@ use super::link::{LegId, LinkEnds, LiveRoute};
 use super::driver::DriverInput;
 use super::facts::PeerFacts;
 use super::hubs::VolunteerHub;
+use super::pair_control::PairControl;
 use super::wire::VOLUNTEER_CONTROL;
 use crate::constants::PROTOCOL_VERSION;
 use crate::proto::link::p2p::SAMPLE_EVERY;
@@ -83,7 +83,7 @@ pub(crate) async fn serve(
     peer: u64,
     peer_version: Option<u32>,
     cell: P2pPathCell,
-    mut ends: LinkEnds,
+    ends: LinkEnds,
 ) {
     let Some(hub) = wait_for_hub(hubs, &cell).await else {
         return;
@@ -96,6 +96,18 @@ pub(crate) async fn serve(
             return;
         }
     };
+    serve_over(&stream, hub, peer, peer_version, cell, ends).await
+}
+
+/// Serves the pair over `control` until it closes, the stream ends, or the cell does.
+pub(crate) async fn serve_over(
+    control: &impl PairControl,
+    hub: Arc<VolunteerHub>,
+    peer: u64,
+    peer_version: Option<u32>,
+    cell: P2pPathCell,
+    mut ends: LinkEnds,
+) {
     let mut outbound = hub.attach(peer);
     let mut refresh = interval(SAMPLE_EVERY);
     let mut held = None;
@@ -106,12 +118,12 @@ pub(crate) async fn serve(
                 held = refresh_leg(&hub, peer, &cell, &ends.legs, held);
             }
             frame = outbound.recv() => match frame {
-                Some(frame) if stream.send_to_peer(&frame).await.is_ok() => {}
+                Some(frame) if control.send(&frame).await => {}
                 _ => break,
             },
-            got = stream.recv() => match got {
-                Ok(frame) => hub.input(DriverInput::Inbound { from: peer, frame: frame.to_vec() }),
-                Err(_) => break,
+            got = control.recv() => match got {
+                Some(frame) => hub.input(DriverInput::Inbound { from: peer, frame }),
+                None => break,
             },
             _ = refresh.tick() => {
                 if cell.is_closed() {

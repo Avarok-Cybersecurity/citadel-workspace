@@ -203,6 +203,7 @@ there is judged as sampled and named.
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |
 | `check-wasm-matches-its-source.mjs` | The committed WASM binary must have been built from the committed source. |
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |
+| `check-wasm-ships-no-test-surface.mjs` | No shipped WASM binary may hold a test surface. |
 | `check-wasm-ships-without-names.mjs` | The committed WASM binary must not carry the Rust function names in its "name" section. |
 | `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for. |
 | `check-wire-types-match-the-rust.mjs` | Every Rust type marked for export must have a generated TypeScript file, and every generated file must correspond to one. |

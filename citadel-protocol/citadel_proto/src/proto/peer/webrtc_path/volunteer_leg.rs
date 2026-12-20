@@ -50,6 +50,18 @@ pub(super) fn framed_for_pair<R: Ratchet, T: PlatformOps>(
     let Some((link, cell, current)) = pair_of(session, peer_cid, route_id) else {
         return datagrams;
     };
+    leg_for_route(link, &cell, current, route_id, datagrams)
+}
+
+/// `datagrams` of route `route_id`, framed onto the pair's `link` if it has one; while the route is
+/// the `current` one, its framed channel becomes the pair's leg and `cell` learns the leg's datagram.
+pub(crate) fn leg_for_route(
+    link: Option<VolunteerLink>,
+    cell: &P2pPathCell,
+    current: bool,
+    route_id: u64,
+    datagrams: UdpSplittableTypes,
+) -> UdpSplittableTypes {
     let (datagrams, sender) = frame_for(link.as_ref(), datagrams);
     if let (Some(link), Some(sender), true) = (link, sender, current) {
         link.live_rtc(route_id, RtcLeg::spawn(sender));

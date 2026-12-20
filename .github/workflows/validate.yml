@@ -1603,6 +1603,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-ships-without-names.mjs
 
+      - name: The committed WASM ships no test surface
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wasm-ships-no-test-surface.mjs
+
       - name: Every group-chat handler asks an authorization gate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-group-handlers-are-authorized.mjs
