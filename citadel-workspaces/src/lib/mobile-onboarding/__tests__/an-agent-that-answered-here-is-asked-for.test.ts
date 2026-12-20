@@ -8,22 +8,25 @@
  * The reads are the page's I/O (IndexedDB, the standby's manifest), stood in for here; the
  * decision and the order of the reads run unmocked.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { unansweredFrom, type UnansweredReads } from '../page-transport-config';
 import { rememberingAnswers } from '../page-loopback';
 import type { CandidateAttempt, TransportCandidate } from '../transport-candidates';
+import type { StoreLease } from '../installed-lease';
 
 vi.mock('../lane-seams', () => ({ mobileSeam: (): null => null }));
 
-function reads(over: Partial<UnansweredReads>): UnansweredReads & { leaseRead: () => number } {
-  let leaseReads = 0;
+type CountedReads = UnansweredReads & { leaseRead: () => number };
+
+function reads(over: Partial<UnansweredReads>): CountedReads {
+  let leaseReads: number = 0;
   return {
     personChoseTheBrowser: (): boolean => false,
     answeredHere: async (): Promise<boolean> => false,
     storedHashes: async (): Promise<boolean> => false,
     inPageAgent: true,
     lastReady: () => 'undecided',
-    storeLease: async () => { leaseReads += 1; return { holder: 'in-page-agent', expiresAtMs: null }; },
+    storeLease: async (): Promise<StoreLease> => { leaseReads += 1; return { holder: 'in-page-agent', expiresAtMs: null }; },
     dated: (): void => undefined,
     leaseRead: (): number => leaseReads,
     ...over,
@@ -36,7 +39,7 @@ describe('an installed agent that answered on this browser before', () => {
   });
 
   it('is asked for where the page last ran its in-page agent, without starting a standby to read the store', async () => {
-    const r = reads({ answeredHere: async () => true, lastReady: () => 'worker' });
+    const r: CountedReads = reads({ answeredHere: async () => true, lastReady: () => 'worker' });
     expect(await unansweredFrom(r)).toBe('ask-the-person');
     expect(r.leaseRead()).toBe(0);
   });
@@ -52,7 +55,7 @@ describe('an installed agent that answered on this browser before', () => {
 });
 
 describe('a dial of the installed agent', () => {
-  const candidate = (result: CandidateAttempt): TransportCandidate => ({
+  const candidate: (result: CandidateAttempt) => TransportCandidate = (result: CandidateAttempt): TransportCandidate => ({
     id: 'loopback-websocket',
     mode: 'loopback',
     applies: (): boolean => true,
@@ -61,13 +64,13 @@ describe('a dial of the installed agent', () => {
   });
 
   it('that answers is remembered as an answer here', async () => {
-    const answered = vi.fn();
+    const answered: Mock<(c: TransportCandidate) => void> = vi.fn();
     await rememberingAnswers(candidate('answers'), answered).attempt();
     expect(answered).toHaveBeenCalledTimes(1);
   });
 
   it('that does not answer is not', async () => {
-    const answered = vi.fn();
+    const answered: Mock<(c: TransportCandidate) => void> = vi.fn();
     await rememberingAnswers(candidate('silent'), answered).attempt();
     expect(answered).not.toHaveBeenCalled();
   });
