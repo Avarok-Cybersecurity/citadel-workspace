@@ -1,7 +1,7 @@
 /**
  * The route a member's agent is told (control/wt/routes.mjs). The readings are the store's rows
- * handed in (the class's I/O boundary); the inventory is one where a relay runs the edge, since the
- * committed one has every edge off until the rollout.
+ * handed in (the class's I/O boundary); the inventory is the committed one with every edge turned
+ * on, so these tests do not change as the rollout turns relays on one at a time.
  */
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
@@ -37,8 +37,11 @@ describe("wtRoute", () => {
     expect(await routes({ wtRoutes: false }).route("alice")).toBeNull();
   });
 
-  it("is null for the committed inventory, where no relay runs the edge yet", async () => {
-    expect(await routes({ inv: inventory }).route("alice")).toBeNull();
+  it("never names a relay whose inventory entry leaves the edge off, however lightly loaded", async () => {
+    const only = (id) => ({ ...inventory, servers: inventory.servers.map((s) => ({ ...s, webtransport: s.id === id })) });
+    const edge = [beat("turn1"), beat("turn2", { active: 600 })];
+    expect((await routes({ inv: only("turn2"), edge }).route("alice"))?.relay_id).toBe("turn2");
+    expect(await routes({ inv: only("none"), edge }).route("alice")).toBeNull();
   });
 
   it("is null for a tenant the edges do not relay to, or before its slug is known", async () => {

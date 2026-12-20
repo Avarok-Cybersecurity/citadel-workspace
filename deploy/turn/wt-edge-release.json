@@ -2,6 +2,6 @@
   "$comment": "The WebTransport edge build every relay runs: a release of .github/workflows/wt-edge-release.yml, built and attested in CI, never on a server. setup.sh downloads `asset` of `tag` on the operator's machine and refuses it unless its SHA-256 is `sha256` and GitHub attests it; install-wt.sh checks the hash again on the server. Empty until the first release: nothing installs an edge before one is pinned here.",
   "version": "0.1.0",
   "tag": "wt-edge-v0.1.0",
-  "asset": "citadel-wt-edge-x86_64-unknown-linux-gnu",
-  "sha256": ""
+  "asset": "citadel-wt-edge-x86_64-linux",
+  "sha256": "17c6b763525593f1ed4053263d1c4496def5ac1bcd9c48a129beabe0bab516f7"
 }
