@@ -33,18 +33,25 @@ pub(super) fn volunteer_may_win(
         })
 }
 
-/// `candidates` without the volunteer paths that [`volunteer_may_win`] keeps out.
+/// `candidates` without the volunteer paths that [`volunteer_may_win`] keeps out; `rivals` are
+/// further usable paths that are not candidates (the path in use, on an upgrade).
 pub(super) fn admissible<'a>(
     candidates: &[&'a Candidate],
+    rivals: &[&Candidate],
     cfg: &PathSwitchConfig,
 ) -> Vec<&'a Candidate> {
+    let everyone: Vec<&Candidate> = candidates.iter().chain(rivals).copied().collect();
     candidates
         .iter()
         .copied()
-        .filter(|c| c.class != RankedPath::Volunteer || volunteer_may_win(c, candidates, cfg))
+        .filter(|c| c.class != RankedPath::Volunteer || volunteer_may_win(c, &everyone, cfg))
         .collect()
 }
 
 #[cfg(test)]
 #[path = "volunteer_rule_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "volunteer_rule_upgrade_tests.rs"]
+mod upgrade_tests;

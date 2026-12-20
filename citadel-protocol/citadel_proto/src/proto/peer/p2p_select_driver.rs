@@ -18,6 +18,7 @@
 use std::time::Duration;
 
 use citadel_io::time::Instant;
+use citadel_types::proto::volunteer::bypasses_dwell;
 use citadel_types::proto::{
     PathHealth, PathMeasurement, PathRanking, PathSelector, PathSwitchConfig, PathView, RankedPath,
     TrafficClass,
@@ -52,6 +53,16 @@ pub(crate) fn move_for(status: P2pPathStatus, to: RankedPath, movable: bool) -> 
         (P2pPath::ServerRelay, _) if !status.upgrading => Some(Move::Upgrade),
         _ => None,
     }
+}
+
+/// Whether a move may be made now: the last one has rested for `min_stay`, or the path in use
+/// cannot be waited on (a volunteer winding down takes its tunnel with it).
+pub(crate) fn may_act(
+    since_last: Option<Duration>,
+    current: PathHealth,
+    cfg: &PathSwitchConfig,
+) -> bool {
+    since_last.is_none_or(|d| d >= cfg.min_stay) || bypasses_dwell(current)
 }
 
 /// Starts the selection of `cell`'s connection; it ends with the connection.
@@ -122,7 +133,7 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
             }
         }
         cell.select_slot().publish(published);
-        let rested = acted.is_none_or(|at| at.elapsed() >= cfg.min_stay);
+        let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
         if let Some(action) = wanted
             .and_then(|to| move_for(status, to, movable))
             .filter(|_| rested)

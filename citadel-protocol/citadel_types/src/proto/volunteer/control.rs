@@ -15,7 +15,7 @@ use crate::proto::PathClasses;
 pub type RelayNonce = [u8; 32];
 
 /// Roughly how much room a volunteer has left: coarse, so it reveals little about its load.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Headroom {
     Low,
     Medium,

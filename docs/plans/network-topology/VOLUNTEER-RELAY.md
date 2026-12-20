@@ -1,6 +1,6 @@
 # Volunteer Mode: peer relaying through a mutual contact (A → B → C)
 
-Status: design 2026-12-16; VR1 (pure cores), VR2 (data plane) and VR3 (control plane and its session hookup) built on `feat/volunteer-relay`; VR4 next.
+Status: design 2026-12-16; VR1 (pure cores), VR2 (data plane) and VR3 (control plane and its session hookup) built on `feat/volunteer-relay`; VR4's decision cores built, wired to a live route with the VR2 data-plane step.
 Evidence is from `origin/master` at `d960ea8bc` (the SDK, agent and UI are folded into the parent repo there). Paths are relative to the repo root.
 Builds on `DESIGN.md` in this directory (the live topology graph, the rank formula, `PathSwitchConfig` hysteresis and relay-first calls) and on the owner's decisions of 2026-12-16 (memory `network-topology-decisions-2026-12-16`).
 
@@ -361,6 +361,17 @@ The rank formula is unchanged from `DESIGN.md` §2.5: `rank = rtt + 2·jitter + 
 **Hysteresis.**
 - Switching *to* PeerRelay follows `PathSwitchConfig`: at least 20 % and 15 ms better, sustained for 10 s, with a 30 s minimum stay.
 - A volunteer's graceful `Closing` bypasses the dwell, as degradation does.
+
+### 2.6a As built (VR4)
+
+- **The path in use is a rival too.** An opportunistic upgrade compares a volunteer against the healthy current path, as well as the other candidates, on both round trip and loss. Before this fix, a volunteer with a faster round trip but more loss than the current path could win an upgrade. A failed or drained current path is not a rival.
+- **What the gate sees.** A tunnel becomes a candidate (`volunteer_view`) carrying its route's own measurement, passed through untouched. `TunnelRoute` has no field for the volunteer's reported round-trip bucket, so the bucket cannot reach selection. Until the route's sealed probe and sampler give it figures, the tunnel is unmeasured and never chosen automatically, not even as the only alternative to the server relay.
+- **Per class.** Messages ride it only if the volunteer granted Msg and the stamped plan allows PeerRelay for Msg. Media is the same with Media.
+- **Leaving.** A volunteer winding down marks its route `Draining(VolunteerWithdrawing)`. Leaving it skips the driver's rest between moves. Nothing else does.
+- **Which volunteers to ask** (`forwarders_to_try`). A volunteer must have advertised, be at the gate, and hold a direct route to us with a *measured* round trip; an unmeasured route is left out rather than ranked by guess. Candidates are ordered by that round trip, then by headroom. A target that is already direct, below the gate or not live gets no tunnel. The requester's limiter still caps how many run and how often.
+- **Relay health (S5)** (`relay_fault`). It convicts a volunteer when the tunnel's loss is at least 5 %, measured for at least `sustain`, while the leg to the volunteer loses at most 1 %. Unmeasured or brief loss never convicts. The pair then avoids that volunteer for that target for 30 minutes, locally.
+- **Not yet wired:** the explorer and the candidate. They need a tunnel route to select, so they land with the VR2 data-plane step, together with `P2pPath::PeerRelay`.
+- **Not built:** the server graph as a candidate source (§2.2, source 2).
 
 ### 2.7 Interaction with relay-first calls
 

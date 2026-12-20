@@ -166,3 +166,22 @@ fn call_step(
 
 #[path = "p2p_select_driver_moves_tests.rs"]
 mod moves;
+
+#[test]
+fn moves_rest_for_min_stay_unless_a_volunteer_is_winding_down() {
+    use citadel_types::proto::DrainReason;
+    let cfg = PathSwitchConfig::OWNER_DEFAULT;
+    let soon = Some(cfg.min_stay - Duration::from_millis(1));
+    assert!(super::may_act(None, PathHealth::Working, &cfg));
+    assert!(super::may_act(
+        Some(cfg.min_stay),
+        PathHealth::Working,
+        &cfg
+    ));
+    assert!(!super::may_act(soon, PathHealth::Working, &cfg));
+    assert!(!super::may_act(soon, PathHealth::Failed, &cfg));
+    let relay_ending = PathHealth::Draining(DrainReason::RelayShuttingDown);
+    assert!(!super::may_act(soon, relay_ending, &cfg));
+    let withdrawing = PathHealth::Draining(DrainReason::VolunteerWithdrawing);
+    assert!(super::may_act(soon, withdrawing, &cfg));
+}
