@@ -95,6 +95,8 @@ impl<R: Ratchet, Fcm: Ratchet> BackendConnection<R, Fcm> for MemoryBackend<R, Fc
     async fn adopt_account_record(&self, record: Vec<u8>) -> Result<u64, AccountError> {
         let cnac = ClientNetworkAccount::<R, Fcm>::deserialize_from_owned_vector(record)?;
         let cid = cnac.get_cid();
+        let held = self.clients.read().get(&cid).cloned();
+        super::adopted_mutuals::keep_held_mutuals(&cnac, held.as_ref());
         self.save_cnac(&cnac).await?;
         Ok(cid)
     }

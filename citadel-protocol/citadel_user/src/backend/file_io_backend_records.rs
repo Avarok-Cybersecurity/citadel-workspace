@@ -42,6 +42,8 @@ impl<R: Ratchet, Fcm: Ratchet> FileIOBackend<R, Fcm> {
         // A write under way finishes first, and one that waits finds this account, not the one
         // it replaces.
         let _turn = self.write_order.turn(cid).await;
+        let held = self.memory_backend.get_cnac_by_cid(cid).await?;
+        super::super::adopted_mutuals::keep_held_mutuals(&cnac, held.as_ref());
         self.write_in_turn(&cnac).await?;
         self.memory_backend.save_cnac(&cnac).await?;
         Ok(cid)
