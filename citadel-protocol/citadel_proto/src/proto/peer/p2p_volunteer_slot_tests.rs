@@ -82,3 +82,18 @@ fn only_the_held_route_winds_down() {
     slot.closing(epoch);
     assert!(slot.route().unwrap().closing);
 }
+
+#[test]
+fn the_volunteer_carrying_a_taken_route_is_named_only_while_the_path_is_peer_relay() {
+    use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
+    let cell = P2pPathCell::server_relayed();
+    let _ = cell.volunteer_slot().held(7, msg());
+    assert_eq!(cell.volunteer_via(), None, "held, not taken");
+    cell.volunteer_slot().taken();
+    assert!(cell.volunteer_slot().route().is_none(), "no longer held");
+    assert_eq!(cell.volunteer_via(), None, "not on the route yet");
+    cell.set(P2pRoute::PeerRelay);
+    assert_eq!(cell.volunteer_via(), Some(7));
+    cell.set(P2pRoute::Direct);
+    assert_eq!(cell.volunteer_via(), None, "left it");
+}

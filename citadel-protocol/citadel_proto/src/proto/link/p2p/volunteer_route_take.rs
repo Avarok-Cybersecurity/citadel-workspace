@@ -27,7 +27,7 @@ pub(crate) async fn take_stage<R: Ratchet, T: PlatformOps>(
     let failed = |failure| PathFailure { stage: at, failure };
     let held = ctx.volunteer_route.take();
     let held = held.ok_or(failed(StageFailure::Unsupported))?;
-    ctx.cell.volunteer_slot().cleared();
+    ctx.cell.volunteer_slot().taken();
     let (mut path, local) = held.into_route();
     confirm_taken(&mut path.stream, stage.timeout)
         .await

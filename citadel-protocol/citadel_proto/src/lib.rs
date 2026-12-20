@@ -707,6 +707,8 @@ pub mod prelude {
     pub use crate::proto::peer::volunteer::driver::VolunteerReport;
     pub use crate::proto::peer::volunteer::facts::TrustedNodeCheck;
     pub use crate::proto::remote::*;
+    /// Volunteer relaying's settings and events, for an application that offers Volunteer Mode.
+    pub use citadel_types::proto::volunteer as volunteer_relay;
 
     pub use crate::auth::AuthenticationRequest;
     pub use crate::proto::misc::primary_frame::MAX_PRIMARY_FRAME_LEN;

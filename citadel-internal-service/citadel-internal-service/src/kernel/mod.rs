@@ -81,6 +81,7 @@ pub(crate) mod resume;
 pub(crate) mod retry_notice;
 pub mod supervisor;
 pub(crate) mod topology;
+pub(crate) mod volunteer;
 
 use reconnect::policy::ReconnectPolicy;
 pub(crate) mod account_server;

@@ -1,0 +1,88 @@
+//! `GetVolunteerSettings` and `SetVolunteerSettings`: an account's Volunteer Mode and consent on
+//! this agent (kernel/volunteer), for the session's own windows only. A change is saved, then
+//! given to the session at once.
+
+use crate::kernel::conversations::kv::{ConversationKv, HostKv};
+use crate::kernel::requests::HandledRequestResult;
+use crate::kernel::volunteer::{apply, store};
+use crate::kernel::CitadelWorkspaceService;
+use citadel_internal_service_connector::io_interface::IOInterface;
+use citadel_internal_service_types::{
+    InternalServiceRequest, InternalServiceResponse, VolunteerSettings, VolunteerSettingsFailure,
+    VolunteerSettingsInfo,
+};
+use citadel_sdk::prelude::Ratchet;
+use futures::future::BoxFuture;
+use uuid::Uuid;
+
+pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    uuid: Uuid,
+    request: InternalServiceRequest,
+) -> Option<HandledRequestResult> {
+    let Some(cid) = request.session_cid() else {
+        unreachable!("dispatched by variant")
+    };
+    let store = HostKv::account(this.host_io(), cid);
+    let give = |cid, settings| -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            apply::give(this, cid, settings)
+                .await
+                .map_err(|why| why.to_string())
+        })
+    };
+    let response = respond(&store, this.attached(cid, uuid), request, give).await;
+    Some(HandledRequestResult { response, uuid })
+}
+
+/// The answer, for a caller that is or is not attached to the session the request names;
+/// `give` hands a saved choice to the session.
+pub(crate) async fn respond<'a>(
+    store: &dyn ConversationKv,
+    attached: bool,
+    request: InternalServiceRequest,
+    give: impl FnOnce(u64, VolunteerSettings) -> BoxFuture<'a, Result<(), String>>,
+) -> InternalServiceResponse {
+    let (request_id, cid, set) = match request {
+        InternalServiceRequest::GetVolunteerSettings { request_id, cid } => (request_id, cid, None),
+        InternalServiceRequest::SetVolunteerSettings {
+            request_id,
+            cid,
+            settings,
+        } => (request_id, cid, Some(settings)),
+        _ => unreachable!("dispatched by variant"),
+    };
+    let failure = |message: String| {
+        InternalServiceResponse::VolunteerSettingsFailure(VolunteerSettingsFailure {
+            cid,
+            request_id: Some(request_id),
+            message,
+        })
+    };
+    if !attached {
+        return failure("The session is not this connection's".to_string());
+    }
+    let settled = match set {
+        Some(settings) => match store::save(store, settings).await {
+            Ok(()) => give(cid, settings)
+                .await
+                .map(|()| settings)
+                .map_err(|why| format!("Saved, but not applied: {why}")),
+            Err(why) => Err(format!("The setting was not saved: {why}")),
+        },
+        None => store::load(store).await,
+    };
+    match settled {
+        Ok(settings) => InternalServiceResponse::VolunteerSettings(VolunteerSettingsInfo {
+            cid,
+            request_id: Some(request_id),
+            settings,
+            can_volunteer: apply::CAN_VOLUNTEER,
+        }),
+        Err(why) => failure(why),
+    }
+}
+
+#[cfg(test)]
+#[path = "volunteer_tests.rs"]
+mod tests;

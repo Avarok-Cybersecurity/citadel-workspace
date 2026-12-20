@@ -181,6 +181,8 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
 pub(crate) struct RouteFacts {
     pub(crate) relay: Option<RelayReport>,
     pub(crate) rtt_ms: Option<u32>,
+    /// The volunteer forwarding a PeerRelay route.
+    pub(crate) via: Option<u64>,
 }
 
 impl RouteFacts {
@@ -191,6 +193,7 @@ impl RouteFacts {
             rtt_ms: cell
                 .smoothed_rtt()
                 .map(|rtt| u32::try_from(rtt.as_millis()).unwrap_or(u32::MAX)),
+            via: cell.volunteer_via(),
         }
     }
 }
@@ -217,6 +220,9 @@ pub(crate) fn notification(
             relayed_both: on_turn && status.relayed_both,
             relay: facts.relay.filter(|_| on_turn),
             rtt_ms: facts.rtt_ms,
+            via: facts
+                .via
+                .filter(|_| status.path == citadel_sdk::prelude::P2pPath::PeerRelay),
         },
     ))
 }

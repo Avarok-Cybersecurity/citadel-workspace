@@ -15,9 +15,10 @@ export type IceServersGrant = Extract<WorkspaceProtocolResponse, { IceServers: u
 /**
  * A path report as the agent sends it; `upgrading` means a background upgrade may still move it off a relay.
  * A change also says, when known, which relay carries a TURN path, whether both peers relay, and the
- * path's smoothed round trip; a PeerConnectSuccess and an older agent say none of it.
+ * path's smoothed round trip, and which workspace member volunteers a peer_relay path (by CID);
+ * a PeerConnectSuccess and an older agent say none of it.
  */
-export type PeerPathReport = Pick<PeerPathChangedNotification, 'path' | 'upgrading' | 'relayed_both' | 'relay' | 'rtt_ms'>;
+export type PeerPathReport = Pick<PeerPathChangedNotification, 'path' | 'upgrading' | 'relayed_both' | 'relay' | 'rtt_ms' | 'via'>;
 
 /** The workspace server's answer to `GetIceServers`, narrowed. */
 export type IceServersAnswer =

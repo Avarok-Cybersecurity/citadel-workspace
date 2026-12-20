@@ -71,6 +71,7 @@ mod supervisor;
 mod topology;
 mod turn;
 mod turn_test;
+mod volunteer;
 pub use chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 mod updates;
 pub mod wire_bytes;
@@ -159,6 +160,11 @@ pub use turn_test::{
     TurnTestResponse, TurnTestTransport,
 };
 pub use updates::{UpdateAvailable, UpdateInstall, UpdateStatus};
+pub use volunteer::{
+    PeerRelayConsent, VolunteerBandwidth, VolunteerMode, VolunteerSettings,
+    VolunteerSettingsFailure, VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent,
+    VolunteerTunnelNotification,
+};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -959,6 +965,10 @@ pub struct PeerPathChangedNotification {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub rtt_ms: Option<u32>,
+    /// On a `peer_relay` path, the workspace member (by CID) forwarding it; the app names them.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "bigint | null", optional))]
+    pub via: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1483,6 +1493,9 @@ pub enum InternalServiceResponse {
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
     AppsAgentSettingsFailure(AppsAgentSettingsFailure),
+    VolunteerSettings(VolunteerSettingsInfo),
+    VolunteerSettingsFailure(VolunteerSettingsFailure),
+    VolunteerTunnelNotification(VolunteerTunnelNotification),
     AppNoticeAccepted(AppNoticeAccepted),
     AppNoticeFailure(AppNoticeFailure),
     AppNoticeNotification(Box<AppNoticeNotification>),
@@ -2368,6 +2381,20 @@ pub enum InternalServiceRequest {
         cid: u64,
         private_network: bool,
     },
+    /// This account's Volunteer Mode and consent on this agent; answered with
+    /// `VolunteerSettings` or `VolunteerSettingsFailure`.
+    GetVolunteerSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Saves and applies them at once to the session; answered as `GetVolunteerSettings` is.
+    SetVolunteerSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        settings: VolunteerSettings,
+    },
     /// Show an app's notice natively now (kernel/reminders); answered with `AppNoticeAccepted`,
     /// or `AppNoticeFailure` (`Unheard`: the page shows it itself).
     AppNoticePost {
@@ -3189,6 +3216,8 @@ impl InternalServiceRequest {
             | Self::AppSessionClose { cid, .. }
             | Self::AppsGetAgentSettings { cid, .. }
             | Self::AppsSetAgentSettings { cid, .. }
+            | Self::GetVolunteerSettings { cid, .. }
+            | Self::SetVolunteerSettings { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.

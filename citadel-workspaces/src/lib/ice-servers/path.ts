@@ -27,6 +27,7 @@ export function parsePeerPathReport(value: unknown): PeerPathReport | null {
     const label: string | null = shownName(relay?.label);
     if (label !== null) report.relay = { label, region: shownName(relay?.region) };
   }
+  if (path === 'peer_relay' && typeof v.via === 'bigint') report.via = v.via;
   const rtt: unknown = v.rtt_ms;
   if (typeof rtt === 'number' && Number.isInteger(rtt) && rtt >= 0) report.rtt_ms = rtt;
   return report;

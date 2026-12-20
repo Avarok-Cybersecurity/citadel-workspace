@@ -13,6 +13,8 @@ use citadel_types::proto::volunteer::TunnelRoute;
 use citadel_types::proto::{LinkEstimator, PathClasses};
 use serde::{Deserialize, Serialize};
 
+use super::p2p_path::{P2pPath, P2pPathCell};
+
 #[derive(Debug, Default)]
 struct HeldState {
     /// The volunteer forwarding the held route, and the classes it granted.
@@ -40,6 +42,8 @@ pub(crate) struct VolunteerSlot {
     mine: watch::Sender<Option<RouteWant>>,
     /// What the peer last told this end.
     theirs: Mutex<Option<RouteWant>>,
+    /// The volunteer forwarding the route a PeerRelay stage last took.
+    carrying: Mutex<Option<u64>>,
     origin: Instant,
 }
 
@@ -50,6 +54,7 @@ impl Default for VolunteerSlot {
             wanted: AtomicBool::new(false),
             mine: watch::Sender::new(None),
             theirs: Mutex::new(None),
+            carrying: Mutex::new(None),
             origin: Instant::now(),
         }
     }
@@ -103,6 +108,17 @@ impl VolunteerSlot {
         };
         drop(state);
         self.announce();
+    }
+
+    /// A PeerRelay stage took the held route: it is no longer held, and its volunteer now
+    /// carries the connection whenever its path is [`P2pPath::PeerRelay`].
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(dead_code, reason = "a browser's pairs run no manager")
+    )]
+    pub(crate) fn taken(&self) {
+        *self.carrying.lock() = self.forwarder();
+        self.cleared();
     }
 
     /// The volunteer is winding route `epoch` down.
@@ -207,6 +223,15 @@ impl VolunteerSlot {
             measurement: state.estimate.measurement(self.origin.elapsed()),
             closing: state.closing,
         })
+    }
+}
+
+impl P2pPathCell {
+    /// The volunteer (by CID) forwarding this connection's route while its path is
+    /// [`P2pPath::PeerRelay`]; `None` on every other path.
+    pub fn volunteer_via(&self) -> Option<u64> {
+        let on = self.get() == P2pPath::PeerRelay;
+        on.then(|| *self.volunteer_slot().carrying.lock()).flatten()
     }
 }
 
