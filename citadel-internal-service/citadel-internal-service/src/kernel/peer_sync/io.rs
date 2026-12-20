@@ -1,10 +1,13 @@
 //! Where the sync reads and writes: the agent's local peer list and the server's (SBIO).
 
 use crate::kernel::requests::peer::{peers_from_response, query_server_peer_list};
+use crate::kernel::session_route::SessionRoute;
 use async_trait::async_trait;
+use citadel_internal_service_types::{ContactsRemovedNotification, InternalServiceResponse};
 use citadel_sdk::prelude::{
     ClientConnectionType, MutualPeer, NodeRemote, NodeResult, PeerEvent, PeerSignal, Ratchet,
 };
+use citadel_sdk::types::proto::EndedPair;
 
 #[async_trait]
 pub(crate) trait MutualsIo: Send + Sync {
@@ -14,11 +17,18 @@ pub(crate) trait MutualsIo: Send + Sync {
     async fn server(&self) -> Result<Vec<MutualPeer>, String>;
     /// Replaces the local list.
     async fn store(&self, list: Vec<MutualPeer>) -> Result<(), String>;
+    /// The pairs the server kept as ended (`GetEndedPairs`); `None` when it keeps none or is too
+    /// old to be asked.
+    async fn ended(&self) -> Result<Option<Vec<EndedPair>>, String>;
+    /// Tells the session's windows which contacts were removed.
+    fn tell(&self, notice: ContactsRemovedNotification);
 }
 
 pub(crate) struct RemoteMutuals<'a, R: Ratchet> {
     pub remote: &'a NodeRemote<R>,
     pub cid: u64,
+    /// The session's windows; `None` when it has none to tell.
+    pub windows: Option<SessionRoute>,
 }
 
 #[async_trait]
@@ -69,5 +79,28 @@ impl<R: Ratchet> MutualsIo for RemoteMutuals<'_, R> {
             .synchronize_hyperlan_peer_list_as_client(&cnac, list)
             .await
             .map_err(|err| format!("the peer list could not be stored: {err:?}"))
+    }
+
+    async fn ended(&self) -> Result<Option<Vec<EndedPair>>, String> {
+        let signal = PeerSignal::GetEndedPairs {
+            session_cid: self.cid,
+            ended: None,
+        };
+        query_server_peer_list(self.remote, self.cid, signal, |event| match event {
+            NodeResult::PeerEvent(PeerEvent {
+                event: PeerSignal::GetEndedPairs { ended, .. },
+                ..
+            }) => Some(Ok(ended)),
+            _ => None,
+        })
+        .await
+        .map_err(|err| format!("the server could not be asked: {}", err.into_string()))
+    }
+
+    fn tell(&self, notice: ContactsRemovedNotification) {
+        if let Some(windows) = &self.windows {
+            let _reached =
+                windows.send(InternalServiceResponse::ContactsRemovedNotification(notice));
+        }
     }
 }

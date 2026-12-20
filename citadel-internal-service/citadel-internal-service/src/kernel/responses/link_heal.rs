@@ -30,7 +30,8 @@ pub(super) fn handle<T: IOInterface + Sync, R: Ratchet>(
         standby.healed(event.session_cid);
     }
     if let (HealStep::Reattached, Some(remote)) = (&event.step, this.remote.as_ref()) {
-        crate::kernel::peer_sync::sync_after_connect(remote, event.session_cid);
+        let windows = crate::kernel::membership::windows_of(this, event.session_cid);
+        crate::kernel::peer_sync::sync_after_connect(remote, event.session_cid, windows);
     }
     if let Some(status) = link_status_of(&event.step) {
         this.supervisors

@@ -11,13 +11,15 @@
 //! missing here, and each restore is that bug's signature.
 
 mod io;
+mod notice;
 mod reconcile;
 
 pub(crate) use io::MutualsIo;
 pub(crate) use reconcile::Reconciled;
 
+use crate::kernel::session_route::SessionRoute;
 use citadel_sdk::logging::{info, warn};
-use citadel_sdk::prelude::{NodeRemote, Ratchet};
+use citadel_sdk::prelude::{MutualPeer, NodeRemote, Ratchet};
 
 pub(crate) const LOG_TARGET: &str = "citadel::supervisor";
 
@@ -41,12 +43,19 @@ impl SyncCause {
 
 /// Brings `cid`'s local peer list to the server's. Where the server cannot be asked, or the list
 /// cannot be read or stored, the local list is left as it is (never emptied) and `Err` says why.
+/// Contacts it removes are told to `windows`, with who removed each where the server kept it.
 pub(crate) async fn sync_mutuals<R: Ratchet>(
     remote: &NodeRemote<R>,
     cid: u64,
     cause: SyncCause,
+    windows: Option<SessionRoute>,
 ) -> Result<Reconciled, String> {
-    sync_with(&io::RemoteMutuals { remote, cid }, cid, cause).await
+    let io = io::RemoteMutuals {
+        remote,
+        cid,
+        windows,
+    };
+    sync_with(&io, cid, cause).await
 }
 
 pub(crate) async fn sync_with(
@@ -55,6 +64,12 @@ pub(crate) async fn sync_with(
     cause: SyncCause,
 ) -> Result<Reconciled, String> {
     let synced = try_sync(io).await;
+    if let Ok((synced, before)) = &synced {
+        if !synced.removed.is_empty() {
+            tell_removed(io, cid, before, &synced.removed).await;
+        }
+    }
+    let synced = synced.map(|(synced, _before)| synced);
     match &synced {
         Ok(synced) if synced.changed() => {
             let (count, restored, removed) = (
@@ -79,7 +94,8 @@ pub(crate) async fn sync_with(
     synced
 }
 
-async fn try_sync(io: &dyn MutualsIo) -> Result<Reconciled, String> {
+/// The reconciled list, and the local list it started from (for the removed contacts' names).
+async fn try_sync(io: &dyn MutualsIo) -> Result<(Reconciled, Vec<MutualPeer>), String> {
     let before = io.local().await?;
     let server = io.server().await?;
     let now = io.local().await?;
@@ -87,17 +103,35 @@ async fn try_sync(io: &dyn MutualsIo) -> Result<Reconciled, String> {
     if synced.changed() {
         io.store(synced.list.clone()).await?;
     }
-    Ok(synced)
+    Ok((synced, before))
+}
+
+/// The windows are told every removal; a server that cannot say why leaves the reason unknown.
+async fn tell_removed(io: &dyn MutualsIo, cid: u64, before: &[MutualPeer], removed: &[u64]) {
+    let ended = io.ended().await.unwrap_or_else(|why| {
+        warn!(target: LOG_TARGET, "who removed {} contact(s) is unknown: {why}", removed.len());
+        None
+    });
+    io.tell(notice::removal_notice(
+        cid,
+        before,
+        removed,
+        ended.as_deref(),
+    ));
 }
 
 /// A session of `cid` came up, by any path: the list is brought to the server's in the background,
 /// so the connect does not wait on the question.
-pub(crate) fn sync_after_connect<R: Ratchet>(remote: &NodeRemote<R>, cid: u64) {
+pub(crate) fn sync_after_connect<R: Ratchet>(
+    remote: &NodeRemote<R>,
+    cid: u64,
+    windows: Option<SessionRoute>,
+) {
     let remote = remote.clone();
     let _detached = crate::telemetry::span::spawn_in_span(
         crate::telemetry::span::session_span(cid),
         async move {
-            let _synced = sync_mutuals(&remote, cid, SyncCause::Connected).await;
+            let _synced = sync_mutuals(&remote, cid, SyncCause::Connected, windows).await;
         },
     );
 }
