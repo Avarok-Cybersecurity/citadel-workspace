@@ -83,14 +83,17 @@ test('the rest of citadel-internal-service does too, whatever is added to it', (
     `${HERE}/citadel-internal-service/e2e/file.rs`,
     `${HERE}/a-new-crate/src/transport/mod.rs`,
     `${HERE}/a-new-crate/tests/file.rs`,
-    `${HERE}/citadel-internal-service/tests/file.rs`,
+    `${HERE}/citadel-internal-service/tests/common/src/lib.rs`,
+    `${HERE}/citadel-internal-service/tests/common/Cargo.toml`,
+    `${HERE}/citadel-internal-service/tests/fixtures/updater/latest.json`,
+    `${HERE}/citadel-internal-service/tests/a-new-folder/file.rs`,
     `${HERE}/intersession-layer-messaging/a-new-folder/file.rs`,
     `${HERE}/ci/check-docker-copies-every-member.mjs`,
     `${HERE}/ci/a-new-file.sh`,
   ]) assert.ok(isAgentChange(path), path);
 });
 
-test('the page-only client sources, the E2E page and the messaging layer\'s tests do not', () => {
+test('the page-only client sources, the E2E page and the integration tests do not', () => {
   for (const path of [
     `${CLIENT}/src/index.ts`,
     `${CLIENT}/src/transport/worker-agent.ts`,
@@ -98,6 +101,8 @@ test('the page-only client sources, the E2E page and the messaging layer\'s test
     `${HERE}/citadel-internal-service-wasm-agent/e2e/page.js`,
     `${HERE}/intersession-layer-messaging/tests/piggybacked_acks.rs`,
     `${HERE}/intersession-layer-messaging/tests/support/mod.rs`,
+    `${HERE}/citadel-internal-service/tests/file.rs`,
+    `${HERE}/citadel-internal-service/tests/wt_upgrade_support/each_once.rs`,
     `${HERE}/ci/Dockerfile.websocket-server`,
     `${HERE}/ci/docker-compose.test.yml`,
     'citadel-workspaces/src/App.tsx',
@@ -111,12 +116,15 @@ test('the one thing the builds read of the client is where they read it', () => 
   assert.deepEqual(IN_NO_AGENT.filter((spec) => spec.includes('src/types')), []);
 });
 
-test('no source takes a file out of the messaging layer\'s tests', () => {
-  const TESTS = `${HERE}/intersession-layer-messaging/tests/`;
+test('no source takes a file out of the excluded tests', () => {
+  const ILM_TESTS = `${HERE}/intersession-layer-messaging/tests/`;
+  const AGENT_TESTS = `${HERE}/citadel-internal-service/tests/`;
+  const excluded = (file) => file.startsWith(ILM_TESTS)
+    || (file.startsWith(AGENT_TESTS) && /^[^/]+\.rs$|^[^/]+_support\//.test(file.slice(AGENT_TESTS.length)));
   const takes = git(SCRATCH, `--git-dir=${gitDir}`, 'grep', '-E', String.raw`(include(_str|_bytes)?!\(|#\[path *= *)"[^"]+"`, 'HEAD', '--', '*.rs')
     .split('\n')
     .map((line) => /^HEAD:([^:]+):.*(?:include\w*!\(|path *= *)"([^"]+)"/.exec(line))
     .map(([, from, path]) => ({ from, file: join(dirname(from), path) }));
   assert.ok(takes.some((t) => t.file.includes('/tests/fixtures/')), 'the search finds the updater\'s fixtures');
-  assert.deepEqual(takes.filter((t) => t.file.startsWith(TESTS) && !t.from.startsWith(TESTS)), []);
+  assert.deepEqual(takes.filter((t) => excluded(t.file) && !excluded(t.from)), []);
 });
