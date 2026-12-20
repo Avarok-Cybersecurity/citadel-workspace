@@ -26,6 +26,7 @@ pub(crate) fn spawn(cell: P2pPathCell, conn: Connection) {
             if !cell.observe_link(epoch, read) {
                 return;
             }
+            cell.observe_datagram(epoch, conn.max_datagram_size());
         }
     });
 }

@@ -28,6 +28,7 @@ use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
+use crate::proto::peer::volunteer::pair as volunteer;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::peer::webrtc_path::transports::quic_proof;
 use crate::proto::remote::Ticket;
@@ -86,7 +87,12 @@ pub(crate) fn link_plan(plan: &P2pPlan, direct_impossible: bool) -> PathPlan {
 impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
     /// Runs the pair's manager on the registered endpoint until the connection ends. `quic_proof`
     /// is what the peer can prove of its QUIC connections' certificates.
-    pub(crate) async fn run(self, app: NetworkEndpoint, quic_proof: PeerProof) {
+    pub(crate) async fn run(
+        self,
+        app: NetworkEndpoint,
+        quic_proof: PeerProof,
+        peer_protocol_version: Option<u32>,
+    ) {
         let local_cid = self.peer_connection_type.get_original_session_cid();
         let peer_cid = self.peer_connection_type.get_original_target_cid();
         let peer_nat = self.peer_nat_info.peer_nat.class();
@@ -121,8 +127,11 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
                 return;
             }
         };
-        let Some(kernel_tx) =
-            CitadelSession::upgrade_weak(&self.session).map(|session| session.kernel_tx.clone())
+        let Some((kernel_tx, volunteer_hubs)) =
+            CitadelSession::upgrade_weak(&self.session).map(|session| {
+                let hubs = session.session_manager.volunteer_hubs();
+                (session.kernel_tx.clone(), hubs.subscribe(local_cid))
+            })
         else {
             log::trace!(target: "citadel", "P2P link to {peer_cid}: the session ended before its manager started");
             return;
@@ -137,6 +146,8 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let plan = link_plan(&self.plan, self.direct_impossible);
         let ports = P2pPorts::new(app.clone(), plan, peer_cid, self.rebinder, sink);
         let (offer_app, latest) = (app.clone(), self.endpoint_ratchet.version());
+        let volunteer_app = app.clone();
+        let volunteer_cell = self.cell.clone();
         let ctx = P2pLinkContext {
             session: self.session,
             session_cid: self.session_cid,
@@ -182,6 +193,21 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             self.cell.clone(),
             moves,
         );
+        let volunteer = async {
+            if volunteer::takes_part(peer_protocol_version) {
+                let (app, hubs, cell) = (&volunteer_app, volunteer_hubs, volunteer_cell);
+                volunteer::serve(app, hubs, peer_cid, peer_protocol_version, cell).await;
+            }
+        };
+        // The pair's volunteer part lives no longer than its manager.
+        let managed = async move {
+            futures::pin_mut!(managed, volunteer);
+            if let futures::future::Either::Right(((), managed)) =
+                futures::future::select(managed, volunteer).await
+            {
+                managed.await;
+            }
+        };
         let ((), ()) = futures::join!(offers, managed);
     }
 }
@@ -196,8 +222,12 @@ pub(crate) async fn hand_over<R: Ratchet, T: PlatformOps>(
     let agreed = super::agree::agree_mode(app, managed.is_some(), peer_protocol_version).await;
     match (agreed, managed) {
         (true, Some(pair)) => {
-            pair.run(app.clone(), quic_proof(peer_protocol_version))
-                .await;
+            pair.run(
+                app.clone(),
+                quic_proof(peer_protocol_version),
+                peer_protocol_version,
+            )
+            .await;
             true
         }
         _ => false,

@@ -168,9 +168,12 @@ pub(crate) mod quic_binding;
 pub(crate) mod turn_p2p;
 #[cfg(not(target_family = "wasm"))]
 mod turn_rendezvous;
-// Nothing constructs the driver yet: the session hands it its links in the next step
-// (VOLUNTEER-RELAY.md §5.1, VR3 hookup). Remove this once a session runs it.
-#[cfg_attr(not(test), allow(dead_code))]
+// A browser has no managed pairs: its peers' links are WebRTC, which join the hub with the
+// data plane (VOLUNTEER-RELAY.md §5.1, VR4). Until then nothing on wasm feeds a hub.
+#[cfg_attr(
+    target_family = "wasm",
+    allow(dead_code, reason = "browser links join the hub in VR4")
+)]
 pub(crate) mod volunteer;
 
 pub(crate) mod hole_punch_compat_sink_stream;

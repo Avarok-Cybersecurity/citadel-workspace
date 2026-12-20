@@ -818,6 +818,26 @@ pub trait ProtocolRemoteExt<R: Ratchet>: Remote<R> {
         crate::server_probe::repath_session(self, cid).await
     }
 
+    /// Gives session `cid` its volunteer-relaying settings, or new ones at runtime. Until a
+    /// session has them it takes no part: it neither forwards for its peers nor asks a peer to
+    /// carry it. `trusted_node` tells whether a peer belongs to a trusted node, for a
+    /// `RelayScope::TrustedNode` scope; without it that scope admits nobody. What the session's
+    /// relaying does then arrives as `NodeResult::Volunteer`.
+    async fn set_volunteer_relay(
+        &self,
+        cid: u64,
+        settings: citadel_types::proto::volunteer::NodeSettings,
+        trusted_node: Option<TrustedNodeCheck>,
+    ) -> Result<(), NetworkError> {
+        self.send(NodeRequest::SetVolunteerRelay(SetVolunteerRelay {
+            session_cid: cid,
+            settings,
+            trusted_node,
+        }))
+        .await
+        .map(|_| ())
+    }
+
     /// Returns all the active sessions in the protocol, including all P2P connections hierarchically placed as children to C2S
     /// connections
     async fn sessions(&self) -> Result<ActiveSessions, NetworkError> {

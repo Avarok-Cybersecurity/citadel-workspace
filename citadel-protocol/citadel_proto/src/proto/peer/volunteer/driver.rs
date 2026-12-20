@@ -49,6 +49,11 @@ pub(crate) enum DriverInput {
         from: u64,
         frame: Vec<u8>,
     },
+    /// Asked for by the path explorer, or a pin (VR4).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the path explorer starts attempts in VR4")
+    )]
     Attempt {
         target: u64,
         forwarder: u64,
@@ -56,6 +61,8 @@ pub(crate) enum DriverInput {
         est_kbps: u32,
     },
     Settings(NodeSettings),
+    /// A pair's facts changed or it went away: tunnels over a leg no longer usable close.
+    LegsChanged,
 }
 
 pub(crate) struct Driver<L: Leg, S: ControlSink, D: PeerDirectory> {
@@ -128,6 +135,7 @@ impl<L: Leg, S: ControlSink, D: PeerDirectory> Driver<L, S, D> {
                     }
                 }
             }
+            DriverInput::LegsChanged => self.node.lock().on_legs_changed(&self.dir, now),
             DriverInput::Settings(settings) => {
                 let closed = self.node.lock().set_settings(settings, now);
                 NodeStep {

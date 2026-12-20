@@ -51,7 +51,9 @@ pub(crate) mod resume_relayed;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod resume_steps;
 #[cfg(not(target_family = "wasm"))]
-mod sampler;
+pub(crate) mod sampler;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod sampler_tests;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod standby;
 #[cfg(not(target_family = "wasm"))]

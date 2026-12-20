@@ -704,6 +704,8 @@ pub mod prelude {
 
     pub use crate::proto::node_request::*;
     pub use crate::proto::node_result::*;
+    pub use crate::proto::peer::volunteer::driver::VolunteerReport;
+    pub use crate::proto::peer::volunteer::facts::TrustedNodeCheck;
     pub use crate::proto::remote::*;
 
     pub use crate::auth::AuthenticationRequest;

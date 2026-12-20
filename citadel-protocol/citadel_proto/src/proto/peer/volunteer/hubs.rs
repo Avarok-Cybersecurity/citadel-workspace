@@ -1,0 +1,144 @@
+//! Each session's volunteer relaying: one driver, the live directory its pairs feed, and the
+//! frame queue towards each pair. A session takes part only once the application has given it
+//! settings (`SetVolunteerRelay`); until then it neither volunteers nor asks for or accepts a
+//! tunnel, and its pairs open no control topic.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use citadel_io::time::Instant;
+use citadel_io::tokio::sync::{mpsc, watch};
+use citadel_io::Mutex;
+use citadel_types::proto::volunteer::{Leg, NodeSettings, VolunteerNode};
+
+use super::driver::{ControlSink, Driver, DriverInput, VolunteerReport};
+use super::facts::{LivePeers, TrustedNodeCheck};
+
+/// A forwarding leg, whatever link it rides.
+pub(crate) type HubLeg = Box<dyn Leg + Send>;
+
+/// Where a session's reports go: its kernel.
+pub(crate) type ReportSink = Box<dyn Fn(VolunteerReport) + Send>;
+
+#[derive(Default)]
+struct Links(Mutex<HashMap<u64, mpsc::UnboundedSender<Vec<u8>>>>);
+
+impl ControlSink for Arc<Links> {
+    fn send(&self, to: u64, frame: Vec<u8>) {
+        match self.0.lock().get(&to) {
+            Some(tx) => {
+                let _ = tx.send(frame);
+            }
+            None => {
+                log::debug!(target: "citadel", "No volunteer control link to {to}; frame dropped")
+            }
+        }
+    }
+}
+
+pub(crate) struct VolunteerHub {
+    inputs: mpsc::UnboundedSender<DriverInput>,
+    links: Arc<Links>,
+    pub(crate) peers: LivePeers,
+}
+
+impl VolunteerHub {
+    /// Starts a session's driver with `settings`; it runs until the hub is dropped.
+    fn start(
+        settings: NodeSettings,
+        trusted: Option<TrustedNodeCheck>,
+        report: ReportSink,
+    ) -> Arc<Self> {
+        let epoch = Instant::now();
+        let node: VolunteerNode<HubLeg> = VolunteerNode::new(settings, epoch.elapsed());
+        let (inputs, inputs_rx) = mpsc::unbounded_channel();
+        let (reports, mut reports_rx) = mpsc::unbounded_channel();
+        let links = Arc::new(Links::default());
+        let peers = LivePeers::new(trusted);
+        let driver = Driver {
+            node: Arc::new(Mutex::new(node)),
+            sink: links.clone(),
+            dir: peers.clone(),
+            reports,
+            epoch,
+        };
+        spawn!(driver.run(inputs_rx));
+        spawn!(async move {
+            while let Some(r) = reports_rx.recv().await {
+                report(r);
+            }
+        });
+        Arc::new(Self {
+            inputs,
+            links,
+            peers,
+        })
+    }
+
+    pub(crate) fn input(&self, input: DriverInput) {
+        let _ = self.inputs.send(input);
+    }
+
+    /// The frames the driver sends `peer`, until [`Self::detach`].
+    pub(crate) fn attach(&self, peer: u64) -> mpsc::UnboundedReceiver<Vec<u8>> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        self.links.0.lock().insert(peer, tx);
+        rx
+    }
+
+    /// `peer`'s pair is gone: no more frames to it, and its tunnels close.
+    pub(crate) fn detach(&self, peer: u64) {
+        self.links.0.lock().remove(&peer);
+        self.peers.remove(peer);
+        self.input(DriverInput::LegsChanged);
+    }
+}
+
+/// Every session's hub slot, by session CID.
+#[derive(Default)]
+pub(crate) struct VolunteerHubs {
+    slots: Mutex<HashMap<u64, watch::Sender<Option<Arc<VolunteerHub>>>>>,
+}
+
+impl VolunteerHubs {
+    /// The session's hub, now or once the application gives it settings.
+    pub(crate) fn subscribe(&self, session_cid: u64) -> watch::Receiver<Option<Arc<VolunteerHub>>> {
+        self.slot(session_cid).subscribe()
+    }
+
+    /// Gives the session `settings`: its hub starts with them, or takes them at runtime.
+    pub(crate) fn set(
+        &self,
+        session_cid: u64,
+        settings: NodeSettings,
+        trusted: Option<TrustedNodeCheck>,
+        report: ReportSink,
+    ) {
+        let slot = self.slot(session_cid);
+        let running = slot.borrow().clone();
+        match running {
+            Some(hub) => {
+                hub.peers.set_trusted(trusted);
+                hub.input(DriverInput::Settings(settings));
+            }
+            None => {
+                let _ = slot.send_replace(Some(VolunteerHub::start(settings, trusted, report)));
+            }
+        }
+    }
+
+    /// The session ended: its hub stops once its pairs let go of it.
+    pub(crate) fn remove(&self, session_cid: u64) {
+        if let Some(slot) = self.slots.lock().remove(&session_cid) {
+            let _ = slot.send_replace(None);
+        }
+    }
+
+    fn slot(&self, session_cid: u64) -> watch::Sender<Option<Arc<VolunteerHub>>> {
+        self.slots
+            .lock()
+            .entry(session_cid)
+            .or_insert_with(|| watch::channel(None).0)
+            .clone()
+    }
+}

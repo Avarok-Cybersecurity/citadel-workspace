@@ -20,6 +20,15 @@ pub trait Leg {
     fn send(&self, frame: Bytes) -> bool;
 }
 
+impl<L: Leg + ?Sized> Leg for Box<L> {
+    fn backlog(&self) -> (usize, usize) {
+        (**self).backlog()
+    }
+    fn send(&self, frame: Bytes) -> bool {
+        (**self).send(frame)
+    }
+}
+
 /// What became of one frame.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PlaneOutcome {

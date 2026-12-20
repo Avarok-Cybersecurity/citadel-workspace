@@ -119,6 +119,17 @@ pub enum NodeResult<R: Ratchet> {
     /// link already consumed (reattach v3). The session has been ended and its device's resume
     /// credential revoked.
     ResumeTheftSuspected(ResumeTheftSuspected),
+    /// Unsolicited: what a session's volunteer relaying did (a tunnel opened or closed, a
+    /// request refused, an attempt's outcome). Only once the application gave the session
+    /// settings, and only with peers at `PEER_RELAY_SINCE`.
+    Volunteer(VolunteerNotice),
     /// For shutdowns
     Shutdown,
+}
+
+/// One report of a session's volunteer relaying.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VolunteerNotice {
+    pub session_cid: u64,
+    pub report: crate::proto::peer::volunteer::driver::VolunteerReport,
 }

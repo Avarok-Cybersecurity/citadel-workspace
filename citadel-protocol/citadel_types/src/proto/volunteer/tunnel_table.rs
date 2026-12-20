@@ -108,6 +108,11 @@ impl TunnelTable {
         }
     }
 
+    /// Every open tunnel and its two ends.
+    pub fn ends(&self) -> Vec<(TunnelId, TunnelEnd, TunnelEnd)> {
+        self.tunnels.iter().map(|(id, t)| (*id, t.a, t.c)).collect()
+    }
+
     /// The tunnel `end` belongs to.
     pub fn id_of(&self, end: TunnelEnd) -> Option<TunnelId> {
         self.by_end.get(&end).copied()

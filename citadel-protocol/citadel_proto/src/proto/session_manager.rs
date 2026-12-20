@@ -205,6 +205,8 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     traffic: crate::proto::traffic::NodeTraffic,
     /// How this node keeps its links (`proto::link`).
     link_mode: LinkManagerMode,
+    /// Each client session's volunteer relaying, once the application gave it settings.
+    volunteer_hubs: std::sync::Arc<crate::proto::peer::volunteer::hubs::VolunteerHubs>,
     direct_transports: crate::proto::peer::webrtc_path::transports::DirectTransports,
     /// Server side, when managed: each session's reattach state (`proto::link::reattach`).
     pub(crate) reattach_holds: Option<crate::proto::link::reattach::ReattachHolds>,
@@ -320,6 +322,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             local_rebinder: LocalRebinder::new(),
             traffic: Default::default(),
             link_mode,
+            volunteer_hubs: Default::default(),
             direct_transports,
             server_load,
             reattach_holds,
@@ -560,6 +563,40 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
     /// The node's tracker of transports that can move to a new local address.
     pub(crate) fn local_rebinder(&self) -> LocalRebinder {
         inner!(self).local_rebinder.clone()
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn volunteer_hubs(
+        &self,
+    ) -> std::sync::Arc<crate::proto::peer::volunteer::hubs::VolunteerHubs> {
+        inner!(self).volunteer_hubs.clone()
+    }
+
+    /// Gives a connected client session its volunteer-relaying settings (`SetVolunteerRelay`).
+    pub fn set_volunteer_relay(
+        &self,
+        session_cid: u64,
+        settings: citadel_types::proto::volunteer::NodeSettings,
+        trusted_node: Option<crate::proto::peer::volunteer::facts::TrustedNodeCheck>,
+    ) -> Result<(), NetworkError> {
+        let this = inner!(self);
+        if this.sessions.sole(session_cid).is_none() {
+            return Err(error!(
+                ErrorCode::SessionManagerNotActiveSession,
+                session_cid
+            ));
+        }
+        let kernel_tx = this.kernel_tx.clone();
+        let report = Box::new(move |report| {
+            let notice = crate::proto::node_result::VolunteerNotice {
+                session_cid,
+                report,
+            };
+            let _ = kernel_tx.unbounded_send(NodeResult::Volunteer(notice));
+        });
+        this.volunteer_hubs
+            .set(session_cid, settings, trusted_node, report);
+        Ok(())
     }
 
     pub(crate) fn traffic(&self) -> crate::proto::traffic::NodeTraffic {
@@ -2810,6 +2847,7 @@ impl<R: Ratchet, T: PlatformOps> HdpSessionManagerInner<R, T> {
     /// records the end in the backend's durable copy (see `session_resume_store`).
     fn remember_ended(&mut self, key: SessionKey, session: &CitadelSession<R, T>) {
         let cid = key.cid;
+        self.volunteer_hubs.remove(cid);
         if !session.is_server {
             return;
         }

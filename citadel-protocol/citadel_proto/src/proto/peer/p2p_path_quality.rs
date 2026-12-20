@@ -45,6 +45,9 @@ struct RouteState {
     estimate: LinkEstimator,
     /// Bumped by every attach, so a sampler of an earlier route stops.
     epoch: u64,
+    /// The largest datagram the route carries, as its transport last said (it changes with path
+    /// MTU discovery); `None` until read, and on a route without datagrams.
+    max_datagram: Option<usize>,
 }
 
 impl Default for PathQuality {
@@ -76,6 +79,7 @@ impl PathQuality {
         }
         state.relay = quality.relay;
         state.estimate = estimate;
+        state.max_datagram = None;
         state.epoch = state.epoch.wrapping_add(1);
     }
 
@@ -121,6 +125,12 @@ impl P2pPathCell {
         state.estimate.measurement(now).rtt.unwrap_or(sample)
     }
 
+    /// The current route's largest datagram, as its sampler last read it.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn max_datagram(&self) -> Option<usize> {
+        self.quality().state.lock().max_datagram
+    }
+
     /// Which attach the current route is; changes with every route.
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn route_epoch(&self) -> u64 {
@@ -143,7 +153,20 @@ impl P2pPathCell {
         state.estimate.observe(reading(quality.now()));
         true
     }
+
+    /// Records route `epoch`'s largest datagram, unless the route has changed since.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn observe_datagram(&self, epoch: u64, max_datagram: Option<usize>) {
+        let mut state = self.quality().state.lock();
+        if state.epoch == epoch {
+            state.max_datagram = max_datagram;
+        }
+    }
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "p2p_path_quality_datagram_tests.rs"]
+mod datagram_tests;
 
 #[cfg(test)]
 mod tests {

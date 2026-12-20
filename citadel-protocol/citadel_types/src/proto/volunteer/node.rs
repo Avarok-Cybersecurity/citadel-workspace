@@ -6,10 +6,12 @@
 
 use std::time::Duration;
 
+use super::frame::inner_mtu;
 use super::{
     AdvertBook, AdvertPacer, AttemptAsk, AttemptRefusal, ClosedTunnel, ForwardingPlane, Leg,
     LegState, NodeSettings, NodeStep, Outbound, PeerDirectory, RequesterRole, TargetRole,
-    TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent, VolunteerRole,
+    TunnelCloseReason, TunnelEnd, TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent,
+    VolunteerRole,
 };
 
 #[path = "node_dispatch.rs"]
@@ -111,6 +113,34 @@ impl<L: Leg> VolunteerNode<L> {
         let reaped = self.plane.table_mut().reap_idle(idle, now);
         step.events
             .extend(reaped.into_iter().map(VolunteerEvent::TunnelClosed));
+        gated(dir, step)
+    }
+
+    /// The node's links changed: every tunnel with an end whose leg is no longer a usable direct
+    /// leg (not direct, or too small for QUIC's minimum through the tunnel header) closes, and
+    /// the other end is told.
+    pub fn on_legs_changed(&mut self, dir: &impl PeerDirectory, now: Duration) -> NodeStep {
+        let usable = |peer: u64| {
+            dir.leg(peer) == LegState::Direct
+                && dir
+                    .leg_datagram(peer)
+                    .is_some_and(|d| inner_mtu(d, d).is_some())
+        };
+        let mut step = NodeStep::default();
+        for (id, a, c) in self.plane.table_mut().ends() {
+            let lost: Vec<TunnelEnd> = [a, c].into_iter().filter(|e| !usable(e.peer)).collect();
+            if lost.is_empty() {
+                continue;
+            }
+            let table = self.plane.table_mut();
+            if let Some(closed) = table.close(id, TunnelCloseReason::LegLost, now) {
+                step.events.push(VolunteerEvent::TunnelClosed(closed));
+            }
+            for other in [a, c].into_iter().filter(|e| !lost.contains(e)) {
+                let close = VolunteerControl::TunnelClose { tid: other.tid };
+                step.out.push(Outbound::now(other.peer, close));
+            }
+        }
         gated(dir, step)
     }
 

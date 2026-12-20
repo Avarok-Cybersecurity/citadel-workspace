@@ -84,10 +84,15 @@ pub(crate) fn pair_feasibility(
 ) -> PairFeasibility {
     PairFeasibility {
         direct: sender.stun_compatible(target),
-        peer_relay: versions
-            .iter()
-            .all(|v| protocol_version_at_least(*v, PEER_RELAY_SINCE)),
+        peer_relay: all_at_peer_relay_gate(versions),
     }
+}
+
+/// Whether every one of `versions` is at `PEER_RELAY_SINCE`; an unknown version is not.
+pub(crate) fn all_at_peer_relay_gate(versions: [Option<u32>; 2]) -> bool {
+    versions
+        .iter()
+        .all(|v| protocol_version_at_least(*v, PEER_RELAY_SINCE))
 }
 
 /// Peer: the plan to execute from a received stage, if the server stamped one.

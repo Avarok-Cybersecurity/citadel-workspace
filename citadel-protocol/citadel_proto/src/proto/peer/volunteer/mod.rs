@@ -9,6 +9,18 @@ mod delayed_tests;
 pub(crate) mod driver;
 #[cfg(test)]
 mod driver_tests;
+pub(crate) mod facts;
+#[cfg(test)]
+mod facts_tests;
+pub(crate) mod hubs;
+#[cfg(test)]
+mod hubs_tests;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod pair;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod pair_fixtures;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod pair_tests;
 pub(crate) mod wire;
 #[cfg(test)]
 mod wire_tests;

@@ -1,6 +1,6 @@
 # Volunteer Mode: peer relaying through a mutual contact (A → B → C)
 
-Status: design 2026-12-16; VR1 (pure cores), VR2 (data plane) and VR3's control plane (roles, node, driver; session hookup next) built on `feat/volunteer-relay`.
+Status: design 2026-12-16; VR1 (pure cores), VR2 (data plane) and VR3 (control plane and its session hookup) built on `feat/volunteer-relay`; VR4 next.
 Evidence is from `origin/master` at `d960ea8bc` (the SDK, agent and UI are folded into the parent repo there). Paths are relative to the repo root.
 Builds on `DESIGN.md` in this directory (the live topology graph, the rank formula, `PathSwitchConfig` hysteresis and relay-first calls) and on the owner's decisions of 2026-12-16 (memory `network-topology-decisions-2026-12-16`).
 
@@ -259,7 +259,11 @@ Inner (A↔C over PeerRelaySocket)
 - The three roles are pure state machines in `citadel_types::proto::volunteer` (`RequesterRole`, `VolunteerRole`, `TargetRole`), joined over one tunnel table by `VolunteerNode`, which also holds the version gate in both directions.
 - The volunteer reserves the tunnel when it admits a request and releases it on a decline or after 10 s without an answer. The target consumes an intent only when every other condition allows the tunnel.
 - `TunnelReady.peer_rtt` is optional: a volunteer without a measure of its link to the target says so. The offer carries no `volunteer_label`; the target knows the volunteer from the channel.
-- `citadel_proto::proto::peer::volunteer` holds the wire form (its own topic, a versioned enum), the delayed-send queue and the driver. A session does not run the driver yet.
+- `citadel_proto::proto::peer::volunteer` holds the wire form (its own topic, a versioned enum), the delayed-send queue and the driver.
+- **Hookup.** A session takes part only once the application calls `set_volunteer_relay` (`NodeRequest::SetVolunteerRelay`). That call starts the session's one driver, and later calls change its settings at runtime. Each managed pair whose two ends are at `PEER_RELAY_SINCE` waits for that driver, then opens the control topic on its coordination endpoint. It also keeps the peer's facts current from its path cell: whether the route is direct, its round trip, and its largest datagram. The driver's reports arrive as `NodeResult::Volunteer`. The driver stops when the session ends.
+- **Leg datagram size.** This is the live QUIC connection's `max_datagram_size()`. The route's sampler re-reads it every 2 s, so path-MTU growth is seen. The value belongs to one route: a new attach forgets it, and an earlier route's sampler cannot overwrite it. A leg stops being usable when it is no longer direct, its pair ends, or its datagram falls below QUIC's minimum plus the tunnel header. Every tunnel over it then closes `LegLost`, and the surviving end is sent `TunnelClose`.
+- **Scope.** A peer appears in the session's directory only while its pair is live. One server is one tenant's workspace, so every such peer is in `SameWorkspace`. `TrustedNode` admits nobody until the application supplies a membership check (fail closed).
+- **Browsers.** They have no managed pairs; their links are WebRTC and join the driver in VR4. Until then, settings given to a browser session start a driver that no link feeds, so nothing happens.
 
 ### 2.4 B's data plane
 
