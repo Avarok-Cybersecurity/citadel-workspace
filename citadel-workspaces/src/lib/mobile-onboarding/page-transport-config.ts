@@ -9,9 +9,9 @@ import { createLoopbackWebTransport } from 'citadel-internal-service-wasm-client
 import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import { inPageConfigOf } from './page-candidates';
-import { answeredInstalledCandidate, candidatesOf, hasStoredHashes } from './page-loopback';
+import { answeredHere, answeredInstalledCandidate, candidatesOf, hasStoredHashes } from './page-loopback';
 import { decideWithoutAnInstalledAgent, leaseHolderKnownFrom, type LastStoreWriter, type UnansweredDecision } from './installed-agent-evidence';
-import { agentMode } from './agent-mode';
+import { agentMode, type AgentMode } from './agent-mode';
 import { browserCopyAge, personChoseTheBrowser } from './installed-agent-recovery';
 import { BROWSER_COPY_STALE_AFTER_MS, browserCopy } from './claim-guard';
 import type { StoreLease } from './installed-lease';
@@ -39,21 +39,53 @@ async function readStoreLease(source: InPageAgentSource, decided: boolean): Prom
   });
 }
 
+/** What the evidence is read from (SBIO). */
+export interface UnansweredReads {
+  personChoseTheBrowser(): boolean;
+  answeredHere(): Promise<boolean>;
+  storedHashes(): Promise<boolean>;
+  /** Whether this build has the in-page agent. */
+  readonly inPageAgent: boolean;
+  lastReady(): AgentMode;
+  /** The store's lease; `decided` where other evidence already decides, so it only dates the copy. */
+  storeLease(decided: boolean): Promise<StoreLease>;
+  /** Given the lease, to date this browser's copy (claim-guard.ts). */
+  dated(lease: StoreLease): void;
+}
+
+export async function unansweredFrom(reads: UnansweredReads): Promise<UnansweredDecision> {
+  if (reads.personChoseTheBrowser()) return 'start-in-page-agent';
+  const answered: boolean = await reads.answeredHere();
+  const storedHashes: boolean = await reads.storedHashes();
+  const decided: boolean = answered || storedHashes;
+  const known: LastStoreWriter | null = reads.inPageAgent ? leaseHolderKnownFrom(reads.lastReady()) : 'none';
+  // Read whether or not the evidence already decides: the lease also dates this browser's copy, which
+  // the person is warned of before they choose the browser (claim-guard.ts).
+  const lease: StoreLease = known !== null
+    ? { holder: known, expiresAtMs: null }
+    : await reads.storeLease(decided);
+  reads.dated(lease);
+  return decideWithoutAnInstalledAgent({ answeredHere: answered, storedHashes, leaseHolder: decided ? 'none' : lease.holder, personChoseTheBrowser: false });
+}
+
 /** What the page knows of a desktop agent here, read only once none answered (installed-agent-evidence.ts). */
 export function pageUnanswered(endpoints: readonly AgentEndpoint[]): () => Promise<UnansweredDecision> {
-  return async (): Promise<UnansweredDecision> => {
-    if (personChoseTheBrowser()) return 'start-in-page-agent';
+  return (): Promise<UnansweredDecision> => {
     const wt: AgentEndpoint | undefined = endpoints.find((e: AgentEndpoint): boolean => e.kind === 'webtransport');
-    const storedHashes: boolean = wt?.kind === 'webtransport' ? await hasStoredHashes(wt.port) : false;
     const source: InPageAgentSource | null = mobileSeam('inPageAgent');
-    const known: LastStoreWriter | null = source === null ? 'none' : leaseHolderKnownFrom(agentMode.get());
-    // Read whether or not the hashes already decide: the lease also dates this browser's copy, which
-    // the person is warned of before they choose the browser (claim-guard.ts).
-    const lease: StoreLease = known !== null || source === null
-      ? { holder: known ?? 'none', expiresAtMs: null }
-      : await readStoreLease(source, storedHashes);
-    browserCopyAge.set(browserCopy({ ...lease, nowMs: Date.now(), staleAfterMs: BROWSER_COPY_STALE_AFTER_MS }));
-    return decideWithoutAnInstalledAgent({ storedHashes, leaseHolder: storedHashes ? 'none' : lease.holder, personChoseTheBrowser: false });
+    return unansweredFrom({
+      personChoseTheBrowser,
+      answeredHere: (): Promise<boolean> => answeredHere().read(),
+      storedHashes: async (): Promise<boolean> => wt?.kind === 'webtransport' ? hasStoredHashes(wt.port) : false,
+      inPageAgent: source !== null,
+      lastReady: (): AgentMode => agentMode.get(),
+      storeLease: (decided: boolean): Promise<StoreLease> => source === null
+        ? Promise.resolve({ holder: 'none', expiresAtMs: null })
+        : readStoreLease(source, decided),
+      dated: (lease: StoreLease): void => {
+        browserCopyAge.set(browserCopy({ ...lease, nowMs: Date.now(), staleAfterMs: BROWSER_COPY_STALE_AFTER_MS }));
+      },
+    });
   };
 }
 

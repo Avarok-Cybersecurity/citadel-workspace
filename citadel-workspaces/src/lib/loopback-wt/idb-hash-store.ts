@@ -1,5 +1,6 @@
 /**
- * The hash store's IndexedDB record (hash-store.ts): one database of its own, one store, one key.
+ * The hash store's IndexedDB record (hash-store.ts), and whether an installed agent ever answered
+ * on this browser (installed-agent-evidence.ts): one database of their own, one store, a key each.
  * Kept apart from the agent's own store so clearing one never takes the other with it.
  */
 import type { HashRecordPort, StoredHashes } from './hash-store';
@@ -7,6 +8,7 @@ import type { HashRecordPort, StoredHashes } from './hash-store';
 const DB: string = 'citadel-loopback-wt';
 const STORE: string = 'hashes';
 const KEY: string = 'installed-agent';
+const ANSWERED_KEY: string = 'installed-agent-answered';
 
 function openDb(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -31,5 +33,18 @@ export function indexedDbHashRecord(factory: IDBFactory): HashRecordPort {
   return {
     read: (): Promise<unknown> => run<unknown>(factory, 'readonly', (s: IDBObjectStore) => s.get(KEY)),
     write: async (record: StoredHashes): Promise<void> => { await run(factory, 'readwrite', (s: IDBObjectStore) => s.put(record, KEY)); },
+  };
+}
+
+/** Whether an installed agent ever answered a dial from this browser; written the first time one does. */
+export interface AnsweredHerePort {
+  read(): Promise<boolean>;
+  mark(): Promise<void>;
+}
+
+export function indexedDbAnsweredRecord(factory: IDBFactory): AnsweredHerePort {
+  return {
+    read: async (): Promise<boolean> => (await run<unknown>(factory, 'readonly', (s: IDBObjectStore) => s.get(ANSWERED_KEY))) === true,
+    mark: async (): Promise<void> => { await run(factory, 'readwrite', (s: IDBObjectStore) => s.put(true, ANSWERED_KEY)); },
   };
 }
