@@ -64,3 +64,95 @@ fn ordering_neither_adds_nor_drops_a_stage() {
         }
     }
 }
+
+mod volunteer {
+    use super::*;
+    use crate::proto::peer::p2p_plan::execution_plan;
+    use crate::proto::peer::p2p_volunteer_slot::VolunteerSlot;
+    use citadel_types::proto::{EffectivePlan, PathClass, PathClasses, PathKind, PlannedPath};
+
+    fn stamped(peer_relay: bool) -> EffectivePlan {
+        let planned = |kind, secs| PlannedPath {
+            kind,
+            attempt_timeout: Duration::from_secs(secs),
+            classes: PathClasses::ALL,
+        };
+        let mut paths = vec![planned(PathKind::Direct, 5)];
+        if peer_relay {
+            paths.push(planned(PathKind::PeerRelay, 8));
+        }
+        paths.push(planned(PathKind::ServerRelay, 30));
+        EffectivePlan {
+            paths,
+            forwarder: None,
+        }
+    }
+
+    /// The core's plan for a pair stamped with (or without) PeerRelay, at (or below) the gate.
+    fn core_plan(peer_relay: bool, takes_part: bool) -> PathPlan {
+        let s = stamped(peer_relay);
+        link_plan(
+            &execution_plan(Some(&s), false, None).with_peer_relay(Some(&s), takes_part),
+            false,
+        )
+    }
+
+    #[test]
+    fn a_pair_that_may_use_a_volunteer_tries_it_just_before_the_relay() {
+        use PathStage::*;
+        assert_eq!(stages(&core_plan(true, true)), [Direct, PeerRelay, Relay]);
+        let ordered = ordered(&core_plan(true, true), StageOrder::RelayFirst);
+        assert_eq!(
+            stages(&ordered),
+            [Direct, PeerRelay, Relay],
+            "still last before the relay"
+        );
+    }
+
+    /// Byte-identical upgrades for everyone else: a pair below the gate plans as if no server
+    /// permitted volunteers, and an end holding no route (it never opted in, so it never holds
+    /// one) runs every attempt without the stage, whatever its selection or pins want.
+    #[test]
+    fn everyone_else_runs_exactly_the_attempt_they_ran_before() {
+        let before = core_plan(false, true);
+        assert_eq!(core_plan(true, false), before, "below the gate");
+        let slot = VolunteerSlot::default();
+        slot.want(true);
+        assert!(!slot.takes_stage(), "nothing held");
+        assert_eq!(
+            volunteer_stage(core_plan(true, true), slot.takes_stage()),
+            before
+        );
+    }
+
+    #[test]
+    fn the_stage_runs_only_while_this_end_wants_a_route_it_holds() {
+        let slot = VolunteerSlot::default();
+        let classes = PathClasses::of(&[PathClass::Control, PathClass::Msg]);
+        let _ = slot.held(2, classes);
+        assert!(!slot.takes_stage(), "held but not wanted");
+        slot.want(true);
+        assert!(slot.takes_stage());
+        let kept = volunteer_stage(core_plan(true, true), slot.takes_stage());
+        assert!(stages(&kept).contains(&PathStage::PeerRelay));
+        slot.cleared();
+        assert!(!slot.takes_stage(), "taken or closed");
+    }
+
+    /// The gate where attempts begin: a pair's first attempt meets no one (its meeting was the
+    /// key exchange), so its plan is decided by this end's slot alone.
+    #[citadel_io::tokio::test]
+    async fn the_rendezvous_keeps_the_stage_only_for_a_wanted_held_route() {
+        let (app, _peer) = netbeam::sync::test_utils::create_streams_with_addrs().await;
+        let cell = P2pPathCell::server_relayed();
+        let plan = core_plan(true, true);
+        let first = rendezvous(&app, &cell, &plan, true).await.ok().unwrap();
+        assert_eq!(first, core_plan(false, true), "not wanted, not held");
+        cell.volunteer_slot().want(true);
+        let _ = cell
+            .volunteer_slot()
+            .held(2, PathClasses::of(&[PathClass::Msg]));
+        let first = rendezvous(&app, &cell, &plan, true).await.ok().unwrap();
+        assert_eq!(first, plan);
+    }
+}

@@ -8,6 +8,8 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::timeout;
 use citadel_io::tokio::sync::watch;
 use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
+use citadel_types::proto::volunteer::AvoidedVolunteers;
+use citadel_types::proto::PathClasses;
 
 use citadel_link::{Millis, PathFailure, StageFailure, TimedStage};
 
@@ -22,7 +24,7 @@ use super::volunteer_route::{agree_route, listens, HeldTunnel, RouteHello, Tunne
 use crate::proto::misc::native_connect::{p2p_connect_over_tunnel, p2p_listener_over_tunnel};
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::peer::p2p_path::P2pRoute;
+use crate::proto::peer::p2p_path::{P2pPath, P2pRoute};
 use crate::proto::peer::quic_binding::{seen, QuicBinding, TransportBinding};
 use crate::proto::peer::volunteer::hub_tunnels::TunnelNotice;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;
@@ -49,18 +51,55 @@ pub(crate) async fn keep<R: Ratchet, T: PlatformOps>(
     hub: Arc<VolunteerHub>,
 ) {
     let mut notices = hub.tunnels.subscribe(ctx.peer_cid);
+    // Filled by relay health once it can tell a faulty volunteer from its leg (not yet).
+    let avoided = AvoidedVolunteers::default();
+    // Each tunnel end is tried once: a route taken, closed or refused waits for the next one.
+    let mut fresh = true;
     loop {
-        let notice = *notices.borrow_and_update();
+        let notice = fresh.then(|| *notices.borrow_and_update()).flatten();
+        fresh = false;
         if let Some(notice) = notice.filter(|_| hub.uses_peer_relay()) {
             citadel_io::tokio::select! {
                 () = hold_and_measure(&ctx, &hub, notice) => {}
-                changed = notices.changed() => if changed.is_err() { return },
+                changed = notices.changed() => {
+                    // A newer tunnel replaces the held route, if no stage took it.
+                    drop(ctx.volunteer_route.take());
+                    ctx.cell.volunteer_slot().cleared();
+                    match changed {
+                        Ok(()) => { fresh = true; continue }
+                        Err(_) => return,
+                    }
+                }
             }
-            continue;
         }
-        if notices.changed().await.is_err() || ctx.cell.is_closed() {
+        if ctx.cell.is_closed() {
             return;
         }
+        citadel_io::tokio::select! {
+            changed = notices.changed() => match changed {
+                Ok(()) => fresh = true,
+                Err(_) => return,
+            },
+            () = citadel_io::time::sleep(MEASURE_EVERY) => explore(&ctx, &hub, &avoided),
+        }
+    }
+}
+
+/// Asks the best volunteer for a tunnel to the peer while the pair is on the server relay, this
+/// session uses volunteers and the server's plan permits the path. The requester's limiter paces
+/// the attempts; a volunteer the pair avoids for this peer is never asked.
+fn explore<R: Ratchet, T: PlatformOps>(
+    ctx: &P2pLinkContext<R, T>,
+    hub: &VolunteerHub,
+    avoided: &AvoidedVolunteers,
+) {
+    let classes = ctx.cell.class_gates().on(P2pPath::PeerRelay);
+    let on_relay = ctx.cell.status().path == P2pPath::ServerRelay;
+    if !on_relay || classes == PathClasses::NONE || !hub.uses_peer_relay() {
+        return;
+    }
+    if let Some(&forwarder) = hub.forwarders_to(ctx.peer_cid, avoided).first() {
+        hub.ask_for_tunnel(ctx.peer_cid, forwarder, classes);
     }
 }
 

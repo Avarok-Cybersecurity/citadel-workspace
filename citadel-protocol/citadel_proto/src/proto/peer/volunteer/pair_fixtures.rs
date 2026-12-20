@@ -13,14 +13,14 @@ use citadel_types::proto::{PathClass, PathClasses};
 use embedded_semver::Semver;
 use netbeam::sync::test_utils::create_streams_with_addrs;
 
-use super::driver::{DriverInput, VolunteerReport};
+use super::driver::VolunteerReport;
 use super::hubs::VolunteerHubs;
 use super::link::{LinkEnds, VolunteerLink};
 use super::pair::serve;
 use crate::constants::PEER_RELAY_SINCE;
 use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
 use crate::proto::peer::p2p_path_quality::RouteQuality;
-use citadel_types::proto::volunteer::{AcceptedTunnel, ReadyTunnel};
+use citadel_types::proto::volunteer::{AcceptedTunnel, AvoidedVolunteers, ReadyTunnel};
 
 pub(super) const A: u64 = 1;
 pub(super) const B: u64 = 2;
@@ -85,10 +85,14 @@ pub(super) fn no_routes() -> LinkEnds {
     VolunteerLink::new().1
 }
 
-/// Joins `x` and `y` by a pair; returns each end's cell.
-async fn pair(x: (u64, &Session), y: (u64, &Session)) -> (P2pPathCell, P2pPathCell) {
+/// Joins `x` and `y` by a pair, on a direct route or on the server relay; returns each end's cell.
+async fn pair(x: (u64, &Session), y: (u64, &Session), direct: bool) -> (P2pPathCell, P2pPathCell) {
     let (ex, ey) = create_streams_with_addrs().await;
-    let (cx, cy) = (direct_cell(1252), direct_cell(1252));
+    let cell = || match direct {
+        true => direct_cell(1252),
+        false => P2pPathCell::server_relayed(),
+    };
+    let (cx, cy) = (cell(), cell());
     let (hx, hy) = (x.1.hubs.subscribe(x.0), y.1.hubs.subscribe(y.0));
     let (cellx, celly) = (cx.clone(), cy.clone());
     let (px, py) = (y.0, x.0);
@@ -131,9 +135,10 @@ pub(super) async fn tunnel_up(when: Settings) -> World {
     if when == Settings::First {
         start();
     }
-    let (_, b_to_a) = pair((A, &a), (B, &b)).await;
-    let (b_to_c, _) = pair((B, &b), (C, &c)).await;
-    let _ = pair((A, &a), (C, &c)).await;
+    let (_, b_to_a) = pair((A, &a), (B, &b), true).await;
+    let (b_to_c, _) = pair((B, &b), (C, &c), true).await;
+    // A reaches C only over the server relay: the case a tunnel is for.
+    let _ = pair((A, &a), (C, &c), false).await;
     if when == Settings::Late {
         tokio::time::sleep(Duration::from_millis(300)).await;
         start();
@@ -142,12 +147,21 @@ pub(super) async fn tunnel_up(when: Settings) -> World {
     tokio::time::sleep(Duration::from_millis(300)).await;
     let hub = a.hubs.subscribe(A).borrow().clone().unwrap();
     let classes = PathClasses::of(&[PathClass::Control, PathClass::Msg]);
-    hub.input(DriverInput::Attempt {
-        target: C,
-        forwarder: B,
-        classes,
-        est_kbps: 64,
-    });
+    // As a pair's explorer asks: the best volunteer towards C, once B's advert is in.
+    let avoided = AvoidedVolunteers::default();
+    let forwarders = tokio::time::timeout(BOUND, async {
+        loop {
+            let found = hub.forwarders_to(C, &avoided);
+            if !found.is_empty() {
+                return found;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("B offered itself to A");
+    assert_eq!(forwarders, [B]);
+    hub.ask_for_tunnel(C, B, classes);
     let VolunteerReport::Ready(ready) = next(&mut a).await else {
         panic!("A not ready")
     };

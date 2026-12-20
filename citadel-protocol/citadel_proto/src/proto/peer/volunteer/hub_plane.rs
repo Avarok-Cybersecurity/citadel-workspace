@@ -12,9 +12,13 @@ use citadel_io::time::Instant;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use citadel_io::Mutex;
 use citadel_types::proto::volunteer::frame::{classify, Framed, TUNNEL_HEADER_LEN};
-use citadel_types::proto::volunteer::{Leg, PeerRelayUse, PlaneOutcome, TunnelEnd, VolunteerNode};
+use citadel_types::proto::volunteer::{
+    forwarders_to_try, AvoidedVolunteers, Leg, PeerRelayUse, PlaneOutcome, TunnelEnd, VolunteerNode,
+};
+use citadel_types::proto::PathClasses;
 use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
 
+use super::super::driver::DriverInput;
 use super::{HubLeg, VolunteerHub};
 
 /// A link a tunnel can ride: forwarded frames leave on it, and an endpoint's socket sends on it.
@@ -72,7 +76,28 @@ impl TunnelOutlet for ToVolunteer {
     }
 }
 
+/// What a requester tells a volunteer of the rate it expects. No admission reads it yet, and this
+/// node measures no rate before the tunnel exists, so it sends none.
+const NO_RATE_ESTIMATE_KBPS: u32 = 0;
+
 impl VolunteerHub {
+    /// The volunteers worth asking for a tunnel to `target`, best first (`forwarders_to_try`).
+    pub(crate) fn forwarders_to(&self, target: u64, avoided: &AvoidedVolunteers) -> Vec<u64> {
+        let volunteers = self.plane.node.lock().adverts().volunteers();
+        let now = self.plane.epoch.elapsed();
+        forwarders_to_try(target, &volunteers, &self.peers, avoided, now)
+    }
+
+    /// Asks `forwarder` for a tunnel to `target` carrying `classes`, under the requester's limits.
+    pub(crate) fn ask_for_tunnel(&self, target: u64, forwarder: u64, classes: PathClasses) {
+        self.input(DriverInput::Attempt {
+            target,
+            forwarder,
+            classes,
+            est_kbps: NO_RATE_ESTIMATE_KBPS,
+        });
+    }
+
     /// Whether this session asked to use volunteers' tunnels (its `PeerRelayUse`).
     pub(crate) fn uses_peer_relay(&self) -> bool {
         self.plane.node.lock().settings().use_policy != PeerRelayUse::Never

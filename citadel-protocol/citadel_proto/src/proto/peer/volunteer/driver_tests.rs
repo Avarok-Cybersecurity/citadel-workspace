@@ -16,6 +16,7 @@ use citadel_types::proto::volunteer::{
 use citadel_types::proto::{PathClass, PathClasses};
 
 use super::driver::{ControlSink, Driver, DriverInput, VolunteerReport};
+use super::facts::KnownPeers;
 
 const A: u64 = 1;
 const B: u64 = 2;
@@ -34,6 +35,12 @@ impl Leg for NoLeg {
 
 /// Every peer direct and at the gate: a fixture of what the node knows, not of I/O.
 struct Dir;
+
+impl KnownPeers for Dir {
+    fn known(&self) -> Vec<u64> {
+        Vec::new()
+    }
+}
 
 impl PeerDirectory for Dir {
     fn at_gate(&self, _: u64) -> bool {

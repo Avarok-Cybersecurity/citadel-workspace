@@ -176,8 +176,8 @@ pub fn plan_p2p<T: TurnConfig>(
 
 /// The plan for an attempt: the stamped plan's paths before the server relay, in order, each with
 /// its own timeout, when the server stamped one; otherwise [`plan_p2p`]. A stamped Turn step needs
-/// this peer's TURN config and is skipped without one; PeerRelay is never planned without a
-/// forwarder, and none exists yet.
+/// this peer's TURN config and is skipped without one. PeerRelay is left to the adapter, which
+/// alone knows whether the pair is at the version gate and holds a route through a volunteer.
 pub fn execution_plan<T: TurnConfig>(
     stamped: Option<&EffectivePlan>,
     direct_impossible: bool,

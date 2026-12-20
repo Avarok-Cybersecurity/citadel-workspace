@@ -7,8 +7,7 @@ use std::sync::Arc;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
 use citadel_link::{
-    ConnectionId, LinkConfig, LinkCore, LinkKind, LinkSettings, NatClass, PathPlan, PathStage,
-    PeerCaps, TimedStage,
+    ConnectionId, LinkConfig, LinkCore, LinkKind, LinkSettings, NatClass, PeerCaps,
 };
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
@@ -25,7 +24,7 @@ use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPathCell;
-use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
+use crate::proto::peer::p2p_plan::P2pPlan;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::peer::volunteer::link::VolunteerLink;
@@ -34,7 +33,6 @@ use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::peer::webrtc_path::transports::quic_proof;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
-use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 
 /// One pair's facts, for the manager.
 pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
@@ -58,31 +56,6 @@ pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
     pub(crate) cell: P2pPathCell,
     /// `PathSwitchConfig::relay_keepalive_until_call_end`, for the pair's moves.
     pub(crate) relay_keepalive_until_call_end: bool,
-}
-
-/// The campaign's plan as the core names it, the server relay last: it carries the pair whenever
-/// no route does, so its stage opens at once.
-pub(crate) fn link_plan(plan: &P2pPlan, direct_impossible: bool) -> PathPlan {
-    let mut stages: Vec<_> = plan
-        .steps
-        .iter()
-        .map(|step| TimedStage {
-            stage: match step.step {
-                PlanStep::Direct => PathStage::Direct,
-                PlanStep::Turn(_) => PathStage::Turn,
-            },
-            timeout: step.timeout,
-        })
-        .collect();
-    stages.push(TimedStage {
-        stage: PathStage::Relay,
-        timeout: P2P_STAGE_TIMEOUT,
-    });
-    PathPlan {
-        stages,
-        turn_configured: plan.turn_configured,
-        direct_impossible,
-    }
 }
 
 impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
@@ -144,7 +117,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             connection_id: Ticket(self.connection.0),
             peer_nat,
         };
-        let plan = link_plan(&self.plan, self.direct_impossible);
+        let plan = super::order::link_plan(&self.plan, self.direct_impossible);
         let ports = P2pPorts::new(app.clone(), plan, peer_cid, self.rebinder, sink);
         let (offer_app, latest) = (app.clone(), self.endpoint_ratchet.version());
         let volunteer_app = app.clone();

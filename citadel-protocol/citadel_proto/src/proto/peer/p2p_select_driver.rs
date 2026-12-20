@@ -11,6 +11,8 @@
 //!   the server relay.
 //!
 //! The third runs only where both ends speak it; a pair with an older end keeps the first two.
+//! A route held through a volunteer is offered only off the server relay: the upgrade's PeerRelay
+//! stage takes it when this end's selection wants it (`link::p2p::order::volunteer_stage`).
 //! A lost route is replaced by its warm standby (`link::p2p::standby`), else by the relay.
 //! The class that governs the connection's one route is media while a call holds it
 //! (`PathControl::hold`), messaging otherwise.
@@ -26,7 +28,7 @@ use citadel_types::proto::{
 
 use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
-pub(crate) use super::p2p_select_paths::{current_path, reachable, SelectFacts};
+pub(crate) use super::p2p_select_paths::{current_path, reachable, with_volunteer, SelectFacts};
 use super::p2p_select_standby::{observe_standby, with_standby};
 
 /// How often the selectors look at the connection when nothing has changed.
@@ -110,6 +112,8 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
         };
         let last = cell.last_outcome();
         let standby = observe_standby(&cell, governing, &current, &cfg);
+        let volunteer = cell.volunteer_slot().route();
+        let peer_relay = cell.class_gates().on(P2pPath::PeerRelay);
         let now = started.elapsed();
         let mut published = cell.selections();
         let mut wanted = None;
@@ -126,6 +130,13 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
             }
             let others = reachable(current.path, traffic, facts, last.as_ref(), movable);
             let others = with_standby(others, standby);
+            let others = with_volunteer(
+                others,
+                current.path,
+                volunteer.as_ref(),
+                peer_relay,
+                traffic,
+            );
             let step = selector.step(now, &current, &others, &ranking, &cfg);
             published.set(traffic, step.selection);
             if traffic == governing {
@@ -133,6 +144,8 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
             }
         }
         cell.select_slot().publish(published);
+        cell.volunteer_slot()
+            .want(wanted == Some(RankedPath::Volunteer));
         let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
         if let Some(action) = wanted
             .and_then(|to| move_for(status, to, movable))

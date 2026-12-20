@@ -35,7 +35,13 @@ pub(crate) enum P2pRoute {
         relayed_both: bool,
     },
     /// Through a volunteer peer's tunnel; which volunteer, the pair's volunteer slot holds.
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "a browser holds no route through a volunteer until its links join (VR4)"))]
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(
+            dead_code,
+            reason = "a browser holds no route through a volunteer until its links join (VR4)"
+        )
+    )]
     PeerRelay,
 }
 
@@ -99,7 +105,6 @@ struct PathShared {
     /// The warm standby route, if one is kept (`p2p_standby`).
     standby: super::p2p_standby::StandbySlot,
     /// A route through a volunteer, held for a move (`p2p_volunteer_slot`).
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "a browser holds no route through a volunteer until its links join (VR4)"))]
     volunteer: super::p2p_volunteer_slot::VolunteerSlot,
     /// Whether the connection waits for its peer to resume it (`p2p_park_slot`).
     park: super::p2p_park_slot::ParkSlot,
@@ -149,7 +154,6 @@ impl P2pPathCell {
         &self.0.standby
     }
 
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "a browser holds no route through a volunteer until its links join (VR4)"))]
     pub(crate) fn volunteer_slot(&self) -> &super::p2p_volunteer_slot::VolunteerSlot {
         &self.0.volunteer
     }

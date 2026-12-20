@@ -4,6 +4,8 @@
 //! as long as it is held. A route not yet measured is unmeasured, which the owner's rule never
 //! selects automatically. The route itself (its stream) is held by the pair's link, not here.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use citadel_io::time::Instant;
 use citadel_io::Mutex;
 use citadel_types::proto::volunteer::TunnelRoute;
@@ -13,7 +15,6 @@ use citadel_types::proto::{LinkEstimator, PathClasses};
 struct HeldState {
     /// The volunteer forwarding the held route, and the classes it granted.
     held: Option<(u64, PathClasses)>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "selection reads it (DP5)"))]
     closing: bool,
     estimate: LinkEstimator,
     /// Bumped whenever the held route changes, so the reader of an earlier one stops.
@@ -22,6 +23,9 @@ struct HeldState {
 
 pub(crate) struct VolunteerSlot {
     state: Mutex<HeldState>,
+    /// Whether this end's selection wants the route through a volunteer: set each tick by the
+    /// class that governs the connection, held or not.
+    wanted: AtomicBool,
     origin: Instant,
 }
 
@@ -29,6 +33,7 @@ impl Default for VolunteerSlot {
     fn default() -> Self {
         Self {
             state: Mutex::default(),
+            wanted: AtomicBool::new(false),
             origin: Instant::now(),
         }
     }
@@ -45,7 +50,13 @@ impl std::fmt::Debug for VolunteerSlot {
 
 impl VolunteerSlot {
     /// A route through `forwarder`, granted `granted`, is now held. Returns its epoch.
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "a browser holds no route through a volunteer until its links join (VR4)"))]
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(
+            dead_code,
+            reason = "a browser holds no route through a volunteer until its links join (VR4)"
+        )
+    )]
     pub(crate) fn held(&self, forwarder: u64, granted: PathClasses) -> u64 {
         let mut state = self.state.lock();
         let epoch = state.epoch.wrapping_add(1);
@@ -58,7 +69,13 @@ impl VolunteerSlot {
     }
 
     /// The held route is gone (taken by a move, or closed).
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "a browser holds no route through a volunteer until its links join (VR4)"))]
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(
+            dead_code,
+            reason = "a browser holds no route through a volunteer until its links join (VR4)"
+        )
+    )]
     pub(crate) fn cleared(&self) {
         let mut state = self.state.lock();
         let epoch = state.epoch.wrapping_add(1);
@@ -86,7 +103,13 @@ impl VolunteerSlot {
     }
 
     /// Folds a reading of route `epoch` in. `false` once the route has changed (the reader stops).
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "a browser holds no route through a volunteer until its links join (VR4)"))]
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(
+            dead_code,
+            reason = "a browser holds no route through a volunteer until its links join (VR4)"
+        )
+    )]
     pub(crate) fn observe(
         &self,
         epoch: u64,
@@ -101,8 +124,23 @@ impl VolunteerSlot {
         true
     }
 
+    /// What this end's selection now wants of the route through a volunteer.
+    pub(crate) fn want(&self, wanted: bool) {
+        self.wanted.store(wanted, Ordering::Relaxed);
+    }
+
+    /// Whether this end's next attempt runs the PeerRelay stage: its selection wants the route,
+    /// and a route is held that is not winding down. A session that never opted in holds none.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(dead_code, reason = "a browser's pairs run no manager")
+    )]
+    pub(crate) fn takes_stage(&self) -> bool {
+        let state = self.state.lock();
+        self.wanted.load(Ordering::Relaxed) && state.held.is_some() && !state.closing
+    }
+
     /// The held route as selection sees it; `None` when no route is held.
-    #[cfg_attr(not(test), expect(dead_code, reason = "selection reads it (DP5)"))]
     pub(crate) fn route(&self) -> Option<TunnelRoute> {
         let state = self.state.lock();
         let (_, granted) = state.held?;

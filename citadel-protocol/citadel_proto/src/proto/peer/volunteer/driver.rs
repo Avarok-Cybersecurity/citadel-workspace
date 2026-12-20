@@ -9,12 +9,13 @@ use citadel_io::time::{sleep_until, Instant};
 use citadel_io::tokio::sync::mpsc;
 use citadel_io::{Mutex, Rng};
 use citadel_types::proto::volunteer::{
-    AcceptedTunnel, AttemptRefusal, Leg, NodeSettings, NodeStep, PeerDirectory, ReadyTunnel,
-    TunnelWish, VolunteerEvent, VolunteerNode,
+    AcceptedTunnel, AttemptRefusal, Leg, NodeSettings, NodeStep, ReadyTunnel, TunnelWish,
+    VolunteerEvent, VolunteerNode,
 };
 use citadel_types::proto::PathClasses;
 
 use super::delayed::DelayedSends;
+use super::facts::KnownPeers;
 use super::wire;
 
 /// How often timeouts and idle tunnels are checked when nothing else wakes the driver.
@@ -49,10 +50,10 @@ pub(crate) enum DriverInput {
         from: u64,
         frame: Vec<u8>,
     },
-    /// Asked for by the path explorer, or a pin (VR4).
+    /// Asked for by a pair's path explorer (`link::p2p::volunteer_route_keep`).
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the path explorer starts attempts in VR4")
+        target_family = "wasm",
+        expect(dead_code, reason = "a browser's links join in VR4")
     )]
     Attempt {
         target: u64,
@@ -65,7 +66,7 @@ pub(crate) enum DriverInput {
     LegsChanged,
 }
 
-pub(crate) struct Driver<L: Leg, S: ControlSink, D: PeerDirectory> {
+pub(crate) struct Driver<L: Leg, S: ControlSink, D: KnownPeers> {
     pub(crate) node: Arc<Mutex<VolunteerNode<L>>>,
     pub(crate) sink: S,
     pub(crate) dir: D,
@@ -73,7 +74,7 @@ pub(crate) struct Driver<L: Leg, S: ControlSink, D: PeerDirectory> {
     pub(crate) epoch: Instant,
 }
 
-impl<L: Leg, S: ControlSink, D: PeerDirectory> Driver<L, S, D> {
+impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
     /// Runs until every input sender is gone.
     pub(crate) async fn run(self, mut inputs: mpsc::UnboundedReceiver<DriverInput>) {
         let mut delayed = DelayedSends::default();
@@ -88,7 +89,7 @@ impl<L: Leg, S: ControlSink, D: PeerDirectory> Driver<L, S, D> {
                     None => return,
                 },
                 _ = sleep_until(self.epoch + wake) => {
-                    let step = self.node.lock().tick(&self.dir, entropy(), self.now());
+                    let step = self.tick();
                     self.deliver(step, &mut delayed);
                 }
             }
@@ -96,6 +97,17 @@ impl<L: Leg, S: ControlSink, D: PeerDirectory> Driver<L, S, D> {
                 self.sink.send(due.to, wire::encode(due.msg));
             }
         }
+    }
+
+    /// Timeouts and expiry, and the advert due to each direct peer (paced by the node).
+    fn tick(&self) -> NodeStep {
+        let now = self.now();
+        let mut node = self.node.lock();
+        let mut step = node.tick(&self.dir, entropy(), now);
+        let adverts = self.dir.known().into_iter();
+        step.out
+            .extend(adverts.filter_map(|peer| node.advert_for(&self.dir, peer, now)));
+        step
     }
 
     fn handle(&self, input: DriverInput, delayed: &mut DelayedSends) {

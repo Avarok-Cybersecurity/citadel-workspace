@@ -2,7 +2,10 @@
 //! plan's facts fixed at the key exchange, the class of the current path, and the candidates
 //! reachable from it (split from `p2p_select_driver`).
 
-use citadel_types::proto::{PathHealth, PathMeasurement, PathView, RankedPath, TrafficClass};
+use citadel_types::proto::volunteer::{volunteer_view, TunnelRoute};
+use citadel_types::proto::{
+    PathClasses, PathHealth, PathMeasurement, PathView, RankedPath, TrafficClass,
+};
 
 use super::p2p_outcome::{PathAttemptOutcome, PathStage};
 use super::p2p_path::{P2pPath, P2pPathStatus};
@@ -90,3 +93,23 @@ pub(crate) fn reachable(
         RankedPath::Volunteer => Vec::new(),
     }
 }
+
+/// `others` with the route held through a volunteer, when the server's plan permits `traffic` on
+/// it (`plan`: its classes on PeerRelay) and the connection is on the server relay: an upgrade's
+/// PeerRelay stage takes it from there. Sideways moves onto it from a P2P route do not exist yet.
+pub(crate) fn with_volunteer(
+    mut others: Vec<PathView>,
+    current: RankedPath,
+    route: Option<&TunnelRoute>,
+    plan: PathClasses,
+    traffic: TrafficClass,
+) -> Vec<PathView> {
+    if current == RankedPath::ServerRelay {
+        others.extend(route.and_then(|route| volunteer_view(route, plan, traffic)));
+    }
+    others
+}
+
+#[cfg(test)]
+#[path = "p2p_select_volunteer_tests.rs"]
+mod volunteer_tests;

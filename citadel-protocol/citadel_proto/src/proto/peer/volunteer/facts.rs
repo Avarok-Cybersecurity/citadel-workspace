@@ -60,6 +60,17 @@ impl LivePeers {
     }
 }
 
+/// A directory that can also name the peers it holds, for the volunteer's adverts.
+pub(crate) trait KnownPeers: PeerDirectory {
+    fn known(&self) -> Vec<u64>;
+}
+
+impl KnownPeers for LivePeers {
+    fn known(&self) -> Vec<u64> {
+        self.peers.read().keys().copied().collect()
+    }
+}
+
 impl PeerDirectory for LivePeers {
     fn at_gate(&self, peer: u64) -> bool {
         self.get(peer)
