@@ -95,15 +95,19 @@ impl HandoverSide {
                 manifest.lease = Some(renewed);
             }
         }
-        let records =
-            manifest
-                .stamp(self.me, self.stored().await?)
-                .map_err(|TwoWriters(key)| {
-                    (
-                        HandoverRefusal::TwoWriters,
-                        format!("{key:?} changed on an agent that does not hold the writer lease"),
-                    )
-                })?;
+        let lost = |key: AccountRecordKey| {
+            self.ports
+                .iter()
+                .any(|port| port.owns(key) && port.lost_with_a_restart(key))
+        };
+        let records = manifest
+            .stamp_for_export(self.me, self.stored().await?, &lost)
+            .map_err(|TwoWriters(key)| {
+                (
+                    HandoverRefusal::TwoWriters,
+                    format!("{key:?} changed on an agent that does not hold the writer lease"),
+                )
+            })?;
         self.save(&manifest).await?;
         // Unrenewed, it is to be taken by the other agent, which goes on from it. Should this one
         // have to go on after all, the other may have begun.
@@ -216,3 +220,7 @@ mod lost_answer_tests;
 #[cfg(test)]
 #[path = "went_on_alone_tests.rs"]
 mod went_on_alone_tests;
+
+#[cfg(test)]
+#[path = "restart_tests.rs"]
+mod restart_tests;

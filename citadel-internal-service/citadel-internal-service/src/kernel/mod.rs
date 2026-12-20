@@ -249,6 +249,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) p2p_kex_pins: Arc<std::sync::OnceLock<Arc<p2p_kex::pins::PeerKeyPins>>>,
     /// Sessions kept across a restart, when the binary gave a shelf (kernel/kept_sessions).
     pub(crate) kept_sessions: Option<Arc<kept_sessions::KeptSessions>>,
+    /// Sessions that ended in this process, kept shelf or not (kernel/kept_sessions).
+    pub(crate) ended_sessions: kept_sessions::EndedSessions,
     /// What each account is on this device, set with the pins (kernel/p2p_kex/standing.rs).
     pub(crate) p2p_kex_standings:
         Arc<std::sync::OnceLock<Arc<p2p_kex::standings::DeviceStandings>>>,
@@ -324,6 +326,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             revfs_dialing: self.revfs_dialing.clone(),
             p2p_kex_pins: self.p2p_kex_pins.clone(),
             kept_sessions: self.kept_sessions.clone(),
+            ended_sessions: self.ended_sessions.clone(),
             p2p_kex_standings: self.p2p_kex_standings.clone(),
             mailbox_keys: self.mailbox_keys.clone(),
             pairings: self.pairings.clone(),
@@ -405,6 +408,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             revfs_dialing: Default::default(),
             p2p_kex_pins: Default::default(),
             kept_sessions: None,
+            ended_sessions: Default::default(),
             p2p_kex_standings: Default::default(),
             mailbox_keys: Default::default(),
             pairings: Default::default(),

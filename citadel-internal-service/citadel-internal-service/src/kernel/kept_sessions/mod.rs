@@ -57,6 +57,22 @@ impl SessionShelf for MemoryShelf {
     }
 }
 
+/// The sessions that ended in this process (signed out, deregistered, a reconnect or restore
+/// given up, the account removed). A handover export tells a kept session that is gone from
+/// one lost with a restart by this: only these are removals (kernel/handover/manifest.rs).
+#[derive(Default, Clone)]
+pub(crate) struct EndedSessions(Arc<Mutex<std::collections::BTreeSet<u64>>>);
+
+impl EndedSessions {
+    pub(crate) fn end(&self, cid: u64) {
+        let _new = self.0.lock().insert(cid);
+    }
+
+    pub(crate) fn ended(&self, cid: u64) -> bool {
+        self.0.lock().contains(&cid)
+    }
+}
+
 enum Change {
     Put(u64, Zeroizing<Vec<u8>>),
     Remove(u64),
@@ -123,8 +139,16 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         });
     }
 
+    /// `cid`'s session is gone only because this process restarted: it was held in memory alone
+    /// (no shelf), and did not end here. With a shelf, the shelf says what is kept, and a session
+    /// that is not on it was removed.
+    pub(crate) fn lost_with_a_restart(&self, cid: u64) -> bool {
+        self.kept_sessions.is_none() && !self.ended_sessions.ended(cid)
+    }
+
     /// `cid`'s session has ended: nothing of it is signed in at the next start.
     pub(crate) fn forget_kept_session(&self, cid: u64) {
+        self.ended_sessions.end(cid);
         if let Some(kept) = &self.kept_sessions {
             kept.change(Change::Remove(cid));
         }
