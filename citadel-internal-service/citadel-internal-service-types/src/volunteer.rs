@@ -74,6 +74,10 @@ pub struct VolunteerSettingsInfo {
     pub settings: VolunteerSettings,
     /// Whether this agent can forward for peers at all; when not, the toggle is shown disabled.
     pub can_volunteer: bool,
+    /// Whether this agent's forwarding stops while its tab is in the background: an in-page
+    /// agent's, which the browser throttles there. Absent from agents that predate it.
+    #[serde(default)]
+    pub pauses_in_background: bool,
     /// The limits "Reset to defaults" restores: the core's documented preset.
     pub defaults: VolunteerLimits,
     /// The most each limit may be; a window bounds its inputs by these, the agent enforces them.

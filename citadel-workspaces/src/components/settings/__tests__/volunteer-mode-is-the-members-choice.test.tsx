@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { VolunteerPage } from '../volunteer/VolunteerPage';
 import { eventEmitter } from '@/lib/event-emitter';
 import { VOLUNTEER_COPY } from '@/lib/volunteer/copy';
-import { ALICE, fakeAgent, signedIn, type Asked } from './fake-volunteer-agent';
+import { ALICE, fakeAgent, lastSet, signedIn, type Asked } from './fake-volunteer-agent';
 
 const toggle = (): HTMLElement => screen.getByRole('switch', { name: VOLUNTEER_COPY.title });
 const tell = (cid: bigint, event: unknown): void => {
@@ -63,6 +63,22 @@ describe('Volunteer Mode', () => {
     render(<VolunteerPage resolveCid={signedIn} />);
     await waitFor((): void => expect(screen.getByTestId('volunteer-cannot')).toHaveTextContent(VOLUNTEER_COPY.cannot));
     expect(toggle()).toBeDisabled();
+  });
+
+  it('can be turned on in an in-page agent, which says it pauses in a background tab', async () => {
+    const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false, inPage: true });
+    render(<VolunteerPage resolveCid={signedIn} />);
+    await waitFor((): void => expect(screen.getByTestId('volunteer-background')).toHaveTextContent(VOLUNTEER_COPY.background));
+    expect(screen.queryByTestId('volunteer-cannot')).toBeNull();
+    fireEvent.click(toggle());
+    await waitFor((): void => expect(lastSet(asked)?.mode.enabled).toBe(true));
+  });
+
+  it('says nothing of background tabs for an installed agent', async () => {
+    fakeAgent({ canVolunteer: true, refuse: false });
+    render(<VolunteerPage resolveCid={signedIn} />);
+    await waitFor((): void => expect(toggle()).not.toBeDisabled());
+    expect(screen.queryByTestId('volunteer-background')).toBeNull();
   });
 
   it("shows whom it helps from its own session's notifications, and Stop now only while it helps", async () => {

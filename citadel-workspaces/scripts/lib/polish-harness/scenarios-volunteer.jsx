@@ -19,14 +19,14 @@ let busy = withEvent(NO_ACTIVITY, { started: { between: [3n, 5n] } }, Date.UTC(2
 busy = withEvent(busy, { started: { between: [7n, 9n] } }, Date.UTC(2026, 11, 20, 14, 5));
 busy = withEvent(busy, { stopped: { between: [11n, 13n], reason: 'link_lost', bytes: 3_100_000n, seconds: 60 } }, Date.UTC(2026, 11, 20, 14, 8));
 
-const held = (settings, canVolunteer, activity) => ({
-  settings, canVolunteer, activity, bounds: BOUNDS, saving: false, error: null, update: NOOP, reread: NOOP,
+const held = (settings, canVolunteer, activity, pausesInBackground = false) => ({
+  settings, canVolunteer, pausesInBackground, activity, bounds: BOUNDS, saving: false, error: null, update: NOOP, reread: NOOP,
 });
 
-function Page({ settings, canVolunteer, activity }) {
+function Page({ settings, canVolunteer, activity, inPage = false }) {
   return (
     <div style={{ padding: 16 }} data-testid="volunteer-harness">
-      <VolunteerTabs held={held(settings, canVolunteer, activity)} />
+      <VolunteerTabs held={held(settings, canVolunteer, activity, inPage)} />
     </div>
   );
 }
@@ -36,6 +36,7 @@ const NAME = 'Bartholomew Extraordinarily-Long-Surname';
 export const VOLUNTEER_SCENARIOS = {
   'volunteer-off': () => <Page settings={mode(false)} canVolunteer activity={NO_ACTIVITY} />,
   'volunteer-helping': () => <Page settings={mode(true)} canVolunteer activity={busy} />,
+  'volunteer-in-page': () => <Page settings={mode(true)} canVolunteer activity={busy} inPage />,
   'volunteer-cannot': () => <Page settings={mode(false)} canVolunteer={false} activity={NO_ACTIVITY} />,
   'volunteer-consent': () => (
     <MemoryRouter>

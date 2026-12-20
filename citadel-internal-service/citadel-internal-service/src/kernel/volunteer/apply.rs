@@ -11,9 +11,10 @@ use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 
-/// Whether this agent can forward for peers. An in-page agent's links are a browser's, which
-/// join volunteer relaying later; its row is shown disabled.
-pub(crate) const CAN_VOLUNTEER: bool = cfg!(not(target_family = "wasm"));
+/// Whether this agent's forwarding stops while its tab is in the background. An in-page agent
+/// forwards over its browser's WebRTC routes (citadel_proto's pair service runs on wasm too), but
+/// only as a forwarder, and only while the browser lets its tab run.
+pub(crate) const PAUSES_IN_BACKGROUND: bool = cfg!(target_family = "wasm");
 
 pub(crate) async fn give<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,

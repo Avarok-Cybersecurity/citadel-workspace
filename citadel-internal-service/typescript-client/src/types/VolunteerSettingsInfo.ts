@@ -11,6 +11,11 @@ export type VolunteerSettingsInfo = { cid: bigint, request_id: string | null, se
  */
 can_volunteer: boolean, 
 /**
+ * Whether this agent's forwarding stops while its tab is in the background: an in-page
+ * agent's, which the browser throttles there. Absent from agents that predate it.
+ */
+pauses_in_background: boolean, 
+/**
  * The limits "Reset to defaults" restores: the core's documented preset.
  */
 defaults: VolunteerLimits, 

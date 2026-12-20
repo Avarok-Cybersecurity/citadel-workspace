@@ -25,7 +25,8 @@ export const UNCHOSEN: VolunteerSettings = {
   relay_use: 'workspace',
 };
 
-export interface FakeAgent { canVolunteer: boolean; refuse: boolean; failReads?: number }
+/** `inPage`: an in-page agent, whose forwarding pauses in a background tab. */
+export interface FakeAgent { canVolunteer: boolean; refuse: boolean; failReads?: number; inPage?: boolean }
 
 export function fakeAgent(opts: FakeAgent): Asked {
   let failReads: number = opts.failReads ?? 0;
@@ -43,7 +44,7 @@ export function fakeAgent(opts: FakeAgent): Asked {
       answer = fail('no session');
     } else {
       if (variant === 'SetVolunteerSettings') held = body.settings;
-      answer = { VolunteerSettings: { cid: body.cid, request_id: body.request_id, settings: held, can_volunteer: opts.canVolunteer, defaults: AGENT_DEFAULTS, maxima: AGENT_MAXIMA } };
+      answer = { VolunteerSettings: { cid: body.cid, request_id: body.request_id, settings: held, can_volunteer: opts.canVolunteer, pauses_in_background: opts.inPage === true, defaults: AGENT_DEFAULTS, maxima: AGENT_MAXIMA } };
     }
     queueMicrotask((): void => { eventEmitter.emit('websocket-message', answer); });
   });

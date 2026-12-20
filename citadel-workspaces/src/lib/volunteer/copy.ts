@@ -6,6 +6,7 @@ export const VOLUNTEER_COPY = {
   what: 'Help peers having trouble connecting use your connection to them to help connect through.',
   privacy: "Your device forwards encrypted traffic it cannot read. Peers using you will see your name, and you'll see who you're helping connect.",
   cannot: 'Volunteer Mode needs the Citadel app on a computer.',
+  background: 'Relaying pauses while this tab is in the background.',
   calls: 'Help with calls (uses more bandwidth)',
   stop: 'Stop now',
   recent: 'Recent',

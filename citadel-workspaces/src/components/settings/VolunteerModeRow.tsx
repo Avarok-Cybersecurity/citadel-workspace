@@ -1,7 +1,8 @@
 /**
  * Settings → Volunteer → General: "Volunteer Mode", with the green heart (VOLUNTEER-RELAY.md
  * §4.1). Off until the member turns it on. When on: calls, and what it is doing now. An agent that
- * cannot forward shows the row disabled, saying why. On a phone the switch stays on the title line
+ * cannot forward shows the row disabled, saying why; an in-page agent, which forwards only while
+ * its tab runs, says so. On a phone the switch stays on the title line
  * and the controls go full width; every target is sized in px (the root is 14px). The limits are
  * on the Network tab.
  */
@@ -18,12 +19,13 @@ import { VolunteerStatus } from './volunteer/VolunteerStatus';
 interface Props {
   settings: VolunteerSettings;
   canVolunteer: boolean;
+  pausesInBackground: boolean;
   activity: VolunteerActivity;
   saving: boolean;
   onChange: (next: VolunteerSettings) => void;
 }
 
-export function VolunteerModeRow({ settings, canVolunteer, activity, saving, onChange }: Props): JSX.Element {
+export function VolunteerModeRow({ settings, canVolunteer, pausesInBackground, activity, saving, onChange }: Props): JSX.Element {
   const mode: VolunteerMode = settings.mode;
   const set = (next: Partial<VolunteerMode>): void => onChange({ ...settings, mode: { ...mode, ...next } });
   const on: boolean = canVolunteer && mode.enabled;
@@ -39,6 +41,7 @@ export function VolunteerModeRow({ settings, canVolunteer, activity, saving, onC
               <Lock className="mt-[1px] h-[12px] w-[12px] shrink-0" aria-hidden="true" />
               <span>{VOLUNTEER_COPY.privacy}</span>
             </p>
+            {canVolunteer && pausesInBackground && <p className="text-xs text-muted-foreground" data-testid="volunteer-background">{VOLUNTEER_COPY.background}</p>}
             {!canVolunteer && <p className="text-xs text-muted-foreground" data-testid="volunteer-cannot">{VOLUNTEER_COPY.cannot}</p>}
           </div>
         </div>

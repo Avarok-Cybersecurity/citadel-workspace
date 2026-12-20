@@ -86,6 +86,11 @@ async fn an_attached_window_turns_it_on_and_the_session_is_given_it() {
         (VolunteerLimits::DEFAULTS, VolunteerLimits::MAXIMA),
         "the window resets to, and bounds its inputs by, the core's own values"
     );
+    assert_eq!(
+        (info.can_volunteer, info.pauses_in_background),
+        (true, false),
+        "an installed agent forwards, and a background tab does not stop it"
+    );
     assert_eq!(*given.lock(), vec![(ALICE, ON)]);
     assert_eq!(store::load(&store).await.unwrap(), ON, "kept in the store");
 }

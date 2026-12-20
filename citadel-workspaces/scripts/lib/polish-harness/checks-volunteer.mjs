@@ -49,6 +49,19 @@ const theCannotRowSaysWhy = async ({ page, url, viewport }) => {
   assert.ok(await page.getByRole('switch').isDisabled(), 'the switch is disabled');
 };
 
+const theInPageRowSaysItPauses = async (ctx) => {
+  await theRowFits('volunteer-in-page', { controls: true })(ctx);
+  const row = ctx.page.getByTestId('volunteer-mode-setting');
+  assert.ok(!(await row.getByRole('switch').isDisabled()), 'the switch is enabled in an in-page agent');
+  const note = await row.getByTestId('volunteer-background').boundingBox();
+  const box = await row.boundingBox();
+  const toggle = await row.getByRole('switch').boundingBox();
+  assert.ok(note && note.height > 0, 'the background note is drawn');
+  assert.ok(note.x >= box.x - 0.5 && note.x + note.width <= box.x + box.width + 0.5, `the note ${JSON.stringify(note)} overhangs the row`);
+  const overlaps = note.x < toggle.x + toggle.width && toggle.x < note.x + note.width && note.y < toggle.y + toggle.height && toggle.y < note.y + note.height;
+  assert.ok(!overlaps, `the note ${JSON.stringify(note)} runs under the switch ${JSON.stringify(toggle)}`);
+};
+
 const theChipKeepsItsHeart = async ({ page, url, viewport }) => {
   await page.goto(url('volunteer-chip'));
   const chip = page.getByTestId('chat-path-chip');
@@ -71,5 +84,6 @@ export const VOLUNTEER_CHECKS = {
   theVolunteerRowFitsWhenOff: theRowFits('volunteer-off', { controls: false }),
   theVolunteerRowFitsWhileHelping: theRowFits('volunteer-helping', { controls: true }),
   theVolunteerRowSaysWhyItCannot: theCannotRowSaysWhy,
+  theInPageVolunteerRowSaysItPauses: theInPageRowSaysItPauses,
   theVolunteeredChipKeepsItsHeart: theChipKeepsItsHeart,
 };

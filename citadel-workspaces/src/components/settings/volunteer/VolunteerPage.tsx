@@ -23,7 +23,7 @@ const TAB: string = 'h-[44px] flex-1 px-[12px] text-[14px] sm:flex-none';
 function General({ held }: { held: HeldVolunteerState }): JSX.Element {
   return (
     <>
-      <VolunteerModeRow settings={held.settings} canVolunteer={held.canVolunteer} activity={held.activity} saving={held.saving} onChange={held.update} />
+      <VolunteerModeRow settings={held.settings} canVolunteer={held.canVolunteer} pausesInBackground={held.pausesInBackground} activity={held.activity} saving={held.saving} onChange={held.update} />
       <div className={SETTING_BLOCK}>
         <p className="text-sm font-medium">{VOLUNTEER_PAGE_COPY.scopeTitle}</p>
         <p className="text-sm text-muted-foreground" data-testid="volunteer-scope">{VOLUNTEER_PAGE_COPY.scope}</p>

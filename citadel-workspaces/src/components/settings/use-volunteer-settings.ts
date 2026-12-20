@@ -22,6 +22,8 @@ export interface VolunteerState {
   /** Null until the agent has said. */
   settings: VolunteerSettings | null;
   canVolunteer: boolean;
+  /** Whether the agent's forwarding stops while its tab is in the background (an in-page agent). */
+  pausesInBackground: boolean;
   /** Null until the agent has said, with the settings. */
   bounds: LimitBounds | null;
   activity: VolunteerActivity;
@@ -45,6 +47,7 @@ export function useVolunteerSettings(
   const [cid, setCid] = useState<bigint | null>(null);
   const [settings, setSettings] = useState<VolunteerSettings | null>(null);
   const [canVolunteer, setCan] = useState<boolean>(false);
+  const [pausesInBackground, setPauses] = useState<boolean>(false);
   const [bounds, setBounds] = useState<LimitBounds | null>(null);
   const [activity, setActivity] = useState<VolunteerActivity>(NO_ACTIVITY);
   const [saving, setSaving] = useState<boolean>(false);
@@ -61,6 +64,8 @@ export function useVolunteerSettings(
       if (!live) return;
       setSettings(held.settings);
       setCan(held.can_volunteer);
+      // An agent that predates the field sends none: it is an installed one, which does not pause.
+      setPauses(held.pauses_in_background === true);
       setBounds(boundsOf(held));
     };
     setError(null);
@@ -90,5 +95,5 @@ export function useVolunteerSettings(
   }, [cid, settings, onSaved, onFailed]);
 
   const reread: () => void = useCallback((): void => setReads((n: number): number => n + 1), []);
-  return { settings, canVolunteer, bounds, activity, saving, error, update, reread };
+  return { settings, canVolunteer, pausesInBackground, bounds, activity, saving, error, update, reread };
 }
