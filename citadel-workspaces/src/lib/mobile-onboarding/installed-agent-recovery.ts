@@ -17,7 +17,7 @@ export const installedAgentRecovery: ValueStore<RecoveryState> = createValueStor
 
 /**
  * How old this browser's copy of the accounts is, as last read when no installed agent answered
- * (claim-guard.ts). The connection dialog warns of a stale one beside "Use this browser instead".
+ * (claim-guard.ts). The connection dialog warns of a stale one beside its take-over button (recoverAgent.useBrowser).
  */
 export const browserCopyAge: ValueStore<BrowserCopy> = createValueStore<BrowserCopy>('browser-copy-age', { kind: 'unknown' });
 

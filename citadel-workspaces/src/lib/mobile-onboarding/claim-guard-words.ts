@@ -15,7 +15,7 @@ export function ageInWords(ms: number): string {
   return 'under a minute';
 }
 
-/** What the person is told beside "Use this browser instead"; null when there is nothing to warn of. */
+/** What the person is told beside the take-over button (AGENT_SETUP_COPY.recoverAgent.useBrowser); null when there is nothing to warn of. */
 export function staleCopyWarning(copy: BrowserCopy): string | null {
   if (copy.kind !== 'stale') return null;
   return `This browser’s copy of your accounts was last brought up to date ${ageInWords(copy.lapsedAgoMs)} ago. Contacts and messages from the Citadel Agent since then are not in it, and could be replaced by it.`;

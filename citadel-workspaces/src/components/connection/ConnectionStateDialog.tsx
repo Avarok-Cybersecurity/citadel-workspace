@@ -51,7 +51,7 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
   const Icon: LucideIcon = ICONS[entry.icon];
   const details: string | null = entry.details(signals);
   const family: ProblemSignals['installer'] = signals.installer;
-  // Beside "Use this browser instead": what taking over from an old copy would cost (claim-guard.ts).
+  // Beside the take-over button (recoverAgent.useBrowser): what taking over from an old copy would cost (claim-guard.ts).
   const staleCopy: string | null = staleCopyWarning(useSyncExternalStore(browserCopyAge.subscribe, browserCopyAge.get));
   return (
     <Dialog open={open} onOpenChange={(next: boolean): void => { if (!next) onClose(); }}>
