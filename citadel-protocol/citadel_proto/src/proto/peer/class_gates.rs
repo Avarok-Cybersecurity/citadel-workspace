@@ -90,7 +90,11 @@ mod tests {
         assert!(!gates.permits(P2pPath::ServerRelay, PathClass::Media));
         assert!(gates.permits(P2pPath::ServerRelay, PathClass::Msg));
         assert_eq!(gates.on(P2pPath::Turn), PathClasses::NONE, "not planned");
-        assert_eq!(gates.on(P2pPath::PeerRelay), PathClasses::NONE, "not planned");
+        assert_eq!(
+            gates.on(P2pPath::PeerRelay),
+            PathClasses::NONE,
+            "not planned"
+        );
     }
 
     #[test]
