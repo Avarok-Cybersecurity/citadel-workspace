@@ -84,6 +84,7 @@ mod a_relayed_peer_channel_survives_a_migrate;
 mod a_relayed_stage_order_cannot_be_altered;
 mod a_relayed_version_cannot_make_a_signed_peer_older;
 mod a_released_turn_route_frees_its_allocation;
+mod a_removed_contact_says_who_removed_it;
 mod a_replaced_udp_channel_spares_its_successor;
 mod a_replay_past_what_the_log_keeps_is_named;
 mod a_restarted_client_presents_its_stored_resume_token;

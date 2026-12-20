@@ -2405,6 +2405,24 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
 
         let mut state_container = inner_mut_state!(this.state_container);
 
+        if let PeerSignal::GetEndedPairs { session_cid, .. } = peer_command {
+            if !crate::proto::peer::ended_pairs_gate::server_answers(
+                state_container.adjacent_protocol_version,
+            ) {
+                let event = PeerSignal::GetEndedPairs {
+                    session_cid,
+                    ended: None,
+                };
+                return self
+                    .send_to_kernel(NodeResult::PeerEvent(PeerEvent {
+                        event,
+                        ticket,
+                        session_cid,
+                    }))
+                    .map_err(|err| NetworkError::generic(err.to_string()));
+            }
+        }
+
         // TODO: send errors if any commands have Some() responses
         if let Some(to_primary_stream) = this.to_primary_stream.as_ref() {
             #[cfg(feature = "localhost-testing")]

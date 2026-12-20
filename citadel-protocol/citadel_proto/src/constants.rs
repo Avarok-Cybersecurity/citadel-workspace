@@ -82,7 +82,9 @@ pub const MINOR_VERSION: u8 = 12;
 // 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`), and a P2P
 // link resumes by signed proof, on a new route and across a C2S session's replacement, with a
 // per-link journal (`P2P_RESUME_SINCE`).
-pub const PATCH_VERSION: u8 = 16;
+// 16 -> 17: a server answers which of an account's pairs ended, who ended each and when
+// (`ENDED_PAIRS_SINCE`).
+pub const PATCH_VERSION: u8 = 17;
 
 #[path = "constants_since.rs"]
 mod since;
