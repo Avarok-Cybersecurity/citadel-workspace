@@ -161,6 +161,7 @@ there is judged as sampled and named.
 | `check-people-never-read-office-room-or-node.mjs` | No text a person reads says "office", "room" or "node": everything below the workspace is a space. |
 | `check-permission-parity.mjs` | The Permission enum is defined once, in Rust (citadel-workspace-types), and reaches the admin UI as the generated ts-rs union. |
 | `check-pipelines-read-to-the-end.mjs` | Under pipefail, no pipeline may end in a reader that stops at its answer. |
+| `check-ports-and-profiles.mjs` | Gates G1, G2, G3 and G5 (scripts/lib/portolan-gates.mjs): no new vendor code outside its adapters, no deployment value written in code, and every port, profile and rendered file valid and current, with deploy/contract assembled from the renders. |
 | `check-preconditions-precede-the-branch.mjs` | A step every path needs must run before the path is chosen. |
 | `check-preflight-runs-what-ci-runs.mjs` | Preflight must invoke each gate the way CI invokes it — arguments included. |
 | `check-preview-csp-matches-production.mjs` | The CSP `npm run preview` serves must be the one nginx serves. |

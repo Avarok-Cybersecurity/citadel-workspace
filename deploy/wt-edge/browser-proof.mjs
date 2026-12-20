@@ -4,10 +4,11 @@
  * WebSocket is up (owner, 2026-12-18: the WebSocket first, then WebTransport in the background;
  * nothing is raced).
  *
- *   node browser-proof.mjs --relay <id> --slug <existing tenant> [--edge-ip <ip>] [--port <udp port>]
+ *   node browser-proof.mjs --apex <host> --relay <id> --slug <existing tenant> [--edge-ip <ip>] [--port <udp port>]
  *                          [--cert-hash <base64 sha-256>] [--expect-edge up|down]
  *
- * --edge-ip maps *.wt.avarok.net to that address in this browser only (before DNS exists, or for
+ * --apex is the environment's apex host (deploy/contract/environments/<name>.json `apex`), so the
+ * proof runs against production or staging alike. --edge-ip maps *.wt.avarok.net to that address in this browser only (before DNS exists, or for
  * an edge on loopback); --cert-hash pins a short-lived self-signed certificate
  * (serverCertificateHashes) instead of the WebPKI. With --expect-edge up it proves:
  *   1. the probe is ready and echoes a stream, and datagrams at the session's own maxDatagramSize
@@ -34,6 +35,7 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, a, i, all) => (a.startsWith("--") ? [...pairs, [a.slice(2), all[i + 1]]] : pairs), []),
 );
 const required = (name) => args[name] ?? (console.error(`--${name} is required`), process.exit(2));
+const apex = required("apex");
 const relay = required("relay");
 const slug = required("slug");
 const expect = required("expect-edge");
@@ -49,7 +51,7 @@ const check = (name, ok, detail) => {
 };
 try {
   const page = await (await browser.newContext({ bypassCSP: true })).newPage();
-  await page.goto("https://work.avarok.net/", { waitUntil: "domcontentloaded" });
+  await page.goto(`https://${apex}/`, { waitUntil: "domcontentloaded" });
   const attempt = (target) =>
     page.evaluate(
       async ({ target, hash }) => {
@@ -122,7 +124,7 @@ try {
   // up on a path that drops packets only after 4 s or more.
   const REFUSED_WITHIN_MS = 3000;
   const at = (host, path) => `https://${host}.wt.avarok.net${port}${path}`;
-  const ws = `wss://${slug}.work.avarok.net/`;
+  const ws = `wss://${slug}.${apex}/`;
   if (expect === "up") {
     const probe = await attempt({ kind: "probe", url: at(relay, "/probe") });
     check(`${relay}'s probe echoes datagrams that fit, loses ones that cannot, and echoes a stream`, probe.ok, JSON.stringify(probe));

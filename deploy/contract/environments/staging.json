@@ -1,0 +1,45 @@
+{
+  "agent": {
+    "data_dir": ".citadel-agent-staging",
+    "distribution": "ci-artifact"
+  },
+  "apex": "staging.avarok.net",
+  "billing": false,
+  "compute": "citadel-tenant-staging",
+  "data_stores": {
+    "control_db": "citadel-control-staging"
+  },
+  "indexed": false,
+  "label": "staging",
+  "secrets": {
+    "control-io": [
+      {
+        "name": "CITADEL_ADMIN_MLDSA_PUBLIC_KEY",
+        "required": false
+      },
+      {
+        "name": "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY",
+        "required": false
+      }
+    ],
+    "human-check": [
+      "TURNSTILE_SECRET"
+    ],
+    "relay": [
+      {
+        "name": "TURN_KEY_ID",
+        "required": false
+      },
+      {
+        "name": "TURN_KEY_API_TOKEN",
+        "required": false
+      }
+    ],
+    "support-grants": [
+      "CITADEL_SUPPORT_MLDSA_PUBLIC_KEY"
+    ]
+  },
+  "source": {
+    "kind": "main-head"
+  }
+}

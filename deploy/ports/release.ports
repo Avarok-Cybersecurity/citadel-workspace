@@ -1,0 +1,51 @@
+package citadel.release@1;
+
+// Seams a16 (agent release channel), a19 (deploy pipeline).
+
+use citadel.common.{ResourceId, ResourceName, SharedId};
+
+type Version = string @len(1..64) @class(enum);
+type Digest = string @len(64..64) @class(id);
+enum ReleaseError { Unverified @final, Unavailable @retryable, }
+enum DeployError { Refused @final, Unavailable @retryable, }
+
+/// Where agents find and verify updates (updater/io.rs ReleaseSource, AttestationVerifier).
+port release-channel@1 @fails_closed {
+  @readonly @timeout(30s)
+  fn latest() -> Version ! ReleaseError;
+
+  semantics { verified_or_refused: an update whose attestation does not verify is never installed; }
+  observe {}
+  suite "deploy/ports/suites/release-channel" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// The deploy pipeline's provider (deploy/contract/port.mjs, eleven operations).
+port deploy@1 {
+  @idempotent(by: sha) @timeout(30m)
+  fn build(sha: string @class(id)) -> Digest ! DeployError;
+  @idempotent(by: env, digest) @timeout(30m)
+  fn deploy(env: string @class(enum), digest: Digest) ! DeployError;
+
+  semantics { build_once: deploys download the built artifact and never build; }
+  observe {}
+  suite "deploy/ports/suites/deploy" { runner: "node", manifest: "cases.json" }
+}
+
+adapter github-releases implements release-channel@1 {
+  lang: rust; module: "citadel-internal-service/citadel-internal-service/src/updater/github.rs"; vendor: github;
+}
+
+/// No channel: the agent never updates itself (staging and local agents are built, not released).
+adapter no-updates implements release-channel@1 {
+  lang: rust; module: "citadel-internal-service/citadel-internal-service/src/updater/io.rs"; vendor: none;
+}
+
+/// The contract's Cloudflare + GitHub adapter (feat/staging-env); deploy.sh does this today.
+adapter cloudflare-github implements deploy@1 {
+  lang: js; module: "deploy/adapters/cloudflare"; vendor: cloudflare; planned;
+  params { account_id: SharedId, compute: ResourceName, control_db: ResourceName, control_db_id: ResourceId, }
+}
+
+adapter compose implements deploy@1 {
+  lang: js; module: "deploy/adapters/compose"; vendor: none; planned;
+}

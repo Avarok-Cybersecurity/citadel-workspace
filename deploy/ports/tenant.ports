@@ -1,0 +1,123 @@
+package citadel.tenant@1;
+
+// Seams a1 (tenant storage), a8 (offline mailbox), a12 (plan limits), a11 (support grants),
+// a14 (product telemetry).
+
+use citadel.common.{Cid};
+
+type StorageKey = string @len(1..512) @class(id);
+type Envelope = bytes @class(content);
+enum StorageError { TooLarge { max: u64 @class(count) } @final, Unavailable @retryable, }
+enum MailboxError { Full @final, Unavailable @retryable, }
+enum LimitError { Unavailable @retryable, }
+enum GrantError { Unavailable @retryable, }
+enum TelemetryError { OverQuota @final, Unavailable @retryable, }
+record Limits { secure_links_per_member: u32 @class(count), chat_documents: u32 @class(count), }
+
+/// A tenant's durable state (SDK BackendType::HostSql; server-wasm TenantStorage). P15: storage is
+/// a parameterised port; any backing store that passes this suite may serve it, and none is special.
+port actor-storage@1 @fails_closed {
+  @readonly @timeout(2s)
+  fn get(key: StorageKey) -> option<bytes @class(content)> ! StorageError;
+  @idempotent(by: key, value) @durability(ack: durable) @timeout(5s)
+  fn put(key: StorageKey, value: bytes @class(content)) ! StorageError;
+  @idempotent(by: key) @timeout(5s)
+  fn delete(key: StorageKey) ! StorageError;
+
+  facts { max_value_bytes: u64 @unit("By") @class(count), }
+  semantics {
+    read_after_write: a get after an acknowledged put returns the new value;
+    too_large_is_refused: a value over max_value_bytes yields TooLarge and stores nothing;
+  }
+  observe {}
+  suite "deploy/ports/suites/actor-storage" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// Sealed envelopes held for a member while they are offline (kernel mailbox MailboxHost).
+port mailbox@1 {
+  @durability(ack: durable) @timeout(5s)
+  fn deposit(recipient: Cid, envelope: Envelope) ! MailboxError;
+  @timeout(5s)
+  fn drain(recipient: Cid) -> list<Envelope> ! MailboxError;
+
+  semantics { drained_once: an envelope drained once is never delivered again; }
+  observe {}
+  suite "deploy/ports/suites/mailbox" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// The plan's limits (secure_links LinkQuotaSource, ChatDocumentLimitSource).
+port plan-limits@1 {
+  @readonly @timeout(2s)
+  fn limits() -> Limits ! LimitError;
+
+  observe {}
+  suite "deploy/ports/suites/plan-limits" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// Support read grants, mirrored where the control plane can audit them (SupportGrantObserver).
+port support-grants@1 {
+  @idempotent(by: grant) @timeout(5s)
+  fn record(grant: u64 @class(id)) ! GrantError;
+
+  observe {}
+  suite "deploy/ports/suites/support-grants" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// Opt-in product telemetry, stored per tenant under quota (control/tenant-telemetry.mjs).
+port product-telemetry@1 {
+  @durability(ack: durable) @timeout(5s)
+  fn store(member: Cid, batch: bytes @class(content)) ! TelemetryError;
+
+  semantics { purged_on_schedule: a batch older than the retention window is deleted; }
+  observe {}
+  suite "deploy/ports/suites/product-telemetry" { runner: "vitest", manifest: "cases.json" }
+}
+
+adapter do-sqlite implements actor-storage@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/storage.rs"; vendor: none;
+  facts { max_value_bytes = 2097152, }
+}
+
+/// The native kernel's backend, chosen by WORKSPACE_BACKEND.
+adapter native-backend implements actor-storage@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/backend_choice.rs"; vendor: none;
+  params { backend: string @pattern("^(sqlite|filesystem)$") @class(enum), }
+  facts { max_value_bytes = 1073741824, }
+}
+
+adapter do-mailbox implements mailbox@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/mailbox.rs"; vendor: none;
+}
+
+adapter native-mailbox implements mailbox@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/mailbox/native.rs"; vendor: none;
+}
+
+/// The control plane's plan for this tenant.
+adapter control-plane-plan implements plan-limits@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/links.rs"; vendor: none;
+}
+
+/// kernel.toml's secure_links_per_member and chat_documents_limit.
+adapter kernel-config-limits implements plan-limits@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/secure_links/quota.rs"; vendor: none;
+}
+
+adapter d1-support-mirror implements support-grants@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/support.rs"; vendor: none;
+  secrets { CITADEL_SUPPORT_MLDSA_PUBLIC_KEY @class(secret), }
+}
+
+/// No control plane to mirror to: grants stay in the kernel's own record.
+adapter no-support-mirror implements support-grants@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/telemetry/mod.rs"; vendor: none;
+}
+
+adapter do-telemetry implements product-telemetry@1 {
+  lang: js; module: "deploy/tenant-worker/control/tenant-telemetry.mjs"; vendor: none;
+}
+
+/// The native kernel keeps no telemetry store.
+adapter no-telemetry-store implements product-telemetry@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/telemetry/mod.rs"; vendor: none;
+}
