@@ -18,6 +18,7 @@ pub(super) const VIEW: RequestView = RequestView {
     target_leg: LegState::Direct,
     in_scope: true,
     all_at_version: true,
+    mtu: Some(1247),
 };
 
 pub(super) fn req(req_id: u64) -> IncomingRequest {

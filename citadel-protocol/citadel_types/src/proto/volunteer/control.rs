@@ -95,7 +95,7 @@ pub enum VolunteerControl {
     TunnelReady {
         req_id: u64,
         tid: u32,
-        peer_rtt: RttBucket,
+        peer_rtt: Option<RttBucket>,
         mtu: u16,
     },
     /// Volunteer → requester: the same answer for every refusal, after a jittered delay.

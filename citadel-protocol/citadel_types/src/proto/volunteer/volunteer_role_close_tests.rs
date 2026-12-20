@@ -7,7 +7,7 @@ use super::*;
 fn closing_from_one_end_closes_the_other_and_only_ends_can_close() {
     let (cfg, mut t, mut r) = rig();
     let (offer, tid_c) = offer_of(&r.on_request(&cfg, &mut t, req(8), VIEW, 0, MS(0)));
-    let tid_a = match r.on_accept(C, offer, MS(1), 1200).out[0].msg {
+    let tid_a = match r.on_accept(C, offer, Some(MS(1))).out[0].msg {
         VolunteerControl::TunnelReady { tid, .. } => tid,
         _ => unreachable!(),
     };

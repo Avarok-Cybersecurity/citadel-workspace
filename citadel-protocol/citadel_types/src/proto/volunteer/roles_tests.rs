@@ -36,6 +36,7 @@ const VIEW: RequestView = RequestView {
     target_leg: LegState::Direct,
     in_scope: true,
     all_at_version: true,
+    mtu: Some(1247),
 };
 
 /// Delivers one message from `from`, returning whatever it causes.
@@ -102,7 +103,7 @@ fn deliver(n: &mut Net, from: u64, out: Outbound, now: Duration) -> Vec<(u64, Ou
             vec![(C, Outbound::now(B, reply))]
         }
         (B, VolunteerControl::TunnelAccept { offer_id }) => {
-            at(B, n.b.on_accept(from, offer_id, MS(12), 1247))
+            at(B, n.b.on_accept(from, offer_id, Some(MS(12))))
         }
         (B, VolunteerControl::TunnelDecline { offer_id }) => {
             at(B, n.b.on_decline(&mut n.table, from, offer_id, 0, now))

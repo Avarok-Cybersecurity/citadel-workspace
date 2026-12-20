@@ -27,6 +27,14 @@ mod frame_tests;
 mod intents;
 #[cfg(test)]
 mod intents_tests;
+mod node;
+#[cfg(test)]
+mod node_fixtures;
+#[cfg(test)]
+mod node_gate_tests;
+#[cfg(test)]
+mod node_tests;
+mod node_types;
 mod outbound;
 mod plane;
 #[cfg(test)]
@@ -65,6 +73,8 @@ pub use control::{
     AdvertScope, Headroom, RelayNonce, RttBucket, VolunteerAdvert, VolunteerControl,
 };
 pub use intents::{IntentStore, INTENT_LIFETIME, MAX_INTENTS_PER_REQUESTER};
+pub use node::VolunteerNode;
+pub use node_types::{NodeSettings, NodeStep, PeerDirectory, TunnelWish};
 pub use outbound::{Outbound, Step, VolunteerEvent};
 pub use plane::{ForwardingPlane, Leg, PlaneOutcome};
 pub use requester_role::{AttemptAsk, AttemptRefusal, ReadyTunnel, RequesterRole, ATTEMPT_TIMEOUT};

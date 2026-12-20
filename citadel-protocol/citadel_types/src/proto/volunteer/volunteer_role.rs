@@ -23,6 +23,9 @@ pub struct RequestView {
     pub target_leg: LegState,
     pub in_scope: bool,
     pub all_at_version: bool,
+    /// The inner connection's MTU through both legs (`frame::inner_mtu`); `None` when either
+    /// leg cannot carry QUIC's minimum, and the tunnel is refused.
+    pub mtu: Option<u16>,
 }
 
 /// One tunnel request, as it arrived from `requester`.
@@ -43,6 +46,7 @@ struct Pending {
     tunnel: TunnelId,
     end_a: TunnelEnd,
     end_c: TunnelEnd,
+    mtu: u16,
     at: Duration,
 }
 
@@ -77,6 +81,9 @@ impl VolunteerRole {
             Admission::Admit { classes } => classes,
             Admission::Refuse(reason) => return refused(&req, reason, entropy),
         };
+        let Some(mtu) = view.mtu else {
+            return refused(&req, VolunteerRefusal::NoDirectLeg, entropy);
+        };
         let (tunnel, end_a, end_c) = match table.open(req.requester, req.target, classes, now) {
             Ok(opened) => opened,
             Err(_) => return refused(&req, VolunteerRefusal::AtTunnelCap, entropy),
@@ -92,6 +99,7 @@ impl VolunteerRole {
                 tunnel,
                 end_a,
                 end_c,
+                mtu,
                 at: now,
             },
         );
@@ -109,15 +117,16 @@ impl VolunteerRole {
     }
 
     /// The target accepted. Ignored unless it comes from the peer the offer went to.
-    pub fn on_accept(&mut self, from: u64, offer_id: u64, peer_rtt: Duration, mtu: u16) -> Step {
+    /// `peer_rtt` is the volunteer's own measure of its link to the target, if it has one.
+    pub fn on_accept(&mut self, from: u64, offer_id: u64, peer_rtt: Option<Duration>) -> Step {
         let Some(p) = self.take_from(from, offer_id) else {
             return Step::default();
         };
         let ready = VolunteerControl::TunnelReady {
             req_id: p.req_id,
             tid: p.end_a.tid,
-            peer_rtt: RttBucket::of(peer_rtt),
-            mtu,
+            peer_rtt: peer_rtt.map(RttBucket::of),
+            mtu: p.mtu,
         };
         Step {
             out: vec![Outbound::now(p.requester, ready)],

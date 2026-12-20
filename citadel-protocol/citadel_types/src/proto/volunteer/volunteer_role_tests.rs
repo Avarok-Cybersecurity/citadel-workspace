@@ -20,7 +20,7 @@ fn an_admitted_request_reserves_a_tunnel_and_offers_it_to_the_target() {
 fn acceptance_tells_the_requester_its_tunnel_id_and_raises_opened() {
     let (cfg, mut t, mut r) = rig();
     let (offer, tid_c) = offer_of(&r.on_request(&cfg, &mut t, req(8), VIEW, 0, MS(0)));
-    let step = r.on_accept(C, offer, MS(30), 1247);
+    let step = r.on_accept(C, offer, Some(MS(30)));
     let tid_a = match step.out.as_slice() {
         [Outbound {
             to: A,
@@ -33,7 +33,7 @@ fn acceptance_tells_the_requester_its_tunnel_id_and_raises_opened() {
                 },
             ..
         }] => {
-            assert_eq!(*peer_rtt, RttBucket::Under50Ms);
+            assert_eq!(*peer_rtt, Some(RttBucket::Under50Ms));
             *tid
         }
         other => panic!("{other:?}"),
@@ -60,7 +60,7 @@ fn acceptance_tells_the_requester_its_tunnel_id_and_raises_opened() {
 fn only_the_offered_target_can_answer_an_offer() {
     let (cfg, mut t, mut r) = rig();
     let (offer, _) = offer_of(&r.on_request(&cfg, &mut t, req(8), VIEW, 0, MS(0)));
-    assert_eq!(r.on_accept(A, offer, MS(1), 1200), Step::default());
+    assert_eq!(r.on_accept(A, offer, Some(MS(1))), Step::default());
     assert_eq!(r.on_decline(&mut t, 9, offer, 0, MS(1)), Step::default());
     assert_eq!(r.pending(), 1);
     assert_eq!(t.len(), 1);
@@ -115,4 +115,36 @@ fn a_second_request_for_the_same_pair_waits_for_the_first() {
             reason: VolunteerRefusal::Outstanding
         }]
     );
+}
+
+#[test]
+fn a_leg_too_small_for_quic_refuses_without_reserving() {
+    let (cfg, mut t, mut r) = rig();
+    let step = r.on_request(
+        &cfg,
+        &mut t,
+        req(3),
+        RequestView { mtu: None, ..VIEW },
+        0,
+        MS(0),
+    );
+    assert_unavailable(&step, 3);
+    assert_eq!(
+        step.events,
+        [VolunteerEvent::Refused {
+            requester: A,
+            reason: VolunteerRefusal::NoDirectLeg
+        }]
+    );
+    assert!(t.is_empty());
+}
+
+#[test]
+fn an_unmeasured_target_link_is_reported_as_unmeasured() {
+    let (cfg, mut t, mut r) = rig();
+    let (offer, _) = offer_of(&r.on_request(&cfg, &mut t, req(8), VIEW, 0, MS(0)));
+    match &r.on_accept(C, offer, None).out[0].msg {
+        VolunteerControl::TunnelReady { peer_rtt, .. } => assert_eq!(*peer_rtt, None),
+        other => panic!("{other:?}"),
+    }
 }

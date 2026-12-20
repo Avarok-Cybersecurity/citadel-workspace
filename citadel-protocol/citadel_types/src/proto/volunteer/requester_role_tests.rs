@@ -59,13 +59,15 @@ fn started(r: &mut RequesterRole, now: Duration) -> u64 {
 fn an_attempt_announces_to_the_target_and_asks_the_volunteer() {
     let mut r = RequesterRole::default();
     let id = started(&mut r, S(0));
-    let ready = r.on_ready(B, id, 17, RttBucket::Under20Ms, 1247).unwrap();
+    let ready = r
+        .on_ready(B, id, 17, Some(RttBucket::Under20Ms), 1247)
+        .unwrap();
     assert_eq!(
         (ready.target, ready.forwarder, ready.tid, ready.mtu),
         (C, B, 17, 1247)
     );
     assert_eq!(
-        r.on_ready(B, id, 17, RttBucket::Under20Ms, 1247),
+        r.on_ready(B, id, 17, Some(RttBucket::Under20Ms), 1247),
         None,
         "answered once"
     );
@@ -75,7 +77,7 @@ fn an_attempt_announces_to_the_target_and_asks_the_volunteer() {
 fn only_the_asked_volunteer_can_answer() {
     let mut r = RequesterRole::default();
     let id = started(&mut r, S(0));
-    assert_eq!(r.on_ready(C, id, 1, RttBucket::Under20Ms, 1200), None);
+    assert_eq!(r.on_ready(C, id, 1, Some(RttBucket::Under20Ms), 1200), None);
     assert_eq!(r.on_unavailable(9, id), None);
     assert_eq!(r.on_unavailable(B, id), Some(C));
 }

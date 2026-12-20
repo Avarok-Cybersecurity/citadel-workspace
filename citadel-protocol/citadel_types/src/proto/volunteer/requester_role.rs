@@ -40,7 +40,7 @@ pub struct ReadyTunnel {
     pub target: u64,
     pub forwarder: u64,
     pub tid: u32,
-    pub peer_rtt: RttBucket,
+    pub peer_rtt: Option<RttBucket>,
     pub mtu: u16,
 }
 
@@ -113,7 +113,7 @@ impl RequesterRole {
         from: u64,
         req_id: u64,
         tid: u32,
-        peer_rtt: RttBucket,
+        peer_rtt: Option<RttBucket>,
         mtu: u16,
     ) -> Option<ReadyTunnel> {
         let a = self.take_from(from, req_id)?;

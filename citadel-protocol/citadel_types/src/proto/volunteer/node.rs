@@ -1,0 +1,137 @@
+//! One node's volunteer relaying: the three roles over the node's one tunnel table and
+//! forwarding plane, behind the version gate (VOLUNTEER-RELAY.md §2.8). A message from a peer
+//! below the gate is never acted on, and nothing is ever sent to one: the rule is never to send,
+//! not to trust old nodes to ignore. Pure: what the node knows about its peers comes through
+//! [`PeerDirectory`], and the caller sends, waits and raises the events.
+
+use std::time::Duration;
+
+use super::{
+    AdvertBook, AdvertPacer, AttemptAsk, AttemptRefusal, ClosedTunnel, ForwardingPlane, Leg,
+    LegState, NodeSettings, NodeStep, Outbound, PeerDirectory, RequesterRole, TargetRole,
+    TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent, VolunteerRole,
+};
+
+#[path = "node_dispatch.rs"]
+mod dispatch;
+
+pub struct VolunteerNode<L: Leg> {
+    settings: NodeSettings,
+    plane: ForwardingPlane<L>,
+    volunteer: VolunteerRole,
+    target: TargetRole,
+    requester: RequesterRole,
+    pacer: AdvertPacer,
+    book: AdvertBook,
+}
+
+impl<L: Leg> VolunteerNode<L> {
+    pub fn new(settings: NodeSettings, now: Duration) -> Self {
+        let table = TunnelTable::new(&settings.volunteer, now);
+        Self {
+            settings,
+            plane: ForwardingPlane::new(table),
+            volunteer: VolunteerRole::default(),
+            target: TargetRole::default(),
+            requester: RequesterRole::default(),
+            pacer: AdvertPacer::default(),
+            book: AdvertBook::default(),
+        }
+    }
+
+    pub fn settings(&self) -> &NodeSettings {
+        &self.settings
+    }
+
+    pub fn plane_mut(&mut self) -> &mut ForwardingPlane<L> {
+        &mut self.plane
+    }
+
+    pub fn adverts(&self) -> &AdvertBook {
+        &self.book
+    }
+
+    /// New settings, at runtime. Tunnels beyond the new caps close, newest first; all of them
+    /// when volunteering is turned off.
+    pub fn set_settings(&mut self, settings: NodeSettings, now: Duration) -> Vec<ClosedTunnel> {
+        let closed = self.plane.table_mut().apply(&settings.volunteer, now);
+        self.settings = settings;
+        closed
+    }
+
+    /// Starts an attempt to reach `wish.target` through `wish.forwarder`.
+    pub fn attempt(
+        &mut self,
+        dir: &impl PeerDirectory,
+        wish: TunnelWish,
+        now: Duration,
+    ) -> Result<NodeStep, AttemptRefusal> {
+        let ask = AttemptAsk {
+            target: wish.target,
+            forwarder: wish.forwarder,
+            classes: wish.classes,
+            est_kbps: wish.est_kbps,
+            nonce: wish.nonce,
+            policy: &self.settings.use_policy,
+            relay_only: self.settings.relay_only,
+            all_at_version: dir.at_gate(wish.target) && dir.at_gate(wish.forwarder),
+        };
+        let out = self.requester.start(ask, now)?;
+        Ok(gated(
+            dir,
+            NodeStep {
+                out: out.to_vec(),
+                ..NodeStep::default()
+            },
+        ))
+    }
+
+    /// One control message from `from`.
+    pub fn on_message(
+        &mut self,
+        dir: &impl PeerDirectory,
+        from: u64,
+        msg: VolunteerControl,
+        entropy: u32,
+        now: Duration,
+    ) -> NodeStep {
+        if !dir.at_gate(from) {
+            return NodeStep::default();
+        }
+        let step = self.dispatch(dir, from, msg, entropy, now);
+        gated(dir, step)
+    }
+
+    /// Timeouts, expiry and idle tunnels.
+    pub fn tick(&mut self, dir: &impl PeerDirectory, entropy: u32, now: Duration) -> NodeStep {
+        let mut step = NodeStep::of(self.volunteer.expire(self.plane.table_mut(), entropy, now));
+        step.failed = self.requester.expire(now);
+        self.target.prune(now);
+        let idle = self.settings.volunteer.idle_timeout();
+        let reaped = self.plane.table_mut().reap_idle(idle, now);
+        step.events
+            .extend(reaped.into_iter().map(VolunteerEvent::TunnelClosed));
+        gated(dir, step)
+    }
+
+    /// The advert due to `peer` now, if any: only to a direct peer at the gate.
+    pub fn advert_for(
+        &mut self,
+        dir: &impl PeerDirectory,
+        peer: u64,
+        now: Duration,
+    ) -> Option<Outbound> {
+        if !dir.at_gate(peer) || dir.leg(peer) != LegState::Direct {
+            return None;
+        }
+        let open = self.plane.table_mut().len();
+        let advert = self.pacer.next(peer, &self.settings.volunteer, open, now)?;
+        Some(Outbound::now(peer, VolunteerControl::Advert(advert)))
+    }
+}
+
+/// Drops every message addressed to a peer below the gate.
+fn gated(dir: &impl PeerDirectory, mut step: NodeStep) -> NodeStep {
+    step.out.retain(|o| dir.at_gate(o.to));
+    step
+}
