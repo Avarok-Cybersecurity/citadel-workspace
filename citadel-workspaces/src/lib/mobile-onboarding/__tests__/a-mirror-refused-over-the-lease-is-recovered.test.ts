@@ -10,7 +10,7 @@
  * (kernel/handover/lease_stuck_tests.rs). The writer under test, its schedule and the recovery
  * are the shipped ones; the timer is run by hand.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AccountRecord, HandoverPort, InternalServiceRequest, InternalServiceResponse, MirrorResult, MirrorTimer, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
 import { keepMirrored, type Clock, type InstalledAgentWriter } from '../installed-agent-writer';
 import type { LeaseRecovered } from '../lease-recovery';
@@ -69,7 +69,9 @@ const stuck = (holder: WriterLease['holder'], over: Partial<World> = {}): World 
 
 interface Page { writer: InstalledAgentWriter; mirrors: MirrorResult[]; recovered: Outcome[]; runTimer(): Promise<void> }
 const clock: Clock = { now: (): number => 0, sleep: async (): Promise<void> => undefined };
-const settle = async (): Promise<void> => { for (let i: number = 0; i < 12; i += 1) await Promise.resolve(); };
+const turns = async (): Promise<void> => { for (let i: number = 0; i < 12; i += 1) await Promise.resolve(); };
+/** The mirror's own turns, the recovery's module (loaded on first use), then the recovery's turns. */
+const settle = async (): Promise<void> => { await turns(); await vi.dynamicImportSettled(); await turns(); };
 
 function page(w: World): Page {
   const mirrors: MirrorResult[] = [];

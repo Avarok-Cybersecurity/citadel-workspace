@@ -53,10 +53,10 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
   },
   onLeaseRecovered: (outcome: LeaseRecovered | { readonly kind: 'failed'; readonly error: unknown }): void => {
     if (outcome.kind === 'failed') {
-      console.error('This browser’s copy knows a newer lease than the Citadel Agent holds, and the agent could not be made to take one above it:', outcome.error);
+      console.error('[handover] lease recovery failed:', outcome.error);
       return traceConnection('mirror', `lease-recovery-failed:${mirrorFailureToken(outcome.error)}`);
     }
-    console.warn(`This browser’s copy knew a newer lease than the Citadel Agent held, so every copy was refused; the agent has taken a newer one (${outcome.kind}).`);
+    console.warn(`[handover] lease recovered: ${outcome.kind}`);
     traceConnection('mirror', `lease-recovered:${outcome.kind}`);
   },
   mirroringStopped: (): void => mirrorStatus.stopped(),

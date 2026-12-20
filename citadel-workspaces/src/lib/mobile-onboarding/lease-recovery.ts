@@ -12,16 +12,13 @@
  * did meanwhile goes to the installed agent and none of the standby's records is dropped; and a
  * lease taken above the standby's, carrying nothing, where the standby only ever followed the
  * installed agent and so holds nothing but its copies.
+ *
+ * Loaded only when a mirror is refused over the lease (installed-agent-writer.ts), off the landing path.
  */
 import {
-  exportAccountRecords, HandoverRefusedError, importAccountRecords, writerLease,
+  exportAccountRecords, importAccountRecords, writerLease,
   type AccountRecords, type AccountRecordsImported, type HandoverPort, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
-
-/** The mirror was refused over a lease, not over a record or a lost socket. */
-export function isLeaseHeldRefusal(error: unknown): boolean {
-  return error instanceof HandoverRefusedError && error.reason === 'LeaseHeld';
-}
 
 export type LeaseRecovered =
   /** The browser's agent had been the writer: `written` of its records went to the installed agent. */

@@ -6,12 +6,17 @@
  * Pure over its steps and clock (SBIO); the page's are websocket/page-mirror-steps.ts.
  */
 import {
-  leaseLapsesInMs, startMirroring,
+  HandoverRefusedError, leaseLapsesInMs, startMirroring,
   type HandoverPort, type MirrorResult, type MirrorTimer, type Mirroring, type StandbyAgent, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 import type { SignInSteps } from './installed-agent-handover';
 import { giveKeptSessionsBack, type KeptSessionsBack, type KeptSessionsGiven } from './kept-sessions-back';
-import { isLeaseHeldRefusal, recoverRefusedLease, type LeaseRecovered } from './lease-recovery';
+import type { LeaseRecovered } from './lease-recovery';
+
+/** The mirror was refused over a lease, not over a record or a lost socket. */
+export function isLeaseHeldRefusal(error: unknown): boolean {
+  return error instanceof HandoverRefusedError && error.reason === 'LeaseHeld';
+}
 
 export interface Clock {
   now(): number;
@@ -110,7 +115,7 @@ export function keepMirrored(
   const recoverLease = (): void => {
     recovery = 'running';
     stopMirroring();
-    void recoverRefusedLease(standby, installed, BigInt(steps.leaseTtlMs)).then(
+    void import('./lease-recovery').then((m: typeof import('./lease-recovery')): Promise<LeaseRecovered> => m.recoverRefusedLease(standby, installed, BigInt(steps.leaseTtlMs))).then(
       (recovered: LeaseRecovered): void => { lease = recovered.lease; steps.onLeaseRecovered(recovered); },
       (error: unknown): void => steps.onLeaseRecovered({ kind: 'failed', error }),
     ).then((): void => {

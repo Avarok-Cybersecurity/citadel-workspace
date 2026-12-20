@@ -6,7 +6,8 @@
  * wrote, warns of nothing. Pure, but for the recorded console in the last case.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ageInWords, BROWSER_COPY_STALE_AFTER_MS, browserCopy, staleCopyWarning, type BrowserCopy, type CopyDating } from '../claim-guard';
+import { BROWSER_COPY_STALE_AFTER_MS, browserCopy, type BrowserCopy, type CopyDating } from '../claim-guard';
+import { ageInWords, staleCopyWarning } from '../claim-guard-words';
 import { browserCopyAge, chooseTheBrowser } from '../installed-agent-recovery';
 
 const NOW: number = 1_800_000_000_000;
@@ -61,6 +62,6 @@ describe('taking the accounts over from the browser\'s copy', () => {
     browserCopyAge.set(STALE);
     chooseTheBrowser();
     expect(logged).toHaveBeenCalledTimes(1);
-    expect(String(logged.mock.calls[0][0])).toContain('21 days ago');
+    expect(String(logged.mock.calls[0][0])).toContain(`${21 * 24 * 60} minutes ago`);
   });
 });

@@ -1,6 +1,6 @@
 ---
 before: 403.37
-after: 405.42
+after: 405.70
 ---
 One update surface and the session hand-back after an agent restart (fix/updater-once).
 What reaches the landing page, and why each part cannot load later:
@@ -19,11 +19,17 @@ What reaches the landing page, and why each part cannot load later:
   kept-sessions-wait.ts, the writer's order in installed-agent-writer.ts, lib/websocket/mirror-trace.ts)
   and the "signed out" report's wait for it (lib/connection/sessions-lost-with-agent.ts): this is
   the connection's own start-up, which runs when the page first binds to the agent, before any route.
-Loaded later, and not counted here: the two rows only an agent's facts can raise and the words they
+- Dating the browser's copy before a takeover (lib/mobile-onboarding/claim-guard.ts, read in
+  page-transport-config.ts, kept in installed-agent-recovery.ts) and the trigger of the lease
+  recovery (installed-agent-writer.ts, with its outcome in lib/websocket/page-mirror-steps.ts): both
+  are the transport choice and the mirror schedule, which run as the page connects. 0.28 KB.
+Loaded later, and not counted here: the lease recovery itself (lease-recovery.ts) and the stale
+copy's words (claim-guard-words.ts); the two rows only an agent's facts can raise and the words they
 say (components/update/UpdateAgentRow.tsx, lib/update/compat-words.ts), which were 0.5 KB of this
 before they were split out; the unasked update and the agent's installer, with the watcher.
 Removed from the app: the separate agent strip, its confirm dialog and its outcome row (they were
 in the watcher's lazy chunk, so the landing path does not shrink by them).
 Measured with `npm run check:bundle` after `npx vite build`, same machine and lockfile: origin/master
-b6af9dde7 at 403.34 and 403.37 KB; this branch at 405.37, 405.39 and 405.40 KB. The entry takes the
+b6af9dde7 at 403.34 and 403.37 KB; this branch at 405.37, 405.39 and 405.40 KB, and at 405.67 and
+405.68 KB with the claim guard and the lease recovery. The entry takes the
 largest master figure, and the largest merged figure plus 0.02 KB for build-clock jitter.

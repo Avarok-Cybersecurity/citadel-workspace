@@ -5,7 +5,7 @@ import { HowToInstall, ModalAdvancedSetup } from '@/components/agent-setup/Modal
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import type { AgentPlatform } from '@/lib/agent-download';
 import type { ConnectionIcon, ConnectionStateEntry, ConnectionTone, ProblemSignals } from '@/lib/connection-states/connection-states';
-import { staleCopyWarning } from '@/lib/mobile-onboarding/claim-guard';
+import { staleCopyWarning } from '@/lib/mobile-onboarding/claim-guard-words';
 import { browserCopyAge } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { ConnectionDisclosure, TechnicalDetails } from './ConnectionDisclosure';
 import { ConnectionPrimaryAction, type PrimaryActionHandlers } from './ConnectionPrimaryAction';
