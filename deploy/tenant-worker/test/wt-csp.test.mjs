@@ -21,9 +21,9 @@ describe("the edges in the CSP", () => {
     expect(() => contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net")).toThrow(/wtEdges/);
   });
 
-  it("are served while WT_ROUTES is on, and production's own setting leaves them out", async () => {
-    expect(await served(productionEnv({ WT_ROUTES: "on" }))).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", EDGES));
-    expect(await served(productionEnv())).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", ""));
-    expect(await served(productionEnv())).not.toContain(".wt.avarok.net");
+  it("are served under production's own setting (on), and left out while WT_ROUTES is off", async () => {
+    expect(await served(productionEnv())).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", EDGES));
+    expect(await served(productionEnv({ WT_ROUTES: "off" }))).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", ""));
+    expect(await served(productionEnv({ WT_ROUTES: "off" }))).not.toContain(".wt.avarok.net");
   });
 });
