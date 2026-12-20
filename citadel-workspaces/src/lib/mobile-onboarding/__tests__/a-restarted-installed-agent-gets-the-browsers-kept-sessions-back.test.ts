@@ -72,6 +72,7 @@ function page(s: Script): Page {
     leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000, clock, timer,
     onMirror: (): void => undefined, mirroringStopped: (): void => undefined,
     onKeptSessionsBack: (back: KeptSessionsBack): void => { backs.push(back); },
+    onLeaseRecovered: (): void => undefined,
     watchBinding: (b: () => void, l: () => void): (() => void) => { bound = b; left = l; return (): void => undefined; },
     notSignedIn: (): void => undefined,
   });

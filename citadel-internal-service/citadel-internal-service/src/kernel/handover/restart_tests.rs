@@ -140,3 +140,6 @@ async fn a_mirror_from_a_restarted_agent_keeps_the_browsers_copy_and_a_sign_out_
     assert!(held(&standby_store, ALICE));
     assert!(!held(&standby_store, BOB), "a sign-out is a removal");
 }
+
+#[path = "lease_stuck_tests.rs"]
+mod lease_stuck_tests;

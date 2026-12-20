@@ -76,7 +76,7 @@ function page(s: Script): Page {
       goesOnWithoutIt: (): boolean => s.goesOnWithoutIt,
       installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values',
       clock: { now: (): number => 10_000, sleep: async (): Promise<void> => undefined }, timer,
-      onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); }, onKeptSessionsBack: (): void => undefined,
+      onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); }, onKeptSessionsBack: (): void => undefined, onLeaseRecovered: (): void => undefined,
       watchBinding: (): (() => void) => (): void => undefined,
       notSignedIn: (cids: readonly bigint[]): void => { late.push([...cids]); },
     }),

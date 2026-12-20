@@ -104,6 +104,7 @@ function page(s: Script, clock: Clock): Page {
       onMirror: (result: MirrorResult): void => { p.outcomes.push(result); },
       mirroringStopped: (): void => { p.stops += 1; s.log.push('mirroring stopped'); },
       onKeptSessionsBack: (): void => undefined,
+      onLeaseRecovered: (): void => undefined,
       watchBinding: (whenBound: () => void, whenLeft: () => void): (() => void) => {
         onBound = whenBound;
         onLeft = whenLeft;

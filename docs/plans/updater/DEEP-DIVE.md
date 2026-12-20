@@ -230,24 +230,27 @@ the connected page's browser holds the mirrored copy, only that a page is connec
 
 ## 7. The mirror that failed on every reload (2026-12-20, later)
 
-The "not being copied to this browser" notice was then seen on every plain reload, with no update
-anywhere, and the browser's store still named a lease that had lapsed weeks before. Taking the
-accounts over from that copy and handing them back put weeks-old records over the agent's own.
+The notice was then seen on every plain reload, with no update anywhere, and the browser's store
+named a lease that had lapsed weeks before. A takeover from that copy put old records over new.
 
-- **Cause of the failing mirror: not established.** The agent logged no refusal because none was
-  ever logged: a refusal was only returned to the page
-  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/respond.rs`), and the page
-  kept the error in memory. Both now log it at error. The next report names it.
-- **Why one failure froze the whole copy (code).** A mirror's import wrote records one by one and
-  saved the lease last, stopping at the first record it could not write. One such record failed
-  every mirror for good and left every later record, and the lease, as they were. A mirror now goes
-  on past it, saves what it wrote and the lease it follows, and answers a refusal naming the record
-  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/side.rs`,
-  `citadel-internal-service/citadel-internal-service/src/kernel/handover/poisoned_record_tests.rs`).
-  A hand-over is still all or nothing.
-- **A takeover from an old copy is never quiet.** The installed agent's lease in the browser's
-  store dates the copy, since every good mirror renews it. Before the person chooses "Use this
-  browser instead", the dialog says how old the copy is and what it would cost, and the choice is
-  logged (`citadel-workspaces/src/lib/mobile-onboarding/claim-guard.ts`).
-- The notice itself says an update is landing only while one is in flight, for two minutes at most
-  (`citadel-workspaces/src/lib/mobile-onboarding/mirror-notice.ts`).
+- **Mechanism (code, reproduced in tests).** Lease generations come from the clock and a renewal
+  keeps its generation. A standby that knows a newer lease than the installed agent holds refuses
+  to follow the older one (`LeaseHeld`) on every mirror, for good, and the refusal is decided in
+  the browser, so the agent's log has nothing
+  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/lease_stuck_tests.rs`).
+  The browser's own agent claiming the accounts while the installed one is away is one way there.
+- **Not established:** how this machine's standby got ahead and stayed there. A page that opens on
+  the installed agent while the standby's lease names the browser's agent already hands over
+  (`citadel-internal-service/typescript-client/src/transport/handover-return.ts`), which ends it.
+  The refusal text, now logged, will say which lease the standby held.
+- **Recovery.** On a mirror refused over the lease, the page has the agent take a lease above
+  both, once: by a hand-over where the browser's agent was the writer, so none of its records is
+  dropped; carrying nothing where the standby only ever followed
+  (`citadel-workspaces/src/lib/mobile-onboarding/lease-recovery.ts`).
+- **One unwritable record** stopped a mirror's import before the lease was saved, with the same
+  frozen copy as its result. A mirror now goes on past it and names it
+  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/poisoned_record_tests.rs`).
+- **Refusals are logged at error** on the agent
+  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/respond.rs`) and the page.
+- **A takeover from an old copy is never quiet:** the dialog says the copy's age and its cost
+  beside "Use this browser instead" (`citadel-workspaces/src/lib/mobile-onboarding/claim-guard.ts`).

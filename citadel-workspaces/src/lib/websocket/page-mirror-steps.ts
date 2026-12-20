@@ -11,6 +11,7 @@ import { mirrorStatus } from '../mobile-onboarding/mirror-status';
 import { PAGE_CLOCK } from '../mobile-onboarding/resolve-agent-transport';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
 import { notRestored, type KeptSessionsBack } from '../mobile-onboarding/kept-sessions-back';
+import type { LeaseRecovered } from '../mobile-onboarding/lease-recovery';
 import { traceConnection, traceConnectionChange } from '../bug-report/connection-trace';
 import { mirrorFailureToken, keptSessionsBackToken } from './mirror-trace';
 
@@ -49,6 +50,14 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
     if (back.kind === 'failed') console.error('The browser’s copy of the signed-in accounts could not be given back to the Citadel Agent:', back.error);
     const lost: readonly bigint[] = notRestored(back);
     if (lost.length > 0) console.warn(`The Citadel Agent did not sign ${lost.length} account(s) back in from this browser’s copy.`);
+  },
+  onLeaseRecovered: (outcome: LeaseRecovered | { readonly kind: 'failed'; readonly error: unknown }): void => {
+    if (outcome.kind === 'failed') {
+      console.error('This browser’s copy knows a newer lease than the Citadel Agent holds, and the agent could not be made to take one above it:', outcome.error);
+      return traceConnection('mirror', `lease-recovery-failed:${mirrorFailureToken(outcome.error)}`);
+    }
+    console.warn(`This browser’s copy knew a newer lease than the Citadel Agent held, so every copy was refused; the agent has taken a newer one (${outcome.kind}).`);
+    traceConnection('mirror', `lease-recovered:${outcome.kind}`);
   },
   mirroringStopped: (): void => mirrorStatus.stopped(),
   watchBinding,

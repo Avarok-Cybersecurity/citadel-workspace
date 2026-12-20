@@ -11,6 +11,7 @@ import {
 } from 'citadel-internal-service-wasm-client';
 import type { SignInSteps } from './installed-agent-handover';
 import { giveKeptSessionsBack, type KeptSessionsBack, type KeptSessionsGiven } from './kept-sessions-back';
+import { isLeaseHeldRefusal, recoverRefusedLease, type LeaseRecovered } from './lease-recovery';
 
 export interface Clock {
   now(): number;
@@ -29,6 +30,8 @@ export interface MirrorSteps {
   mirroringStopped(): void;
   /** Each giving back of the kept sessions (keepMirrored), failures included. */
   onKeptSessionsBack(back: KeptSessionsBack): void;
+  /** A mirror refused over the lease was answered with a recovery (lease-recovery.ts): how it went. */
+  onLeaseRecovered(outcome: LeaseRecovered | { readonly kind: 'failed'; readonly error: unknown }): void;
   /**
    * Calls `bound` whenever the page's client is on the installed agent again and `left` whenever
    * it leaves it (any transport change); returns what stops watching.
@@ -83,6 +86,8 @@ export function keepMirrored(
   let bound: boolean = true;
   let giving: Promise<KeptSessionsBack> | null = null;
   let owedBack: Deferred | null = owed === 'owed' ? deferred() : null;
+  // Once per page: a refusal that outlives its recovery is said (onMirror), not answered in a loop.
+  let recovery: 'untried' | 'running' | 'tried' = 'untried';
   const stopMirroring = (): void => {
     if (schedule === null) return;
     schedule.stop();
@@ -90,14 +95,29 @@ export function keepMirrored(
     steps.mirroringStopped();
   };
   const mirror = (): void => {
-    if (schedule !== null || giving !== null || !bound) return;
+    if (schedule !== null || giving !== null || recovery === 'running' || !bound) return;
     // The installed agent through the page's client, whichever socket that is now: a re-bind after
     // a blip mirrors on the new one.
     schedule = startMirroring(installed, standby, { firstAfterMs: after, intervalMs: steps.mirrorEveryMs, leaseTtlMs: BigInt(steps.leaseTtlMs) },
       (result: MirrorResult): void => {
         if ('lease' in result) { lease = result.lease; after = steps.mirrorEveryMs; }
         steps.onMirror(result);
+        if (!('lease' in result) && recovery === 'untried' && isLeaseHeldRefusal(result.error)) recoverLease();
       }, steps.timer);
+  };
+  // The standby knows a newer lease than the agent holds, and refuses every mirror until the agent
+  // takes one above both: the page has it do so, then mirrors again at once.
+  const recoverLease = (): void => {
+    recovery = 'running';
+    stopMirroring();
+    void recoverRefusedLease(standby, installed, BigInt(steps.leaseTtlMs)).then(
+      (recovered: LeaseRecovered): void => { lease = recovered.lease; steps.onLeaseRecovered(recovered); },
+      (error: unknown): void => steps.onLeaseRecovered({ kind: 'failed', error }),
+    ).then((): void => {
+      recovery = 'tried';
+      after = 0;
+      mirror();
+    });
   };
   const giveBack = (): Promise<KeptSessionsBack> => {
     if (giving !== null) return giving;
