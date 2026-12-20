@@ -9,7 +9,7 @@ import type { NavigateFunction } from 'react-router';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirm } from '@/components/shared/confirm-dialog';
 import { mayLeaveEditor } from '@/lib/leave-editor';
-import { leaveEndedSession, type LeaveIO } from '@/lib/sessions/leave-ended-session';
+import { endedNotice, leaveEndedSession, type LeaveIO } from '@/lib/sessions/leave-ended-session';
 
 export type LeaveEndedSession = (path: string, message: string) => Promise<void>;
 
@@ -21,7 +21,7 @@ export function useLeaveEndedSession(): LeaveEndedSession {
     const io: LeaveIO = {
       mayLeave: () => mayLeaveEditor(confirm),
       navigate: (to: string): void => { void navigate(to); },
-      tell: (text: string): void => { toast({ title: 'Signed out', description: text, variant: 'destructive' }); },
+      tell: (text: string): void => { toast({ ...endedNotice(text), variant: 'destructive' }); },
     };
     return leaveEndedSession(io, path, message);
   }, [navigate, toast, confirm]);
