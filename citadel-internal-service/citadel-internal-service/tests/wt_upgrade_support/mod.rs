@@ -8,6 +8,7 @@
 //! agent's question (`EchoedRoute`): the server kernel here is not the workspace server, and
 //! the route it would choose is what the test names. Everything else is the real thing.
 
+mod each_once;
 mod net;
 
 pub use net::Shared;
@@ -183,18 +184,7 @@ pub async fn echoed_each_once(
             break;
         }
     }
-    // Compared as multisets. The agent runs each request as its own task, so it does not
-    // keep order across separate requests; applications get order from ILM, which numbers
-    // messages before they reach the agent and delivers them by number (inbound.rs). ILM's
-    // tests and the protocol's migrate tests cover order; this one covers loss and repeats.
-    let mut mine: Vec<&Vec<u8>> = heard
-        .iter()
-        .filter(|m| m.starts_with(tag.as_bytes()))
-        .collect();
-    let mut expected: Vec<&Vec<u8>> = sent.iter().collect();
-    mine.sort();
-    expected.sort();
-    assert_eq!(mine, expected, "echoes lost or repeated");
+    each_once::assert_each_once(tag, &heard, &sent);
     Ok(())
 }
 
