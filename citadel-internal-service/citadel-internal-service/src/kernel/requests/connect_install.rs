@@ -249,6 +249,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         )));
     }
 
+    this.keep_citadel_relays(cid);
     this.keep_session(cid);
     Installed::Recorded(response)
 }

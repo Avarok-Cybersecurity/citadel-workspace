@@ -14,6 +14,7 @@ mod merge_tests;
 pub mod probe;
 #[cfg(test)]
 mod tests;
+mod timing;
 
 use crate::kernel::relay_drain::withdrawn_servers;
 use crate::kernel::server_link::SessionLink;
@@ -23,7 +24,9 @@ use citadel_sdk::prelude::TurnRelayIdentity;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
+pub(crate) use timing::reuse_until;
+pub use timing::{ANSWER_TIMEOUT, REFUSAL_REMEMBERED};
 use tokio::sync::oneshot;
 
 /// What the server granted: servers with credentials usable until `expires_at` (unix seconds).
@@ -65,14 +68,6 @@ pub trait WorkspaceRelayCodec: Send + Sync {
     fn classify(&self, frame: &[u8]) -> RelaySignal;
 }
 
-/// How long an unanswered question is waited on. On the dial path: a server that cannot answer
-/// costs a connect this much once, and then `REFUSAL_REMEMBERED` passes before it is asked again.
-pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(3);
-/// How long "nothing for you", or no answer at all, is believed.
-pub const REFUSAL_REMEMBERED: Duration = Duration::from_secs(60);
-/// A grant is asked for again once this share of its lifetime has passed.
-const REFRESH_AT_PERCENT: u64 = 80;
-
 struct Entry {
     grant: Option<WorkspaceRelays>,
     until: SystemTime,
@@ -90,21 +85,21 @@ pub struct WorkspaceRelayCache {
     state: Mutex<State>,
 }
 
-/// Until when a grant fetched at `now` is reused.
-pub(crate) fn reuse_until(grant: &Option<WorkspaceRelays>, now: SystemTime) -> SystemTime {
-    let Some(grant) = grant else {
-        return now + REFUSAL_REMEMBERED;
-    };
-    let now_s = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let lifetime = grant.expires_at.saturating_sub(now_s);
-    now + Duration::from_secs(lifetime * REFRESH_AT_PERCENT / 100)
-}
-
 impl WorkspaceRelayCache {
     pub fn new(codec: Arc<dyn WorkspaceRelayCodec>) -> Self {
+        Self::with_tags_from(codec, 0)
+    }
+
+    /// A cache whose questions are tagged from `first_tag`: two caches reading one session's
+    /// frames must never wait on the same tag.
+    pub fn with_tags_from(codec: Arc<dyn WorkspaceRelayCodec>, first_tag: u64) -> Self {
+        let state = State {
+            next_tag: first_tag,
+            ..State::default()
+        };
         Self {
             codec,
-            state: Mutex::default(),
+            state: Mutex::new(state),
         }
     }
 
@@ -233,6 +228,12 @@ impl WorkspaceRelayCache {
         grant.map_or_else(Vec::new, |g| {
             crate::kernel::topology::origin::named(&g.ice_servers)
         })
+    }
+
+    /// `cid`'s held grant, from memory only (no question is asked), expired or not.
+    pub(crate) fn held(&self, cid: u64) -> Option<WorkspaceRelays> {
+        let state = self.state.lock();
+        state.entries.get(&cid).and_then(|e| e.grant.clone())
     }
 
     /// The session ended: what was granted to it goes with it.
