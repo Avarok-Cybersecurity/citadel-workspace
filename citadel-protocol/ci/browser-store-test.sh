@@ -4,12 +4,16 @@
 # Then, on a page, a browser volunteer forwarding a tunnel over two real WebRTC connections
 # (citadel_sdk's wasm_volunteer_forwarder, built with the localhost-testing surface it drives).
 #
-# Usage: ci/browser-store-test.sh <package.json whose node_modules hold Playwright> <engine>...
+# Usage: FORWARDER_ENGINES="<engine>..." ci/browser-store-test.sh <package.json whose node_modules
+#        hold Playwright> <engine>...
+# The stores run in every <engine>; the forwarder in FORWARDER_ENGINES, which must be set (empty
+# where no engine there can gather an ICE candidate, as on the macOS runner: see the workflow).
 # Run from the repository root. wasm-bindgen-test-runner must be of Cargo.lock's wasm-bindgen
 # version.
 set -euo pipefail
 playwright=$1
 shift
+read -ra forwarder_engines <<<"${FORWARDER_ENGINES?name the engines the forwarder runs in (may be empty)}"
 [ "$#" -gt 0 ] || { echo "name at least one engine" >&2; exit 2; }
 artifacts="$(mktemp)"
 trap 'rm -f "$artifacts"' EXIT
@@ -34,14 +38,19 @@ case "$status:$found" in
     1:*"holds a test surface"*) ;;
     *) echo "ERROR: $surface_check did not find the surface in $forwarder ($status): $found" >&2; exit 1 ;;
 esac
-executables="$stores"$'\n'"$forwarder"
 # Every suite in every engine, whichever fails.
 failed=0
+run() {
+    PLAYWRIGHT_FROM="$playwright" TEST_PORT=28771 node citadel_user/tests/browser/run.mjs "$@"
+}
 while read -r wasm; do
     # This one is about a browser with no room left, so it is given eight megabytes in all: room
     # for the account stores (Chromium holds a megabyte for each open OPFS slot), and little more.
     case $wasm in *browser_full_store*) export QUOTA_BYTES=8000000 ;; *) unset QUOTA_BYTES ;; esac
-    PLAYWRIGHT_FROM="$playwright" TEST_PORT=28771 \
-        node citadel_user/tests/browser/run.mjs "$wasm" "$@" || failed=1
-done <<<"$executables"
+    run "$wasm" "$@" || failed=1
+done <<<"$stores"
+unset QUOTA_BYTES
+if [ "${#forwarder_engines[@]}" -gt 0 ]; then
+    run "$forwarder" "${forwarder_engines[@]}" || failed=1
+fi
 exit "$failed"

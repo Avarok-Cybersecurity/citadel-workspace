@@ -494,10 +494,15 @@ jobs:
           # support chromium on ubuntu26.04-x64"); 24.04 is the newest release it supports.
           - os: ubuntu-24.04
             engines: chromium firefox
+            forwarder: chromium firefox
           # Playwright's Linux WebKit gives a worker no navigator.storage, so no OPFS at all
           # (every OPFS case failed so on ubuntu-24.04); the macOS build is the one Safari ships.
+          # The forwarder's WebRTC test needs ICE candidates, and WebKit on the hosted macOS
+          # runner gathers none (its first offer never completed, run 50690817939); it passes in
+          # WebKit on a desktop Mac, in about a second.
           - os: macos-latest
             engines: webkit
+            forwarder: ""
     name: browser account stores (${{ matrix.engines }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -524,6 +529,7 @@ jobs:
       - name: Browser store tests
         env:
           ENGINES: ${{ matrix.engines }}
+          FORWARDER_ENGINES: ${{ matrix.forwarder }}
         # Absolute: the driver resolves Playwright with createRequire, which refuses a relative path.
         run: |
           read -ra engines <<< "$ENGINES"
