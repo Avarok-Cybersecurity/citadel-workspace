@@ -115,8 +115,9 @@ impl P2pPathCell {
         quality.state.lock().estimate.measurement(quality.now())
     }
 
-    /// Folds a round-trip `sample` of the current route into its average.
-    #[cfg(test)]
+    /// Folds a round-trip `sample` of the current route into its average. The caller has checked,
+    /// under the state lock, that the sample's route is the current one.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn observe_rtt(&self, sample: Duration) -> Duration {
         let quality = self.quality();
         let now = quality.now();

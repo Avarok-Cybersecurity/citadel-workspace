@@ -60,6 +60,8 @@ mod raw;
 mod wasm;
 #[cfg(not(target_family = "wasm"))]
 mod webrtc;
+#[cfg(not(target_family = "wasm"))]
+mod webrtc_framed;
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use native::*;

@@ -58,3 +58,26 @@ async fn a_quic_leg_refuses_a_frame_larger_than_a_datagram() {
     let max = l.client.max_datagram_size().unwrap();
     assert!(!Leg::send(&leg, Bytes::from(vec![1u8; max + 1])));
 }
+
+#[tokio::test]
+async fn a_webrtc_leg_holds_a_burst_its_channel_cannot() {
+    use super::{RtcLeg, RTC_LEG_QUEUE};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let (channel, mut out) = tokio::sync::mpsc::channel::<Vec<u8>>(2);
+            let leg = RtcLeg::spawn(channel);
+            let burst = 12;
+            assert!(burst <= RTC_LEG_QUEUE);
+            for i in 0..burst {
+                assert!(
+                    Leg::send(&leg, Bytes::from(vec![i as u8])),
+                    "frame {i} accepted"
+                );
+            }
+            for i in 0..burst {
+                let got = tokio::time::timeout(Duration::from_secs(5), out.recv()).await;
+                assert_eq!(got.unwrap().unwrap(), vec![i as u8], "in order, none shed");
+            }
+        })
+        .await
+}

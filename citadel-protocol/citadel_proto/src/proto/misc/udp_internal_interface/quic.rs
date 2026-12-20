@@ -189,4 +189,5 @@ impl Stream for QuicUdpRecvHalf {
 mod framed;
 #[cfg(test)]
 pub(crate) use framed::tests::loopback;
+pub(super) use framed::{on_udp_channel, UDP_BACKLOG};
 pub(crate) use framed::{LinkDemux, TunnelFrames};

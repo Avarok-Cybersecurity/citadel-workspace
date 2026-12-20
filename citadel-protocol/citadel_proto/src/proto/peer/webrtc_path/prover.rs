@@ -144,9 +144,17 @@ async fn watch<R: Ratchet, T: PlatformOps>(
     started: Instant,
 ) {
     let policy = session.direct_path;
+    #[cfg(not(target_family = "wasm"))]
+    let mut times = super::volunteer_leg::ProbeTimes::default();
     loop {
         let step = citadel_io::tokio::select! {
-            Some(nonce) = route.answers.recv() => probe.on_answer(nonce, started.elapsed()),
+            Some(nonce) = route.answers.recv() => {
+                #[cfg(not(target_family = "wasm"))]
+                if let Some(rtt) = times.answered(nonce, Instant::now()) {
+                    super::volunteer_leg::observe_rtt(&session, route.peer_cid, route.route_id, rtt);
+                }
+                probe.on_answer(nonce, started.elapsed())
+            }
             _ = &mut route.ended => break,
             _ = sleep(tick(policy)) => {
                 let oldest = inner_state!(session.state_container)
@@ -161,6 +169,8 @@ async fn watch<R: Ratchet, T: PlatformOps>(
                 if !send_probe(&state, route.peer_cid, route.route_id, nonce) {
                     break;
                 }
+                #[cfg(not(target_family = "wasm"))]
+                times.sent(nonce, Instant::now());
             }
             ProbeStep::Demote(reason) => {
                 log::warn!(target: "citadel", "[WebRTC P2P] the data channel to {} stopped delivering ({reason:?}); demoting it to the relay", route.peer_cid);

@@ -17,11 +17,18 @@ use crate::error::NetworkError;
 /// The address reported for a WebRTC channel, whose real ones ICE owns and may change.
 pub(super) const NO_ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
 
-pub struct RtcDatagrams(RtcChannel);
+pub struct RtcDatagrams {
+    pub(super) channel: RtcChannel,
+    /// Each datagram sent carries the UDP channel byte (`webrtc_framed`); off below the gate.
+    pub(super) framed: bool,
+}
 
 impl RtcDatagrams {
     pub(crate) fn new(channel: RtcChannel) -> Self {
-        Self(channel)
+        Self {
+            channel,
+            framed: false,
+        }
     }
 }
 
@@ -30,9 +37,12 @@ impl DatagramCitadelSocket for RtcDatagrams {
     type Receiver = RtcDatagramStream;
 
     fn into_split(self) -> (Self::Sender, Self::Receiver) {
-        let RtcChannel { sender, messages } = self.0;
+        let RtcChannel { sender, messages } = self.channel;
         (
-            RtcDatagramSink(PollSender::new(sender)),
+            RtcDatagramSink {
+                sender: PollSender::new(sender),
+                framed: self.framed,
+            },
             RtcDatagramStream(messages),
         )
     }
@@ -46,7 +56,7 @@ impl DatagramCitadelSocket for RtcDatagrams {
     }
 
     fn max_datagram_len(&self) -> Result<usize, NetworkError> {
-        Ok(crate::proto::peer::webrtc_path::end::DATAGRAM_LEN)
+        Ok(crate::proto::peer::webrtc_path::end::DATAGRAM_LEN - usize::from(self.framed))
     }
 
     /// ICE keeps its own path alive.
@@ -55,7 +65,10 @@ impl DatagramCitadelSocket for RtcDatagrams {
     }
 }
 
-pub struct RtcDatagramSink(PollSender<Vec<u8>>);
+pub struct RtcDatagramSink {
+    sender: PollSender<Vec<u8>>,
+    framed: bool,
+}
 
 fn closed<E>(_: E) -> NetworkError {
     NetworkError::msg("the WebRTC datagram channel closed")
@@ -66,11 +79,16 @@ impl Sink<Bytes> for RtcDatagramSink {
 
     /// Ready once the link takes another datagram.
     fn poll_ready(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.get_mut().0.poll_reserve(cx).map_err(closed)
+        self.get_mut().sender.poll_reserve(cx).map_err(closed)
     }
 
     fn start_send(self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
-        self.get_mut().0.send_item(item.into()).map_err(closed)
+        let this = self.get_mut();
+        let datagram: Vec<u8> = match this.framed {
+            true => super::quic::on_udp_channel(&item).into(),
+            false => item.into(),
+        };
+        this.sender.send_item(datagram).map_err(closed)
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {

@@ -22,7 +22,7 @@ pub(crate) type TunnelFrames = Sender<Bytes>;
 pub(crate) const UDP_BACKLOG: usize = 1024;
 
 /// `payload` behind the UDP channel byte.
-pub(super) fn on_udp_channel(payload: &[u8]) -> Bytes {
+pub(crate) fn on_udp_channel(payload: &[u8]) -> Bytes {
     let mut out = BytesMut::with_capacity(1 + payload.len());
     out.put_u8(CHANNEL_UDP);
     out.put_slice(payload);

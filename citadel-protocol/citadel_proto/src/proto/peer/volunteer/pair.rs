@@ -15,11 +15,7 @@ use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::subscription::Subscribable;
 
 #[cfg(not(target_family = "wasm"))]
-use super::hubs::plane::SharedLeg;
-#[cfg(not(target_family = "wasm"))]
-use super::link::{LinkEnds, QuicLeg};
-#[cfg(not(target_family = "wasm"))]
-use citadel_wire::exports::Connection;
+use super::link::{LegId, LinkEnds, LiveRoute};
 
 use super::driver::DriverInput;
 use super::facts::PeerFacts;
@@ -36,15 +32,19 @@ pub(crate) fn takes_part(peer_version: Option<u32>) -> bool {
 }
 
 /// What the hub's leg to the peer should become, given whether the pair's path is Direct, the
-/// open live route (by its connection's id), and the leg the hub holds now.
+/// open live route (by its id), and the leg the hub holds now.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum LegChange {
+pub(crate) enum LegChange<Id> {
     Keep,
-    Set(usize),
+    Set(Id),
     Clear,
 }
 
-pub(crate) fn leg_change(direct: bool, live: Option<usize>, held: Option<usize>) -> LegChange {
+pub(crate) fn leg_change<Id: Copy + PartialEq>(
+    direct: bool,
+    live: Option<Id>,
+    held: Option<Id>,
+) -> LegChange<Id> {
     let want = live.filter(|_| direct);
     match (want, held) {
         (want, held) if want == held => LegChange::Keep,
@@ -59,17 +59,16 @@ fn refresh_leg(
     hub: &VolunteerHub,
     peer: u64,
     cell: &P2pPathCell,
-    live: &watch::Receiver<Option<Connection>>,
-    held: Option<usize>,
-) -> Option<usize> {
-    let conn = live.borrow().clone().filter(|c| c.close_reason().is_none());
+    live: &watch::Receiver<Option<LiveRoute>>,
+    held: Option<LegId>,
+) -> Option<LegId> {
+    let route = live.borrow().clone().filter(LiveRoute::open);
     let direct = cell.get() == P2pPath::Direct;
-    let change = leg_change(direct, conn.as_ref().map(Connection::stable_id), held);
-    match (change, conn) {
+    let change = leg_change(direct, route.as_ref().map(LiveRoute::id), held);
+    match (change, route) {
         (LegChange::Keep, _) => held,
-        (LegChange::Set(id), Some(conn)) => {
-            let leg: SharedLeg = Arc::new(QuicLeg(conn));
-            hub.set_leg(peer, Some(leg));
+        (LegChange::Set(id), Some(route)) => {
+            hub.set_leg(peer, Some(route.leg()));
             Some(id)
         }
         (LegChange::Set(_) | LegChange::Clear, _) => {

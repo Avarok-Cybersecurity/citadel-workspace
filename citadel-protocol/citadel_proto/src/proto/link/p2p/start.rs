@@ -125,6 +125,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let (volunteer_link, link_ends) = match volunteer::takes_part(peer_protocol_version) {
             true => {
                 let (link, ends) = VolunteerLink::new();
+                *self.cell.volunteer_slot().link.lock() = Some(link.clone());
                 (Some(link), Some(ends))
             }
             false => (None, None),

@@ -195,3 +195,7 @@ impl VolunteerHub {
 #[cfg(test)]
 #[path = "hub_plane_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hub_plane_rtc_tests.rs"]
+mod rtc_tests;
