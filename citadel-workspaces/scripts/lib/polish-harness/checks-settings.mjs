@@ -11,9 +11,9 @@ import { AxeBuilder } from '@axe-core/playwright';
  * replaces it, with a 44px way back, and nothing scrolls sideways. Measured by bounding box in the
  * real shell (scenarios-settings).
  */
-const OWNER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced', 'General', 'Members and roles', 'Network', 'Apps', 'Plan and billing'];
-const MEMBER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced', 'Apps'];
-const SECTION_IDS = ['profile', 'appearance', 'notifications', 'privacy', 'security', 'advanced', 'general', 'members', 'network', 'apps', 'billing'];
+const OWNER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'General', 'Members and roles', 'Network', 'Apps', 'Plan and billing'];
+const MEMBER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'Apps'];
+const SECTION_IDS = ['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'general', 'members', 'network', 'apps', 'billing'];
 const PHONE = 600;
 const TOUCH_TARGET = 44;
 const at = (url, section, as = 'owner') => `${url('settings-page')}&as=${as}${section === null ? '' : `&section=${section}`}`;
