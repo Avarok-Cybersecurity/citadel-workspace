@@ -68,7 +68,9 @@ pub(crate) fn stamp(
 pub(crate) fn pair_feasibility(sender: &NatType, target: &NatType) -> PairFeasibility {
     PairFeasibility {
         direct: sender.stun_compatible(target),
-        forwarder: None,
+        // Volunteer relaying stays off until `PEER_RELAY_SINCE` ships with offers that declare
+        // it (VOLUNTEER-RELAY.md §2.8).
+        peer_relay: false,
     }
 }
 

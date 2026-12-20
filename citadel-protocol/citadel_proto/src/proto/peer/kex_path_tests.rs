@@ -26,7 +26,7 @@ const OPEN: PathOffer = PathOffer {
 };
 const DIRECT_OK: PairFeasibility = PairFeasibility {
     direct: true,
-    forwarder: None,
+    peer_relay: false,
 };
 
 fn both() -> KexPath {
@@ -164,4 +164,23 @@ fn a_pair_of_unpredictable_nats_is_not_direct_in_any_build() {
     let unpredictable = NatType::unidentified(None);
     assert!(!pair_feasibility(&unpredictable, &unpredictable).direct);
     assert!(pair_feasibility(&NatType::offline(), &unpredictable).direct);
+}
+
+/// No server permits volunteer relaying before `PEER_RELAY_SINCE` ships with offers that declare
+/// it: the tenant policy already enables PeerRelay, so this answer is what keeps it off.
+#[test]
+fn no_pair_is_permitted_volunteer_relaying_yet() {
+    let nats = [NatType::offline(), NatType::unidentified(None)];
+    for a in &nats {
+        for b in &nats {
+            assert!(!pair_feasibility(a, b).peer_relay);
+        }
+    }
+    let plan = effective_plan(
+        &policy(),
+        &OPEN,
+        &OPEN,
+        pair_feasibility(&NatType::offline(), &NatType::offline()),
+    );
+    assert_eq!(plan.classes_on(PathKind::PeerRelay), PathClasses::NONE);
 }

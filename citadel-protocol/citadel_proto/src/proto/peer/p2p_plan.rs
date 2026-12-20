@@ -144,7 +144,7 @@ pub(crate) fn plan_p2p(direct_impossible: bool, turn: Option<TurnRelayConfig>) -
 /// with its own timeout, when the server stamped one; otherwise [`plan_p2p`]. A stamped Turn
 /// step needs this peer's TURN config, and is skipped without one. A `RelayOnly` config refuses a
 /// stamped Direct step: the plan comes from the server, and only this peer's own config says what
-/// it reveals. PeerRelay is never planned without a forwarder, and no forwarder exists yet, so it
+/// it reveals. PeerRelay is never planned while no server permits it, so it
 /// is skipped too.
 pub(crate) fn execution_plan(
     stamped: Option<&EffectivePlan>,
