@@ -11,7 +11,7 @@ import { useRef, type ReactNode, type RefObject } from 'react';
 import { usePublishedHeight } from '@/hooks/use-published-height';
 
 const PLACE: string = 'pointer-events-none fixed inset-x-0 z-banner flex justify-center py-[12px] [&>*]:pointer-events-auto ' +
-  'top-[calc(var(--app-top,0px)+var(--app-header-height,0px)+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))]';
+  'top-[calc(var(--app-top,0px)+var(--app-header-height,0px)+var(--offline-banner-height,0px))]';
 
 export function PillPlace({ children }: { children: ReactNode }): JSX.Element {
   const place: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);

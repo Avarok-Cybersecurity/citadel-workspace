@@ -20,6 +20,7 @@ mod page_values;
 mod ports;
 mod respond;
 mod side;
+mod side_restart;
 mod standby;
 mod takeover;
 mod unsent;

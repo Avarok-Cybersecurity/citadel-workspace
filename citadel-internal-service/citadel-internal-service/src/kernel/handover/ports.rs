@@ -1,13 +1,11 @@
-//! Where each kind of record is read and written, behind one seam, so the handover rules
-//! (side.rs) run unchanged over the installed agent's live kernel, the in-page agent's, and the
-//! in-page agent's store-only standby.
+//! Where each kind of record is read and written, behind one seam, so the handover rules (side.rs)
+//! run unchanged over either agent's live kernel and the in-page agent's store-only standby.
 
 use super::inbox_kept::adopt_keeping_inbox;
 use super::manifest::{digest, RecordDigest};
 use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
-use crate::kernel::conversations::store_lifecycle::forget_account;
-use crate::kernel::conversations::Engine;
+use crate::kernel::conversations::{store_lifecycle::forget_account, Engine};
 use crate::kernel::files::AgentFiles;
 use crate::kernel::ilm::rising::exclusive;
 use crate::kernel::kept_files::accounts::Accounts;
@@ -38,6 +36,10 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
+    /// `key` is gone only because it was held in memory and this process restarted: not removed.
+    fn lost_with_a_restart(&self, _key: AccountRecordKey) -> bool {
+        false
+    }
     /// The accounts here may be behind what another agent did with them.
     async fn may_be_behind(&self) -> Result<(), Refusal> {
         Ok(())

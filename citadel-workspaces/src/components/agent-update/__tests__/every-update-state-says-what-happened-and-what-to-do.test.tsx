@@ -8,14 +8,21 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { UpdateStatusPanel } from '../UpdateStatusPanel';
 import { AgentVersionCard } from '../AgentVersionCard';
 import { ReleaseNotes } from '../ReleaseNotes';
-import { useRestartToUpdate, type RestartControl } from '../use-restart-to-update';
+import { LIVE_RESTART_PORTS, useRestartToUpdate, type RestartControl } from '../use-restart-to-update';
+import { installThroughRestart } from '@/lib/agent-update/install-through-restart';
+import { agentInstaller } from '@/lib/update/agent-side';
+import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { deriveUpdateView, type UpdateView } from '@/lib/agent-update/update-view';
 import { fromAvailable, type AgentUpdate, type UpdaterSettings } from '@/lib/agent-update/update-state';
 import { available, fakeUpdater, RELEASE, type FakeUpdater } from '@/lib/agent-update/__tests__/fake-updater';
 import { restartPhase } from '@/lib/agent-update/restart-controller';
 
 // One restart per window (restart-controller.ts): each test starts with none.
-beforeEach(() => { restartPhase.set({ kind: 'idle' }); });
+beforeEach(() => {
+  restartPhase.set({ kind: 'idle' });
+  agentInstaller.set(null);
+  tellUpdateProgress({ kind: 'reset' });
+});
 
 const settings = (over: Partial<UpdaterSettings> = {}): UpdaterSettings =>
   ({ current: '0.8.8', autoInstall: true, lastChecked: 1_790_000_000n, lastError: null, ...over });
@@ -60,26 +67,19 @@ describe('the update panel', () => {
     expect(screen.getByRole('progressbar', { name: 'Download progress' })).toHaveAttribute('aria-valuenow', '42');
   });
 
-  it('ready: explains the automatic install, and Restart to update asks the agent only after confirmation', async () => {
+  it('ready: explains the automatic install, and Update now is the one press, with nothing to confirm', async () => {
     const agent: FakeUpdater = fakeUpdater(available(true));
     agent.silent = true;
+    agentInstaller.set(installThroughRestart(LIVE_RESTART_PORTS, async (): Promise<void> => undefined));
     render(<Panel u={update(true)} />);
-    expect(screen.getByTestId('agent-update-ready-explainer')).toHaveTextContent(/next time you are away from the app, or no account is signed in/);
+    const explainer: HTMLElement = screen.getByTestId('agent-update-ready-explainer');
+    expect(explainer).toHaveTextContent(/next time you are away from the app/);
+    expect(explainer).toHaveTextContent(/every account stays signed in/i);
+    expect(explainer).not.toHaveTextContent(/signs out/);
     fireEvent.click(screen.getByTestId('agent-update-restart'));
-    expect(agent.asked).toEqual([]);
-    fireEvent.click(await screen.findByTestId('agent-update-confirm'));
+    expect(screen.queryByTestId('agent-update-confirm')).toBeNull();
     await waitFor(() => expect(agent.asked.map(([v]) => v)).toEqual(['UpdateApply']));
     expect(screen.getByText('Restarting the agent…')).toBeInTheDocument();
-  });
-
-  it('returns focus to Restart to update when the confirmation is cancelled', async () => {
-    fakeUpdater(available(true));
-    render(<Panel u={update(true)} />);
-    const button: HTMLElement = screen.getByTestId('agent-update-restart');
-    button.focus();
-    fireEvent.click(button);
-    fireEvent.click(await screen.findByText('Cancel'));
-    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
   it('ready with automatic installs off says it waits for the person', () => {

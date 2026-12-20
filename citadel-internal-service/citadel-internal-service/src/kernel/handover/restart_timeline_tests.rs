@@ -6,10 +6,12 @@
 //! inside an account is kept by `adopt_account_record` on its own
 //! (citadel_user/tests/an_adopted_record_keeps_the_peers_the_store_holds.rs).
 
-use super::tests::*;
-use super::*;
+use crate::kernel::handover::side::tests::{held, put, side, MapPort, ALICE, TTL};
+use crate::kernel::handover::side::HandoverSide;
 use citadel_internal_service_types::AccountRecordKey;
 use citadel_internal_service_types::LeaseHolder::{InPageAgent, InstalledAgent};
+use citadel_internal_service_types::LeaseIntent;
+use std::sync::Arc;
 
 const TAKE: LeaseIntent = LeaseIntent::TakeLease { ttl_ms: TTL };
 const SESSION: AccountRecordKey = AccountRecordKey::KeptSession { cid: 7 };

@@ -11,24 +11,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DeployBanner, useDeployNotice } from '../DeployBanner';
+import { UpdateSurfaceRow } from '@/components/update/UpdateSurfaceRow';
+import { useUpdateSurface } from '@/components/update/use-update-surface';
 import { useP2PCompose } from '@/components/p2p/hooks/useP2PCompose';
 import { peerTransportFor } from '@/components/p2p/__tests__/doubles/peer-transport';
 import { browserSessionStorage, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
 import { clearAllDraftsForTests } from '@/lib/chat/draft-store';
 import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
-import type { DeployNotice } from '@/lib/pwa/deploy-notice';
 import { offerStaleNotice } from '@/lib/pwa/watch-tab-staleness';
 import { fakeContainer, type FakeContainer } from '@/lib/pwa/__tests__/fake-worker-container';
 
 const transport: ChatTransport = peerTransportFor({ cid: 42n, name: 'Bob' }, null);
 
 function Chat(): JSX.Element {
-  const notice: DeployNotice | null = useDeployNotice();
   const { inputMessage, setInputMessage } = useP2PCompose({ transport, messages: [], editMessage: vi.fn(), createDocument: vi.fn() });
   return (
     <>
-      {notice !== null && <DeployBanner notice={notice} />}
+      <UpdateSurfaceRow surface={useUpdateSurface()} />
       <textarea aria-label="Message" value={inputMessage} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>): void => setInputMessage(e.target.value)} />
     </>
   );

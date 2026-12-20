@@ -15,8 +15,10 @@ const AGENT_TAG = /^agent-v(\d+\.\d+\.\d+)$/;
 /**
  * @param {string[]} tags  the repository's agent-v* tags
  * @param {{ tag_name: string, draft: boolean, prerelease: boolean }[]} releases  its GitHub releases
- * @returns {{ latestTag: string | null, latestReleased: string | null, orphans: string[] }}
- *   orphans: tags with no published release, newest first (left behind by a failed release).
+ * @returns {{ latestTag: string | null, latestReleased: string | null, orphans: string[], prereleases: string[] }}
+ *   orphans: tags with no published release, newest first (left behind by a failed release);
+ *   prereleases: tags whose release is a published prerelease, newest first (deploy.yml promotes
+ *   one after its site deploys; one that is still listed was left by a deploy that failed).
  */
 export function releasedVersions(tags, releases) {
   if (!Array.isArray(tags) || !Array.isArray(releases)) throw new Error("tags and releases must both be lists");
@@ -25,9 +27,11 @@ export function releasedVersions(tags, releases) {
   const newestFirst = (a, b) => compareVersions(AGENT_TAG.exec(b)[1], AGENT_TAG.exec(a)[1]);
   const released = agent.filter((t) => published.has(t)).sort(newestFirst);
   const latestTag = released[0] ?? null;
+  const prereleased = new Set(releases.filter((r) => r.draft === false && r.prerelease === true).map((r) => r.tag_name));
   return {
     latestTag,
     latestReleased: latestTag ? AGENT_TAG.exec(latestTag)[1] : null,
     orphans: agent.filter((t) => !published.has(t)).sort(newestFirst),
+    prereleases: agent.filter((t) => prereleased.has(t)).sort(newestFirst),
   };
 }

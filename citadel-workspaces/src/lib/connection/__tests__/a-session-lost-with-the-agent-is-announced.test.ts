@@ -10,14 +10,14 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { watchForSessionLostWithAgent, type SessionLostDeps } from '../sessions-lost-with-agent';
 import type { ActiveSessionsResult } from '../queries';
-import type { SessionInformation } from 'citadel-workspace-client-ts';
+import type { SessionInformation, SignedOutSession } from 'citadel-workspace-client-ts';
 import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
 
 type Handler = (state: AgentSocketState) => void;
 
 interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; refuse: (cid: bigint) => Promise<void>; notify: Mock; ownKey: Mock; asked: () => number }
 
-function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true }): Harness {
+function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true; returned?: Promise<void> }): Harness {
   const handlers: Handler[] = [];
   const refused: Array<(cid: bigint) => void> = [];
   const notify: Mock = vi.fn();
@@ -38,6 +38,7 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
     comesBack: () => opts.inPage === true,
     // Test policy: four attempts are enough to tell a retry from a give-up.
     comeBackRetry: { maxAttempts: 4, baseDelayMs: 250, maxDelayMs: 4000 },
+    keptSessionsReturned: () => opts.returned ?? Promise.resolve(),
     returnWithOwnKey: ownKey,
     notifySessionLost: notify,
   };
@@ -58,6 +59,27 @@ const session: (cid: bigint) => SessionInformation = (cid: bigint): SessionInfor
 describe('a session lost with the agent', () => {
   it('is announced after the socket comes back without it', async () => {
     const h: Harness = harness({ currentCid: 7n, sessions: { ok: true, sessions: [session(9n)], signedOut: [] } });
+    watchForSessionLostWithAgent(h.deps, 0);
+    await h.fire('down');
+    await h.fire('up');
+    expect(h.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked about while the installed agent is getting the browser’s kept sessions back, nor announced once it has', async () => {
+    let returned: () => void = (): void => undefined;
+    const h: Harness = harness({ currentCid: 7n, sessions: { ok: true, sessions: [session(7n)], signedOut: [] }, returned: new Promise<void>((r) => { returned = r; }) });
+    watchForSessionLostWithAgent(h.deps, 0);
+    await h.fire('down');
+    await h.fire('up');
+    expect(h.asked()).toBe(0);
+    returned();
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+    expect(h.asked()).toBe(1);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it('is still announced for a session that could not be signed in again, once the giving back settled', async () => {
+    const h: Harness = harness({ currentCid: 7n, sessions: { ok: true, sessions: [], signedOut: [{ cid: 7n } as SignedOutSession] }, returned: Promise.resolve() });
     watchForSessionLostWithAgent(h.deps, 0);
     await h.fire('down');
     await h.fire('up');

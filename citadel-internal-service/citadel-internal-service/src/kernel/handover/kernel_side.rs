@@ -191,12 +191,20 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
         let AccountRecordKey::KeptSession { cid } = key else {
             return Err(store_error("not a kept-session record"));
         };
-        if let Some(bytes) = bytes.map(Zeroizing::new) {
-            if self.current(cid).is_none() {
+        match bytes.map(Zeroizing::new) {
+            Some(bytes) if self.current(cid).is_none() => {
                 let session = record::read(&bytes).map_err(store_error)?;
                 restore_handed_over(&self.0, session);
             }
+            Some(_signed_in) => {}
+            // Removed (the account, or the other agent's removal): no restart brings it back.
+            None => self.0.ended_sessions.end(cid),
         }
         Ok(digest(self.current(cid).as_deref().map(Vec::as_slice)))
+    }
+
+    /// Held in memory alone: one gone that did not end in this process went with a restart.
+    fn lost_with_a_restart(&self, key: AccountRecordKey) -> bool {
+        matches!(key, AccountRecordKey::KeptSession { cid } if self.0.lost_with_a_restart(cid))
     }
 }
