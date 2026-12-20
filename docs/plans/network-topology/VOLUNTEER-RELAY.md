@@ -1,6 +1,6 @@
 # Volunteer Mode: peer relaying through a mutual contact (A → B → C)
 
-Status: design 2026-12-16; VR1 (pure cores) and VR2 (data plane) built on `feat/volunteer-relay`.
+Status: design 2026-12-16; VR1 (pure cores), VR2 (data plane) and VR3's control plane (roles, node, driver; session hookup next) built on `feat/volunteer-relay`.
 Evidence is from `origin/master` at `d960ea8bc` (the SDK, agent and UI are folded into the parent repo there). Paths are relative to the repo root.
 Builds on `DESIGN.md` in this directory (the live topology graph, the rank formula, `PathSwitchConfig` hysteresis and relay-first calls) and on the owner's decisions of 2026-12-16 (memory `network-topology-decisions-2026-12-16`).
 
@@ -253,6 +253,13 @@ Inner (A↔C over PeerRelaySocket)
 - Either endpoint sends `TunnelClose { tid, reason }` to B; B closes the other leg and emits `TunnelClosed`.
 - A tunnel idle for 60 s (no datagrams; inner QUIC keep-alives count) is reaped by B.
 - B going away closes the outer connections, and both ends notice through probe loss.
+
+### 2.3a As built (VR3)
+
+- The three roles are pure state machines in `citadel_types::proto::volunteer` (`RequesterRole`, `VolunteerRole`, `TargetRole`), joined over one tunnel table by `VolunteerNode`, which also holds the version gate in both directions.
+- The volunteer reserves the tunnel when it admits a request and releases it on a decline or after 10 s without an answer. The target consumes an intent only when every other condition allows the tunnel.
+- `TunnelReady.peer_rtt` is optional: a volunteer without a measure of its link to the target says so. The offer carries no `volunteer_label`; the target knows the volunteer from the channel.
+- `citadel_proto::proto::peer::volunteer` holds the wire form (its own topic, a versioned enum), the delayed-send queue and the driver. A session does not run the driver yet.
 
 ### 2.4 B's data plane
 
