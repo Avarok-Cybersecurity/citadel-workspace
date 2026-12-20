@@ -1878,7 +1878,15 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                     target_cid,
                 )?;
                 let target_nat = session.session_manager.adjacent_nat_type_of(target)?;
-                Some(kex_path::pair_feasibility(&sender_nat, &target_nat))
+                let sender_version =
+                    inner_state!(session.state_container).adjacent_protocol_version;
+                let target_version = session.session_manager.adjacent_protocol_version_of(target);
+                let versions = [sender_version, target_version];
+                Some(kex_path::pair_feasibility(
+                    &sender_nat,
+                    &target_nat,
+                    versions,
+                ))
             });
 
             // since this is the server, we just need to route this to the target_cid

@@ -179,7 +179,7 @@ A ──[ A↔B P2P QUIC (direct) ]──► B ──[ B↔C P2P QUIC (direct) ]
 - Unlike Turn, its forwarder is chosen **at runtime by A from its graph**, not stamped by the server. This follows "servers verify, clients compute".
 
 **Server-side changes.**
-- `PairFeasibility.forwarder: Option<u64>` becomes `peer_relay: bool`. It is true when both offers declare `peer_relay_capable` (a new `PathOffer` field, version-gated) and neither refuses PeerRelay.
+- `PairFeasibility.forwarder: Option<u64>` becomes `peer_relay: bool`. It is true when both sessions reported a protocol version at or above `PEER_RELAY_SINCE` at connect (the server already holds both), and the planner then drops PeerRelay if either offer refuses it. *As built (VR3):* no `PathOffer` field was added, so the Kex wire form is unchanged; see §2.8.
 - `EffectivePlan.forwarder` is removed. It was never non-`None` (`path_plan.rs:59-64`), so removing it is wire-safe behind the version gate.
 - The server thus *permits* PeerRelay for a pair and verifies policy and refusals. Choosing a forwarder is the client's job.
 
@@ -367,11 +367,12 @@ Non-call traffic (Msg, File) starts on the server relay as today, then upgrades 
 - `PEER_RELAY_SINCE` is added in `constants.rs`, following the pattern at `:78-123`.
 - B forwards only when A, B and C are all at or above it. Each side learns the others' versions from their existing connections.
 - A peer below the gate never receives `VolunteerAdvert` or tunnel messages; the rule is to never send, rather than relying on old nodes to ignore them.
-- **The server stamps `peer_relay: true` only when** both offers carry `peer_relay_capable`, which old clients never send.
+- **The server stamps `peer_relay: true` only when** both ends' connect-time protocol versions are at or above the gate (`kex_path::pair_feasibility`). An old client never reports such a version.
+  - *As built (VR3):* this replaces the planned `PathOffer.peer_relay_capable` field. The capability is the version the server already holds plus the restrictions every offer already carries, so the Kex wire form does not change and there is no second source for the same fact.
 - Tenant policy (`path-policy.mjs`) already enables PeerRelay. **It needs no change, and the version gate is the only thing between today and activation.** This is therefore a release-gating item: the SDK, agent and server must ship together, in one parent release (memory: batch releases).
-- **v1 is native only** (V6). Browser and in-page agents cannot run quinn over UDP or forward datagrams.
-  - They never set `peer_relay_capable`.
-  - They never appear as volunteers.
+- **Ends are native only in v1** (V6). Browser and in-page agents cannot run quinn over a tunnel.
+  - Their offers always refuse PeerRelay (`kex_path::BUILD_REFUSES`), so no plan puts them at an end of a tunnel.
+  - *As built (VR2/VR3), after the owner's V6 answer:* they may still volunteer as forwarders, over their WebRTC datagram channels, when directly connected to both peers (§2.4a).
 
 ---
 

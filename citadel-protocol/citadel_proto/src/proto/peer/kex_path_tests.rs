@@ -1,9 +1,10 @@
 use super::*;
-use crate::constants::PROTOCOL_VERSION;
+use crate::constants::{PEER_RELAY_SINCE, PROTOCOL_VERSION};
 use crate::proto::peer::peer_crypt::KeyExchangeProcess;
 use crate::proto::peer::peer_layer::{PeerConnectionType, PeerSignal};
 use citadel_types::proto::{PathClasses, PathRule};
 use citadel_user::serialization::SyncIO;
+use embedded_semver::Semver;
 use std::time::Duration;
 
 fn policy() -> PathPolicy {
@@ -162,25 +163,59 @@ fn the_path_crosses_the_wire_and_a_kex_without_it_is_refused() {
 #[test]
 fn a_pair_of_unpredictable_nats_is_not_direct_in_any_build() {
     let unpredictable = NatType::unidentified(None);
-    assert!(!pair_feasibility(&unpredictable, &unpredictable).direct);
-    assert!(pair_feasibility(&NatType::offline(), &unpredictable).direct);
+    assert!(!pair_feasibility(&unpredictable, &unpredictable, [None, None]).direct);
+    assert!(pair_feasibility(&NatType::offline(), &unpredictable, [None, None]).direct);
 }
 
-/// No server permits volunteer relaying before `PEER_RELAY_SINCE` ships with offers that declare
-/// it: the tenant policy already enables PeerRelay, so this answer is what keeps it off.
+fn at(patch: usize) -> Option<u32> {
+    Some(Semver::new(0, 12, patch).to_u32().unwrap())
+}
+
+/// The gate's own version, and the one before it.
+fn gate() -> (Option<u32>, Option<u32>) {
+    let (_, _, patch) = PEER_RELAY_SINCE;
+    (at(patch as usize), at(patch as usize - 1))
+}
+
+/// Volunteer relaying is permitted only when both ends are at `PEER_RELAY_SINCE`: the tenant
+/// policy already enables PeerRelay, so the versions are what keep it from older nodes.
 #[test]
-fn no_pair_is_permitted_volunteer_relaying_yet() {
-    let nats = [NatType::offline(), NatType::unidentified(None)];
-    for a in &nats {
-        for b in &nats {
-            assert!(!pair_feasibility(a, b).peer_relay);
-        }
-    }
+fn volunteer_relaying_is_permitted_only_when_both_ends_are_at_the_gate() {
+    let (now, before) = gate();
+    let nat = NatType::offline();
+    let feasible = |versions| pair_feasibility(&nat, &nat, versions).peer_relay;
+    assert!(feasible([now, now]));
+    assert!(!feasible([now, before]));
+    assert!(!feasible([before, now]));
+    assert!(
+        !feasible([None, now]),
+        "an unknown version is not at the gate"
+    );
     let plan = effective_plan(
         &policy(),
         &OPEN,
         &OPEN,
-        pair_feasibility(&NatType::offline(), &NatType::offline()),
+        pair_feasibility(&nat, &nat, [now, before]),
     );
     assert_eq!(plan.classes_on(PathKind::PeerRelay), PathClasses::NONE);
+}
+
+/// A build that cannot be an end of a volunteer's tunnel refuses PeerRelay in every offer, and
+/// a pair with such an end is never planned onto it.
+#[test]
+fn a_build_that_cannot_be_an_end_refuses_peer_relay() {
+    let browser = offer_refusing(&[PathKind::PeerRelay], None);
+    assert!(browser.restrictions.denies(PathKind::PeerRelay));
+    assert!(!browser.restrictions.denies(PathKind::Direct));
+    let (now, _) = gate();
+    let nat = NatType::offline();
+    let plan = effective_plan(
+        &policy(),
+        &OPEN,
+        &browser,
+        pair_feasibility(&nat, &nat, [now, now]),
+    );
+    assert_eq!(plan.classes_on(PathKind::PeerRelay), PathClasses::NONE);
+    #[cfg(not(target_family = "wasm"))]
+    assert!(!local_offer(None).restrictions.denies(PathKind::PeerRelay));
 }

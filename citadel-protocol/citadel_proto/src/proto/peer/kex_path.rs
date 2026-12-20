@@ -9,6 +9,7 @@
 //! A server with no path policy stamps no plan, and both peers plan alone (`p2p_plan::plan_p2p`).
 //! Pure: no I/O.
 
+use crate::constants::{protocol_version_at_least, PEER_RELAY_SINCE};
 use citadel_types::proto::{
     effective_plan, EffectivePlan, PairFeasibility, PathKind, PathOffer, PathPolicy,
     PathRestrictions,
@@ -28,19 +29,28 @@ pub struct KexPath {
     pub plan: Option<EffectivePlan>,
 }
 
-/// This peer's offer for an attempt, from the TURN config the application supplied for it. A
-/// `RelayOnly` config refuses the paths that reveal this peer's address to the other: Direct,
-/// and PeerRelay (whose forwarder learns both).
+/// Paths this build can never be an end of. A browser cannot run QUIC over a volunteer's tunnel,
+/// so it refuses PeerRelay in every offer (VOLUNTEER-RELAY.md §2.8, V6); it may still forward.
+#[cfg(target_family = "wasm")]
+const BUILD_REFUSES: &[PathKind] = &[PathKind::PeerRelay];
+#[cfg(not(target_family = "wasm"))]
+const BUILD_REFUSES: &[PathKind] = &[];
+
+/// This peer's offer for an attempt, from the TURN config the application supplied for it.
 pub(crate) fn local_offer(turn: Option<&TurnRelayConfig>) -> PathOffer {
-    let restrictions = match turn {
-        Some(cfg) if cfg.policy == TurnPolicy::RelayOnly => {
-            PathRestrictions::denying(&[PathKind::Direct, PathKind::PeerRelay])
-                .expect("the server relay is not refused")
-        }
-        _ => PathRestrictions::NONE,
-    };
+    offer_refusing(BUILD_REFUSES, turn)
+}
+
+/// The offer of a build that refuses `build_refuses`. A `RelayOnly` config also refuses the paths
+/// that reveal this peer's address to the other: Direct, and PeerRelay (whose forwarder learns
+/// both).
+fn offer_refusing(build_refuses: &[PathKind], turn: Option<&TurnRelayConfig>) -> PathOffer {
+    let mut refused = build_refuses.to_vec();
+    if turn.is_some_and(|cfg| cfg.policy == TurnPolicy::RelayOnly) {
+        refused.extend([PathKind::Direct, PathKind::PeerRelay]);
+    }
     PathOffer {
-        restrictions,
+        restrictions: PathRestrictions::denying(&refused).expect("the server relay is not refused"),
         turn_ready: turn.is_some(),
     }
 }
@@ -62,15 +72,21 @@ pub(crate) fn stamp(
     Some(path)
 }
 
-/// Server: the pair's feasibility from the NATs the two sessions reported. Every build decides
-/// it the same way; a test build that called every pair direct would stamp that plan for
-/// production clients too.
-pub(crate) fn pair_feasibility(sender: &NatType, target: &NatType) -> PairFeasibility {
+/// Server: the pair's feasibility from the NATs and protocol versions the two sessions reported.
+/// Every build decides it the same way; a test build that called every pair direct would stamp
+/// that plan for production clients too. Volunteer relaying is permitted only when both ends are
+/// at `PEER_RELAY_SINCE`: a node from before never sees a plan naming it, and an end that cannot
+/// take part (a browser, a RelayOnly config) refuses it in its own offer (VOLUNTEER-RELAY.md §2.8).
+pub(crate) fn pair_feasibility(
+    sender: &NatType,
+    target: &NatType,
+    versions: [Option<u32>; 2],
+) -> PairFeasibility {
     PairFeasibility {
         direct: sender.stun_compatible(target),
-        // Volunteer relaying stays off until `PEER_RELAY_SINCE` ships with offers that declare
-        // it (VOLUNTEER-RELAY.md §2.8).
-        peer_relay: false,
+        peer_relay: versions
+            .iter()
+            .all(|v| protocol_version_at_least(*v, PEER_RELAY_SINCE)),
     }
 }
 

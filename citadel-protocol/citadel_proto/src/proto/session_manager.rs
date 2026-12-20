@@ -1533,6 +1533,14 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         this.sessions.get(&key)?.1.adjacent_nat_type.clone()
     }
 
+    /// The protocol version session `key` reported at connect, while it is connected here.
+    pub(crate) fn adjacent_protocol_version_of(&self, key: SessionKey) -> Option<u32> {
+        let this = inner!(self);
+        let sess = &this.sessions.get(&key)?.1;
+        let version = inner_state!(sess.state_container).adjacent_protocol_version;
+        version
+    }
+
     /// Stores (or clears) the TURN config the next P2P attempt with `peer_cid` will use.
     pub fn set_peer_turn_config(
         &self,
