@@ -150,8 +150,8 @@ pub async fn agent_signed_in(
 }
 
 /// Sends `count` messages named `{tag}{i}` to the server, `every` apart, while reading the
-/// echoes, and checks every one came back once and in order.
-pub async fn echoed_in_order(
+/// echoes, and checks every one came back exactly once.
+pub async fn echoed_each_once(
     sink: &mut WrappedSink<TcpIOInterface>,
     stream: &mut Stream,
     cid: u64,
@@ -183,12 +183,18 @@ pub async fn echoed_in_order(
             break;
         }
     }
-    let mine: Vec<&Vec<u8>> = heard
+    // Compared as multisets. The agent runs each request as its own task, so it does not
+    // keep order across separate requests; applications get order from ILM, which numbers
+    // messages before they reach the agent and delivers them by number (inbound.rs). ILM's
+    // tests and the protocol's migrate tests cover order; this one covers loss and repeats.
+    let mut mine: Vec<&Vec<u8>> = heard
         .iter()
         .filter(|m| m.starts_with(tag.as_bytes()))
         .collect();
-    let expected: Vec<&Vec<u8>> = sent.iter().collect();
-    assert_eq!(mine, expected, "echoes lost, repeated or reordered");
+    let mut expected: Vec<&Vec<u8>> = sent.iter().collect();
+    mine.sort();
+    expected.sort();
+    assert_eq!(mine, expected, "echoes lost or repeated");
     Ok(())
 }
 

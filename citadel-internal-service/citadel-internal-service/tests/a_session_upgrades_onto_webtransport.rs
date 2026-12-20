@@ -5,7 +5,7 @@
 //! and upgrade loop, a real WebTransport edge relaying to the server's WebSocket, and a relay in
 //! front of the edge that counts what it carries and can be slowed (wt_upgrade_support).
 //!
-//! - Moved onto the edge while messages run: every echo comes back once and in order, and the
+//! - Moved onto the edge while messages run: every echo comes back exactly once, and the
 //!   session's traffic crosses the edge.
 //! - Slowed past the fallback bar: the session goes home while messages run, losing and
 //!   repeating nothing, and its traffic leaves the edge.
@@ -22,7 +22,7 @@ use crate::wt_upgrade;
 use citadel_internal_service_test_common as common;
 use std::error::Error;
 use std::time::Duration;
-use wt_upgrade::{agent_signed_in, echoed_in_order, until, world};
+use wt_upgrade::{agent_signed_in, echoed_each_once, until, world};
 
 const EVERY: Duration = Duration::from_millis(20);
 
@@ -36,14 +36,14 @@ async fn a_session_moves_onto_the_edge_and_home_again_losing_and_repeating_nothi
 
     // Messages run while the agent measures the edge and moves the session onto it.
     let before = shared.carried();
-    echoed_in_order(&mut sink, &mut stream, cid, ("onto", 150, EVERY)).await?;
+    echoed_each_once(&mut sink, &mut stream, cid, ("onto", 150, EVERY)).await?;
     assert!(
         until(Duration::from_secs(20), || shared.carried() > before + 20).await,
         "the session never crossed the edge ({} datagrams)",
         shared.carried()
     );
     let moved = shared.carried();
-    echoed_in_order(&mut sink, &mut stream, cid, ("on-edge", 20, EVERY)).await?;
+    echoed_each_once(&mut sink, &mut stream, cid, ("on-edge", 20, EVERY)).await?;
     assert!(
         shared.carried() >= moved + 40,
         "twenty echoes on the edge crossed it {} times",
@@ -56,7 +56,7 @@ async fn a_session_moves_onto_the_edge_and_home_again_losing_and_repeating_nothi
     let mut batch = 0;
     let went_home = loop {
         let before = shared.carried();
-        echoed_in_order(
+        echoed_each_once(
             &mut sink,
             &mut stream,
             cid,
@@ -75,7 +75,7 @@ async fn a_session_moves_onto_the_edge_and_home_again_losing_and_repeating_nothi
     assert!(went_home, "the slowed session never went home");
     shared.slow(Duration::ZERO);
     let home = shared.carried();
-    echoed_in_order(&mut sink, &mut stream, cid, ("at-home", 20, EVERY)).await?;
+    echoed_each_once(&mut sink, &mut stream, cid, ("at-home", 20, EVERY)).await?;
     assert!(
         shared.carried() <= home + 4,
         "twenty echoes after going home crossed the edge {} times",
@@ -90,13 +90,13 @@ async fn a_server_read_as_0_12_15_is_measured_and_never_moved() -> Result<(), Bo
     let world = world(Some((0, 12, 15))).await?;
     let (mut sink, mut stream, cid) = agent_signed_in(&world).await?;
     let shared = world.shared.clone();
-    echoed_in_order(&mut sink, &mut stream, cid, ("old", 150, EVERY)).await?;
+    echoed_each_once(&mut sink, &mut stream, cid, ("old", 150, EVERY)).await?;
     assert!(
         until(Duration::from_secs(10), || shared.probed() > 0).await,
         "the edge was never measured"
     );
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(shared.carried(), 0, "a 0.12.15 session dialled the edge");
-    echoed_in_order(&mut sink, &mut stream, cid, ("still", 10, EVERY)).await?;
+    echoed_each_once(&mut sink, &mut stream, cid, ("still", 10, EVERY)).await?;
     Ok(())
 }
