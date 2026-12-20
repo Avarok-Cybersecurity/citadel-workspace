@@ -8,11 +8,18 @@
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { tellLoopbackAsk } from '@/lib/loopback-ask/loopback-ask';
+import { ageInWords, type BrowserCopy } from './claim-guard';
 import type { LoopbackProbe } from './transport-choice';
 
 export type RecoveryState = 'none' | 'needed';
 
 export const installedAgentRecovery: ValueStore<RecoveryState> = createValueStore<RecoveryState>('installed-agent-recovery', 'none');
+
+/**
+ * How old this browser's copy of the accounts is, as last read when no installed agent answered
+ * (claim-guard.ts). The connection dialog warns of a stale one beside "Use this browser instead".
+ */
+export const browserCopyAge: ValueStore<BrowserCopy> = createValueStore<BrowserCopy>('browser-copy-age', { kind: 'unknown' });
 
 let choseTheBrowser: boolean = false;
 
@@ -21,6 +28,9 @@ export function personChoseTheBrowser(): boolean {
 }
 
 export function chooseTheBrowser(): void {
+  const copy: BrowserCopy = browserCopyAge.get();
+  // Never quiet: the takeover from a stale copy is what replaces newer records with older ones.
+  if (copy.kind === 'stale') console.error(`[handover] The person chose this browser's agent over a copy the Citadel Agent last brought up to date ${ageInWords(copy.lapsedAgoMs)} ago.`);
   choseTheBrowser = true;
   installedAgentRecovery.set('none');
 }

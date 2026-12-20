@@ -11,9 +11,9 @@ use parking_lot::Mutex;
 
 pub(super) const ALICE: AccountRecordKey = AccountRecordKey::Account { cid: 7 };
 const ALICE_SESSION: AccountRecordKey = AccountRecordKey::KeptSession { cid: 7 };
-const VAULT: AccountRecordKey = AccountRecordKey::RevfsVault;
+pub(super) const VAULT: AccountRecordKey = AccountRecordKey::RevfsVault;
 /// A vault the importing side cannot take (kernel_side's port refuses one that is not whole keys).
-const UNREADABLE_VAULT: &[u8] = b"unreadable vault";
+pub(super) const UNREADABLE_VAULT: &[u8] = b"unreadable vault";
 pub(super) const TTL: u64 = 15_000;
 
 #[derive(Default)]

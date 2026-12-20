@@ -122,7 +122,7 @@ impl HandoverSide {
     }
 
     /// Writes what is newer and takes or follows the lease. The lease is decided first, so a
-    /// refused one writes nothing.
+    /// refused one writes nothing. A mirror saves what it could write, then answers the refusal.
     pub(crate) async fn import(
         &self,
         incoming: AccountRecords,
@@ -158,18 +158,29 @@ impl HandoverSide {
                 })?
             }
         };
-        let mut written = Vec::new();
+        // A mirror goes on past a record this side cannot write: the rest land, the lease is
+        // followed, and the refusal names the record, which the next mirror tries again. Stopping
+        // there froze every later record and the lease for good (poisoned_record_tests.rs).
+        let mirror = matches!(intent, LeaseIntent::FollowLease);
+        let (mut written, mut unwritten) = (Vec::new(), Vec::new());
         let stored = self.stored().await?;
         manifest.note_own_changes(self.me, &stored);
         let mut newer = manifest.newer(&incoming.records, &stored);
         newer.sort_by_key(|record| record.key);
+        let total = newer.len();
         for record in newer {
             let Some(port) = self.ports.iter().find(|port| port.owns(record.key)) else {
                 continue;
             };
-            let stored = port.write(record.key, record.bytes.clone()).await?;
-            manifest.written(record.key, record.generation, stored);
-            written.push(record.key);
+            match port.write(record.key, record.bytes.clone()).await {
+                Ok(stored) => {
+                    manifest.written(record.key, record.generation, stored);
+                    written.push(record.key);
+                }
+                // A hand-over is all or nothing: cut short, it is made again.
+                Err(refused) if !mirror => return Err(refused),
+                Err((reason, why)) => unwritten.push((record.key, reason, why)),
+            }
         }
         // After the records, which replace what is in an account, and before the lease: a hand-over
         // cut short is made again.
@@ -178,7 +189,16 @@ impl HandoverSide {
         }
         manifest.lease = Some(lease);
         self.save(&manifest).await?;
-        Ok((lease, written))
+        match unwritten.first() {
+            None => Ok((lease, written)),
+            Some((key, reason, why)) => Err((
+                *reason,
+                format!(
+                    "{} of {total} mirrored record(s) could not be written, first {key:?}: {why}",
+                    unwritten.len()
+                ),
+            )),
+        }
     }
 
     /// This agent starts as the writer by itself (the in-page agent, active). Refused while the
@@ -224,3 +244,7 @@ mod went_on_alone_tests;
 #[cfg(test)]
 #[path = "restart_tests.rs"]
 mod restart_tests;
+
+#[cfg(test)]
+#[path = "poisoned_record_tests.rs"]
+mod poisoned_record_tests;

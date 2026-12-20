@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { CircleArrowUp, Download, Laptop, RefreshCw, Settings2, ShieldAlert, Unplug, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { HowToInstall, ModalAdvancedSetup } from '@/components/agent-setup/ModalInstall';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import type { AgentPlatform } from '@/lib/agent-download';
 import type { ConnectionIcon, ConnectionStateEntry, ConnectionTone, ProblemSignals } from '@/lib/connection-states/connection-states';
+import { staleCopyWarning } from '@/lib/mobile-onboarding/claim-guard';
+import { browserCopyAge } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { ConnectionDisclosure, TechnicalDetails } from './ConnectionDisclosure';
 import { ConnectionPrimaryAction, type PrimaryActionHandlers } from './ConnectionPrimaryAction';
 
@@ -49,6 +51,8 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
   const Icon: LucideIcon = ICONS[entry.icon];
   const details: string | null = entry.details(signals);
   const family: ProblemSignals['installer'] = signals.installer;
+  // Beside "Use this browser instead": what taking over from an old copy would cost (claim-guard.ts).
+  const staleCopy: string | null = staleCopyWarning(useSyncExternalStore(browserCopyAge.subscribe, browserCopyAge.get));
   return (
     <Dialog open={open} onOpenChange={(next: boolean): void => { if (!next) onClose(); }}>
       <DialogContent className={SHEET} data-testid="connection-retry-modal" data-state-kind={entry.kind}>
@@ -87,6 +91,7 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
               <ConnectionDisclosure label={entry.collapsed.disclosure} testId="connection-other-options">
                 <button type="button" className={OTHER_OPTION} onClick={handlers.useBrowser} data-testid="connection-use-browser">{entry.collapsed.label}</button>
                 <p className="text-[12px] leading-[17px] text-muted-foreground">{entry.collapsed.consequence}</p>
+                {staleCopy !== null && <p role="note" className="text-[12px] leading-[17px] text-warning-emphasis" data-testid="connection-stale-copy">{staleCopy}</p>}
               </ConnectionDisclosure>
             )}
             {entry.advanced !== 'none' && (

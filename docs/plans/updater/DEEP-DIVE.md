@@ -227,3 +227,27 @@ hand, not by CI. The first real update to a release that contains this is the en
 Two limits remain. A session that is not signed in again within the handover's wait (20 s) can
 still be reported as signed out while the agent keeps trying. And the agent cannot tell whether
 the connected page's browser holds the mirrored copy, only that a page is connected.
+
+## 7. The mirror that failed on every reload (2026-12-20, later)
+
+The "not being copied to this browser" notice was then seen on every plain reload, with no update
+anywhere, and the browser's store still named a lease that had lapsed weeks before. Taking the
+accounts over from that copy and handing them back put weeks-old records over the agent's own.
+
+- **Cause of the failing mirror: not established.** The agent logged no refusal because none was
+  ever logged: a refusal was only returned to the page
+  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/respond.rs`), and the page
+  kept the error in memory. Both now log it at error. The next report names it.
+- **Why one failure froze the whole copy (code).** A mirror's import wrote records one by one and
+  saved the lease last, stopping at the first record it could not write. One such record failed
+  every mirror for good and left every later record, and the lease, as they were. A mirror now goes
+  on past it, saves what it wrote and the lease it follows, and answers a refusal naming the record
+  (`citadel-internal-service/citadel-internal-service/src/kernel/handover/side.rs`,
+  `citadel-internal-service/citadel-internal-service/src/kernel/handover/poisoned_record_tests.rs`).
+  A hand-over is still all or nothing.
+- **A takeover from an old copy is never quiet.** The installed agent's lease in the browser's
+  store dates the copy, since every good mirror renews it. Before the person chooses "Use this
+  browser instead", the dialog says how old the copy is and what it would cost, and the choice is
+  logged (`citadel-workspaces/src/lib/mobile-onboarding/claim-guard.ts`).
+- The notice itself says an update is landing only while one is in flight, for two minutes at most
+  (`citadel-workspaces/src/lib/mobile-onboarding/mirror-notice.ts`).

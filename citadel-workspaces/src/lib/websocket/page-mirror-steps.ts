@@ -40,12 +40,13 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
   onMirror: (result: MirrorResult): void => {
     mirrorStatus.report(result);
     if ('lease' in result) return traceConnectionChange('mirror', 'ok');
-    console.warn('The Citadel Agent’s changes could not be copied to this browser:', result.error);
+    // At error, so it is in every report: a mirror that keeps failing is what lets this browser's copy go stale.
+    console.error('The Citadel Agent’s changes could not be copied to this browser:', result.error);
     traceConnectionChange('mirror', mirrorFailureToken(result.error));
   },
   onKeptSessionsBack: (back: KeptSessionsBack): void => {
     traceConnection('sessions-back', keptSessionsBackToken(back));
-    if (back.kind === 'failed') console.warn('The browser’s copy of the signed-in accounts could not be given back to the Citadel Agent:', back.error);
+    if (back.kind === 'failed') console.error('The browser’s copy of the signed-in accounts could not be given back to the Citadel Agent:', back.error);
     const lost: readonly bigint[] = notRestored(back);
     if (lost.length > 0) console.warn(`The Citadel Agent did not sign ${lost.length} account(s) back in from this browser’s copy.`);
   },
