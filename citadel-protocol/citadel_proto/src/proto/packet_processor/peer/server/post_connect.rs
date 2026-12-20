@@ -40,7 +40,7 @@ use crate::proto::peer::peer_layer::Answer;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_map::{DeviceTarget, SessionKey};
-use crate::proto::state_container::relay_route::ForgedRoute;
+use crate::proto::state_container::relay_route::{ForgedBy, ForgedRoute};
 use citadel_crypt::ratchets::Ratchet;
 use citadel_types::crypto::SecurityLevel;
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
@@ -88,7 +88,7 @@ pub(crate) async fn handle_response_phase_post_connect<R: Ratchet, T: PlatformOp
                               }
                               // forge_routes releases both state containers before the session manager is
                               // read below: it is read under them elsewhere in the reverse order.
-                              let Some(this_key) = forge_routes(this_sess, peer_sess, session_cid, target_cid, ticket) else {
+                              let Some(this_key) = forge_routes(this_sess, peer_sess, session_cid, target_cid, ticket, ForgedBy::Accept) else {
                                   return;
                               };
                                       // The request rang every device of this account; it is answered here. A
@@ -107,15 +107,16 @@ pub(crate) async fn handle_response_phase_post_connect<R: Ratchet, T: PlatformOp
 }
 
 /// Forges the relay routes between `this_sess` (`session_cid`) and `peer_sess` (`target_cid`), as
-/// the answer on `ticket` that accepted the pair's request: each session gets a vConn to the
-/// other, recording the incarnation and device it points at. Returns `this_sess`'s key, or `None`
-/// when a session of the pair was never admitted or has no stream.
+/// the answer on `ticket` that accepted the pair's request (or resumed its link, `by`): each
+/// session gets a vConn to the other, recording the incarnation and device it points at. Returns
+/// `this_sess`'s key, or `None` when a session of the pair was never admitted or has no stream.
 pub(crate) fn forge_routes<R: Ratchet, T: PlatformOps>(
     this_sess: &CitadelSession<R, T>,
     peer_sess: &CitadelSession<R, T>,
     session_cid: u64,
     target_cid: u64,
     ticket: Ticket,
+    by: ForgedBy,
 ) -> Option<SessionKey> {
     let this_tcp_sender = this_sess.to_primary_stream.clone()?;
     let peer_tcp_sender = peer_sess.to_primary_stream.clone()?;
@@ -150,6 +151,7 @@ pub(crate) fn forge_routes<R: Ratchet, T: PlatformOps>(
         this_sess_state_container
             .active_virtual_connections
             .get(&target_cid),
+        by,
     );
     let record = if forged.by() == ticket {
         "fresh".to_string()

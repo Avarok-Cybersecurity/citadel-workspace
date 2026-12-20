@@ -86,7 +86,7 @@ use crate::proto::pq_sign_in;
 use crate::proto::remote::Ticket;
 use crate::proto::session_manager::CitadelSessionManager;
 use crate::proto::state_container::relay_route::{
-    admits_key_exchange, already_connected, end_refused_route,
+    admits_key_exchange, already_connected, end_refused_route, ends_another_connection,
 };
 use crate::proto::state_subcontainers::peer_kem_state_container::PeerKemStateContainer;
 use crate::proto::version_gate::check_peer_protocol_version;
@@ -1892,10 +1892,14 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                     log::warn!(target: "citadel", "Not relaying a key exchange from {authenticated_cid} to {target_cid}: the pair has no accepted connection");
                     return Ok(PrimaryProcessorResult::Void);
                 }
-                // Each end has checked the other's stage once the initiator sends its last one.
-                if matches!(kep, KeyExchangeProcess::Stage2(..)) {
-                    if let Some(forged) = route.and_then(|route| route.forged.as_ref()) {
-                        forged.complete();
+                if let Some(forged) = route.and_then(|route| route.forged.as_ref()) {
+                    match &kep {
+                        // The connection the exchange agreed: the responder echoes the id.
+                        KeyExchangeProcess::Stage1(.., connection) => forged.carry(*connection),
+                        // Each end has checked the other's stage once the initiator sends its
+                        // last one.
+                        KeyExchangeProcess::Stage2(..) => forged.complete(),
+                        _ => {}
                     }
                 }
                 // The device the accept bound this route to.
@@ -2383,11 +2387,26 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                     //  - a receiver's decline (or refusal) consumes the dial it answers, and
                     //  - the posting TTL (`timing::POSTING_TTL`).
                     let mut state_container = inner_mut_state!(session.state_container);
-                    state_container.remove_udp_channel(target_cid);
+                    // The end of a connection these routes were forged after (a redial accepted
+                    // before this leftover arrived): ending them would refuse the next one's
+                    // key exchange.
+                    let leftover = ends_another_connection(
+                        &state_container.active_virtual_connections,
+                        target_cid,
+                        disconnect_token.as_ref(),
+                    );
+                    if leftover {
+                        log::info!(target: "citadel", "[Peer Vconn @ Server] {session_cid} ended a connection to {target_cid} ({disconnect_token:?}) its routes no longer carry; the routes are kept");
+                    } else {
+                        state_container.remove_udp_channel(target_cid);
+                    }
                     // Mark vconn inactive but do NOT remove from HashMap.
                     // Same rationale as client-side handler: removal races
                     // with concurrent packet processing/proxying.
-                    if let Some(vconn) = state_container.active_virtual_connections.get(&target_cid)
+                    if let Some(vconn) = state_container
+                        .active_virtual_connections
+                        .get(&target_cid)
+                        .filter(|_| !leftover)
                     {
                         vconn.is_active.store(false, Ordering::SeqCst);
                         log::info!(target: "citadel", "[Peer Vconn @ Server] {session_cid} disconnected from {target_cid} ({disconnect_token:?}); marking virtual connection inactive");

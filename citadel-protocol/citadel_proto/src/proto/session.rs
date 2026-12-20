@@ -2605,6 +2605,17 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
                 n => n,
             };
 
+            #[cfg(feature = "localhost-testing")]
+            {
+                use crate::test_hooks::stale_disconnect as hook;
+                if hook::held(this.session_cid.get(), &signal_processed, ticket) {
+                    return Ok(());
+                }
+                if repost.is_none() {
+                    repost = hook::released_by(this.session_cid.get(), &signal_processed);
+                }
+            }
+
             let ratchet = state_container
                 .get_endpoint_container(C2S_IDENTITY_CID)?
                 .ratchet_manager
