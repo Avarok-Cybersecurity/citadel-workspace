@@ -66,8 +66,14 @@ export const AGENT_SETUP_COPY = {
     useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
     otherOptions: 'Other options',
   },
-  /** When the installed agent's changes stop being copied back into this browser's standby. */
+  /**
+   * When the installed agent's changes stop being copied back into this browser's standby
+   * (mobile-onboarding/mirror-notice.ts): `updateLanding` while an update is the reason, `notice`
+   * for any other reason once it has lasted. `updateLanding` is the owner's wording, to the letter
+   * (2026-12-20), straight apostrophe included.
+   */
   notCopying: {
+    updateLanding: 'A live update is about to land; your work won\'t be interrupted. Speed ahead!',
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
     dismissLabel: 'Hide this notice',
   },

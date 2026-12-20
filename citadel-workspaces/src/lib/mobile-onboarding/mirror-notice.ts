@@ -1,0 +1,47 @@
+/**
+ * What the page says while the installed agent's changes are not being copied back into this
+ * browser (mirror-status.ts). Pure.
+ *
+ * A mirror fails for two kinds of reason, and they are not the same news:
+ * - an update is in flight: the agent is being replaced, the update's press is running, or the
+ *   agent and this page were built from different wire types (the page's own update is on its
+ *   way). The mirror resumes by itself when the update lands, so that is what is said, at once.
+ * - anything else (the socket dropped mid-copy, the agent refused, the browser's store could not
+ *   be written): said plainly, and only once it has lasted a grace, since one missed copy in a
+ *   ten-second schedule is not news.
+ * The update's words are never used for the second kind: they would be false there.
+ */
+
+export type MirrorNotice = 'none' | 'update-landing' | 'not-copying';
+
+/** What says an update is in flight (lib/update, lib/agent-update). */
+export interface UpdateInFlightFacts {
+  /** The agent is being replaced right now. */
+  readonly restarting: boolean;
+  /** The update's press is running, shown or not. */
+  readonly pressRunning: boolean;
+  /** The agent and this page were built from different wire types. */
+  readonly mismatch: boolean;
+}
+
+export function updateInFlight(facts: UpdateInFlightFacts): boolean {
+  return facts.restarting || facts.pressRunning || facts.mismatch;
+}
+
+export interface MirrorNoticeFacts {
+  /** The last mirror failed. */
+  readonly failing: boolean;
+  /** When the mirrors began failing (ms since the epoch); null while they are not. */
+  readonly failingSinceMs: number | null;
+  readonly updateInFlight: boolean;
+  readonly nowMs: number;
+  /** How long a failure with no update behind it must last before it is said. */
+  readonly graceMs: number;
+}
+
+export function mirrorNotice(facts: MirrorNoticeFacts): MirrorNotice {
+  if (!facts.failing) return 'none';
+  if (facts.updateInFlight) return 'update-landing';
+  if (facts.failingSinceMs === null || facts.nowMs - facts.failingSinceMs < facts.graceMs) return 'none';
+  return 'not-copying';
+}
