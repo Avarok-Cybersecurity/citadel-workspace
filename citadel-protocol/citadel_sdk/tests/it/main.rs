@@ -19,49 +19,9 @@ mod relay_pair;
 #[cfg(feature = "localhost-testing")]
 use common::group;
 #[cfg(feature = "localhost-testing")]
-#[path = "../common/byte_stream.rs"]
-mod byte_stream;
+mod helpers;
 #[cfg(feature = "localhost-testing")]
-#[path = "../../../citadel_wire/tests/common/coturn.rs"]
-mod coturn;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/dials.rs"]
-#[allow(dead_code)]
-mod dials;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/disk_holder.rs"]
-mod disk_holder;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/host_sql_server.rs"]
-mod host_sql_server;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/kex_identity.rs"]
-#[allow(dead_code)]
-mod kex_identity;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/key_epoch_log.rs"]
-#[allow(dead_code)]
-mod key_epoch_log;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/lane.rs"]
-#[allow(dead_code)]
-mod lane;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/negotiation_shell.rs"]
-#[allow(dead_code)]
-mod shell;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/negotiation_shell_parts.rs"]
-#[allow(dead_code)]
-mod shell_parts;
-#[cfg(feature = "localhost-testing")]
-#[path = "../../../citadel_user/tests/common/sqlite_host.rs"]
-#[allow(dead_code)]
-mod sqlite_host;
-#[cfg(feature = "localhost-testing")]
-#[path = "../common/key_epoch_steps.rs"]
-#[allow(dead_code)]
-mod steps;
+use helpers::*;
 
 mod a_byte_stream_at_its_edges;
 mod a_byte_stream_carries_bytes_between_peers;
@@ -76,9 +36,11 @@ mod a_dead_path_is_healed_on_request;
 mod a_dial_back_during_the_first_exchange_connects_both_ends;
 mod a_dial_over_a_live_link_is_answered;
 mod a_disconnect_reason_crosses_the_server;
+mod a_displaced_session_parks_its_links;
 mod a_dropped_link_redialled_from_both_ends_connects;
 mod a_duplicate_dial_does_not_outlive_its_link;
 mod a_file_on_the_relay_does_not_stall_messages_on_the_path;
+mod a_forged_park_mark_does_not_park;
 mod a_group_message_sealed_across_a_removal_is_read;
 mod a_group_owners_handler_ends_when_it_returns;
 mod a_half_open_session_yields_to_force_login;
@@ -90,6 +52,7 @@ mod a_join_waits_on_at_most_a_window_of_a_members_messages;
 mod a_joiner_reads_everything_sent_after_its_channel_opens;
 mod a_key_round_above_the_maximum_is_not_built;
 mod a_late_credentialed_login_is_a_timeout;
+mod a_leftover_disconnect_does_not_end_the_next_connection;
 mod a_level_above_the_maximum_is_refused;
 mod a_link_lost_with_its_resume_key_still_heals;
 mod a_live_route_moves_between_direct_and_turn;
@@ -102,15 +65,22 @@ mod a_members_group_messages_arrive_in_the_order_sent;
 mod a_message_lost_with_its_link_is_sent_again;
 mod a_message_overtakes_a_transfer_on_a_slow_link;
 mod a_message_sent_again_is_relayed_once;
+mod a_migrate_never_pauses_traffic;
+mod a_misrelayed_resume_is_refused;
 mod a_p2p_key_exchange_is_signed_by_each_identity;
+mod a_parked_link_resumes_on_the_next_sign_in;
+mod a_parked_link_waits_for_its_peer;
 mod a_peer_that_stops_at_once_delivers_what_it_sent;
 mod a_reattach_altered_in_flight_is_refused;
 mod a_reattach_completes_a_login_whose_ack_was_lost;
 mod a_reconnected_peer_can_send_files_again;
+mod a_redial_sends_its_data_before_the_answer;
 mod a_refused_accept_is_not_left_as_a_dial;
 mod a_refused_connect_reads_the_same;
 mod a_refused_login_can_be_retried_at_once;
 mod a_registration_above_the_servers_maximum_is_refused;
+mod a_rekey_across_a_migrate_completes;
+mod a_relayed_peer_channel_survives_a_migrate;
 mod a_relayed_stage_order_cannot_be_altered;
 mod a_relayed_version_cannot_make_a_signed_peer_older;
 mod a_released_turn_route_frees_its_allocation;
@@ -118,12 +88,18 @@ mod a_replaced_udp_channel_spares_its_successor;
 mod a_replay_past_what_the_log_keeps_is_named;
 mod a_restarted_client_presents_its_stored_resume_token;
 mod a_resume_cannot_be_diverted;
+mod a_resume_redirected_to_a_third_peer_is_refused;
+mod a_resume_that_cannot_complete_ends_on_time;
+mod a_resumed_link_loses_nothing_sent_across_the_cut;
 mod a_returning_member_is_replayed_turn_by_turn;
 mod a_second_dial_keeps_the_live_udp_offer;
 mod a_server_chooses_whether_transient_accounts_are_allowed;
 mod a_server_holds_few_connections_before_sign_in;
+mod a_session_migrates_onto_webtransport;
+mod a_session_migrates_without_losing_a_frame;
 mod a_session_releases_what_it_held;
 mod a_session_survives_its_link_being_cut;
+mod a_signed_pair_resumes_by_proof;
 mod a_slow_group_does_not_hold_another_groups_messages;
 mod a_slow_server_does_not_hold_up_other_connects;
 mod a_slow_store_paces_the_sender;
@@ -140,6 +116,7 @@ mod an_away_successor_owns_the_group_on_return;
 mod an_ended_p2p_connection_releases_its_keys;
 mod an_expired_outbound_group_fails_the_senders_handle;
 mod an_invitation_just_after_sign_out_waits_in_the_mailbox;
+mod an_old_path_lost_mid_migrate_is_rewound;
 mod an_owner_accepted_join_receives_its_welcome;
 mod an_unresumable_session_signs_in_afresh;
 mod begin_connect_outlasts_a_slow_punch;

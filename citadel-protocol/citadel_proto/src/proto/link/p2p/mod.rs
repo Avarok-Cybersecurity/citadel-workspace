@@ -14,6 +14,8 @@ pub(crate) mod agree;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod attach;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod carry;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod context;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod direct;
@@ -25,6 +27,7 @@ mod drain;
 pub(crate) mod establisher;
 #[cfg(not(target_family = "wasm"))]
 mod failure;
+pub(crate) mod feed_carry;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod handles;
 pub(crate) mod launch;
@@ -36,8 +39,17 @@ pub(crate) mod moves;
 mod order;
 #[cfg(not(target_family = "wasm"))]
 mod outcome;
+pub(crate) mod park;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod parked_links;
 #[cfg(not(target_family = "wasm"))]
 mod release;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod resume;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod resume_relayed;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod resume_steps;
 #[cfg(not(target_family = "wasm"))]
 mod sampler;
 #[cfg(not(target_family = "wasm"))]

@@ -77,7 +77,10 @@ pub(crate) mod tests {
     }
 
     /// One exchange, each end with its own pre-shared keys; `None` if it did not complete.
-    fn exchange(alice: &[Vec<u8>], bob: &[Vec<u8>]) -> Option<(StackedRatchet, StackedRatchet)> {
+    pub(crate) fn exchange(
+        alice: &[Vec<u8>],
+        bob: &[Vec<u8>],
+    ) -> Option<(StackedRatchet, StackedRatchet)> {
         let opts = ConstructorOpts::new_vec_init(
             crate::proto::misc::session_security_settings::DEFAULT_SESSION_CRYPTO_PARAMS,
             SecurityLevel::Standard,

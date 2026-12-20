@@ -42,7 +42,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::negotiation::displaced_accept;
 use crate::proto::peer::negotiation::level_cap::{above_maximum_error, refuse_if_above_maximum};
 use crate::proto::peer::negotiation::link_refusal::refuse_link;
-use crate::proto::peer::negotiation::reason::reported_reason;
+use crate::proto::peer::negotiation::reason::{reported_reason, DisconnectReason};
 use crate::proto::peer::negotiation::refusal::{
     decline_dial, end_attempt_refused_by, held_dial_password, refuse_accept, refuse_stamp,
     take_attempt_stamped_below,
@@ -58,6 +58,9 @@ use netbeam::sync::RelativeNodeType;
 use super::server::relay_consent::unconsented_relay;
 use crate::error::NetworkError;
 use crate::proto::link::p2p::launch::{launch_link, LaunchedPair};
+use crate::proto::link::reattach::v3::p2p::link::P2pLink;
+use crate::proto::link::reattach::v3::p2p::seed::{seed, signer_id};
+use crate::proto::link::reattach::v3::wire::Side;
 use crate::proto::node_result::PeerEvent;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::packet_processor::includes::*;
@@ -83,7 +86,7 @@ use crate::proto::pq_sign_in;
 use crate::proto::remote::Ticket;
 use crate::proto::session_manager::CitadelSessionManager;
 use crate::proto::state_container::relay_route::{
-    admits_key_exchange, already_connected, end_refused_route,
+    admits_key_exchange, already_connected, end_refused_route, ends_another_connection,
 };
 use crate::proto::state_subcontainers::peer_kem_state_container::PeerKemStateContainer;
 use crate::proto::version_gate::check_peer_protocol_version;
@@ -160,9 +163,39 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                 );
                 let timestamp = session.time_tracker.get_global_time_ns();
                 let ticket = header.context_info.get().into();
+                // A signal opened with the pair's own keys was sealed by the peer, and a client
+                // acts on signals as its server's (the park mark among them). Every node sends
+                // its signals to its server, which rebuilds what it relays; none seals one for
+                // its peer.
+                if !session.is_server && endpoint_cid_info.is_some() {
+                    log::warn!(target: "citadel", "Refusing a peer signal sealed by peer {}: signals come from the server", header.session_cid.get());
+                    #[cfg(feature = "localhost-testing")]
+                    crate::test_hooks::forge::refused(session_cid);
+                    return Ok(PrimaryProcessorResult::Void);
+                }
                 if !session.is_server {
                     // forward the signal to the kernel, with some exceptions.
                     match &signal {
+                        // A resume of a parked link is this node's, never the application's.
+                        #[cfg(not(target_family = "wasm"))]
+                        PeerSignal::P2pResume {
+                            peer_conn_type,
+                            step,
+                        } => {
+                            let peer_cid =
+                                if peer_conn_type.get_original_session_cid() == session_cid {
+                                    peer_conn_type.get_original_target_cid()
+                                } else {
+                                    peer_conn_type.get_original_session_cid()
+                                };
+                            crate::proto::link::p2p::resume_steps::on_step(
+                                session,
+                                peer_cid,
+                                step.clone(),
+                                ticket,
+                            );
+                            return Ok(PrimaryProcessorResult::Void);
+                        }
                         PeerSignal::Disconnect {
                             peer_conn_type: vconn,
                             disconnect_response: ref resp,
@@ -186,11 +219,14 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 return Ok(PrimaryProcessorResult::Void);
                             }
 
+                            // The park mark is the server's, for this node: never the application's.
+                            let parks = *reason == Some(DisconnectReason::SessionParked);
+                            let carried = reason.filter(|_| !parks);
                             let mut state_container = inner_mut_state!(session.state_container);
                             // A server that rebuilt the signal without its reason cannot hide it:
                             // the peer gave it on the connection's lane before disconnecting.
                             let reason = reported_reason(
-                                *reason,
+                                carried,
                                 state_container
                                     .peer_closing_of(
                                         target,
@@ -204,6 +240,18 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 disconnect_token: *disconnect_token,
                                 reason,
                             };
+                            if parks {
+                                drop(state_container);
+                                let report = PeerEvent {
+                                    event: signal.clone(),
+                                    ticket,
+                                    session_cid,
+                                };
+                                if crate::proto::link::p2p::park::park(session, target, report) {
+                                    return Ok(PrimaryProcessorResult::Void);
+                                }
+                                state_container = inner_mut_state!(session.state_container);
+                            }
                             let _ = state_container.end_virtual_connection(target);
                             let _ = state_container
                                 .fail_transfers_with_peer(target, "the peer disconnected");
@@ -557,7 +605,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                                 kem.p2p_connection_id == p2p_connection_id
                                             })
                                         {
-                                            kem.own_stage_signed = stage0_auth.is_some();
+                                            kem.own_identity = stage0_auth.as_ref().map(signer_id);
                                         }
                                         // finally, prepare the signal and send outbound
                                         // signal: PeerSignal, pqc: &Rc<PostQuantumContainer>, entropy_bank: &EntropyBank, ticket: Ticket, timestamp: i64
@@ -891,7 +939,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         .get_mut(&peer_cid)
                                         .filter(|kem| kem.p2p_connection_id == *p2p_connection_id)
                                     {
-                                        kem.own_stage_signed = stage1_auth.is_some();
+                                        kem.own_identity = stage1_auth.as_ref().map(signer_id);
                                     }
                                     let signal = PeerSignal::Kex {
                                         peer_conn_type: conn.reverse(),
@@ -1164,8 +1212,15 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         .with_kex_identity(peer_kex_identity);
                                         channel.p2p_path_cell().move_slot().set_kex_terms(
                                             KexTerms {
-                                                own_signed: kem_state.own_stage_signed,
+                                                own_signed: kem_state.own_identity.is_some(),
                                                 peer: peer_stage_orders,
+                                                resume: seed(
+                                                    P2pLink::of(&seal_context),
+                                                    Side::Initiator,
+                                                    kem_state.own_identity,
+                                                    channel.peer_kex_identity(),
+                                                    Some(peer_protocol_version),
+                                                ),
                                             },
                                         );
                                         // load the channel now that the keys have been exchanged
@@ -1366,8 +1421,19 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         let p2p_connection_id = kem.p2p_connection_id;
                                         let answered_ticket = kem.answered_ticket;
                                         let kex_terms = KexTerms {
-                                            own_signed: kem.own_stage_signed,
+                                            own_signed: kem.own_identity.is_some(),
                                             peer: kem.peer_stage_orders.take(),
+                                            resume: seed(
+                                                P2pLink {
+                                                    initiator: peer_cid,
+                                                    responder: this_cid,
+                                                    connection: kem.p2p_connection_id.0,
+                                                },
+                                                Side::Responder,
+                                                kem.own_identity,
+                                                Some(&peer_kex_identity),
+                                                Some(peer_protocol_version),
+                                            ),
                                         };
                                         let channel = match state_container
                                             .create_virtual_connection(
@@ -1629,8 +1695,20 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                         PeerSignal::SignalError {
                             ticket: refused,
                             peer_connection_type,
-                            ..
+                            error,
                         } => {
+                            // A refusal to route this node's resume of a parked link is its own.
+                            #[cfg(not(target_family = "wasm"))]
+                            if crate::proto::link::p2p::resume_relayed::refused_by_server(
+                                session,
+                                peer_connection_type.get_original_target_cid(),
+                                *refused,
+                                error,
+                            ) {
+                                return Ok(PrimaryProcessorResult::Void);
+                            }
+                            #[cfg(target_family = "wasm")]
+                            let _ = error;
                             end_attempt_refused_by(
                                 &mut inner_mut_state!(session.state_container),
                                 peer_connection_type,
@@ -1730,6 +1808,21 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
     }
     match signal {
         PeerSignal::SignInManagement { .. } => Ok(PrimaryProcessorResult::Void),
+        PeerSignal::P2pResume {
+            peer_conn_type,
+            step,
+        } => {
+            super::server::p2p_resume::route(
+                session,
+                peer_conn_type,
+                step,
+                ticket,
+                &sess_ratchet,
+                timestamp,
+                security_level,
+            )
+            .await
+        }
         PeerSignal::Kex {
             peer_conn_type: conn,
             kex_payload: mut kep,
@@ -1799,10 +1892,14 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                     log::warn!(target: "citadel", "Not relaying a key exchange from {authenticated_cid} to {target_cid}: the pair has no accepted connection");
                     return Ok(PrimaryProcessorResult::Void);
                 }
-                // Each end has checked the other's stage once the initiator sends its last one.
-                if matches!(kep, KeyExchangeProcess::Stage2(..)) {
-                    if let Some(forged) = route.and_then(|route| route.forged.as_ref()) {
-                        forged.complete();
+                if let Some(forged) = route.and_then(|route| route.forged.as_ref()) {
+                    match &kep {
+                        // The connection the exchange agreed: the responder echoes the id.
+                        KeyExchangeProcess::Stage1(.., connection) => forged.carry(*connection),
+                        // Each end has checked the other's stage once the initiator sends its
+                        // last one.
+                        KeyExchangeProcess::Stage2(..) => forged.complete(),
+                        _ => {}
                     }
                 }
                 // The device the accept bound this route to.
@@ -2263,6 +2360,9 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
             disconnect_token,
             reason,
         } => {
+            // The peer's reason, never one only this server sets: the park mark is sent from the
+            // server's own park path (`session_manager`), not relayed.
+            let reason = crate::proto::peer::negotiation::reason::from_peer(reason);
             match peer_conn_type {
                 PeerConnectionType::LocalGroupPeer {
                     session_cid,
@@ -2287,11 +2387,26 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                     //  - a receiver's decline (or refusal) consumes the dial it answers, and
                     //  - the posting TTL (`timing::POSTING_TTL`).
                     let mut state_container = inner_mut_state!(session.state_container);
-                    state_container.remove_udp_channel(target_cid);
+                    // The end of a connection these routes were forged after (a redial accepted
+                    // before this leftover arrived): ending them would refuse the next one's
+                    // key exchange.
+                    let leftover = ends_another_connection(
+                        &state_container.active_virtual_connections,
+                        target_cid,
+                        disconnect_token.as_ref(),
+                    );
+                    if leftover {
+                        log::info!(target: "citadel", "[Peer Vconn @ Server] {session_cid} ended a connection to {target_cid} ({disconnect_token:?}) its routes no longer carry; the routes are kept");
+                    } else {
+                        state_container.remove_udp_channel(target_cid);
+                    }
                     // Mark vconn inactive but do NOT remove from HashMap.
                     // Same rationale as client-side handler: removal races
                     // with concurrent packet processing/proxying.
-                    if let Some(vconn) = state_container.active_virtual_connections.get(&target_cid)
+                    if let Some(vconn) = state_container
+                        .active_virtual_connections
+                        .get(&target_cid)
+                        .filter(|_| !leftover)
                     {
                         vconn.is_active.store(false, Ordering::SeqCst);
                         log::info!(target: "citadel", "[Peer Vconn @ Server] {session_cid} disconnected from {target_cid} ({disconnect_token:?}); marking virtual connection inactive");
@@ -2309,7 +2424,7 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                             // one that has since replaced it.
                             disconnect_token,
                             // This signal is rebuilt, not relayed: a field not copied here
-                            // never reaches the peer (`DisconnectReason`).
+                            // never reaches the peer, and a server-only reason was dropped above.
                             reason,
                         };
 
@@ -2667,7 +2782,7 @@ fn take_turn_config<R: Ratchet, T: PlatformOps>(
 
 #[inline]
 /// This just makes the repeated operation above cleaner. By itself does not send anything; must return the result of this closure directly
-fn reply_to_sender<R: Ratchet>(
+pub(crate) fn reply_to_sender<R: Ratchet>(
     signal: PeerSignal,
     ratchet: &R,
     ticket: Ticket,
@@ -2684,7 +2799,7 @@ fn reply_to_sender<R: Ratchet>(
     Ok(PrimaryProcessorResult::ReplyToSender(packet))
 }
 
-fn reply_to_sender_err<E: ToString, R: Ratchet>(
+pub(crate) fn reply_to_sender_err<E: ToString, R: Ratchet>(
     err: E,
     ratchet: &R,
     ticket: Ticket,

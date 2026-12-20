@@ -340,7 +340,7 @@ pub fn process_primary_packet<R: Ratchet, T: PlatformOps>(
                                             if let Some(endpoint) =
                                                 vconn.endpoint_container.as_ref()
                                             {
-                                                endpoint.direct_journal.lock().ack(group_id);
+                                                endpoint.link_journal.lock().ack(group_id);
                                             }
                                         }
                                     }

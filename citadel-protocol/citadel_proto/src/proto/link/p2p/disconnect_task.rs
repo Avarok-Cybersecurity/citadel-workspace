@@ -16,7 +16,7 @@ use crate::proto::peer::negotiation::reason::PeerClosing;
 use crate::proto::peer::peer_layer::{PeerConnectionType, PeerResponse, PeerSignal};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
-use crate::proto::state_container::P2PDisconnectSignal;
+use crate::proto::state_container::{P2PDisconnectReason, P2PDisconnectSignal};
 
 pub(super) struct DisconnectReport<R: Ratchet, T: PlatformOps> {
     pub(super) session: CitadelSession<R, T>,
@@ -82,6 +82,24 @@ pub(super) fn report_disconnects<R: Ratchet, T: PlatformOps>(report: DisconnectR
 }
 
 /// Sends the peer `PeerSignal::Disconnect` over C2S, when C2S is still up.
+/// Tells `peer_cid`, through the server, that this end's link with it ended, so that its end does
+/// not go on sending into a connection that is gone.
+pub(super) fn tell_the_peer_it_ended<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    peer_cid: u64,
+) {
+    let Some(local_cid) = session.session_cid.get() else {
+        return;
+    };
+    let signal = P2PDisconnectSignal {
+        peer_cid,
+        reason: P2PDisconnectReason::StreamEnded,
+        ticket: None,
+        disconnect_token: None,
+    };
+    tell_the_peer(session, local_cid, &signal);
+}
+
 fn tell_the_peer<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     local_cid: u64,

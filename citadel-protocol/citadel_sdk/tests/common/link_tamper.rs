@@ -43,6 +43,9 @@ pub enum Edit {
     Divert,
     /// Loses the server's answer on its way to the client.
     DropAnswer,
+    /// Holds the server's answer until the client has sent this many frames behind its resume,
+    /// relaying them to the server: only a client that sends ahead of its answer gets it.
+    HoldAnswerUntil(usize),
 }
 
 #[derive(Clone)]
@@ -105,6 +108,7 @@ impl Tamper {
         SW: AsyncWrite + Unpin,
     {
         let edit = self.take();
+        let ahead = watch::channel(0usize).0;
         let up = async {
             let mut first = read_frame(client_rx).await?;
             let field = form_of(&first).map(|v3| {
@@ -118,12 +122,20 @@ impl Tamper {
                 bump(&mut first, field, add);
                 self.applied.send_modify(|n| *n += 1);
             }
-            if let (Some(_), Some(Edit::Divert)) = (field, edit) {
+            if let (Some(_), Some(Edit::Divert)) = (field.clone(), edit) {
                 *self.captured.lock().unwrap() = Some(first);
                 self.applied.send_modify(|n| *n += 1);
                 return Err(io::Error::other("the resume was diverted"));
             }
-            server_tx.write_all(&first).await
+            server_tx.write_all(&first).await?;
+            if let (Some(_), Some(Edit::HoldAnswerUntil(n))) = (field, edit) {
+                for _ in 0..n {
+                    let frame = read_frame(client_rx).await?;
+                    server_tx.write_all(&frame).await?;
+                    ahead.send_modify(|sent| *sent += 1);
+                }
+            }
+            Ok(())
         };
         let down = async {
             loop {
@@ -137,6 +149,13 @@ impl Tamper {
                 if let (Some(_), Some(Edit::DropAnswer)) = (field.clone(), edit) {
                     self.applied.send_modify(|n| *n += 1);
                     return Ok(());
+                }
+                if let (Some(_), Some(Edit::HoldAnswerUntil(n))) = (field.clone(), edit) {
+                    let mut sent = ahead.subscribe();
+                    if sent.wait_for(|sent| *sent >= n).await.is_err() {
+                        return Err(io::Error::other("the client's link ended"));
+                    }
+                    self.applied.send_modify(|n| *n += 1);
                 }
                 client_tx.write_all(&frame).await?;
                 if field.is_some() {

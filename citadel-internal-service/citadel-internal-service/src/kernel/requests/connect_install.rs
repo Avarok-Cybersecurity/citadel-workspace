@@ -235,12 +235,18 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         telemetry.telemetry_session_started(cid).await;
     }));
 
-    // Stable first: the session is up over its WebSocket; only now is WebTransport measured.
+    // Stable first: the session is up over its WebSocket; only now is WebTransport measured,
+    // and, when upgrading, moved onto.
     if let Some(standby) = this.web_transport.clone() {
         let link = std::sync::Arc::new(crate::kernel::server_link::ServerLinks::new(
             this.server_connection_map.clone(),
         ));
-        drop(crate::rt::spawn(standby.run(cid, link)));
+        let carrier = crate::kernel::web_transport::carrier::KernelCarrier { this: this.clone() };
+        drop(crate::rt::spawn(standby.run(
+            cid,
+            link,
+            std::sync::Arc::new(carrier),
+        )));
     }
 
     this.keep_session(cid);

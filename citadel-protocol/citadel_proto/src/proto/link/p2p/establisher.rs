@@ -13,20 +13,20 @@ use citadel_link::{
     TimedStage, Unpathed,
 };
 use citadel_types::crypto::{SecBuffer, SecurityLevel};
-use citadel_wire::exports::tokio_rustls::rustls;
 use citadel_wire::udp_traversal::udp_hole_puncher::PunchBudget;
 
-use super::context::P2pLinkContext;
+use super::context::{tls_of, P2pLinkContext};
 use super::direct::{open_direct_path, DirectStage};
 use super::failure::link_failure;
 use super::handles::{OpenedRoute, P2pChannel, P2pPath, P2pSeal, P2pTarget};
+use super::resume::join_stage;
 use super::turn::open_bound_relayed_path;
 use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::hole_punch_crypt::generate_hole_punch_crypt_container;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
-use crate::proto::peer::quic_binding::QuicBinding;
+use crate::proto::peer::quic_binding::{seen, QuicBinding};
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
 
@@ -44,12 +44,6 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
     fn session(&self, stage: PathStage) -> Result<CitadelSession<R, T>, PathFailure> {
         CitadelSession::upgrade_weak(&self.ctx.session)
             .ok_or(failed(stage, StageFailure::SessionGone))
-    }
-
-    fn tls(&self, session: &CitadelSession<R, T>) -> Option<Arc<rustls::ClientConfig>> {
-        T::client_config_to_any(&session.client_config)
-            .and_then(|c| c.downcast::<Arc<rustls::ClientConfig>>().ok())
-            .map(|c| *c)
     }
 
     /// Every attempt but the first meets the peer on the coordination endpoint before its stage,
@@ -95,12 +89,11 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         let ctx = &self.ctx;
         let at = stage.stage;
         let binding = QuicBinding::new(ctx.quic_proof).map_err(|e| failed(at, link_failure(e)))?;
+        let local = binding.identity.digest();
         match at {
             PathStage::Direct => {
                 let session = self.session(at)?;
-                let tls = self
-                    .tls(&session)
-                    .ok_or(failed(at, StageFailure::Unsupported))?;
+                let tls = tls_of(&session).ok_or(failed(at, StageFailure::Unsupported))?;
                 let direct = DirectStage {
                     app: ctx.app.clone(),
                     sync_time,
@@ -122,17 +115,16 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                 let direct = open_direct_path(direct)
                     .await
                     .map_err(|e| failed(at, link_failure(e)))?;
+                join_stage(ctx, seen(local, &direct.stream), self.clock.now(), at).await?;
                 Ok(OpenedRoute::Direct(direct))
             }
             PathStage::Turn => {
                 let session = self.session(at)?;
                 let config = stage_turn(&session, ctx.peer_cid, ctx.turn.as_ref())
                     .ok_or(failed(at, StageFailure::NotConfigured))?;
-                let tls = self
-                    .tls(&session)
-                    .ok_or(failed(at, StageFailure::Unsupported))?;
+                let tls = tls_of(&session).ok_or(failed(at, StageFailure::Unsupported))?;
                 drop(session);
-                open_bound_relayed_path(
+                let relayed = open_bound_relayed_path(
                     &ctx.app,
                     &config,
                     ctx.local_cid,
@@ -142,8 +134,9 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                     &binding,
                 )
                 .await
-                .map(OpenedRoute::Turn)
-                .map_err(|e| failed(at, link_failure(e)))
+                .map_err(|e| failed(at, link_failure(e)))?;
+                join_stage(ctx, seen(local, &relayed.stream), self.clock.now(), at).await?;
+                Ok(OpenedRoute::Turn(relayed))
             }
             _ => Err(failed(at, StageFailure::Unsupported)),
         }

@@ -3,7 +3,7 @@
 //! kernel/web_transport), which measures it as a standby path. Frames are
 //! `WorkspaceProtocolPayload` as JSON, as workspace_relays.rs's are.
 //!
-//! Only an agent started with `--webtransport measure` asks. A workspace server older than the
+//! Only an agent started with `--webtransport measure` or `upgrade` asks. A workspace server older than the
 //! question cannot parse it and never answers, and the agent's wait for the answer ends.
 
 use citadel_internal_service::kernel::web_transport::probe_native::NativeProber;
@@ -27,7 +27,8 @@ const KEY: &[u8] = b"\"WebTransportRoute\"";
 pub struct WebTransportRouteCodecJson;
 
 /// The agent asking over this codec and measuring with the native prober, when `upgrade` says
-/// to measure; `Off` leaves the service without either, so nothing is asked or dialled.
+/// to measure or to move onto the path; `Off` leaves the service without either, so nothing is
+/// asked or dialled.
 pub fn configured<T: IOInterface, R: Ratchet>(
     service: CitadelWorkspaceService<T, R>,
     upgrade: WebTransportUpgrade,

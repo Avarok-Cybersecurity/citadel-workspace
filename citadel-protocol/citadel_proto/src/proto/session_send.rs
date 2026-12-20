@@ -162,7 +162,9 @@ pub(super) fn send_ratchet_message<R: Ratchet, T: PlatformOps>(
         ticket,
         time_tracker,
         v_conn,
-        state_container.direct_journal_for(v_conn.get_target_cid()),
+        state_container
+            .journal_for(v_conn.get_target_cid())
+            .map(|journal| journal.as_ref()),
     )
     .map_err(|err| (err, attributed_ticket, None))?;
 

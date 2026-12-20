@@ -6,7 +6,7 @@
 //! sealed under the peer session has gone out over it and its answer has come back. After
 //! promotion the probes go on; a route whose probes or message acks stop coming back is demoted
 //! to the server relay, which re-sends everything not yet acknowledged
-//! ([`DirectJournal`](super::direct_journal::DirectJournal)).
+//! ([`LinkJournal`](super::link_journal::LinkJournal)).
 //!
 //! This module is the decision only (no clock, no I/O): the caller passes elapsed time in and
 //! acts on the [`ProbeStep`] it gets back.

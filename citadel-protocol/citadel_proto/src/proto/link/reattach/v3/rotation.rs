@@ -5,12 +5,15 @@
 //! `c_n`. Until then the server issues no further link, so an honest client is at most one behind.
 
 use super::chain::Challenge;
+use super::client::DeferredLink;
 use super::key::{send, Carried};
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::random_bytes;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_user::serialization::SyncIO;
+use std::sync::atomic::Ordering;
 
 /// A keep-alive's `cmd_aux` for the next link; after `RESUME_KEY` (4).
 pub(crate) const RESUME_CHALLENGE: u8 = 5;
@@ -66,7 +69,9 @@ pub(crate) fn server_rotates<R: Ratchet, T: PlatformOps>(
 
 /// Client, on a `RESUME_CHALLENGE` opened under `ratchet`: advances to the link that follows its
 /// own and acknowledges it. A link that does not follow the client's (one a resume superseded,
-/// sent again after it) is ignored.
+/// sent again after it) is ignored. While a Migrate is in flight the link is only kept: the
+/// Migrate's resume answers the link it read, which an acknowledgement would retire (SWAP.md §2,
+/// "The freeze"). The flag is read under the lock that Migrate reads its link under.
 pub(crate) fn client_received<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     body: &[u8],
@@ -76,6 +81,51 @@ pub(crate) fn client_received<R: Ratchet, T: PlatformOps>(
         log::warn!(target: "citadel", "A resume challenge did not decode; ignored");
         return;
     };
+    let link = DeferredLink {
+        n: next.n,
+        r: next.r,
+        version: ratchet.version(),
+    };
+    {
+        let mut resume = session.link.resume();
+        if session.link.migrating().load(Ordering::SeqCst) {
+            if let Some(client) = resume.as_mut() {
+                client.deferred = Some(link);
+            }
+            return;
+        }
+    }
+    apply(session, link, ratchet);
+}
+
+/// Client, once its Migrate ended, however it ended: the link a rotation sent meanwhile is applied
+/// if it still follows the client's own (a committed Migrate moved past it, and it is dropped).
+pub(crate) fn client_migrate_ended<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) {
+    session.link.migrating().store(false, Ordering::SeqCst);
+    let deferred = session
+        .link
+        .resume()
+        .as_mut()
+        .and_then(|client| client.deferred.take());
+    let Some(link) = deferred else {
+        return;
+    };
+    let ratchet = inner_state!(session.state_container)
+        .get_virtual_connection_crypto(C2S_IDENTITY_CID)
+        .and_then(|crypto| crypto.get_ratchet(Some(link.version)));
+    match ratchet {
+        Some(ratchet) => apply(session, link, &ratchet),
+        None => {
+            log::warn!(target: "citadel", "Resume link {}'s ratchet is gone; it waits for the next rotation", link.n)
+        }
+    }
+}
+
+fn apply<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    next: DeferredLink,
+    ratchet: &R,
+) {
     {
         let mut resume = session.link.resume();
         let Some(client) = resume.as_mut().filter(|client| client.n + 1 == next.n) else {
@@ -93,6 +143,20 @@ pub(crate) fn client_received<R: Ratchet, T: PlatformOps>(
     let ack = Carried::Context(next.n);
     if let Err(err) = send(session, Some(ratchet), RESUME_CHALLENGE_ACK, ack) {
         log::warn!(target: "citadel", "Resume link {}'s acknowledgement was not sent: {err}", next.n);
+    }
+}
+
+/// Server, once a Migrate's freeze ended with a rekey held: the chain moves under the session's
+/// latest ratchet, as the rekey would have moved it.
+pub(crate) fn server_rotates_now<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) {
+    let latest = inner_state!(session.state_container)
+        .get_virtual_connection_crypto(C2S_IDENTITY_CID)
+        .and_then(|crypto| crypto.get_ratchet(None));
+    match latest {
+        Some(ratchet) => server_rotates(session, &ratchet),
+        None => {
+            log::warn!(target: "citadel", "A held rotation found no ratchet; the next rekey rotates")
+        }
     }
 }
 

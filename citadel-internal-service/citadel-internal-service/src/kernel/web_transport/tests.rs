@@ -8,7 +8,7 @@ use citadel_internal_service_types::WebTransportState;
 use parking_lot::Mutex;
 use std::sync::{Arc, OnceLock};
 
-fn route() -> WebTransportRoute {
+pub(super) fn route() -> WebTransportRoute {
     WebTransportRoute {
         relay_id: "turn1".into(),
         relay_host: "turn1.avarok.net".into(),
@@ -21,7 +21,7 @@ fn route() -> WebTransportRoute {
     }
 }
 
-fn samples(rtts: &[f64], sent: u32, echoed: u32) -> ProbeSamples {
+pub(super) fn samples(rtts: &[f64], sent: u32, echoed: u32) -> ProbeSamples {
     ProbeSamples {
         dial_ms: 80.0,
         echo_rtts_ms: rtts.to_vec(),
@@ -53,6 +53,10 @@ fn an_edge_that_echoes_nothing_or_loses_half_is_not_a_path() {
 fn the_upgrade_setting_is_spelled_out_and_the_edge_is_dialled_where_the_probe_url_says() {
     assert_eq!("off".parse(), Ok(WebTransportUpgrade::Off));
     assert_eq!("measure".parse(), Ok(WebTransportUpgrade::Measure));
+    assert_eq!(
+        "upgrade".parse(),
+        Ok(WebTransportUpgrade::Upgrade(super::AGENT_UPGRADE_POLICY))
+    );
     assert!("".parse::<WebTransportUpgrade>().is_err());
     assert!("on".parse::<WebTransportUpgrade>().is_err());
     // Required: neither given (or both empty) is refused, never defaulted; the variable wins.
@@ -76,12 +80,12 @@ fn the_upgrade_setting_is_spelled_out_and_the_edge_is_dialled_where_the_probe_ur
 }
 
 /// A server that answers each question (its offer is the codec's), by handing the answer frame straight back.
-struct Server {
+pub(super) struct Server {
     standby: OnceLock<Arc<WebTransportStandby>>,
     asked: Mutex<u32>,
 }
 
-struct Codec(Option<WebTransportRoute>);
+pub(super) struct Codec(pub Option<WebTransportRoute>);
 
 impl WebTransportRouteCodec for Codec {
     fn route_query(&self, tag: u64) -> Result<Vec<u8>, String> {
@@ -129,9 +133,19 @@ fn session(
     offer: Option<WebTransportRoute>,
     outcome: ProbeOutcome,
 ) -> (Arc<WebTransportStandby>, Arc<Server>) {
+    session_with(offer, Arc::new(Prober(outcome)), None)
+}
+
+/// A standby whose server offers `offer`, measuring with `prober`, upgrading under `upgrade`.
+pub(super) fn session_with(
+    offer: Option<WebTransportRoute>,
+    prober: Arc<dyn WebTransportProber>,
+    upgrade: Option<super::UpgradePolicy>,
+) -> (Arc<WebTransportStandby>, Arc<Server>) {
     let standby = Arc::new(WebTransportStandby::new(
         Arc::new(Codec(offer)),
-        Arc::new(Prober(outcome)),
+        prober,
+        upgrade,
     ));
     let server = Arc::new(Server {
         standby: OnceLock::new(),

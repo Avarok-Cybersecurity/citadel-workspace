@@ -92,6 +92,8 @@ struct PathShared {
     moves: super::p2p_move_slot::MoveSlot,
     /// The warm standby route, if one is kept (`p2p_standby`).
     standby: super::p2p_standby::StandbySlot,
+    /// Whether the connection waits for its peer to resume it (`p2p_park_slot`).
+    park: super::p2p_park_slot::ParkSlot,
 }
 
 impl P2pPathCell {
@@ -117,6 +119,7 @@ impl P2pPathCell {
             select: Default::default(),
             moves: Default::default(),
             standby: Default::default(),
+            park: Default::default(),
         }))
     }
 
@@ -134,6 +137,17 @@ impl P2pPathCell {
 
     pub(crate) fn standby_slot(&self) -> &super::p2p_standby::StandbySlot {
         &self.0.standby
+    }
+
+    pub(crate) fn park_slot(&self) -> &super::p2p_park_slot::ParkSlot {
+        &self.0.park
+    }
+
+    /// Whether the connection is parked: its peer's session ended involuntarily, and it waits up
+    /// to the node's reattach grace for the peer to resume it by proof (reattach v3). Nothing is
+    /// sent meanwhile; what the application sends waits, and goes once it resumes.
+    pub fn is_parked(&self) -> bool {
+        self.park_slot().parked().is_some()
     }
 
     pub fn get(&self) -> P2pPath {

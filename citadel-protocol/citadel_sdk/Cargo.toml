@@ -110,6 +110,9 @@ rustls = { workspace = true }
 # never reaches production or wasm builds.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 sha256 = { workspace = true }
+# The WebTransport Migrate tests' server identity: a self-signed certificate of the short validity
+# a pinned certificate hash requires.
+wtransport = { workspace = true, features = ["self-signed"] }
 # The host_sql RE-VFS test's server storage (tests/host_sql_revfs.rs), the in-memory SQLite host
 # citadel_user's backend suite uses. 0.32 shares libsqlite3-sys with sqlx, as it does there.
 rusqlite = { version = "0.32", features = ["bundled"] }

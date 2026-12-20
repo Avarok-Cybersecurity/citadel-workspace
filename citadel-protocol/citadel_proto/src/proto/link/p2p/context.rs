@@ -7,6 +7,7 @@ use citadel_link::{ConnectionId, NatClass};
 use citadel_types::proto::SessionSecuritySettings;
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
+use std::sync::Arc;
 
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -15,7 +16,7 @@ use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::remote::Ticket;
-use crate::proto::session::CitadelSessionInner;
+use crate::proto::session::{CitadelSession, CitadelSessionInner};
 
 #[cfg(all(feature = "multi-threaded", not(target_arch = "wasm32")))]
 pub(crate) type WeakSession<R, T> = std::sync::Weak<CitadelSessionInner<R, T>>;
@@ -48,4 +49,16 @@ pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
     pub(crate) sync_time: Instant,
     /// The connection's path cell: a P2P stage running shows on it as `upgrading`.
     pub(crate) cell: P2pPathCell,
+}
+
+/// The node's TLS client config, which a P2P QUIC dial presents.
+pub(crate) fn tls_of<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+) -> Option<Arc<citadel_wire::exports::tokio_rustls::rustls::ClientConfig>> {
+    T::client_config_to_any(&session.client_config)
+        .and_then(|c| {
+            c.downcast::<Arc<citadel_wire::exports::tokio_rustls::rustls::ClientConfig>>()
+                .ok()
+        })
+        .map(|c| *c)
 }

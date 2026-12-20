@@ -6,16 +6,20 @@
 use super::admit_session::{Refused, Tentative};
 use super::answer::{open_confirm, ResumeAnswer};
 use super::frame::{encode_answer, read_confirm};
+use super::serve_migrate::serve_migrate;
 use super::theft::{stolen, TheftSink};
-use super::wire::Resume;
+use super::wire::{Resume, ResumeMode};
+use super::zero_rtt::{server_reads_confirm, server_skips_known, zero_rtt_with};
 use crate::proto::link::journal::resume::server_resends;
-use crate::proto::link::reattach::frame::write_frame;
+use crate::proto::link::reattach::frame::Preface;
+use crate::proto::link::reattach::frame::{write_frame, write_last_frame};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, ResumeTheftSuspected};
 use crate::proto::session::CitadelSession;
 use crate::proto::session_manager::CitadelSessionManager;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::NetworkError;
+use std::sync::atomic::Ordering;
 
 pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
     session_manager: &CitadelSessionManager<R, T>,
@@ -30,8 +34,9 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
             if let (Some(session), Some(key)) = (stolen, b.link.c2s()) {
                 stolen_session(&session, key.cid, key.device).await;
             }
+            // Its client may have sent ahead of this answer, bytes this end never reads.
             let answer = encode_answer(&ResumeAnswer::Refused(reason))?;
-            return write_frame(&mut stream, &answer)
+            return write_last_frame(&mut stream, &answer)
                 .await
                 .map_err(|err| NetworkError::generic(err.to_string()));
         }
@@ -41,11 +46,16 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         key,
         ratchet,
         answer,
+        received,
     } = tentative;
     let abandon = |why: &str| {
         log::info!(target: "citadel", "{}'s resume attempt {} was abandoned: {why}", b.link, b.attempt);
         session_manager.abandon_resume(&key, b.attempt);
+        session.link.migrating().store(false, Ordering::SeqCst);
     };
+    // Set before the answer: once the client has it, it may cut its old stream at any moment.
+    let migrates = b.mode == ResumeMode::Migrate;
+    session.link.migrating().store(migrates, Ordering::SeqCst);
     let answered = encode_answer(&ResumeAnswer::Resumed(answer))?;
     if let Err(err) = write_frame(&mut stream, &answered).await {
         abandon("its answer could not be written");
@@ -55,15 +65,44 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         abandon("the node no longer manages links");
         return Ok(());
     };
+    if migrates {
+        let committing = (session, key, ratchet);
+        return serve_migrate(session_manager, stream, &b, committing, &links).await;
+    }
+    // From a client that sends ahead: the frames it sent after `resend_from - 1`, which must not
+    // pass this server's count, so none is missed.
+    let ahead = zero_rtt_with(inner_state!(session.state_container).adjacent_protocol_version);
+    let known = match b.resend_from.checked_sub(1).filter(|a| *a <= received) {
+        Some(acked) if ahead => received - acked,
+        None if ahead => {
+            abandon("it sends ahead from past this server's count");
+            return Ok(());
+        }
+        _ => 0,
+    };
+    log::debug!(target: "citadel", "{}: counted {received}, resends from {}; {known} already read", b.link, b.resend_from);
     let deadline = links.clock().now().after(links.policy().seal_deadline);
+    let read = async {
+        if ahead {
+            server_reads_confirm(&mut stream, links.policy().journal.max_bytes).await
+        } else {
+            read_confirm(&mut stream)
+                .await
+                .map(|sealed| (sealed, Vec::new()))
+        }
+    };
     let confirm = citadel_io::tokio::select! {
-        read = read_confirm(&mut stream) => read,
+        read = read => read,
         () = links.clock().sleep_until(deadline) => Err(NetworkError::msg("no confirmation within the seal deadline")),
     };
-    let confirmed = confirm
-        .ok()
-        .and_then(|sealed| open_confirm(&ratchet, &sealed))
-        .filter(|(attempt, _)| *attempt == b.attempt);
+    let (sealed, kept) = match confirm {
+        Ok(read) => read,
+        Err(err) => {
+            abandon(&err.into_string());
+            return Ok(());
+        }
+    };
+    let confirmed = open_confirm(&ratchet, &sealed).filter(|(attempt, _)| *attempt == b.attempt);
     let Some((_, digest)) = confirmed else {
         abandon("no valid confirmation arrived");
         return Ok(());
@@ -78,7 +117,18 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         return Ok(());
     }
     log::info!(target: "citadel", "{} resumed; its chain is at link {n}", b.link);
-    if !session.link.offer(stream) {
+    let preface = if ahead {
+        match server_skips_known(&mut stream, kept, known).await {
+            Ok(kept) => Some(Preface::Frames(kept)),
+            Err(err) => {
+                log::warn!(target: "citadel", "{} resumed, then its path failed: {err}", b.link);
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
+    if !session.link.offer(stream, preface) {
         log::warn!(target: "citadel", "{} ended before its resumed stream reached it", b.link);
     }
     Ok(())

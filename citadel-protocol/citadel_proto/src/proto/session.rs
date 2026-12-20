@@ -294,6 +294,10 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// account-level teardown: it would reset the session crypto and peer-layer state of the
     /// account's admitted session, which it shares.
     pub(super) admitted: DualCell<bool>,
+    /// Set when this session ends involuntarily: its hold's grace expired, or the same device's
+    /// newer sign-in displaced it. Its P2P links are parked, not ended (P2P.md §6.1).
+    /// Shared with each P2P link's outbound feed, which reads it when the session stops.
+    pub(crate) ended_involuntarily: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The device this session signed in as, set with `admitted`: with its CID, the session's
     /// key in the session map (`session_map`).
     pub(super) device: DualRwLock<Option<citadel_user::device_cert::DeviceId>>,
@@ -349,7 +353,7 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// Client side: this session's group messages written and not yet answered by the server.
     pub(crate) group_send_window: std::sync::Arc<crate::proto::peer::group_send_window::SendWindow>,
     /// The streams this session runs over, one at a time (`proto::link::swap`).
-    pub(crate) link: crate::proto::link::swap::SessionLink<T>,
+    pub(crate) link: crate::proto::link::swap::SessionLink<R, T>,
     /// What a deliberate stop still owes the stream (`proto::link::drain`).
     pub(crate) outbound_drain: crate::proto::link::drain::OutboundDrain,
 }
@@ -635,6 +639,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             adjacent_nat_type: DualLateInit::default(),
             do_static_hr_refresh_atexit: true.into(),
             admitted: false.into(),
+            ended_involuntarily: Default::default(),
             device: DualRwLock::from(None),
             server_id: DualRwLock::from(server_id),
             resume: DualRwLock::from(HeldSessionResume::default()),
@@ -667,6 +672,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
                 ledger,
                 revfs_keys,
                 p2p_kex_identity,
+                session_init_params.journal,
             ),
             to_primary_stream: DualLateInit::default(),
             state,
@@ -2296,14 +2302,27 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
                                         let weight = crate::proto::send_credit::weight(&other);
                                         // Queued only once the stream is within its flow window, so a
                                         // peer that reads slowly holds the application's sends back.
-                                        let stream = inner_state!(this.state_container)
-                                            .get_preferred_stream(virtual_connection_type.get_target_cid())
-                                            .cloned();
+                                        let (stream, parked, journal) = {
+                                            let state = inner_state!(this.state_container);
+                                            let target = virtual_connection_type.get_target_cid();
+                                            (state.get_preferred_stream(target).cloned(), state.parked_path(target), state.journal_for(target).cloned())
+                                        };
+                                        // A parked link sends nothing until its peer resumes it (P2P.md §6.1),
+                                        // and a full journal nothing until the peer acknowledges.
+                                        let ready = |stream: OutboundPrimaryStreamSender| async move {
+                                            if let Some(parked) = parked {
+                                                parked.park_slot().running().await;
+                                            }
+                                            if let Some(journal) = journal {
+                                                crate::proto::peer::link_journal::room(&journal).await;
+                                            }
+                                            stream.room().await
+                                        };
                                         let stopped = match stream {
                                             Some(stream) => citadel_io::tokio::select! {
                                                 biased;
                                                 res = stopper_rx.recv() => Some(res.is_ok()),
-                                                _ = stream.room() => None,
+                                                _ = ready(stream) => None,
                                             },
                                             None => None,
                                         };
@@ -2388,6 +2407,18 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
 
         // TODO: send errors if any commands have Some() responses
         if let Some(to_primary_stream) = this.to_primary_stream.as_ref() {
+            #[cfg(feature = "localhost-testing")]
+            if crate::test_hooks::forge::sent_sealed(
+                this.session_cid.get(),
+                &state_container.active_virtual_connections,
+                to_primary_stream,
+                &peer_command,
+                ticket,
+                timestamp,
+                security_level,
+            ) {
+                return Ok(());
+            }
             // A dial of ours made over the link a disconnect ends, sent again after it.
             let mut repost: Option<(Ticket, PeerSignal)> = None;
             let signal_processed = match peer_command {
@@ -2573,6 +2604,17 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
 
                 n => n,
             };
+
+            #[cfg(feature = "localhost-testing")]
+            {
+                use crate::test_hooks::stale_disconnect as hook;
+                if hook::held(this.session_cid.get(), &signal_processed, ticket) {
+                    return Ok(());
+                }
+                if repost.is_none() {
+                    repost = hook::released_by(this.session_cid.get(), &signal_processed);
+                }
+            }
 
             let ratchet = state_container
                 .get_endpoint_container(C2S_IDENTITY_CID)?
