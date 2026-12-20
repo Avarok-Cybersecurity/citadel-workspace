@@ -17,6 +17,8 @@ import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { agentSide, dismissedAgentVersion } from '@/lib/update/agent-side';
 import { AUTO_TAKEN_KEY } from '@/lib/update/auto-take';
 import { NO_AGENT_SIDE } from '@/lib/update/update-surface';
+// Loaded up front: the row loads it lazily, and a test's fake clock cannot wait for a first load.
+import '../UpdateAgentRow';
 import { UpdateSurfaceRow } from '../UpdateSurfaceRow';
 import { useUpdateSurface } from '../use-update-surface';
 
@@ -49,9 +51,12 @@ export function resetUpdates(): void {
   window.sessionStorage.removeItem(AUTO_TAKEN_KEY);
 }
 
-/** Let promises and timers due within `ms` run. */
+/** Let promises and timers due within `ms` run, and any lazily loaded row arrive. */
 export async function pass(ms: number = 0): Promise<void> {
   await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(ms); });
+  // The lazy row is asked for when React renders, which is as the act above ends.
+  await act(async (): Promise<void> => { await vi.dynamicImportSettled(); });
+  await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0); });
 }
 
 /** The site's /version.json, naming `agent` as the latest release. */

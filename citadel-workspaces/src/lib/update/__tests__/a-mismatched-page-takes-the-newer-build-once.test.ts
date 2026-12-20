@@ -8,7 +8,9 @@ import { AUTO_TAKEN_KEY, takeUnasked, type AutoTakeIO } from '../auto-take';
 import type { HandoffStorage } from '@/lib/chat/draft-handoff';
 import type { UpdateSurface } from '../update-surface';
 
-function storage(): HandoffStorage & { map: Map<string, string> } {
+type Stored = HandoffStorage & { map: Map<string, string> };
+
+function storage(): Stored {
   const map: Map<string, string> = new Map<string, string>();
   return { map, getItem: (k: string): string | null => map.get(k) ?? null, setItem: (k: string, v: string): void => { map.set(k, v); }, removeItem: (k: string): void => { map.delete(k); } };
 }
@@ -27,14 +29,14 @@ describe('an update taken without a press', () => {
   });
 
   it('waits while a call, an upload or an unsaved edit holds the reload', () => {
-    const s = storage();
+    const s: Stored = storage();
     expect(takeUnasked(io({ reloadIsSafe: false, storage: s }))).toBe(false);
     expect(s.map.has(AUTO_TAKEN_KEY)).toBe(false);
     expect(takeUnasked(io({ storage: s }))).toBe(true);
   });
 
   it('is taken once per build: the same build coming back asks instead', () => {
-    const s = storage();
+    const s: Stored = storage();
     expect(takeUnasked(io({ storage: s }))).toBe(true);
     expect(takeUnasked(io({ storage: s }))).toBe(false);
     expect(takeUnasked(io({ storage: s, runningSeq: 8 }))).toBe(true);

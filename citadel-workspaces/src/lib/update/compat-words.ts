@@ -6,7 +6,7 @@
  * it ships with (`/version.json`), and the agent names its own.
  */
 import { isNewer } from '@/lib/agent-update/agent-version';
-import type { AgentOffer, Compat } from './update-surface';
+import type { IncompatibleFacts } from './update-surface';
 
 export type IncompatibleAction =
   /** Load the newest page: its worker first (pwa/watch-tab-staleness.ts). */
@@ -18,13 +18,6 @@ export type IncompatibleAction =
 export interface Incompatible {
   readonly text: string;
   readonly action: IncompatibleAction;
-}
-
-export interface IncompatibleFacts {
-  readonly compat: Compat;
-  readonly version: string | null;
-  readonly released: string | null;
-  readonly offer: AgentOffer | null;
 }
 
 function named(version: string | null): string {

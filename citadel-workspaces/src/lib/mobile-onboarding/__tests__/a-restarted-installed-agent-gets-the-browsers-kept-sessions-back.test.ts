@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRecord, HandoverPort, InternalServiceRequest, InternalServiceResponse, MirrorTimer, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
 import { keepMirrored, type Clock, type InstalledAgentWriter } from '../installed-agent-writer';
-import { giveKeptSessionsBack, notRestored, type KeptSessionsBack } from '../kept-sessions-back';
+import { giveKeptSessionsBack, notRestored, type KeptSessionsBack, type KeptSessionsGiven } from '../kept-sessions-back';
 
 const ALICE: bigint = 7n;
 const BOB: bigint = 9n;
@@ -41,12 +41,12 @@ function port(name: 'standby' | 'installed', s: Script): HandoverPort {
           s.imported = r.ImportAccountRecords.records.records;
           s.intents.push(r.ImportAccountRecords.lease);
         }
-        const written = name === 'installed' ? s.imported.map((rec: AccountRecord) => rec.key) : [];
+        const written: AccountRecord['key'][] = name === 'installed' ? s.imported.map((rec: AccountRecord) => rec.key) : [];
         return { AccountRecordsImported: { cid: 0n, lease: LEASE, written, request_id: null } };
       }
       if ('GetSessions' in r) {
-        const sessions = s.signsIn.map((cid: bigint) => ({ cid }));
-        const signed_out = s.refuses.map((cid: bigint) => ({ cid }));
+        const sessions: Array<{ cid: bigint }> = s.signsIn.map((cid: bigint) => ({ cid }));
+        const signed_out: Array<{ cid: bigint }> = s.refuses.map((cid: bigint) => ({ cid }));
         return { GetSessionsResponse: { cid: 0n, sessions, signed_out, request_id: null } } as unknown as InternalServiceResponse;
       }
       throw new Error(`unscripted ${Object.keys(r)[0]}`);
@@ -133,14 +133,14 @@ describe('the installed agent, back from a restart', () => {
 describe('giving the kept sessions back', () => {
   it('asks the agent nothing where the standby holds none', async () => {
     const s: Script = script({ copy: [kept(ALICE, null)] });
-    const given = await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 5_000);
+    const given: KeptSessionsGiven = await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 5_000);
     expect(given.lease).toBeNull();
     expect(s.log).toEqual(['standby ExportAccountRecords']);
   });
 
   it('takes a lease above the one the standby follows, and waits only for what the agent took', async () => {
     const s: Script = script({ signsIn: [] });
-    const given = await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 1_000);
+    const given: KeptSessionsGiven = await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 1_000);
     expect(given.lease).toEqual(LEASE);
     expect(s.intents).toEqual([{ TakeLease: { ttl_ms: 30_000n } }]);
     expect(given.back.settled).toEqual({ held: [], signedOut: [], late: [ALICE, BOB] });

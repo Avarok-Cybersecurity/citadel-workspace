@@ -13,7 +13,7 @@
  */
 import {
   exportAccountRecords, importAccountRecords,
-  type AccountRecord, type AccountRecordKey, type HandoverPort, type InternalServiceResponse, type WriterLease,
+  type AccountRecord, type AccountRecordKey, type AccountRecords, type AccountRecordsImported, type HandoverPort, type InternalServiceResponse, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 import type { Clock } from './installed-agent-writer';
 
@@ -85,10 +85,10 @@ export interface KeptSessionsGiven {
 export async function giveKeptSessionsBack(
   standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint, clock: Clock, signInWithinMs: number,
 ): Promise<KeptSessionsGiven> {
-  const copy = await exportAccountRecords(standby, null);
+  const copy: AccountRecords = await exportAccountRecords(standby, null);
   const kept: AccountRecord[] = copy.records.filter((r: AccountRecord): boolean => movedSessions([r.key]).length > 0 && r.bytes !== null);
   if (kept.length === 0) return { lease: null, back: { kind: 'given-back', given: [], settled: { held: [], signedOut: [], late: [] } } };
-  const taken = await importAccountRecords(installed, { lease: copy.lease, records: kept }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
+  const taken: AccountRecordsImported = await importAccountRecords(installed, { lease: copy.lease, records: kept }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
   const given: bigint[] = movedSessions(taken.written);
   const settled: SessionsSettled = given.length === 0
     ? { held: [], signedOut: [], late: [] }

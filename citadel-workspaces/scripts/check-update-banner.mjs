@@ -27,6 +27,8 @@ const SHOT_WIDTHS = [{ name: '1280', viewport: { width: 1280, height: 600 }, sca
 const PHONE_WIDTHS = [320, 360, 375, 390];
 const MIN_TARGET = 24;
 const MIN_PHONE_BUTTON = 44;
+/** How long a lazily loaded row may take to appear on a built, locally served page. */
+const ROW_TIMEOUT_MS = 10_000;
 const ROWS = '[data-testid="deploy-banner"], [data-testid="update-incompatible"], [data-testid="update-agent-download"]';
 /** Never reached: the harness has no agent, and a developer's own must not be touched. */
 const AGENT_ADDRESSES = /^(wss?|https?):\/\/(127\.0\.0\.1|localhost|local\.avarok\.net):12345\b/;
@@ -82,6 +84,8 @@ try {
         await page.goto(url, { waitUntil: 'load' });
         await page.waitForFunction((s) => document.documentElement.dataset.harnessState === s, state);
         await page.evaluate(() => document.fonts.ready);
+        // Two of the rows load lazily: wait for the row a state has, and let the count below say if it never came.
+        await page.waitForFunction(([rows, want]) => document.querySelectorAll(rows).length === want, [ROWS, state === 'none' ? 0 : 1], { timeout: ROW_TIMEOUT_MS }).catch(() => undefined);
         const m = await page.evaluate(measure, [ROWS, MIN_TARGET]);
         check(errors.length === 0, `${where} @${shot.name}: the page threw: ${errors[0]}`);
         check(m.rows === (state === 'none' ? 0 : 1), `${where} @${shot.name}: ${m.rows} update row(s), not ${state === 'none' ? 0 : 1}`);
@@ -101,6 +105,7 @@ try {
       const page = await context.newPage();
       await page.goto(url, { waitUntil: 'load' });
       await page.waitForFunction((s) => document.documentElement.dataset.harnessState === s, state);
+      await page.waitForFunction(([rows, want]) => document.querySelectorAll(rows).length === want, [ROWS, state === 'none' ? 0 : 1], { timeout: ROW_TIMEOUT_MS }).catch(() => undefined);
       for (const width of PHONE_WIDTHS) {
         await page.setViewportSize({ width, height: 600 });
         const m = await page.evaluate(measure, [ROWS, MIN_TARGET]);

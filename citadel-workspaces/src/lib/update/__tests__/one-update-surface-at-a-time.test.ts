@@ -80,7 +80,7 @@ describe('a mismatch of wire types', () => {
   });
 
   it('is said once it has lasted the grace with no newer page', () => {
-    expect(surface({ agent: { ...old, mismatchSince: 100_000 - GRACE } })).toMatchObject({ kind: 'incompatible', action: { kind: 'reload' } });
+    expect(surface({ agent: { ...old, mismatchSince: 100_000 - GRACE } })).toEqual({ kind: 'incompatible', facts: { compat: 'out-of-step', version: '0.15.32', released: '0.15.32', offer: null } });
   });
 
   it('with an older agent that can update itself, is that agent\'s offer at once', () => {
@@ -88,6 +88,6 @@ describe('a mismatch of wire types', () => {
   });
 
   it('is said the same way for an agent too old to name its types', () => {
-    expect(surface({ agent: { compat: 'agent-too-old', mismatchSince: 0, offer: BY_HAND } })).toMatchObject({ kind: 'incompatible', action: { kind: 'download', version: '0.15.33' } });
+    expect(surface({ agent: { compat: 'agent-too-old', mismatchSince: 0, offer: BY_HAND } })).toMatchObject({ kind: 'incompatible', facts: { compat: 'agent-too-old', offer: BY_HAND } });
   });
 });

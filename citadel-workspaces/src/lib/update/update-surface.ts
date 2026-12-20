@@ -14,7 +14,6 @@
 import type { DeployNoticeReason } from '@/lib/pwa/deploy-notice';
 import { updateIsShown, type UpdateProgress } from '@/lib/pwa/update-progress';
 import { isNewer } from '@/lib/agent-update/agent-version';
-import { incompatibleWords, type Incompatible } from './compat-words';
 
 /** A newer agent than the one running, and how it gets here. */
 export interface AgentOffer {
@@ -72,8 +71,19 @@ export type UpdateSurface =
   | { readonly kind: 'agent-download'; readonly version: string; readonly downloadUrl: string }
   /** The press's progress, its failure or its outcome. */
   | { readonly kind: 'running' }
-  /** The two sides disagree and nothing newer is there to load. */
-  | ({ readonly kind: 'incompatible' } & Incompatible);
+  /**
+   * The two sides disagree and nothing newer is there to load. Carries the facts, not the words:
+   * the words (compat-words.ts) load with the row that says them, off the landing page's path.
+   */
+  | { readonly kind: 'incompatible'; readonly facts: IncompatibleFacts };
+
+/** What a lasting mismatch is worded from. */
+export interface IncompatibleFacts {
+  readonly compat: Compat;
+  readonly version: string | null;
+  readonly released: string | null;
+  readonly offer: AgentOffer | null;
+}
 
 const NONE: UpdateSurface = { kind: 'none' };
 
@@ -104,7 +114,7 @@ export function updateSurface(input: SurfaceInput): UpdateSurface {
     if (catchUp !== null) return { kind: 'offer', page: null, agent: catchUp, required: true, auto: false };
     const since: number | null = agent.mismatchSince;
     if (since !== null && input.now - since >= input.graceMs) {
-      return { kind: 'incompatible', ...incompatibleWords({ compat: agent.compat, version: agent.version, released: agent.released, offer: agent.offer }) };
+      return { kind: 'incompatible', facts: { compat: agent.compat, version: agent.version, released: agent.released, offer: agent.offer } };
     }
     // Within the grace: the page is being looked for (start-update.ts asks the site again).
     return NONE;

@@ -15,7 +15,7 @@
   "src/components/admission/AdmissionCheck.tsx:role-alert": 2,
   "src/components/agent-apps/AppsPrivateNetworkRow.tsx:role-alert": 1,
   "src/components/agent-update/AgentUpdatesTab.tsx:role-alert": 1,
-  "src/components/update/UpdateSurfaceRow.tsx:role-alert": 1,
+  "src/components/update/UpdateAgentRow.tsx:role-alert": 1,
   "src/components/calendar/AvailabilityEditor.tsx:role-alert": 2,
   "src/components/calendar/BookingPage.tsx:role-alert": 1,
   "src/components/calendar/EventEditor.tsx:role-alert": 1,

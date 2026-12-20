@@ -203,7 +203,7 @@ One integration branch (`fix/updater-once`), one PR.
 | One owner of update state, pure | `citadel-workspaces/src/lib/update/update-surface.ts`, `citadel-workspaces/src/lib/update/compat-words.ts` |
 | One press: agent, then page, then one reload | `citadel-workspaces/src/lib/update/run-update.ts`, `citadel-workspaces/src/lib/update/start-update.ts` |
 | The update nobody presses for, once per build | `citadel-workspaces/src/lib/update/auto-take.ts`, `citadel-workspaces/src/components/agent-update/use-unasked-update.ts` |
-| One row in the banner stack | `citadel-workspaces/src/components/update/UpdateSurfaceRow.tsx`, `citadel-workspaces/src/components/update/UpdateOfferBanner.tsx` |
+| One row in the banner stack | `citadel-workspaces/src/components/update/UpdateSurfaceRow.tsx`, `citadel-workspaces/src/components/update/UpdateOfferBanner.tsx`, `citadel-workspaces/src/components/update/UpdateAgentRow.tsx` |
 | The agent's side, fed by the lazy watcher | `citadel-workspaces/src/lib/update/agent-side.ts`, `citadel-workspaces/src/components/agent-update/AgentUpdateWatcher.tsx` |
 | A silent update that fails becomes the banner | `citadel-workspaces/src/lib/pwa/silent-update.ts` |
 | Hand-back before any mirror, and the grace | `citadel-workspaces/src/lib/mobile-onboarding/hand-kept-sessions-back.ts`, `citadel-workspaces/src/lib/connection/sessions-lost-with-agent.ts` |
