@@ -12,7 +12,7 @@ use citadel_io::time::Instant;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use citadel_io::Mutex;
 use citadel_types::proto::volunteer::frame::{classify, Framed, TUNNEL_HEADER_LEN};
-use citadel_types::proto::volunteer::{Leg, PlaneOutcome, TunnelEnd, VolunteerNode};
+use citadel_types::proto::volunteer::{Leg, PeerRelayUse, PlaneOutcome, TunnelEnd, VolunteerNode};
 use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
 
 use super::{HubLeg, VolunteerHub};
@@ -57,10 +57,6 @@ impl Leg for PlaneLeg {
 
 /// An endpoint's way to its volunteer: whichever leg the pair has to it now.
 #[derive(Debug)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the inner route opens endpoints (DP4)")
-)]
 struct ToVolunteer {
     legs: Legs,
     volunteer: u64,
@@ -77,6 +73,11 @@ impl TunnelOutlet for ToVolunteer {
 }
 
 impl VolunteerHub {
+    /// Whether this session asked to use volunteers' tunnels (its `PeerRelayUse`).
+    pub(crate) fn uses_peer_relay(&self) -> bool {
+        self.plane.node.lock().settings().use_policy != PeerRelayUse::Never
+    }
+
     /// `leg` is now the link to `peer`, or it has none.
     pub(crate) fn set_leg(&self, peer: u64, leg: Option<SharedLeg>) {
         let mut node = self.plane.node.lock();
@@ -99,9 +100,13 @@ impl VolunteerHub {
             return;
         };
         let end = TunnelEnd { peer: from, tid };
-        if let Some(inbound) = self.plane.endpoints.lock().get(&end) {
-            let _ = inbound.send(frame.slice(TUNNEL_HEADER_LEN..));
-            return;
+        let inbound = self.plane.endpoints.lock().get(&end).cloned();
+        let delivered = inbound.map(|tx| tx.send(frame.slice(TUNNEL_HEADER_LEN..)).is_ok());
+        match delivered {
+            Some(true) => return,
+            // The route over this end is gone (its socket dropped): the end is free again.
+            Some(false) => return self.close_endpoint(from, tid),
+            None => {}
         }
         let now = self.plane.epoch.elapsed();
         let mut node = self.plane.node.lock();
@@ -115,10 +120,6 @@ impl VolunteerHub {
 
     /// Becomes the end `tid` of a tunnel `volunteer` forwards: the socket the pair's inner QUIC
     /// connection runs over. `None` when this node's own table already uses that end.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the inner route opens endpoints (DP4)")
-    )]
     pub(crate) fn open_endpoint(&self, volunteer: u64, tid: u32) -> Option<PeerRelaySocket> {
         let end = TunnelEnd {
             peer: volunteer,
@@ -137,10 +138,6 @@ impl VolunteerHub {
     }
 
     /// The tunnel ended: its frames are no longer this node's, and the end is free again.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the inner route opens endpoints (DP4)")
-    )]
     pub(crate) fn close_endpoint(&self, volunteer: u64, tid: u32) {
         let end = TunnelEnd {
             peer: volunteer,

@@ -13,6 +13,7 @@ use citadel_types::proto::volunteer::{Leg, NodeSettings, VolunteerNode};
 
 use super::driver::{ControlSink, Driver, DriverInput, VolunteerReport};
 use super::facts::{LivePeers, TrustedNodeCheck};
+use super::hub_tunnels::TunnelNotices;
 
 /// A forwarding leg, whatever link it rides.
 pub(crate) type HubLeg = Box<dyn Leg + Send>;
@@ -42,6 +43,8 @@ pub(crate) struct VolunteerHub {
     pub(crate) peers: LivePeers,
     #[cfg(not(target_family = "wasm"))]
     plane: plane::DataPlane,
+    /// The tunnel end this session holds towards each peer.
+    pub(crate) tunnels: Arc<TunnelNotices>,
 }
 
 impl VolunteerHub {
@@ -68,8 +71,11 @@ impl VolunteerHub {
             epoch,
         };
         spawn!(driver.run(inputs_rx));
+        let tunnels = Arc::new(TunnelNotices::default());
+        let noted = tunnels.clone();
         spawn!(async move {
             while let Some(r) = reports_rx.recv().await {
+                noted.note(&r);
                 report(r);
             }
         });
@@ -79,6 +85,7 @@ impl VolunteerHub {
             peers,
             #[cfg(not(target_family = "wasm"))]
             plane,
+            tunnels,
         })
     }
 

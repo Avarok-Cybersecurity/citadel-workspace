@@ -141,7 +141,7 @@ pub(crate) fn facts_of(cell: &P2pPathCell, version: Option<u32>) -> PeerFacts {
     }
 }
 
-async fn wait_for_hub(
+pub(crate) async fn wait_for_hub(
     mut hubs: watch::Receiver<Option<Arc<VolunteerHub>>>,
     cell: &P2pPathCell,
 ) -> Option<Arc<VolunteerHub>> {

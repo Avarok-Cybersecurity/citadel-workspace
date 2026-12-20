@@ -175,12 +175,14 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             sync_time: self.sync_time,
             cell: self.cell.clone(),
             volunteer: volunteer_link,
+            volunteer_route: super::volunteer_route::HeldVolunteerRoute::empty(),
         };
         let clock = self.links.clock().clone();
         let establisher = P2pEstablisher {
             ctx: Arc::new(ctx),
             clock: clock.clone(),
         };
+        let route_ctx = establisher.ctx.clone();
         let channel = P2pChannel::held_by_the_kernel();
         // Moves run only on a pair that agreed a stage order: both ends then take part.
         let moves = self.cell.stage_orders().map(|_| MoveSettings {
@@ -205,7 +207,10 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let volunteer = async {
             if let Some(ends) = link_ends {
                 let (app, hubs, cell) = (&volunteer_app, volunteer_hubs, volunteer_cell);
-                volunteer::serve(app, hubs, peer_cid, peer_protocol_version, cell, ends).await;
+                let keep = super::volunteer_route_keep::run(route_ctx, hubs.clone());
+                let serve =
+                    volunteer::serve(app, hubs, peer_cid, peer_protocol_version, cell, ends);
+                futures::join!(serve, keep);
             }
         };
         // The pair's volunteer part lives no longer than its manager.

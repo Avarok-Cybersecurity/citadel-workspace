@@ -52,6 +52,8 @@ pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
     /// The pair's volunteer link, when both ends are at `PEER_RELAY_SINCE`: its routes frame
     /// their datagrams.
     pub(crate) volunteer: Option<crate::proto::peer::volunteer::link::VolunteerLink>,
+    /// The route through a volunteer held for the PeerRelay stage, if any.
+    pub(crate) volunteer_route: super::volunteer_route::HeldVolunteerRoute,
 }
 
 /// The node's TLS client config, which a P2P QUIC dial presents.

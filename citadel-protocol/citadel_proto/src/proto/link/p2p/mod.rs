@@ -62,4 +62,8 @@ pub(crate) mod stream_end;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_route;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_route_keep;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod wrap;

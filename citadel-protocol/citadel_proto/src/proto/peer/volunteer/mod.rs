@@ -12,6 +12,7 @@ mod driver_tests;
 pub(crate) mod facts;
 #[cfg(test)]
 mod facts_tests;
+pub(crate) mod hub_tunnels;
 pub(crate) mod hubs;
 #[cfg(test)]
 mod hubs_tests;

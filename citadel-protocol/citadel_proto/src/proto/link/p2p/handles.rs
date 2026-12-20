@@ -30,6 +30,8 @@ pub(crate) struct P2pTarget {
 pub(crate) enum OpenedRoute {
     Direct(DirectPath),
     Turn(RelayedPath),
+    /// Through a volunteer's tunnel (`volunteer_route`).
+    PeerRelay(RelayedPath),
     /// The server relay: the connection's keys already ride it.
     Relay,
 }
@@ -41,6 +43,7 @@ impl OpenedRoute {
             OpenedRoute::Turn(relayed) => RouteKind::Turn {
                 relayed_both: relayed.route == (P2pRoute::Turn { relayed_both: true }),
             },
+            OpenedRoute::PeerRelay(_) => RouteKind::PeerRelay,
             OpenedRoute::Relay => RouteKind::ServerRelay,
         }
     }
@@ -48,7 +51,7 @@ impl OpenedRoute {
     fn accepted(&self) -> bool {
         match self {
             OpenedRoute::Direct(direct) => direct.from_listener,
-            OpenedRoute::Turn(relayed) => relayed.from_listener,
+            OpenedRoute::Turn(relayed) | OpenedRoute::PeerRelay(relayed) => relayed.from_listener,
             OpenedRoute::Relay => false,
         }
     }
@@ -69,7 +72,7 @@ impl OpenedRoute {
                 Default::default(),
                 None,
             ),
-            OpenedRoute::Turn(t) => (
+            OpenedRoute::Turn(t) | OpenedRoute::PeerRelay(t) => (
                 t.stream,
                 t.addr,
                 t.from_listener,

@@ -131,6 +131,7 @@ pub(crate) mod p2p_select_driver;
 pub(crate) mod p2p_select_paths;
 pub(crate) mod p2p_select_standby;
 pub(crate) mod p2p_standby;
+pub(crate) mod p2p_volunteer_slot;
 
 /// Per-attempt outcomes of the P2P path campaign (which path won, and why the others did not)
 pub mod p2p_outcome;

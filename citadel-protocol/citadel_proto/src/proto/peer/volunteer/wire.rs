@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 /// The topic of the control messages, only between ends both at `PEER_RELAY_SINCE`. Next after
 /// the last in `coordination`, which keeps every topic of a coordination endpoint distinct.
 pub(crate) const VOLUNTEER_CONTROL: Topic = Topic::new(0x5032_000F);
+/// The two ends of a tunnel tell each other what each learnt of it (`link::p2p::volunteer_route`).
+pub(crate) const VOLUNTEER_ROUTE: Topic = Topic::new(0x5032_0010);
+/// The route through a tunnel confirms its QUIC certificates here, apart from any stage's.
+pub(crate) const VOLUNTEER_ROUTE_BINDING: Topic = Topic::new(0x5032_0011);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum VolunteerWire {
