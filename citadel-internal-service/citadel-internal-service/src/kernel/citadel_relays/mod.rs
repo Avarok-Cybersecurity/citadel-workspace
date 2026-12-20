@@ -55,9 +55,11 @@ pub(crate) fn pass_relay_answer<'a>(
     cid: u64,
     frame: &[u8],
 ) -> bool {
-    caches.fold(true, |pass, cache| {
-        cache.on_server_frame(cid, frame) && pass
-    })
+    let mut pass = true;
+    for cache in caches {
+        pass &= cache.on_server_frame(cid, frame);
+    }
+    pass
 }
 
 /// A grant as the relay config an attempt takes: Citadel's relays are a fallback, never relay-only.
