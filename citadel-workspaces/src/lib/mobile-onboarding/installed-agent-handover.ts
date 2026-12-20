@@ -9,8 +9,11 @@
 import {
   HandoverRefusedError, handOverToInstalledAgent,
   type AccountRecordKey, type HandedOver, type HandoverPort, type HandoverRefusal, type InPageAgent,
-  type InternalServiceResponse, type PageValuesTaken, type StandbyAgent,
+  type PageValuesTaken, type StandbyAgent,
 } from 'citadel-internal-service-wasm-client';
+import { movedSessions, settledSessions, type SessionsSettled } from './kept-sessions-back';
+
+export { movedSessions };
 import { keepMirrored, type Clock, type InstalledAgentWriter, type MirrorSteps } from './installed-agent-writer';
 
 /** The installed agent signs each session it was given in; the page claims them once it has. */
@@ -34,8 +37,6 @@ export interface PageHandoverSteps extends MirrorSteps, SignInSteps {
   installedPageValues(): Promise<PageValuesTaken>;
 }
 
-const SIGN_IN_POLL_MS: number = 250;
-
 /**
  * The installed agent took the records and the lease, and then the standby did not start or
  * follow: the installed agent is the writer, unmirrored, so the page stays with it.
@@ -47,34 +48,13 @@ export class HandoverUnmirroredError extends Error {
   }
 }
 
-/** The sessions a handover moved: the installed agent signs each in after it answers the import. */
-export function movedSessions(written: readonly AccountRecordKey[]): bigint[] {
-  const cids: bigint[] = [];
-  for (const key of written) if (typeof key === 'object' && 'KeptSession' in key) cids.push(key.KeptSession.cid);
-  return cids;
-}
-
-/** Waits until the agent lists each of `cids` as signed in or signed out, or `withinMs` passes. */
-async function untilSettled(agent: HandoverPort, cids: readonly bigint[], clock: Clock, withinMs: number): Promise<bigint[]> {
-  const deadline: number = clock.now() + withinMs;
-  for (;;) {
-    const response: InternalServiceResponse = await agent.request({ GetSessions: { request_id: crypto.randomUUID() } });
-    if (!('GetSessionsResponse' in response)) throw new Error(`expected GetSessionsResponse, got ${Object.keys(response).join(',')}`);
-    const { sessions, signed_out } = response.GetSessionsResponse;
-    const settled: Set<bigint> = new Set<bigint>([...sessions, ...signed_out].map((s: { cid: bigint }): bigint => BigInt(s.cid)));
-    const waiting: bigint[] = cids.filter((cid: bigint): boolean => !settled.has(cid));
-    if (waiting.length === 0 || clock.now() >= deadline) return waiting;
-    await clock.sleep(SIGN_IN_POLL_MS);
-  }
-}
-
 /**
  * Waits for the sessions behind `written`. The accounts are the installed agent's by now, so an
  * agent that cannot be asked undoes nothing: its sessions are late ones.
  */
 export async function untilSignedIn(agent: HandoverPort, written: readonly AccountRecordKey[], steps: SignInSteps): Promise<void> {
   const moved: bigint[] = movedSessions(written);
-  const late: bigint[] = await untilSettled(agent, moved, steps.clock, steps.signInWithinMs).catch((): bigint[] => moved);
+  const late: readonly bigint[] = await settledSessions(agent, moved, steps.clock, steps.signInWithinMs).then((s: SessionsSettled): readonly bigint[] => s.late, (): bigint[] => moved);
   if (late.length > 0) steps.notSignedIn(late);
 }
 
@@ -97,7 +77,7 @@ export async function handOverThisPage(steps: PageHandoverSteps): Promise<Instal
   });
   await untilSignedIn(handed.installed, handed.written, steps);
   // Started above: the library answers only once it has. The compiler cannot see a closure assign.
-  return keepMirrored(handed.installed, standby as unknown as StandbyAgent, handed.lease, steps.mirrorEveryMs, steps);
+  return keepMirrored(handed.installed, standby as unknown as StandbyAgent, handed.lease, steps.mirrorEveryMs, 'nothing-owed', steps);
 }
 
 /** What a person is told when a handover did not happen; the page is back on the in-page agent. */

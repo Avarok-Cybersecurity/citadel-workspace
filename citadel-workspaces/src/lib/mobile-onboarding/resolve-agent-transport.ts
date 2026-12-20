@@ -110,6 +110,7 @@ export function pinTransport(mode: ReadyTransport | null): void { pinned = mode;
 /** The installed agent as writer, after a handover; the in-page agent starts only once it is released. */
 let installedWriter: InstalledAgentWriter | null = null;
 export function installedAgentIsTheWriter(writer: InstalledAgentWriter): void { installedWriter = writer; }
+export function theInstalledWriter(): InstalledAgentWriter | null { return installedWriter; }
 
 /** This tab no longer leads: the tab that does reads the browser's store, and keeps its copy. */
 export function letGoOfTheInstalledAgent(): void {
@@ -182,7 +183,7 @@ export async function agentTransportForThisPage(endpoints: readonly AgentEndpoin
 /**
  * What the browser's agent did since the installed one last had the accounts, given to it through
  * the client just opened. Not within a handover (`pinned`), which moves them itself, nor while this
- * page keeps the browser's copy (`installedWriter`): nothing else wrote to it.
+ * page keeps the browser's copy (`installedWriter`), which gives its kept sessions back on re-binding.
  */
 async function bringBack(installed: HandoverPort): Promise<'on-the-installed-agent' | 'browser-keeps-them'> {
   const source: InPageAgentSource | null = mobileSeam('inPageAgent');

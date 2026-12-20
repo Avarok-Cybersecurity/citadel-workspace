@@ -44,8 +44,11 @@ export interface SilentUpdateIO {
   readonly whenMaybeQuiet: (run: () => void) => () => void;
   /** Raise the banner (the deploy notice store). */
   readonly show: (notice: DeployNotice) => void;
-  /** Take the update now: the notice's own accept, as the banner's press would. */
-  readonly apply: (notice: DeployNotice) => void;
+  /**
+   * Take the update now: the notice's own accept, as the banner's press would. `failed` is called
+   * if the newer build could not be installed: nobody was shown the attempt, so the banner is.
+   */
+  readonly apply: (notice: DeployNotice, failed: () => void) => void;
 }
 
 /** A router for deploy notices (deploy-notice.ts `routeDeployNotices`). */
@@ -82,7 +85,12 @@ export function createSilentUpdater(io: SilentUpdateIO): (notice: DeployNotice) 
       }
       stop();
       applied = true;
-      io.apply(notice);
+      // Unseen, a failed install was the end of it: every later notice was dropped as already
+      // applied, and the page stayed on the old build with nothing on screen (2026-12-20).
+      io.apply(notice, (): void => {
+        applied = false;
+        toBanner(notice);
+      });
     } finally {
       deciding = false;
       if (again) { again = false; void decide(); }

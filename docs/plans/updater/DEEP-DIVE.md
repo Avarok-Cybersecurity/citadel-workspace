@@ -186,13 +186,44 @@ One integration branch (`fix/updater-once`), one PR.
    standby; a Playwright spec for "update once, stay signed in, no banners" with the loopback agent
    blocked, run by CI. Layouts checked at desktop width and 390 px.
 
-## 5. Decisions wanted before the large change
+## 5. Decisions (owner, 2026-12-20)
 
-- **Sessions across a restart:** browser hand-back (credential never on the agent's disk, needs a
-  page open to restore) or a disk shelf for the installed agent (restores with no page open,
-  contradicts AGENT-HANDOVER.md §5). This plan assumes the hand-back.
-- **Release order:** prerelease-then-promote changes the Deploy job graph and briefly leaves
-  `releases/latest/download` on the previous agent while the site deploys. This plan assumes it.
-- **Idle auto-install:** it restarts the agent with nobody watching. With item 3 it no longer signs
-  anyone out as long as a page is open; with no page open the sessions are still lost. Keeping it
-  on by default is assumed.
+- **Sessions across a restart:** the browser hands them back; no credential on the agent's disk.
+  The browser's copy is never erased until the restarted agent holds the sessions again, the
+  "signed out" report has a grace that covers a normal restart, and the mirror's error is logged.
+- **Release order:** prerelease, deploy the site, promote to latest, gated on the site deploy.
+- **Idle auto-install:** stays on, and never signs anyone out. With a page open it installs, the
+  page hands the sessions back and reloads once if it is behind, with no press. With accounts
+  signed in and no page open it waits for one. With nobody signed in it installs freely.
+
+## 6. What was built
+
+| Part | Where |
+|---|---|
+| One owner of update state, pure | `citadel-workspaces/src/lib/update/update-surface.ts`, `citadel-workspaces/src/lib/update/compat-words.ts` |
+| One press: agent, then page, then one reload | `citadel-workspaces/src/lib/update/run-update.ts`, `citadel-workspaces/src/lib/update/start-update.ts` |
+| The update nobody presses for, once per build | `citadel-workspaces/src/lib/update/auto-take.ts`, `citadel-workspaces/src/components/agent-update/use-unasked-update.ts` |
+| One row in the banner stack | `citadel-workspaces/src/components/update/UpdateSurfaceRow.tsx`, `citadel-workspaces/src/components/update/UpdateOfferBanner.tsx` |
+| The agent's side, fed by the lazy watcher | `citadel-workspaces/src/lib/update/agent-side.ts`, `citadel-workspaces/src/components/agent-update/AgentUpdateWatcher.tsx` |
+| A silent update that fails becomes the banner | `citadel-workspaces/src/lib/pwa/silent-update.ts` |
+| Hand-back before any mirror, and the grace | `citadel-workspaces/src/lib/mobile-onboarding/hand-kept-sessions-back.ts`, `citadel-workspaces/src/lib/connection/sessions-lost-with-agent.ts` |
+| An export keeps quiet about sessions a restart took | `citadel-internal-service/citadel-internal-service/src/kernel/handover/manifest.rs`, `citadel-internal-service/citadel-internal-service/src/kernel/kept_sessions/mod.rs` |
+| The idle install waits for a page | `citadel-internal-service/citadel-internal-service/src/updater/policy.rs` |
+| Prerelease, deploy, promote | `.github/workflows/deploy.yml`, `scripts/agent-release-promote.mjs`, `scripts/lib/deploy-order.mjs` |
+| Layout, desktop and 390 px | `citadel-workspaces/scripts/check-update-banner.mjs` |
+
+The separate strip under the header is gone, with its confirm dialog ("signs out every account")
+and its "Close" row. The compatibility reading still exists (`citadel-workspaces/src/lib/agent-update/types-step.ts`):
+the connection dialog words it, and the surface acts on it.
+
+### Not covered by an automated end-to-end run
+
+No test restarts a real installed agent under a real browser and watches the accounts come back.
+The parts are tested where each lives (the agent's export and policy in Rust, the hand-back order
+and grace and the one press in the page's unit tests, the page's reload in `check:pwa-update`), and
+the harness for a real agent (`citadel-workspaces/scripts/prove-the-page-hands-over.mjs`) is run by
+hand, not by CI. The first real update to a release that contains this is the end-to-end check.
+
+Two limits remain. A session that is not signed in again within the handover's wait (20 s) can
+still be reported as signed out while the agent keeps trying. And the agent cannot tell whether
+the connected page's browser holds the mirrored copy, only that a page is connected.

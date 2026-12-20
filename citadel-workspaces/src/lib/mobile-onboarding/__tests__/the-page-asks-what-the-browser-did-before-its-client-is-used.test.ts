@@ -115,7 +115,9 @@ describe('a page that finds the installed agent', () => {
     transportReadiness.ready('loopback');
     await vi.advanceTimersByTimeAsync(MIRROR_INSTALLED_AGENT_EVERY_MS);
     vi.useRealTimers();
-    expect(log.filter((l: string): boolean => l.endsWith('ExportAccountRecords'))).toEqual(['next socket ExportAccountRecords']);
+    // The browser's kept sessions go back to the agent first (it may have restarted and lost them),
+    // read from the browser's copy; only then is the socket the page is on now copied from.
+    expect(log.filter((l: string): boolean => l.endsWith('ExportAccountRecords'))).toEqual(['browser ExportAccountRecords', 'next socket ExportAccountRecords']);
   });
 
   it('runs the browser’s agent, and says so, where the installed one refuses', async () => {

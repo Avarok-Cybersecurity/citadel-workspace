@@ -10,6 +10,9 @@ import { IN_PAGE_AGENT, MIRROR_INSTALLED_AGENT_EVERY_MS } from '../mobile-onboar
 import { mirrorStatus } from '../mobile-onboarding/mirror-status';
 import { PAGE_CLOCK } from '../mobile-onboarding/resolve-agent-transport';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
+import { notRestored, type KeptSessionsBack } from '../mobile-onboarding/kept-sessions-back';
+import { traceConnection, traceConnectionChange } from '../bug-report/connection-trace';
+import { mirrorFailureToken, keptSessionsBackToken } from './mirror-trace';
 
 /** The installed agent signs each moved session in with its resume credential: a server round trip each. */
 const HANDOVER_SIGN_IN_MS: number = 20_000;
@@ -34,7 +37,18 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
   signInWithinMs: HANDOVER_SIGN_IN_MS,
   clock: PAGE_CLOCK,
   timer: PAGE_TIMER,
-  onMirror: (result: MirrorResult): void => mirrorStatus.report(result),
+  onMirror: (result: MirrorResult): void => {
+    mirrorStatus.report(result);
+    if ('lease' in result) return traceConnectionChange('mirror', 'ok');
+    console.warn('The Citadel Agent’s changes could not be copied to this browser:', result.error);
+    traceConnectionChange('mirror', mirrorFailureToken(result.error));
+  },
+  onKeptSessionsBack: (back: KeptSessionsBack): void => {
+    traceConnection('sessions-back', keptSessionsBackToken(back));
+    if (back.kind === 'failed') console.warn('The browser’s copy of the signed-in accounts could not be given back to the Citadel Agent:', back.error);
+    const lost: readonly bigint[] = notRestored(back);
+    if (lost.length > 0) console.warn(`The Citadel Agent did not sign ${lost.length} account(s) back in from this browser’s copy.`);
+  },
   mirroringStopped: (): void => mirrorStatus.stopped(),
   watchBinding,
   notSignedIn: (cids: readonly bigint[]): void => console.warn(`The Citadel Agent had not signed ${cids.length} moved session(s) in within ${HANDOVER_SIGN_IN_MS} ms.`),

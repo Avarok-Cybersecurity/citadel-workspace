@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AgentStoreHeldError, HandoverRefusedError, type HandoverPort, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse,
+  AgentStoreHeldError, HandoverRefusedError, type AccountRecord, type HandoverPort, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse,
   type MirrorTimer, type StandbyAgent, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 import { openAgentClient } from '../open-agent-client';
@@ -25,9 +25,11 @@ interface Script {
   importRefused: boolean;
   sessionsUnanswered: boolean;
   goesOnWithoutIt: boolean;
+  /** The standby holds a kept session's credential. */
+  keptCopy: boolean;
 }
 const script = (over: Partial<Script> = {}): Script => ({
-  log: [], everUsed: true, held: BROWSERS_WAS_LAST, standby: 'starts', importRefused: false, sessionsUnanswered: false, goesOnWithoutIt: false, ...over,
+  log: [], everUsed: true, held: BROWSERS_WAS_LAST, standby: 'starts', importRefused: false, sessionsUnanswered: false, goesOnWithoutIt: false, keptCopy: false, ...over,
 });
 
 function port(name: 'standby' | 'installed', s: Script): HandoverPort {
@@ -35,7 +37,8 @@ function port(name: 'standby' | 'installed', s: Script): HandoverPort {
     request: async (r: InternalServiceRequest): Promise<InternalServiceResponse> => {
       s.log.push(`${name} ${Object.keys(r)[0]}`);
       if ('GetWriterLease' in r) return { WriterLeaseState: { cid: 0n, lease: s.held, request_id: null } };
-      if ('ExportAccountRecords' in r) return { AccountRecordsExported: { cid: 0n, records: { lease: name === 'installed' ? lease('InstalledAgent') : s.held, records: [] }, request_id: null } };
+      const kept: AccountRecord[] = name === 'standby' && s.keptCopy ? [{ key: { KeptSession: { cid: ALICE } }, generation: { lease: 4n, seq: 1n }, bytes: new Uint8Array([1]) }] : [];
+      if ('ExportAccountRecords' in r) return { AccountRecordsExported: { cid: 0n, records: { lease: name === 'installed' ? lease('InstalledAgent') : s.held, records: kept }, request_id: null } };
       if ('ImportAccountRecords' in r) {
         if (s.importRefused) return { HandoverFailure: { cid: 0n, reason: 'Store', message: 'the disk is full', request_id: null } };
         return { AccountRecordsImported: { cid: 0n, lease: lease('InstalledAgent'), written: [{ KeptSession: { cid: ALICE } }], request_id: null } };
@@ -73,7 +76,7 @@ function page(s: Script): Page {
       goesOnWithoutIt: (): boolean => s.goesOnWithoutIt,
       installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values',
       clock: { now: (): number => 10_000, sleep: async (): Promise<void> => undefined }, timer,
-      onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); },
+      onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); }, onKeptSessionsBack: (): void => undefined,
       watchBinding: (): (() => void) => (): void => undefined,
       notSignedIn: (cids: readonly bigint[]): void => { late.push([...cids]); },
     }),
@@ -94,10 +97,25 @@ describe('a page that opened on the installed agent', () => {
     expect(p.delays).toEqual([0, 10_000]);
   });
 
-  it('only goes on copying where the installed agent was the last to have them, as after a reload', async () => {
+  it('where the installed agent was the last to have them, copies once it has the kept sessions it may have lost', async () => {
     const s: Script = script({ held: lease('InstalledAgent') });
-    expect((await page(s).back())?.mirroring()).toBe(true);
-    expect(s.log).toEqual(['start standby', 'standby GetWriterLease']);
+    const p: Page = page(s);
+    const writer: InstalledAgentWriter | null = await p.back();
+    expect(writer?.mirroring()).toBe(false);
+    await writer?.keptSessionsBack();
+    expect(writer?.mirroring()).toBe(true);
+    expect(s.log).toEqual(['start standby', 'standby GetWriterLease', 'standby ExportAccountRecords']);
+  });
+
+  it('gives back the kept sessions a restart took before its first copy, even where the installed agent was the last writer', async () => {
+    const s: Script = script({ held: lease('InstalledAgent'), keptCopy: true });
+    const p: Page = page(s);
+    const writer: InstalledAgentWriter | null = await p.back();
+    expect(await writer?.keptSessionsBack()).toEqual({ kind: 'given-back', given: [ALICE], settled: { held: [ALICE], signedOut: [], late: [] } });
+    expect(s.log).toEqual(['start standby', 'standby GetWriterLease', 'standby ExportAccountRecords', 'installed ImportAccountRecords', 'installed GetSessions']);
+    expect(p.delays).toEqual([0]);
+    await p.runMirror();
+    expect(s.log.slice(5)).toEqual(['installed ExportAccountRecords', 'standby ImportAccountRecords']);
   });
 
   it('starts nothing in a browser whose agent was never used, and leaves the store of one with no account', async () => {

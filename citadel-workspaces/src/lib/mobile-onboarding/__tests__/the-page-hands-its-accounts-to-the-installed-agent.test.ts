@@ -103,6 +103,7 @@ function page(s: Script, clock: Clock): Page {
       timer,
       onMirror: (result: MirrorResult): void => { p.outcomes.push(result); },
       mirroringStopped: (): void => { p.stops += 1; s.log.push('mirroring stopped'); },
+      onKeptSessionsBack: (): void => undefined,
       watchBinding: (whenBound: () => void, whenLeft: () => void): (() => void) => {
         onBound = whenBound;
         onLeft = whenLeft;
@@ -168,17 +169,27 @@ describe('handing this page to the installed agent', () => {
     expect(p.timer.due).not.toBeNull();
   });
 
-  it('stops on a transport change, and mirrors again once the page is back on the installed agent', async () => {
-    const p: Page = page(script(), fakeClock());
+  it('stops on a transport change, and back on the installed agent gives the kept sessions back before it mirrors again', async () => {
+    const s: Script = script();
+    const p: Page = page(s, fakeClock());
     const writer: InstalledAgentWriter = await handOverThisPage(p.steps);
     p.leave();
     expect(writer.mirroring()).toBe(false);
     expect(p.timer.due).toBeNull();
     expect(p.stops).toBe(1);
+    expect(writer.returning()).not.toBeNull();
+    s.log.length = 0;
     p.rebind();
     p.rebind();
+    // A restart lost them, and a mirror before they are back would tell the standby they were removed.
+    expect(writer.mirroring()).toBe(false);
+    expect(await writer.keptSessionsBack()).toEqual({ kind: 'given-back', given: [ALICE], settled: { held: [ALICE], signedOut: [], late: [] } });
+    expect(s.log).toEqual(['standby ExportAccountRecords', 'installed ImportAccountRecords', 'installed GetSessions']);
     expect(writer.mirroring()).toBe(true);
+    expect(writer.returning()).toBeNull();
     expect(p.timer.intervals).toEqual([10_000, 10_000]);
+    await p.mirror();
+    expect(s.log.slice(3)).toEqual(['installed ExportAccountRecords', 'standby ImportAccountRecords']);
   });
 
   it('lets the in-page agent take over only once the installed agent’s lease has lapsed', async () => {

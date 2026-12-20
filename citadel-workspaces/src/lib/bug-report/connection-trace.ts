@@ -14,6 +14,7 @@
 export const TRACE_KINDS = [
   'page', 'probe', 'transport', 'client-open', 'open-refused', 'bring-back', 'lease-released',
   'socket-up', 'socket-down', 'socket-failed', 'leader', 'stale', 'sw-controller', 'auto-send-failed',
+  'mirror', 'sessions-back',
 ] as const;
 export type TraceKind = typeof TRACE_KINDS[number];
 

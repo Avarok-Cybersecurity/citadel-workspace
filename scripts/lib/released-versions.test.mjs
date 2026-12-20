@@ -12,6 +12,7 @@ test("the newest published release is the latest, not the newest tag", () => {
     latestTag: "agent-v0.14.2",
     latestReleased: "0.14.2",
     orphans: ["agent-v0.14.1", "agent-v0.14.0", "agent-v0.12.0"],
+    prereleases: [],
   });
 });
 
@@ -37,6 +38,17 @@ test("versions order numerically, and other tags and releases are ignored", () =
 });
 
 test("nothing released is null, and a missing list fails", () => {
-  assert.deepEqual(releasedVersions([], []), { latestTag: null, latestReleased: null, orphans: [] });
+  assert.deepEqual(releasedVersions([], []), { latestTag: null, latestReleased: null, orphans: [], prereleases: [] });
   assert.throws(() => releasedVersions(["agent-v0.1.0"], undefined), /both be lists/);
+});
+
+// deploy.yml publishes a prerelease and promotes it after the site deploy; one a failed deploy left
+// unpromoted is listed so the next run promotes it rather than releasing it again.
+test("a published prerelease is listed, a draft is not, and neither is released", () => {
+  const d = releasedVersions(
+    ["agent-v0.4.0", "agent-v0.3.0", "agent-v0.2.0"],
+    [rel("agent-v0.4.0", { prerelease: true }), rel("agent-v0.3.0", { draft: true, prerelease: true }), rel("agent-v0.2.0")],
+  );
+  assert.equal(d.latestReleased, "0.2.0");
+  assert.deepEqual(d.prereleases, ["agent-v0.4.0"]);
 });

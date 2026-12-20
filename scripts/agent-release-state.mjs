@@ -85,7 +85,7 @@ if (missingTags.length > 0) {
   throw new Error(`origin has agent tags this clone lacks (${missingTags.join(", ")}): git fetch --tags origin, then run again`);
 }
 const releases = publishedReleases();
-const { latestTag, latestReleased, orphans } = releasedVersions(tags, releases);
+const { latestTag, latestReleased, orphans, prereleases } = releasedVersions(tags, releases);
 function changedSince(tag) {
   try {
     execFileSync("git", ["diff", "--quiet", tag, "HEAD", "--", ...AGENT_INPUTS, ...IN_NO_AGENT]);
@@ -98,14 +98,16 @@ function changedSince(tag) {
 const changedSinceLatest = latestTag ? changedSince(latestTag) : true;
 const isPr = process.argv.includes("--pr");
 const versionTag = `agent-v${version}`;
-// A deploy moves an unreleased tag to its own commit, so only a PR asks (decide() says why).
+// A deploy moves an unreleased tag to its own commit, so only a PR asks (decide() says why);
+// a deploy asks too when that tag has a prerelease, which is promoted, never moved or rebuilt.
+const prereleased = prereleases.includes(versionTag);
 const changedSinceUnreleasedTag =
-  isPr && tags.includes(versionTag) && latestReleased !== version ? changedSince(versionTag) : null;
+  (isPr || prereleased) && tags.includes(versionTag) && latestReleased !== version ? changedSince(versionTag) : null;
 
-const d = decide({ version, latestReleased, changedSinceLatest, changedSinceUnreleasedTag });
+const d = decide({ version, latestReleased, changedSinceLatest, changedSinceUnreleasedTag, prereleased });
 console.log(`agent: crate ${version}, latest release ${latestTag ?? "(none)"}, inputs changed since it: ${changedSinceLatest} (examined ${AGENT_INPUTS.length} paths)`);
 console.log(`agent: ${d.state} -- ${d.reason}`);
-console.log(`agent: ${tags.length} agent-v* tags, ${releases.length} releases; tags with no published release: ${orphans.join(", ") || "none"}`);
+console.log(`agent: ${tags.length} agent-v* tags, ${releases.length} releases; tags with no published release: ${orphans.join(", ") || "none"}; unpromoted prereleases: ${prereleases.join(", ") || "none"}`);
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `state=${d.state}\nversion=${version}\ntag=agent-v${version}\n`);
 }

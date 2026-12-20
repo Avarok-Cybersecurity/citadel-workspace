@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import type { AgentPlatform } from '@/lib/agent-download';
 import { resolveConnectionState, type ConnectionStateEntry, type ProblemSignals } from '@/lib/connection-states/connection-states';
-import { useRestartToUpdate, type RestartControl } from '@/components/agent-update/use-restart-to-update';
+import { startUpdate } from '@/lib/update/start-update';
 import { ConnectionStateDialog } from './ConnectionStateDialog';
 import type { PrimaryActionHandlers } from './ConnectionPrimaryAction';
 import { useProblemSignals } from './use-problem-signals';
@@ -36,14 +36,14 @@ export const ConnectionProblem: React.FC<ConnectionProblemProps> = ({ onClose, n
   });
   const entry: ConnectionStateEntry = resolveConnectionState(signals);
 
-  const restart: RestartControl = useRestartToUpdate();
   const { copy }: { copy: (text: string) => Promise<boolean> } = useCopyToClipboard();
   const handlers: PrimaryActionHandlers = {
     retry,
     reload,
     // Put away, as a dismissal: the pill says "Updating Citadel Agent…" for the update's grace, and
     // an agent that does not come back leaves the "Can't reach" pill, which reopens this.
-    update: (required: string, installed: string): void => { restart.apply(required, installed); onClose(); },
+    // The update's one press (lib/update/start-update.ts): a newer page build waiting here goes with it.
+    update: (required: string, installed: string): void => { startUpdate({ version: required, from: installed }); onClose(); },
     copyLink: (): Promise<boolean> => copy(window.location.href),
     // The next transport choice then starts the in-page agent (installed-agent-recovery.ts).
     useBrowser: (): void => { chooseTheBrowser(); retry(); },

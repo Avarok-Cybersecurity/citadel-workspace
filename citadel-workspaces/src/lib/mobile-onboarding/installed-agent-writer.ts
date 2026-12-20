@@ -9,6 +9,8 @@ import {
   leaseLapsesInMs, startMirroring,
   type HandoverPort, type MirrorResult, type MirrorTimer, type Mirroring, type StandbyAgent, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
+import type { SignInSteps } from './installed-agent-handover';
+import { giveKeptSessionsBack, type KeptSessionsBack, type KeptSessionsGiven } from './kept-sessions-back';
 
 export interface Clock {
   now(): number;
@@ -25,6 +27,8 @@ export interface MirrorSteps {
   onMirror(result: MirrorResult): void;
   /** Mirroring stopped (a transport change, or the installed agent released): no outcome is due. */
   mirroringStopped(): void;
+  /** Each giving back of the kept sessions (keepMirrored), failures included. */
+  onKeptSessionsBack(back: KeptSessionsBack): void;
   /**
    * Calls `bound` whenever the page's client is on the installed agent again and `left` whenever
    * it leaves it (any transport change); returns what stops watching.
@@ -39,6 +43,17 @@ export interface InstalledAgentWriter {
   /** Whether a mirror schedule runs now: stopped on each transport change, again on re-binding. */
   mirroring(): boolean;
   /**
+   * Gives the browser's kept sessions back to the installed agent now, or joins the giving back
+   * under way or owed (the agent is away), and resolves once it has: with no bound of its own
+   * while the agent stays away, so a caller bounds it.
+   */
+  keptSessionsBack(): Promise<KeptSessionsBack>;
+  /**
+   * The giving back under way, or owed since the page lost the agent; null when nothing is owed.
+   * While it is not null, a session the agent lacks may be on its way back.
+   */
+  returning(): Promise<KeptSessionsBack> | null;
+  /**
    * The installed agent is gone: stop mirroring, wait until its lease lapses, and end the
    * standby, so the in-page agent may start as the writer over the mirrored records.
    */
@@ -47,13 +62,27 @@ export interface InstalledAgentWriter {
   letGo(): void;
 }
 
-/** `firstAfterMs`: 0 where no mirror has landed yet. `standby` is this page's to close. */
+/**
+ * Whether the agent may lack sessions the browser kept for it: `owed` after a page opened on an
+ * agent that was the last writer (it may have restarted since), `nothing-owed` right after the
+ * page gave it everything.
+ */
+export type KeptSessionsOwed = 'owed' | 'nothing-owed';
+
+/**
+ * `firstAfterMs`: 0 where no mirror has landed yet. `standby` is this page's to close. Each time
+ * the page is bound to the agent again (a restart, or a blip), the kept sessions are given back
+ * before the next mirror, so no mirror from an agent that lost them can reach the standby first.
+ */
 export function keepMirrored(
-  installed: HandoverPort, standby: StandbyAgent, held: WriterLease, firstAfterMs: number, steps: MirrorSteps,
+  installed: HandoverPort, standby: StandbyAgent, held: WriterLease, firstAfterMs: number, owed: KeptSessionsOwed, steps: MirrorSteps & SignInSteps,
 ): InstalledAgentWriter {
   let lease: WriterLease = held;
   let schedule: Mirroring | null = null;
   let after: number = firstAfterMs;
+  let bound: boolean = true;
+  let giving: Promise<KeptSessionsBack> | null = null;
+  let owedBack: Deferred | null = owed === 'owed' ? deferred() : null;
   const stopMirroring = (): void => {
     if (schedule === null) return;
     schedule.stop();
@@ -61,7 +90,7 @@ export function keepMirrored(
     steps.mirroringStopped();
   };
   const mirror = (): void => {
-    if (schedule !== null) return;
+    if (schedule !== null || giving !== null || !bound) return;
     // The installed agent through the page's client, whichever socket that is now: a re-bind after
     // a blip mirrors on the new one.
     schedule = startMirroring(installed, standby, { firstAfterMs: after, intervalMs: steps.mirrorEveryMs, leaseTtlMs: BigInt(steps.leaseTtlMs) },
@@ -70,13 +99,47 @@ export function keepMirrored(
         steps.onMirror(result);
       }, steps.timer);
   };
-  mirror();
-  const unwatch: () => void = steps.watchBinding(mirror, stopMirroring);
+  const giveBack = (): Promise<KeptSessionsBack> => {
+    if (giving !== null) return giving;
+    stopMirroring();
+    const owing: Deferred | null = owedBack;
+    owedBack = null;
+    giving = giveKeptSessionsBack(standby, installed, BigInt(steps.leaseTtlMs), steps.clock, steps.signInWithinMs).then(
+      (given: KeptSessionsGiven): KeptSessionsBack => { if (given.lease !== null) lease = given.lease; return given.back; },
+      (error: unknown): KeptSessionsBack => ({ kind: 'failed', error }),
+    ).then((back: KeptSessionsBack): KeptSessionsBack => {
+      giving = null;
+      steps.onKeptSessionsBack(back);
+      owing?.resolve(back);
+      mirror();
+      return back;
+    });
+    return giving;
+  };
+  const rebound = (): void => {
+    bound = true;
+    if (schedule === null && giving === null) void giveBack();
+  };
+  const left = (): void => {
+    bound = false;
+    stopMirroring();
+    owedBack ??= deferred();
+  };
+  if (owedBack !== null) void giveBack();
+  else mirror();
+  const unwatch: () => void = steps.watchBinding(rebound, left);
   // Before the standby closes: a mirror into a closed standby would only fail.
-  const stop = (): void => { unwatch(); stopMirroring(); };
+  const stop = (): void => {
+    unwatch();
+    stopMirroring();
+    owedBack?.resolve({ kind: 'no-browser-copy' });
+    owedBack = null;
+  };
   return {
     standby,
     mirroring: (): boolean => schedule !== null,
+    keptSessionsBack: (): Promise<KeptSessionsBack> => giving ?? (bound ? giveBack() : (owedBack ??= deferred()).promise),
+    returning: (): Promise<KeptSessionsBack> | null => giving ?? owedBack?.promise ?? null,
     release: async (clock: Clock): Promise<void> => {
       stop();
       await clock.sleep(leaseLapsesInMs(lease, clock.now()));
@@ -87,4 +150,15 @@ export function keepMirrored(
       standby.close('another tab leads now, and keeps the copy');
     },
   };
+}
+
+interface Deferred {
+  readonly promise: Promise<KeptSessionsBack>;
+  resolve(back: KeptSessionsBack): void;
+}
+
+function deferred(): Deferred {
+  let resolve: (back: KeptSessionsBack) => void = (): void => undefined;
+  const promise: Promise<KeptSessionsBack> = new Promise<KeptSessionsBack>((r: (back: KeptSessionsBack) => void): void => { resolve = r; });
+  return { promise, resolve };
 }
