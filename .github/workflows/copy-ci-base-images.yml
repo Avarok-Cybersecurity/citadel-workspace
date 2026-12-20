@@ -1,0 +1,69 @@
+# Copy each digest-pinned base image CI builds from out of Docker Hub, into
+# ghcr.io/avarok-cybersecurity/ci-base/<repository>:<tag>, by the same digest.
+#
+# A Docker Hub outage left `FROM rustlang/rust:nightly-bookworm-slim@sha256:...` with nowhere to
+# come from: Docker Hub refused it, and mirror.gcr.io never had that digest. The Dockerfiles name
+# the GHCR copy by the digest written here, so what they build from is byte-for-byte what Docker
+# Hub served: a manifest's digest is the SHA-256 of its bytes, and the copy is checked against it.
+#
+# This file is the only place a Docker Hub reference for those images may appear
+# (scripts/check-ci-base-images-avoid-docker-hub.mjs). To add or move one: change its line here,
+# dispatch this, then point the Dockerfile at ghcr.io/avarok-cybersecurity/ci-base/<same path>.
+#
+#   gh workflow run copy-ci-base-images.yml
+name: Copy CI base images to GHCR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: copy-ci-base-images
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Copy each image, digest preserved
+        env:
+          SOURCES: |
+            docker.io/rustlang/rust:nightly-bookworm-slim@sha256:5061cd2cb17a0e8a6fd7589ecec71debaf1e62bf468d4f4dc8899cdadd67c9ad
+        run: |
+          set -euo pipefail
+          while read -r src; do
+            [ -n "$src" ] || continue
+            digest="${src##*@}"
+            named="${src%@*}"
+            dst="ghcr.io/avarok-cybersecurity/ci-base/${named#docker.io/}"
+            # One source makes `imagetools create` a carbon copy of the index, not a rebuilt one.
+            for attempt in 1 2 3 4 5; do
+              if timeout 600 docker buildx imagetools create --tag "$dst" "$src"; then break; fi
+              if [ "$attempt" -eq 5 ]; then echo "::error::could not copy $src"; exit 1; fi
+              sleep $((attempt * 15))
+            done
+            # The registry addresses a manifest by the SHA-256 of its bytes: if GHCR answers for
+            # this digest, it holds exactly what Docker Hub served. And the tag must point at it.
+            timeout 120 docker buildx imagetools inspect "$dst@$digest" > /dev/null
+            got="$(timeout 120 docker buildx imagetools inspect "$dst" --format '{{.Manifest.Digest}}')"
+            if [ "$got" != "$digest" ]; then
+              echo "::error::$dst is $got, not $digest: the copy is not what Docker Hub served"
+              exit 1
+            fi
+            echo "$dst@$digest" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$SOURCES"
