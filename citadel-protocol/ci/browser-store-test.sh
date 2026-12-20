@@ -28,7 +28,7 @@ stores="$(build citadel_user browser-storage browser_store browser_received_obje
     browser_full_store browser_account_store browser_account_deletion browser_dead_records)"
 forwarder="$(build citadel_sdk localhost-testing wasm_volunteer_forwarder)"
 # The shipped-binary check must find the surface in a build that holds it, or it is blind.
-surface_check="$(git rev-parse --show-toplevel)/scripts/check-wasm-ships-no-test-surface.mjs"
+surface_check=ci/wasm-test-surface.mjs
 found="$(node "$surface_check" "$forwarder" 2>&1)" && status=0 || status=$?
 case "$status:$found" in
     1:*"holds a test surface"*) ;;
