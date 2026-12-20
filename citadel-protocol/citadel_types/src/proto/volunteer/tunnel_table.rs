@@ -108,6 +108,15 @@ impl TunnelTable {
         }
     }
 
+    /// The other end of `from`'s tunnel, charging nothing.
+    pub fn destination(&self, from: TunnelEnd) -> Option<TunnelEnd> {
+        let tunnel = self.tunnels.get(self.by_end.get(&from)?)?;
+        Some(match from == tunnel.a {
+            true => tunnel.c,
+            false => tunnel.a,
+        })
+    }
+
     /// Where a datagram of `len` bytes arriving on `from` goes at `now`. Both the tunnel's and
     /// the volunteer's buckets must hold it; neither is charged for a dropped datagram.
     pub fn forward(&mut self, from: TunnelEnd, len: usize, now: Duration) -> Forward {

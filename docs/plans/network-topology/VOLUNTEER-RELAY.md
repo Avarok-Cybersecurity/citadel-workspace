@@ -1,6 +1,6 @@
 # Volunteer Mode: peer relaying through a mutual contact (A → B → C)
 
-Status: design 2026-12-16; VR1 (pure cores) in progress on `feat/volunteer-relay`.
+Status: design 2026-12-16; VR1 (pure cores) and VR2 (data plane) built on `feat/volunteer-relay`.
 Evidence is from `origin/master` at `d960ea8bc` (the SDK, agent and UI are folded into the parent repo there). Paths are relative to the repo root.
 Builds on `DESIGN.md` in this directory (the live topology graph, the rank formula, `PathSwitchConfig` hysteresis and relay-first calls) and on the owner's decisions of 2026-12-16 (memory `network-topology-decisions-2026-12-16`).
 
@@ -263,6 +263,35 @@ Inner (A↔C over PeerRelaySocket)
   - The tag value is chosen to be distinct from the existing datagram encoding, behind the version gate.
 - Per datagram, B does: look up `tid`; check the tunnel's class bucket and the aggregate bucket; rewrite the `tid`; send at low priority. There is no allocation on the hot path and no parsing of the payload.
 - **Accounting.** B counts bytes per direction per tunnel for `TunnelClosed` and for the "helping N peers" indicator. A and C count the PeerRelay route's bytes in `P2pPathCell::bytes()` (`p2p_path.rs:79-80`).
+
+### 2.4a As built (VR2)
+
+**Framing: a channel byte, not a tag value.** Header obfuscation (`HeaderObfuscatorSettings::Enabled`) makes a Citadel packet's first byte any value at all, so no tag value can be guaranteed distinct from today's datagrams. Instead, once both ends of a direct link are at or above `PEER_RELAY_SINCE`, **every** datagram on that link starts with one channel byte: `0` for the link's own UDP traffic, `1` for a tunnel frame `[1][tid: u32 BE][payload]`. The cost is one byte per datagram on upgraded links only. Code: `citadel_types::proto::volunteer::frame`.
+
+**The plane is generic over the link.** `ForwardingPlane<L: Leg>` (`volunteer::plane`) looks the tunnel id up, sheds when the outgoing link holds more than half its capacity (the volunteer's own traffic first), charges the buckets, rewrites the id in place and sends. It does no I/O, reads no clock and needs no tokio, so it compiles for the browser too.
+
+**Endpoints.** `citadel_wire::udp_traversal::peer_relay::PeerRelaySocket` presents the tunnel to quinn as a socket, as `TurnRelaySocket` does for TURN. It answers to fixed documentation addresses (RFC 5737), so neither the volunteer nor the far end learns a real address from it. `QuicPath::PeerRelayed { mtu }` fixes the MTU from `frame::inner_mtu(leg_a, leg_c)` with path-MTU discovery off.
+
+**Proof** (`citadel_wire/tests/peer_relay_tunnel.rs`, in memory):
+- Two endpoints complete their own QUIC handshake through the plane and see each other's certificate digests, so the sealed probe can bind the route (S3).
+- 200 kB crosses both ways intact while the 2 Mbit/s tunnel cap drops the excess and QUIC recovers it.
+- A volunteer that flips one bit per frame gets no connection formed.
+
+**S3 needs no new code.** The pair's inner connection presents the same `QuicIdentity` as a direct one, and `QUIC_CERT_BINDING_SINCE`'s sealed probe already names the digests each end sees.
+
+**Mobile web as a volunteer (owner decision V6).** It is feasible, with code evidence:
+- **The browser's direct paths are WebRTC.** An in-page agent's direct path is `peer/webrtc_path`, "between two browsers, or a browser and a native node". Native nodes have a WebRTC end too (`misc/native_rtc.rs`).
+- **The datagram channel suits opaque frames.** Its datagram channel is unordered, zero-retransmit and pre-negotiated (`misc/wasm_rtc.rs`, `set_ordered(false)`, `set_max_retransmits(0)`). It already backs the UDP subsystem (`udp_internal_interface/wasm.rs`) and carries messages up to `DATAGRAM_LEN` (64 KiB). Tunnel frames ride it unchanged.
+- **The in-page forwarder** is the same `ForwardingPlane` with a `Leg` over `RtcChannelSender`:
+  - **backlog** = `(RTCDataChannel.bufferedAmount, 2 × MAX_BUFFERED)`, so it sheds past the channel's own 4 KiB readiness threshold;
+  - **send** = `send_with_u8_array`.
+  - `RtcChannelSender` gains a `backlog()` method for this (VR3).
+- **The browser leg's datagram size is reported as 1252,** not 64 KiB. A larger message is split by SCTP, and on an unreliable channel losing any piece loses the message.
+  - The inner MTU is then 1247, at or above QUIC's 1200.
+  - On paths under about 1,300 bytes of IP MTU, SCTP still splits each datagram in two, doubling its loss exposure. The owner rule (§2.6) keeps such a volunteer from being selected unless it still measures best.
+- **Limits that remain:**
+  - **Endpoints stay native in v1.** A browser can forward but not be a tunnel endpoint, because the inner QUIC needs quinn on a native runtime (`peer_relay` is `cfg(not(target_family = "wasm"))`).
+  - **Backgrounded tabs stop forwarding.** A mobile browser suspends a backgrounded tab, and with it the forwarding; the tunnel then fails over (§2.5) to the warm TURN allocation.
 
 ### 2.5 Failover
 

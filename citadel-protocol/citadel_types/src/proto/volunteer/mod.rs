@@ -13,6 +13,12 @@ mod bucket_tests;
 mod config;
 #[cfg(test)]
 mod config_tests;
+pub mod frame;
+#[cfg(test)]
+mod frame_tests;
+mod plane;
+#[cfg(test)]
+mod plane_tests;
 mod requests;
 #[cfg(test)]
 mod requests_tests;
@@ -24,6 +30,7 @@ mod tunnel_types;
 pub use admission::{admit, Admission, LegState, TunnelAsk, VolunteerRefusal, WireAnswer};
 pub use bucket::TokenBucket;
 pub use config::{PeerRelayUse, RelayScope, VolunteerConfigError, VolunteerRelayConfig};
+pub use plane::{ForwardingPlane, Leg, PlaneOutcome};
 pub use requests::RequestLimiter;
 pub use tunnel_table::TunnelTable;
 pub use tunnel_types::{
