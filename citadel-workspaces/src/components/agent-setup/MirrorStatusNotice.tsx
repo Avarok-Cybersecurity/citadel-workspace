@@ -11,7 +11,7 @@ import { X } from 'lucide-react';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { restartPhase } from '@/lib/agent-update/restart-phase';
 import type { RestartPhase } from '@/lib/agent-update/restart-flow';
-import { mirrorNotice, updateInFlight, type MirrorNotice } from '@/lib/mobile-onboarding/mirror-notice';
+import { mirrorNotice, updateInFlight, UPDATE_LANDING_COPY, type MirrorNotice } from '@/lib/mobile-onboarding/mirror-notice';
 import type { MirrorStatus, MirrorStatusSource } from '@/lib/mobile-onboarding/mirror-status';
 import { updateProgress, type UpdateProgress } from '@/lib/pwa/update-progress';
 import { AGENT_GRACE_MS } from '@/lib/reconnect/agent-grace';
@@ -60,7 +60,7 @@ export function MirrorStatusNotice({ status }: { status: MirrorStatusSource }): 
   if (said === 'none' || hidden) return null;
   return (
     <div data-testid="agent-not-copying" data-reason={said} role="status" className="fixed bottom-4 left-4 right-4 z-50 mx-auto flex max-w-md items-center gap-2 rounded-md border border-border bg-background pl-4 text-sm text-foreground shadow-md">
-      <p className="flex-1 py-2">{said === 'update-landing' ? COPY.updateLanding : COPY.notice}</p>
+      <p className="flex-1 py-2">{said === 'update-landing' ? UPDATE_LANDING_COPY : COPY.notice}</p>
       <button type="button" aria-label={COPY.dismissLabel} onClick={(): void => setHidden(true)} className={TARGET}>
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

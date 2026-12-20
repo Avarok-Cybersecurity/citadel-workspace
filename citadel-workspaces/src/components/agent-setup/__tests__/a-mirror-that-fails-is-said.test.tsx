@@ -13,6 +13,7 @@ import { restartPhase } from '@/lib/agent-update/restart-phase';
 import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { agentSide } from '@/lib/update/agent-side';
 import { NO_AGENT_SIDE } from '@/lib/update/update-surface';
+import { UPDATE_LANDING_COPY } from '@/lib/mobile-onboarding/mirror-notice';
 import { MIRROR_NOTICE_GRACE_MS, MirrorStatusNotice } from '../MirrorStatusNotice';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 40_000n };
@@ -39,7 +40,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('copying the installed agent back into this browser', () => {
   it('the copy is the owner\'s, to the letter', () => {
-    expect(AGENT_SETUP_COPY.notCopying.updateLanding).toBe(UPDATE);
+    expect(UPDATE_LANDING_COPY).toBe(UPDATE);
     expect(AGENT_SETUP_COPY.notCopying.notice).toBe(PLAIN);
   });
 

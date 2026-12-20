@@ -12,6 +12,13 @@
  * The update's words are never used for the second kind: they would be false there.
  */
 
+/**
+ * What is said while an update is the reason: the owner's wording, to the letter (2026-12-20),
+ * straight apostrophe included. Here, not in agent-setup-copy.ts, so it loads with the notice
+ * and not with the landing page.
+ */
+export const UPDATE_LANDING_COPY: string = 'A live update is about to land; your work won\'t be interrupted. Speed ahead!';
+
 export type MirrorNotice = 'none' | 'update-landing' | 'not-copying';
 
 /** What says an update is in flight (lib/update, lib/agent-update). */
