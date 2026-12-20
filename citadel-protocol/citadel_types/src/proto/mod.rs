@@ -70,6 +70,7 @@ pub use smoothed_rtt::SmoothedRtt;
 pub use stage_order::{StageOrder, StageOrders};
 pub use transfer_failure::TransferFailure;
 pub use turn_preference::TurnPreference;
+pub use volunteer_rule::{relay_floor, volunteer_beats_relay};
 
 #[derive(Copy, Clone, Serialize, Deserialize, Debug)]
 #[cfg_attr(feature = "typescript", derive(TS))]

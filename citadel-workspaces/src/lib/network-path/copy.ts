@@ -71,6 +71,7 @@ export const WARNING_COPY: Readonly<{ [K in PathWarning]: string }> = {
   pinned_path_failing: 'Your pinned path is failing. {cls} to {peer} may not get through.',
   pinned_path_below_floor: 'Your pinned path is below the quality floor. {cls} to {peer} may stutter or stall.',
   no_working_alternative: 'This path is in trouble and no other path to {peer} works right now.',
+  waiting_for_peer: 'Waiting for {peer} to agree to the volunteer route. {cls} stays on its current path until then.',
 };
 
 /** A node's name in a hop list: "You", or a volunteer without the "(volunteer)" a card may carry. */

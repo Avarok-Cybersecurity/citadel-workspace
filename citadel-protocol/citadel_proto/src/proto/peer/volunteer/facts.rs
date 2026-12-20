@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use citadel_io::RwLock;
 use citadel_types::proto::volunteer::{LegState, PeerDirectory, RelayScope};
+use citadel_types::proto::PathMeasurement;
 
 use crate::constants::{protocol_version_at_least, PEER_RELAY_SINCE};
 
@@ -30,6 +31,9 @@ pub type TrustedNodeCheck = Arc<dyn Fn(u64, &str) -> bool + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct LivePeers {
     peers: Arc<RwLock<HashMap<u64, PeerFacts>>>,
+    /// Each direct leg's measured loss, kept apart from the facts: it moves with every reading,
+    /// and no leg decision turns on it, only relay health (`relay_fault`).
+    leg_loss: Arc<RwLock<HashMap<u64, f64>>>,
     trusted: Arc<RwLock<Option<TrustedNodeCheck>>>,
 }
 
@@ -37,6 +41,7 @@ impl LivePeers {
     pub(crate) fn new(trusted: Option<TrustedNodeCheck>) -> Self {
         Self {
             peers: Arc::default(),
+            leg_loss: Arc::default(),
             trusted: Arc::new(RwLock::new(trusted)),
         }
     }
@@ -53,6 +58,25 @@ impl LivePeers {
 
     pub(crate) fn remove(&self, peer: u64) {
         self.peers.write().remove(&peer);
+        self.leg_loss.write().remove(&peer);
+    }
+
+    /// The loss measured on the direct leg to `peer`, or `None` for none.
+    pub(crate) fn set_leg_loss(&self, peer: u64, loss_pct: Option<f64>) {
+        let mut held = self.leg_loss.write();
+        match loss_pct {
+            Some(loss) => drop(held.insert(peer, loss)),
+            None => drop(held.remove(&peer)),
+        }
+    }
+
+    /// The leg to `peer` as relay health weighs it: its loss alone, while direct.
+    pub(crate) fn leg_measurement(&self, peer: u64) -> PathMeasurement {
+        let direct = self.get(peer).is_some_and(|f| f.direct);
+        PathMeasurement {
+            loss_pct: self.leg_loss.read().get(&peer).copied().filter(|_| direct),
+            ..PathMeasurement::NONE
+        }
     }
 
     fn get(&self, peer: u64) -> Option<PeerFacts> {

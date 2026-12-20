@@ -5,7 +5,9 @@
 //! no one's device. A pin may still choose it; this rule is for automatic selection only.
 
 use super::path_rank::clears_margins;
-use super::{Candidate, PathSwitchConfig, RankedPath};
+use std::time::Duration;
+
+use super::{Candidate, PathMeasurement, PathSwitchConfig, RankedPath};
 
 /// Whether `volunteer` may be selected automatically over every one of `others`: it is measured,
 /// and against each other path it is better past `cfg`'s margins on round trip and no worse on
@@ -48,6 +50,37 @@ pub(super) fn admissible<'a>(
         .collect()
 }
 
+/// A lower bound of the server relay's quality from this end's own server link: a relayed packet
+/// crosses that link both ways at least, and a path loses at least nothing. Measured against it,
+/// a volunteer is never favoured over what the relay may really do.
+pub fn relay_floor(c2s_srtt: Duration) -> PathMeasurement {
+    PathMeasurement {
+        rtt: Some(c2s_srtt),
+        loss_pct: Some(0.0),
+        ..PathMeasurement::NONE
+    }
+}
+
+/// Whether to leave the server relay for a volunteer measured as `volunteer`: an established
+/// upgrade, as leaving the relay for Direct or TURN is, so it does not wait for opportunistic
+/// upgrades. The owner's rule still governs, against the relay's lower bound from `c2s_srtt`: the
+/// volunteer must beat it past the margins and lose no more. No server round trip yet, no move.
+pub fn volunteer_beats_relay(
+    volunteer: &PathMeasurement,
+    c2s_srtt: Option<Duration>,
+    cfg: &PathSwitchConfig,
+) -> bool {
+    let Some(srtt) = c2s_srtt else {
+        return false;
+    };
+    let candidate = |class, m: &PathMeasurement| Candidate {
+        class,
+        quality: m.quality(m.measured_for),
+    };
+    let relay = candidate(RankedPath::ServerRelay, &relay_floor(srtt));
+    volunteer_may_win(&candidate(RankedPath::Volunteer, volunteer), &[&relay], cfg)
+}
+
 #[cfg(test)]
 #[path = "volunteer_rule_tests.rs"]
 mod tests;
@@ -55,3 +88,7 @@ mod tests;
 #[cfg(test)]
 #[path = "volunteer_rule_upgrade_tests.rs"]
 mod upgrade_tests;
+
+#[cfg(test)]
+#[path = "volunteer_rule_relay_tests.rs"]
+mod relay_tests;

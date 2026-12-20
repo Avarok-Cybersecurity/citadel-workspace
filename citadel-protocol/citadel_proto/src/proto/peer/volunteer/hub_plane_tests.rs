@@ -17,7 +17,7 @@ use citadel_wire::udp_traversal::peer_relay::{TunnelOutlet, PEER_RELAY_REMOTE_AD
 
 use crate::proto::link::p2p::direct::accept_one;
 use crate::proto::link::p2p::volunteer_route::agree_route;
-use crate::proto::link::p2p::volunteer_route_keep::confirm_taken;
+use crate::proto::link::p2p::volunteer_route_take::confirm_taken;
 use crate::proto::misc::native_connect::{p2p_connect_over_tunnel, p2p_listener_over_tunnel};
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;

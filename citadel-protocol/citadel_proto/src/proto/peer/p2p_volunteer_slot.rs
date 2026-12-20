@@ -7,9 +7,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use citadel_io::time::Instant;
+use citadel_io::tokio::sync::watch;
 use citadel_io::Mutex;
 use citadel_types::proto::volunteer::TunnelRoute;
 use citadel_types::proto::{LinkEstimator, PathClasses};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default)]
 struct HeldState {
@@ -21,11 +23,23 @@ struct HeldState {
     epoch: u64,
 }
 
+/// What one end tells the other of the route it holds through `forwarder`: whether its
+/// selection wants it. The stage runs only once both ends want the same route.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct RouteWant {
+    pub(crate) forwarder: u64,
+    pub(crate) wanted: bool,
+}
+
 pub(crate) struct VolunteerSlot {
     state: Mutex<HeldState>,
     /// Whether this end's selection wants the route through a volunteer: set each tick by the
     /// class that governs the connection, held or not.
     wanted: AtomicBool,
+    /// What this end tells the peer, derived from the held route and `wanted` on each change.
+    mine: watch::Sender<Option<RouteWant>>,
+    /// What the peer last told this end.
+    theirs: Mutex<Option<RouteWant>>,
     origin: Instant,
 }
 
@@ -34,6 +48,8 @@ impl Default for VolunteerSlot {
         Self {
             state: Mutex::default(),
             wanted: AtomicBool::new(false),
+            mine: watch::Sender::new(None),
+            theirs: Mutex::new(None),
             origin: Instant::now(),
         }
     }
@@ -65,6 +81,8 @@ impl VolunteerSlot {
             epoch,
             ..Default::default()
         };
+        drop(state);
+        self.announce();
         epoch
     }
 
@@ -83,6 +101,8 @@ impl VolunteerSlot {
             epoch,
             ..Default::default()
         };
+        drop(state);
+        self.announce();
     }
 
     /// The volunteer is winding route `epoch` down.
@@ -97,7 +117,6 @@ impl VolunteerSlot {
         }
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "relay health reads it (DP5)"))]
     pub(crate) fn forwarder(&self) -> Option<u64> {
         self.state.lock().held.map(|(forwarder, _)| forwarder)
     }
@@ -127,17 +146,56 @@ impl VolunteerSlot {
     /// What this end's selection now wants of the route through a volunteer.
     pub(crate) fn want(&self, wanted: bool) {
         self.wanted.store(wanted, Ordering::Relaxed);
+        self.announce();
     }
 
-    /// Whether this end's next attempt runs the PeerRelay stage: its selection wants the route,
-    /// and a route is held that is not winding down. A session that never opted in holds none.
+    /// What this end tells the peer, as it changes.
     #[cfg_attr(
         target_family = "wasm",
-        expect(dead_code, reason = "a browser's pairs run no manager")
+        expect(dead_code, reason = "a browser's pairs exchange no route wants")
     )]
+    pub(crate) fn mine(&self) -> watch::Receiver<Option<RouteWant>> {
+        self.mine.subscribe()
+    }
+
+    /// The peer told this end what it wants of the route it holds.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(dead_code, reason = "a browser's pairs exchange no route wants")
+    )]
+    pub(crate) fn peer_told(&self, theirs: RouteWant) {
+        *self.theirs.lock() = Some(theirs);
+    }
+
+    /// Whether this end's next attempt runs the PeerRelay stage: both ends want the route this
+    /// end holds, and it is not winding down. A session that never opted in holds none.
     pub(crate) fn takes_stage(&self) -> bool {
+        self.wants_held() && self.peer_wants_held()
+    }
+
+    /// This end wants its held route and the peer has not agreed: the stage waits, and the
+    /// connection keeps the path it is on.
+    pub(crate) fn waiting_for_peer(&self) -> bool {
+        self.wants_held() && !self.peer_wants_held()
+    }
+
+    fn wants_held(&self) -> bool {
         let state = self.state.lock();
         self.wanted.load(Ordering::Relaxed) && state.held.is_some() && !state.closing
+    }
+
+    fn peer_wants_held(&self) -> bool {
+        let forwarder = self.forwarder();
+        let theirs = *self.theirs.lock();
+        theirs.is_some_and(|t| t.wanted && Some(t.forwarder) == forwarder)
+    }
+
+    fn announce(&self) {
+        let forwarder = self.forwarder();
+        let wanted = self.wanted.load(Ordering::Relaxed);
+        let now = forwarder.map(|forwarder| RouteWant { forwarder, wanted });
+        self.mine
+            .send_if_modified(|told| std::mem::replace(told, now) != now);
     }
 
     /// The held route as selection sees it; `None` when no route is held.

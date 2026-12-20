@@ -14,6 +14,8 @@ pub(crate) const VOLUNTEER_CONTROL: Topic = Topic::new(0x5032_000F);
 pub(crate) const VOLUNTEER_ROUTE: Topic = Topic::new(0x5032_0010);
 /// The route through a tunnel confirms its QUIC certificates here, apart from any stage's.
 pub(crate) const VOLUNTEER_ROUTE_BINDING: Topic = Topic::new(0x5032_0011);
+/// Each end tells the other whether it wants the route they hold (`link::p2p::volunteer_wants`).
+pub(crate) const VOLUNTEER_ROUTE_WANT: Topic = Topic::new(0x5032_0012);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum VolunteerWire {

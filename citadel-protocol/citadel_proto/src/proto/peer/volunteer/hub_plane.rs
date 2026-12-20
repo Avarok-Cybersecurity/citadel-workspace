@@ -13,9 +13,10 @@ use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use citadel_io::Mutex;
 use citadel_types::proto::volunteer::frame::{classify, Framed, TUNNEL_HEADER_LEN};
 use citadel_types::proto::volunteer::{
-    forwarders_to_try, AvoidedVolunteers, Leg, PeerRelayUse, PlaneOutcome, TunnelEnd, VolunteerNode,
+    forwarders_to_try, relay_fault, AvoidedVolunteers, Leg, PeerRelayUse, PlaneOutcome, TunnelEnd,
+    VolunteerNode,
 };
-use citadel_types::proto::PathClasses;
+use citadel_types::proto::{PathClasses, PathMeasurement};
 use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
 
 use super::super::driver::DriverInput;
@@ -86,6 +87,24 @@ impl VolunteerHub {
         let volunteers = self.plane.node.lock().adverts().volunteers();
         let now = self.plane.epoch.elapsed();
         forwarders_to_try(target, &volunteers, &self.peers, avoided, now)
+    }
+
+    /// Relay health: avoids `forwarder` for `target` when the `route` through it loses heavily
+    /// while the leg to it stays clean (`relay_fault`). True when it did.
+    pub(crate) fn avoid_if_faulty(
+        &self,
+        avoided: &mut AvoidedVolunteers,
+        forwarder: u64,
+        target: u64,
+        route: &PathMeasurement,
+        sustain: std::time::Duration,
+    ) -> bool {
+        let leg = self.peers.leg_measurement(forwarder);
+        let fault = relay_fault(route, &leg, sustain);
+        if fault {
+            avoided.avoid(forwarder, target, self.plane.epoch.elapsed());
+        }
+        fault
     }
 
     /// Asks `forwarder` for a tunnel to `target` carrying `classes`, under the requester's limits.

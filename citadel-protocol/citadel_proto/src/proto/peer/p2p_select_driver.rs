@@ -23,13 +23,16 @@ use citadel_io::time::Instant;
 use citadel_types::proto::volunteer::bypasses_dwell;
 use citadel_types::proto::{
     PathHealth, PathMeasurement, PathRanking, PathSelector, PathSwitchConfig, PathView, RankedPath,
-    TrafficClass,
+    SelectWarning, TrafficClass,
 };
 
 use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
-pub(crate) use super::p2p_select_paths::{current_path, reachable, with_volunteer, SelectFacts};
+pub(crate) use super::p2p_select_paths::{
+    agreed_move, current_path, established_volunteer, reachable, with_volunteer, SelectFacts,
+};
 use super::p2p_select_standby::{observe_standby, with_standby};
+use crate::proto::state_container::SharedRtt;
 
 /// How often the selectors look at the connection when nothing has changed.
 pub(crate) const TICK: Duration = Duration::from_secs(2);
@@ -73,12 +76,19 @@ pub(crate) fn spawn(
     ranking: PathRanking,
     cfg: PathSwitchConfig,
     facts: SelectFacts,
+    c2s: SharedRtt,
 ) {
     cell.select_slot().set_policy(ranking.clone(), cfg.clone());
-    spawn!(drive(cell, ranking, cfg, facts));
+    spawn!(drive(cell, ranking, cfg, facts, c2s));
 }
 
-async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, facts: SelectFacts) {
+async fn drive(
+    cell: P2pPathCell,
+    ranking: PathRanking,
+    cfg: PathSwitchConfig,
+    facts: SelectFacts,
+    c2s: SharedRtt,
+) {
     let started = Instant::now();
     let control = PathControl::new(cell.clone());
     let mut selectors = [
@@ -117,6 +127,7 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
         let now = started.elapsed();
         let mut published = cell.selections();
         let mut wanted = None;
+        let waiting = cell.volunteer_slot().waiting_for_peer();
         for selector in &mut selectors {
             let traffic = selector.traffic();
             let pin = match traffic {
@@ -138,14 +149,24 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
                 traffic,
             );
             let step = selector.step(now, &current, &others, &ranking, &cfg);
-            published.set(traffic, step.selection);
+            let mut selection = step.selection;
             if traffic == governing {
                 wanted = step.move_to;
+                let route = others.iter().find(|v| v.path == RankedPath::Volunteer);
+                let srtt = c2s.lock().get();
+                if wanted.is_none() && established_volunteer(current.path, pin, route, srtt, &cfg) {
+                    wanted = Some(RankedPath::Volunteer);
+                }
+                if waiting {
+                    selection.warning = Some(SelectWarning::WaitingForPeer);
+                }
             }
+            published.set(traffic, selection);
         }
         cell.select_slot().publish(published);
-        cell.volunteer_slot()
-            .want(wanted == Some(RankedPath::Volunteer));
+        let volunteer = cell.volunteer_slot();
+        volunteer.want(wanted == Some(RankedPath::Volunteer));
+        let wanted = agreed_move(wanted, volunteer.takes_stage());
         let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
         if let Some(action) = wanted
             .and_then(|to| move_for(status, to, movable))

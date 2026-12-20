@@ -68,6 +68,8 @@ pub enum PathWarning {
     PinnedPathBelowFloor,
     /// The path needs replacing and no other path works.
     NoWorkingAlternative,
+    /// The route through a volunteer waits for the peer to want it too.
+    WaitingForPeer,
 }
 
 /// The path one class of a peer's traffic takes.

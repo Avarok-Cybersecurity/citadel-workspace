@@ -592,8 +592,12 @@ pub(super) struct NetworkStats {
     pub(super) jitter_ns: Option<i64>,
     pub(super) rtt_ns: Option<i64>,
     /// The C2S link's round trip, smoothed over every keep-alive measurement.
-    pub(super) srtt: citadel_types::proto::SmoothedRtt,
+    pub(super) srtt: SharedRtt,
 }
+
+/// The C2S round trip, shared with the selection of each peer connection, which measures the
+/// server relay's lower bound from it (`volunteer_beats_relay`).
+pub(crate) type SharedRtt = std::sync::Arc<citadel_io::Mutex<citadel_types::proto::SmoothedRtt>>;
 
 pub(crate) struct OutboundTransmitterContainer<R: Ratchet> {
     pub(crate) burst_transmitter: ObjectTransmitter<R>,

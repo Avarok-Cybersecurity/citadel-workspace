@@ -11,7 +11,7 @@ use citadel_types::proto::{
     PathSwitchConfig, PathView, RankedPath, TrafficClass,
 };
 
-use super::with_volunteer;
+use super::{agreed_move, established_volunteer, with_volunteer};
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathStatus};
 use crate::proto::peer::p2p_select_driver::{move_for, Move};
 
@@ -152,4 +152,54 @@ fn a_pin_takes_the_route_and_the_upgrade_carries_it() {
         closed: false,
     };
     assert_eq!(move_for(on_relay, Volunteer, false), Some(Move::Upgrade));
+}
+
+fn working(measurement: PathMeasurement) -> PathView {
+    PathView {
+        path: Volunteer,
+        health: PathHealth::Working,
+        measurement,
+    }
+}
+
+#[test]
+fn off_the_relay_a_volunteer_beating_its_lower_bound_is_an_established_upgrade() {
+    let cfg = PathSwitchConfig::OWNER_DEFAULT;
+    let srtt = Some(Duration::from_millis(200));
+    let good = working(measured(40, 0.0));
+    assert!(established_volunteer(
+        ServerRelay,
+        None,
+        Some(&good),
+        srtt,
+        &cfg
+    ));
+    assert!(
+        !established_volunteer(Direct, None, Some(&good), srtt, &cfg),
+        "only off the relay"
+    );
+    let pinned = Some(ServerRelay);
+    assert!(
+        !established_volunteer(ServerRelay, pinned, Some(&good), srtt, &cfg),
+        "a pin rules"
+    );
+    let draining = PathView {
+        health: PathHealth::Draining(citadel_types::proto::DrainReason::VolunteerWithdrawing),
+        ..good
+    };
+    assert!(!established_volunteer(
+        ServerRelay,
+        None,
+        Some(&draining),
+        srtt,
+        &cfg
+    ));
+    assert!(!established_volunteer(ServerRelay, None, None, srtt, &cfg));
+}
+
+#[test]
+fn a_move_onto_the_volunteer_waits_for_both_ends_and_others_do_not() {
+    assert_eq!(agreed_move(Some(Volunteer), false), None, "keeps its path");
+    assert_eq!(agreed_move(Some(Volunteer), true), Some(Volunteer));
+    assert_eq!(agreed_move(Some(Direct), false), Some(Direct));
 }

@@ -24,6 +24,8 @@ pub(crate) mod pair;
 mod pair_fixtures;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod pair_tests;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod relay_health_tests;
 pub(crate) mod wire;
 #[cfg(test)]
 mod wire_tests;

@@ -125,6 +125,7 @@ pub(crate) async fn serve(
                 if hub.peers.update(peer, facts_of(&cell, peer_version)) {
                     hub.input(DriverInput::LegsChanged);
                 }
+                hub.peers.set_leg_loss(peer, leg_loss_of(&cell));
             }
         }
     }
@@ -132,6 +133,12 @@ pub(crate) async fn serve(
 }
 
 /// The peer's facts as its path cell holds them now.
+/// The loss of the pair's direct route, as relay health weighs a tunnel over it; `None` off one.
+pub(crate) fn leg_loss_of(cell: &P2pPathCell) -> Option<f64> {
+    let direct = cell.get() == P2pPath::Direct;
+    cell.measurement().loss_pct.filter(|_| direct)
+}
+
 pub(crate) fn facts_of(cell: &P2pPathCell, version: Option<u32>) -> PeerFacts {
     PeerFacts {
         version,

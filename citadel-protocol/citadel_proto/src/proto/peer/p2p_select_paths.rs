@@ -4,7 +4,8 @@
 
 use citadel_types::proto::volunteer::{volunteer_view, TunnelRoute};
 use citadel_types::proto::{
-    PathClasses, PathHealth, PathMeasurement, PathView, RankedPath, TrafficClass,
+    volunteer_beats_relay, PathClasses, PathHealth, PathMeasurement, PathSwitchConfig, PathView,
+    RankedPath, TrafficClass,
 };
 
 use super::p2p_outcome::{PathAttemptOutcome, PathStage};
@@ -108,6 +109,29 @@ pub(crate) fn with_volunteer(
         others.extend(route.and_then(|route| volunteer_view(route, plan, traffic)));
     }
     others
+}
+
+/// Whether to leave the server relay for the held route through a volunteer on its measure alone:
+/// an established upgrade (`volunteer_beats_relay`), as leaving the relay for Direct or TURN is.
+/// Only off the relay, never against a pin of the class, and only for a route that works.
+pub(crate) fn established_volunteer(
+    current: RankedPath,
+    pin: Option<RankedPath>,
+    route: Option<&PathView>,
+    c2s_srtt: Option<std::time::Duration>,
+    cfg: &PathSwitchConfig,
+) -> bool {
+    current == RankedPath::ServerRelay
+        && pin.is_none()
+        && route.is_some_and(|v| {
+            v.health == PathHealth::Working && volunteer_beats_relay(&v.measurement, c2s_srtt, cfg)
+        })
+}
+
+/// The move selection may act on: a move onto the route through a volunteer waits until both
+/// ends want it (`takes_stage`), and meanwhile the connection keeps the path it is on.
+pub(crate) fn agreed_move(wanted: Option<RankedPath>, takes_stage: bool) -> Option<RankedPath> {
+    wanted.filter(|to| *to != RankedPath::Volunteer || takes_stage)
 }
 
 #[cfg(test)]

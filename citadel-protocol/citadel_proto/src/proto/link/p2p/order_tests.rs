@@ -68,7 +68,7 @@ fn ordering_neither_adds_nor_drops_a_stage() {
 mod volunteer {
     use super::*;
     use crate::proto::peer::p2p_plan::execution_plan;
-    use crate::proto::peer::p2p_volunteer_slot::VolunteerSlot;
+    use crate::proto::peer::p2p_volunteer_slot::{RouteWant, VolunteerSlot};
     use citadel_types::proto::{EffectivePlan, PathClass, PathClasses, PathKind, PlannedPath};
 
     fn stamped(peer_relay: bool) -> EffectivePlan {
@@ -126,12 +126,17 @@ mod volunteer {
     }
 
     #[test]
-    fn the_stage_runs_only_while_this_end_wants_a_route_it_holds() {
+    fn the_stage_runs_only_while_both_ends_want_a_route_this_end_holds() {
         let slot = VolunteerSlot::default();
         let classes = PathClasses::of(&[PathClass::Control, PathClass::Msg]);
         let _ = slot.held(2, classes);
         assert!(!slot.takes_stage(), "held but not wanted");
         slot.want(true);
+        assert!(!slot.takes_stage(), "the peer has not agreed");
+        slot.peer_told(RouteWant {
+            forwarder: 2,
+            wanted: true,
+        });
         assert!(slot.takes_stage());
         let kept = volunteer_stage(core_plan(true, true), slot.takes_stage());
         assert!(stages(&kept).contains(&PathStage::PeerRelay));
@@ -152,6 +157,13 @@ mod volunteer {
         let _ = cell
             .volunteer_slot()
             .held(2, PathClasses::of(&[PathClass::Msg]));
+        let first = rendezvous(&app, &cell, &plan, true).await.ok().unwrap();
+        assert_eq!(first, core_plan(false, true), "the peer has not agreed");
+        let agreed = RouteWant {
+            forwarder: 2,
+            wanted: true,
+        };
+        cell.volunteer_slot().peer_told(agreed);
         let first = rendezvous(&app, &cell, &plan, true).await.ok().unwrap();
         assert_eq!(first, plan);
     }

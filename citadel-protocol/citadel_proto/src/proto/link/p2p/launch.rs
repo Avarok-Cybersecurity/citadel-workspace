@@ -143,6 +143,7 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
         ranking,
         session.session_manager.path_switch_config(),
         crate::proto::peer::p2p_select_driver::SelectFacts::of(&plan),
+        inner_state!(session.state_container).c2s_rtt(),
     );
     #[cfg(not(target_family = "wasm"))]
     let managed = managed.map(|pending| pending.with_plan(plan.clone(), needs_turn, turn));

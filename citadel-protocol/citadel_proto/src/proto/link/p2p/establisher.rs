@@ -89,7 +89,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         let ctx = &self.ctx;
         let at = stage.stage;
         if at == PathStage::PeerRelay {
-            return super::volunteer_route_keep::take_stage(ctx, stage, self.clock.now()).await;
+            return super::volunteer_route_take::take_stage(ctx, stage, self.clock.now()).await;
         }
         let binding = QuicBinding::new(ctx.quic_proof).map_err(|e| failed(at, link_failure(e)))?;
         let local = binding.identity.digest();
