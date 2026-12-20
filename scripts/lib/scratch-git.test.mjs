@@ -6,8 +6,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pushTargetProblem, pushedRemote, scratchEnv, scratchGit, subcommandAt } from './scratch-git.mjs';
@@ -25,6 +25,22 @@ test('the scratch environment drops every outer git option and repository locato
   const keys = Object.keys(env).filter((k) => k.startsWith('GIT_CONFIG_KEY_')).map((k) => env[k]);
   assert.ok(keys.includes('credential.helper') && env[`GIT_CONFIG_VALUE_${keys.indexOf('credential.helper')}`] === '');
   assert.ok(keys.includes('protocol.allow'));
+});
+
+test('a scratch commit starts no background maintenance that could outlive the test', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'scratch-maint-')));
+  try {
+    const { git, env } = scratchGit(root);
+    git(root, 'init', '-q', '-b', 'master');
+    writeFileSync(join(root, 'a'), 'a\n');
+    git(root, 'add', 'a');
+    const run = spawnSync('git', ['commit', '-q', '-m', 'a'], { cwd: root, env: { ...env, GIT_TRACE: '1' }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stderr, /built-in: git commit/, 'the trace must be captured, or the check below sees nothing');
+    assert.doesNotMatch(run.stderr, /maintenance run/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('a push target must be a local path inside the scratch directory', () => {

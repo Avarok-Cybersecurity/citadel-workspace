@@ -1,0 +1,88 @@
+package citadel.common@1;
+
+/// A hostname this deployment serves or reaches. Environment-specific: never written in code.
+type Hostname = string @len(1..253) @pattern("^[a-z0-9.-]+$") @class(host) @deployment;
+/// A deployment value two environments may hold alike (the CF account, the shared bot-check widget).
+type SharedHost = string @len(1..253) @pattern("^[a-z0-9.:-]+$") @class(host) @deployment @shared;
+/// `host:port` of a STUN server. Production and staging use the same public ones.
+type StunServer = string @len(3..260) @pattern("^[a-z0-9.-]+:[0-9]+$") @class(host) @deployment @shared;
+/// A Cloudflare-style resource name: a Worker, a database.
+type ResourceName = string @len(1..63) @pattern("^[a-z][a-z0-9-]*$") @class(enum) @deployment;
+type ResourceId = string @len(1..64) @pattern("^[a-z0-9-]+$") @class(id) @deployment;
+type SharedId = string @len(1..64) @pattern("^[A-Za-z0-9_-]+$") @class(id) @deployment @shared;
+/// A switch rendered as the `"on"`/`"off"` the Worker reads.
+type Switch = string @pattern("^(on|off)$") @class(enum);
+type Seconds = u64 @unit("s") @class(count);
+
+/// A member's client id. P10: operators may carry it in the ops plane, or hide it per profile.
+type Cid = u64 @class(id) @hideable;
+/// A member's user name. P10: may be carried, or hidden per profile.
+type Username = string @len(1..256) @class(personal) @hideable;
+/// A caller's network address. P10: may be carried, or hidden per profile.
+type ClientIp = string @len(2..64) @class(personal) @hideable;
+
+/// Where an environment's code comes from (deploy/contract rules.mjs sourceProblems).
+record Source {
+  kind: string @pattern("^(main-head|pointer|working-tree|image-tag)$") @class(enum),
+  pointer: option<string @pattern("^deploy/environments/[a-z][a-z0-9-]*[.]json$") @class(enum)>,
+  verified_by: option<string @pattern("^[a-z][a-z0-9-]*$") @class(enum)>,
+  tag: option<string @pattern("^[A-Za-z0-9._-]+$") @class(enum)>,
+}
+
+/// The environment, as deploy/contract reads it; tenant hosts and origins derive from the apex.
+record Environment {
+  label: string @pattern("^[a-z][a-z0-9-]*$") @class(enum),
+  apex: Hostname,
+  billing: bool @class(enum),
+  indexed: bool @class(enum),
+  source: Source,
+}
+
+record Argon { lanes: u32 @class(count), mem_kib: u32 @class(count), time_cost: u32 @class(count), }
+record PqKsf { mem_kib: u32 @class(count), iterations: u32 @class(count), lanes: u32 @class(count), }
+
+/// Sign-in and identity settings the Worker and the native kernel both read.
+record Identity {
+  /// Permanent once security keys are enrolled against it.
+  security_key_rp_id: Hostname,
+  registration_names: string @pattern("^(allow_legacy|require_canonical)$") @class(enum),
+  resume_max_lifetime_secs: Seconds,
+  /// When this environment's control-host key was made (unix seconds); only a control plane has one.
+  control_server_key_issued_at: option<u64 @class(count)>,
+  argon: Argon,
+  pq_ksf: PqKsf,
+}
+
+record Network {
+  loopback_agent_origin: string @pattern("^https://127[.]0[.]0[.]1:[0-9]+$") @class(host),
+  /// The local.<domain> bridge (b3), which has an end date; empty where there is none.
+  loopback_bridge_origin: string @pattern("^(wss://[a-z0-9.-]+:[0-9]+)?$") @class(host) @deployment @shared,
+  default_workspace_server: string @pattern("^([a-z0-9.-]+:[0-9]+)?$") @class(host),
+  tenant_path_routing: Switch,
+  tenant_diagnostics: Switch,
+}
+
+record Log { filter: string @len(1..256) @class(enum), }
+
+/// How the agent reaches members of this environment.
+record Agent {
+  distribution: string @pattern("^(release|ci-artifact|source)$") @class(enum),
+  data_dir: string @pattern("^[.]?[A-Za-z0-9_-]+$") @class(enum),
+}
+
+profile sections {
+  environment: Environment,
+  identity: Identity,
+  network: Network,
+  log: Log,
+  agent: Agent,
+}
+
+profile rules {
+  require every port;
+  distinct values;
+  binding.criticality == critical and not port.static implies binding.slo;
+  binding.slo implies binding.slo.objective >= 0.9999 or profile.name == local;
+  environment.billing == false implies ports.billing.adapter in [billing-off];
+  environment.indexed == true implies network.tenant_diagnostics == off;
+}

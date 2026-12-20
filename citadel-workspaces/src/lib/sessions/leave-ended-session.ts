@@ -23,3 +23,29 @@ export async function leaveEndedSession(io: LeaveIO, path: string, message: stri
   }
   io.tell(`${message} Your unsaved text is still here to copy; nothing you do on this page is saved.`, true);
 }
+
+export interface EndedNotice {
+  id: string;
+  title: string;
+  description: string;
+  duration: number;
+  action: { label: string; onClick: () => void };
+}
+
+/**
+ * The notice that says why, which stays until the user dismisses it.
+ *
+ * It is the one time the window says why it left, and the user was usually in
+ * the other window when it happened. With Sonner's 4 s default it was gone
+ * before they looked: two windows side by side are both "visible", so nothing
+ * paused it. The id keeps a repeat of the same notice from stacking.
+ */
+export function endedNotice(message: string): EndedNotice {
+  return {
+    id: `session-ended:${message}`,
+    title: 'Signed out',
+    description: message,
+    duration: Infinity,
+    action: { label: 'Dismiss', onClick: (): void => undefined },
+  };
+}

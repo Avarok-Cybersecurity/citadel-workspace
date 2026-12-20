@@ -24,7 +24,7 @@ use citadel_internal_service_connector::connector::WrappedSink;
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_test_common as common;
 use citadel_internal_service_test_common::node_settings::TestNode;
-use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::InternalServiceRequest;
 use citadel_sdk::prefabs::server::client_connect_listener::ClientConnectListenerKernel;
 use citadel_sdk::prelude::*;
 use futures::StreamExt;
@@ -175,30 +175,17 @@ pub async fn echoed_each_once(
         )
         .await?;
         tokio::time::sleep(every).await;
-        drain_echoes(stream, cid, &mut heard, Duration::ZERO).await;
+        each_once::drain_echoes(stream, cid, &mut heard, Duration::ZERO).await;
     }
     while heard.len() < count {
         let before = heard.len();
-        drain_echoes(stream, cid, &mut heard, Duration::from_secs(10)).await;
+        each_once::drain_echoes(stream, cid, &mut heard, Duration::from_secs(10)).await;
         if heard.len() == before {
             break;
         }
     }
     each_once::assert_each_once(tag, &heard, &sent);
     Ok(())
-}
-
-/// Collects the echoes waiting now, or within `patience` when none is.
-async fn drain_echoes(stream: &mut Stream, cid: u64, heard: &mut Vec<Vec<u8>>, patience: Duration) {
-    let mut wait = patience;
-    while let Ok(Some(response)) = tokio::time::timeout(wait, stream.next()).await {
-        if let InternalServiceResponse::MessageNotification(m) = response {
-            if m.cid == cid {
-                heard.push(m.message);
-            }
-        }
-        wait = Duration::from_millis(1);
-    }
 }
 
 /// Waits until `ready` holds of the edge, checking every 100 ms for up to `within`.
