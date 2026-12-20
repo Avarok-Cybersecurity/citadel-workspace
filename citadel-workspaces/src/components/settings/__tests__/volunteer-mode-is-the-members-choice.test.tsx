@@ -10,9 +10,12 @@ import { VolunteerRows } from '../VolunteerRows';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
 import { VOLUNTEER_COPY } from '@/lib/volunteer/copy';
+import type { VolunteerSettings } from 'citadel-internal-service-wasm-client';
+
+type Asked = Array<[string, Record<string, unknown>]>;
 
 const ALICE: bigint = 42n;
-const UNCHOSEN = { mode: { enabled: false, bandwidth: 'mbit5', help_with_calls: false }, relay_use: 'workspace' };
+const UNCHOSEN: VolunteerSettings = { mode: { enabled: false, bandwidth: 'mbit5', help_with_calls: false }, relay_use: 'workspace' };
 
 /** The agent's side: every request recorded; `refuse` answers sets with a failure. */
 function fakeAgent(opts: { canVolunteer: boolean; refuse: boolean; failReads?: number }): Array<[string, Record<string, unknown>]> {
@@ -55,7 +58,7 @@ describe('Volunteer Mode', () => {
   });
 
   it('turning it on is saved for the signed-in session and shows the controls', async () => {
-    const asked = fakeAgent({ canVolunteer: true, refuse: false });
+    const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false });
     render(<VolunteerRows resolveCid={signedIn} />);
     await waitFor((): void => expect(toggle()).not.toBeDisabled());
     fireEvent.click(toggle());
@@ -76,7 +79,7 @@ describe('Volunteer Mode', () => {
   });
 
   it('a read that failed says so and reads again when asked', async () => {
-    const asked = fakeAgent({ canVolunteer: true, refuse: false, failReads: 1 });
+    const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false, failReads: 1 });
     render(<VolunteerRows resolveCid={signedIn} />);
     await waitFor((): void => expect(screen.getByText(/store unreadable/)).toBeInTheDocument());
     expect(screen.queryByRole('switch')).toBeNull();
@@ -93,7 +96,7 @@ describe('Volunteer Mode', () => {
   });
 
   it("shows whom it helps from its own session's notifications, and Stop now only while it helps", async () => {
-    const asked = fakeAgent({ canVolunteer: true, refuse: false });
+    const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false });
     render(<VolunteerRows resolveCid={signedIn} />);
     await waitFor((): void => expect(toggle()).not.toBeDisabled());
     fireEvent.click(toggle());
@@ -106,18 +109,18 @@ describe('Volunteer Mode', () => {
     expect(screen.getByTestId('volunteer-recent')).toHaveTextContent('Started helping');
     fireEvent.click(screen.getByTestId('volunteer-stop'));
     await waitFor((): void => {
-      const sets = asked.filter(([v]) => v === 'SetVolunteerSettings');
+      const sets: Asked = asked.filter(([v]) => v === 'SetVolunteerSettings');
       expect((sets.at(-1)![1].settings as { mode: { enabled: boolean } }).mode.enabled).toBe(false);
     });
   });
 
   it('the consent to be carried can be refused', async () => {
-    const asked = fakeAgent({ canVolunteer: true, refuse: false });
+    const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false });
     render(<VolunteerRows resolveCid={signedIn} />);
     await waitFor((): void => expect(screen.getByTestId('peer-relay-consent-setting')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('radio', { name: /Never/ }));
     await waitFor((): void => {
-      const set = asked.find(([v]) => v === 'SetVolunteerSettings');
+      const set: Asked[number] | undefined = asked.find(([v]) => v === 'SetVolunteerSettings');
       expect((set?.[1].settings as { relay_use: string } | undefined)?.relay_use).toBe('never');
     });
   });

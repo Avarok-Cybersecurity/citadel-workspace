@@ -77,6 +77,6 @@ export function useVolunteerSettings(
     ).finally((): void => setSaving(false));
   }, [cid, settings, onSaved, onFailed]);
 
-  const reread = useCallback((): void => setReads((n: number): number => n + 1), []);
+  const reread: () => void = useCallback((): void => setReads((n: number): number => n + 1), []);
   return { settings, canVolunteer, activity, saving, error, update, reread };
 }

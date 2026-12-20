@@ -17,10 +17,10 @@ import { PeerRelayConsentRow } from './PeerRelayConsentRow';
 
 export function VolunteerRows({ resolveCid }: { resolveCid: () => Promise<bigint | null> }): JSX.Element | null {
   const { toast } = useToast();
-  const onSaved = useCallback((held: VolunteerSettings): void => { toast({ title: 'Settings saved', description: VOLUNTEER_COPY.saved(held.mode.enabled) }); }, [toast]);
+  const onSaved: (held: VolunteerSettings) => void = useCallback((held: VolunteerSettings): void => { toast({ title: 'Settings saved', description: VOLUNTEER_COPY.saved(held.mode.enabled) }); }, [toast]);
   // The toast's retry sends what was attempted through the hook's latest update.
-  const update = useRef<(next: VolunteerSettings) => void>((): void => undefined);
-  const onFailed = useCallback((message: string, attempted: VolunteerSettings): void => {
+  const update: React.MutableRefObject<(next: VolunteerSettings) => void> = useRef<(next: VolunteerSettings) => void>((): void => undefined);
+  const onFailed: (message: string, attempted: VolunteerSettings) => void = useCallback((message: string, attempted: VolunteerSettings): void => {
     recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { update.current(attempted); } }), { title: VOLUNTEER_COPY.failed, description: message });
   }, []);
   const state: VolunteerState = useVolunteerSettings(resolveCid, onSaved, onFailed);

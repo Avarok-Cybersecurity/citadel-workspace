@@ -5,11 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parsePeerPathReport } from '../path';
-import { headerPathLabel, VOLUNTEER_PATH_COPY, withVolunteer } from '../chat-path-copy';
+import { headerPathLabel, VOLUNTEER_PATH_COPY, withVolunteer, type ChatLinkState, type ChatPathLabel } from '../chat-path-copy';
 import type { PeerPathReport } from '@/types/ice-servers';
 
 const names = (cid: bigint): string => (cid === 11n ? 'Sam' : 'someone');
-const link = { paused: false, connected: true };
+const link: ChatLinkState = { paused: false, connected: true };
 
 describe('a volunteered path', () => {
   it('carries its volunteer only on a peer_relay path', () => {
@@ -20,7 +20,7 @@ describe('a volunteered path', () => {
 
   it('names the volunteer and explains, with the heart', () => {
     const route: PeerPathReport = { path: 'peer_relay', upgrading: false, via: 11n };
-    const label = withVolunteer(headerPathLabel(link, route, null), route, names);
+    const label: ChatPathLabel = withVolunteer(headerPathLabel(link, route, null), route, names);
     expect(label).toEqual({ text: 'Via Sam (volunteer)', tooltip: VOLUNTEER_PATH_COPY.why('Sam'), kind: 'relayed', volunteer: true });
   });
 
@@ -31,13 +31,13 @@ describe('a volunteered path', () => {
 
   it('leaves every other label as it was', () => {
     const relay: PeerPathReport = { path: 'server_relay', upgrading: false };
-    const before = headerPathLabel(link, relay, null);
+    const before: ChatPathLabel = headerPathLabel(link, relay, null);
     expect(withVolunteer(before, relay, names)).toBe(before);
     const route: PeerPathReport = { path: 'peer_relay', upgrading: false, via: 11n };
-    const healing = headerPathLabel(link, route, 'healing');
+    const healing: ChatPathLabel = headerPathLabel(link, route, 'healing');
     expect(withVolunteer(healing, route, names)).toBe(healing);
     const upgrading: PeerPathReport = { ...route, upgrading: true };
-    const moving = headerPathLabel(link, upgrading, null);
+    const moving: ChatPathLabel = headerPathLabel(link, upgrading, null);
     expect(withVolunteer(moving, upgrading, names)).toBe(moving);
   });
 });

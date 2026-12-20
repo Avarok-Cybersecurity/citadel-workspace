@@ -29,7 +29,7 @@ function liveLine(activity: VolunteerActivity): string {
 /** `text`, changed for screen readers no more than once per ANNOUNCE_EVERY_MS. */
 function useThrottled(text: string): string {
   const [said, setSaid] = useState<string>(text);
-  const last = useRef<number>(0);
+  const last: React.MutableRefObject<number> = useRef<number>(0);
   useEffect((): (() => void) => {
     const wait: number = Math.max(0, last.current + ANNOUNCE_EVERY_MS - Date.now());
     const timer: ReturnType<typeof setTimeout> = setTimeout((): void => { last.current = Date.now(); setSaid(text); }, wait);
