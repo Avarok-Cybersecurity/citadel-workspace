@@ -49,8 +49,9 @@ pub(super) fn cut<R: Ratchet, T: PlatformOps>(ctx: &P2pLinkContext<R, T>) {
 
 /// Whether the route a move left is kept warm, carrying nothing: only while a call holds the
 /// connection, and never a drained one. A TURN route is kept when the node keeps its relay for
-/// calls (owner decision 3); a direct route, which costs no relay, always is. A lost route is
-/// then replaced by it at once (`link::p2p::standby`).
+/// calls (owner decision 3); a direct route, which costs no relay, always is; a volunteer's
+/// never, since it holds another member's capacity. A lost route is then replaced by it at once
+/// (`link::p2p::standby`).
 pub(crate) fn keeps_warm(
     from: Leg,
     call_held: bool,
@@ -60,7 +61,7 @@ pub(crate) fn keeps_warm(
     let kind = match from {
         Leg::Turn => keep_relay_for_calls,
         Leg::Direct => true,
-        Leg::ServerRelay => false,
+        Leg::ServerRelay | Leg::PeerRelay => false,
     };
     call_held && !drained && kind
 }

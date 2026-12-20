@@ -2,7 +2,7 @@
 import type { PeerPathReport } from '@/types/ice-servers';
 import type { P2pPathReport } from 'citadel-workspace-client-ts';
 
-const PATHS: readonly P2pPathReport[] = ['direct', 'turn', 'server_relay'];
+const PATHS: readonly P2pPathReport[] = ['direct', 'turn', 'server_relay', 'peer_relay'];
 
 /** A relay name is for a chip: an empty or longer one is dropped, not shown cut (the agent caps it at 64). */
 function shownName(value: unknown): string | null {

@@ -20,6 +20,9 @@ pub enum P2pPath {
     /// No P2P connection: the reliable channel is relayed through the Citadel server and no UDP
     /// channel exists.
     ServerRelay,
+    /// The peers' own QUIC connection, carried in a volunteer peer's datagrams: the volunteer
+    /// forwards sealed packets it cannot read, and never the Citadel server.
+    PeerRelay,
 }
 
 /// How an established P2P connection is carried; recorded into a [`P2pPathCell`].
@@ -31,6 +34,9 @@ pub(crate) enum P2pRoute {
     Turn {
         relayed_both: bool,
     },
+    /// Through a volunteer peer's tunnel; which volunteer, the pair's volunteer slot holds.
+    #[expect(dead_code, reason = "the held inner route attaches as one (DP4)")]
+    PeerRelay,
 }
 
 /// A snapshot of a virtual connection's path and of its background upgrade campaign.
@@ -292,6 +298,7 @@ impl P2pPathCell {
         let (path, relayed_both) = match route {
             P2pRoute::Direct => (P2pPath::Direct, false),
             P2pRoute::Turn { relayed_both } => (P2pPath::Turn, relayed_both),
+            P2pRoute::PeerRelay => (P2pPath::PeerRelay, false),
         };
         self.publish(|_, status| {
             if !status.closed {

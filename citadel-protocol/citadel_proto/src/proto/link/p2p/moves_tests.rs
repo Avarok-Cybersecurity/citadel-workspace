@@ -93,3 +93,11 @@ fn the_route_a_move_left_is_kept_warm_only_for_a_call() {
     assert!(!keeps_warm(Direct, true, true, true));
     assert!(!keeps_warm(ServerRelay, true, true, false));
 }
+
+/// A volunteer's route holds another member's capacity: a move never keeps it warm, even for a
+/// call on a node that keeps its relays.
+#[test]
+fn a_volunteer_s_route_is_never_kept_warm() {
+    use super::keep::keeps_warm;
+    assert!(!keeps_warm(Leg::PeerRelay, true, true, false));
+}

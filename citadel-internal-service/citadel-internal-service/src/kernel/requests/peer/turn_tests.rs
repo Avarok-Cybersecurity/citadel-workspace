@@ -159,3 +159,11 @@ fn policy_maps_through() {
     let cfg = relay_config(Some(&fallback), now()).unwrap();
     assert_eq!(cfg.policy, TurnPolicy::Fallback);
 }
+
+/// A volunteer member's tunnel is its own path on the wire: never a TURN relay, never the server.
+#[test]
+fn a_volunteer_s_path_is_reported_as_itself() {
+    assert_eq!(path_report(P2pPath::PeerRelay), P2pPathReport::PeerRelay);
+    assert_eq!(path_report(P2pPath::Turn), P2pPathReport::Turn);
+    assert_eq!(path_report(P2pPath::ServerRelay), P2pPathReport::ServerRelay);
+}

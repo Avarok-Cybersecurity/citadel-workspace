@@ -61,6 +61,7 @@ impl RouteRevival {
         match self.route {
             P2pRoute::Direct => P2pPath::Direct,
             P2pRoute::Turn { .. } => P2pPath::Turn,
+            P2pRoute::PeerRelay => P2pPath::PeerRelay,
         }
     }
 

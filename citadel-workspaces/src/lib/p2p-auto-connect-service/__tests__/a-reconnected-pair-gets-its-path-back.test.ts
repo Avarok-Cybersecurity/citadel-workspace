@@ -74,7 +74,7 @@ describe('a reconnected pair', () => {
   });
 
   it.each([
-    ['direct', 'direct'], ['server_relay', 'server_relay'], ['volunteer', 'turn'], ['owned_relay', 'turn'], ['cloudflare_turn', 'turn'],
+    ['direct', 'direct'], ['server_relay', 'server_relay'], ['volunteer', 'peer_relay'], ['owned_relay', 'turn'], ['cloudflare_turn', 'turn'],
   ] as const)('reads a %s selection as a %s path', (category: Selection['category'], path: PeerPathReport['path']) => {
     expect(routeOfSelections([{ peer_cid: PEER, traffic_class: 'reliable', category }], PEER)).toEqual({ path, upgrading: false });
   });

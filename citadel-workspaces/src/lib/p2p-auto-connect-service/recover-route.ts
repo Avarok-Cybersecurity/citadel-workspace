@@ -23,7 +23,7 @@ export interface RouteRecoveryIO {
 const REPORTED: Readonly<Record<PathCategory, P2pPathReport>> = {
   direct: 'direct',
   server_relay: 'server_relay',
-  volunteer: 'turn',
+  volunteer: 'peer_relay',
   owned_relay: 'turn',
   cloudflare_turn: 'turn',
 };

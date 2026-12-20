@@ -51,6 +51,9 @@ pub enum PathTaken {
     Direct,
     Turn,
     ServerRelay,
+    /// Through a volunteer member's tunnel. Only an agent at the protocol's peer-relay version
+    /// reports it.
+    PeerRelay,
 }
 
 /// How one stage of an attempt ended.

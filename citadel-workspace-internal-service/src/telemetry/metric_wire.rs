@@ -23,6 +23,7 @@ fn wire_path_report(report: AgentPathReport) -> PathReport {
             P2pPath::Direct => PathTaken::Direct,
             P2pPath::Turn => PathTaken::Turn,
             P2pPath::ServerRelay => PathTaken::ServerRelay,
+            P2pPath::PeerRelay => PathTaken::PeerRelay,
         },
         relayed_both: report.relayed_both,
         time_to_connect_ms: report.time_to_connect_ms,

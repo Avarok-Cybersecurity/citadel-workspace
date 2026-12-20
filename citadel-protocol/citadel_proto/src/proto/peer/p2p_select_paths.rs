@@ -41,6 +41,7 @@ pub(crate) fn current_path(
     match status.path {
         P2pPath::Direct => RankedPath::Direct,
         P2pPath::ServerRelay => RankedPath::ServerRelay,
+        P2pPath::PeerRelay => RankedPath::Volunteer,
         P2pPath::Turn => match relay_priority {
             Some(p) => RankedPath::of_turn_relay(Some(p)),
             None => facts.turn.unwrap_or(RankedPath::CloudflareTurn),

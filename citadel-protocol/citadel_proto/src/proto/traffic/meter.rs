@@ -26,6 +26,7 @@ impl RouteMeter {
         let (path, class) = match route {
             P2pRoute::Direct => (P2pPath::Direct, TrafficClass::Direct),
             P2pRoute::Turn { .. } => (P2pPath::Turn, TrafficClass::Turn),
+            P2pRoute::PeerRelay => (P2pPath::PeerRelay, TrafficClass::PeerRelay),
         };
         Self {
             connection,

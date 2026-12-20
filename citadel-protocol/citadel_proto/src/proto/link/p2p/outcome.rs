@@ -23,6 +23,7 @@ pub(crate) fn peer_outcome(
     let (path, relayed_both) = match outcome.path {
         Some(RouteKind::Direct | RouteKind::WebRtc { .. }) => (P2pPath::Direct, false),
         Some(RouteKind::Turn { relayed_both }) => (P2pPath::Turn, relayed_both),
+        Some(RouteKind::PeerRelay) => (P2pPath::PeerRelay, false),
         Some(RouteKind::ServerRelay | RouteKind::Server(_)) | None => (P2pPath::ServerRelay, false),
     };
     Some(PathAttemptOutcome {

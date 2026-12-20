@@ -38,6 +38,12 @@ fn a_turn_route_is_ours_or_third_party_by_the_relay_it_is_on() {
 }
 
 #[test]
+fn a_route_through_a_volunteer_is_the_volunteer_class() {
+    let peer_relay = on(P2pPath::PeerRelay, false);
+    assert_eq!(current_path(peer_relay, Some(0), BOTH), RankedPath::Volunteer);
+}
+
+#[test]
 fn off_the_server_relay_the_plan_s_paths_are_offered_with_what_the_last_attempt_said() {
     let offered = reachable(ServerRelay, TrafficClass::Reliable, BOTH, None, false);
     assert_eq!(

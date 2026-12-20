@@ -83,6 +83,8 @@ impl World {
             PathStage::Direct => self.net.direct_works,
             PathStage::Turn => self.net.turn_works,
             PathStage::Relay | PathStage::Dial | PathStage::Coordination => self.net.server_up,
+            // The modelled network has no volunteers, and no plan stages one.
+            PathStage::PeerRelay => false,
         }
     }
 
@@ -99,6 +101,7 @@ impl World {
             },
             PathStage::Dial => RouteKind::Server(ServerTransport::Tcp),
             PathStage::Relay | PathStage::Coordination => RouteKind::ServerRelay,
+            PathStage::PeerRelay => RouteKind::PeerRelay,
         };
         let route = if kind.is_relay() {
             RouteId::RELAY

@@ -52,6 +52,9 @@ pub(crate) enum Leg {
     Direct,
     Turn,
     ServerRelay,
+    /// Only ever named between two ends at `PEER_RELAY_SINCE`: no other end is on it or asks
+    /// for it, so an older peer never reads this variant.
+    PeerRelay,
 }
 
 impl Leg {
@@ -60,6 +63,7 @@ impl Leg {
             P2pPath::Direct => Leg::Direct,
             P2pPath::Turn => Leg::Turn,
             P2pPath::ServerRelay => Leg::ServerRelay,
+            P2pPath::PeerRelay => Leg::PeerRelay,
         }
     }
 }
@@ -218,6 +222,7 @@ fn from_path(leg: Leg) -> Option<P2pPath> {
     match leg {
         Leg::Direct => Some(P2pPath::Direct),
         Leg::Turn => Some(P2pPath::Turn),
+        Leg::PeerRelay => Some(P2pPath::PeerRelay),
         Leg::ServerRelay => None,
     }
 }
