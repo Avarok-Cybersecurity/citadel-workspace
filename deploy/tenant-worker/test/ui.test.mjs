@@ -7,18 +7,21 @@ import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
 import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, OAUTH_CONSENT_PAGE, tenantWorkspaceSockets } from "../control/ui.mjs";
 import { SIGN_IN_CLIENTS } from "../control/sign-in-clients.mjs";
+import { config } from "../control/http.mjs";
+import { wtEdgeOrigins } from "../control/wt/inventory.mjs";
 import { productionEnv } from "./helpers.mjs";
 
 const AGENT = "https://127.0.0.1:12345";
 // BRIDGE: the old wss address, allowed until the bridge ends (wrangler.toml LOOPBACK_BRIDGE_ORIGIN).
 const BRIDGE = "wss://local.avarok.net:12345";
 const UI_SITE = productionEnv().PUBLIC_ORIGIN;
+const EDGES = wtEdgeOrigins(config(productionEnv()).wtRoutes);
 // A stand-in site token: the real one is a Worker secret, set at deploy (wrangler secret put).
 const ANALYTICS_TOKEN = "0123456789abcdef0123456789abcdef";
 const at = (path, init) => dispatch(new Request(`https://work.avarok.net${path}`, init), productionEnv({ WEB_ANALYTICS_TOKEN: ANALYTICS_TOKEN }));
 
 function expectSecurityHeaders(r) {
-  expect(r.headers.get("content-security-policy")).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", ""));
+  expect(r.headers.get("content-security-policy")).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", EDGES));
   expect(r.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
   expect(r.headers.get("x-frame-options")).toBe("DENY");
   expect(r.headers.get("x-content-type-options")).toBe("nosniff");
