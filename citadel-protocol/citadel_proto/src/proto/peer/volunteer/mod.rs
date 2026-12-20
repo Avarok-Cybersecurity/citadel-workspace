@@ -3,6 +3,7 @@
 //! [`VolunteerNode`](citadel_types::proto::volunteer::VolunteerNode) against its peers. Inert
 //! below `PEER_RELAY_SINCE`: the node never sends to, or acts on, a peer below the gate.
 
+pub(crate) mod beside_campaign;
 pub(crate) mod delayed;
 #[cfg(test)]
 mod delayed_tests;
@@ -16,9 +17,7 @@ pub(crate) mod hub_tunnels;
 pub(crate) mod hubs;
 #[cfg(test)]
 mod hubs_tests;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod link;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod pair;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod pair_fixtures;

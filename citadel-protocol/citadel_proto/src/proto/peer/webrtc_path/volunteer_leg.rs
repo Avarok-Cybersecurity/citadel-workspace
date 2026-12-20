@@ -8,12 +8,11 @@ use std::collections::VecDeque;
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::{Duration, Instant};
-use citadel_io::tokio::sync::mpsc;
 
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::udp_internal_interface::UdpSplittableTypes;
 use crate::proto::peer::p2p_path::P2pPathCell;
-use crate::proto::peer::volunteer::link::{RtcLeg, VolunteerLink, RTC_LEG_DATAGRAM};
+use crate::proto::peer::volunteer::link::{RtcLeg, RtcWriter, VolunteerLink, RTC_LEG_DATAGRAM};
 use crate::proto::session::CitadelSession;
 
 /// Probes whose send time is kept; an answer older than these is not timed.
@@ -64,7 +63,7 @@ pub(super) fn framed_for_pair<R: Ratchet, T: PlatformOps>(
 pub(super) fn frame_for(
     link: Option<&VolunteerLink>,
     datagrams: UdpSplittableTypes,
-) -> (UdpSplittableTypes, Option<mpsc::Sender<Vec<u8>>>) {
+) -> (UdpSplittableTypes, Option<RtcWriter>) {
     match (link, datagrams) {
         (Some(link), UdpSplittableTypes::WebRtc(rtc)) => {
             let (rtc, sender) = rtc.framed(link.frames.clone());

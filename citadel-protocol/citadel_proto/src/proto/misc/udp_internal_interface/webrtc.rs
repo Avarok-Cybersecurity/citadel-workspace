@@ -7,6 +7,7 @@ use std::task::{Context, Poll};
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::sync::mpsc;
 use citadel_io::tokio_util::sync::PollSender;
+use citadel_types::proto::volunteer::frame::on_udp_channel;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::webrtc::RtcChannel;
 use futures::{Sink, Stream};
@@ -85,7 +86,7 @@ impl Sink<Bytes> for RtcDatagramSink {
     fn start_send(self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
         let this = self.get_mut();
         let datagram: Vec<u8> = match this.framed {
-            true => super::quic::on_udp_channel(&item).into(),
+            true => on_udp_channel(&item),
             false => item.into(),
         };
         this.sender.send_item(datagram).map_err(closed)

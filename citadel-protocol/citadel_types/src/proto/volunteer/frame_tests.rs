@@ -64,3 +64,10 @@ fn the_inner_mtu_takes_the_smaller_leg_and_refuses_below_quic_minimum() {
     assert_eq!(inner_mtu(3, 9000), None);
     assert_eq!(inner_mtu(70_000, 70_000), Some(u16::MAX));
 }
+
+#[test]
+fn a_udp_datagram_is_its_payload_behind_the_udp_byte() {
+    let framed = on_udp_channel(&[9, 8]);
+    assert_eq!(framed, [CHANNEL_UDP, 9, 8]);
+    assert_eq!(classify(&framed), Framed::Udp(&[9, 8]));
+}

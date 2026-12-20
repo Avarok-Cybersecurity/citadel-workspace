@@ -9,11 +9,27 @@ use std::sync::Arc;
 use citadel_io::time::Instant;
 use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_io::Mutex;
-use citadel_types::proto::volunteer::{Leg, NodeSettings, VolunteerNode};
+use citadel_types::proto::volunteer::{Leg, NodeSettings, PeerRelayUse, VolunteerNode};
 
 use super::driver::{ControlSink, Driver, DriverInput, VolunteerReport};
 use super::facts::{LivePeers, TrustedNodeCheck};
 use super::hub_tunnels::TunnelNotices;
+
+/// Whether this build can be a tunnel's end. A browser cannot: an end runs the pair's own QUIC
+/// connection over the tunnel, and a browser has no QUIC endpoint, so it only ever forwards.
+pub(crate) const HOLDS_ENDPOINTS: bool = cfg!(not(target_family = "wasm"));
+
+/// `settings` as a build that can or cannot hold a tunnel's end may run them: one that cannot
+/// never uses a volunteer, which refuses both the requester's and the target's part.
+pub(crate) fn as_built(settings: NodeSettings, holds_endpoints: bool) -> NodeSettings {
+    match holds_endpoints {
+        true => settings,
+        false => NodeSettings {
+            use_policy: PeerRelayUse::Never,
+            ..settings
+        },
+    }
+}
 
 /// A forwarding leg, whatever link it rides.
 pub(crate) type HubLeg = Box<dyn Leg + Send>;
@@ -41,7 +57,6 @@ pub(crate) struct VolunteerHub {
     inputs: mpsc::UnboundedSender<DriverInput>,
     links: Arc<Links>,
     pub(crate) peers: LivePeers,
-    #[cfg(not(target_family = "wasm"))]
     plane: plane::DataPlane,
     /// The tunnel end this session holds towards each peer.
     pub(crate) tunnels: Arc<TunnelNotices>,
@@ -61,7 +76,6 @@ impl VolunteerHub {
         let links = Arc::new(Links::default());
         let peers = LivePeers::new(trusted);
         let node = Arc::new(Mutex::new(node));
-        #[cfg(not(target_family = "wasm"))]
         let plane = plane::DataPlane::new(node.clone(), epoch);
         let driver = Driver {
             node,
@@ -83,7 +97,6 @@ impl VolunteerHub {
             inputs,
             links,
             peers,
-            #[cfg(not(target_family = "wasm"))]
             plane,
             tunnels,
         })
@@ -103,7 +116,6 @@ impl VolunteerHub {
     /// `peer`'s pair is gone: no more frames to it, no leg, and its tunnels close.
     pub(crate) fn detach(&self, peer: u64) {
         self.links.0.lock().remove(&peer);
-        #[cfg(not(target_family = "wasm"))]
         self.set_leg(peer, None);
         self.peers.remove(peer);
         self.input(DriverInput::LegsChanged);
@@ -130,6 +142,7 @@ impl VolunteerHubs {
         trusted: Option<TrustedNodeCheck>,
         report: ReportSink,
     ) {
+        let settings = as_built(settings, HOLDS_ENDPOINTS);
         let slot = self.slot(session_cid);
         let running = slot.borrow().clone();
         match running {
@@ -159,6 +172,5 @@ impl VolunteerHubs {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[path = "hub_plane.rs"]
 pub(crate) mod plane;

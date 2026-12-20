@@ -10,8 +10,9 @@ use citadel_io::tokio::sync::mpsc;
 use citadel_types::proto::volunteer::frame::{classify, Framed};
 use citadel_wire::udp_traversal::webrtc::RtcChannel;
 
-use super::quic::{TunnelFrames, UDP_BACKLOG};
+use super::quic::UDP_BACKLOG;
 use super::webrtc::RtcDatagrams;
+use super::TunnelFrames;
 
 impl RtcDatagrams {
     /// These datagrams, framed: the UDP channel's go to the returned socket's stream and tunnel

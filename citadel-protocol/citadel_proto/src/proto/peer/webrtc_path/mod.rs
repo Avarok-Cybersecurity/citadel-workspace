@@ -14,5 +14,4 @@ pub(crate) mod proof;
 mod prover;
 mod signalling;
 pub mod transports;
-#[cfg(not(target_family = "wasm"))]
 mod volunteer_leg;

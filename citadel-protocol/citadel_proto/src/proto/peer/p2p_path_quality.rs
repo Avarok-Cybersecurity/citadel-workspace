@@ -117,7 +117,6 @@ impl P2pPathCell {
 
     /// Folds a round-trip `sample` of the current route into its average. The caller has checked,
     /// under the state lock, that the sample's route is the current one.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn observe_rtt(&self, sample: Duration) -> Duration {
         let quality = self.quality();
         let now = quality.now();
@@ -126,14 +125,12 @@ impl P2pPathCell {
         state.estimate.measurement(now).rtt.unwrap_or(sample)
     }
 
-    /// The current route's largest datagram, as its sampler last read it.
-    #[cfg(not(target_family = "wasm"))]
+    /// The current route's largest datagram, as its sampler or its WebRTC leg last set it.
     pub(crate) fn max_datagram(&self) -> Option<usize> {
         self.quality().state.lock().max_datagram
     }
 
     /// Which attach the current route is; changes with every route.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn route_epoch(&self) -> u64 {
         self.quality().state.lock().epoch
     }
@@ -156,7 +153,6 @@ impl P2pPathCell {
     }
 
     /// Records route `epoch`'s largest datagram, unless the route has changed since.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn observe_datagram(&self, epoch: u64, max_datagram: Option<usize>) {
         let mut state = self.quality().state.lock();
         if state.epoch == epoch {

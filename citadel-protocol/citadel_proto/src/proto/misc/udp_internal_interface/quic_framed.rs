@@ -5,28 +5,23 @@
 //! `tunnels`. Each side is bounded and sheds when full, as a datagram socket does, so a reader
 //! that falls behind (or a UDP channel nobody reads) never holds up the other.
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::sync::mpsc::{channel, Sender};
 use citadel_io::Mutex;
-use citadel_types::proto::volunteer::frame::{classify, Framed, CHANNEL_UDP};
+use citadel_types::proto::volunteer::frame::{self, classify, Framed};
 use citadel_wire::exports::Connection;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::{QuicUdpRecvHalf, QuicUdpSendHalf, QuicUdpSocketConnector};
-
-/// Where a framed route's tunnel frames go, whole, header included.
-pub(crate) type TunnelFrames = Sender<Bytes>;
+use crate::proto::misc::udp_internal_interface::TunnelFrames;
 
 /// How many of the UDP channel's datagrams wait for its reader before newer ones are shed.
 pub(crate) const UDP_BACKLOG: usize = 1024;
 
 /// `payload` behind the UDP channel byte.
-pub(crate) fn on_udp_channel(payload: &[u8]) -> Bytes {
-    let mut out = BytesMut::with_capacity(1 + payload.len());
-    out.put_u8(CHANNEL_UDP);
-    out.put_slice(payload);
-    out.freeze()
+pub(super) fn on_udp_channel(payload: &[u8]) -> Bytes {
+    frame::on_udp_channel(payload).into()
 }
 
 /// The one reader of a framed route's datagrams: started once per QUIC connection, it outlives

@@ -40,6 +40,14 @@ pub fn classify(datagram: &[u8]) -> Framed<'_> {
     }
 }
 
+/// `payload` behind the UDP channel byte: the link's own datagram, framed.
+pub fn on_udp_channel(payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + payload.len());
+    out.push(CHANNEL_UDP);
+    out.extend_from_slice(payload);
+    out
+}
+
 /// Writes the tunnel header for `tid` in front of `payload` into `out`.
 pub fn encode_tunnel(tid: u32, payload: &[u8], out: &mut Vec<u8>) {
     out.reserve(TUNNEL_HEADER_LEN + payload.len());

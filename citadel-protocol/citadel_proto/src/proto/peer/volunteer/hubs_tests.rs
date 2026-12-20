@@ -65,3 +65,31 @@ async fn a_session_that_ends_lets_go_of_its_hub() {
     })
     .await
 }
+
+#[test]
+fn a_build_without_tunnel_ends_never_uses_a_volunteer_but_still_volunteers() {
+    use citadel_types::proto::volunteer::RelayScope;
+    let wanted = NodeSettings {
+        volunteer: VolunteerRelayConfig::CONSERVATIVE,
+        use_policy: PeerRelayUse::Volunteers(RelayScope::SameWorkspace),
+        relay_only: false,
+    };
+    assert_ne!(
+        wanted.use_policy,
+        PeerRelayUse::Never,
+        "the fixture asks to use them"
+    );
+    let browser = super::hubs::as_built(wanted.clone(), false);
+    assert_eq!(browser.use_policy, PeerRelayUse::Never);
+    assert_eq!(
+        browser.volunteer, wanted.volunteer,
+        "forwarding is untouched"
+    );
+    assert_eq!(super::hubs::as_built(wanted.clone(), true), wanted);
+}
+
+#[cfg(not(target_family = "wasm"))]
+const _: () = assert!(
+    super::hubs::HOLDS_ENDPOINTS,
+    "a native build holds tunnel ends"
+);

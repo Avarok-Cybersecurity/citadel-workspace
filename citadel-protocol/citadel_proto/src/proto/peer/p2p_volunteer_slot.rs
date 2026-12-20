@@ -46,7 +46,6 @@ pub(crate) struct VolunteerSlot {
     carrying: Mutex<Option<u64>>,
     /// The pair's volunteer link, set only when both ends are at the gate: a WebRTC route frames
     /// its datagrams and becomes the pair's leg only while one is here (`webrtc_path::candidate`).
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) link: Mutex<Option<super::volunteer::link::VolunteerLink>>,
     origin: Instant,
 }
@@ -59,7 +58,6 @@ impl Default for VolunteerSlot {
             mine: watch::Sender::new(None),
             theirs: Mutex::new(None),
             carrying: Mutex::new(None),
-            #[cfg(not(target_family = "wasm"))]
             link: Mutex::new(None),
             origin: Instant::now(),
         }

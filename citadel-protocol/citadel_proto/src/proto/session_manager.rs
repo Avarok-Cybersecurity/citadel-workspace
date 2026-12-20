@@ -565,7 +565,6 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         inner!(self).local_rebinder.clone()
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn volunteer_hubs(
         &self,
     ) -> std::sync::Arc<crate::proto::peer::volunteer::hubs::VolunteerHubs> {

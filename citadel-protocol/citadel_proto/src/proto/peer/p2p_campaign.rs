@@ -31,6 +31,8 @@
 //! there too, and sent to the kernel.
 
 use crate::proto::peer::coordination::COORDINATION_WIRE;
+use crate::proto::peer::volunteer::beside_campaign::BesideCampaign;
+use crate::proto::peer::volunteer::pair::takes_part;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -144,6 +146,13 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         !transports::can_choose(peer_protocol_version),
     );
     let session_cid = session.session_cid.get();
+    let hubs = session.session_manager.volunteer_hubs();
+    let volunteer = BesideCampaign::of(
+        &hubs,
+        session_cid,
+        peer_protocol_version,
+        takes_part(peer_protocol_version),
+    );
     let weak_session = session.as_weak();
     let kernel_tx = session.kernel_tx.clone();
     drop(session);
@@ -214,6 +223,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         if handed_over {
             return;
         }
+        volunteer.spawn(&app, &cell, peer_cid);
         let transport = transports::agree(&app, transports, peer_protocol_version).await;
         let Some(transport) = transport else {
             publish(outcomes.unmet(next_attempt(), StageFailure::Signalling, started.elapsed()));

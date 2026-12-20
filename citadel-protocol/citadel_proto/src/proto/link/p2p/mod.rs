@@ -10,6 +10,11 @@
 //! `handle_p2p_stream` is now `attach(wrap(..))`, so the campaign (`LinkManagerMode::Legacy`)
 //! and the manager run one implementation of each step.
 
+/// How often a route's measurements are read: its QUIC counters (`sampler`), and the facts a
+/// volunteer pair re-reads from its path cell (`volunteer::pair`).
+pub(crate) const SAMPLE_EVERY: citadel_io::time::Duration =
+    citadel_io::time::Duration::from_secs(2);
+
 pub(crate) mod agree;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod attach;

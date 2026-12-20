@@ -1,5 +1,7 @@
 //! A hub's data plane: the session's legs (its pairs' live routes), the tunnels it forwards
-//! (`ForwardingPlane`, inside the node), and the tunnels it is an end of. A tunnel frame from a
+//! (`ForwardingPlane`, inside the node), and, on a native node, the tunnels it is an end of. A
+//! browser node only forwards: its endpoints would need a QUIC endpoint over a tunnel, which it
+//! has none of, so it never takes the requester's or the target's part (`hubs::forwarder_only`). A tunnel frame from a
 //! peer goes to the end this node holds as `(peer, tid)` if it holds one, else to the plane,
 //! which forwards it or drops it. The two can never name the same `(peer, tid)`: an endpoint's
 //! end is reserved in the table first, and refused if the table already forwards on it.
@@ -9,22 +11,35 @@ use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use citadel_io::time::Instant;
+#[cfg(not(target_family = "wasm"))]
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use citadel_io::Mutex;
-use citadel_types::proto::volunteer::frame::{classify, Framed, TUNNEL_HEADER_LEN};
+#[cfg(not(target_family = "wasm"))]
+use citadel_types::proto::volunteer::frame::TUNNEL_HEADER_LEN;
+use citadel_types::proto::volunteer::frame::{classify, Framed};
+#[cfg(not(target_family = "wasm"))]
+use citadel_types::proto::volunteer::TunnelEnd;
 use citadel_types::proto::volunteer::{
-    forwarders_to_try, relay_fault, AvoidedVolunteers, Leg, PeerRelayUse, PlaneOutcome, TunnelEnd,
+    forwarders_to_try, relay_fault, AvoidedVolunteers, Leg, PeerRelayUse, PlaneOutcome,
     VolunteerNode,
 };
 use citadel_types::proto::{PathClasses, PathMeasurement};
+#[cfg(not(target_family = "wasm"))]
 use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
 
 use super::super::driver::DriverInput;
 use super::{HubLeg, VolunteerHub};
 
 /// A link a tunnel can ride: forwarded frames leave on it, and an endpoint's socket sends on it.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) trait LinkLeg: Leg + TunnelOutlet + Send + Sync + 'static {}
+#[cfg(not(target_family = "wasm"))]
 impl<T: Leg + TunnelOutlet + Send + Sync + 'static> LinkLeg for T {}
+/// A link a tunnel can ride: forwarded frames leave on it.
+#[cfg(target_family = "wasm")]
+pub(crate) trait LinkLeg: Leg + Send + Sync + 'static {}
+#[cfg(target_family = "wasm")]
+impl<T: Leg + Send + Sync + 'static> LinkLeg for T {}
 
 pub(crate) type SharedLeg = Arc<dyn LinkLeg>;
 
@@ -33,6 +48,7 @@ type Legs = Arc<Mutex<HashMap<u64, SharedLeg>>>;
 pub(super) struct DataPlane {
     node: Arc<Mutex<VolunteerNode<HubLeg>>>,
     legs: Legs,
+    #[cfg(not(target_family = "wasm"))]
     endpoints: Mutex<HashMap<TunnelEnd, UnboundedSender<Bytes>>>,
     epoch: Instant,
 }
@@ -42,6 +58,7 @@ impl DataPlane {
         Self {
             node,
             legs: Arc::default(),
+            #[cfg(not(target_family = "wasm"))]
             endpoints: Mutex::default(),
             epoch,
         }
@@ -61,12 +78,14 @@ impl Leg for PlaneLeg {
 }
 
 /// An endpoint's way to its volunteer: whichever leg the pair has to it now.
+#[cfg(not(target_family = "wasm"))]
 #[derive(Debug)]
 struct ToVolunteer {
     legs: Legs,
     volunteer: u64,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl TunnelOutlet for ToVolunteer {
     fn send(&self, frame: Bytes) -> std::io::Result<()> {
         let leg = self.legs.lock().get(&self.volunteer).cloned();
@@ -143,14 +162,9 @@ impl VolunteerHub {
         let Framed::Tunnel { tid, .. } = classify(&frame) else {
             return;
         };
-        let end = TunnelEnd { peer: from, tid };
-        let inbound = self.plane.endpoints.lock().get(&end).cloned();
-        let delivered = inbound.map(|tx| tx.send(frame.slice(TUNNEL_HEADER_LEN..)).is_ok());
-        match delivered {
-            Some(true) => return,
-            // The route over this end is gone (its socket dropped): the end is free again.
-            Some(false) => return self.close_endpoint(from, tid),
-            None => {}
+        #[cfg(not(target_family = "wasm"))]
+        if self.to_endpoint(from, tid, &frame) {
+            return;
         }
         let now = self.plane.epoch.elapsed();
         let mut node = self.plane.node.lock();
@@ -162,8 +176,25 @@ impl VolunteerHub {
         }
     }
 
+    /// Delivers a tunnel frame to the end this node holds as `(from, tid)`; `false` when it holds
+    /// none, and the frame is the plane's.
+    #[cfg(not(target_family = "wasm"))]
+    fn to_endpoint(&self, from: u64, tid: u32, frame: &Bytes) -> bool {
+        let end = TunnelEnd { peer: from, tid };
+        let inbound = self.plane.endpoints.lock().get(&end).cloned();
+        let Some(tx) = inbound else {
+            return false;
+        };
+        if tx.send(frame.slice(TUNNEL_HEADER_LEN..)).is_err() {
+            // The route over this end is gone (its socket dropped): the end is free again.
+            self.close_endpoint(from, tid);
+        }
+        true
+    }
+
     /// Becomes the end `tid` of a tunnel `volunteer` forwards: the socket the pair's inner QUIC
     /// connection runs over. `None` when this node's own table already uses that end.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn open_endpoint(&self, volunteer: u64, tid: u32) -> Option<PeerRelaySocket> {
         let end = TunnelEnd {
             peer: volunteer,
@@ -182,6 +213,7 @@ impl VolunteerHub {
     }
 
     /// The tunnel ended: its frames are no longer this node's, and the end is free again.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn close_endpoint(&self, volunteer: u64, tid: u32) {
         let end = TunnelEnd {
             peer: volunteer,
@@ -192,10 +224,10 @@ impl VolunteerHub {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 #[path = "hub_plane_tests.rs"]
 mod tests;
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 #[path = "hub_plane_rtc_tests.rs"]
 mod rtc_tests;

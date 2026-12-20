@@ -1,4 +1,4 @@
-//! One managed pair's part in its session's volunteer relaying: once the session has a hub and
+//! One pair's part in its session's volunteer relaying: once the session has a hub and
 //! both ends are at `PEER_RELAY_SINCE`, the pair opens the control topic on its coordination
 //! endpoint, carries frames both ways, and keeps the peer's facts current from its path cell:
 //! the path, the route's round trip, and its largest datagram, re-read as path MTU discovery
@@ -14,7 +14,6 @@ use netbeam::reliable_conn::ReliableOrderedStreamToTarget;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::subscription::Subscribable;
 
-#[cfg(not(target_family = "wasm"))]
 use super::link::{LegId, LinkEnds, LiveRoute};
 
 use super::driver::DriverInput;
@@ -22,7 +21,7 @@ use super::facts::PeerFacts;
 use super::hubs::VolunteerHub;
 use super::wire::VOLUNTEER_CONTROL;
 use crate::constants::PROTOCOL_VERSION;
-use crate::proto::link::p2p::sampler::SAMPLE_EVERY;
+use crate::proto::link::p2p::SAMPLE_EVERY;
 use crate::proto::peer::kex_path::all_at_peer_relay_gate;
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 
@@ -54,7 +53,6 @@ pub(crate) fn leg_change<Id: Copy + PartialEq>(
 }
 
 /// Brings the hub's leg to `peer` up to date; returns the leg now held.
-#[cfg(not(target_family = "wasm"))]
 fn refresh_leg(
     hub: &VolunteerHub,
     peer: u64,
@@ -79,7 +77,6 @@ fn refresh_leg(
 }
 
 /// Serves the pair until it closes, its stream fails, or the session's hub goes away.
-#[cfg(not(target_family = "wasm"))]
 pub(crate) async fn serve(
     app: &NetworkEndpoint,
     hubs: watch::Receiver<Option<Arc<VolunteerHub>>>,

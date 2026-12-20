@@ -144,12 +144,10 @@ async fn watch<R: Ratchet, T: PlatformOps>(
     started: Instant,
 ) {
     let policy = session.direct_path;
-    #[cfg(not(target_family = "wasm"))]
     let mut times = super::volunteer_leg::ProbeTimes::default();
     loop {
         let step = citadel_io::tokio::select! {
             Some(nonce) = route.answers.recv() => {
-                #[cfg(not(target_family = "wasm"))]
                 if let Some(rtt) = times.answered(nonce, Instant::now()) {
                     super::volunteer_leg::observe_rtt(&session, route.peer_cid, route.route_id, rtt);
                 }
@@ -169,7 +167,6 @@ async fn watch<R: Ratchet, T: PlatformOps>(
                 if !send_probe(&state, route.peer_cid, route.route_id, nonce) {
                     break;
                 }
-                #[cfg(not(target_family = "wasm"))]
                 times.sent(nonce, Instant::now());
             }
             ProbeStep::Demote(reason) => {

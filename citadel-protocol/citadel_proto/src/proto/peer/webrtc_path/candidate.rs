@@ -159,7 +159,6 @@ where
     promote_when_proven(&session, remote, probed).await?;
 
     if let Some(datagrams) = datagrams {
-        #[cfg(not(target_family = "wasm"))]
         let datagrams =
             super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
         let target = VirtualConnectionType::LocalGroupPeer {
