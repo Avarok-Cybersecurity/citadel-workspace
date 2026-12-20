@@ -13,7 +13,10 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     pub(crate) async fn was_away(&self) {
         let now = crate::kernel::resume::wall_clock_ms();
         let told = match self.handover_side() {
-            Ok(side) => side.was_away(now).await,
+            Ok(side) => match side.was_away(now).await {
+                Ok(()) => side.restarted(now).await,
+                away => away,
+            },
             Err(refusal) => Err(refusal),
         };
         if let Err((_, why)) = told {

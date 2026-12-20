@@ -20,6 +20,13 @@ import { mayPoll } from '../sessions/moved-away';
 import type { PeerConnectionInfo } from '@/lib/p2p-auto-connect/types';
 import type { PeerInformation } from 'citadel-workspace-client-ts';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
+import { eventEmitter } from '../event-emitter';
+
+/**
+ * The poll found a link the agent holds and this page did not: `{ localCid, peerCid }`. The page
+ * answers it as a connection that came up (event-handlers.ts), so the header hears of it too.
+ */
+export const AGENT_LISTED_LINK: string = 'p2p:agent-listed-link';
 
 /**
  * Start periodic GetSessions polling for backend state sync.
@@ -63,8 +70,8 @@ export function stopBackendPolling(state: AutoConnectState): void {
 
 /**
  * Refresh peer connection state from backend GetSessions response.
- * MERGES backend data with event-based connections (additive, not replacement).
- * Connections are only removed via explicit PeerDisconnect events.
+ * MERGES backend data with event-based connections (additive, not replacement), and says which
+ * links it added (AGENT_LISTED_LINK). Connections are only removed via explicit PeerDisconnect events.
  */
 export async function refreshFromBackend(state: AutoConnectState, localCid: bigint): Promise<void> {
   if (!mayPoll(localCid)) return;
@@ -101,6 +108,9 @@ export async function refreshFromBackend(state: AutoConnectState, localCid: bigi
         lastVerified: now,
         route: existingInfo?.route ?? null,
       });
+      // Merged without a word, a link the agent brought back (its own redial, a resume) never
+      // reached the chat header, which said "Not connected" beside a dialog saying "In use".
+      if (existingInfo === undefined) eventEmitter.emit(AGENT_LISTED_LINK, { localCid: localCidBigInt, peerCid: peerCidBigInt });
     }
   } catch (error) {
     const errMsg: string = String(error);

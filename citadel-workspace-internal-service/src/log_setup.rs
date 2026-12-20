@@ -35,9 +35,12 @@ where
 }
 
 /// What the shipped agent logs when `RUST_LOG` is unset: errors, plus the reconnect path at info
-/// (`citadel_internal_service::RECONNECT_LOG_TARGET`). One place for every platform: the Windows
-/// start-at-login entry cannot set environment variables. Owner-approved default, 2026-09-29.
-pub const SHIPPED_LOG_FILTER: &str = "error,citadel::reconnect=info";
+/// (`citadel_internal_service::RECONNECT_LOG_TARGET`) and the supervisor's dials and their
+/// outcomes (`citadel::supervisor`, a handful of lines per lost peer): without them a log could
+/// not say whether a stuck peer was redialled at all. One place for every platform: the Windows
+/// start-at-login entry cannot set environment variables. Owner-approved default, 2026-09-29;
+/// the supervisor added 2026-12-20.
+pub const SHIPPED_LOG_FILTER: &str = "error,citadel::reconnect=info,citadel::supervisor=info";
 
 /// The filter directives to use: `RUST_LOG` when it is set, the shipped filter otherwise.
 /// A `RUST_LOG` that does not parse is an error, not a silent fallback.

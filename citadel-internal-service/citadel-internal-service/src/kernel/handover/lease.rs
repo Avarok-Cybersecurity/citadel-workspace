@@ -55,6 +55,16 @@ pub(crate) fn hand_over(
     }
 }
 
+/// The lease `me` held before it restarted, at a generation taken from the clock: what it writes
+/// from here on is newer than anything a browser that took the accounts in its absence wrote,
+/// and what it wrote before is stamped under the old generation first (`HandoverSide::restarted`).
+pub(crate) fn restarted(held: WriterLease, me: LeaseHolder, now_ms: u64) -> WriterLease {
+    WriterLease {
+        generation: next_generation(held.generation, me, now_ms),
+        ..held
+    }
+}
+
 /// The lease extended from now, when `me` holds it; `None` when it is not `me`'s to extend.
 pub(crate) fn renew(
     known: Option<WriterLease>,
