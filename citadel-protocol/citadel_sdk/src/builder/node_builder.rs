@@ -224,6 +224,13 @@ impl<R: Ratchet + ContextRequirements, T: PlatformOps> NodeBuilder<R, T> {
             std::mem::replace(&mut self.webtransport, citadel_io::WebTransportSetup::NONE);
         let injected_listener = self.injected_listener.take();
         let link_mode = required_link_mode(self.link_mode.take())?;
+        check_server_id(
+            Some(&hypernode_type),
+            &link_mode,
+            server_only_session_init_settings
+                .as_ref()
+                .and_then(|settings| settings.server_id),
+        )?;
         let direct_transports = self.direct_transports;
         let path_switch = resolved_path_switch(self.path_switch.take());
         let turn_preference = resolved_turn_preference(self.turn_preference.take());
@@ -726,6 +733,9 @@ use transient::{check_transient_accounts, with_transient_accounts};
 #[path = "node_builder_link_mode.rs"]
 mod link_mode;
 use link_mode::required_link_mode;
+#[path = "node_builder_server_id.rs"]
+mod server_id;
+use server_id::check_server_id;
 #[path = "node_builder_path_switch.rs"]
 mod path_switch;
 use path_switch::{resolved_path_ranking, resolved_path_switch, resolved_turn_preference};

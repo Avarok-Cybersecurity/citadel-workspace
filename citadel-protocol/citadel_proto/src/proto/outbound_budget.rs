@@ -16,8 +16,9 @@
 //! so an application that sends faster than its peer reads is made to wait, and only traffic that
 //! is not paced that way can reach the budget.
 //!
-//! Each packet has a [`Class`]. File payload is [`Class::Bulk`]: the writer takes it only when no
-//! other packet waits, and the flow window does not count it, since group acknowledgements pace it.
+//! Each packet has a [`Class`]. File payload is [`Class::Bulk`]: the writer takes it when no other
+//! packet waits or when its turn comes (`proto::outbound_receiver`), and the flow window does not
+//! count it, since group acknowledgements pace it.
 //! Everything else (messages, acknowledgements, control) is [`Class::Control`].
 
 use crate::proto::outbound_total::{charge_within, OutboundTotal};
@@ -41,7 +42,7 @@ pub(crate) const STREAM_FLOW_WINDOW_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) enum Class {
     /// Messages, acknowledgements and control: taken first, and counted by the flow window.
     Control,
-    /// File payload: taken only when no control packet waits.
+    /// File payload: taken when no control packet waits, or on its turn.
     Bulk,
 }
 

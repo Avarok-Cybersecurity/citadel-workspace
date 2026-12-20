@@ -50,4 +50,5 @@ exec "$here/citadel-agent" \
   --stun-servers '@CitadelAgentStunServers@' \
   --identity-unlock-idle-secs '@CitadelAgentIdentityUnlockIdleSecs@' \
   --direct-path '@CitadelAgentDirectPath@' \
+  --webtransport '@CitadelAgentWebTransport@' \
   "$@"

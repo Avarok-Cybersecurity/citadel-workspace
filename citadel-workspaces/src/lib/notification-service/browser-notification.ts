@@ -1,4 +1,5 @@
 import type { Notification as AppNotification } from './types';
+import { osTagOf } from './os-tag';
 
 /**
  * How long to wait for `navigator.serviceWorker.ready` before giving up on the
@@ -34,7 +35,7 @@ async function deliver(notification: AppNotification): Promise<void> {
     body: notification.content,
     icon: '/favicon.ico',
     // One the agent knows by an id of its own (a reminder it fired) is shown once under it.
-    tag: typeof notification.data?.osTag === 'string' ? notification.data.osTag : notification.id,
+    tag: osTagOf(notification),
   };
   try {
     const registration: ServiceWorkerRegistration | undefined =
@@ -65,4 +66,15 @@ async function deliver(notification: AppNotification): Promise<void> {
 export function showBrowserNotification(notification: AppNotification): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission === 'granted') void deliver(notification);
+}
+
+/**
+ * Takes down what this page showed under `tag` (os-withdraw.ts). Only the service worker's surface
+ * can be asked what it shows; a notice made by the constructor fallback stays until dismissed.
+ */
+export async function closeBrowserNotifications(tag: string): Promise<void> {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const registration: ServiceWorkerRegistration | undefined = await serviceWorkerRegistration();
+  if (!registration) return;
+  for (const shown of await registration.getNotifications({ tag })) shown.close();
 }

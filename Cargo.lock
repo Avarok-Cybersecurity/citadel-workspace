@@ -928,6 +928,7 @@ name = "citadel-identity"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "citadel_identity_digest",
  "hmac",
  "ml-dsa",
  "serde",
@@ -966,6 +967,7 @@ dependencies = [
  "citadel-kem-seal",
  "citadel-multipath",
  "citadel-release-signature",
+ "citadel-wtransport",
  "citadel_crypt",
  "citadel_io",
  "citadel_proto",
@@ -1128,33 +1130,44 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.30"
+version = "0.15.32"
 dependencies = [
+ "async-trait",
  "citadel-internal-service",
  "citadel-internal-service-connector",
  "citadel-internal-service-test-common",
  "citadel-internal-service-types",
+ "citadel-support-signature",
  "citadel-workspace-server-kernel",
  "citadel-workspace-server-kernel-test-common",
  "citadel-workspace-types",
  "citadel_logging",
  "citadel_sdk",
  "citadel_types",
+ "citadel_wire",
  "clap",
  "dirs2",
  "futures",
+ "getrandom 0.3.4",
  "lazy_static",
  "parking_lot",
  "png",
+ "quinn",
+ "rcgen",
+ "release-sign",
+ "reqwest",
+ "rustls",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
  "trash",
  "tray-icon",
  "uuid",
+ "webpki-roots",
  "windows-sys 0.61.2",
  "wtransport",
 ]
@@ -1204,6 +1217,7 @@ dependencies = [
  "reqwest",
  "rstest",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",
@@ -1339,6 +1353,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel_identity_digest"
+version = "0.15.1"
+dependencies = [
+ "sha3",
+]
+
+[[package]]
 name = "citadel_io"
 version = "0.15.1"
 dependencies = [
@@ -1459,6 +1480,7 @@ dependencies = [
  "chrono",
  "citadel-wtransport",
  "citadel_crypt",
+ "citadel_identity_digest",
  "citadel_io",
  "citadel_link",
  "citadel_logging",
@@ -4990,6 +5012,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
 
 [[package]]
+name = "release-sign"
+version = "0.1.0"
+dependencies = [
+ "citadel-release-signature",
+ "getrandom 0.3.4",
+ "hex",
+ "zeroize",
+]
+
+[[package]]
 name = "reqwest"
 version = "0.12.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5209,6 +5241,7 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
+ "aws-lc-rs",
  "once_cell",
  "ring",
  "rustls-pki-types",

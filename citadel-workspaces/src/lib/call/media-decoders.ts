@@ -7,6 +7,8 @@ export interface VideoDecoderHandle {
   close: () => void;
   /** True once a keyframe has been seen and output is meaningful. */
   isPrimed: () => boolean;
+  /** The reference chain broke upstream (a gap, a restarted sender): hold every frame until a keyframe, and ask for one now. */
+  awaitKeyframe: () => void;
 }
 
 /**
@@ -123,6 +125,7 @@ export function createVideoDecoder(
       if (decoder.state !== 'closed') decoder.close();
     },
     isPrimed: () => primed,
+    awaitKeyframe: needKeyframeNow,
   };
 }
 

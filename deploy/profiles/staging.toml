@@ -108,7 +108,7 @@ readiness = { state = "provisional", expires = 2027-06-30 }
 [ports.control-io]
 adapter = "workers-io"
 criticality = "critical"
-secrets = [{ name = "CITADEL_ADMIN_MLDSA_PUBLIC_KEY", required = false }]
+secrets = [{ name = "CITADEL_ADMIN_MLDSA_PUBLIC_KEY", required = false }, { name = "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY", required = false }]
 slo = { objective = 0.9999, window = "30d", indicator = "request.success_ratio" }
 readiness = { state = "provisional", expires = 2027-06-30 }
 

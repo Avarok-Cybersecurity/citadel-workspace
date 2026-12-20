@@ -22,7 +22,7 @@ function rowVia(relays: RelayFacts[]): PathRowView {
   const peer: GraphNode = nodes.find((n: GraphNode): boolean => n.cid === SAMPLE_CIDS.sam) as GraphNode;
   const hops: GraphNode[] = relays.map((r: RelayFacts, i: number): GraphNode => ({ ...relay, country: null, address: null, ...r, id: `relay-${i}`, kind: 'turn_relay' }));
   return {
-    place: 1, key: 'k', category: 'owned_relay', status: 'ok', inUse: true, pinned: false, down: false,
+    place: 1, key: 'k', category: 'owned_relay', status: 'ok', inUse: true, pinned: false, down: false, failure: null,
     metrics: { rttMs: null, jitterMs: null, lossPct: null, throughputKbps: null, rank: null, cost: 'operated' },
     breaches: null, hops: [...hops, peer], transports: ['turn_udp'], action: null,
   };

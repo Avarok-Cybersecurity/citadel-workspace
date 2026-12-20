@@ -254,6 +254,7 @@ services:
       - INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900
       # When a direct P2P route is trusted and when it falls back to the relay; required.
       - INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
+      - INTERNAL_SERVICE_WEBTRANSPORT=off
       # Required: hosted workspaces are one label under this suffix and are dialled over wss on
       # 443. The dev stack recognises production's, as the dev UI does (the page's own tenant domain).
       - INTERNAL_SERVICE_TENANT_HOST_SUFFIX=.work.avarok.net

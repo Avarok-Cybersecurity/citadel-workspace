@@ -42,6 +42,8 @@ pub(crate) struct MeView {
 
 pub(crate) struct ServerView {
     pub(crate) transport: EdgeTransport,
+    /// The WebTransport edge its server offered and how its measurement went (web_transport.rs).
+    pub(crate) web_transport: Option<crate::kernel::web_transport::StandbyView>,
 }
 
 #[derive(Clone)]
@@ -192,6 +194,16 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
         ));
         edges.add(super::standby::standby_edge(at, idle.class));
     }
+    if let Some(view) = &server.web_transport {
+        super::web_transport::add(
+            view,
+            server_at,
+            &mut layout,
+            &mut nodes,
+            &mut relays,
+            &mut edges,
+        );
+    }
     let mut my_node = NetworkTopologicalNode {
         point: ME,
         inbound_edges: vec![],
@@ -232,3 +244,6 @@ mod standby_tests;
 #[cfg(test)]
 #[path = "build_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "web_transport_tests.rs"]
+mod web_transport_tests;

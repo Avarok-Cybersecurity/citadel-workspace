@@ -204,8 +204,8 @@ export async function freeTenant(stem) {
  * Upgrades to the tenant's socket through the Worker: the accepted client end, or the refusal.
  * `origin` is the page a browser would name; a native client names none, as here by default.
  */
-export async function openSocket(slug, origin = null) {
-  const headers = origin === null ? { upgrade: "websocket" } : { upgrade: "websocket", origin };
+export async function openSocket(slug, origin = null, extra = {}) {
+  const headers = { ...(origin === null ? { upgrade: "websocket" } : { upgrade: "websocket", origin }), ...extra };
   const r = await SELF.fetch(`http://127.0.0.1/${slug}`, { headers });
   if (!r.webSocket) return { refused: r };
   const ws = r.webSocket;

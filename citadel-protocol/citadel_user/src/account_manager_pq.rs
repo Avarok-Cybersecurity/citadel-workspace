@@ -219,7 +219,10 @@ impl<R: Ratchet, Fcm: Ratchet> AccountManager<R, Fcm> {
         Ok(cnac)
     }
 
-    async fn load(&self, cid: u64) -> Result<ClientNetworkAccount<R, Fcm>, AccountError> {
+    pub(super) async fn load(
+        &self,
+        cid: u64,
+    ) -> Result<ClientNetworkAccount<R, Fcm>, AccountError> {
         self.persistence_handler
             .get_cnac_by_cid(cid)
             .await?

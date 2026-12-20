@@ -6,7 +6,7 @@ use std::time::Duration;
 use citadel_link::schedule::{Net, World};
 use citadel_link::{
     Backoff, ConnectionId, FlapPolicy, HealPolicy, JournalPolicy, LinkConfig, LinkKind, LinkPolicy,
-    LinkSettings, NatClass, PathPlan, PathStage, PeerCaps, TimedStage,
+    LinkSettings, NatClass, PathPlan, PathStage, PeerCaps, ResumePolicy, TimedStage,
 };
 use citadel_types::crypto::{
     CryptoParameters, HeaderObfuscatorSettings, KemAlgorithm, SecrecyMode, SecurityLevel,
@@ -42,6 +42,11 @@ pub fn policy() -> LinkPolicy {
             max_frames: 64,
             max_bytes: 1024 * 1024,
             ack_every: 8,
+        },
+        // The production bound: tests that reach it say so.
+        resume: ResumePolicy {
+            burst: 8,
+            per: Duration::from_secs(60),
         },
         seal_deadline: Duration::from_secs(10),
         probe_interval: None,

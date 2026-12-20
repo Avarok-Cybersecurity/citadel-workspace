@@ -79,10 +79,20 @@ mod tests {
             .find(|c| c.traffic_class == TrafficClassReport::Unreliable)
             .unwrap();
         assert_eq!(media.order.len(), 5);
+        // Owner rule 2026-12-18: direct, our relays, Cloudflare, ..., the workspace server last.
         assert_eq!(
-            media.order[0],
-            PathCategory::OwnedRelay,
-            "media starts on our own relay"
+            (
+                media.order[0],
+                media.order[1],
+                media.order[2],
+                media.order[4]
+            ),
+            (
+                PathCategory::Direct,
+                PathCategory::OwnedRelay,
+                PathCategory::CloudflareTurn,
+                PathCategory::ServerRelay
+            ),
         );
         let messaging = &r.classes[0];
         assert_eq!(

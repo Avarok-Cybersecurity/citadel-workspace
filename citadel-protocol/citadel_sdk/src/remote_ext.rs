@@ -188,6 +188,9 @@ pub struct CitadelClientServerConnection<R: Ratchet> {
     /// order, for which traffic. `None` when the server sent none, or one that failed
     /// validation.
     pub path_policy: Option<PathPolicy>,
+    /// The identity this session's server resumes it under (`ServerId`), as the server named
+    /// itself at connect. `None` when it named none: a server that resumes nothing.
+    pub server_id: Option<citadel_proto::prelude::ServerId>,
     /// The resume credential this sign-in was granted: what a later
     /// `SignInFactors::resume` signs in with, until it expires or the account's sign-in changes.
     /// `None` when none was asked for (`SignInFactors::with_resume_lifetime`), the server issues
@@ -542,6 +545,7 @@ pub trait ProtocolRemoteExt<R: Ratchet>: Remote<R> {
                 udp_rx_opt: udp_channel_rx,
                 session_security_settings,
                 path_policy,
+                server_id,
                 resume,
                 resume_max_lifetime_s,
             }) => Ok(CitadelClientServerConnection {
@@ -559,6 +563,7 @@ pub trait ProtocolRemoteExt<R: Ratchet>: Remote<R> {
                 device,
                 session_security_settings,
                 path_policy,
+                server_id,
                 resume,
                 resume_max_lifetime_s,
             }),

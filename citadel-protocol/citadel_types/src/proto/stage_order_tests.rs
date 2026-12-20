@@ -7,10 +7,10 @@ fn ranking(reliable: [RankedPath; 5], unreliable: [RankedPath; 5]) -> PathRankin
 }
 
 #[test]
-fn the_owner_ranking_asks_media_relay_first_and_messaging_direct_first() {
+fn the_owner_ranking_asks_direct_first_for_messaging_and_media() {
     let asked = StageOrders::requested_by(&PathRanking::OWNER_DEFAULT);
     assert_eq!(asked.of(TrafficClass::Reliable), DirectFirst);
-    assert_eq!(asked.of(TrafficClass::Unreliable), RelayFirst);
+    assert_eq!(asked.of(TrafficClass::Unreliable), DirectFirst);
 }
 
 #[test]

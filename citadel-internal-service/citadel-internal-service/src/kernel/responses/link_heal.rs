@@ -25,6 +25,10 @@ pub(super) fn handle<T: IOInterface + Sync, R: Ratchet>(
     if let Some(conn) = this.server_connection_map.read().get(&event.session_cid) {
         conn.heal.step(&event.step);
     }
+    // A heal redials the session's WebSocket, whatever carried it before.
+    if let (HealStep::Reattached, Some(standby)) = (&event.step, &this.web_transport) {
+        standby.healed(event.session_cid);
+    }
     if let Some(status) = link_status_of(&event.step) {
         this.supervisors
             .signal(event.session_cid, Signal::Link(status));
@@ -86,6 +90,10 @@ fn reason_of(failure: HealFailure) -> RetryReason {
         HealFailure::Unreachable => RetryReason::Unreachable,
         HealFailure::Interrupted => RetryReason::Interrupted,
         HealFailure::TimedOut => RetryReason::TimedOut,
+        // A path that delivered an answer which did not authenticate: the path, not this node.
+        HealFailure::AnswerInvalid => RetryReason::Interrupted,
+        // An unsealed refusal (reattach v3) costs the path, which anyone in it could have sent.
+        HealFailure::RefusedUnsealed => RetryReason::Interrupted,
         // `Local`, and any reason newer than this agent: nothing the network did.
         _ => RetryReason::Local,
     }

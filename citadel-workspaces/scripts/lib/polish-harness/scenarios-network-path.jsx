@@ -11,6 +11,11 @@
  *   network-path-volunteer        Priya, media through Jordan the volunteer
  *   network-path-no-policy        Sam, media, before the agent states a policy: its route order, no floor line
  *   network-path-no-map           an agent that reports no graph
+ *   network-path-relay-ips        Sam, media, each relay's address given: relay 1's resolved, Cloudflare's not
+ *   network-path-webtransport     Sam, Messaging; relay 1 runs a WebTransport edge measured as a standby to the server
+ *   network-path-webtransport-active  the same, after the session moved onto that edge: the WebSocket is the standby
+ *   network-path-direct-call      Sam, media direct, the server alone at the bottom right where the minimap sits (live, 0.15.30)
+ *   network-path-relays-unavailable  the same call, whose relay lookup timed out a minute ago: the panel says so
  */
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
@@ -18,6 +23,9 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { NetworkPathDialog } from '@/components/network-path/NetworkPathDialog';
 import { ConnectionPathLabel } from '@/components/p2p/ConnectionPathLabel';
 import { networkPathStore } from '@/lib/network-path/session-network';
+import { relayLookups } from '@/lib/ice-servers/relay-lookups';
+import { sampleTopologyWithWebTransport } from '@/test/network-topology-sample-wt';
+import { directCallSelections, sampleDirectCallTopology } from '@/test/network-topology-sample-direct';
 import { DOWN, sampleLinks, samplePolicy, sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC, W } from '@/test/network-topology-sample';
 
 const ME = SAMPLE_CIDS.me;
@@ -98,6 +106,37 @@ const MEDIA_BREACH = { policy: samplePolicy(), breaches: { sam: [{ traffic_class
 /** @returns {Link[]} */
 const degradeRelay = () => sampleLinks().map((l) => (l[0] === 'txe' && l[1] === 'sam' ? /** @type {Link} */ ([l[0], l[1], W(71, 48, 2.6, 6000, 'operated'), { ...l[3], state: 'degraded' }]) : l));
 
+/** Relay 1 resolved to an IPv4 and an IPv6 address; Cloudflare's name not (yet) resolved. */
+/** @type {import('@/test/network-topology-sample').SampleExtras} */
+const RELAY_ADDRESSES = {
+  policy: samplePolicy(),
+  relays: {
+    txe: { address: 'turn1.example.net', ips: ['203.0.113.7', '2001:db8::7'] },
+    txu: { address: 'turn2.example.net', ips: ['198.51.100.20'] },
+    turn: { address: 'turn.cloudflare.example', ips: null },
+  },
+};
+/** The WT sample with the edge in `state`, and the session's selections, as a WT-capable agent sends it. */
+/** @param {import('@/lib/network-path/web-transport').WebTransportState} state */
+function feedWebTransport(state) {
+  seq += 1n;
+  networkPathStore.ingestTopology(ME, sampleTopologyWithWebTransport(seq, Date.now() - 4000, state, { policy: samplePolicy() }));
+  for (const s of sampleSelections()) networkPathStore.ingestSelection(ME, s);
+}
+
+/** The owner's live call: direct for both classes, no relay granted, the server where the minimap sits. */
+function feedDirectCall() {
+  seq += 1n;
+  networkPathStore.ingestTopology(ME, sampleDirectCallTopology(seq, Date.now() - 4000, { policy: samplePolicy() }));
+  for (const s of directCallSelections()) networkPathStore.ingestSelection(ME, s);
+}
+
+/** The live call again, with the relay lookup that never answered recorded as the lookup records it. */
+function feedRelaysUnavailable() {
+  relayLookups.record(ME, { kind: 'unreachable', cause: 'timed_out', reason: 'request failed: GetIceServers: no answer within 15000ms', atMs: Date.now() - 60_000 });
+  feedDirectCall();
+}
+
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
@@ -106,5 +145,10 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections(), MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
+  'network-path-relay-ips': scenario(() => feed(sampleLinks(), sampleSelections(), RELAY_ADDRESSES), { cls: 'media', label: 'Relayed' }),
+  'network-path-webtransport': scenario(() => feedWebTransport('standby'), { cls: 'messaging', label: 'Direct' }),
+  'network-path-webtransport-active': scenario(() => feedWebTransport('active'), { cls: 'messaging', label: 'Direct' }),
+  'network-path-direct-call': scenario(feedDirectCall, { cls: 'media', label: 'Direct' }),
+  'network-path-relays-unavailable': scenario(feedRelaysUnavailable, { cls: 'media', label: 'Direct' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

@@ -63,6 +63,7 @@ async fn a_send_waiting_for_credit_fails_once_its_hop_ends() {
         kernel_tx,
         V_CONN,
         credit,
+        None,
     ));
 
     sink.send(message(0)).await.expect("the first send fits");

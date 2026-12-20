@@ -9,12 +9,36 @@ import { connectionManager } from '@/lib/connection';
 import { tabIdentity } from '@/lib/tab-identity';
 import type { StoredSession } from '@/types/session-types';
 import { peekPendingRedirect, takePendingRedirect } from './pending-redirect';
+import type { RedirectDeps } from './resolve-pending-redirect';
 
 /** The workspace server this tab's session is on, or null when it is not known. */
 export async function thisTabsServer(): Promise<string | null> {
   const selection: TabUserContext | null = await getSelectedUser();
   const session: StoredSession | null = await connectionManager.getTabSelectedSession();
   return tabIdentity(selection, session).serverAddress ?? null;
+}
+
+type Resolver = typeof import('./resolve-pending-redirect');
+
+/** This tab's I/O for the resolver, loaded only when a link is waiting. */
+async function hereDeps(navigate: (path: string) => void): Promise<{ resolver: Resolver; deps: RedirectDeps }> {
+  const [resolver, { secureLinksApi }] = await Promise.all([import('./resolve-pending-redirect'), import('./secure-links-api')]);
+  return {
+    resolver,
+    deps: {
+      peek: () => peekPendingRedirect(browserSessionStorage()),
+      take: () => takePendingRedirect(browserSessionStorage()),
+      ready: secureLinksApi.ready,
+      sessionServer: thisTabsServer,
+      resolve: secureLinksApi.resolve,
+      navigate,
+      // Kept on screen until dismissed: a notice that fades while the page is still loading
+      // reads, to whoever looked away, as no answer at all.
+      unavailable: (detail: string): void => {
+        toast.error(resolver.UNAVAILABLE_COPY.title, { description: detail, duration: Infinity, closeButton: true });
+      },
+    },
+  };
 }
 
 /**
@@ -29,17 +53,16 @@ export async function resolvePendingRedirect(navigate: (path: string) => void, f
     if (fallback !== null) navigate(fallback);
     return;
   }
-  const [{ resolvePendingRedirectWith, UNAVAILABLE_COPY }, { secureLinksApi }] = await Promise.all([
-    import('./resolve-pending-redirect'),
-    import('./secure-links-api'),
-  ]);
-  return resolvePendingRedirectWith({
-    peek: () => peekPendingRedirect(browserSessionStorage()),
-    take: () => takePendingRedirect(browserSessionStorage()),
-    ready: secureLinksApi.ready,
-    sessionServer: thisTabsServer,
-    resolve: secureLinksApi.resolve,
-    navigate,
-    unavailable: (detail: string): void => { toast.error(UNAVAILABLE_COPY.title, { description: detail }); },
-  }, fallback);
+  const { resolver, deps } = await hereDeps(navigate);
+  return resolver.resolvePendingRedirectWith(deps, fallback);
+}
+
+/**
+ * A link caught after boot (clicked inside the app): opened at once when this tab is signed in on
+ * its server; otherwise left for the landing page's sign-in. See resolveInPlaceWith.
+ */
+export async function resolvePendingRedirectInPlace(navigate: (path: string) => void): Promise<boolean> {
+  if (peekPendingRedirect(browserSessionStorage()) === null) return false;
+  const { resolver, deps } = await hereDeps(navigate);
+  return resolver.resolveInPlaceWith(deps);
 }

@@ -9,6 +9,9 @@
 #   ci-dump-service-logs.sh full <dir>     every service's whole log, one file each, for the failure
 #                                          artifact: the filtered dumps keep a tail, and the lines
 #                                          that explain a stall are often older than it
+#   ci-dump-service-logs.sh reattach       every reattach and resume refusal in the server and agent
+#                                          (printed on green runs too: a spec that passes on its retry
+#                                          exits zero, and the restore failure it hid was a refusal)
 #   ci-dump-service-logs.sh teardown       channel setup and teardown lines (INFO, so the containers'
 #                                          RUST_LOG=citadel=info must stay), at most 200 per service;
 #                                          the integration batch keeps them for every spec, green or red
@@ -49,6 +52,17 @@ test_failure() {
   echo "=== internal-service (tail, ratchet noise dropped) ==="
   docker compose logs -t internal-service 2>&1 \
     | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+  reattach
+}
+
+reattach() {
+  local svc
+  for svc in server internal-service; do
+    echo "=== $svc: reattach and resume refusals ==="
+    docker compose logs -t "$svc" 2>&1 \
+      | grep -E "SchemeMismatch|TheftSuspected|ResumeTheftSuspected|UnknownEpoch|GraceExpired|refused|reattach|Resume of" \
+      | tail -120 || true
+  done
 }
 
 teardown() {
@@ -72,7 +86,8 @@ full() { # <dir>
 case "${1:-}" in
   udp) udp ;;
   test-failure) test_failure ;;
+  reattach) reattach ;;
   teardown) teardown ;;
   full) [ $# -eq 2 ] && [ -n "$2" ] || { echo "::error::usage: ci-dump-service-logs.sh full <dir>" >&2; exit 2; }; full "$2" ;;
-  *) echo "::error::usage: ci-dump-service-logs.sh udp | test-failure | teardown | full <dir>" >&2; exit 2 ;;
+  *) echo "::error::usage: ci-dump-service-logs.sh udp | test-failure | reattach | teardown | full <dir>" >&2; exit 2 ;;
 esac

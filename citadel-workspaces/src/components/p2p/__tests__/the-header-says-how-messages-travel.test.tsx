@@ -69,11 +69,18 @@ describe('the chat header path label', () => {
     expect((await screen.findByRole('tooltip')).textContent).toContain(CHAT_PATH_COPY.upgrading);
   });
 
-  it('is not shown while the link is down or paused, when a path would be stale', () => {
+  it('says the link is down or paused rather than showing a stale path', () => {
     renderHeader({ path: 'direct', upgrading: false }, { connected: false });
-    expect(screen.queryByTestId('chat-connection-path')).toBeNull();
+    expect(screen.getByTestId('chat-connection-path').textContent).toBe(CHAT_PATH_COPY.notConnected);
     cleanup();
     renderHeader({ path: 'direct', upgrading: false }, { paused: true });
-    expect(screen.queryByTestId('chat-connection-path')).toBeNull();
+    expect(screen.getByTestId('chat-connection-path').textContent).toBe(CHAT_PATH_COPY.notConnected);
+  });
+
+  it('says it is measuring while connected with no path reported', () => {
+    renderHeader(null);
+    const label: HTMLElement = screen.getByTestId('chat-connection-path');
+    expect(label.textContent).toBe(CHAT_PATH_COPY.measuring);
+    expect(label.dataset.kind).toBe('measuring');
   });
 });

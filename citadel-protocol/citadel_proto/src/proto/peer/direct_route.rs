@@ -3,11 +3,11 @@
 //! When both peers' attempts produce a connection, both sides keep the SAME one — the connection
 //! on which the higher-CID peer is the client — and stop the other. A stopped route takes its
 //! queued and in-flight messages with it, so the survivor re-sends every message the peer has not
-//! acknowledged ([`DirectJournal`]) before carrying anything new; the receiver drops copies it
+//! acknowledged ([`LinkJournal`]) before carrying anything new; the receiver drops copies it
 //! already delivered, so nothing is lost and nothing arrives twice.
 
 use crate::functional::IfEqConditional;
-use crate::proto::peer::direct_journal::{DirectJournal, JournaledMessage};
+use crate::proto::peer::link_journal::{JournaledMessage, LinkJournal};
 use crate::proto::peer::p2p_conn_handler::DirectP2PRemote;
 use bytes::BytesMut;
 
@@ -20,7 +20,7 @@ pub(crate) fn attach(
     mut provisional: DirectP2PRemote,
     implcid: u64,
     peer_cid: u64,
-    journal: &mut DirectJournal,
+    journal: &mut LinkJournal,
     reseal: impl Fn(&JournaledMessage) -> Option<BytesMut>,
 ) -> bool {
     log::trace!(target: "citadel", "UPGRADING {} conn type", provisional.from_listener.if_eq(true, "listener").if_false("client"));
@@ -90,7 +90,7 @@ mod tests {
     use crate::proto::outbound_sender::{
         unbounded, OutboundPacket, OutboundPrimaryStreamSender, UnboundedReceiver,
     };
-    use crate::proto::peer::direct_journal::tests::{first_bytes, message, tag};
+    use crate::proto::peer::link_journal::tests::{first_bytes, message, tag};
     use crate::proto::peer::p2p_conn_handler::next_route_id;
 
     fn route(
@@ -119,7 +119,7 @@ mod tests {
     fn a_replaced_route_loses_no_unacknowledged_message() {
         let (implcid, peer_cid) = (5, 9);
         let mut slot = None;
-        let mut journal = DirectJournal::default();
+        let mut journal = LinkJournal::new(None);
 
         let (first, _first_rx, mut first_stop) = route(false);
         assert!(attach(
@@ -161,7 +161,7 @@ mod tests {
     fn a_discarded_duplicate_leaves_the_route_and_its_traffic_alone() {
         let (implcid, peer_cid) = (5, 9);
         let mut slot = None;
-        let mut journal = DirectJournal::default();
+        let mut journal = LinkJournal::new(None);
         let (keeper, mut keeper_rx, _keeper_stop) = route(true);
         let keeper_id = keeper.route_id;
         assert!(attach(

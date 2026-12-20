@@ -36,7 +36,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe('a share running when the send codec changes', () => {
   it('moves to the new codec with the camera', async () => {
     const { SendEncoder } = await import('../send-encoder');
-    const sender: SendEncoderType = new SendEncoder(() => {}, () => {});
+    const sender: SendEncoderType = new SendEncoder(() => {}, () => {}, () => {});
     sender.configure([{ codec: AV1, hardware: false }, { codec: VP9, hardware: false }], AV1);
 
     sender.encodeScreen(screenFrame(), false);

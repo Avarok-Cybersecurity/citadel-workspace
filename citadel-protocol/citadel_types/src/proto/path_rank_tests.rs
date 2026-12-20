@@ -55,11 +55,14 @@ fn unmeasured_paths_sort_into_each_classes_order() {
 
 #[test]
 fn equal_quality_follows_the_class_order_which_differs_by_traffic() {
-    let direct = measured(Direct, 40, SUSTAINED);
+    let volunteer = measured(Volunteer, 40, SUSTAINED);
     let ours = measured(OwnedRelay, 40, SUSTAINED);
-    assert_eq!(cmp(&direct, &ours, TrafficClass::Reliable), Ordering::Less);
     assert_eq!(
-        cmp(&direct, &ours, TrafficClass::Unreliable),
+        cmp(&volunteer, &ours, TrafficClass::Reliable),
+        Ordering::Less
+    );
+    assert_eq!(
+        cmp(&volunteer, &ours, TrafficClass::Unreliable),
         Ordering::Greater
     );
 }
@@ -74,7 +77,7 @@ fn a_lower_ranked_path_wins_once_better_beyond_every_margin() {
         cmp(&direct, &ours, TrafficClass::Reliable),
         Ordering::Greater
     );
-    // And the other way for media: Direct must beat our relay by the same margins.
+    // Media ranks Direct first too, so a faster Direct simply leads.
     let fast_direct = measured(Direct, 70, SUSTAINED);
     let slow_ours = measured(OwnedRelay, 100, SUSTAINED);
     assert_eq!(
@@ -111,10 +114,10 @@ fn an_unmeasured_path_cannot_be_overridden_or_override() {
     let direct = unmeasured(Direct);
     let ours = measured(OwnedRelay, 1, SUSTAINED);
     assert_eq!(cmp(&direct, &ours, TrafficClass::Reliable), Ordering::Less);
-    let fast_direct = measured(Direct, 1, SUSTAINED);
+    let fast_volunteer = measured(Volunteer, 1, SUSTAINED);
     assert_eq!(
         cmp(
-            &fast_direct,
+            &fast_volunteer,
             &unmeasured(OwnedRelay),
             TrafficClass::Unreliable
         ),
@@ -155,4 +158,32 @@ fn two_paths_of_one_class_are_equal() {
     let a = measured(Volunteer, 10, SUSTAINED);
     let b = measured(Volunteer, 90, SUSTAINED);
     assert_eq!(cmp(&a, &b, TrafficClass::Reliable), Ordering::Equal);
+}
+
+/// Owner rule 2026-12-18: for media the workspace server is the last resort. Even far faster,
+/// held long past the sustain window, it never ranks above our relay or Cloudflare's.
+#[test]
+fn a_faster_workspace_server_never_outranks_a_relay_for_media() {
+    let server = measured(ServerRelay, 20, SUSTAINED);
+    for relay in [OwnedRelay, CloudflareTurn] {
+        let slow = measured(relay, 180, SUSTAINED);
+        assert_eq!(
+            cmp(&slow, &server, TrafficClass::Unreliable),
+            Ordering::Less,
+            "{relay:?}"
+        );
+        assert_eq!(
+            cmp(&server, &slow, TrafficClass::Unreliable),
+            Ordering::Greater,
+            "{relay:?}"
+        );
+    }
+}
+
+/// Messaging keeps its measured promotion: a far faster server relay still wins there.
+#[test]
+fn messaging_still_lets_a_faster_server_relay_win() {
+    let server = measured(ServerRelay, 20, SUSTAINED);
+    let slow = measured(OwnedRelay, 180, SUSTAINED);
+    assert_eq!(cmp(&server, &slow, TrafficClass::Reliable), Ordering::Less);
 }

@@ -33,6 +33,14 @@ pub struct IceServersUnavailable(pub String);
 pub trait IceServerSource: Send + Sync {
     async fn mint(&self, member: &IceServerMember)
         -> Result<IceServerGrant, IceServersUnavailable>;
+
+    /// The relay whose WebTransport edge this member should measure (and, once reattach v3
+    /// exists, move onto), chosen by the host from its relay inventory by health and load.
+    /// `None` when no relay offers it now. Required: a host states it has none.
+    async fn web_transport_route(
+        &self,
+        member: &IceServerMember,
+    ) -> Option<citadel_workspace_types::web_transport_route::WebTransportRoute>;
 }
 
 /// The capability as the kernel holds it: absent unless the host passed one.

@@ -83,7 +83,7 @@ describe('the receiver that owns the decoder', () => {
     // stream recovered.
     const { ReceiverPool } = await import('../receiver-pool');
     const onStreamsChanged: Mock<() => void> = vi.fn<() => void>();
-    const pool: ReceiverPoolType = new ReceiverPool({ onStreamsChanged, onNeedKeyframe: (): void => {}, fallbackCodec: (): string => VP9 });
+    const pool: ReceiverPoolType = new ReceiverPool({ onStreamsChanged, onNeedKeyframe: (): void => {}, fallbackCodec: (): string => VP9, onAudioDecoded: (): void => {}, onAudioDecodeError: (): void => {} });
 
     pool.accept(7n, video(NOT_A_KEYFRAME, true));
 

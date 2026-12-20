@@ -16,42 +16,24 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 import type { WireFrame } from '../frame-codec';
 import type { SendEncoder as SendEncoderType } from '../send-encoder';
-
-interface Format { sampleRate: number; numberOfChannels: number }
-
-class ChromeLikeAudioEncoder {
-  static instances: ChromeLikeAudioEncoder[] = [];
-  state: string = 'unconfigured';
-  config: Format | null = null;
-  constructor(private readonly init: { output: (chunk: unknown) => void; error: (error: unknown) => void }) {
-    ChromeLikeAudioEncoder.instances.push(this);
-  }
-  configure(config: Format): void { this.config = config; this.state = 'configured'; }
-  encode(data: Format & { timestamp: number }): void {
-    const config: Format | null = this.config;
-    if (!config || data.sampleRate !== config.sampleRate || data.numberOfChannels !== config.numberOfChannels) {
-      this.state = 'closed';
-      queueMicrotask(() => this.init.error(new DOMException('Input audio buffer is incompatible with codec parameters', 'EncodingError')));
-      return;
-    }
-    this.init.output({ timestamp: data.timestamp, byteLength: 2, copyTo: (dst: Uint8Array): void => dst.set([1, 2]) });
-  }
-  close(): void { this.state = 'closed'; }
-}
+import { ChromeLikeAudioEncoder, FakeAudioData, type Format } from './chrome-like-audio';
 
 function microphone(format: Format, timestamp: number): AudioData {
-  return { ...format, timestamp, close: (): void => {} } as unknown as AudioData;
+  const numberOfFrames: number = 480;
+  const data: Float32Array = new Float32Array(numberOfFrames * format.numberOfChannels).fill(0.25);
+  return new FakeAudioData({ ...format, numberOfFrames, timestamp, data }) as unknown as AudioData;
 }
 
 beforeEach(() => {
   ChromeLikeAudioEncoder.instances = [];
   vi.stubGlobal('AudioEncoder', ChromeLikeAudioEncoder);
+  vi.stubGlobal('AudioData', FakeAudioData);
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 async function sendTwentyMs(format: Format, count: number, sent: WireFrame[], at: number = 0): Promise<void> {
   const { SendEncoder } = await import('../send-encoder');
-  const sender: SendEncoderType = new SendEncoder((frame: WireFrame) => sent.push(frame), () => {});
+  const sender: SendEncoderType = new SendEncoder((frame: WireFrame) => sent.push(frame), () => {}, () => {});
   for (let i: number = 0; i < count; i += 1) {
     sender.encodeAudio(microphone(format, at + i * 20_000));
     await Promise.resolve();
@@ -68,7 +50,7 @@ describe('audio from a microphone that is not 48 kHz mono', () => {
   it('keeps flowing when the device changes mid-call', async () => {
     const { SendEncoder } = await import('../send-encoder');
     const sent: WireFrame[] = [];
-    const sender: SendEncoderType = new SendEncoder((frame: WireFrame) => sent.push(frame), () => {});
+    const sender: SendEncoderType = new SendEncoder((frame: WireFrame) => sent.push(frame), () => {}, () => {});
     sender.encodeAudio(microphone({ sampleRate: 48_000, numberOfChannels: 1 }, 0));
     await Promise.resolve();
     // A headset plugged in: a different rate from the next frame on.

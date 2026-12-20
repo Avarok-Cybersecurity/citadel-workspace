@@ -21,6 +21,7 @@ import {
   SPEAKING_HOLD_MS,
   type SpeakingDetector,
 } from '../speaking-detector';
+import { CallMediaStats } from '../call-media-stats';
 
 const LOUD: number = SPEAKING_ON_RMS + 0.01;
 const QUIET: number = SPEAKING_OFF_RMS - 0.005;
@@ -99,6 +100,10 @@ describe('driving it from real audio', () => {
   function audioBlock(amplitude: number): AudioData {
     const samples: Float32Array = new Float32Array(512).fill(amplitude);
     return {
+      // One channel, as the encoder takes it, so the block goes straight to it (audio-downmix.ts).
+      numberOfChannels: 1,
+      sampleRate: 48_000,
+      numberOfFrames: samples.length,
       allocationSize: (): number => samples.byteLength,
       copyTo: (dest: Float32Array): void => { dest.set(samples); },
       close: (): void => undefined,
@@ -116,6 +121,7 @@ describe('driving it from real audio', () => {
       onNeedKeyframe: vi.fn(),
       onTrackEnded: vi.fn(),
       onVideoPausedForLink: vi.fn(),
+      stats: new CallMediaStats(),
     } as unknown as ConstructorParameters<typeof CallSession>[0]);
 
     session.encodeAudio(audioBlock(LOUD * 2));
@@ -137,6 +143,7 @@ describe('driving it from real audio', () => {
       onNeedKeyframe: vi.fn(),
       onTrackEnded: vi.fn(),
       onVideoPausedForLink: vi.fn(),
+      stats: new CallMediaStats(),
     } as unknown as ConstructorParameters<typeof CallSession>[0]);
 
     session.encodeAudio(audioBlock(0));

@@ -1,4 +1,4 @@
-import type { Notification } from './types';
+import { NotificationType, type Notification, type UnreadCountChange } from './types';
 
 /**
  * Unread counts, per session.
@@ -40,4 +40,17 @@ export function bellUnreadCount(notifications: Iterable<Notification>): number {
     if (!notification.read) count += 1;
   }
   return count;
+}
+
+/** What 'unread-count-changed' carries: the unread notifications, counted by type and by session. */
+export function unreadCountChange(notifications: readonly Notification[]): UnreadCountChange {
+  const unread: Notification[] = notifications.filter((n: Notification): boolean => !n.read);
+  const ofType = (type: NotificationType): number => unread.filter((n: Notification): boolean => n.type === type).length;
+  return {
+    total: unread.length,
+    messages: ofType(NotificationType.MESSAGE),
+    peerRegistrations: ofType(NotificationType.PEER_REGISTRATION),
+    system: ofType(NotificationType.SYSTEM),
+    byCid: unreadCountsByCid(unread),
+  };
 }

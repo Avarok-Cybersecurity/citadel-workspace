@@ -25,7 +25,8 @@ fn listener(served: StoredCert) -> (WebTransportInterface, watch::Sender<ServedC
         served,
         next: SUCCESSOR,
     });
-    let iface = WebTransportInterface::bind(0, OriginPolicy::parse(HOSTED).unwrap(), rx).unwrap();
+    let iface =
+        WebTransportInterface::bind(0, OriginPolicy::parse(HOSTED).unwrap(), rx, ring()).unwrap();
     (iface, tx)
 }
 
@@ -205,4 +206,10 @@ async fn a_session_that_never_opens_its_control_stream_is_closed() {
         .await
         .expect("the agent closes a session with no control stream");
     assert!(!kernel.is_finished(), "and it never reached the kernel");
+}
+
+/// This workspace's one TLS provider (its rustls has the ring feature alone); the shipped agent
+/// passes its own (citadel-workspace-internal-service/src/agent_tls.rs).
+fn ring() -> std::sync::Arc<super::tls::tls_rustls::crypto::CryptoProvider> {
+    std::sync::Arc::new(super::tls::tls_rustls::crypto::ring::default_provider())
 }

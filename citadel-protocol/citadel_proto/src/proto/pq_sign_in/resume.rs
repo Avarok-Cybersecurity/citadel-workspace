@@ -70,12 +70,25 @@ pub(super) fn issue<R: Ratchet, T: PlatformOps>(
     let settings =
         settings.ok_or_else(|| citadel_io::error!(citadel_io::ErrorCode::PqSignInFailed))?;
     let account = cnac.pq_account_state(&start.username);
-    let (challenge, expected) =
-        build_resume_challenge(settings, cid, account.as_account_auth(), start, now_ms())?;
+    let (challenge, expected) = build_resume_challenge(
+        settings,
+        cid,
+        account.as_account_auth(),
+        &cnac.stolen_devices(),
+        start,
+        now_ms(),
+    )?;
     let challenge = AuthChallenge {
         challenge,
         ceremony: ceremony(Some(settings)),
     };
+    inner_mut_state!(session.state_container)
+        .connect_state
+        .pq
+        .resume_credential = start
+        .resume_credential
+        .as_ref()
+        .map(|presented| presented.device_ek.fingerprint());
     let transcript = login_transcript(cid, start, &challenge);
     Ok((challenge, ServerPending::Factors(expected.bind(transcript))))
 }

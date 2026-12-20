@@ -1,7 +1,7 @@
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
 use citadel_sdk::prefabs::server::empty::EmptyKernel;
 use citadel_sdk::prelude::{
-    BackendType, LinkManagerMode, MaxSecurityLevel, NodeBuilder, NodeType, SecurityLevel,
+    BackendType, LinkManagerMode, MaxSecurityLevel, NodeBuilder, NodeType, SecurityLevel, ServerId,
     StackedRatchet,
 };
 use std::error::Error;
@@ -27,7 +27,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .with_path_policy(citadel_internal_service::path_policy::every_path_policy()?)
         // The agent's maximum, so every level an agent offers is one this server builds.
         .with_max_security_level(MaxSecurityLevel::new(SecurityLevel::Custom(10))?)
-        .with_link_manager(LinkManagerMode::production()?);
+        .with_link_manager(LinkManagerMode::production()?)
+        .with_server_id(server_id(&opts.server_id)?);
 
     if opts.dangerous.unwrap_or(false) {
         builder = builder.with_insecure_skip_cert_verification()
@@ -52,4 +53,25 @@ struct Options {
     /// `INTERNAL_SERVICE_STUN_SERVERS` env var overrides this.
     #[structopt(long)]
     stun_servers: Option<String>,
+    /// The id this server's sessions resume under: 64 hex digits, the digest of its long-term
+    /// identity key (`citadel_identity::server_id`). Required; there is no default.
+    #[structopt(long)]
+    server_id: String,
+}
+
+fn server_id(hex: &str) -> Result<ServerId, Box<dyn Error>> {
+    let digits: Vec<u8> = hex
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| {
+            std::str::from_utf8(pair)
+                .ok()
+                .and_then(|p| u8::from_str_radix(p, 16).ok())
+        })
+        .collect::<Option<_>>()
+        .ok_or("--server-id must be hex digits")?;
+    let digest: [u8; 32] = digits
+        .try_into()
+        .map_err(|_| "--server-id must be 64 hex digits (32 bytes)")?;
+    Ok(ServerId::new(digest))
 }

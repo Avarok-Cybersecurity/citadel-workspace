@@ -49,6 +49,7 @@ env:
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
   # And when a direct P2P route is trusted and when it falls back to the relay.
   INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
+  INTERNAL_SERVICE_WEBTRANSPORT: "off"
 
 jobs:
   # Whether this run is the whole suite or the fast tier, decided once for every job below.
@@ -211,6 +212,14 @@ jobs:
       - run: cargo clippy --locked --all-targets --manifest-path tools/coupon-admin/Cargo.toml -- -D warnings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The WebTransport edge (deploy/wt-edge): its own workspace, built alone from its directory.
+      # Its tests run a real QUIC edge between a WebTransport client and a WebSocket server.
+      - run: cargo fmt --manifest-path deploy/wt-edge/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path deploy/wt-edge/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   # The Citadel Apps SDK. citadel-app-sdk-types and citadel-app-abi-inspect are members of the
@@ -465,7 +474,10 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
     name: The ${{ matrix.target }} agent ships no build-machine home path
-    timeout-minutes: 60
+    # The Intel Mac leg cross-compiles on Apple Silicon, and the agent crate alone is most of it:
+    # 42 min of a 52m40s build on master (run 50360246429), and still compiling after 47 min when
+    # 0.15.31 hit the old 60-minute bound (run 50410979642). The same bound as the release leg.
+    timeout-minutes: 90
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -2463,6 +2475,14 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # A peer's shared screen in the real direct chat: the messages keep room and the composer takes typing, at 1280 and 390.
+      - name: Chat beside a screen share
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-share-chat
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
       # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
       - name: Device pairing
@@ -3082,6 +3102,8 @@ jobs:
     env:
       CITADEL_INTEGRATION_COMPOSE: '1'
       COMPOSE_PROJECT_NAME: citadel-workspace
+      # The in-page agent's delivery and rekey lines, forwarded from its worker (forward-console.ts).
+      PW_FORWARD_AGENT_CONSOLE: '1'
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 41m; this is generous headroom over it, not a target.
@@ -3147,6 +3169,10 @@ jobs:
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
         run: ./scripts/ci-stack.sh load "$RUNNER_TEMP/ci-stack"
+      - name: Record the delivery layer at debug
+        # The agents' delivery layer logs which side holds which message only at debug
+        # (docker/ci/compose.delivery-diagnostics.yml says why). Playwright legs only.
+        run: echo "COMPOSE_FILE=$COMPOSE_FILE:$GITHUB_WORKSPACE/docker/ci/compose.delivery-diagnostics.yml" >> "$GITHUB_ENV"
       - name: Start Services
         # Its own budget, below the job's, because a JOB timeout cancels and
         # every `if: failure()` dump below is skipped on cancellation. Two legs
@@ -3231,6 +3257,12 @@ jobs:
         # green run is where that number lives (run 33356652733 went green and told us nothing).
         if: always()
         run: ./scripts/ci-dump-service-logs.sh udp
+      # ALWAYS too: the in-page agent's restore after a crash failed 2 of 3 attempts and passed on
+      # the third (run 50410979642), so the job was green and no failure dump ran. The server's
+      # refusal (SchemeMismatch, a theft suspicion, an expired grace) is the line that names it.
+      - name: Reattach and resume refusals
+        if: always()
+        run: ./scripts/ci-dump-service-logs.sh reattach
       - name: Dump Service Logs on Test Failure
         # The filters, and the failures behind each, are in scripts/ci-dump-service-logs.sh, which
         # the integration batches use too.

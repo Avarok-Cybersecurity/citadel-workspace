@@ -22,7 +22,7 @@ function Harness({ agent }: { agent: NetworkPathAgent }): JSX.Element {
   const { peerId, cls, choice } = toChoice(sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], false));
   const choices: Map<string, Map<TrafficClass, PathChoice>> = new Map([[peerId, new Map([[cls, choice]])]]);
   const { send, refusal, dismissRefusal } = usePathCommands(agent, SAMPLE_CIDS.me, graph);
-  return <PathPanel graph={graph} choices={choices as PathChoices} peerId={coordinateKey(SPEC.sam.p)} cls="media" onPeer={vi.fn()} onClass={vi.fn()} send={send} refusal={refusal} onDismissRefusal={dismissRefusal} />;
+  return <PathPanel graph={graph} choices={choices as PathChoices} peerId={coordinateKey(SPEC.sam.p)} cls="media" onPeer={vi.fn()} onClass={vi.fn()} send={send} refusal={refusal} onDismissRefusal={dismissRefusal} relays={null} />;
 }
 
 const row = (category: string): HTMLElement => screen.getAllByTestId('np-path-row').find((r) => r.querySelector('b')?.textContent === category) as HTMLElement;

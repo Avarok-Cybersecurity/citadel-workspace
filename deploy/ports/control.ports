@@ -53,7 +53,7 @@ port email@1 {
 
 adapter workers-io implements control-io@1 {
   lang: js; module: "deploy/tenant-worker/control/dispatch.mjs"; vendor: cloudflare;
-  secrets { CITADEL_ADMIN_MLDSA_PUBLIC_KEY @class(secret) @optional, }
+  secrets { CITADEL_ADMIN_MLDSA_PUBLIC_KEY @class(secret) @optional, CITADEL_OPERATOR_MLDSA_PUBLIC_KEY @class(secret) @optional, }
 }
 
 /// The native kernel runs without a control plane.

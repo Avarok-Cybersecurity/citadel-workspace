@@ -31,6 +31,22 @@ export type RedirectStorage = HandoffStorage;
 /** Where `capturePendingRedirect` keeps the link when storage refuses it: this load only. */
 let inMemory: PendingRedirect | null = null;
 
+/**
+ * Told whenever a link is kept or taken. A link is caught after boot too -- one clicked inside the
+ * app is routed, not loaded (shared/DocumentLink.tsx) -- so a page that is already showing, the
+ * landing page's sign-in, has to hear of it rather than read storage once as it opens.
+ */
+const listeners: Set<() => void> = new Set<() => void>();
+
+export function subscribePendingRedirect(listener: () => void): () => void {
+  listeners.add(listener);
+  return (): void => { listeners.delete(listener); };
+}
+
+function changed(): void {
+  for (const listener of [...listeners]) listener();
+}
+
 /** The link a query string opens: exactly one well-formed `redirect` and one `server`, or null. */
 export function readRedirectParams(params: URLSearchParams): PendingRedirect | null {
   const keys: string[] = Array.from(params.keys());
@@ -93,6 +109,7 @@ export function capturePendingRedirect(search: string, storage: RedirectStorage 
   replaceSearch(params.toString());
   if (pending === null) return null;
   inMemory = store(storage, pending) ? null : pending;
+  changed();
   return pending;
 }
 
@@ -106,6 +123,7 @@ export function takePendingRedirect(storage: RedirectStorage | null): PendingRed
   const pending: PendingRedirect | null = peekPendingRedirect(storage);
   inMemory = null;
   forget(storage);
+  if (pending !== null) changed();
   return pending;
 }
 

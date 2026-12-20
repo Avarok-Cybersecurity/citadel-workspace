@@ -13,6 +13,8 @@ import { instanceManager } from '../multi-instance';
 import { eventEmitter } from '../event-emitter';
 import { debugLog } from '@/lib/debug-config';
 import type { PeerConnectionInfo } from './types';
+import type { PeerPathReport } from '@/types/ice-servers';
+import { PATH_CHANGED_EVENT } from './path-changes';
 import { PEER_CONNECTED_CHECK_INTERVAL_MS, WAIT_FOR_PEER_TIMEOUT_MS, LISTENER_CLEANUP_BUFFER_MS } from './constants';
 import { AutoConnectState } from './state';
 import { getCurrentCid } from './cid-resolver';
@@ -43,9 +45,7 @@ export class P2PAutoConnectService {
   }
 
   public static getInstance(): P2PAutoConnectService {
-    if (!P2PAutoConnectService.instance) {
-      P2PAutoConnectService.instance = new P2PAutoConnectService();
-    }
+    P2PAutoConnectService.instance ??= new P2PAutoConnectService();
     return P2PAutoConnectService.instance;
   }
 
@@ -64,20 +64,17 @@ export class P2PAutoConnectService {
     }
   }
 
-  public setPeerDisconnected(localCid: bigint, peerCid: bigint): void {
-    this.state.setPeerDisconnected(localCid, peerCid);
-  }
+  public setPeerDisconnected(localCid: bigint, peerCid: bigint): void { this.state.setPeerDisconnected(localCid, peerCid); }
+  public getPeersForSession(localCid: bigint): bigint[] { return this.state.getPeersForSession(localCid); }
 
-  public getPeersForSession(localCid: bigint): bigint[] {
-    return this.state.getPeersForSession(localCid);
-  }
+  public isPeerConnectedForSession(localCid: bigint, peerCid: bigint): boolean { return this.state.isPeerConnectedForSession(localCid, peerCid); }
+  public getPeerConnectionInfo(localCid: bigint, peerCid: bigint): PeerConnectionInfo | null { return this.state.getPeerConnectionInfo(localCid, peerCid); }
 
-  public isPeerConnectedForSession(localCid: bigint, peerCid: bigint): boolean {
-    return this.state.isPeerConnectedForSession(localCid, peerCid);
-  }
-
-  public getPeerConnectionInfo(localCid: bigint, peerCid: bigint): PeerConnectionInfo | null {
-    return this.state.getPeerConnectionInfo(localCid, peerCid);
+  /** A path learned other than from a change (recover-route.ts): recorded and announced as one. */
+  public recordPath(localCid: bigint, peerCid: bigint, route: PeerPathReport): boolean {
+    const recorded: boolean = this.state.core.updateConnectionPath(localCid, peerCid, route);
+    if (recorded) eventEmitter.emit(PATH_CHANGED_EVENT, { cid: localCid, peerCid, route });
+    return recorded;
   }
 
   // === Online Status ===

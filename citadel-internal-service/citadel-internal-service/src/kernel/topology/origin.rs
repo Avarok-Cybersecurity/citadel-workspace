@@ -18,16 +18,19 @@ pub(crate) enum RelayOrigin {
 
 /// Where a relay is, as its list's entries say: their declared country, and the host of their
 /// TURN URL (a name or an IP). Each is `None` unless every entry naming the relay agrees on it.
+/// `ips` is never a list's: the shell resolves `address` (`RelayIpCache::placed`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RelayPlace {
     pub(crate) country: Option<String>,
     pub(crate) address: Option<String>,
+    pub(crate) ips: Option<Vec<String>>,
 }
 
 impl RelayPlace {
     pub(crate) const UNKNOWN: Self = Self {
         country: None,
         address: None,
+        ips: None,
     };
 }
 
@@ -50,6 +53,7 @@ pub(crate) fn named(servers: &[IceServer]) -> Vec<Listed> {
             let place = RelayPlace {
                 country: ice.country.clone(),
                 address: address.map(|u| u.host),
+                ips: None,
             };
             Some(Listed {
                 relay,
@@ -113,6 +117,7 @@ fn place_of(relay: &TurnRelayIdentity, list: &[Listed]) -> RelayPlace {
     RelayPlace {
         country: agreed(|p| &p.country),
         address: agreed(|p| &p.address),
+        ips: None,
     }
 }
 

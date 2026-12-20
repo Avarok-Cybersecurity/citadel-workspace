@@ -20,8 +20,12 @@ pub(crate) struct StandbyRelay {
 }
 
 /// Each relay the two lists name, once, Citadel's first; attributed and placed as a route's relay
-/// is (`origin_of`, `located`).
-pub(crate) fn granted(citadel: &[Listed], workspace: &[Listed]) -> Vec<StandbyRelay> {
+/// is (`origin_of`, `located`, then `place`: the shell's resolved addresses).
+pub(crate) fn granted(
+    citadel: &[Listed],
+    workspace: &[Listed],
+    place: &dyn Fn(RelayPlace) -> RelayPlace,
+) -> Vec<StandbyRelay> {
     let mut out: Vec<StandbyRelay> = Vec::new();
     for listed in citadel.iter().chain(workspace) {
         if out.iter().any(|s| s.relay == listed.relay) {
@@ -31,7 +35,7 @@ pub(crate) fn granted(citadel: &[Listed], workspace: &[Listed]) -> Vec<StandbyRe
             relay: listed.relay.clone(),
             class: listed.class,
             origin: origin_of(&listed.relay, citadel, workspace),
-            place: located(Some(&listed.relay), citadel, workspace),
+            place: place(located(Some(&listed.relay), citadel, workspace)),
         });
     }
     out

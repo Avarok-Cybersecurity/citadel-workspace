@@ -61,6 +61,17 @@ tracing-appender = "0.2"
 trash = "5.2.5"
 parking_lot = { workspace = true, optional = true }
 lazy_static = { workspace = true, optional = true }
+# operator_key.rs: the owner's operator key signs the dashboard's reads (citadel-support-signature),
+# read from its key file as every Avarok key file is (tools/release-sign), and posts them.
+citadel-support-signature = { path = "../citadel-support-signature" }
+release-sign = { path = "../tools/release-sign" }
+citadel-internal-service-types = { path = "../citadel-internal-service/citadel-internal-service-types" }
+async-trait = { workspace = true }
+getrandom = "0.3"
+# The agent's ONE TLS crypto backend (agent_tls.rs): see the crate's own Cargo.toml.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-no-provider"] }
 
 # The Windows tray icon and its supporting Win32 calls (src/windows_shell). Windows only: the
 # Mac has its own menu-bar app (apps/macos-agent) and Linux has a launcher, so neither links these.

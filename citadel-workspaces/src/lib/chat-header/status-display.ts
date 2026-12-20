@@ -62,8 +62,3 @@ export function statusLineOf(paused: boolean, presence: PeerPresence | null, con
   if (paused) return { text: PAUSE_COPY.statusLabel, color: 'bg-warning', textColor: 'text-warning-emphasis' };
   return getStatusDisplay(presence, connected, registered);
 }
-
-/** The route is shown only while a link is up or being brought back, and never while paused. */
-export function showsRoute(paused: boolean, connected: boolean, healing: boolean): boolean {
-  return !paused && (connected || healing);
-}

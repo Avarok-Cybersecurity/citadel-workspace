@@ -101,6 +101,7 @@ where
                 udp_rx_opt: udp_channel_rx,
                 session_security_settings,
                 path_policy,
+                server_id,
                 resume: _,
                 resume_max_lifetime_s: _,
             }) => {
@@ -120,6 +121,7 @@ where
                     device,
                     session_security_settings,
                     path_policy,
+                    server_id,
                     resume: None,
                     resume_max_lifetime_s: None,
                 })

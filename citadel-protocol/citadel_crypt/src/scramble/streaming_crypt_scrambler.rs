@@ -59,6 +59,18 @@ use zeroize::Zeroizing;
 pub const MAX_BYTES_PER_GROUP: usize = crate::scramble::crypt_splitter::MAX_BYTES_PER_GROUP;
 /// The plaintext bytes of each group of an object whose sender names no group size.
 pub const DEFAULT_BYTES_PER_GROUP: usize = 1024 * 1024 * 3;
+/// The plaintext bytes of each group of a file sent to a peer whose sender names no group size.
+///
+/// A sender hands on up to one and a half groups before the receiver acknowledges them, and every
+/// hop past its own writer (socket buffers, a relay that cannot be made to wait, the edge in
+/// front of a slow downlink) is first in, first out: a message sent beside the file waits behind
+/// all of it. This size bounds that wait to 768 KiB of file, under a second at 1 MiB/s, where
+/// [`DEFAULT_BYTES_PER_GROUP`] let a message wait out most of a 6.9 MB download. It also caps a
+/// transfer at about 768 KiB per round trip (7.5 MiB/s at 100 ms).
+///
+/// [`DEFAULT_BYTES_PER_GROUP`] stays as it is: stored RE-VFS objects recorded before their group
+/// length was are cut at it.
+pub const PEER_BYTES_PER_GROUP: usize = 512 * 1024;
 
 /// Used for streaming sources of a fixed size
 pub trait FixedSizedSource: Read + Send + 'static {

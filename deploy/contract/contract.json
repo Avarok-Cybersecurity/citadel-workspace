@@ -5,7 +5,7 @@
     { "id": "human-check", "secret_role": "bot-check", "needs": "the bot check that admits sign-ups and sign-ins" },
     { "id": "billing", "secret_role": "payments", "needs": "payments, or a binding that takes none" },
     { "id": "support-grants", "secret_role": "support-telemetry", "needs": "support read grants, verified and mirrored for audit" },
-    { "id": "control-io", "secret_role": "coupon-issuer", "needs": "the control plane's effects, coupon issuance among them" },
+    { "id": "control-io", "secret_role": "control-keys", "needs": "the control plane's effects, and the keys that sign coupon issuance and operator requests" },
     { "id": "relay", "secret_role": "relay", "needs": "relay credentials for members' agents" },
     { "id": "deploy", "needs": "the provider that builds once and deploys the artifact" }
   ],

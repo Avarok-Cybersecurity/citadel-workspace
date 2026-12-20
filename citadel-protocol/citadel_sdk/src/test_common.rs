@@ -52,6 +52,11 @@ use std::time::Duration;
 
 /// STUN servers for nodes under test: three loopback endpoints nothing answers on. The STUN list
 /// is required configuration; under `localhost-testing` no STUN server is ever contacted.
+/// The identity every test server resumes sessions under. A test default (PCND): a real server's
+/// is the digest of its long-term identity key, and the suites need only one that is the same at
+/// both ends of a session.
+pub const TEST_SERVER_ID: crate::prelude::ServerId = crate::prelude::ServerId::new([0x7E; 32]);
+
 pub const LOCALHOST_STUN_SERVERS: [&str; 3] =
     ["127.0.0.1:3478", "127.0.0.1:3479", "127.0.0.1:3480"];
 
@@ -222,6 +227,7 @@ mod native {
         let bind_addr = tcp_listener.local_addr().unwrap();
         let builder = builder
             .with_node_type(NodeType::Server(bind_addr))
+            .with_server_id(TEST_SERVER_ID)
             .with_stun_servers(LOCALHOST_STUN_SERVERS)
             .with_direct_path(crate::prelude::DirectPathPolicy::CONSERVATIVE)
             .with_max_security_level(crate::test_common::localhost_max_security_level())

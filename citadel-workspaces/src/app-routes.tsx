@@ -25,6 +25,7 @@ const GroupChatPage: LazyExoticComponent<() => JSX.Element> = lazy((): Promise<{
   import("./pages/GroupChatPage").then(m => ({ default: m.GroupChatPage }))
 );
 const Agent: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages/Agent"));
+const Operator: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages/Operator"));
 const NotFound: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages/NotFound"));
 // Lazy too: only the protected routes mount it, and its start-up claim path
 // (retry, takeover offer) has no business on the landing page's critical path.
@@ -59,6 +60,7 @@ export function AppRoutes(): JSX.Element {
         <Route path={ROUTE_PATHS.createDone} element={<CreateWorkspace />} />
         <Route path={ROUTE_PATHS.legal} element={<Legal />} />
         <Route path={ROUTE_PATHS.agent} element={<Agent />} />
+        <Route path={ROUTE_PATHS.operator} element={<Operator />} />
         <Route path={ROUTE_PATHS.signIn} element={<SignIn />} />
         <Route path={ROUTE_PATHS.deviceSettings} element={<DeviceSettings />} />
         <Route path={ROUTE_PATHS.deviceSettingsSection} element={<DeviceSettings />} />

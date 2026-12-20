@@ -72,6 +72,35 @@ pub(crate) fn client_journal<R: Ratchet, T: PlatformOps>(
     })
 }
 
+/// Client, before it seals a Migrate: what it reports of its journal, fencing nothing. Its stream
+/// carries on until the cutover (`link::swap_cut`), so these counts only describe it.
+pub(crate) fn client_journal_live<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+) -> Result<ClientJournal, ReattachRefusal> {
+    let ledger = ledger(session)?;
+    let (resend_floor, sent) = ledger.resendable();
+    Ok(ClientJournal {
+        received: ledger.received(),
+        resend_floor,
+        sent,
+        rekey_abandoned: !rekey_settled(session, ledger),
+    })
+}
+
+/// Server, on a Migrate whose proof opened: whether the session can move, and its count so far.
+/// Nothing is fenced and nothing is sent again: the old stream runs until the cutover, and the
+/// merge reads both (`link::merge`).
+pub(crate) fn server_admits_migrate<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    client: &ClientJournal,
+) -> Result<u64, ReattachRefusal> {
+    let ledger = ledger(session)?;
+    if client.rekey_abandoned || !rekey_settled(session, ledger) {
+        return Err(ReattachRefusal::RekeyAbandoned);
+    }
+    Ok(ledger.received())
+}
+
 /// Client, on the server's `Reattached`: the new stream first sends every frame after the
 /// server's count. The server checked that count against the client's bound journal.
 pub(crate) fn client_resumes<R: Ratchet, T: PlatformOps>(
@@ -91,18 +120,44 @@ pub(crate) fn server_resumes<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     binding: &ReattachBinding,
 ) -> Result<u64, ReattachRefusal> {
+    let client = ClientJournal {
+        received: binding.received,
+        resend_floor: binding.resend_floor,
+        sent: binding.sent,
+        rekey_abandoned: binding.rekey_abandoned,
+    };
+    let received = server_admits(session, &client)?;
+    server_resends(session, client.received)?;
+    Ok(received)
+}
+
+/// Server, before a resume commits: [`server_resumes`] without sending anything again, which
+/// waits for the commit ([`server_resends`]).
+pub(crate) fn server_admits<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    client: &ClientJournal,
+) -> Result<u64, ReattachRefusal> {
     let ledger = ledger(session)?;
-    if binding.rekey_abandoned || !rekey_settled(session, ledger) {
+    if client.rekey_abandoned || !rekey_settled(session, ledger) {
         return Err(ReattachRefusal::RekeyAbandoned);
     }
-    resendable(ledger, binding.received)?;
+    resendable(ledger, client.received)?;
     let received = ledger.fence();
-    if !(binding.resend_floor..=binding.sent).contains(&received) {
-        log::warn!(target: "citadel", "The client cannot send again what follows this server's count of {received} (it can after {}..={})", binding.resend_floor, binding.sent);
+    if !(client.resend_floor..=client.sent).contains(&received) {
+        log::warn!(target: "citadel", "The client cannot send again what follows this server's count of {received} (it can after {}..={})", client.resend_floor, client.sent);
         return Err(ReattachRefusal::JournalOverflow);
     }
-    ledger.resend_after(binding.received);
     Ok(received)
+}
+
+/// Server, once a resume commits: the new stream first sends every frame after the client's
+/// count.
+pub(crate) fn server_resends<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    client_received: u64,
+) -> Result<(), ReattachRefusal> {
+    ledger(session)?.resend_after(client_received);
+    Ok(())
 }
 
 /// Whether a refusal means the session cannot carry on whole, so the server ends it: the client

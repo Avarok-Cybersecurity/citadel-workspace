@@ -37,10 +37,10 @@ use lazy_static::lazy_static;
 // `version_gate::OLDEST_PEER_PROTOCOL_VERSION`, and refuses anything else by name. Each
 // `*_SINCE` constant below records the release a feature arrived in. Every one but
 // `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE`, `UNIQUE_LINK_MODE_TOPIC_SINCE`,
-// `QUIC_CERT_BINDING_SINCE`, `SIGNED_KEX_VERSION_SINCE` and `PATH_MOVES_SINCE` is at or below
-// the oldest admitted version, so each always holds for a node this node takes part with. Those
-// six are above it: their gates have an older-node path, which is how a release keeps working
-// with the one before.
+// `QUIC_CERT_BINDING_SINCE`, `SIGNED_KEX_VERSION_SINCE`, `PATH_MOVES_SINCE` and
+// `REATTACH_INTEGRITY_SINCE` is at or below the oldest admitted version, so each always holds for
+// a node this node takes part with. Those seven are above it: their gates have an older-node
+// path, which is how a release keeps working with the one before.
 pub const MAJOR_VERSION: u8 = 0;
 // 9 -> 10: the per-message nonce KDF moved from SHA3-256 to a BLAKE3 keyed-hash PRF.
 // 10 -> 11: the hole-punch coordination stream carries attempt-numbered frames; key-exchange
@@ -76,158 +76,17 @@ pub const MINOR_VERSION: u8 = 12;
 // signed key-exchange stage covers its sender's protocol version (`SIGNED_KEX_VERSION_SINCE`).
 // 13 -> 14: a signed key-exchange stage carries the stage order its sender asks for per traffic
 // class, and a managed pair moves a live route between Direct and TURN (`PATH_MOVES_SINCE`).
-pub const PATCH_VERSION: u8 = 14;
+// 14 -> 15: a reattach's proof covers its journal counts, and the server's answer is sealed
+// (`REATTACH_INTEGRITY_SINCE`), and a session resumes by signed proof over a challenge chain
+// (`RESUME_V3_SINCE`).
+// 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`), and a P2P
+// link resumes by signed proof, on a new route and across a C2S session's replacement, with a
+// per-link journal (`P2P_RESUME_SINCE`).
+pub const PATCH_VERSION: u8 = 16;
 
-/// Each end of a pair names the transports it can open a direct path on, and a probe over a
-/// WebRTC path names the certificates its sender sees. An older browser is met as before, with
-/// the nonce alone; an older native node opens QUIC paths only.
-pub const DIRECT_TRANSPORTS_SINCE: (u8, u8, u8) = (0, 12, 12);
-
-/// Every P2P QUIC connection is bound to the pair's session: each end presents a certificate,
-/// and the connection becomes a route only once both ends have confirmed, over their sealed
-/// coordination stream, that they see the same two (`peer::quic_binding`). A connection to an
-/// older peer is used as before and logged as transport-unbound. The check holds for every peer
-/// once `version_gate::OLDEST_PEER_PROTOCOL_VERSION` reaches this release; the older-peer path
-/// is then dead and is removed with it.
-pub const QUIC_CERT_BINDING_SINCE: (u8, u8, u8) = (0, 12, 13);
-
-/// A signed key-exchange stage covers the protocol version its sender announces
-/// (`peer::kex_version`), so a relay cannot make a peer look older than it is. A peer from before
-/// signs no version and is taken at its word, as before; a peer whose signed stage names a
-/// version is held to it.
-pub const SIGNED_KEX_VERSION_SINCE: (u8, u8, u8) = (0, 12, 13);
-
-/// Each signed key-exchange stage carries the stage order its sender asks for, per traffic class
-/// (`peer::kex_order`), and a managed pair whose two stages were both signed runs the order both
-/// asked for and moves a live route sideways between Direct and TURN, make-before-break
-/// (`link::p2p::moves`). A pair with an older end, or an unsigned stage, keeps the server-stamped
-/// order and today's moves. Mandatory later: once `version_gate::OLDEST_PEER_PROTOCOL_VERSION`
-/// reaches this release, a signed stage without an order is refused like one without a version,
-/// and the older-pair path is removed with it.
-pub const PATH_MOVES_SINCE: (u8, u8, u8) = (0, 12, 14);
-
-/// A pair exchanges its link-manager modes on a topic of its own. Before, the exchange used the
-/// id of the topic a legacy campaign shares the loss of its direct route on.
-pub const UNIQUE_LINK_MODE_TOPIC_SINCE: (u8, u8, u8) = (0, 12, 12);
-
-/// A session is one device's: a server holds several devices of an account at once, and tells a
-/// revoked device's session why it ends (`ErrorCode::DeviceRevoked`). An older node is admitted
-/// as its account's first device and is only stopped, since it cannot read the new code.
-pub const MULTI_DEVICE_SESSIONS_SINCE: (u8, u8, u8) = (0, 12, 11);
-
-/// Media endpoints send and expect a transport offer as the first message on the reliable lane.
-pub const MEDIA_TRANSPORT_OFFER_SINCE: (u8, u8, u8) = (0, 10, 1);
-
-/// The server answers `GroupBroadcast::AwaitGroup`, so a joiner waits for the owner's group.
-pub const AWAIT_GROUP_SINCE: (u8, u8, u8) = (0, 11, 0);
-
-/// Group Commit acknowledgement: a member sends `GroupBroadcast::CommitApplied` after processing
-/// a Commit, the server answers the owner with `GroupBroadcast::CommitSettled` once every member
-/// it delivered the Commit to has, and the owner releases a joiner's Welcome only then.
-pub const GROUP_COMMIT_ACK_SINCE: (u8, u8, u8) = (0, 11, 1);
-
-/// Session resume tokens: a server issues one in connect SUCCESS and accepts it back at STAGE0 as
-/// proof that a login is the held session's own client (see `proto::session_resume`).
-pub const SESSION_RESUME_SINCE: (u8, u8, u8) = (0, 11, 2);
-
-/// Post-quantum sign-in (see `proto::pq_sign_in`): a client sends connect `AUTH_START` before
-/// STAGE0 and register `PQ_START` before STAGE2, and the server proves the account's ML-KEM
-/// factors instead of verifying an Argon2 hash.
-pub const PQ_SIGN_IN_SINCE: (u8, u8, u8) = (0, 12, 0);
-
-/// The server answers a liveness probe: a `KEEP_ALIVE` with `cmd_aux` PROBE, echoed at once (see
-/// `proto::server_probe`).
-pub const SERVER_PROBE_SINCE: (u8, u8, u8) = (0, 12, 1);
-
-/// A client answers its server's liveness probe at once (`PROBE`, answered `PROBE_REPLY`), so a
-/// server learns within its `KeepAlivePolicy` that a client whose link never closed has gone.
-pub const SERVER_LIVENESS_PROBE_SINCE: (u8, u8, u8) = (0, 12, 8);
-
-/// A P2P campaign that gave up parks on the coordination endpoint instead of ending, so either
-/// peer can re-arm it (`PeerChannel::upgrade`).
-pub const PATH_REARM_SINCE: (u8, u8, u8) = (0, 12, 1);
-
-/// The server sends its `PathPolicy` in connect SUCCESS; peers offer their path restrictions in
-/// each key exchange and execute the `EffectivePlan` the server stamps into it.
-pub const PATH_POLICY_SINCE: (u8, u8, u8) = (0, 12, 2);
-
-/// The server honours a group's relay options: it mails an `ephemeral` group's broadcasts to no
-/// offline member, and holds each message to the group's `limits`, answering a refused one with
-/// `GroupBroadcast::MessageRefused`. A client refuses to create a group with either option on a
-/// server below it.
-pub const GROUP_RELAY_OPTIONS_SINCE: (u8, u8, u8) = (0, 12, 2);
-
-/// P2P connections carry a negotiation lane: control frames on the reliable stream, beginning
-/// with each side's `Hello`, that the SDK takes out before the application sees them
-/// (`proto::peer::negotiation::lane`). The server copies a deliberate disconnect's `reason` into
-/// the `PeerSignal::Disconnect` it sends on.
-pub const NEGOTIATION_SINCE: (u8, u8, u8) = (0, 12, 3);
-
-/// A P2P key exchange binds its keys to the connection they are for: both peers mix the
-/// initiator's CID, the responder's CID and the connection's id into the exchange
-/// (`proto::peer::p2p_seal_binding`), so a packet is accepted only under the connection it was
-/// sealed for.
-pub const IDENTITY_BOUND_SEAL_SINCE: (u8, u8, u8) = (0, 12, 3);
-
-/// Hole-punch and P2P coordination endpoints speak
-/// `netbeam::sync::wire::WireRevision::Exchanged`.
-pub const EXCHANGED_SUBSCRIPTIONS_SINCE: (u8, u8, u8) = (0, 12, 3);
-
-/// Sign-in messages carry the security-key ceremony: a server names the WebAuthn relying party
-/// its keys are scoped to and the keys an enrolment must avoid, and a client enrolling a key
-/// creates its credential after the challenge.
-pub const SECURITY_KEY_CEREMONY_SINCE: (u8, u8, u8) = (0, 12, 3);
-
-/// The server recovers accounts: after register STAGE1 it reads `RECOVER_START` (a device with no
-/// bundle proves the account's recovery phrase inside the fresh key exchange, and that exchange's
-/// ratchet becomes the account's bundle), it challenges a recovery phrase offered at sign-in, and
-/// it reads the management changes `SetPassword` and `RegenerateRecoveryPhrase`.
-pub const RECOVERY_SINCE: (u8, u8, u8) = (0, 12, 4);
-
-/// A client may reattach a held session over a new path with the same seal, and a server answers
-/// it (`proto::link::reattach`, `ROBUST-CONNECTION-MANAGER.md` §5.2). Its frames were defined in
-/// 0.12.4, but no server answered one before 0.12.9.
-pub const LINK_REATTACH_SINCE: (u8, u8, u8) = (0, 12, 9);
-
-/// Both ends of a managed C2S link journal the frames they send and acknowledge the frames they
-/// receive, and a reattach carries each end's count (`proto::link::journal`). A session is held
-/// for a reattach only between two such ends: an older one's reattach resends nothing, so the
-/// session it would keep could have lost a frame. With an older end, a dropped session ends and
-/// its client signs in afresh, as before managed links.
-pub const LINK_JOURNAL_SINCE: (u8, u8, u8) = (0, 12, 10);
-
-/// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
-/// (`link::p2p::agree`).
-pub const LINK_MODE_SINCE: (u8, u8, u8) = (0, 12, 4);
-
-/// P2P key-exchange stages carry a signature by the sending account's identity key over the
-/// exchange's transcript (`proto::peer::kex_auth`). Each side signs its stage whenever its
-/// account has an identity key. Whether an unsigned stage is accepted is decided by the key
-/// pinned for the peer, never by the version a stage claims.
-pub const P2P_KEX_SIGNED_SINCE: (u8, u8, u8) = (0, 12, 4);
-
-/// A P2P campaign shares a lost direct path (`p2p_retry::wait_for_shared_fall_back`): the first
-/// peer to lose the route wakes the other over the coordination endpoint, so both fall back and
-/// meet for the retry together.
-pub const PATH_LOSS_SHARED_SINCE: (u8, u8, u8) = (0, 12, 4);
-
-/// Group messages are signed by their sender's leaf and bound to the relaying session; sends are
-/// answered per member; members resume their kept group state and read what was held for them.
-pub const GROUP_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 5);
-
-/// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
-/// unparseable version is not.
-pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {
-    let Some(version) = version.and_then(|v| Semver::from_u32(v).ok()) else {
-        return false;
-    };
-    let since = (since.0 as usize, since.1 as usize, since.2 as usize);
-    (version.major, version.minor, version.patch) >= since
-}
-
-/// File and object waves carry their object, group, index and ratchet version as associated
-/// data (`citadel_crypt::scramble::wave_binding`).
-pub const WAVE_BINDING_SINCE: (u8, u8, u8) = (0, 12, 4);
+#[path = "constants_since.rs"]
+mod since;
+pub use since::*;
 
 lazy_static! {
     pub static ref PROTOCOL_VERSION: u32 =
@@ -305,137 +164,5 @@ pub const TCP_CONN_TIMEOUT: std::time::Duration =
 pub const MAX_OUTGOING_UNPROCESSED_REQUESTS: usize = 512;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The answered-elsewhere notice goes to 0.12.11 and later only: a 0.12.9 or 0.12.10 node,
-    /// the account's first device, keeps its single-device ring. Control: set
-    /// `MULTI_DEVICE_SESSIONS_SINCE` to the floor → the 0.12.9 case fails.
-    #[test]
-    fn only_a_multi_device_node_reads_the_multi_device_notices() {
-        let at = |p: usize| Some(Semver::new(0, 12, p).to_u32().unwrap());
-        for older in [9, 10] {
-            assert!(!protocol_version_at_least(
-                at(older),
-                MULTI_DEVICE_SESSIONS_SINCE
-            ));
-        }
-        assert!(protocol_version_at_least(
-            at(11),
-            MULTI_DEVICE_SESSIONS_SINCE
-        ));
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            MULTI_DEVICE_SESSIONS_SINCE
-        ));
-    }
-
-    fn version(major: usize, minor: usize, patch: usize) -> Option<u32> {
-        Some(Semver::new(major, minor, patch).to_u32().unwrap())
-    }
-
-    #[test]
-    fn this_node_carries_the_negotiation_lane_and_the_previous_patch_does_not() {
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            NEGOTIATION_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            version(0, 12, 2),
-            NEGOTIATION_SINCE
-        ));
-    }
-
-    #[test]
-    fn this_node_binds_p2p_keys_and_the_previous_patch_does_not() {
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            IDENTITY_BOUND_SEAL_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            version(0, 12, 2),
-            IDENTITY_BOUND_SEAL_SINCE
-        ));
-    }
-
-    #[test]
-    fn this_node_shares_a_lost_path_and_the_previous_patch_does_not() {
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            PATH_LOSS_SHARED_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            version(0, 12, 3),
-            PATH_LOSS_SHARED_SINCE
-        ));
-        assert!(!protocol_version_at_least(None, PATH_LOSS_SHARED_SINCE));
-    }
-
-    #[test]
-    fn this_node_runs_the_security_key_ceremony_and_the_previous_patch_does_not() {
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            SECURITY_KEY_CEREMONY_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            version(0, 12, 2),
-            SECURITY_KEY_CEREMONY_SINCE
-        ));
-    }
-
-    #[test]
-    fn this_node_carries_group_integrity_and_the_previous_patch_does_not() {
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            GROUP_INTEGRITY_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            version(0, 12, 4),
-            GROUP_INTEGRITY_SINCE
-        ));
-    }
-
-    #[test]
-    fn this_node_supports_media_transport_offers() {
-        assert!(protocol_version_at_least(
-            Some(*PROTOCOL_VERSION),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-    }
-
-    #[test]
-    fn an_older_or_unknown_version_is_not_at_least() {
-        assert!(!protocol_version_at_least(
-            version(0, 10, 0),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            version(0, 9, 7),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            None,
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-        assert!(!protocol_version_at_least(
-            Some(u32::MAX),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-    }
-
-    #[test]
-    fn a_newer_version_is_at_least() {
-        assert!(protocol_version_at_least(
-            version(0, 10, 1),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-        assert!(protocol_version_at_least(
-            version(0, 11, 0),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-        assert!(protocol_version_at_least(
-            version(1, 0, 0),
-            MEDIA_TRANSPORT_OFFER_SINCE
-        ));
-    }
-}
+#[path = "constants_tests.rs"]
+mod tests;

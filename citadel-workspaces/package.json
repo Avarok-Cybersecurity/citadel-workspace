@@ -34,6 +34,7 @@
     "check:mobile-chrome": "node scripts/check-mobile-chrome.mjs",
     "check:notices": "node scripts/check-notices.mjs",
     "check:peer-identity": "node scripts/check-peer-identity.mjs",
+    "check:call-share-chat": "node scripts/check-call-share-chat.mjs",
     "check:device-pairing": "node scripts/check-device-pairing.mjs",
     "check:chat-polish": "node scripts/check-chat-polish-geometry.mjs",
     "check:chat-files": "node scripts/check-chat-files-geometry.mjs",

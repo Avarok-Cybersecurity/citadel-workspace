@@ -20,6 +20,10 @@
       {
         "name": "CITADEL_ADMIN_MLDSA_PUBLIC_KEY",
         "required": false
+      },
+      {
+        "name": "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY",
+        "required": false
       }
     ],
     "human-check": [

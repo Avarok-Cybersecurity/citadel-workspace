@@ -52,9 +52,16 @@ pub(crate) fn refusal(
     now: u64,
 ) -> Option<ErrorCode> {
     let account = AccountAuth::PostQuantum(record);
-    build_resume_challenge(&resuming(max), CID, account, &start_with(presented), now)
-        .err()
-        .map(|err| err.code)
+    build_resume_challenge(
+        &resuming(max),
+        CID,
+        account,
+        &super::resume::StolenDevices::default(),
+        &start_with(presented),
+        now,
+    )
+    .err()
+    .map(|err| err.code)
 }
 
 /// A whole resume at `now`: the client's start, the server's challenge, the proof, the check.
@@ -65,7 +72,14 @@ pub(crate) async fn resume(
 ) -> Result<VerifiedLogin, NetworkError> {
     let (start, client) = ClientLogin::start_resume("alice", credential, now)?;
     let account = AccountAuth::PostQuantum(record);
-    let (challenge, expected) = build_resume_challenge(&resuming(DAY), CID, account, &start, now)?;
+    let (challenge, expected) = build_resume_challenge(
+        &resuming(DAY),
+        CID,
+        account,
+        &super::resume::StolenDevices::default(),
+        &start,
+        now,
+    )?;
     let transcript = login_transcript(CID, &start, &sent(&challenge));
     let ClientProof::Factors {
         proof: LoginProof::Factors(finish),

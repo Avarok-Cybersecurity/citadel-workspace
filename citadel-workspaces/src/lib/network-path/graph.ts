@@ -8,6 +8,7 @@
  */
 import type { NodeKind, TrafficClassReport } from 'citadel-internal-service-wasm-client';
 import { coordinateKey, type GraphEdge, type GraphNode, type PathChoice, type TopologyGraph, type TrafficClass } from './model';
+import { webTransportOf } from './web-transport';
 import type { WireEdge, WireNode, WireSelection, WireTopology } from './wire';
 
 const KINDS: Readonly<Record<NodeKind, true>> = {
@@ -33,7 +34,7 @@ function toNode(n: WireNode): GraphNode {
     id: coordinateKey(n), x: n.x, y: n.y, z: n.z, kind: n.kind, label: n.label, cid: n.cid ?? null,
     nat_behaviour: n.nat_behaviour, presence: n.presence,
     platform: n.platform ?? null, region: n.region ?? null, operator: n.operator ?? null,
-    country: n.country ?? null, address: n.relay_address ?? null,
+    country: n.country ?? null, address: n.relay_address ?? null, ips: n.relay_ips ?? null, webTransport: webTransportOf(n),
     breaches: new Map((n.peer_path?.breaches ?? []).map((b) => [CLASS_OF[b.traffic_class], b.breaches])),
   };
 }

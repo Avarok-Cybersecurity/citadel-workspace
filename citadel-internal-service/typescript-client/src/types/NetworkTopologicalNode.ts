@@ -7,6 +7,7 @@ import type { NodeOperator } from "./NodeOperator";
 import type { NodePlatform } from "./NodePlatform";
 import type { NodePresence } from "./NodePresence";
 import type { PeerPathSummary } from "./PeerPathSummary";
+import type { WebTransportCapability } from "./WebTransportCapability";
 
 /**
  * A node, its edges, and what is known of it. On the wire its coordinate and its metadata are
@@ -54,4 +55,15 @@ country?: string | null,
  * A relay's address as the entry that listed it gives it: the host of its TURN URL, a name
  * or an IP. Relays only.
  */
-relay_address?: string | null, };
+relay_address?: string | null, 
+/**
+ * The IPv4 and IPv6 addresses the agent resolved `relay_address` to with the system
+ * resolver (an IP literal is its own). `None` while a lookup is pending or after one failed.
+ * Relays only.
+ */
+relay_ips?: Array<string> | null, 
+/**
+ * A relay's WebTransport edge and how its measurement went: relays only, and only the
+ * relay the workspace server chose for this session.
+ */
+web_transport?: WebTransportCapability | null, };

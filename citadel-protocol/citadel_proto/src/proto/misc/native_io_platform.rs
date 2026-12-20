@@ -1,7 +1,5 @@
-//! `PlatformOps` implementation for `NativeIO`.
-//!
-//! Provides real NAT traversal, file I/O, and UDP session management
-//! on native (non-WASM) targets. UDP socket loading is delegated to
+//! `PlatformOps` implementation for `NativeIO`: real NAT traversal, file I/O, and UDP session
+//! management on native (non-WASM) targets. UDP socket loading is delegated to
 //! [`udp_session_loader`](super::udp_session_loader).
 #![allow(clippy::manual_async_fn)]
 
@@ -61,10 +59,19 @@ impl PlatformOps for NativeIO {
     }
 
     fn ws_pinger(stream: &GenericNetworkStream) -> Option<WsPinger> {
-        match stream {
-            GenericNetworkStream::WebSocket(ws) => Some(ws.pinger().clone()),
-            _ => None,
-        }
+        let GenericNetworkStream::WebSocket(ws) = stream else {
+            return None;
+        };
+        Some(ws.pinger().clone())
+    }
+
+    fn dial_webtransport(
+        config: &Self::ClientConfig,
+        path: crate::proto::session_migrate::WebTransportPath,
+        verification: citadel_io::CertVerification,
+    ) -> impl std::future::Future<Output = std::io::Result<Self::Stream>> + ContextRequirements
+    {
+        super::native_wt_connect::c2s_dial_path(config.clone(), path, verification)
     }
 
     fn track_client_transport(

@@ -1,6 +1,8 @@
 /** Every word the network path dialog shows for a value of the graph: one copy of each, keyed by the whole union. */
-import type { CostClass, EdgeTransport, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
+import type { ClassPolicy, CostClass, EdgeTransport, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
 import type { PathStatus } from './paths';
+import type { ServerPathStatus } from './server-paths';
+import type { WebTransportState } from './web-transport';
 
 export const NAT_COPY: Readonly<{ [K in NatBehaviour]: { label: string; tone: 'ok' | 'hard' | 'plain'; detail: string } }> = {
   public: { label: 'Open', tone: 'ok', detail: 'No NAT in the way.' },
@@ -36,6 +38,16 @@ export const CATEGORY_COPY: Readonly<{ [K in PathCategory]: string }> = {
 
 export const STATUS_COPY: Readonly<{ [K in PathStatus | 'use']: string }> = {
   use: 'In use', ok: 'Standby', candidate: 'Candidate', failed: 'Failed', floor: 'Below quality floor',
+};
+
+/** A relay's WebTransport edge, as its card's badge says it. */
+export const WT_STATE_COPY: Readonly<{ [K in WebTransportState]: string }> = {
+  probing: 'Measuring', standby: 'Standby', unreachable: 'Unreachable', active: 'In use',
+};
+
+/** A path to the workspace server, as its row's badge says it. */
+export const SERVER_PATH_COPY: Readonly<{ [K in ServerPathStatus]: string }> = {
+  use: 'In use', standby: 'Standby', probing: 'Measuring', failed: 'Unreachable',
 };
 
 /** The in-use path's health, for the summary's pill. */
@@ -76,3 +88,16 @@ export function updatedAgo(timestampMs: number, nowMs: number): string {
 export const ms = (v: number | null): string | null => (v === null ? null : `${Math.round(v)} ms`);
 export const throughput = (kbps: number | null): string | null =>
   kbps === null ? null : kbps >= 1000 ? `${Number((kbps / 1000).toFixed(kbps >= 10_000 ? 0 : 1))} Mbps` : `${kbps} kbps`;
+
+/**
+ * What a tab prefers, read from the agent's policy for it. Media's last path is the agent's last
+ * resort (`PathRanking::last_resort`: a faster round trip never lifts it over a relay), so it is
+ * named apart; messaging's order is only where measurement starts. Nothing without a policy.
+ */
+export function orderLine(cls: TrafficClass, policy: ClassPolicy | null): string | null {
+  if (policy === null || policy.order.length === 0) return null;
+  const names: string[] = policy.order.map((c: PathCategory): string => CATEGORY_COPY[c]);
+  if (cls === 'messaging') return `Messages prefer ${names.join(', then ')}.`;
+  const last: string = names[names.length - 1];
+  return `Calls prefer ${names.slice(0, -1).join(', then ')}. ${last} only when nothing else works.`;
+}

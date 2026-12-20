@@ -99,6 +99,9 @@ citadel-app-sdk-types = { path = "../citadel-app-sdk-types" }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 tracing-log = { version = "0.2", default-features = false, features = ["std"] }
 regex = "1"
+# A link preview's picture (kernel/link_preview), and the WebTransport route's pinned certificate
+# hashes (kernel/web_transport/carrier.rs), which the in-page agent reads too.
+base64 = "0.22"
 
 # Native: real sockets, a multi-threaded SDK runtime and the OS route socket.
 # The wasm32 build is the in-page agent (docs/IN-PAGE-AGENT.md): the SDK runs
@@ -127,7 +130,9 @@ semver = "1"
 # A link preview's picture (kernel/link_preview/picture.rs): decoded under limits and encoded
 # afresh, which drops its metadata. Pure Rust; only the four formats the web shows pictures in.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
-base64 = "0.22"
+# Measuring the WebTransport edge the workspace server chose (kernel/web_transport/probe_native.rs):
+# the SDK's own copy and TLS provider, so nothing new is compiled.
+wtransport = { package = "citadel-wtransport", version = "0.7.2", default-features = false, features = ["ring"] }
 # The ML-DSA-65 signature every update must carry beside its attestation (updater/release_key.rs).
 citadel-release-signature = { workspace = true }
 # Probing whether the install location is writable, and atomic temporary files beside it.
@@ -179,6 +184,8 @@ citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded
 citadel-internal-service-test-common = { workspace = true, features = ["test-seams"] }
 # The test server's per-run WebTransport certificate (tests/c2s_route_support).
 rcgen = "0.14"
+# A real WebTransport echo edge for the standby path's measurement (web_transport/probe_native_tests.rs).
+wtransport = { package = "citadel-wtransport", version = "0.7.2", default-features = false, features = ["ring", "self-signed"] }
 # A Flat group's application ciphertext, measured against the topic cap (requests/group/app_topic.rs).
 citadel_treekem = { workspace = true }
 # The SDK's Argon2id floor, which the identity seal's parameters must meet (kernel/identity/seal.rs).

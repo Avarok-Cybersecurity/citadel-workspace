@@ -74,6 +74,14 @@ impl IceServerSource for InMemorySource {
             }),
         }
     }
+
+    /// Not what this file is about: web_transport_route_is_for_members.rs is.
+    async fn web_transport_route(
+        &self,
+        _member: &IceServerMember,
+    ) -> Option<citadel_workspace_types::web_transport_route::WebTransportRoute> {
+        None
+    }
 }
 
 async fn kernel_with(source: &Arc<InMemorySource>) -> Arc<GateKernel> {

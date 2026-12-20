@@ -7,7 +7,7 @@
  * A refusal the server words (`Error`) rejects, as every write here does. `LinkUnavailable` and
  * `LimitReached` are answers, not failures, and resolve as outcomes the caller must handle.
  */
-import type { SecureLinkInfo, SecureLinksRequest, SecureLinksResponse,
+import type { LinkPointer, NodePreview, SecureLinkInfo, SecureLinksRequest, SecureLinksResponse,
 } from 'citadel-workspace-client-ts';
 import { awaitWriteResponse } from './await-write-response';
 import type { ProtocolSender } from './workspace-operations';
@@ -29,10 +29,11 @@ export type RegenerateOutcome = { kind: 'regenerated'; info: SecureLinkInfo; tok
 export type ExtendOutcome = { kind: 'extended'; info: SecureLinkInfo } | { kind: 'unavailable' };
 export type DeleteOutcome = { kind: 'deleted' } | { kind: 'unavailable' };
 export type ResolveOutcome = { kind: 'resolved'; target: string } | { kind: 'unavailable' };
+export type PreviewOutcome = { kind: 'previewed'; target: string; node: NodePreview | null } | { kind: 'unavailable' };
 
 /** The answers that carry a body; the list fails to compile when the enum gains or loses one. */
 type Kind = VariantName<Exclude<SecureLinksResponse, string>>;
-const KINDS: readonly Kind[] = everyMember<Kind>()(['Created', 'Regenerated', 'Extended', 'Deleted', 'Links', 'Resolved', 'LimitReached']);
+const KINDS: readonly Kind[] = everyMember<Kind>()(['Created', 'Regenerated', 'Extended', 'Deleted', 'Links', 'Resolved', 'Previewed', 'LimitReached']);
 
 /** The secure-links answer a payload carries, or null for anything else. */
 export function secureLinksAnswer(payload: unknown): SecureLinksResponse | null {
@@ -104,5 +105,13 @@ export function resolveSecureLink(sender: ProtocolSender, token: string): Promis
   return exchange(sender, { Resolve: { token } }, (answer: SecureLinksResponse): ResolveOutcome | null => {
     const r: Of<'Resolved'> | null = variant(answer, 'Resolved');
     return r !== null ? { kind: 'resolved', target: r.target } : unavailable(answer);
+  });
+}
+
+/** A posted link's card, asked with this session: what it opens, if this member may view it. */
+export function previewLink(sender: ProtocolSender, link: LinkPointer): Promise<PreviewOutcome> {
+  return exchange(sender, { Preview: { link } }, (answer: SecureLinksResponse): PreviewOutcome | null => {
+    const p: Of<'Previewed'> | null = variant(answer, 'Previewed');
+    return p !== null ? { kind: 'previewed', target: p.target, node: p.node } : unavailable(answer);
   });
 }

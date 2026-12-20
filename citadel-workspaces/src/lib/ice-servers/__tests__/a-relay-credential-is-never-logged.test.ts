@@ -77,7 +77,7 @@ describe('the relay credential', () => {
           queueMicrotask((): void => { eventEmitter.emit('websocket-message', workspaceAnswer(cid)); });
         },
         timeoutMs: 1000,
-      })),
+      }), (): void => {}),
       // Not what this test is about: every chat at the default level.
       securityFor: async (): Promise<'Standard'> => 'Standard',
     });

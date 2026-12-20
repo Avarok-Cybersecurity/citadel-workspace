@@ -94,6 +94,7 @@ use crate::misc::{get_present_formatted_timestamp, AccountError, CNACMetadata};
 use crate::prelude::ConnectionInfo;
 use multimap::MultiMap;
 
+use crate::auth::pq::resume::{StolenDevices, StolenSlot, TheftRevocation};
 use crate::device_roster::{DeviceRoster, RosterSlot};
 use citadel_crypt::endpoint_crypto_container::PeerSessionCrypto;
 use citadel_crypt::ratchets::Ratchet;
@@ -180,6 +181,10 @@ struct ClientNetworkAccountInner<R: Ratchet = StackedRatchet, Fcm: Ratchet = Mon
     /// reason (`device_roster/slot.rs`).
     #[serde(default = "RosterSlot::default", bound = "")]
     devices: RosterSlot<R>,
+    /// Devices a resumed session was stolen from (`auth::pq::resume::StolenDevices`). Last, for
+    /// the same reason.
+    #[serde(default)]
+    stolen: StolenSlot,
 }
 
 impl<R: Ratchet, Fcm: Ratchet> ClientNetworkAccount<R, Fcm> {
@@ -222,6 +227,7 @@ impl<R: Ratchet, Fcm: Ratchet> ClientNetworkAccount<R, Fcm> {
                 _phantom: PhantomData,
                 p2p_signing_key: RwLock::new(SigningKeySlot::holding(p2p_signing_key)),
                 devices: RosterSlot::default(),
+                stolen: StolenSlot::default(),
             }),
         })
     }
@@ -357,6 +363,26 @@ impl<R: Ratchet, Fcm: Ratchet> ClientNetworkAccount<R, Fcm> {
     /// account is saved.
     pub fn devices(&self) -> RwLockReadGuard<'_, DeviceRoster<R>> {
         self.inner.devices.0.read()
+    }
+
+    /// Devices of this account whose resumed session was stolen.
+    pub fn stolen_devices(&self) -> StolenDevices {
+        self.inner.stolen.0.read().clone()
+    }
+
+    /// Records what a detected theft takes from one device. Reaches storage only when the
+    /// account is saved.
+    pub fn record_theft(&self, revocation: TheftRevocation) {
+        self.inner.stolen.0.write().apply(revocation)
+    }
+
+    /// Clears a theft's mark on `device` after it signed in with the factors; true when there was
+    /// one.
+    pub fn clear_full_factors(&self, device: &crate::device_cert::DeviceId) -> bool {
+        let mut stolen = self.inner.stolen.0.write();
+        let marked = stolen.requires_full_factors(device);
+        stolen.signed_in_with_factors(device);
+        marked
     }
 
     pub fn devices_mut(&self) -> RwLockWriteGuard<'_, DeviceRoster<R>> {

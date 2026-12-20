@@ -6,6 +6,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
+import { SecureLinkInAddress } from "@/lib/share/use-secure-link-in-address";
 import { AppRoutes } from "./app-routes";
 import { FileOpenersProvider } from "@/components/file-openers/FileOpenersProvider";
 import WorkspaceApp from "./components/WorkspaceApp";
@@ -94,6 +95,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <CallLayer>
             <BrowserRouter>
               <DocumentTitle />
+              <SecureLinkInAddress />
               <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher /><InstalledAgentUpdates /></Suspense>
               {/* Inside the router because its Return button navigates. It lived in
                   CallLayer, above the router, so its useNavigate() threw on every

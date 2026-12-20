@@ -46,7 +46,7 @@
 use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::error::NetworkError;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
-use crate::proto::peer::direct_journal::{DirectJournal, JournaledMessage};
+use crate::proto::peer::link_journal::{JournaledMessage, LinkJournal};
 use crate::proto::remote::Ticket;
 use crate::proto::session::UserMessage;
 use crate::proto::state_container::VirtualTargetType;
@@ -130,7 +130,7 @@ impl<R: Ratchet> ObjectTransmitter<R> {
         ticket: Ticket,
         time_tracker: TimeTracker,
         virtual_target_type: VirtualTargetType,
-        direct_journal: Option<&citadel_io::Mutex<DirectJournal>>,
+        link_journal: Option<&citadel_io::Mutex<LinkJournal>>,
     ) -> Result<(), NetworkError> {
         // Gets the latest entropy_bank version by default for this operation
         log::trace!(target: "citadel", "Will use {ratchet:?} to encrypt group {group_id}");
@@ -148,7 +148,7 @@ impl<R: Ratchet> ObjectTransmitter<R> {
             time_tracker,
         };
 
-        let header = match direct_journal {
+        let header = match link_journal {
             // Journaled as plaintext: a re-send is sealed afresh (current ratchet, new
             // anti-replay id), so it is never refused as stale.
             Some(journal) => {
@@ -562,6 +562,16 @@ pub(crate) mod do_connect {
         #[serde(deserialize_with = "ok_or_default")]
         #[serde(default)]
         pub web_endpoint: Option<String>,
+        /// A SUCCESS's word on the identity this server resumes sessions under
+        /// (`link::ServerId`). Sealed with the rest, so no one between can change or strip it.
+        #[serde(deserialize_with = "ok_or_default")]
+        #[serde(default)]
+        pub server_id: Option<crate::proto::link::ServerId>,
+        /// A SUCCESS's first resumption challenge (reattach v3), for a client at or after
+        /// `RESUME_V3_SINCE` of a managed server. Sealed, so it cannot be stripped in the path.
+        #[serde(deserialize_with = "ok_or_default")]
+        #[serde(default)]
+        pub resumption: Option<crate::proto::link::reattach::v3::wire::ResumptionChallenge>,
     }
 
     /// What a final status says beyond its message: a SUCCESS's grant, a FAILURE's code.
@@ -570,6 +580,8 @@ pub(crate) mod do_connect {
         pub resume_grant: Option<citadel_user::auth::pq::resume::ResumeGrant>,
         pub code: Option<u16>,
         pub web_endpoint: Option<citadel_io::WebSocketEndpoint>,
+        pub server_id: Option<crate::proto::link::ServerId>,
+        pub resumption: Option<crate::proto::link::reattach::v3::wire::ResumptionChallenge>,
     }
 
     pub(crate) use citadel_user::wire_compat::ok_or_default;
@@ -602,6 +614,8 @@ pub(crate) mod do_connect {
             resume_grant: detail.resume_grant,
             code: detail.code,
             web_endpoint: detail.web_endpoint.map(|endpoint| endpoint.to_string()),
+            server_id: detail.server_id,
+            resumption: detail.resumption,
         };
 
         let cmd_aux = if success {
@@ -694,9 +708,41 @@ pub(crate) mod keep_alive {
         craft_keep_alive_packet_with(ratchet, timestamp, security_level, 0, 0)
     }
 
+    /// A keep-alive carrying `body`, sealed with its header: a link control frame with more to
+    /// say than a count (`link::reattach::v3::key`).
+    pub(crate) fn craft_keep_alive_packet_carrying<R: Ratchet>(
+        ratchet: &R,
+        timestamp: i64,
+        security_level: SecurityLevel,
+        cmd_aux: u8,
+        body: &[u8],
+    ) -> BytesMut {
+        let mut packet = craft_keep_alive_header(ratchet, timestamp, security_level, cmd_aux, 0);
+        packet.extend_from_slice(body);
+        ratchet
+            .protect_message_packet(Some(security_level), HDP_HEADER_BYTE_LEN, &mut packet)
+            .unwrap();
+        packet
+    }
+
     /// A keep-alive with `cmd_aux` and `context_info` set, as a liveness probe and its reply are
     /// (see `proto::server_probe`); a scheduled keep-alive has both 0.
     pub(crate) fn craft_keep_alive_packet_with<R: Ratchet>(
+        ratchet: &R,
+        timestamp: i64,
+        security_level: SecurityLevel,
+        cmd_aux: u8,
+        context_info: u128,
+    ) -> BytesMut {
+        let mut packet =
+            craft_keep_alive_header(ratchet, timestamp, security_level, cmd_aux, context_info);
+        ratchet
+            .protect_message_packet(Some(security_level), HDP_HEADER_BYTE_LEN, &mut packet)
+            .unwrap();
+        packet
+    }
+
+    fn craft_keep_alive_header<R: Ratchet>(
         ratchet: &R,
         timestamp: i64,
         security_level: SecurityLevel,
@@ -721,9 +767,6 @@ pub(crate) mod keep_alive {
         let mut packet =
             crate::proto::packet::packet_sizes::sealed_packet_buffer(ratchet, security_level, 0);
         header.inscribe_into(&mut packet);
-        ratchet
-            .protect_message_packet(Some(security_level), HDP_HEADER_BYTE_LEN, &mut packet)
-            .unwrap();
         packet
     }
 }

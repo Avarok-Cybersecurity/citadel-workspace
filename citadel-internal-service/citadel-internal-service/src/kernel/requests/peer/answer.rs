@@ -88,7 +88,7 @@ pub(crate) fn remember_window_relay<T, R: Ratchet>(
     let withdrawn = match this.server_connection_map.write().get_mut(&cid) {
         Some(conn) => {
             let withdrawn = relay_drain::withdrawn(conn.window_relay.as_ref(), turn);
-            conn.window_relay = turn.cloned();
+            conn.window_relay = relay_to_keep(conn.window_relay.as_ref(), turn);
             withdrawn
         }
         None => return,
@@ -100,6 +100,17 @@ pub(crate) fn remember_window_relay<T, R: Ratchet>(
         &withdrawn,
         DrainReason::PolicyChange,
     );
+}
+
+/// The relay config a session keeps after a window sent `sent`. A request that carries none says
+/// nothing (as `relay_drain::withdrawn` reads it): its lookup failed or was refused, or it spoke
+/// for another session, so the relays an earlier request gave stay remembered, drawn as standby
+/// paths and carried by the agent's own dials, until a config replaces them or the session ends.
+pub(crate) fn relay_to_keep(
+    held: Option<&PeerTurnConfig>,
+    sent: Option<&PeerTurnConfig>,
+) -> Option<PeerTurnConfig> {
+    sent.or(held).cloned()
 }
 
 /// Record the peer session password a window gave `cid` for `peer_cid` (none clears it).

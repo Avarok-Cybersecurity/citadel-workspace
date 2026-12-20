@@ -16,6 +16,7 @@ mod issuer;
 mod links;
 mod mailbox;
 mod oauth;
+mod operator;
 mod push;
 mod sign_in;
 mod storage;

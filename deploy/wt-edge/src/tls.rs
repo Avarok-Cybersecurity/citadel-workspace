@@ -1,0 +1,101 @@
+//! The edge's QUIC server configuration, read from its certificate and key files, and re-read on
+//! SIGHUP (deploy/turn installs a renewed certificate, then `systemctl reload wt-edge`).
+//!
+//! A reload swaps the configuration new connections are accepted with; sessions already open keep
+//! theirs. A reload that cannot read or use the new files changes nothing: the edge goes on
+//! serving the certificate it had, and says why.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use wtransport::config::Ipv6DualStackConfig;
+use wtransport::endpoint::endpoint_side::Server;
+use wtransport::Endpoint;
+
+use crate::settings::TlsFiles;
+
+/// Everything a server configuration is built from, so a reload builds the same one.
+#[derive(Debug, Clone)]
+pub struct ServerSetup {
+    pub bind: SocketAddr,
+    pub files: TlsFiles,
+    pub idle_timeout: Duration,
+}
+
+impl ServerSetup {
+    /// Reads the files and builds the configuration, or says what is wrong with them.
+    pub fn config(&self) -> Result<wtransport::ServerConfig, String> {
+        let read = |path: &std::path::Path| {
+            std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+        };
+        server_config(
+            self.bind,
+            &read(&self.files.cert)?,
+            &read(&self.files.key)?,
+            self.idle_timeout,
+        )
+    }
+}
+
+/// Re-reads the certificate into a running endpoint.
+#[derive(Clone)]
+pub struct Reloader {
+    pub(crate) endpoint: Arc<Endpoint<Server>>,
+    pub(crate) setup: ServerSetup,
+}
+
+impl Reloader {
+    /// Swaps in the files' certificate, or keeps the old one and returns why not.
+    pub fn reload(&self) -> Result<(), String> {
+        let config = self.setup.config()?;
+        self.endpoint
+            .reload_config(config, false)
+            .map_err(|e| format!("reload: {e}"))
+    }
+}
+
+/// The QUIC server: the edge's certificate, TLS 1.3 with the WebTransport ALPN, the aws-lc-rs
+/// provider (X25519MLKEM768 offered first, plan D3), and keep-alives so a quiet session's QUIC
+/// path stays open as long as the relay's own idle cap allows. An IPv6 address is bound dual
+/// stack, so `[::]:443` takes IPv4 clients too.
+pub fn server_config(
+    bind: SocketAddr,
+    cert_pem: &str,
+    key_pem: &str,
+    idle_timeout: Duration,
+) -> Result<wtransport::ServerConfig, String> {
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
+    let chain = CertificateDer::pem_slice_iter(cert_pem.as_bytes())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("the edge's certificate: {e}"))?;
+    if chain.is_empty() {
+        return Err("the edge's certificate file holds no certificate".into());
+    }
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
+        .map_err(|e| format!("the edge's key: {e}"))?;
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut tls = rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .map_err(|e| format!("the edge's certificate and key: {e}"))?;
+    tls.alpn_protocols = vec![wtransport::tls::WEBTRANSPORT_ALPN.to_vec()];
+
+    let builder = wtransport::ServerConfig::builder();
+    let builder = match bind {
+        SocketAddr::V6(v6) => builder.with_bind_address_v6(v6, Ipv6DualStackConfig::Allow),
+        SocketAddr::V4(_) => builder.with_bind_address(bind),
+    };
+    // QUIC's own idle timer must outlast the relay's: the relay decides when a session is idle.
+    let quic_idle = idle_timeout + Duration::from_secs(30);
+    builder
+        .with_custom_tls(tls)
+        .keep_alive_interval(Some(Duration::from_secs(15)))
+        .max_idle_timeout(Some(quic_idle))
+        .map_err(|_| "EDGE_IDLE_TIMEOUT_SECS is too long for QUIC".to_string())
+        .map(|b| b.build())
+}

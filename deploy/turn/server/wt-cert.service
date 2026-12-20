@@ -1,0 +1,17 @@
+[Unit]
+Description=Install the WebTransport edge's renewed certificate, if CI issued one
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root: it replaces the certificate and reloads the edge. It never touches the key.
+ExecStart=/usr/bin/python3 /usr/local/lib/citadel/wt-edge-ops.py cert
+EnvironmentFile=/etc/wt-edge/ops.env
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/wt-edge/tls
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

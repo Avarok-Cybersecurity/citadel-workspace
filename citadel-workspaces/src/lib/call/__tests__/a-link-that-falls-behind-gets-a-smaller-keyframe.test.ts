@@ -34,7 +34,7 @@ const screen = (): Encoded => { encoder.encodeScreen(frame(), false); return enc
 
 describe('a link that does not keep up', () => {
   beforeEach(() => {
-    encoder = new SendEncoder(() => undefined, () => undefined);
+    encoder = new SendEncoder(() => undefined, () => undefined, () => undefined);
     encoder.configure([{ codec: 'vp09.00.31.08', hardware: false }], 'vp09.00.31.08');
   });
 

@@ -30,9 +30,7 @@
  *    guard so a frontend-only checkout skips them by name instead of failing over an empty block.
  *  - SKIP_WASM_BUILD is set for every check: a plain `cargo clippy` otherwise rebuilds the WASM
  *    client and overwrites the committed artifacts the UI imports (lib/preflight-run.mjs).
- *  - `rust wasm target compiles`: a cfg slip in ILM built on native, passed 71 tests and clippy,
- *    and could not build for wasm32 at all. `cargo check` on the wasm CLIENT crate, not ILM
- *    (uuid's randomness feature comes from the client), and a check, not a wasm-pack build.
+ *  - The wasm32 compile checks, and the failures that put them here: lib/preflight-wasm-checks.mjs.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -50,6 +48,7 @@ import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
 import { judgePush } from './lib/preflight-push-io.mjs';
 import { acquire, logTimes } from './lib/hook-lock.mjs';
+import { wasmChecks } from './lib/preflight-wasm-checks.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const UI = join(ROOT, 'citadel-workspaces');
@@ -106,8 +105,7 @@ const ROOT_CRATES = /members\s*=\s*\[([^\]]*)\]/.exec(readFileSync(join(ROOT, 'C
 
 const cargo = [];
 if (haveCargo) {
-  cargo.push(check('rust wasm target compiles', 'cargo',
-    ['check', '-p', 'citadel-internal-service-wasm-client', '--target', 'wasm32-unknown-unknown'], IS, tag('rust:agent')));
+  cargo.push(...wasmChecks(ROOT, IS));
   for (const [label, cwd, tierName] of [['rust workspace', ROOT, 'rust:root'], ['rust internal-service workspace', IS, 'rust:agent']]) {
     cargo.push(
       check(`${label} fmt`, 'cargo', ['fmt', '--all', '--check'], cwd, tag(tierName)),
@@ -117,7 +115,7 @@ if (haveCargo) {
   }
   cargo.push(...cargoWorkspaceChecks(ROOT, [ROOT, IS].map((d) => relative(ROOT, d) || '.')));
 } else {
-  skipped.push(['rust wasm target compiles, fmt, clippy, tests', 'cargo is not on PATH']);
+  skipped.push(['wasm32 compiles, fmt, clippy, tests', 'cargo is not on PATH']);
 }
 
 let mode = null;

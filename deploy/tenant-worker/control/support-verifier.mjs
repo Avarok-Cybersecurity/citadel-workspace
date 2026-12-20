@@ -22,3 +22,12 @@ export function verifySupportRequest(publicKey, body, audience, nowMs) {
 export function verifyAdminRequest(publicKeyHex, body, audience, nowMs) {
   return verifier().verify_admin_request(publicKeyHex, body, audience, nowMs);
 }
+
+/**
+ * A signed operator request (the owner's local agent, control/operator.mjs): `{ ok: true, nonce,
+ * expires_at_ms, action }`, `action` being `read_snapshot` or `fetch_live`, or `{ ok: false,
+ * reason }`. Signed under the operator domain only: a support or admin request is refused.
+ */
+export function verifyOperatorRequest(publicKeyHex, body, audience, nowMs) {
+  return verifier().verify_operator_request(publicKeyHex, body, audience, nowMs);
+}

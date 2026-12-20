@@ -14,7 +14,9 @@ import { cn } from '@/lib/utils';
 import type { NetworkPathAgent } from '@/lib/network-path/commands';
 import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import { panelView, peerNodeId, selectablePeers, type PanelView } from '@/lib/network-path/selection';
-import { useSessionNetwork } from '@/lib/network-path/session-network';
+import { useRelayLookup, useSessionNetwork } from '@/lib/network-path/session-network';
+import { relayAvailability } from '@/lib/network-path/relay-availability';
+import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
 import type { SessionNetwork } from '@/lib/network-path/store';
 import { TopologyCanvas } from './graph/TopologyCanvas';
 import { NetworkPathHeader } from './NetworkPathHeader';
@@ -68,6 +70,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
   const { send, refusal, dismissRefusal } = usePathCommands(agent, sessionCid, graph);
   const focus: ReturnFocus = useReturnFocus(undefined);
   const notice: string | null = usePathNotice(graph, choices, peerId);
+  const lookup: RelayLookup | null = useRelayLookup(sessionCid);
   const view: PanelView | null = graph === null || peerId === null ? null : panelView(graph, choices, peerId, cls);
 
   return (
@@ -98,7 +101,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
                   {notice !== null && <><Route className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />{notice}</>}
                 </div>
               </div>
-              <PathPanel graph={graph} choices={choices} peerId={peerId} cls={cls} onPeer={choosePeer} onClass={setCls} send={send} refusal={refusal} onDismissRefusal={dismissRefusal} />
+              <PathPanel graph={graph} choices={choices} peerId={peerId} cls={cls} onPeer={choosePeer} onClass={setCls} send={send} refusal={refusal} onDismissRefusal={dismissRefusal} relays={relayAvailability(graph, lookup, Date.now())} />
             </div>
           )}
           <DialogPrimitive.Close asChild>

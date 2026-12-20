@@ -30,7 +30,10 @@ import { createAudioLevelReporter, type AudioLevelReporter } from './session-aud
 
 export class CallSession {
   private readonly levels: AudioLevelReporter =
-    createAudioLevelReporter((s: boolean): void => this.callbacks.onSpeakingChanged(s));
+    createAudioLevelReporter(
+      (s: boolean): void => this.callbacks.onSpeakingChanged(s),
+      (level, format): void => this.callbacks.stats.microphone(level, format),
+    );
 
   private localStream: MediaStream | null = null;
   private readonly receivers: ReceiverPool;
@@ -46,10 +49,13 @@ export class CallSession {
   private starting: Promise<CallMediaKinds | null> | null = null;
 
   constructor(private readonly callbacks: CallSessionCallbacks) {
-    this.sender = new SendEncoder(callbacks.onFrame, callbacks.onVideoPausedForLink);
+    this.sender = new SendEncoder(callbacks.onFrame, callbacks.onVideoPausedForLink, (error: Error): void =>
+      callbacks.stats.audioEncodeFailed(`${error.name}: ${error.message}`));
     this.receivers = new ReceiverPool({
       onStreamsChanged: callbacks.onStreamsChanged,
       onNeedKeyframe: callbacks.onNeedKeyframe,
+      onAudioDecoded: (peer: bigint): void => callbacks.stats.audioDecoded(peer),
+      onAudioDecodeError: (peer: bigint, message: string): void => callbacks.stats.audioDecodeFailed(peer, message),
       fallbackCodec: (): "av01.0.05M.08" | "vp09.00.31.08" | "avc1.42E01F" => this.sender.getCodec() ?? LEGACY_DECODE_CODEC,
     });
   }
@@ -164,6 +170,9 @@ export class CallSession {
   /** Force the next video frame to be a keyframe, at a peer's request. */
   requestKeyframe(track: number): void { this.sender.requestKeyframe(track); }
 
+  /** A fresh audio encoder from the next block: part of "Fix audio". */
+  restartAudio(): void { this.sender.restartAudio(); }
+
   /** The link did not keep up with this track; see SendEncoder. */
   linkFellBehind(track: number, now: number): void { this.sender.linkFellBehind(track, now); }
 
@@ -174,6 +183,7 @@ export class CallSession {
   /** Route one received frame to the peer it came from. */
   acceptFrame(peerCid: bigint, frame: WireFrame): void {
     if (this.closed) return;
+    this.callbacks.stats.frameReceived(peerCid, frame.kind);
     this.receivers.accept(peerCid, frame);
   }
 
@@ -190,6 +200,7 @@ export class CallSession {
   /** Release one peer's decoders when they leave a group call. */
   removePeer(peerCid: bigint): void {
     this.receivers.remove(peerCid);
+    this.callbacks.stats.forget(peerCid);
   }
 
   /**

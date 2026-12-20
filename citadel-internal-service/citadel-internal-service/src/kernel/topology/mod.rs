@@ -11,8 +11,11 @@ pub(crate) mod map;
 mod nodes;
 pub(crate) mod origin;
 mod policy;
+pub(crate) mod relay_ip_cache;
+pub(crate) mod relay_ips;
 pub(crate) mod standby;
 pub(crate) mod state;
+mod web_transport;
 
 use crate::kernel::CitadelWorkspaceService;
 use citadel_sdk::prelude::{P2pPathCell, Ratchet};
@@ -25,6 +28,8 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             usernames: self.peer_username_cache.clone(),
             clients: self.tx_to_localhost_clients.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            relay_ips: self.relay_ips.clone(),
+            web_transport: self.web_transport.clone(),
         }
     }
 

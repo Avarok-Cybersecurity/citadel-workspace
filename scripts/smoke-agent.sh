@@ -80,6 +80,7 @@ INTERNAL_SERVICE_STUN_SERVERS="stun.cloudflare.com:3478,stun1.l.google.com:19302
 INTERNAL_SERVICE_TENANT_HOST_SUFFIX="$(python3 "$LIB/agent-settings.py" "$LIB/../../apps/macos-agent/Info.plist" get CitadelTenantHostSuffix)" \
 INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900 \
 INTERNAL_SERVICE_DIRECT_PATH="probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000" \
+INTERNAL_SERVICE_WEBTRANSPORT=off \
   "$BIN" --bind "127.0.0.1:$PORT" --backend filesystem --data-dir "$WORK/data" >"$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 

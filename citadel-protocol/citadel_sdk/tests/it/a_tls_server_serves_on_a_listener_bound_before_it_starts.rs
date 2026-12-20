@@ -24,6 +24,7 @@ mod tests {
         let (server, _) = server_test_node(EmptyKernel::<StackedRatchet>::default(), |b| {
             let _ = b
                 .with_node_type(NodeType::Server(addr))
+                .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
                 .with_underlying_protocol(ServerMode::OrderedReliableSecure(tls));
         });
 

@@ -7,7 +7,8 @@
 //! and the fingerprint of the device's key. To resume, the device presents the grant and its key;
 //! the server checks the MAC, the expiry and the binding from the grant and the account's record
 //! alone, then challenges the device's key as it challenges any factor. The server stores nothing
-//! for a grant and keeps no list of them.
+//! for a grant. It keeps one list: the credentials of devices whose session a thief resumed
+//! ([`StolenDevices`]), refused for good.
 //!
 //! The client checks the expiry before it sends anything ([`ResumeCredential::expired_at`]). That
 //! check saves a round trip and tells the application why; the server's is the one that counts.
@@ -15,10 +16,13 @@
 mod client;
 mod grant;
 mod policy;
+mod stolen;
 
 pub use client::{DeviceKey, ResumeCredential, STORED_LEN, STORED_VERSION};
 pub use grant::{ResumeGrant, ResumeGrantBody, GRANT_VERSION};
 pub use policy::ResumePolicy;
+pub(crate) use stolen::StolenSlot;
+pub use stolen::{CredentialFingerprint, StolenDevices, TheftRevocation};
 
 use super::kem::EncapsulationKey;
 use citadel_types::auth::FactorId;

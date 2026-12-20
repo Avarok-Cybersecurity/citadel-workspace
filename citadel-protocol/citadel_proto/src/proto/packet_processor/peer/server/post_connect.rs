@@ -39,8 +39,8 @@ use crate::proto::packet_processor::PrimaryProcessorResult;
 use crate::proto::peer::peer_layer::Answer;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
-use crate::proto::session_map::DeviceTarget;
-use crate::proto::state_container::relay_route::ForgedRoute;
+use crate::proto::session_map::{DeviceTarget, SessionKey};
+use crate::proto::state_container::relay_route::{ForgedBy, ForgedRoute};
 use citadel_crypt::ratchets::Ratchet;
 use citadel_types::crypto::SecurityLevel;
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
@@ -86,38 +86,11 @@ pub(crate) async fn handle_response_phase_post_connect<R: Ratchet, T: PlatformOp
                                   log::trace!(target: "citadel", "{session_cid} did not accept {target_cid}'s connect request; no route forged");
                                   return;
                               }
-                              if let Some(this_tcp_sender) = this_sess.to_primary_stream.clone() {
-                                  if let Some(peer_tcp_sender) = peer_sess.to_primary_stream.clone() {
-                                      let mut this_sess_state_container = inner_mut_state!(this_sess.state_container);
-                                      let mut peer_sess_state_container = inner_mut_state!(peer_sess.state_container);
-
-                                      // The UDP senders may not exist (e.g., TCP only mode)
-                                      let this_udp_sender = this_sess_state_container.udp_primary_outbound_tx.clone();
-                                      let peer_udp_sender = peer_sess_state_container.udp_primary_outbound_tx.clone();
-                                      // rel to this local sess, the key = target_cid, then (session_cid, target_cid)
-                                      let virtual_conn_relative_to_this = VirtualConnectionType::LocalGroupPeer {
-                                          session_cid,
-                                          peer_cid: target_cid,
-                                      };
-                                      let virtual_conn_relative_to_peer = VirtualConnectionType::LocalGroupPeer {
-                                          session_cid: target_cid,
-                                          peer_cid: session_cid,
-                                      };
-                                      // Each vConn records the incarnation of the session it points AT,
-                                      // so a lingering session's teardown can tell its own vConn from a
-                                      // replacement's. See VirtualConnection::peer_session_init_time.
-                                      // Each vConn also records the device it points at: the route binds
-                                      // the accepting device and the requesting one, among however many
-                                      // of either account are signed in.
-                                      let (Some(this_key), Some(peer_key)) = (this_sess.session_key(), peer_sess.session_key()) else {
-                                          log::error!(target: "citadel", "Not forging {session_cid} <-> {target_cid}: a session of the pair was never admitted");
-                                          return;
-                                      };
-                                      let forged = ForgedRoute::forged(ticket, this_sess_state_container.active_virtual_connections.get(&target_cid));
-                                      let record = if forged.by() == ticket { "fresh".to_string() } else { format!("kept from the accept on {}", forged.by()) };
-                                      log::info!(target: "citadel", "Routes {this_key:?} <-> {peer_key:?} forged by the accept on {ticket}; record {record}");
-                                      this_sess_state_container.insert_new_virtual_connection_as_server(target_cid, virtual_conn_relative_to_this, peer_udp_sender, peer_tcp_sender, (peer_sess.init_time, peer_key.device), forged.clone());
-                                      peer_sess_state_container.insert_new_virtual_connection_as_server(session_cid, virtual_conn_relative_to_peer, this_udp_sender, this_tcp_sender, (this_sess.init_time, this_key.device), forged);
+                              // forge_routes releases both state containers before the session manager is
+                              // read below: it is read under them elsewhere in the reverse order.
+                              let Some(this_key) = forge_routes(this_sess, peer_sess, session_cid, target_cid, ticket, ForgedBy::Accept) else {
+                                  return;
+                              };
                                       // The request rang every device of this account; it is answered here. A
                                       // node older than the multi-device release is not told: it is the account's
                                       // first device and its ring ends as it did before (by the requester's timeout).
@@ -130,10 +103,79 @@ pub(crate) async fn handle_response_phase_post_connect<R: Ratchet, T: PlatformOp
                                           session_password: None,
                                       };
                                       let _ = this_sess.session_manager.send_signal_to_sessions_since(DeviceTarget::OthersOf(this_key), Some(MULTI_DEVICE_SESSIONS_SINCE), ticket, answered_elsewhere, timestamp, security_level);
-                                      // TODO: Ensure that, upon disconnect, the corresponding entry gets dropped in the connection table of not the dropped peer
-                                  }
-                              }
                           }, security_level).await
+}
+
+/// Forges the relay routes between `this_sess` (`session_cid`) and `peer_sess` (`target_cid`), as
+/// the answer on `ticket` that accepted the pair's request (or resumed its link, `by`): each
+/// session gets a vConn to the other, recording the incarnation and device it points at. Returns
+/// `this_sess`'s key, or `None` when a session of the pair was never admitted or has no stream.
+pub(crate) fn forge_routes<R: Ratchet, T: PlatformOps>(
+    this_sess: &CitadelSession<R, T>,
+    peer_sess: &CitadelSession<R, T>,
+    session_cid: u64,
+    target_cid: u64,
+    ticket: Ticket,
+    by: ForgedBy,
+) -> Option<SessionKey> {
+    let this_tcp_sender = this_sess.to_primary_stream.clone()?;
+    let peer_tcp_sender = peer_sess.to_primary_stream.clone()?;
+    let mut this_sess_state_container = inner_mut_state!(this_sess.state_container);
+    let mut peer_sess_state_container = inner_mut_state!(peer_sess.state_container);
+
+    // The UDP senders may not exist (e.g., TCP only mode)
+    let this_udp_sender = this_sess_state_container.udp_primary_outbound_tx.clone();
+    let peer_udp_sender = peer_sess_state_container.udp_primary_outbound_tx.clone();
+    // rel to this local sess, the key = target_cid, then (session_cid, target_cid)
+    let virtual_conn_relative_to_this = VirtualConnectionType::LocalGroupPeer {
+        session_cid,
+        peer_cid: target_cid,
+    };
+    let virtual_conn_relative_to_peer = VirtualConnectionType::LocalGroupPeer {
+        session_cid: target_cid,
+        peer_cid: session_cid,
+    };
+    // Each vConn records the incarnation of the session it points AT,
+    // so a lingering session's teardown can tell its own vConn from a
+    // replacement's. See VirtualConnection::peer_session_init_time.
+    // Each vConn also records the device it points at: the route binds
+    // the accepting device and the requesting one, among however many
+    // of either account are signed in.
+    let (Some(this_key), Some(peer_key)) = (this_sess.session_key(), peer_sess.session_key())
+    else {
+        log::error!(target: "citadel", "Not forging {session_cid} <-> {target_cid}: a session of the pair was never admitted");
+        return None;
+    };
+    let forged = ForgedRoute::forged(
+        ticket,
+        this_sess_state_container
+            .active_virtual_connections
+            .get(&target_cid),
+        by,
+    );
+    let record = if forged.by() == ticket {
+        "fresh".to_string()
+    } else {
+        format!("kept from the accept on {}", forged.by())
+    };
+    log::info!(target: "citadel", "Routes {this_key:?} <-> {peer_key:?} forged by the accept on {ticket}; record {record}");
+    this_sess_state_container.insert_new_virtual_connection_as_server(
+        target_cid,
+        virtual_conn_relative_to_this,
+        peer_udp_sender,
+        peer_tcp_sender,
+        (peer_sess.init_time, peer_key.device),
+        forged.clone(),
+    );
+    peer_sess_state_container.insert_new_virtual_connection_as_server(
+        session_cid,
+        virtual_conn_relative_to_peer,
+        this_udp_sender,
+        this_tcp_sender,
+        (this_sess.init_time, this_key.device),
+        forged,
+    );
+    Some(this_key)
 }
 
 /// What the other devices of an account that a connect request rang are told, once one device

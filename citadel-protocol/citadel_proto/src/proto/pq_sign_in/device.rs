@@ -88,8 +88,13 @@ fn issue<R: Ratchet, T: PlatformOps>(
         .device(&start.device_id)
         .and_then(|device| device.sign_in_ek.clone());
     let account = cnac.pq_account_state(&start.login.username);
-    let (challenge, expected) =
-        build_device_challenge(account.as_account_auth(), sign_in_ek.as_ref(), &start.login)?;
+    let (challenge, expected) = build_device_challenge(
+        account.as_account_auth(),
+        &cnac.stolen_devices(),
+        &start.device_id,
+        sign_in_ek.as_ref(),
+        &start.login,
+    )?;
     let challenge = AuthChallenge {
         challenge,
         ceremony: ceremony(Some(settings)),

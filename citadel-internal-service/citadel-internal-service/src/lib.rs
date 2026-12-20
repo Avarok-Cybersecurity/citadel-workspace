@@ -40,6 +40,7 @@ pub use kernel::apps::{
 };
 #[cfg(target_arch = "wasm32")]
 pub use kernel::files::store::clear_leftovers;
+pub use kernel::operator::{OperatorAnswer, OperatorRead, OperatorReads};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kernel::requests::file::private_root::sweep_stale_browser_transfers;
 pub use kernel::{BrowserTransferRoot, OsLauncher, SystemLauncher};

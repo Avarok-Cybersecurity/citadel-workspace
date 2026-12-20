@@ -22,6 +22,8 @@ base64 = "0.22"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 zeroize = "1.8"
+# The identity digest, shared with the protocol, which resumes links under it.
+citadel_identity_digest = { path = "../../citadel-protocol/citadel_identity_digest", version = "0.15.1" }
 
 [dev-dependencies]
 # Only to prove an app signature by the same key is never an identity binding.

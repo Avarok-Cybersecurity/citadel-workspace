@@ -85,6 +85,8 @@ test('the rest of citadel-internal-service does too, whatever is added to it', (
     `${HERE}/a-new-crate/tests/file.rs`,
     `${HERE}/citadel-internal-service/tests/file.rs`,
     `${HERE}/intersession-layer-messaging/a-new-folder/file.rs`,
+    `${HERE}/ci/check-docker-copies-every-member.mjs`,
+    `${HERE}/ci/a-new-file.sh`,
   ]) assert.ok(isAgentChange(path), path);
 });
 
@@ -96,6 +98,8 @@ test('the page-only client sources, the E2E page and the messaging layer\'s test
     `${HERE}/citadel-internal-service-wasm-agent/e2e/page.js`,
     `${HERE}/intersession-layer-messaging/tests/piggybacked_acks.rs`,
     `${HERE}/intersession-layer-messaging/tests/support/mod.rs`,
+    `${HERE}/ci/Dockerfile.websocket-server`,
+    `${HERE}/ci/docker-compose.test.yml`,
     'citadel-workspaces/src/App.tsx',
     'citadel-docs/crates/cdoc-model/src/lib.rs',
   ]) assert.ok(!isAgentChange(path), path);

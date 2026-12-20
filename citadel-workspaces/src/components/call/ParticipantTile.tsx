@@ -1,5 +1,5 @@
 import { hasAnswered } from '@/lib/call/participant-presence';
-import { useEffect, useRef , type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { MicOff, SignalLow, SignalMedium, Volume2, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -35,16 +35,25 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
   const pausedForLink: boolean = participant.media.video && participant.media.pausedForLink === true;
   const showVideo: boolean = participant.media.video && stream !== null && !pausedForLink;
 
+  // Whether the element has painted a frame. A peer's stream exists from their first video frame,
+  // before any keyframe has decoded, and a <video> with nothing to paint is a bare coloured tile.
+  const [painted, setPainted] = useState<boolean>(false);
+
   useEffect(() => {
     const element: HTMLVideoElement | null = videoRef.current;
     if (!element || !stream) return;
     element.srcObject = stream;
+    setPainted(element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
+    const onFirstFrame = (): void => setPainted(true);
+    element.addEventListener('loadeddata', onFirstFrame);
     return (): void => {
+      element.removeEventListener('loadeddata', onFirstFrame);
       // Streams outlive tiles — the same one is reattached when the call moves
       // between the docked and expanded layouts — so detach rather than stop.
       element.srcObject = null;
     };
-  }, [stream]);
+    // showVideo too: the element is remounted when a paused picture resumes, and the new one needs the stream.
+  }, [stream, showVideo]);
 
   // Re-asked while the name is a placeholder: see use-roster-name.
   const learnedName: string = useRosterName(participant.cid, participant.username);
@@ -86,20 +95,10 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           aria-label={`${label} video`}
         />
       ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-          <MemberAvatar
-            username={participant.username}
-            name={name}
-            // A phone's tile is too short for the avatar and the notice between the badge and the
-            // name plate; there the notice alone stands where the picture was, and the plate names them.
-            className={cn('h-16 w-16 text-lg', pausedForLink && '[@container(max-width:287px)]:hidden')}
-          />
-          {pausedForLink && (
-            <span className="px-2 text-center text-xs text-muted-foreground" data-testid="participant-video-paused">
-              Video paused: weak connection
-            </span>
-          )}
-        </div>
+        <TileFace username={participant.username} name={name} note={pausedForLink ? 'Video paused: weak connection' : null} noteTestId="participant-video-paused" />
+      )}
+      {showVideo && !isSelf && !painted && (
+        <TileFace username={participant.username} name={name} note="Connecting video…" noteTestId="participant-video-connecting" />
       )}
 
       {quality !== 'good' && (
@@ -144,6 +143,27 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The person in place of their picture, with why there is no picture when there is a reason to say. */
+function TileFace({ username, name, note, noteTestId }: { username: string; name: string; note: string | null; noteTestId: string }): JSX.Element {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface">
+      <MemberAvatar
+        username={username}
+        name={name}
+        // A phone's tile is too short for the avatar and the notice between the badge and the
+        // name plate; there the notice alone stands where the picture was, and the plate names them.
+        // A face in the strip beside a shared screen is ~105x59px on a phone: the avatar shrinks to fit it.
+        className={cn('h-16 w-16 text-lg [@container(max-width:160px)]:h-10 [@container(max-width:160px)]:w-10 [@container(max-width:160px)]:text-sm', note !== null && '[@container(max-width:287px)]:hidden')}
+      />
+      {note !== null && (
+        <span role="status" className="px-2 text-center text-xs text-muted-foreground" data-testid={noteTestId}>
+          {note}
+        </span>
+      )}
     </div>
   );
 }

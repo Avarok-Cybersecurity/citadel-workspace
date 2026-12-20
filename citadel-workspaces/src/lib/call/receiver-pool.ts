@@ -18,6 +18,9 @@ export interface ReceiverPoolCallbacks {
   onNeedKeyframe: (peerCid: bigint, track: number) => void;
   /** Our own send codec, the decode guess for peers that announced nothing. */
   fallbackCodec: () => string;
+  /** See PeerReceiverOptions. */
+  onAudioDecoded: (peerCid: bigint) => void;
+  onAudioDecodeError: (peerCid: bigint, message: string) => void;
 }
 
 export class ReceiverPool {
@@ -148,6 +151,8 @@ export class ReceiverPool {
       // across real hardware.
       videoCodec: this.peerReceiveCodecs.get(peerCid) ?? this.callbacks.fallbackCodec(),
       onNeedKeyframe: (track) => this.callbacks.onNeedKeyframe(peerCid, track),
+      onAudioDecoded: (): void => this.callbacks.onAudioDecoded(peerCid),
+      onAudioDecodeError: (message: string): void => this.callbacks.onAudioDecodeError(peerCid, message),
     });
     this.receivers.set(peerCid, receiver);
     return receiver;

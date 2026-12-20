@@ -1,13 +1,14 @@
 /**
  * The card a node or a link opens: on hover or focus, and pinned by a tap or click (a finger has
  * no hover, so nothing here is reachable only by hovering). A node says what it is, its NAT and
- * links (a relay also its country and address); a link its transport, state, figures, what it
+ * links (a relay also its country, and its address with the IPs it resolved to); a link its transport, state, figures, what it
  * carries and who can read it.
  */
 import { Lock, ShieldCheck } from 'lucide-react';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
+import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { countryName } from '@/lib/country/country-flag';
-import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, throughput, TRANSPORT_COPY, USAGE_COPY } from '@/lib/network-path/copy';
+import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, throughput, TRANSPORT_COPY, USAGE_COPY, WT_STATE_COPY } from '@/lib/network-path/copy';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
 
 export type TipTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string };
@@ -33,7 +34,10 @@ function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JS
         {countryName(node.country) !== null && (
           <><span>Country</span><span className="inline-flex items-center justify-end gap-[4px]"><CountryFlag code={node.country} />{countryName(node.country)}</span></>
         )}
-        {node.address !== null && <><span>Address</span><span className="break-all font-mono" data-testid="np-relay-address">{node.address}</span></>}
+        {node.address !== null && <><span>Address</span><span className="pointer-events-auto min-w-0"><RelayAddress host={node.address} ips={node.ips} size="inline" /></span></>}
+        {node.webTransport !== null && (
+          <><span>WebTransport</span><span data-testid="np-tip-wt">{WT_STATE_COPY[node.webTransport.state]}</span></>
+        )}
         <span>Links</span><span>{links.filter((e: GraphEdge): boolean => e.state === 'active').length} active · {links.length} total</span>
       </div>
       <p className="mt-[6px] text-muted-foreground">{nat.detail}</p>

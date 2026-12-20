@@ -13,7 +13,7 @@
 import { Store } from "./store.mjs";
 import { UsageStore } from "./usage-store.mjs";
 import { AuthVersionStore } from "./auth-versions.mjs";
-import { config, isWebSocketUpgrade, json, turnConfig, upgradeRequired, readJson, refuse } from "./http.mjs";
+import { config, isWebSocketUpgrade, json, noSuchRoute, turnConfig, upgradeRequired, readJson } from "./http.mjs";
 import { createTenant, openPortal, slugAvailability, tenantStatus } from "./tenants.mjs";
 import { handleWebhook } from "./webhook.mjs";
 import { admissionAnywhere, admissionOf, reachable, WELL_KNOWN_PATH, wellKnownOf } from "./discovery.mjs";
@@ -25,7 +25,9 @@ import { serveSupport, supportRoute } from "./support.mjs";
 import { SupportStore } from "./support-store.mjs";
 import { BugReportStore } from "./bug-report-store.mjs";
 import { receiveBugReport } from "./bug-reports.mjs";
-import { verifyAdminRequest, verifySupportRequest } from "./support-verifier.mjs";
+import { verifyAdminRequest, verifyOperatorRequest, verifySupportRequest } from "./support-verifier.mjs";
+import { OperatorStore } from "./operator-store.mjs";
+import { operatorRoute, serveOperator } from "./operator.mjs";
 import { CouponStore } from "./coupon-store.mjs";
 import { previewCoupon } from "./coupons.mjs";
 import { couponAdminRoute, serveCouponAdmin } from "./coupon-admin.mjs";
@@ -37,6 +39,7 @@ import { TurnHealthStore } from "./turn/health.mjs";
 import { md5, openLink } from "./turn/link.mjs";
 import { oauthRoute, serveOAuth } from "./tenant-oauth.mjs";
 import { receiveTurnUsage, TurnUsageStore } from "./turn/usage.mjs";
+import { receiveEdgeStatus, WtEdgeHealthStore } from "./wt/status.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
 const API_BODY_LIMIT = 4096;
@@ -59,9 +62,12 @@ export function ioFor(env) {
     verifySupport: verifySupportRequest,
     coupons: new CouponStore(env.CONTROL_DB),
     verifyAdmin: verifyAdminRequest,
+    operator: new OperatorStore(env.CONTROL_DB),
+    verifyOperator: verifyOperatorRequest,
     signIn: new SignInStore(env.CONTROL_DB),
     turnHealth: new TurnHealthStore(env.CONTROL_DB),
     turnUsage: new TurnUsageStore(env.CONTROL_DB),
+    wtEdgeHealth: new WtEdgeHealthStore(env.CONTROL_DB),
     turnLinks: { open: openLink, md5 },
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };
@@ -202,11 +208,14 @@ async function api(io, cfg, request, url, turn) {
     }
     if (method === "POST" && parts.length === 1 && parts[0] === "bug-reports") return await receiveBugReport(io, cfg, request);
     if (method === "POST" && parts.length === 1 && parts[0] === "turn-usage") return await receiveTurnUsage(io, turn, request);
+    if (method === "POST" && parts.length === 1 && parts[0] === "wt-edge-status") return await receiveEdgeStatus(io, cfg.edgeSecrets, request);
     const support = supportRoute(method, parts);
     if (support !== null) return await serveSupport(io, cfg, request, support);
     const admin = couponAdminRoute(method, parts);
     if (admin !== null) return await serveCouponAdmin(io, cfg, request, admin);
-    return refuse("not-found", "no such route", 404);
+    const operator = operatorRoute(method, parts);
+    if (operator !== null) return await serveOperator(io, cfg, request, operator);
+    return noSuchRoute();
   } catch (e) {
     console.error(`[control] ${method} ${url.pathname} failed: ${e?.stack ?? e}`);
     return json({ error: "internal", detail: "the request failed; nothing was recorded" }, 500);

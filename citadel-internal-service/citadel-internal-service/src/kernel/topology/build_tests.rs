@@ -134,8 +134,11 @@ fn peers_past_the_cap_are_counted_not_drawn() {
 fn the_graph_names_no_address() {
     fn keys(v: &serde_json::Value, out: &mut Vec<String>) {
         match v {
+            // A flag (`endpoint_ips`) says whether an operator sees an address, never what it is.
             serde_json::Value::Object(map) => map.iter().for_each(|(k, v)| {
-                out.push(k.clone());
+                if !v.is_boolean() {
+                    out.push(k.clone());
+                }
                 keys(v, out)
             }),
             serde_json::Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
@@ -143,7 +146,7 @@ fn the_graph_names_no_address() {
         }
     }
     let banned = [
-        "ip", "addr", "address", "port", "host", "hostname", "socket", "url",
+        "ip", "ips", "addr", "address", "port", "host", "hostname", "socket", "url",
     ];
     let value =
         serde_json::to_value(&graph(vec![peer(7, RankedPath::OwnedRelay, Some("nyc-1"))]).topology)
@@ -152,7 +155,8 @@ fn the_graph_names_no_address() {
     keys(&value, &mut found);
     assert!(found.len() > 50, "the walk saw the graph");
     // A relay's own address is the one exception (place_tests.rs: no other node carries one).
-    for key in found.iter().filter(|k| *k != "relay_address") {
+    let relay_keys = ["relay_address", "relay_ips"];
+    for key in found.iter().filter(|k| !relay_keys.contains(&k.as_str())) {
         assert!(!key.split('_').any(|part| banned.contains(&part)), "{key}");
     }
 }

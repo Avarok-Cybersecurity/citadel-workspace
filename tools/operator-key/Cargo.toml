@@ -1,0 +1,17 @@
+[package]
+name = "operator-key"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Makes the owner's ML-DSA-65 operator key, which the local agent signs operator dashboard reads with."
+publish = false
+
+# Its own workspace, like tools/telemetry-read: the owner runs it once, offline
+# (scripts/operator/provision-operator-key.sh), and nothing else builds it.
+[workspace]
+
+[dependencies]
+# The key: one definition, shared with the agent that signs and the control plane that verifies.
+citadel-support-signature = { path = "../../citadel-support-signature" }
+# The private key file (64 hex characters, mode 0600, never overwritten).
+release-sign = { path = "../release-sign" }

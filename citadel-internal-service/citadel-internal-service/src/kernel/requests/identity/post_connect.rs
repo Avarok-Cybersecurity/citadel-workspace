@@ -1,7 +1,7 @@
 //! After `ConnectIdentity`'s sign-in: the challenge over the session's own link, and what a
 //! failed one does (disconnect, warn the window, touch nothing).
 
-use crate::kernel::identity::challenge::{judge, Mismatch};
+use crate::kernel::identity::challenge::{judge, resumes_under_the_pinned_key, Mismatch};
 use crate::kernel::identity::pin::Pin;
 use crate::kernel::identity::IdentityHost;
 use crate::kernel::server_link::{ServerLinks, SessionLink};
@@ -53,7 +53,14 @@ pub(crate) async fn challenge<T: IOInterface, R: Ratchet>(
             return Err(failed(why));
         }
     };
-    judge(pin, cid, &nonce, &answer)
+    let proved = judge(pin, cid, &nonce, &answer)?;
+    let resumes_under = this
+        .server_connection_map
+        .read()
+        .get(&cid)
+        .and_then(|connection| connection.resumes_under);
+    resumes_under_the_pinned_key(pin, &proved, resumes_under)?;
+    Ok(proved)
 }
 
 /// Disconnects the session and warns its window. The account and its pin are not touched.

@@ -1,4 +1,5 @@
 use super::*;
+use crate::proto::disconnect_tracker::DisconnectToken;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use citadel_crypt::ratchets::stacked::StackedRatchet;
 use citadel_types::proto::VirtualConnectionType;
@@ -22,7 +23,8 @@ fn route(forged: bool, live: bool) -> VirtualConnection<StackedRatchet> {
         p2p_connection_id: Ticket(0),
         peer_session_init_time: None,
         peer_device: None,
-        forged: forged.then(|| ForgedRoute::forged::<StackedRatchet>(ACCEPT, None)),
+        forged: forged
+            .then(|| ForgedRoute::forged::<StackedRatchet>(ACCEPT, None, ForgedBy::Accept)),
     }
 }
 
@@ -75,12 +77,12 @@ fn a_route_an_exchange_completed_on_outlives_a_refusal() {
 #[test]
 fn an_accept_over_a_live_route_keeps_its_record_and_over_an_ended_one_starts_anew() {
     let live = route(true, true);
-    let kept = ForgedRoute::forged(Ticket(5), Some(&live));
+    let kept = ForgedRoute::forged(Ticket(5), Some(&live), ForgedBy::Accept);
     assert!(kept.refused_by(ACCEPT) && !kept.refused_by(Ticket(5)));
     live.forged.as_ref().unwrap().complete();
     assert!(!kept.refused_by(ACCEPT), "the record is shared, not copied");
     let ended = route(true, false);
-    let fresh = ForgedRoute::forged(Ticket(5), Some(&ended));
+    let fresh = ForgedRoute::forged(Ticket(5), Some(&ended), ForgedBy::Accept);
     assert!(fresh.refused_by(Ticket(5)) && !fresh.refused_by(ACCEPT));
 }
 
@@ -107,7 +109,11 @@ fn a_forge_over_an_existing_route_keeps_its_is_active() {
         let mut routes = routes(true, live);
         let held = routes[&PEER].is_active.clone();
         let mut next = route(true, true);
-        next.forged = Some(ForgedRoute::forged::<StackedRatchet>(Ticket(9), None));
+        next.forged = Some(ForgedRoute::forged::<StackedRatchet>(
+            Ticket(9),
+            None,
+            ForgedBy::Accept,
+        ));
         assert!(forge_route(&mut routes, PEER, next), "a route existed");
         assert!(Arc::ptr_eq(&held, &routes[&PEER].is_active));
         assert!(held.load(Ordering::SeqCst), "the accept's route is live");
@@ -116,4 +122,66 @@ fn a_forge_over_an_existing_route_keeps_its_is_active() {
     let mut empty = HashMap::new();
     assert!(!forge_route(&mut empty, PEER, route(true, true)));
     assert!(admits_key_exchange(&empty, PEER));
+}
+
+fn token(connection: u128) -> DisconnectToken {
+    DisconnectToken {
+        cid: PEER,
+        connection_id: Ticket(connection),
+    }
+}
+
+#[test]
+fn a_disconnect_of_a_connection_before_the_routes_is_a_leftover() {
+    let routes = routes(true, true);
+    assert!(
+        ends_another_connection(&routes, PEER, Some(&token(7))),
+        "no connection is exchanged on an accept's routes yet"
+    );
+    routes[&PEER].forged.as_ref().unwrap().carry(Ticket(8));
+    assert!(ends_another_connection(&routes, PEER, Some(&token(7))));
+    assert!(
+        !ends_another_connection(&routes, PEER, Some(&token(8))),
+        "the connection the routes carry"
+    );
+}
+
+#[test]
+fn a_disconnect_naming_no_connection_or_no_route_is_not_a_leftover() {
+    let routes = routes(true, true);
+    assert!(!ends_another_connection(&routes, PEER, None));
+    assert!(!ends_another_connection(&routes, PEER + 1, Some(&token(7))));
+    assert!(!ends_another_connection(
+        &self::routes(false, true),
+        PEER,
+        Some(&token(7))
+    ));
+}
+
+#[test]
+fn a_resumed_links_routes_end_with_any_of_its_disconnects() {
+    let mut routes = routes(true, true);
+    routes.get_mut(&PEER).unwrap().forged = Some(ForgedRoute::forged::<StackedRatchet>(
+        ACCEPT,
+        None,
+        ForgedBy::Resume,
+    ));
+    assert!(
+        !ends_another_connection(&routes, PEER, Some(&token(7))),
+        "the server never saw the resumed connection exchanged"
+    );
+}
+
+#[test]
+fn a_kept_record_keeps_the_connection_it_carries() {
+    let live = route(true, true);
+    live.forged.as_ref().unwrap().carry(Ticket(8));
+    let mut routes = routes(true, true);
+    routes.get_mut(&PEER).unwrap().forged = Some(ForgedRoute::forged(
+        Ticket(5),
+        Some(&live),
+        ForgedBy::Accept,
+    ));
+    assert!(!ends_another_connection(&routes, PEER, Some(&token(8))));
+    assert!(ends_another_connection(&routes, PEER, Some(&token(7))));
 }

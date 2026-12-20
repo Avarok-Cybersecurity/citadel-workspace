@@ -8,16 +8,27 @@ import type { PeerPathReport } from '@/types/ice-servers';
 import { CONNECTION_PATH_COPY } from './path-copy';
 import { routeDetail } from './route-copy';
 
-export const CHAT_PATH_COPY: Readonly<{ relayed: string; upgrading: string; reconnecting: string; healing: string; degraded: string }> = {
+export const CHAT_PATH_COPY: Readonly<{
+  relayed: string; upgrading: string; reconnecting: string; healing: string; degraded: string;
+  measuring: string; measuringWhy: string; notConnected: string; notConnectedWhy: string; pausedWhy: string;
+}> = {
   relayed: 'Relayed',
+  measuring: 'Measuring…',
+  measuringWhy: 'The agent has not said yet how this connection travels',
+  notConnected: 'Not connected',
+  notConnectedWhy: 'No link to this person right now; the network path shows what is known',
+  pausedWhy: 'This connection is paused; the network path shows what is known',
   upgrading: 'Messages go through the server while a direct connection is set up',
   reconnecting: 'Reconnecting…',
   healing: 'The agent is bringing this connection back',
   degraded: 'A direct connection could not be restored; messages go through a relay',
 };
 
-/** Which way messages travel: each kind has its own icon, and only "reconnecting" asks for attention. */
-export type ChatPathKind = 'direct' | 'relayed' | 'reconnecting';
+/**
+ * Which way messages travel: each kind has its own icon, and only "reconnecting" asks for attention.
+ * "measuring" is a link with no path reported yet; "idle" is no link (offline or paused).
+ */
+export type ChatPathKind = 'direct' | 'relayed' | 'reconnecting' | 'measuring' | 'idle';
 
 /** The chat header's short label for a connection's path. */
 export interface ChatPathLabel {
@@ -27,6 +38,8 @@ export interface ChatPathLabel {
   kind: ChatPathKind;
 }
 
+const RECONNECTING: ChatPathLabel = { text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, kind: 'reconnecting' };
+
 /**
  * "Direct", or "Relayed" for a TURN or server-relay path. While an upgrade is
  * under way the tooltip says so; a relay that will stay says which relay, and
@@ -35,7 +48,7 @@ export interface ChatPathLabel {
  * link, and "Relayed" when it gave up on a direct path.
  */
 export function chatPathLabel(route: PeerPathReport | null, supervisor: SupervisorPhase | null): ChatPathLabel | null {
-  if (supervisor === 'healing') return { text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, kind: 'reconnecting' };
+  if (supervisor === 'healing') return RECONNECTING;
   if (supervisor === 'degraded') return { text: CHAT_PATH_COPY.relayed, tooltip: CHAT_PATH_COPY.degraded, kind: 'relayed' };
   if (route === null) return null;
   if (route.path === 'direct') {
@@ -44,4 +57,24 @@ export function chatPathLabel(route: PeerPathReport | null, supervisor: Supervis
   }
   const tooltip: string = route.upgrading ? CHAT_PATH_COPY.upgrading : routeDetail(route);
   return { text: CHAT_PATH_COPY.relayed, tooltip, kind: 'relayed' };
+}
+
+/** What the conversation's link is doing, as the header knows it. */
+export interface ChatLinkState {
+  paused: boolean;
+  connected: boolean;
+}
+
+/**
+ * The header's path chip, which is always there in a direct chat: the way into the network path
+ * dialog must not depend on a report arriving. It was shown only while connected AND a path was
+ * known, so a reconnect that left the pair with no path (recover-route.ts) took the chip away while
+ * the header still said "Online". What the agent says while it supervises still comes first.
+ */
+export function headerPathLabel(link: ChatLinkState, route: PeerPathReport | null, supervisor: SupervisorPhase | null): ChatPathLabel {
+  if (supervisor === 'healing') return RECONNECTING;
+  // The presence already says "Paused"; the chip says what that means for the link.
+  if (link.paused) return { text: CHAT_PATH_COPY.notConnected, tooltip: CHAT_PATH_COPY.pausedWhy, kind: 'idle' };
+  if (!link.connected) return { text: CHAT_PATH_COPY.notConnected, tooltip: CHAT_PATH_COPY.notConnectedWhy, kind: 'idle' };
+  return chatPathLabel(route, supervisor) ?? { text: CHAT_PATH_COPY.measuring, tooltip: CHAT_PATH_COPY.measuringWhy, kind: 'measuring' };
 }

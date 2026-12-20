@@ -3,6 +3,7 @@
 // `windows_shell::init` routes it. Debug builds keep the console a developer reads.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use citadel_internal_service::kernel::web_transport::{self, WebTransportUpgrade};
 use citadel_internal_service::tenant_host::{TenantHostSuffix, TENANT_HOST_SUFFIX_ENV};
 use clap::Parser;
 use std::error::Error;
@@ -10,6 +11,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 mod agent_link;
+mod agent_tls;
 #[cfg(test)]
 mod answer_pairing_frames_tests;
 mod app_net;
@@ -21,6 +23,7 @@ mod legacy_wss_bridge;
 mod listen_failure;
 mod log_setup;
 mod notice_token;
+mod operator_key;
 #[cfg(test)]
 mod options_tests;
 mod p2p_kex_setup;
@@ -30,8 +33,13 @@ mod server_identity_codec;
 mod shell_menu;
 mod startup_config;
 mod telemetry;
+#[cfg(test)]
+mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
+mod web_transport_route;
+#[cfg(test)]
+mod web_transport_route_tests;
 #[cfg(windows)]
 mod windows_shell;
 mod workspace_relays;
@@ -40,6 +48,8 @@ mod workspace_relays_tests;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // Before anything that uses TLS: the agent's one crypto provider (agent_tls.rs).
+    agent_tls::install()?;
     #[cfg(windows)]
     windows_shell::init();
     let result = run::run().await;
@@ -136,6 +146,13 @@ struct Options {
     /// INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS overrides it.
     #[arg(long)]
     identity_unlock_idle_secs: Option<String>,
+    /// What to do with the WebTransport path the workspace server offers: `off` asks nothing
+    /// and dials nothing; `measure` measures it in the background and reports it as a standby
+    /// path, never moving the session; `upgrade` also moves the live session onto it while it
+    /// measures good (AGENT_UPGRADE_POLICY), and home to the WebSocket when it degrades.
+    /// Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
+    #[arg(long)]
+    webtransport: Option<String>,
 }
 
 impl Options {
@@ -145,6 +162,18 @@ impl Options {
         TenantHostSuffix::resolve(
             std::env::var(TENANT_HOST_SUFFIX_ENV).ok().as_deref(),
             self.tenant_host_suffix.as_deref(),
+        )
+    }
+
+    /// Whether the WebTransport path a server offers is measured or moved onto
+    /// (kernel/web_transport): env
+    /// over CLI, required, no default.
+    fn web_transport(&self) -> Result<WebTransportUpgrade, String> {
+        web_transport::resolve(
+            std::env::var(web_transport::WEBTRANSPORT_ENV)
+                .ok()
+                .as_deref(),
+            self.webtransport.as_deref(),
         )
     }
 }

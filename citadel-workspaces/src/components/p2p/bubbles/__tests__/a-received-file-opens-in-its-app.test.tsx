@@ -66,7 +66,7 @@ describe('a received file', () => {
 
   it('downloads a file no app opens, with a notice that says why', async () => {
     const { downloads } = bubble('song.xyz', true);
-    expect(screen.getByText('Click to download')).toBeInTheDocument();
+    expect(screen.getByText('Click to save a copy')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('file-transfer-open'));
     expect(downloads).toEqual(['t1']);
     expect(await screen.findByText('Downloading instead: no app here opens .xyz files')).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe('a received file', () => {
 
   it('only downloads where the conversation cannot read the file, claiming nothing', () => {
     const { downloads } = bubble('plan.docx', false);
-    expect(screen.getByText('Click to download')).toBeInTheDocument();
+    expect(screen.getByText('Click to save a copy')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('file-transfer-open'));
     expect(downloads).toEqual(['t1']);
     expect(screen.queryByText(/no app here opens/)).toBeNull();

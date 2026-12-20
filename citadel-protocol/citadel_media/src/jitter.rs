@@ -81,6 +81,11 @@ impl JitterBuffer {
         }
     }
 
+    /// Forgets every track, as for a sender that has started over: the next frames lock on afresh.
+    pub fn reset(&mut self) {
+        self.tracks.clear();
+    }
+
     fn track_mut(&mut self, track: TrackId) -> &mut TrackState {
         let idx = track.index();
         while self.tracks.len() <= idx {

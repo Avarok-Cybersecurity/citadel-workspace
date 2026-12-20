@@ -18,7 +18,7 @@ const ANALYTICS_TOKEN = "0123456789abcdef0123456789abcdef";
 const at = (path, init) => dispatch(new Request(`https://work.avarok.net${path}`, init), productionEnv({ WEB_ANALYTICS_TOKEN: ANALYTICS_TOKEN }));
 
 function expectSecurityHeaders(r) {
-  expect(r.headers.get("content-security-policy")).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net"));
+  expect(r.headers.get("content-security-policy")).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", ""));
   expect(r.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
   expect(r.headers.get("x-frame-options")).toBe("DENY");
   expect(r.headers.get("x-content-type-options")).toBe("nosniff");
@@ -30,15 +30,15 @@ const meta = (html, name) => new RegExp(`<meta name="${name}" content="([^"]*)"`
 
 describe("the CSP", () => {
   it("is nginx's, with Turnstile allowed, and sockets only to the agent and to hosted workspaces", () => {
-    const csp = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net");
+    const csp = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", "");
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com;");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
     expect(csp.split("; ").find((d) => d.startsWith("connect-src ")).split(" ").slice(1)).toEqual(["'self'", UI_SITE, AGENT, BRIDGE, "wss://*.work.avarok.net", "https://cloudflareinsights.com"]);
     expect(tenantWorkspaceSockets("work.avarok.net")).toBe("wss://*.work.avarok.net"); // the in-page agent's dial (workspace-address.ts)
-    expect(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "staging.avarok.net")).toContain(" wss://*.staging.avarok.net ");
-    const stagingConnect = contentSecurityPolicy(AGENT, BRIDGE, "https://staging.avarok.net", "staging.avarok.net").split("; ").find((d) => d.startsWith("connect-src "));
+    expect(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "staging.avarok.net", "")).toContain(" wss://*.staging.avarok.net ");
+    const stagingConnect = contentSecurityPolicy(AGENT, BRIDGE, "https://staging.avarok.net", "staging.avarok.net", "").split("; ").find((d) => d.startsWith("connect-src "));
     expect(stagingConnect).not.toContain("work.avarok.net");
-    expect(() => contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "")).toThrow(/tenant domain/);
+    expect(() => contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "", "")).toThrow(/tenant domain/);
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/(^|\s)(wss?:|\*)(\s|;|$)|wss?:\/\/\*(?!\.work\.avarok\.net[\s;])/); // no bare scheme, no other wildcard
     // The visitor's own agent over WebTransport (connect-src governs it), never another host; no plain ws at all.
@@ -47,7 +47,7 @@ describe("the CSP", () => {
   });
 
   it("lets /sign-in POST its code to every allowlisted return, and to nowhere else", () => {
-    const formAction = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net").split("; ").find((d) => d.startsWith("form-action "));
+    const formAction = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", "").split("; ").find((d) => d.startsWith("form-action "));
     const returns = Object.values(SIGN_IN_CLIENTS.clients).flatMap((c) => c.returns.map((r) => new URL(r).origin));
     expect(formAction.split(" ").slice(1).sort()).toEqual([...new Set(["'self'", ...returns])].sort());
     expect(formAction).toContain("https://synchronized.work");

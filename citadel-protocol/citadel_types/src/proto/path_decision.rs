@@ -7,7 +7,7 @@
 //! `PathSwitchConfig::sustain`. The replacement is then the best of every other working path, up
 //! or down the ranking, by [`rank`] (static order, measured quality past the margins), preferring
 //! paths that meet the floor. With `opportunistic_upgrade`, a healthy path in use for `min_stay`
-//! is also left for one better by the margins.
+//! is also left for one better by the margins, never for its class's last resort.
 
 use std::time::Duration;
 
@@ -102,6 +102,7 @@ pub fn should_switch(
     let better: Vec<&Candidate> = usable
         .into_iter()
         .filter(|c| !breaches(&c.quality, floor) && clears_margins(held, &c.quality, cfg))
+        .filter(|c| ranking.last_resort(traffic) != Some(c.class))
         .collect();
     match best(&better, traffic, floor, ranking, cfg) {
         Some(to) => Decision::Switch {
@@ -150,3 +151,7 @@ fn best<'a>(
 #[cfg(test)]
 #[path = "path_decision_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "path_decision_media_tests.rs"]
+mod media_tests;

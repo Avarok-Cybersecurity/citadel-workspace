@@ -10,6 +10,7 @@ import {
   agentRunCommand,
   AGENT_IDENTITY_UNLOCK_IDLE_SECS,
   AGENT_DIRECT_PATH,
+  AGENT_WEBTRANSPORT,
   type AgentPlatform,
 } from '../agent-download';
 import { filesThePublishJobCollects } from './release-workflow';
@@ -160,6 +161,25 @@ describe('the run command only uses flags the agent has', () => {
       tenantDomain: 'work.example.com',
     });
     expect(command).toContain(`--direct-path ${String(value)}`);
+  });
+
+  it('carries the WebTransport setting the packaged agents start with', () => {
+    const plist: string = readFileSync(
+      join(process.cwd(), '..', 'apps', 'macos-agent', 'Info.plist'),
+      'utf8',
+    );
+    const value: string | undefined = plist.match(
+      /<key>CitadelAgentWebTransport<\/key>\s*<string>([^<]*)<\/string>/,
+    )?.[1];
+    expect(value, 'Info.plist has no CitadelAgentWebTransport').toBe('off');
+    expect(AGENT_WEBTRANSPORT).toBe(value);
+    const command: string = agentRunCommand({
+      platform: 'linux-x64',
+      pageOrigin: 'https://work.example.com',
+      loopbackOrigin: undefined,
+      tenantDomain: 'work.example.com',
+    });
+    expect(command).toContain(`--webtransport ${String(value)}`);
   });
 
   it('every flag in every command it can produce is a real one', () => {

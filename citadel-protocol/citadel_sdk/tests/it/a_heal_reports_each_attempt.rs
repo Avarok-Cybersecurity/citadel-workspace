@@ -177,7 +177,7 @@ mod tests {
             };
             match script {
                 Script::RetryThenReattach if event.attempt == 2 => proxy.refuse(false),
-                Script::RefusedOnceTheServerLetGo => {
+                Script::RefusedOnceTheServerLetGo if event.attempt == 1 => {
                     server_lets_go(server_clock, grace, server_ended).await;
                     proxy.refuse(false);
                 }
@@ -232,11 +232,17 @@ mod tests {
         );
     }
 
+    /// The server's refusal is unsealed (reattach v3), so the first costs the client one path
+    /// (A6); the second, on another path, ends the heal, and the client signs in afresh.
     #[citadel_io::tokio::test(flavor = "multi_thread")]
     async fn a_server_that_let_the_session_go_refuses_and_the_heal_falls_back() {
         assert_eq!(
             heal(Script::RefusedOnceTheServerLetGo).await,
-            vec![failed(1, Some(2)), "2: Refused { reason: NotHeld }".into()]
+            vec![
+                failed(1, Some(2)),
+                "2: failed(RefusedUnsealed, next Some(4s))".into(),
+                "3: Refused { reason: NotHeld }".into()
+            ]
         );
     }
 }

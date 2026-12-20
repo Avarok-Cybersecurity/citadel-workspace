@@ -107,6 +107,33 @@ pub enum SecureLinksRequest {
         #[debug(with = crate::secret_debug_fmt)]
         token: String,
     },
+    /// What a link posted in the workspace points at, for its preview card: only for a member
+    /// who may view the target. Changes nothing: a one-time link is not used up, nor counted.
+    Preview { link: LinkPointer },
+}
+
+/// A link as it was posted: a secure link's token, or an in-app path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum LinkPointer {
+    Token {
+        #[debug(with = crate::secret_debug_fmt)]
+        token: String,
+    },
+    Target {
+        target: String,
+    },
+}
+
+/// The node a previewed link opens, as the caller may see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NodePreview {
+    pub name: String,
+    /// Its level's name ("Office", "Room", ...), as the workspace's tree names it.
+    pub level: String,
+    /// The names of the nodes above it, outermost first.
+    pub path: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -141,6 +168,11 @@ pub enum SecureLinksResponse {
     },
     Resolved {
         target: String,
+    },
+    /// A preview's answer. `node` is set when the target is a node the server holds.
+    Previewed {
+        target: String,
+        node: Option<NodePreview>,
     },
     /// Unknown, expired, used up, not for this caller, or not this caller's to change: the same
     /// answer for each, so a probe learns nothing.

@@ -67,6 +67,8 @@ mod tests_resume_revocation;
 #[cfg(test)]
 mod tests_resume_stored;
 #[cfg(test)]
+mod tests_resume_theft;
+#[cfg(test)]
 mod tests_retired_codes;
 #[cfg(test)]
 mod tests_throttle;

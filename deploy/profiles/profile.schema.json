@@ -506,7 +506,8 @@
                 "anyOf": [
                   {
                     "enum": [
-                      "CITADEL_ADMIN_MLDSA_PUBLIC_KEY"
+                      "CITADEL_ADMIN_MLDSA_PUBLIC_KEY",
+                      "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY"
                     ]
                   },
                   {
@@ -514,7 +515,8 @@
                     "properties": {
                       "name": {
                         "enum": [
-                          "CITADEL_ADMIN_MLDSA_PUBLIC_KEY"
+                          "CITADEL_ADMIN_MLDSA_PUBLIC_KEY",
+                          "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY"
                         ]
                       },
                       "required": {
@@ -529,8 +531,8 @@
                   }
                 ]
               },
-              "maxItems": 1,
-              "minItems": 1,
+              "maxItems": 2,
+              "minItems": 2,
               "type": "array",
               "uniqueItems": true
             },

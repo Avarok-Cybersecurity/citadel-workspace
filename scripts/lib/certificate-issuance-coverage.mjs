@@ -10,7 +10,8 @@
  *
  *   1. every step that runs `certbot certonly` has exactly
  *        if: steps.<id>.outputs.action == 'issue'   (or 'renew')
- *      and the step `<id>` in the same job or action runs agent-certificate-decision.mjs;
+ *      and the step `<id>` in the same job or action runs one of DECISIONS (the agent's, or the
+ *      relays' WebTransport edges' deploy/turn/wt-cert-decision.mjs, which counts the same way);
  *   2. every use of the agent-certificate action passes `real-release` and a `margin-days`
  *      taken from a workflow env literal (no default anywhere);
  *   3. a workflow that renews sets RENEW_BELOW_DAYS above the publish floor + margin, so the
@@ -18,7 +19,7 @@
  */
 import { readJobs, workflowEnv } from './workflow-steps.mjs';
 
-const DECISION = 'scripts/agent-certificate-decision.mjs';
+const DECISIONS = ['scripts/agent-certificate-decision.mjs', 'deploy/turn/wt-cert-decision.mjs'];
 const CERT_ACTION = './.github/actions/agent-certificate';
 const CERTBOT = /^\s*certbot\s+certonly\b/m;
 const GATE = /^steps\.([A-Za-z0-9_-]+)\.outputs\.action == '(issue|renew)'$/;
@@ -45,8 +46,8 @@ function ungated(where, steps) {
     const condition = (step.if ?? '').replace(/^\$\{\{\s*|\s*\}\}$/g, '').trim();
     const gate = GATE.exec(condition);
     const decider = gate && steps.find((s) => stepId(s) === gate[1]);
-    if (!gate || !decider || !(decider.run ?? '').includes(DECISION)) {
-      problems.push(`${where} runs certbot ${step.if ? `on \`${step.if}\`` : 'unconditionally'}: gate it on exactly \`steps.<id>.outputs.action == 'issue'\` (or 'renew') of a step that runs ${DECISION}`);
+    if (!gate || !decider || !DECISIONS.some((d) => (decider.run ?? '').includes(d))) {
+      problems.push(`${where} runs certbot ${step.if ? `on \`${step.if}\`` : 'unconditionally'}: gate it on exactly \`steps.<id>.outputs.action == 'issue'\` (or 'renew') of a step that runs one of ${DECISIONS.join(', ')}`);
     }
   }
   return { problems, issuers };
@@ -64,7 +65,7 @@ export function issuanceGaps({ workflows, actions }) {
     const env = workflowEnv(text);
     for (const job of readJobs(text)) {
       count(ungated(`${path} job ${job.id}`, job.steps));
-      if (job.steps.some((s) => (s.run ?? '').includes(`${DECISION} renew`))) renewers.push({ path, env });
+      if (job.steps.some((s) => (s.run ?? '').includes(`${DECISIONS[0]} renew`))) renewers.push({ path, env });
       for (const step of job.steps.filter((s) => s.uses === CERT_ACTION)) {
         if (!step.with['real-release']) problems.push(`${path} job ${job.id}: agent-certificate is used without real-release`);
         const ref = ENV_REF.exec(step.with['margin-days'] ?? '');

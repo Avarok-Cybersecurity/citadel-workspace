@@ -23,7 +23,8 @@ use uuid::Uuid;
 /// (kernel/apps/net/grants.rs); `challenges` the server's identity answers the agent waits on;
 /// `server_frames` every server-operation frame, for the session's multipath server path
 /// (kernel/multipath/c2s_demux.rs); `ilm` the server's listing notices (kernel/ilm/listing_notice.rs);
-/// `relays` every answer carrying the workspace's TURN credentials (kernel/workspace_relays).
+/// `relays` every answer carrying the workspace's TURN credentials (kernel/workspace_relays);
+/// `web_transport` every WebTransport route answer (kernel/web_transport).
 pub(crate) struct Readers {
     telemetry: Option<Arc<TelemetryUplink>>,
     grants: Option<Arc<GrantCache>>,
@@ -31,6 +32,7 @@ pub(crate) struct Readers {
     server_frames: Arc<ServerFrameRoutes>,
     ilm: Arc<IlmRegistry>,
     relays: Option<Arc<WorkspaceRelayCache>>,
+    web_transport: Option<Arc<crate::kernel::web_transport::WebTransportStandby>>,
 }
 
 impl Readers {
@@ -51,6 +53,10 @@ impl Readers {
                 .relays
                 .as_ref()
                 .is_none_or(|r| r.on_server_frame(cid, frame))
+            && self
+                .web_transport
+                .as_ref()
+                .is_none_or(|w| w.on_server_frame(cid, frame))
             && self.ilm.on_server_frame(cid, frame)
             && self.server_frames.on_server_frame(cid, frame)
     }
@@ -65,6 +71,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             server_frames: self.server_frames.clone(),
             ilm: self.ilm_hosts.clone(),
             relays: self.workspace_relays.clone(),
+            web_transport: self.web_transport.clone(),
         }
     }
 }
@@ -123,6 +130,7 @@ mod tests {
             server_frames,
             ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
             relays: None,
+            web_transport: None,
         };
         let frame = [SERVER_FRAME_TAG, 1, 2];
         assert!(!readers.pass_on(9, &frame));
@@ -170,6 +178,7 @@ mod tests {
             server_frames: Arc::new(ServerFrameRoutes::new(4)),
             ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
             relays: Some(Arc::new(WorkspaceRelayCache::new(Arc::new(Codec)))),
+            web_transport: None,
         };
         assert!(!readers.pass_on(9, b"relays"));
         assert!(readers.pass_on(9, b"{\"workspace\":1}"));

@@ -56,6 +56,7 @@ fn snapshot_with_my_nat(nat: Option<NatClass>) -> Built {
         },
         server: ServerView {
             transport: EdgeTransport::C2sTcp,
+            web_transport: None,
         },
         peers: vec![peer(7, RankedPath::Direct, None)],
         standby: vec![],

@@ -132,8 +132,11 @@ jobs:
     # Bounds a hang, not performance. Without it a stuck job holds a runner for
     # GitHub's 360-minute default. The observed worst case is the Windows target
     # from a cold cache with the 0.15.1 SDK: 35m45s for the job, `cargo build
-    # --release` 33m01s (Deploy run 49052762093, agent-v0.15.22); twice that.
-    timeout-minutes: 75
+    # --release` 33m01s (Deploy run 49052762093, agent-v0.15.22); twice that. Since then the Intel
+    # Mac leg (cross-compiled on Apple Silicon) took 52m40s of cargo on master (Validate run
+    # 50360246429) and passed 60 minutes still compiling the agent crate at 0.15.31 (run
+    # 50410979642). A timeout here reads as "cancelled" and skips Deploy, so the bound is 90.
+    timeout-minutes: 90
     name: ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:

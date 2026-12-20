@@ -991,6 +991,38 @@ mod tests {
         .await
     }
 
+    /// A detected theft is written through the account manager on every server backend, touches
+    /// only the one device, and a later sign-in with the factors clears that device's mark.
+    /// Controls: don't apply the revocation in `record_theft`, or don't save in
+    /// `signed_in_with_factors` → red.
+    #[tokio::test]
+    async fn a_recorded_theft_reaches_the_servers_account() -> Result<(), AccountError> {
+        use citadel_user::auth::pq::resume::TheftRevocation;
+        test_harness(|container, _, pers_se| async move {
+            let (_, server) = container.create_cnac(USERNAME, PASSWORD, FULL_NAME).await;
+            let cid = server.get_cid();
+            let revocation = TheftRevocation::Credential([4; 32]);
+            container
+                .server_acc_mgr
+                .record_theft(cid, revocation)
+                .await?;
+            let stored = pers_se.get_cnac_by_cid(cid).await?.expect("the account");
+            assert!(stored.stolen_devices().credential_revoked(&[4; 32]));
+            assert!(!stored.stolen_devices().credential_revoked(&[5; 32]));
+            let marked = TheftRevocation::FullFactors([7; 16]);
+            container.server_acc_mgr.record_theft(cid, marked).await?;
+            container
+                .server_acc_mgr
+                .signed_in_with_factors(cid, &[7; 16])
+                .await?;
+            let stored = pers_se.get_cnac_by_cid(cid).await?.expect("the account");
+            assert!(!stored.stolen_devices().requires_full_factors(&[7; 16]));
+            assert!(stored.stolen_devices().credential_revoked(&[4; 32]));
+            Ok(())
+        })
+        .await
+    }
+
     #[tokio::test]
     async fn test_delete_cnac_by_cid() -> Result<(), AccountError> {
         test_harness(|container, pers_cl, pers_se| async move {

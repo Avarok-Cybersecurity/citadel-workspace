@@ -9,6 +9,7 @@ use citadel_types::proto::NotRelayed;
 
 use crate::prelude::GroupBroadcast;
 use crate::proto::link::drain::DRAIN_DEADLINE;
+use crate::proto::link::p2p::feed_carry::{CarriedFeed, FeedCarry};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::NodeResult;
 use crate::proto::outbound_sender::{next_after_close, Receiver, Sender, UnboundedSender};
@@ -93,11 +94,20 @@ pub(super) async fn drain_after_stop<R: Ratchet, T: PlatformOps>(
     }
 }
 
-struct CloseOnDrop(Arc<SendCredit>);
+struct CloseOnDrop(Option<Arc<SendCredit>>);
+
+impl CloseOnDrop {
+    /// The credit stays open: its feed is carried on.
+    fn disarm(mut self) {
+        self.0 = None;
+    }
+}
 
 impl Drop for CloseOnDrop {
     fn drop(&mut self) {
-        self.0.close();
+        if let Some(credit) = self.0.take() {
+            credit.close();
+        }
     }
 }
 
@@ -146,6 +156,8 @@ pub(crate) async fn stop_sender<R: Ratchet, T: PlatformOps>(
 /// The hop from a connection's ratchet manager to its message sender. A message the ratchet
 /// manager passed on was accepted by a send, so on a deliberate stop the hop stops taking new
 /// ones, hands over the ones it holds, and ends. What the sender refuses is reported rejected.
+/// A P2P link whose session ended involuntarily is carried instead (`carry`, P2P.md §6.2): its
+/// feed is handed over unread and open, for the next session; `true` when it was.
 pub(crate) async fn forward_to_sender<R: Ratchet>(
     mut from_ratchet: UnboundedReceiver<RatchetOut>,
     to_sender: Sender<SessionRequest>,
@@ -153,9 +165,11 @@ pub(crate) async fn forward_to_sender<R: Ratchet>(
     kernel_tx: UnboundedSender<NodeResult<R>>,
     v_conn: VirtualConnectionType,
     credit: Arc<SendCredit>,
-) {
-    // However the hop ends, a send waiting for credit, and every later one, fails.
-    let _closes = CloseOnDrop(credit);
+    carry: Option<FeedCarry>,
+) -> bool {
+    // However the hop ends, a send waiting for credit, and every later one, fails, unless the
+    // feed is carried to the next session.
+    let closes = CloseOnDrop(Some(credit.clone()));
     let mut stopped = false;
     loop {
         let message = if stopped {
@@ -167,6 +181,12 @@ pub(crate) async fn forward_to_sender<R: Ratchet>(
             citadel_io::tokio::select! {
                 // A closed stopper means the session is gone: stopped all the same.
                 _ = stopper.recv() => {
+                    if let Some(carry) = carry.as_ref().filter(|carry| carry.applies()) {
+                        closes.disarm();
+                        carry.hand_over(CarriedFeed { from_ratchet, credit });
+                        citadel_logging::info!(target: "citadel", "The feed of {v_conn} is carried to the next session");
+                        return true;
+                    }
                     stopped = true;
                     from_ratchet.close();
                     continue;
@@ -184,6 +204,8 @@ pub(crate) async fn forward_to_sender<R: Ratchet>(
         }
     }
     citadel_logging::warn!(target: "citadel", "Outbound ratchet task for {v_conn} ended");
+    drop(closes);
+    false
 }
 
 /// Reports `first`, and every message still waiting behind it in `waiting`, as rejected: the

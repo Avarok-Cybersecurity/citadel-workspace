@@ -118,7 +118,7 @@ fn kind(answer: &Resp) -> Option<Refusal> {
     match answer {
         Resp::Refused { refusal, .. } => Some(*refusal),
         Resp::Relays { refusal, .. } => *refusal,
-        Resp::Servers { .. } => None,
+        Resp::Servers { .. } | Resp::WebTransportRoute { .. } => None,
     }
 }
 

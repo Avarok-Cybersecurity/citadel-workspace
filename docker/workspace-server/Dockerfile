@@ -67,6 +67,8 @@ COPY ./citadel-workspace-internal-service /usr/src/app/citadel-workspace-interna
 COPY ./docker/workspace-server/citadel-workspace-internal-service.Cargo.docker.toml /usr/src/app/citadel-workspace-internal-service/Cargo.toml
 COPY ./citadel-workspace-types /usr/src/app/citadel-workspace-types
 COPY ./citadel-support-signature /usr/src/app/citadel-support-signature
+# The agent reads its operator key file through it (src/operator_key.rs); a workspace of its own.
+COPY ./tools/release-sign /usr/src/app/tools/release-sign
 # A workspace member. Cargo loads EVERY member's manifest before building any
 # of them, so omitting a crate this image never builds still fails the build
 # with "failed to load manifest for workspace member".

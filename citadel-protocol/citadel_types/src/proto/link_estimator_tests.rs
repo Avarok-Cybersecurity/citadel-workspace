@@ -11,6 +11,7 @@ fn reading(at: Duration, rtt: u64, sent: u64, lost: u64, bytes: u64) -> LinkSamp
         sent_packets: sent,
         lost_packets: lost,
         sent_bytes: bytes,
+        received_bytes: 0,
         cwnd_bytes: None,
     }
 }
@@ -21,19 +22,38 @@ fn nothing_is_known_before_a_reading() {
     assert_eq!(est.measurement(S(5)), PathMeasurement::NONE);
 }
 
-/// RFC 6298 §2.2: the first sample sets SRTT = R and RTTVAR = R/2; §2.3 then moves RTTVAR by a
-/// quarter of each deviation from the SRTT before it.
+/// RFC 3550 §6.4.1 (A.8): J += (|D| - J) / 16, where D is the change in transit time between
+/// successive samples; here the round trip's. One sample has no difference, so no jitter.
 #[test]
-fn jitter_is_rfc_6298_rttvar() {
+fn jitter_is_rfc_3550_interarrival_jitter_over_successive_round_trips() {
     let mut est = LinkEstimator::default();
     est.observe_rtt(S(0), MS(100));
     let m = est.measurement(S(0));
-    assert_eq!((m.rtt, m.jitter), (Some(MS(100)), Some(MS(50))));
+    assert_eq!((m.rtt, m.jitter), (Some(MS(100)), None));
     est.observe_rtt(S(2), MS(140));
-    // RTTVAR = 3/4 * 50 + 1/4 * |100 - 140| = 47.5; SRTT = 7/8 * 100 + 1/8 * 140 = 105.
+    // J = 0 + (|140 - 100| - 0) / 16 = 2.5 ms; SRTT = 7/8 * 100 + 1/8 * 140 = 105.
     let m = est.measurement(S(2));
-    assert_eq!(m.jitter, Some(Duration::from_micros(47_500)));
+    assert_eq!(m.jitter, Some(Duration::from_micros(2_500)));
     assert_eq!(m.rtt, Some(MS(105)));
+    est.observe_rtt(S(4), MS(120));
+    // J = 2.5 + (|120 - 140| - 2.5) / 16 = 3.59375 ms.
+    assert_eq!(
+        est.measurement(S(4)).jitter,
+        Some(Duration::from_nanos(3_593_750))
+    );
+}
+
+/// Live, agent 0.15.30: a steady 174 ms direct call read 61 ms of jitter and fell below media's
+/// 30 ms floor on jitter alone. RFC 6298's RTTVAR starts at half the first round trip (87 ms) and
+/// keeps three quarters of it each sample; that is a retransmit timer's margin, not jitter.
+#[test]
+fn a_steady_long_round_trip_has_no_jitter() {
+    let mut est = LinkEstimator::default();
+    for i in 0..3 {
+        est.observe_rtt(S(2 * i), MS(174));
+    }
+    let jitter = est.measurement(S(4)).jitter.unwrap();
+    assert!(jitter < MS(1), "{jitter:?}");
 }
 
 #[test]
@@ -83,6 +103,27 @@ fn throughput_is_the_peak_rate_capped_by_cwnd_over_srtt() {
         ..reading(S(6), 50, 600, 0, 500_000)
     });
     assert_eq!(est.measurement(S(6)).throughput_kbps, Some(800));
+}
+
+/// Live, agent 0.15.30: a video call read 113 kbps. The rate counted the bytes this end sent and
+/// none it received, so the peer's audio and video were missing from it.
+#[test]
+fn throughput_counts_both_directions() {
+    let mut est = LinkEstimator::default();
+    est.observe(reading(S(0), 50, 0, 0, 0));
+    // 125 kB sent and 250 kB received in 2 s: 500 + 1 000 kbps.
+    est.observe(LinkSample {
+        received_bytes: 250_000,
+        ..reading(S(2), 50, 200, 0, 125_000)
+    });
+    assert_eq!(est.measurement(S(2)).throughput_kbps, Some(1_500));
+    // The congestion window bounds what this end sends, never what it receives.
+    est.observe(LinkSample {
+        received_bytes: 500_000,
+        cwnd_bytes: Some(1_250),
+        ..reading(S(4), 50, 400, 0, 250_000)
+    });
+    assert_eq!(est.measurement(S(4)).throughput_kbps, Some(200 + 1_000));
 }
 
 #[test]

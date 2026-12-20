@@ -1,18 +1,22 @@
 #![cfg(not(target_family = "wasm"))]
-//! A client learns its server's path policy at connect: the policy the server was built with
-//! arrives, validated, on the connection.
+//! A client learns its server's path policy and identity at connect: the policy the server was
+//! built with arrives, validated, on the connection, and so does the server id every resume proof
+//! of the session is bound to (reattach v3).
 //!
 //! ```text
-//! server: built with localhost_path_policy()
-//! A: register → connect; conn.path_policy == the server's policy
+//! server: built with localhost_path_policy() and TEST_SERVER_ID
+//! A: register → connect; conn.path_policy == the server's policy, conn.server_id == its id
 //! ```
+//!
+//! Controls: send no server id in the SUCCESS (`connect_packet.rs`), or craft it without the one
+//! it was given (`craft_final_status_packet`) → the second assertion fails.
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
     use crate::common::group::*;
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
-    use citadel_sdk::test_common::{localhost_path_policy, server_info};
+    use citadel_sdk::test_common::{localhost_path_policy, server_info, TEST_SERVER_ID};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
@@ -42,6 +46,7 @@ mod tests {
                         .await?;
                     let conn = connect(&remote, &name).await?;
                     assert_eq!(conn.path_policy, Some(localhost_path_policy()));
+                    assert_eq!(conn.server_id, Some(TEST_SERVER_ID));
                     checked.store(true, Ordering::SeqCst);
                     conn.disconnect().await?;
                     remote.shutdown().await

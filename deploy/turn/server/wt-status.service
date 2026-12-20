@@ -1,0 +1,19 @@
+[Unit]
+Description=Report the WebTransport edge's load and readiness to the control plane
+Wants=network-online.target
+After=network-online.target wt-edge.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/citadel/wt-edge-ops.py status
+EnvironmentFile=/etc/wt-edge/ops.env
+LoadCredential=secret:/etc/wt-edge/secret
+User=wt-edge
+Group=wt-edge
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=

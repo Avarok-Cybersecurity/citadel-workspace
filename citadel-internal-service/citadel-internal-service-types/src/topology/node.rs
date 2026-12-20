@@ -9,7 +9,7 @@ use super::PathCategory;
 
 /// A node's metadata. Flattened beside the node's coordinate on the wire, so no field may be
 /// named `x`, `y`, `z`, `inbound_edges` or `outbound_edges`. Only a relay names an address
-/// (`relay_address`); a peer's or this device's never reaches any field.
+/// (`relay_address`, `relay_ips`); a peer's or this device's never reaches any field.
 ///
 /// Not exported on its own: it reaches TypeScript only flattened into `NetworkTopologicalNode`.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -47,6 +47,15 @@ pub struct NodeMetadata {
     /// or an IP. Relays only.
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub relay_address: Option<String>,
+    /// The IPv4 and IPv6 addresses the agent resolved `relay_address` to with the system
+    /// resolver (an IP literal is its own). `None` while a lookup is pending or after one failed.
+    /// Relays only.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub relay_ips: Option<Vec<String>>,
+    /// A relay's WebTransport edge and how its measurement went: relays only, and only the
+    /// relay the workspace server chose for this session.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub web_transport: Option<super::WebTransportCapability>,
 }
 
 /// What a node is.

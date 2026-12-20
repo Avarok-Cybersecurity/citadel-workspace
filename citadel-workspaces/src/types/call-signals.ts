@@ -124,7 +124,45 @@ export type CallSignalPayload =
        * quality feedback wants. Optional for wire compatibility: a peer that
        * predates it simply sends none, and the sender holds its current rung. */
       link?: 'good' | 'fair' | 'poor' | 'lost';
+      /** This sender's media counts with the recipient, so each end can see both directions;
+       *  see lib/call/call-media-stats. Optional for wire compatibility, as `link` is. */
+      media?: PeerMediaReport;
     };
+
+/** Frames, by kind; a screen counts as video. */
+export interface MediaCounts {
+  audio: number;
+  video: number;
+}
+
+/** How a browser plays a peer's sound: `blocked` waits for a tap, `suspended` is its audio graph. */
+export type PlaybackState = 'playing' | 'paused' | 'blocked' | 'suspended' | 'none';
+
+/** Cumulative since the call began: what the reporter sent to and received from its recipient. */
+export interface PeerMediaReport {
+  sent: MediaCounts;
+  received: MediaCounts;
+  playback: PlaybackState;
+}
+
+const PLAYBACK_STATES: readonly PlaybackState[] = ['playing', 'paused', 'blocked', 'suspended', 'none'];
+
+function readCounts(value: unknown): MediaCounts | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { audio, video } = value as Record<string, unknown>;
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  return count(audio) && count(video) ? { audio, video } : null;
+}
+
+/** A heartbeat's media report, checked: it comes from another machine. */
+export function readPeerMediaReport(value: unknown): PeerMediaReport | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v: Record<string, unknown> = value as Record<string, unknown>;
+  const sent: MediaCounts | null = readCounts(v.sent);
+  const received: MediaCounts | null = readCounts(v.received);
+  const playback: PlaybackState | undefined = PLAYBACK_STATES.find((s: PlaybackState): boolean => s === v.playback);
+  return sent && received && playback ? { sent, received, playback } : null;
+}
 
 export function isCallSignalPayload(payload: unknown): payload is CallSignalPayload {
   return (

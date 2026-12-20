@@ -66,7 +66,9 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
                 Ok(())
             }
         }
-        Req::MemberRelays { .. } => unreachable!("answered before the permission check"),
+        Req::MemberRelays { .. } | Req::WebTransportRoute { .. } => {
+            unreachable!("answered before the permission check")
+        }
     };
     Ok(match outcome {
         Ok(()) => {

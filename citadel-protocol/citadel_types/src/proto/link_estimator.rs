@@ -1,6 +1,6 @@
-//! What a P2P path's own traffic says of it (DESIGN.md §4.1, P1): its smoothed round trip and
-//! that round trip's variation (RFC 6298 SRTT and RTTVAR), its packet loss over a recent window,
-//! and how fast it delivers. Pure: the caller samples the transport (QUIC's own counters, so the
+//! What a P2P path's own traffic says of it (DESIGN.md §4.1, P1): its smoothed round trip (RFC
+//! 6298 SRTT), its jitter (RFC 3550 interarrival jitter over successive round trips), its packet
+//! loss over a recent window, and how fast it delivers. Pure: the caller samples the transport (QUIC's own counters, so the
 //! measurement sends nothing) and passes the time.
 
 use std::collections::VecDeque;
@@ -19,6 +19,8 @@ pub struct LinkSample {
     pub lost_packets: u64,
     /// Bytes the path has sent.
     pub sent_bytes: u64,
+    /// Bytes the path has received: the peer's streams, which the rate counts too.
+    pub received_bytes: u64,
     /// The congestion window, when the transport has one.
     pub cwnd_bytes: Option<u64>,
 }
@@ -65,7 +67,9 @@ impl PathMeasurement {
 #[derive(Clone, Debug, Default)]
 pub struct LinkEstimator {
     srtt: SmoothedRtt,
-    rttvar_ns: Option<u64>,
+    /// RFC 3550 §6.4.1 J, in nanoseconds; `None` until two samples give a difference.
+    jitter_ns: Option<u64>,
+    last_rtt_ns: Option<u64>,
     readings: VecDeque<LinkSample>,
     samples: u32,
     first_at: Option<Duration>,
@@ -85,15 +89,15 @@ impl LinkEstimator {
     /// Folds in a round-trip sample alone (a handshake's, a probe's).
     pub fn observe_rtt(&mut self, at: Duration, rtt: Duration) {
         let rtt_ns = u64::try_from(rtt.as_nanos()).unwrap_or(u64::MAX);
-        // RFC 6298 §2.2–2.3: RTTVAR from the SRTT before this sample is folded in.
-        self.rttvar_ns = Some(match (self.rttvar_ns, self.srtt.get()) {
-            (Some(var), Some(srtt)) => {
-                let srtt_ns = u64::try_from(srtt.as_nanos()).unwrap_or(u64::MAX);
-                let deviation = srtt_ns.abs_diff(rtt_ns);
-                ((u128::from(var) * 3 + u128::from(deviation)) / 4) as u64
-            }
-            _ => rtt_ns / 2,
-        });
+        // RFC 3550 §6.4.1 (A.8): J += (|D| - J) / 16, D the change in transit between samples.
+        // Not RFC 6298's RTTVAR: that starts at half the first round trip and is a retransmit
+        // timer's margin, which put a steady 174 ms path past media's 30 ms jitter floor.
+        if let Some(last) = self.last_rtt_ns {
+            let d = i128::from(last.abs_diff(rtt_ns));
+            let j = i128::from(self.jitter_ns.unwrap_or(0));
+            self.jitter_ns = Some(u64::try_from(j + (d - j) / 16).unwrap_or(u64::MAX));
+        }
+        self.last_rtt_ns = Some(rtt_ns);
         self.srtt.observe(rtt);
         self.note(at);
     }
@@ -106,7 +110,9 @@ impl LinkEstimator {
             self.note(sample.at);
         }
         let restarted = self.readings.back().is_some_and(|last| {
-            sample.sent_packets < last.sent_packets || sample.sent_bytes < last.sent_bytes
+            sample.sent_packets < last.sent_packets
+                || sample.sent_bytes < last.sent_bytes
+                || sample.received_bytes < last.received_bytes
         });
         if restarted {
             self.readings.clear();
@@ -131,7 +137,7 @@ impl LinkEstimator {
         let rtt = self.srtt.get();
         PathMeasurement {
             rtt,
-            jitter: self.rttvar_ns.map(Duration::from_nanos),
+            jitter: self.jitter_ns.map(Duration::from_nanos),
             loss_pct: self.loss_pct(),
             throughput_kbps: self.throughput_kbps(rtt),
             samples: self.samples,
@@ -156,23 +162,29 @@ impl LinkEstimator {
         Some(lost as f64 * 100.0 / sent as f64)
     }
 
-    /// The best delivery rate over the rate window, capped by what the congestion window allows
-    /// in one round trip.
+    /// The best rate over the rate window, both directions together: what this end sent, capped
+    /// by what the congestion window allows in one round trip, plus what it received.
     fn throughput_kbps(&self, rtt: Option<Duration>) -> Option<u32> {
         let last = self.readings.back()?;
         let horizon = last.at.saturating_sub(Self::RATE_WINDOW);
-        let peak = self
-            .readings
-            .iter()
-            .zip(self.readings.iter().skip(1))
-            .filter(|(_, b)| b.at >= horizon)
-            .filter_map(|(a, b)| kbps(b.sent_bytes.saturating_sub(a.sent_bytes), b.at - a.at))
-            .max()?;
         let cap = match (last.cwnd_bytes, rtt) {
             (Some(cwnd), Some(rtt)) => kbps(cwnd, rtt),
             _ => None,
         };
-        Some(cap.map_or(peak, |cap| cap.min(peak)))
+        self.readings
+            .iter()
+            .zip(self.readings.iter().skip(1))
+            .filter(|(_, b)| b.at >= horizon)
+            .filter_map(|(a, b)| {
+                let over = b.at - a.at;
+                let sent = kbps(b.sent_bytes.saturating_sub(a.sent_bytes), over)?;
+                let received = kbps(b.received_bytes.saturating_sub(a.received_bytes), over)?;
+                Some(
+                    cap.map_or(sent, |cap| cap.min(sent))
+                        .saturating_add(received),
+                )
+            })
+            .max()
     }
 }
 

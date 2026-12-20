@@ -130,7 +130,7 @@ function CallSurface({ live, streams, sharing }) {
   const value = { call: live, localStream: streams.local, remoteStreams: streams.remote, remoteAudioStreams: new Map(),
     remoteScreenStreams: sharing ? new Map([[2n, streams.screen]]) : new Map(), screenStream: null, qualities: QUALITIES, captureFailure: null,
     capability: { supported: true }, startCall: ASYNC_NOTHING, accept: ASYNC_NOTHING, decline: ASYNC_NOTHING, leave: ASYNC_NOTHING,
-    toggleMic: ASYNC_NOTHING, toggleCamera: ASYNC_NOTHING, toggleScreenShare: ASYNC_NOTHING, annotate: NOTHING, videoQuality: 'auto', setVideoQuality: NOTHING };
+    toggleMic: ASYNC_NOTHING, toggleCamera: ASYNC_NOTHING, toggleScreenShare: ASYNC_NOTHING, annotate: NOTHING, videoQuality: 'auto', setVideoQuality: NOTHING, health: () => null };
   return (
     <CallContext.Provider value={value}>
       <CallHeaderStrip call={live} title="Engine room" path={null} />

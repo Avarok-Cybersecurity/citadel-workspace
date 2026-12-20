@@ -1,0 +1,178 @@
+/**
+ * What a call's media is doing, in each direction, counted where it happens.
+ *
+ * A call that carries one direction and not the other looks healthy from both ends: each side
+ * sees the other's tile, the timer runs, and the only evidence is a person saying "I can't hear
+ * you". These counters are that evidence -- frames this tab handed to the agent for each peer,
+ * frames each peer's agent delivered here, the microphone's level and format, and every audio
+ * encoder failure -- and each peer's own counts arrive on its heartbeat (PeerMediaReport), so
+ * "I send fifty a second and they receive none" is a line on the screen, not a guess.
+ *
+ * Pure: no clock (times are passed in), no I/O. The readout and the heartbeat read it.
+ */
+import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
+import type { MediaCounts, PeerMediaReport, PlaybackState } from '@/types/call-signals';
+
+export type { MediaCounts, PeerMediaReport, PlaybackState };
+
+export interface MicFormat {
+  sampleRate: number;
+  channels: number;
+}
+
+/** Frames a second, per kind; null until two readings exist to divide. */
+export interface MediaRates {
+  audio: number | null;
+  video: number | null;
+}
+
+export interface PeerHealth {
+  peer: bigint;
+  /** What this tab handed to the agent for the peer. */
+  sent: MediaRates;
+  /** What the peer's frames arrived here at. */
+  received: MediaRates;
+  /** Of those, the audio frames the decoder turned into sound, a second. */
+  decodedAudio: number | null;
+  /** Audio decoder failures for this peer since the call began. */
+  audioDecodeErrors: number;
+  lastAudioDecodeError: string | null;
+  /** The peer's own word on our stream (its heartbeat); null from a peer that does not report. */
+  theyReceive: MediaRates | null;
+  /** The peer's word on its stream to us. */
+  theySend: MediaRates | null;
+  /** How the peer's browser plays what it receives from us. */
+  theirPlayback: PlaybackState | null;
+}
+
+export interface HealthSnapshot {
+  /** RMS of the last microphone block, 0..1. */
+  micLevel: number;
+  micFormat: MicFormat | null;
+  audioEncodeErrors: number;
+  lastAudioEncodeError: string | null;
+  peers: PeerHealth[];
+}
+
+interface Reading { at: number; counts: MediaCounts }
+
+const zero = (): MediaCounts => ({ audio: 0, video: 0 });
+
+function kindOf(frameKind: number): keyof MediaCounts {
+  return frameKind === CALL_KIND_AUDIO ? 'audio' : 'video';
+}
+
+function rate(previous: Reading | undefined, current: Reading): MediaRates {
+  const seconds: number = previous === undefined ? 0 : (current.at - previous.at) / 1000;
+  if (previous === undefined || seconds <= 0) return { audio: null, video: null };
+  // A counter that went backwards is a peer that restarted its call: no rate, not a negative one.
+  const per = (k: keyof MediaCounts): number | null =>
+    current.counts[k] < previous.counts[k] ? null : (current.counts[k] - previous.counts[k]) / seconds;
+  return { audio: per('audio'), video: per('video') };
+}
+
+export class CallMediaStats {
+  private readonly sentTo: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
+  private readonly receivedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
+  /** Audio frames decoded per peer, in `audio`; video is not counted here. */
+  private readonly decodedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
+  private readonly decodeErrors: Map<bigint, { count: number; last: string }> = new Map();
+  /** The last two reports from each peer, oldest first. */
+  private readonly reports: Map<bigint, Array<{ at: number; report: PeerMediaReport }>> = new Map();
+  /** What each snapshot last read, so the next can compute a rate. */
+  private readonly lastRead: Map<string, Reading> = new Map<string, Reading>();
+  private micLevel: number = 0;
+  private micFormat: MicFormat | null = null;
+  private audioEncodeErrors: number = 0;
+  private lastAudioEncodeError: string | null = null;
+
+  frameSent(peer: bigint, frameKind: number): void {
+    const counts: MediaCounts = this.sentTo.get(peer) ?? zero();
+    counts[kindOf(frameKind)] += 1;
+    this.sentTo.set(peer, counts);
+  }
+
+  frameReceived(peer: bigint, frameKind: number): void {
+    const counts: MediaCounts = this.receivedFrom.get(peer) ?? zero();
+    counts[kindOf(frameKind)] += 1;
+    this.receivedFrom.set(peer, counts);
+  }
+
+  audioDecoded(peer: bigint): void {
+    const counts: MediaCounts = this.decodedFrom.get(peer) ?? zero();
+    counts.audio += 1;
+    this.decodedFrom.set(peer, counts);
+  }
+
+  audioDecodeFailed(peer: bigint, message: string): void {
+    this.decodeErrors.set(peer, { count: (this.decodeErrors.get(peer)?.count ?? 0) + 1, last: message });
+  }
+
+  microphone(level: number, format: MicFormat): void {
+    this.micLevel = level;
+    this.micFormat = format;
+  }
+
+  audioEncodeFailed(message: string): void {
+    this.audioEncodeErrors += 1;
+    this.lastAudioEncodeError = message;
+  }
+
+  /** What we tell `peer` on our next heartbeat: cumulative, so a lost heartbeat costs nothing. */
+  reportFor(peer: bigint, playback: PlaybackState): PeerMediaReport {
+    return { sent: { ...(this.sentTo.get(peer) ?? zero()) }, received: { ...(this.receivedFrom.get(peer) ?? zero()) }, playback };
+  }
+
+  peerReported(peer: bigint, report: PeerMediaReport, at: number): void {
+    const history: Array<{ at: number; report: PeerMediaReport }> = this.reports.get(peer) ?? [];
+    history.push({ at, report });
+    this.reports.set(peer, history.slice(-2));
+  }
+
+  /** Forget a peer who left. */
+  forget(peer: bigint): void {
+    this.sentTo.delete(peer);
+    this.receivedFrom.delete(peer);
+    this.decodedFrom.delete(peer);
+    this.decodeErrors.delete(peer);
+    this.reports.delete(peer);
+    for (const key of [...this.lastRead.keys()]) if (key.endsWith(`:${peer}`)) this.lastRead.delete(key);
+  }
+
+  snapshot(now: number): HealthSnapshot {
+    const peers: Set<bigint> = new Set<bigint>([...this.sentTo.keys(), ...this.receivedFrom.keys(), ...this.reports.keys()]);
+    return {
+      micLevel: this.micLevel,
+      micFormat: this.micFormat,
+      audioEncodeErrors: this.audioEncodeErrors,
+      lastAudioEncodeError: this.lastAudioEncodeError,
+      peers: [...peers].map((peer: bigint): PeerHealth => this.peerHealth(peer, now)),
+    };
+  }
+
+  private peerHealth(peer: bigint, now: number): PeerHealth {
+    const history: Array<{ at: number; report: PeerMediaReport }> = this.reports.get(peer) ?? [];
+    const latest: { at: number; report: PeerMediaReport } | undefined = history.at(-1);
+    const before: { at: number; report: PeerMediaReport } | undefined = history.length > 1 ? history[0] : undefined;
+    const reported = (pick: (r: PeerMediaReport) => MediaCounts): MediaRates | null =>
+      latest === undefined ? null : rate(before && { at: before.at, counts: pick(before.report) }, { at: latest.at, counts: pick(latest.report) });
+    return {
+      peer,
+      sent: this.readRate(`sent:${peer}`, this.sentTo.get(peer), now),
+      received: this.readRate(`received:${peer}`, this.receivedFrom.get(peer), now),
+      decodedAudio: this.readRate(`decoded:${peer}`, this.decodedFrom.get(peer), now).audio,
+      audioDecodeErrors: this.decodeErrors.get(peer)?.count ?? 0,
+      lastAudioDecodeError: this.decodeErrors.get(peer)?.last ?? null,
+      theyReceive: reported((r) => r.received),
+      theySend: reported((r) => r.sent),
+      theirPlayback: latest?.report.playback ?? null,
+    };
+  }
+
+  private readRate(key: string, counts: MediaCounts | undefined, now: number): MediaRates {
+    const current: Reading = { at: now, counts: { ...(counts ?? zero()) } };
+    const rates: MediaRates = rate(this.lastRead.get(key), current);
+    this.lastRead.set(key, current);
+    return rates;
+  }
+}

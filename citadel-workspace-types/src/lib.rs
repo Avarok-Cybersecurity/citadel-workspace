@@ -93,6 +93,7 @@ pub mod terms;
 /// The IANA time-zone names a workspace or node may be set to.
 pub mod time_zones;
 pub mod turn_usage;
+pub mod web_transport_route;
 pub mod workspace_turn;
 pub mod workspace_turn_answers;
 #[cfg(test)]

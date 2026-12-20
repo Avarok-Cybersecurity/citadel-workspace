@@ -71,6 +71,11 @@ fn validate_refuses_every_zero_wait_and_a_zero_factor() {
             |p| p.direct_rendezvous_budget = Duration::ZERO,
             PolicyError::ZeroDeadline("direct_rendezvous_budget"),
         ),
+        (|p| p.resume.burst = 0, PolicyError::ZeroResumeBurst),
+        (
+            |p| p.resume.per = Duration::ZERO,
+            PolicyError::ZeroWait("resume.per"),
+        ),
     ];
     for (break_it, expected) in cases {
         let mut p = policy();

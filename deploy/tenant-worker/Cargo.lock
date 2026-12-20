@@ -705,6 +705,7 @@ name = "citadel-identity"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "citadel_identity_digest",
  "hmac",
  "ml-dsa",
  "serde",
@@ -852,6 +853,7 @@ dependencies = [
  "log",
  "parking_lot",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",
@@ -954,6 +956,13 @@ dependencies = [
  "sysinfo",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "citadel_identity_digest"
+version = "0.15.1"
+dependencies = [
+ "sha3",
 ]
 
 [[package]]
@@ -1077,6 +1086,7 @@ dependencies = [
  "chrono",
  "citadel-wtransport",
  "citadel_crypt",
+ "citadel_identity_digest",
  "citadel_io",
  "citadel_link",
  "citadel_logging",

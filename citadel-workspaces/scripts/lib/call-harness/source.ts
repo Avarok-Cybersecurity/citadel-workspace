@@ -9,7 +9,16 @@ export interface KnownSource {
   readonly beeps: number[];
 }
 
-export function knownSource(context: AudioContext, seconds: number): KnownSource {
+/** The microphone's shape: what a real device delivers is rarely what getUserMedia asked for. */
+export interface MicShape {
+  channels: number;
+  sampleRate: number;
+}
+
+export function knownSource(seconds: number, mic: MicShape): KnownSource {
+  // Its own graph, at the device's rate: the track it makes reports that rate and channel count.
+  const context: AudioContext = new AudioContext({ sampleRate: mic.sampleRate });
+  void context.resume();
   const startsAt: number = performance.now() + 500;
   const flashes: number[] = [];
   const beeps: number[] = Array.from({ length: seconds }, (_, i) => startsAt + i * PERIOD_MS);
@@ -37,8 +46,16 @@ export function knownSource(context: AudioContext, seconds: number): KnownSource
   const tone: OscillatorNode = context.createOscillator();
   const gate: GainNode = context.createGain();
   gate.gain.value = 0;
-  const microphone: MediaStreamAudioDestinationNode = new MediaStreamAudioDestinationNode(context, { channelCount: 1 });
-  tone.connect(gate).connect(microphone);
+  const microphone: MediaStreamAudioDestinationNode = new MediaStreamAudioDestinationNode(context, {
+    channelCount: mic.channels,
+    channelCountMode: 'explicit',
+    channelInterpretation: 'discrete',
+  });
+  // The beep on every channel, so a receiver that keeps any one of them hears it.
+  tone.connect(gate);
+  const split: ChannelMergerNode = new ChannelMergerNode(context, { numberOfInputs: mic.channels });
+  for (let channel: number = 0; channel < mic.channels; channel++) gate.connect(split, 0, channel);
+  split.connect(microphone);
   tone.start();
   const base: number = context.currentTime + (startsAt - performance.now()) / 1000;
   for (let i: number = 0; i < seconds; i++) {

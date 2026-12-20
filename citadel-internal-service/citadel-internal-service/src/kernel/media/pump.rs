@@ -7,6 +7,7 @@
 //! a later call; `None` means the stream itself ended and the path is gone.
 
 use super::lane::{MediaLaneTx, PushOutcome};
+use super::sender_restart::{start_over, SenderRestart};
 use super::MEDIA_CONFIG;
 use citadel_internal_service_types::{
     InternalServiceResponse, MediaFrameNotification, MediaGapNotification,
@@ -66,6 +67,7 @@ where
         }
     };
     let origin = Instant::now();
+    let mut restart = SenderRestart::default();
     // Jitter-buffer drops need the same treatment as lane evictions: counted,
     // and loud once they mean the call is dead rather than merely lossy.
     let mut jitter_drops: u64 = 0;
@@ -97,7 +99,14 @@ where
                 // with no media and no way to tell why. Reassembly failures and
                 // lane evictions in this same file are both counted and logged;
                 // this was the one drop that was silent.
-                match jitter.push(frame, now) {
+                let track = frame.header.track;
+                let pushed = jitter.push(frame, now);
+                if restart.observe(track, pushed) {
+                    info!(target: "citadel", "[Media] peer's sender restarted its sequences; re-locking cid={cid} peer_cid={peer_cid}");
+                    start_over(&mut jitter, cid, peer_cid, &to_client);
+                    continue;
+                }
+                match pushed {
                     PushResult::Buffered => {}
                     dropped => {
                         jitter_drops += 1;

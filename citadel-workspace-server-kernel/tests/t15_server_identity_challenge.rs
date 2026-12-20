@@ -39,6 +39,22 @@ fn identity() -> ServerIdentity {
     .expect("the KAT server's identity")
 }
 
+/// Reattach v3: the id the server's sessions resume under is the whole digest its published
+/// fingerprint shows the start of, so the key a client pinned is the one its resumes are bound to.
+/// Control: derive `ServerIdentity::resume_id` from anything but the server key → red.
+#[test]
+fn sessions_resume_under_the_digest_the_pinned_fingerprint_starts() {
+    let id = identity().resume_id();
+    let shown = &id.as_bytes()[..citadel_identity::FINGERPRINT_BYTES];
+    assert_eq!(
+        citadel_identity::base32_lower_nopad(shown),
+        text(&kat_server(), "/key/fp")
+    );
+    let document = read_json("fixtures/well-known-citadel/valid-hosted-tenant.json");
+    let other = hosted_identity(Some(&identity_config_of(&document)), &[0x42; 32]);
+    assert_ne!(other.expect("another key").resume_id(), id);
+}
+
 fn kat_cid() -> u64 {
     text(&kat_server(), "/challenge/cid").parse().expect("cid")
 }

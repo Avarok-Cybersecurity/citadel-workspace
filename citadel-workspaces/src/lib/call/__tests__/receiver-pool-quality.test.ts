@@ -13,6 +13,7 @@ function pool(): ReceiverPool {
     onStreamsChanged: (): void => {},
     onNeedKeyframe: (): void => {},
     fallbackCodec: () => 'vp8',
+    onAudioDecoded: (): void => {}, onAudioDecodeError: (): void => {},
   });
 }
 

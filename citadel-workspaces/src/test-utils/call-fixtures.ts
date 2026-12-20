@@ -50,6 +50,7 @@ export function callContext(over: Partial<CallContextValue> = {}): CallContextVa
     annotate: (): void => {},
     videoQuality: 'auto',
     setVideoQuality: (): void => {},
+    health: (): null => null,
     ...over,
   };
 }

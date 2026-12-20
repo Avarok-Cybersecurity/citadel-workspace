@@ -104,6 +104,16 @@ export function percentage(group: number, total: number): number {
 }
 
 /**
+ * How far a transfer is once group `lastFinished` (counted from 0) of `total` has finished, as a
+ * tick reports it. A tick names the group it reports, so the first of three done is a third: read
+ * as `group / total` it was 0%, and a 6.9 MB download sat at 0% for two thirds of its time, then
+ * jumped to done. A finished group reads as at least 1%, so the first bytes move the bar.
+ */
+export function finishedPercentage(lastFinished: number, total: number): number {
+  return total > 0 ? Math.max(1, percentage(lastFinished + 1, total)) : 0;
+}
+
+/**
  * Parse one tick notification against the correlation state, registering any
  * new joins it reveals (ReceptionBeginning) as a side effect.
  */
@@ -166,7 +176,7 @@ export function parseTickNotification(
     return {
       kind: 'progress', direction: 'outgoing', transferId: resolved,
       cid, peerCid, bytesTransferred: group, totalBytes: total,
-      percentage: percentage(group, total), status: 'uploading',
+      percentage: finishedPercentage(group, total), status: 'uploading',
     };
   }
 
@@ -176,7 +186,7 @@ export function parseTickNotification(
     return {
       kind: 'progress', direction: 'incoming', transferId: resolved,
       cid, peerCid, bytesTransferred: group, totalBytes: total,
-      percentage: percentage(group, total), status: 'downloading',
+      percentage: finishedPercentage(group, total), status: 'downloading',
     };
   }
 

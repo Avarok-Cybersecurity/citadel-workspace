@@ -10,6 +10,8 @@ import { RoomCallStrip } from '@/components/call/RoomCallStrip';
 import { CallDock } from '@/components/call/CallDock';
 import { OngoingCallBar } from '@/components/call/OngoingCallBar';
 import { CallContext } from '@/lib/call/call-context';
+import { CallHealthDialog } from '@/components/call/CallHealthDialog';
+import { healthHints } from '@/lib/call/call-health-hints';
 import { DIRECT, ONLINE, PEER, VERIFIED } from './chat-header-states.mjs';
 
 const NOTHING = () => {};
@@ -42,7 +44,7 @@ function context(live, qualities = new Map()) {
   return { call: live, localStream: null, remoteStreams: new Map(), remoteAudioStreams: new Map(), remoteScreenStreams: new Map(), screenStream: null,
     qualities, captureFailure: null, capability: { supported: true }, startCall: ASYNC_NOTHING, accept: ASYNC_NOTHING, decline: ASYNC_NOTHING,
     leave: ASYNC_NOTHING, toggleMic: ASYNC_NOTHING, toggleCamera: ASYNC_NOTHING, toggleScreenShare: ASYNC_NOTHING, annotate: NOTHING,
-    videoQuality: 'auto', setVideoQuality: NOTHING };
+    videoQuality: 'auto', setVideoQuality: NOTHING, health: () => null };
 }
 
 /** Bubbles under the header, so the screenshot shows what the call does (and does not) push down. */
@@ -115,7 +117,38 @@ function NavigatedAway() {
   );
 }
 
+/**
+ * A 1:1 call with `peer` sharing a screen: a painted canvas stands in for the decoded share, since a
+ * harness page has no peer. For the whole chat (scenarios.jsx 'call-share-chat').
+ * @param {bigint} peer @param {string} username
+ * @returns {import('@/lib/call/call-context').CallContextValue}
+ */
+export function sharingContext(peer, username) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1920;
+  canvas.height = 1080;
+  const paint = canvas.getContext('2d');
+  if (paint) { paint.fillStyle = '#2b6cb0'; paint.fillRect(0, 0, 1920, 1080); }
+  const live = call({ status: 'active' }, [person(peer, username, { media: { audio: true, video: false, screen: true } })]);
+  return { ...context(live), remoteScreenStreams: new Map([[peer, canvas.captureStream(5)]]) };
+}
+
+/** The health readout of a call whose sound leaves and does not arrive: the owner's reported case. */
+function HealthDialog() {
+  /** @type {import('@/lib/call/call-health').CallHealthReading} */
+  const reading = {
+    at: 2000, playback: new Map([[2n, 'playing']]), carrier: { leader: true, session: 1n }, videoCodec: 'av01.0.05M.08', audioRoute: 'track-transforms',
+    snapshot: { micLevel: 0.31, micFormat: { sampleRate: 48000, channels: 1 }, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [{
+      peer: 2n, sent: { audio: 50, video: 30 }, received: { audio: 50, video: 30 }, decodedAudio: 50, audioDecodeErrors: 0, lastAudioDecodeError: null,
+      theyReceive: { audio: 0, video: 30 }, theySend: { audio: 50, video: 30 }, theirPlayback: 'playing',
+    }] },
+  };
+  const nameOf = () => 'alejandro';
+  return <CallHealthDialog open onOpenChange={NOTHING} reading={reading} hints={healthHints(reading, nameOf)} nameOf={nameOf} onFix={ASYNC_NOTHING} diagnostics={() => ''} />;
+}
+
 export const CALL_HEADER_SCENARIOS = {
+  'call-health-dialog': () => <HealthDialog />,
   'call-header-idle': () => <DirectChat live={null} />,
   'call-header-ringing': () => <DirectChat live={call({ status: 'ringing-out' }, [person(2n, 'alejandro', { status: 'invited' })])} />,
   'call-header-connecting': () => <DirectChat live={call({ status: 'connecting' }, [person(2n, 'alejandro', { status: 'connecting' })])} />,

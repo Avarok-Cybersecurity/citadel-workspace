@@ -18,7 +18,9 @@ export function CallDock({ call, onCallAgain }: { call: CallState; onCallAgain?:
   const silent: boolean = useSyncExternalStore(soundAwaitsTap.subscribe, soundAwaitsTap.get);
   const joined: boolean = call.status !== 'ringing-in' && call.status !== 'failed';
   return (
-    <div data-testid="call-dock" data-layout={layout.mode}>
+    // Bounded, and scrolled inside: a shared screen at full width is taller than a laptop's chat,
+    // and an unbounded dock in the chat's column pushed the messages and the composer off screen.
+    <div data-testid="call-dock" data-layout={layout.mode} className="max-h-[45dvh] shrink-0 overflow-y-auto max-md:max-h-[40dvh]">
       {joined && (silent || [...call.participants.values()].some((p) => p.refusal !== undefined)) && (
         <div className="px-3 pt-2">
           {silent && <TapToHearBanner />}

@@ -16,7 +16,8 @@ import { notifyEach } from '@/lib/notify-listeners';
 import { markP2PMessageHandlerAttached } from './p2p-handler-ready';
 import { editThroughAgent, deleteThroughAgent, reactThroughAgent, markReadThroughAgent } from '../agent-conversations/agent-actions';
 import { bindAgentConversations, type AgentBindings } from '../agent-conversations/bind-agent-conversations';
-import { notifyMessageArrived, type ArrivalNotice } from './message-arrival-notification';
+import { agentArrival, type ArrivalNotice } from './message-arrival-notification';
+import { registerPeerNoticeReads } from './peer-notice-reads';
 import { websocketService } from '../websocket-service';
 import { notificationService, type Notification as AppNotification } from '../notification-service';
 import { EventListenerManager } from '../utils/event-listener-manager';
@@ -70,7 +71,9 @@ export class P2PMessengerManager extends EventListenerManager {
       addNotification: (title, body, senderId, messageId, recipient_cid, options): AppNotification =>
         notificationService.addMessageNotification(title, body, senderId, messageId, recipient_cid, options),
     };
-    this.agent = bindAgentConversations((e, h) => this.listen(e, h), { ownCid: resolveCurrentCid, getOrCreateConversation: (p, u) => cm.getOrCreateConversation(p, u), holdInMemory: (p, m) => cm.holdInMemory(p, m), clearMessages: (p) => cm.clearMessages(p), notifyMessage: (m) => notifyEach(this.messageListeners, 'p2p message', m), notifyStatus: (id, st) => notifyEach(this.messageStatusListeners, 'p2p message status', id, st), notifyArrived: (p, m) => notifyMessageArrived(arrival, p, m), emit: (e, d) => this.emit(e, d), resync: () => this.loadCachedMessages().then(() => this.emit('p2p:messages-loaded')), peers: () => cm.getAllConversations().map((c) => c.peerCid), activePeer: () => this.activeConversationPeerCid, findMessage: async (p, id) => cm.getConversation(p)?.messages.find((m) => m.id === id) ?? messagePaginationStore.findMessageInPages(p, id) });
+    this.agent = bindAgentConversations((e, h) => this.listen(e, h), { ownCid: resolveCurrentCid, getOrCreateConversation: (p, u) => cm.getOrCreateConversation(p, u), holdInMemory: (p, m) => cm.holdInMemory(p, m), clearMessages: (p) => cm.clearMessages(p), notifyMessage: (m) => notifyEach(this.messageListeners, 'p2p message', m), notifyStatus: (id, st) => notifyEach(this.messageStatusListeners, 'p2p message status', id, st), notifyArrived: agentArrival(arrival), emit: (e, d) => this.emit(e, d), resync: () => this.loadCachedMessages().then(() => this.emit('p2p:messages-loaded')), peers: () => cm.getAllConversations().map((c) => c.peerCid), activePeer: () => this.activeConversationPeerCid, findMessage: async (p, id) => cm.getConversation(p)?.messages.find((m) => m.id === id) ?? messagePaginationStore.findMessageInPages(p, id) });
+    // A direct message's notice is read when the agent says the message is (peer-notice-reads.ts).
+    registerPeerNoticeReads((p) => cm.getConversation(p));
     this.presenceManager = new PresenceManager({
       sendCommand: (peerCid, layer): Promise<void> => this.messageSender.sendPlainMessage(peerCid, layer),
       getConnectedPeers: (): bigint[] => Array.from(this.conversationManager.getConnections().entries()).filter(([, c]) => c).map(([p]): bigint => p)

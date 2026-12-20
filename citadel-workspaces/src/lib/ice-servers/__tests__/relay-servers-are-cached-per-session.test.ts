@@ -11,6 +11,7 @@ import { IceServersCache, REFUSAL_CACHE_MS, type IceServersPort } from '../cache
 import { parseIceServersAnswer } from '../parse';
 import { lazyTurnSource } from '../lazy-turn-source';
 import type { TurnSource } from '../peer-connect-turn';
+import type { RelayLookup } from '../relay-lookups';
 import type { IceServersAnswer, IceServersGrant } from '@/types/ice-servers';
 import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
 
@@ -47,7 +48,7 @@ function harness(answer: (cid: bigint) => unknown): Harness {
       return value;
     },
   };
-  return { cache: new IceServersCache(port, (): number => now), asked, setNow: (ms: number): void => { now = ms; } };
+  return { cache: new IceServersCache(port, (): number => now, (): void => {}), asked, setNow: (ms: number): void => { now = ms; } };
 }
 
 describe('parsing the GetIceServers answer', () => {
@@ -123,13 +124,15 @@ describe('the lazily-loaded relay source', () => {
   it('loads once, and a failed load connects without a relay and is retried', async () => {
     const turn: PeerTurnConfig = { policy: 'fallback', ice_servers: [], expires_at: 1n };
     let loads: number = 0;
+    const seen: [bigint, RelayLookup][] = [];
     const source: TurnSource = lazyTurnSource(async (): Promise<TurnSource> => {
       loads += 1;
       if (loads === 1) throw new Error('chunk failed to load');
       return async (): Promise<PeerTurnConfig> => turn;
-    });
+    }, (cid: bigint, lookup: RelayLookup): void => { seen.push([cid, lookup]); });
 
     expect(await source(ALICE)).toBeNull();
+    expect(seen.map(([cid, l]: [bigint, RelayLookup]): [bigint, string] => [cid, l.kind === 'unreachable' ? l.reason : l.kind])).toEqual([[ALICE, 'the relay lookup did not load']]);
     expect(await source(ALICE)).toBe(turn);
     expect(await source(BOB)).toBe(turn);
     expect(loads).toBe(2);

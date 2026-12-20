@@ -93,8 +93,14 @@ pub fn peer_certificate_digest(conn: &Connection) -> Option<[u8; 32]> {
     chain.first().map(|cert| certificate_digest(cert))
 }
 
+/// The TLS provider the process installed at start, else ring. The agent installs its one
+/// post-quantum provider before any TLS use (citadel-workspace-internal-service/src/agent_tls.rs),
+/// so the identities it pins negotiate X25519MLKEM768 with any end that offers it; a process that
+/// installs none (the server kernel) keeps ring, as this always used.
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()))
 }
 
 /// Accepts any certificate whose holder signs the handshake with its key. Who the certificate

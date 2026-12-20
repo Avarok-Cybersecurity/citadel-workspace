@@ -60,6 +60,7 @@ pub(super) fn graph_with(peers: Vec<PeerView>, standby: Vec<StandbyRelay>) -> Bu
         },
         server: ServerView {
             transport: EdgeTransport::C2sTcp,
+            web_transport: None,
         },
         peers,
         standby,

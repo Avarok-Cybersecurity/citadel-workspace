@@ -72,7 +72,8 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
 
   useEffect(() => {
     if (!open) return;
-    // Delay marking as read so the user actually sees the notifications first.
+    // Delay marking as read so the user actually sees the notifications first. Only the notices
+    // that are their own record: a message's is read when the message is (notice-reads.ts).
     // Scoped to THIS session. The service-wide sweep cleared every other
     // session's badge in the navbar -- and on the landing page, where
     // sessionCid is null and the panel shows "No notifications", it cleared

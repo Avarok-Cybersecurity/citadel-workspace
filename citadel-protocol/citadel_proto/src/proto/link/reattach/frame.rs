@@ -7,6 +7,7 @@
 //! stream's own: a big-endian `u32` length, then the body.
 
 use super::{Reattach, ReattachAnswer, ReattachRefusal, ReattachRefused};
+use crate::proto::link::drain::DRAIN_DEADLINE;
 use crate::proto::misc::primary_frame::LEN_PREFIX_LEN;
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -32,6 +33,8 @@ pub(crate) const MAX_FIRST_FRAME_LEN: usize = 4096;
 pub(crate) enum FirstFrame {
     /// A client reattaching a held session.
     Reattach(Reattach),
+    /// A client resuming a held session by v3 (`super::v3`).
+    Resume(super::v3::wire::Resume),
     /// A 0.12.9 client's reattach (`MAGIC_V1`), refused unread.
     Outdated,
     /// Anything else, for the session to read again.
@@ -47,6 +50,12 @@ pub(crate) enum Preface {
     /// Only the length prefix of a first frame too long to be a reattach. The session reads its
     /// body under the stream's own bound, as it reads every other frame.
     Prefix([u8; LEN_PREFIX_LEN]),
+    /// Whole frames' bodies, in order: what a server read past a v3 resume before it committed.
+    Frames(Vec<BytesMut>),
+    /// Nothing read ahead: the stream a v3 Migrate committed, to read beside the one it replaces
+    /// (`link::swap_cut`). Its swap frames open, for this attempt and path, under the ratchet the
+    /// session holds for the attempt (`SessionLink::hold_migrate_ratchet`).
+    Migrate { attempt: u64, path_nonce: [u8; 32] },
 }
 
 fn encode<T: serde::Serialize + serde::de::DeserializeOwned>(
@@ -100,6 +109,9 @@ pub(crate) fn encode_outdated_answer() -> Result<Bytes, NetworkError> {
 pub(crate) fn sort_first_frame(body: BytesMut) -> Result<FirstFrame, NetworkError> {
     if body.starts_with(MAGIC_V1) {
         return Ok(FirstFrame::Outdated);
+    }
+    if let Some(resume) = super::v3::frame::decode_resume(&body) {
+        return resume.map(FirstFrame::Resume);
     }
     match decode::<Reattach>(&body) {
         Some(frame) => frame.map(FirstFrame::Reattach),
@@ -160,4 +172,30 @@ pub(crate) async fn write_frame<S: AsyncWrite + Unpin>(io: &mut S, body: &[u8]) 
     io.write_all(&len.to_be_bytes()).await?;
     io.write_all(body).await?;
     io.flush().await
+}
+
+/// Writes `body` as the stream's last frame, then closes it in order: this end's FIN, then what
+/// the peer sent is read and dropped until it closes too, within [`DRAIN_DEADLINE`]. A stream
+/// dropped with bytes it never read is reset, and a reset end may discard what it received before
+/// reading it: a client that sent ahead of its answer (`SWAP_SINCE`) lost the refusal it was sent.
+pub(crate) async fn write_last_frame<S: AsyncRead + AsyncWrite + Unpin>(
+    io: &mut S,
+    body: &[u8],
+) -> io::Result<()> {
+    write_frame(io, body).await?;
+    io.shutdown().await?;
+    let mut discard = [0u8; 4096];
+    let drained = citadel_io::time::timeout(DRAIN_DEADLINE, async {
+        while io.read(&mut discard).await? != 0 {}
+        io::Result::Ok(())
+    })
+    .await;
+    match drained {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => log::debug!(target: "citadel", "A path ended after its last frame: {err}"),
+        Err(_) => {
+            log::warn!(target: "citadel", "A peer did not close within the drain's deadline after the last frame")
+        }
+    }
+    Ok(())
 }

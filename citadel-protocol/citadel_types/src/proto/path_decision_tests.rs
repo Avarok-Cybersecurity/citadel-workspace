@@ -1,5 +1,5 @@
 //! Reliable traffic's default order: Direct (tier 1) > Volunteer (tier 2) > OwnedRelay (tier 3)
-//! > CloudflareTurn > ServerRelay. Media's: OwnedRelay > Direct > Volunteer > ...
+//! > CloudflareTurn > ServerRelay. Media's: Direct > OwnedRelay > CloudflareTurn > ... (path_ranking).
 use std::time::Duration;
 
 use super::*;

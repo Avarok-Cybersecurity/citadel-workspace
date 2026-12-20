@@ -22,6 +22,7 @@ impl StandbyCounters for Counters {
             sent_packets: 1,
             lost_packets: 0,
             sent_bytes: 0,
+            received_bytes: 0,
             cwnd_bytes: None,
         }
     }

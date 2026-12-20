@@ -9,9 +9,9 @@
  */
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ChatPathKind, ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
-import { RotateCw, Route, Zap } from 'lucide-react';
+import { Activity, RotateCw, Route, Unplug, Zap } from 'lucide-react';
 
-const ICON: Readonly<Record<ChatPathKind, typeof Zap>> = { direct: Zap, relayed: Route, reconnecting: RotateCw };
+const ICON: Readonly<Record<ChatPathKind, typeof Zap>> = { direct: Zap, relayed: Route, reconnecting: RotateCw, measuring: Activity, idle: Unplug };
 
 export function PathWords({ label }: { label: ChatPathLabel }): JSX.Element {
   const Icon: typeof Zap = ICON[label.kind];

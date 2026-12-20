@@ -14,6 +14,7 @@ mod node;
 mod node_wire;
 mod policy;
 mod selection;
+mod web_transport;
 mod weight;
 
 pub use edge::{
@@ -33,6 +34,7 @@ pub use selection::{
     PathCategory, PathSelection, PathSelectionNotification, PathWarning, PinPathFailure,
     PinPathSuccess, SelectionReason, TrafficClassReport, UnpinPathFailure, UnpinPathSuccess,
 };
+pub use web_transport::{WebTransportCapability, WebTransportState};
 pub use weight::{Cost, CostClass, LinkWeight, WeightSource};
 
 /// The version of this shape. Bumped when a field changes meaning; the UI refuses snapshots of

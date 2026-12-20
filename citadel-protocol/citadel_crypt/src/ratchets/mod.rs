@@ -20,6 +20,7 @@ pub mod mono;
 pub mod ratchet_manager;
 pub mod stacked;
 
+mod export;
 mod scramble_mappings;
 
 /// For allowing registration inside the toolset
@@ -254,6 +255,21 @@ pub trait Ratchet:
         }
 
         Ok(())
+    }
+
+    /// A 32-byte secret both ends of a C2S ratchet version derive alike, whichever one is Alice:
+    /// HKDF-SHA3-256 over the version's message-layer KEM shared secret, salted with the CID and
+    /// the version, under `label` and `context`. It is exported, never used to encrypt, so it
+    /// cannot collide with a message key. Each end of a P2P ratchet carries its own CID, so its
+    /// two ends derive different secrets here: they use [`Self::export_pair_secret`].
+    fn export_secret(&self, label: &[u8], context: &[u8]) -> Result<[u8; 32], CryptError> {
+        export::export(self, &self.get_cid().to_be_bytes(), label, context)
+    }
+
+    /// [`Self::export_secret`] without the CID in the salt, so both ends of a P2P ratchet derive
+    /// it alike. `context` must name the pair and its connection, which the CID named for C2S.
+    fn export_pair_secret(&self, label: &[u8], context: &[u8]) -> Result<[u8; 32], CryptError> {
+        export::export(self, &[], label, context)
     }
 
     /// decrypts using a custom nonce configuration

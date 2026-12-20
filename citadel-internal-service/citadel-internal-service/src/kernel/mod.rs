@@ -61,6 +61,7 @@ pub mod kept_sessions;
 pub(crate) mod link_preview;
 pub(crate) mod media;
 pub mod multipath;
+pub mod operator;
 pub(crate) mod peer_path;
 pub(crate) mod peer_paths;
 pub(crate) mod peer_session_passwords;
@@ -119,6 +120,7 @@ pub mod updates;
 pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_handoff;
+pub mod web_transport;
 pub mod workspace_relays;
 pub(crate) use tick_updater::spawn_tick_updater;
 
@@ -219,11 +221,18 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What reads a linked page for its preview (kernel/link_preview); `None` until the agent
     /// binary configures outbound requests (`with_app_net`), and always in a page.
     pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
+    /// The owner's operator reads (kernel/operator.rs), when the binary holds an operator key.
+    pub(crate) operator: Option<Arc<dyn operator::OperatorReads>>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
     /// their encoding (kernel/workspace_relays); `None` races Citadel's relays alone.
     pub(crate) workspace_relays: Option<Arc<workspace_relays::WorkspaceRelayCache>>,
+    /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
+    pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
+    /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
+    /// set `WebTransportUpgrade::Measure`; `None` asks nothing and dials nothing.
+    pub(crate) web_transport: Option<Arc<web_transport::WebTransportStandby>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -304,8 +313,11 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             telemetry: self.telemetry.clone(),
             apps: self.apps.clone(),
             link_previews: self.link_previews.clone(),
+            operator: self.operator.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            relay_ips: self.relay_ips.clone(),
+            web_transport: self.web_transport.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -379,8 +391,14 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             telemetry: None,
             apps: Default::default(),
             link_previews: None,
+            operator: None,
             identity: None,
             workspace_relays: None,
+            relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
+                Arc::new(topology::relay_ips::SystemResolver),
+                topology::relay_ips::RELAY_IP_TIMING,
+            )),
+            web_transport: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),
@@ -441,6 +459,14 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
             .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Answer the owner's operator dashboard through `reads`, which holds the operator key
+    /// (kernel/operator.rs). A service that never calls this answers every `OperatorStats` with
+    /// `NotAvailable` and sends nothing.
+    pub fn with_operator(mut self, reads: Arc<dyn operator::OperatorReads>) -> Self {
+        self.operator = Some(reads);
         self
     }
 
@@ -699,6 +725,9 @@ pub struct Connection<R: Ratchet> {
     /// Connect whatever the sign-in method; `None` only if the account record could not be read,
     /// and then the session's exchanges go unsigned (kernel/p2p_kex).
     pub(crate) p2p_kex_signer: Option<citadel_sdk::prelude::AccountSigningKey>,
+    /// The id the session's server resumes it under, as the server named itself at connect;
+    /// `None` from one that named none. Held to the pinned key (identity/challenge.rs).
+    pub(crate) resumes_under: Option<citadel_sdk::prelude::ServerId>,
     pub(crate) link: reconnect::LinkState,
     /// Whether the protocol is healing the link; apart from `link` (kernel/reconnect/heal.rs says why).
     pub(crate) heal: reconnect::heal::Heal,
@@ -802,6 +831,7 @@ impl<R: Ratchet> Connection<R> {
             sign_in,
             revfs_key,
             p2p_kex_signer: None,
+            resumes_under: None,
             link: reconnect::LinkState::Up,
             heal: reconnect::heal::Heal::default(),
             handoff: reconnect::Handoff::default(),

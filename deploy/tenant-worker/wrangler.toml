@@ -131,6 +131,10 @@ REGISTRATION_NAMES = "allow_legacy"
 # TURN_POOL is empty (control/ice.mjs):
 #   TURN_KEY_ID            the Cloudflare Realtime TURN key relay credentials are minted from
 #   TURN_KEY_API_TOKEN     that key's API token; it never leaves the Worker
+# and, per relay that runs the WebTransport edge, an OPTIONAL one (control/wt/edge-address.mjs):
+#   WT_EDGE_SECRET_<ID>    the secret that relay's edge shares with us (64 hex characters, made on
+#                          the relay; deploy/turn/share-secret.sh <id> --edge). Unset, that relay is
+#                          never given to members and its forwarded client address is never believed
 # Which deployment this is (control/deployment.mjs): production sells plans, is indexed and has no
 # banner; staging ([env.staging] below) takes no payments and asks not to be indexed. Required.
 DEPLOYMENT = "production"
@@ -168,6 +172,11 @@ CHECKOUT_TTL_SECONDS = "7200"
 # above, and must be set before it is listed: deploy.sh refuses otherwise (the turn-secrets workflow
 # puts them). Both listed by owner decision 1 (2026-12-16); Cloudflare's relay stays the fallback.
 TURN_POOL = '[{"id": "turn1", "host": "turn1.avarok.net"}, {"id": "turn2", "host": "turn2.avarok.net"}]'
+# Whether a member's agent is told a relay's WebTransport edge to measure (control/wt/routes.mjs), and
+# the page may reach *.wt.avarok.net (control/ui.mjs). "on" or "off", never left out. Only a relay with
+# "webtransport": true in deploy/turn/inventory.json, its WT_EDGE_SECRET_<ID> set and a fresh heartbeat
+# is ever given; off until the owner approves the rollout (deploy/turn/README.md "WebTransport edge").
+WT_ROUTES = "off"
 # How long a member's minted TURN credentials work (60..86400). Their app asks again after 80% of
 # it; a call already relayed is not cut when they expire.
 TURN_CREDENTIAL_TTL_SECONDS = "3600"
@@ -271,6 +280,7 @@ TENANT_DIAGNOSTICS = "off"
 CHECKOUT_TTL_SECONDS = "7200"
 # None of our own relay servers: their secrets are production's. Cloudflare's relay only.
 TURN_POOL = "[]"
+WT_ROUTES = "off"
 TURN_CREDENTIAL_TTL_SECONDS = "3600"
 WEB_PUSH_BACKOFF_SECONDS = "30,120,600,3600"
 WEB_PUSH_JITTER = "0.1"

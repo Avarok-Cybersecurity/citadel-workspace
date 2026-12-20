@@ -11,12 +11,16 @@
 import { createAudioDecoder, createVideoDecoder, type AudioDecoderHandle, type VideoDecoderHandle } from './media-decoders';
 import { createRemoteAudioSink, createRemoteVideoSink, type RemoteAudioSink, type RemoteVideoSink } from './remote-stream';
 import { isScreenFrame, isVideoFrame, type WireFrame } from './frame-codec';
+import { CALL_TRACK_SCREEN } from '@/types/p2p-commands';
 import { debugLog } from '@/lib/debug-config';
 
 export interface PeerReceiverOptions {
   videoCodec: string;
   /** Called when only a keyframe can recover the stream. */
   onNeedKeyframe: (track: number) => void;
+  /** Each audio frame decoded, and each decoder failure: what arrived against what can be played. */
+  onAudioDecoded: () => void;
+  onAudioDecodeError: (message: string) => void;
 }
 
 export class PeerReceiver {
@@ -71,10 +75,16 @@ export class PeerReceiver {
    * A gap was reported by the transport.
    *
    * Video needs a keyframe to recover; audio does not, because Opus frames
-   * decode independently and the missing ones are simply gone.
+   * decode independently and the missing ones are simply gone. Until that
+   * keyframe the decoder takes nothing: a delta after a gap (or from a sender
+   * whose media restarted) references frames this decoder never had, and
+   * decoding it paints a smeared picture instead of holding the last good one.
    */
   handleGap(track: number, isVideo: boolean): void {
-    if (isVideo) this.options.onNeedKeyframe(track);
+    if (!isVideo) return;
+    const decoder: VideoDecoderHandle | null = track === CALL_TRACK_SCREEN ? this.screen : this.video;
+    if (decoder) decoder.awaitKeyframe();
+    else this.options.onNeedKeyframe(track);
   }
 
   private acceptVideo(frame: WireFrame): void {
@@ -121,9 +131,10 @@ export class PeerReceiver {
     if (!this.audioSink) this.audioSink = createRemoteAudioSink();
     if (!this.audio) {
       this.audio = createAudioDecoder(
-        (data) => this.audioSink?.write(data),
+        (data) => { this.options.onAudioDecoded(); this.audioSink?.write(data); },
         (error) => {
           debugLog('Call', 'audio decode error', error);
+          this.options.onAudioDecodeError(`${error.name}: ${error.message}`);
           // Same recovery as video; Opus frames decode independently, so the
           // rebuilt decoder resumes on the very next frame.
           this.audio = null;
