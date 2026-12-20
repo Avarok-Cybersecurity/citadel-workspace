@@ -10,6 +10,9 @@
  * travel by GIT_CONFIG_COUNT so they reach grandchildren too: no credential helper, and no transport
  * except local files. On top of that, `push` is refused unless its target is a path inside the
  * scratch directory.
+ *
+ * Every commit also starts a detached `git maintenance run --auto`, which can still be writing in the
+ * scratch .git when the test deletes it (ENOTEMPTY); maintenance.auto=false keeps it from starting.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
@@ -23,6 +26,7 @@ export const SCRATCH_CONFIG = [
   ['tag.gpgsign', 'false'],
   ['user.name', 'scratch'],
   ['user.email', 'scratch@localhost'],
+  ['maintenance.auto', 'false'],
 ];
 
 /** The environment for a scratch git and anything it spawns (pure). */
