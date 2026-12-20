@@ -35,13 +35,20 @@ async fn weeks_ago() -> ((HandoverSide, Arc<MapPort>), (HandoverSide, Arc<MapPor
 async fn the_sign_in_after_a_restart_outranks_what_the_browser_did_in_the_gap() {
     let ((browser, browser_store), (agent, agent_store)) = weeks_ago().await;
     browser.claim(GAP, TTL).await.unwrap();
-    put(&browser_store, ALICE, b"without the contact, counters moved");
+    put(
+        &browser_store,
+        ALICE,
+        b"without the contact, counters moved",
+    );
     agent.restarted(BACK).await.unwrap();
     put(&agent_store, ALICE, b"with the contact, after the sign-in");
 
     let handed = browser.export(None, GIVEN_BACK).await.unwrap();
     let (_, written) = agent.import(handed, TAKE, GIVEN_BACK).await.unwrap();
-    assert!(!written.contains(&ALICE), "the browser's copy went over the sign-in");
+    assert!(
+        !written.contains(&ALICE),
+        "the browser's copy went over the sign-in"
+    );
     assert_eq!(
         held(&agent_store, ALICE).as_deref(),
         Some(&b"with the contact, after the sign-in"[..])
@@ -52,12 +59,20 @@ async fn the_sign_in_after_a_restart_outranks_what_the_browser_did_in_the_gap() 
 async fn what_the_browser_did_in_the_gap_to_a_record_the_agent_left_alone_is_taken() {
     let ((browser, browser_store), (agent, agent_store)) = weeks_ago().await;
     browser.claim(GAP, TTL).await.unwrap();
-    put(&browser_store, SESSION, b"resume credential v2, advanced in the gap");
+    put(
+        &browser_store,
+        SESSION,
+        b"resume credential v2, advanced in the gap",
+    );
     agent.restarted(BACK).await.unwrap();
 
     let handed = browser.export(None, GIVEN_BACK).await.unwrap();
     let (_, written) = agent.import(handed, TAKE, GIVEN_BACK).await.unwrap();
-    assert_eq!(written, vec![SESSION], "a restart stamped a record it did not change");
+    assert_eq!(
+        written,
+        vec![SESSION],
+        "a restart stamped a record it did not change"
+    );
     assert_eq!(
         held(&agent_store, SESSION).as_deref(),
         Some(&b"resume credential v2, advanced in the gap"[..])
@@ -68,7 +83,11 @@ async fn what_the_browser_did_in_the_gap_to_a_record_the_agent_left_alone_is_tak
 #[tokio::test]
 async fn what_the_agent_did_before_it_stopped_is_older_than_the_gap() {
     let ((browser, browser_store), (agent, agent_store)) = weeks_ago().await;
-    put(&agent_store, SESSION, b"resume credential, before the update");
+    put(
+        &agent_store,
+        SESSION,
+        b"resume credential, before the update",
+    );
     browser.claim(GAP, TTL).await.unwrap();
     put(&browser_store, SESSION, b"resume credential, in the gap");
     agent.restarted(BACK).await.unwrap();
@@ -90,4 +109,28 @@ async fn only_the_installed_agent_goes_on_under_a_new_lease() {
     let before = browser.lease().await.unwrap();
     browser.restarted(GAP).await.unwrap();
     assert_eq!(browser.lease().await.unwrap(), before);
+}
+
+/// The browser's store follows the installed agent's mirrors. Holding a lease it claimed in the
+/// gap, it refused every mirror under the older generation the installed agent only renewed;
+/// after the restart, that generation is above the gap's, and the mirror lands.
+#[tokio::test]
+async fn a_browser_that_claimed_in_the_gap_follows_the_mirror_after_the_restart() {
+    let ((browser, browser_store), (agent, _agent_store)) = weeks_ago().await;
+    browser.claim(GAP, TTL).await.unwrap();
+    agent.restarted(BACK).await.unwrap();
+
+    let mirror = agent.export(Some(TTL), BACK + 1_000).await.unwrap();
+    browser
+        .import(mirror, LeaseIntent::FollowLease, BACK + 1_000)
+        .await
+        .expect("the mirror was refused");
+    assert_eq!(
+        browser.lease().await.unwrap().map(|lease| lease.holder),
+        Some(InstalledAgent)
+    );
+    assert_eq!(
+        held(&browser_store, ALICE).as_deref(),
+        Some(&b"with the contact"[..])
+    );
 }
