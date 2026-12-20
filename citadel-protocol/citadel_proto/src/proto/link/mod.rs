@@ -9,20 +9,26 @@
 mod abort;
 mod c2s_establisher;
 mod clock;
+pub(crate) mod cutover;
 mod deadline;
 pub(crate) mod drain;
 pub(crate) mod journal;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod manager;
+pub(crate) mod merge;
 mod mode;
 pub(crate) mod p2p;
+pub(crate) mod path_dialer;
 mod production;
 pub(crate) mod reattach;
+pub(crate) mod rewind;
 mod server_id;
 #[cfg(test)]
 mod server_id_tests;
 mod session_link;
 pub(crate) mod swap;
+mod swap_cut;
+mod swap_run;
 #[cfg(test)]
 pub(crate) mod test_policy;
 mod writer_task;

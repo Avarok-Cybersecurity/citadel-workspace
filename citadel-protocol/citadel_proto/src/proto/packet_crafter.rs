@@ -46,7 +46,7 @@
 use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::error::NetworkError;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
-use crate::proto::peer::direct_journal::{DirectJournal, JournaledMessage};
+use crate::proto::peer::link_journal::{JournaledMessage, LinkJournal};
 use crate::proto::remote::Ticket;
 use crate::proto::session::UserMessage;
 use crate::proto::state_container::VirtualTargetType;
@@ -130,7 +130,7 @@ impl<R: Ratchet> ObjectTransmitter<R> {
         ticket: Ticket,
         time_tracker: TimeTracker,
         virtual_target_type: VirtualTargetType,
-        direct_journal: Option<&citadel_io::Mutex<DirectJournal>>,
+        link_journal: Option<&citadel_io::Mutex<LinkJournal>>,
     ) -> Result<(), NetworkError> {
         // Gets the latest entropy_bank version by default for this operation
         log::trace!(target: "citadel", "Will use {ratchet:?} to encrypt group {group_id}");
@@ -148,7 +148,7 @@ impl<R: Ratchet> ObjectTransmitter<R> {
             time_tracker,
         };
 
-        let header = match direct_journal {
+        let header = match link_journal {
             // Journaled as plaintext: a re-send is sealed afresh (current ratchet, new
             // anti-replay id), so it is never refused as stale.
             Some(journal) => {

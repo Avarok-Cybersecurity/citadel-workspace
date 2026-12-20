@@ -136,5 +136,9 @@ pub enum ReattachAnswer {
 mod frame_v1_tests;
 #[cfg(test)]
 mod integrity_tests;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod last_frame_tests;
+#[cfg(test)]
+pub(crate) mod session_keys;
 #[cfg(test)]
 mod tests;

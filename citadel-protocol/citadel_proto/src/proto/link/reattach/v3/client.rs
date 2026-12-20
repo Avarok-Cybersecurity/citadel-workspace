@@ -14,6 +14,17 @@ pub(crate) struct ClientResume {
     pub(crate) link: Challenge,
     pub(crate) scheme: ResumeSigScheme,
     pub(crate) signing: SigningKey,
+    /// A link a rotation sent while this client's Migrate was in flight, applied once it ended
+    /// (`rotation::client_migrate_ended`).
+    pub(crate) deferred: Option<DeferredLink>,
+}
+
+/// A `RESUME_CHALLENGE`'s inputs: link `n`'s randomness `r`, opened under ratchet `version`.
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct DeferredLink {
+    pub(crate) n: u64,
+    pub(crate) r: [u8; 32],
+    pub(crate) version: u32,
 }
 
 impl ClientResume {

@@ -1,15 +1,19 @@
-//! The v2 reattach a heal attempt sends: its binding over the session's journal, sealed with the
-//! session's keys.
+//! A v2 heal attempt: its reattach, a binding over the session's journal sealed with the
+//! session's keys, sent on a fresh path, and the server's answer.
 
-use super::heal::{failed, Failure};
+use super::answer::authenticated;
+use super::frame::{decode_answer, encode_reattach, read_frame, write_frame, MAX_FIRST_FRAME_LEN};
+use super::heal::{failed, Attempt, Failure, HealDial};
 use super::heal_event::HealFailure;
 use super::{seal_proof, Integrity, Reattach, ReattachBinding};
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
-use crate::proto::link::journal::resume::ClientJournal;
+use crate::proto::link::journal::resume::{client_journal, client_resumes, ClientJournal};
+use crate::proto::link::{C2sEstablisher, C2sPath};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::NetworkError;
 
 /// A v2 reattach for attempt `attempt`, sealed with the session's keys, the ratchet that sealed
 /// it, and the integrity its answer is checked under.
@@ -38,4 +42,55 @@ pub(crate) fn reattach_frame<R: Ratchet, T: PlatformOps>(
         })
         .map_err(failed(HealFailure::Local))?
         .map_err(failed(HealFailure::Local))
+}
+
+pub(super) async fn reattach_once<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    dial: &HealDial,
+    cid: u64,
+    token: &ResumeToken,
+) -> Result<Attempt<T::Stream>, Failure> {
+    let journal = match client_journal(session) {
+        Ok(journal) => journal,
+        Err(reason) => return Ok(Attempt::Refused(reason)),
+    };
+    let attempt = session.link.next_attempt();
+    let (frame, ratchet, integrity) = reattach_frame(session, cid, token, attempt, &journal)?;
+    let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
+        &session.client_config,
+        dial.verification,
+        session.remote_peer,
+        dial.endpoint.clone(),
+        &session.session_manager.local_rebinder(),
+    )
+    .await
+    .map_err(failed(HealFailure::Unreachable))?;
+    let broke = |err: std::io::Error| {
+        failed(HealFailure::Interrupted)(NetworkError::generic(err.to_string()))
+    };
+    let encoded = encode_reattach(&frame).map_err(failed(HealFailure::Local))?;
+    write_frame(&mut stream, &encoded).await.map_err(broke)?;
+    let answer = read_frame(&mut stream, MAX_FIRST_FRAME_LEN)
+        .await
+        .map_err(broke)?;
+    let answer = decode_answer(&answer).map_err(failed(HealFailure::Interrupted))?;
+    match authenticated(answer, &ratchet, integrity, &frame.binding) {
+        Ok(Ok(reattached)) => {
+            if reattached.latest_version != frame.binding.ratchet_version {
+                log::info!(target: "citadel", "C2S session {cid} reattached at ratchet version {} (sealed under {})", reattached.latest_version, frame.binding.ratchet_version);
+            }
+            Ok(match client_resumes(session, reattached.received) {
+                Ok(()) => Attempt::Reattached(stream),
+                Err(reason) => Attempt::Refused(reason),
+            })
+        }
+        Ok(Err(reason)) => {
+            log::warn!(target: "citadel", "C2S session {cid}: the server refused the reattach: {reason:?}");
+            Ok(Attempt::Refused(reason))
+        }
+        Err(err) => Err(Failure {
+            reason: HealFailure::AnswerInvalid,
+            err,
+        }),
+    }
 }

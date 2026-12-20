@@ -20,6 +20,7 @@ pub mod mono;
 pub mod ratchet_manager;
 pub mod stacked;
 
+mod export;
 mod scramble_mappings;
 
 /// For allowing registration inside the toolset
@@ -256,25 +257,19 @@ pub trait Ratchet:
         Ok(())
     }
 
-    /// A 32-byte secret both ends of this ratchet version derive alike, whichever one is Alice:
+    /// A 32-byte secret both ends of a C2S ratchet version derive alike, whichever one is Alice:
     /// HKDF-SHA3-256 over the version's message-layer KEM shared secret, salted with the CID and
     /// the version, under `label` and `context`. It is exported, never used to encrypt, so it
-    /// cannot collide with a message key.
+    /// cannot collide with a message key. Each end of a P2P ratchet carries its own CID, so its
+    /// two ends derive different secrets here: they use [`Self::export_pair_secret`].
     fn export_secret(&self, label: &[u8], context: &[u8]) -> Result<[u8; 32], CryptError> {
-        use hkdf::Hkdf;
-        use sha3::Sha3_256;
-        let (pqc, _) = self.get_message_pqc_and_entropy_bank_at_layer(None)?;
-        let ikm = pqc.get_shared_secret()?;
-        let mut salt = self.get_cid().to_be_bytes().to_vec();
-        salt.extend_from_slice(&self.version().to_be_bytes());
-        let mut info = (label.len() as u64).to_be_bytes().to_vec();
-        info.extend_from_slice(label);
-        info.extend_from_slice(context);
-        let mut out = [0u8; 32];
-        Hkdf::<Sha3_256>::new(Some(&salt), ikm)
-            .expand(&info, &mut out)
-            .map_err(|_| CryptError::msg("a 32-byte HKDF-SHA3-256 expansion"))?;
-        Ok(out)
+        export::export(self, &self.get_cid().to_be_bytes(), label, context)
+    }
+
+    /// [`Self::export_secret`] without the CID in the salt, so both ends of a P2P ratchet derive
+    /// it alike. `context` must name the pair and its connection, which the CID named for C2S.
+    fn export_pair_secret(&self, label: &[u8], context: &[u8]) -> Result<[u8; 32], CryptError> {
+        export::export(self, &[], label, context)
     }
 
     /// decrypts using a custom nonce configuration

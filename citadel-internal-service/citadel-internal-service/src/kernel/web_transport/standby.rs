@@ -1,13 +1,15 @@
-//! Each session's WebTransport standby path: the route its server chose, and how the latest
-//! measurement of it went. Held in memory per session, read by the network view
-//! (topology/emit.rs), and forgotten with the session.
+//! Each session's WebTransport path: the route its server chose, how the latest measurement of
+//! it went, and whether it carries the session (`upgrade`). Held in memory per session, read by
+//! the network view (topology/emit.rs), and forgotten with the session.
 
 use super::measure::{judge, Measured};
+use super::policy::{Carrier, UpgradePolicy};
+use super::seam::SessionMigrator;
 use super::{RouteSignal, WebTransportProber, WebTransportRoute, WebTransportRouteCodec};
 use crate::kernel::server_link::SessionLink;
 use citadel_internal_service_types::WebTransportState;
 use parking_lot::Mutex;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -33,12 +35,16 @@ struct State {
     pending: HashMap<u64, (u64, oneshot::Sender<RouteSignal>)>,
     /// A session's measuring loop runs while its generation is current.
     generation: HashMap<u64, u64>,
+    /// Sessions WebTransport carries; every other one rides its WebSocket.
+    on_webtransport: HashSet<u64>,
     next_tag: u64,
 }
 
 pub struct WebTransportStandby {
     codec: Arc<dyn WebTransportRouteCodec>,
     prober: Arc<dyn WebTransportProber>,
+    /// `Some` when a good path is moved onto (`WebTransportUpgrade::Upgrade`).
+    pub(super) upgrade: Option<UpgradePolicy>,
     state: Mutex<State>,
 }
 
@@ -46,22 +52,38 @@ impl WebTransportStandby {
     pub fn new(
         codec: Arc<dyn WebTransportRouteCodec>,
         prober: Arc<dyn WebTransportProber>,
+        upgrade: Option<UpgradePolicy>,
     ) -> Self {
         Self {
             codec,
             prober,
+            upgrade,
             state: Mutex::default(),
         }
     }
 
-    /// Measures `cid`'s route now and every `REMEASURE_EVERY` until the session is forgotten or
-    /// a newer loop for it starts (a reconnect installs the session again).
-    pub async fn run(self: Arc<Self>, cid: u64, link: Arc<dyn SessionLink>) {
+    /// Measures `cid`'s route every `REMEASURE_EVERY`, or samples it and moves the session through
+    /// `migrator` when upgrading (upgrade.rs), until it is forgotten or a newer loop starts.
+    pub async fn run(
+        self: Arc<Self>,
+        cid: u64,
+        link: Arc<dyn SessionLink>,
+        migrator: Arc<dyn SessionMigrator>,
+    ) {
         let generation = self.begin(cid);
-        while self.state.lock().generation.get(&cid) == Some(&generation) {
+        if let Some(policy) = self.upgrade.clone() {
+            return self
+                .upgrading(cid, generation, link, migrator, policy)
+                .await;
+        }
+        while self.is_current(cid, generation) {
             self.measure_once(cid, link.as_ref()).await;
             crate::rt::time::sleep(REMEASURE_EVERY).await;
         }
+    }
+
+    pub(super) fn is_current(&self, cid: u64, generation: u64) -> bool {
+        self.state.lock().generation.get(&cid) == Some(&generation)
     }
 
     /// `cid`'s session is (again) up: any older loop for it stops at its next turn.
@@ -74,21 +96,68 @@ impl WebTransportStandby {
 
     /// One question and, when a route comes back, one measurement of it.
     pub async fn measure_once(&self, cid: u64, link: &dyn SessionLink) {
-        let Some(route) = self.ask(cid, link).await else {
+        if let Some(route) = self.route(cid, link).await {
+            self.probe(cid, route).await;
+        }
+    }
+
+    /// The route `cid`'s server chooses now; `None` (and no view) when it offers none.
+    pub(super) async fn route(
+        &self,
+        cid: u64,
+        link: &dyn SessionLink,
+    ) -> Option<WebTransportRoute> {
+        let route = self.ask(cid, link).await;
+        if route.is_none() {
             self.state.lock().views.remove(&cid);
-            return;
-        };
-        self.record(cid, route.clone(), WebTransportState::Probing, None, None);
+        }
+        route
+    }
+
+    /// One measurement of `route`, recorded as `cid`'s view; its figures when the edge works.
+    pub(super) async fn probe(&self, cid: u64, route: WebTransportRoute) -> Option<Measured> {
+        if self.view(cid).is_none_or(|view| view.route != route) {
+            self.record(cid, route.clone(), WebTransportState::Probing, None, None);
+        }
         let outcome = self.prober.probe(route.clone()).await;
         match judge(&outcome) {
             Ok(measured) => {
-                self.record(cid, route, WebTransportState::Standby, Some(measured), None)
+                let figures = Some(measured.clone());
+                self.record(cid, route, WebTransportState::Standby, figures, None);
+                Some(measured)
             }
             Err(failure) => {
                 let why = format!("{:?}: {}", failure.stage, failure.reason);
                 self.record(cid, route, WebTransportState::Unreachable, None, Some(why));
+                None
             }
         }
+    }
+
+    /// Which transport carries `cid` now.
+    pub(super) fn carrier(&self, cid: u64) -> Carrier {
+        match self.state.lock().on_webtransport.contains(&cid) {
+            true => Carrier::WebTransport,
+            false => Carrier::WebSocket,
+        }
+    }
+
+    /// `cid` is now carried by `carrier`; its view says so.
+    pub(super) fn carry(&self, cid: u64, carrier: Carrier) {
+        let mut held = self.state.lock();
+        let active = carrier == Carrier::WebTransport;
+        match active {
+            true => held.on_webtransport.insert(cid),
+            false => held.on_webtransport.remove(&cid),
+        };
+        if let Some(view) = held.views.get_mut(&cid) {
+            view.state = shown(view.state, active);
+        }
+    }
+
+    /// `cid`'s link was healed: the heal redials the session's WebSocket, whatever carried it.
+    pub fn healed(&self, cid: u64) {
+        self.carry(cid, Carrier::WebSocket);
     }
 
     fn record(
@@ -104,7 +173,7 @@ impl WebTransportStandby {
         if held.generation.contains_key(&cid) {
             let view = StandbyView {
                 route,
-                state,
+                state: shown(state, held.on_webtransport.contains(&cid)),
                 measured,
                 failure,
             };
@@ -165,6 +234,17 @@ impl WebTransportStandby {
         let mut state = self.state.lock();
         state.views.remove(&cid);
         state.generation.remove(&cid);
+        state.on_webtransport.remove(&cid);
         state.pending.retain(|_, (owner, _)| *owner != cid);
+    }
+}
+
+/// What the view says of a path measured `state`: a working path that carries the session is
+/// `Active`, and one that no longer does is a `Standby` again.
+fn shown(state: WebTransportState, carries: bool) -> WebTransportState {
+    match (state, carries) {
+        (WebTransportState::Standby, true) => WebTransportState::Active,
+        (WebTransportState::Active, false) => WebTransportState::Standby,
+        (state, _) => state,
     }
 }

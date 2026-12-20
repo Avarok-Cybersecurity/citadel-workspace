@@ -1,7 +1,7 @@
 //! A held session's life around its resumes: the grace, its end, and a path that never confirms.
 
 use super::admission::{ResumeHolds, ResumeKey};
-use super::admission_fixture::{admit, frame, held, link, Keys, KEY, RATE, T0};
+use super::admission_fixture::{admit, frame, held, link, Keys, FREEZE, KEY, RATE, T0};
 use super::wire::{ResumeRefusal, ResumeSigScheme};
 use crate::proto::link::Millis;
 use crate::proto::session_resume::ResumeToken;
@@ -54,7 +54,7 @@ fn a_path_that_never_confirms_consumes_nothing() {
 #[test]
 fn a_key_registered_after_a_drop_ends_its_grace() {
     let token = ResumeToken::generate();
-    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE);
+    let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE, FREEZE);
     holds.issue(KEY, token, link(0), 10, T0);
     holds.dropped(&KEY, &token, T0);
     let key = ResumeKey {

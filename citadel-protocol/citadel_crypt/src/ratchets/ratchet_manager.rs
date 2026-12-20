@@ -110,6 +110,8 @@ where
     halted: Arc<tokio::sync::Notify>,
     /// Rounds that failed and were reset on this end (`abandoned_rounds`).
     abandoned_rounds: Arc<AtomicU64>,
+    /// Rounds that failed since the last one completed (`failed_rounds_in_a_row`).
+    failed_in_a_row: Arc<tokio::sync::watch::Sender<u32>>,
 }
 
 /// What one trigger did: the payload it did not send, and the version a round it sent builds on.
@@ -199,6 +201,7 @@ impl<S, I, R: Ratchet, P: AttachedPayload> Clone for RatchetManager<S, I, R, P> 
             epochs: self.epochs.clone(),
             halted: self.halted.clone(),
             abandoned_rounds: self.abandoned_rounds.clone(),
+            failed_in_a_row: self.failed_in_a_row.clone(),
         }
     }
 }
@@ -362,6 +365,7 @@ where
             epochs: Arc::new(EpochLedger::new()),
             halted: Arc::new(tokio::sync::Notify::new()),
             abandoned_rounds: Arc::new(AtomicU64::new(0)),
+            failed_in_a_row: Arc::new(tokio::sync::watch::channel(0).0),
         };
 
         this.clone()
@@ -385,6 +389,13 @@ where
     /// cannot be resumed with the two ends on one key version.
     pub fn abandoned_rounds(&self) -> u64 {
         self.abandoned_rounds.load(Ordering::SeqCst)
+    }
+
+    /// How many rekey rounds in a row have ended in an error on this end; a completed round
+    /// clears it. Rounds that keep failing while the stream stays open mean nothing this end
+    /// sends is acted on, which retrying the round cannot change. Ends with the manager.
+    pub fn failed_rounds_in_a_row(&self) -> tokio::sync::watch::Receiver<u32> {
+        self.failed_in_a_row.subscribe()
     }
 
     pub fn is_rekeying(&self) -> bool {
@@ -937,6 +948,7 @@ where
 
                 match result {
                     Ok(latest_ratchet) => {
+                        let _ = self.failed_in_a_row.send_replace(0);
                         // Alert any local callers waiting for rekeying to finish
                         if let Err(_err) = rekey_done_notifier_tx.send(Some(latest_ratchet.clone()))
                         {
@@ -955,6 +967,8 @@ where
                         // may still be finished by the other end.
                         if err.code != citadel_io::ErrorCode::RekeyUnexpectedEndOfStream {
                             let _ = self.abandoned_rounds.fetch_add(1, Ordering::SeqCst);
+                            self.failed_in_a_row
+                                .send_modify(|n| *n = n.saturating_add(1));
                         }
                         // Drop any pending listener so waiters don't block indefinitely.
                         // The sender being dropped will cause rx.await to return Err.
@@ -2647,3 +2661,7 @@ mod retain_tests;
 #[cfg(all(test, not(target_family = "wasm")))]
 #[path = "ratchet_manager_round_deadline_tests.rs"]
 mod round_deadline_tests;
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "ratchet_manager_failed_rounds_tests.rs"]
+mod failed_rounds_tests;

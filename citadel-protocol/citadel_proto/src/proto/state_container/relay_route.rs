@@ -6,37 +6,93 @@
 //! or a key exchange: that is the server's record that both peers consented to this pair.
 
 use super::VirtualConnection;
+use crate::proto::disconnect_tracker::DisconnectToken;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::outbound_udp_sender::OutboundUdpSender;
 use crate::proto::remote::Ticket;
 use crate::proto::session_map::SessionKey;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// What a server records of the accept that forged a pair's routes: its ticket, and whether a key
-/// exchange has completed on the routes since. One record is shared by the pair's two routes.
-#[derive(Clone, Debug)]
+/// What a server records of the accept that forged a pair's routes: its ticket, whether a key
+/// exchange has completed on the routes since, and the connection they carry. One record is
+/// shared by the pair's two routes.
+#[derive(Clone)]
 pub struct ForgedRoute {
     by: Ticket,
     completed: Arc<AtomicBool>,
+    carries: Arc<Mutex<Carries>>,
+}
+
+// By hand: the browser build's `Mutex` has no `Debug`.
+impl std::fmt::Debug for ForgedRoute {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ForgedRoute")
+            .field("by", &self.by)
+            .field("completed", &self.completed.load(Ordering::SeqCst))
+            .field("carries", &*self.carries.lock())
+            .finish()
+    }
+}
+
+/// What forged a pair's routes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ForgedBy {
+    /// An accept of a connect request: the connection it is for is still to be exchanged.
+    Accept,
+    /// A resumed link, whose connection was exchanged before these routes existed.
+    Resume,
+}
+
+/// The P2P connection a pair's routes carry, as far as the server has seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Carries {
+    /// None yet: the accept's key exchange has not reached its `Stage1`.
+    NextExchange,
+    /// One the server never saw exchanged (a resumed link's).
+    Unseen,
+    /// The one the last key exchange on the routes agreed, echoed in its `Stage1`.
+    Connection(Ticket),
 }
 
 impl ForgedRoute {
-    /// The record for routes an accept on `ticket` forges over `previous`, the route there now.
-    /// A live route keeps its record: the link or exchange on it is not this accept's.
+    /// The record for routes an accept (or resume) on `ticket` forges over `previous`, the route
+    /// there now. A live route keeps its record: the link or exchange on it is not this accept's.
     pub(crate) fn forged<R: Ratchet>(
         ticket: Ticket,
         previous: Option<&VirtualConnection<R>>,
+        by: ForgedBy,
     ) -> Self {
+        let carries = match by {
+            ForgedBy::Accept => Carries::NextExchange,
+            ForgedBy::Resume => Carries::Unseen,
+        };
         previous
             .filter(|route| route.is_active.load(Ordering::SeqCst))
             .and_then(|route| route.forged.clone())
             .unwrap_or_else(|| ForgedRoute {
                 by: ticket,
                 completed: Arc::new(AtomicBool::new(false)),
+                carries: Arc::new(Mutex::new(carries)),
             })
+    }
+
+    /// A key exchange on these routes agreed `connection` (the id its `Stage1` echoes).
+    pub(crate) fn carry(&self, connection: Ticket) {
+        *self.carries.lock() = Carries::Connection(connection);
+    }
+
+    /// Whether `token` names a connection other than the one these routes carry: the end of an
+    /// earlier connection of the pair, which these routes were forged after.
+    fn carries_other_than(&self, token: &DisconnectToken) -> bool {
+        match *self.carries.lock() {
+            Carries::NextExchange => true,
+            Carries::Unseen => false,
+            Carries::Connection(carried) => carried != token.connection_id,
+        }
     }
 
     /// The ticket of the accept these routes were forged for.
@@ -136,6 +192,25 @@ pub(crate) fn route_end<R: Ratchet>(
 ) -> Option<SessionKey> {
     let device = vconns.get(&peer_cid)?.peer_device?;
     Some(SessionKey::new(peer_cid, device))
+}
+
+/// Whether a disconnect naming `token`, from this session about its route to `peer_cid`, ends a
+/// connection other than the one the route carries: a leftover from the pair's last connection,
+/// sent by its own end on its own C2S connection and so unordered against the next dial, which
+/// must not end the routes forged for the next one. As the clients' `is_stale_disconnect`, a
+/// disconnect naming no connection, or about no route, is not.
+pub(crate) fn ends_another_connection<R: Ratchet>(
+    routes: &HashMap<u64, VirtualConnection<R>>,
+    peer_cid: u64,
+    token: Option<&DisconnectToken>,
+) -> bool {
+    let forged = routes
+        .get(&peer_cid)
+        .and_then(|route| route.forged.as_ref());
+    match (token, forged) {
+        (Some(token), Some(forged)) => forged.carries_other_than(token),
+        _ => false,
+    }
 }
 
 /// Whether a server relays a key exchange from this session to `peer_cid`: only along a live route

@@ -49,7 +49,6 @@ impl Inbound {
         self.received
     }
 
-    #[cfg(test)]
     pub(crate) fn received(&self) -> u64 {
         self.received
     }

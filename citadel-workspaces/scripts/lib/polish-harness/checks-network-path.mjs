@@ -14,7 +14,7 @@ import { newParityContext } from '../ci-parity.mjs';
 const PHONE = 768;
 const TOUCH_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-relay-ips', 'network-path-webtransport', 'network-path-direct-call', 'network-path-relays-unavailable'];
+const SCENARIOS = ['network-path', 'network-path-messaging', 'network-path-pinned-failing', 'network-path-pinned-floor', 'network-path-floor', 'network-path-volunteer', 'network-path-no-policy', 'network-path-relay-ips', 'network-path-webtransport', 'network-path-webtransport-active', 'network-path-direct-call', 'network-path-relays-unavailable'];
 
 const open = async (page, url, scenario) => {
   await page.goto(url(scenario));
@@ -119,7 +119,7 @@ networkPathControlsAre44pxUnderAFinger.colourBlind = true;
 
 async function networkPathPassesAxe({ page, url }) {
   const found = [];
-  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map', 'network-path-relay-ips', 'network-path-webtransport', 'network-path-relays-unavailable']) {
+  for (const scenario of ['network-path', 'network-path-pinned-failing', 'network-path-no-map', 'network-path-relay-ips', 'network-path-webtransport', 'network-path-webtransport-active', 'network-path-relays-unavailable']) {
     await open(page, url, scenario);
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="network-path-dialog"]').withTags(WCAG).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${scenario}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
@@ -127,4 +127,27 @@ async function networkPathPassesAxe({ page, url }) {
   assert.deepEqual(found, [], found.join(' | '));
 }
 
-export const NETWORK_PATH_CHECKS = { networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe };
+/**
+ * The connection to the workspace, as drawn, before and after the session moved onto the relay's
+ * WebTransport edge: which transport it says it is connected over, and which path is in use and
+ * which the standby. At every width, the phone's included.
+ */
+async function networkPathNamesTheTransportInUse({ page, url, viewport }) {
+  const expected = {
+    'network-path-webtransport': { line: 'Connected over WebSocket.', rows: [['c2s_web_socket', 'use'], ['web_transport', 'standby']] },
+    'network-path-webtransport-active': { line: 'Connected over WebTransport.', rows: [['web_transport', 'use'], ['c2s_web_socket', 'standby']] },
+  };
+  for (const [scenario, want] of Object.entries(expected)) {
+    await open(page, url, scenario);
+    const section = page.getByTestId('np-server-paths');
+    await section.scrollIntoViewIfNeeded();
+    const where = `${scenario} at ${viewport.width}px`;
+    assert.ok(await section.isVisible(), `${where}: the connection to the workspace is not shown`);
+    assert.equal((await page.getByTestId('np-active-transport').textContent())?.trim(), want.line, `${where}: the transport in use`);
+    const rows = await page.getByTestId('np-server-path').evaluateAll((els) => els.map((el) => [el.dataset.transport, el.dataset.status]));
+    assert.deepEqual(rows, want.rows, `${where}: the paths and their states`);
+  }
+}
+networkPathNamesTheTransportInUse.colourBlind = true;
+
+export const NETWORK_PATH_CHECKS = { networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe, networkPathNamesTheTransportInUse };

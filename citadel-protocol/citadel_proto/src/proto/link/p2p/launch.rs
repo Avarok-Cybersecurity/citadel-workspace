@@ -198,8 +198,7 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
     }
     let connection = citadel_link::ConnectionId(channel.connection_id()?.0);
     Some(PendingPair(ManagedPair {
-        policy: *links.policy(),
-        clock: links.clock().clone(),
+        links: links.clone(),
         session: session.as_weak(),
         session_cid: session.session_cid.clone(),
         rebinder: session.session_manager.local_rebinder(),

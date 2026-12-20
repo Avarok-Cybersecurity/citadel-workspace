@@ -19,6 +19,11 @@ impl ResponderId {
         Self(digest)
     }
 
+    /// The id of the responder whose encoded ML-DSA-65 identity key is `pk`.
+    pub fn of_identity_key(pk: &[u8]) -> Self {
+        Self(citadel_identity_digest::identity_digest(pk))
+    }
+
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }

@@ -189,6 +189,7 @@ name = "citadel-identity"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "citadel_identity_digest",
  "hmac",
  "ml-dsa",
  "serde",
@@ -272,6 +273,13 @@ dependencies = [
  "sha2",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "citadel_identity_digest"
+version = "0.15.1"
+dependencies = [
+ "sha3",
 ]
 
 [[package]]

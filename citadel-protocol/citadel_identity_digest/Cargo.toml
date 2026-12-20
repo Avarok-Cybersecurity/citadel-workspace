@@ -1,0 +1,17 @@
+[package]
+name = "citadel_identity_digest"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "The digest of a Citadel ML-DSA-65 identity key: the id a resumable link's responder resumes under, and the source of the fingerprint people compare"
+edition = "2021"
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography"]
+license = "MIT OR Apache-2.0"
+
+# No `workspace = true` keys: citadel-identity depends on this crate by path, and its consumers
+# (the kernel, the agent, the browser wasm client) must not need this workspace's other members.
+# Pure, no_std and wasm32-unknown-unknown clean.
+[dependencies]
+sha3 = { version = "0.10", default-features = false }

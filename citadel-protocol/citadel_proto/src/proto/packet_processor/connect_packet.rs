@@ -481,6 +481,12 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                             if let Some(key) = state_container.connect_state.pq.session_key.take() {
                                 pq_sign_in::mix_session_key(&mut state_container, &key)?;
                             }
+                            #[cfg(feature = "localhost-testing")]
+                            let adjacent_protocol_version =
+                                crate::test_hooks::server_version_as_read(
+                                    session.remote_peer,
+                                    adjacent_protocol_version,
+                                );
                             let channel = state_container.init_new_c2s_virtual_connection(
                                 cnac.get_session_crypto().clone(),
                                 kernel_ticket,
@@ -556,6 +562,9 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 ticket,
                             );
                             session.send_to_primary_stream(None, success_ack)?;
+                            // Links the account's previous session carried resume on this one.
+                            #[cfg(not(target_family = "wasm"))]
+                            crate::proto::link::p2p::carry::adopt(session);
 
                             let connect_success = NodeResult::ConnectSuccess(ConnectSuccess {
                                 ticket: kernel_ticket,

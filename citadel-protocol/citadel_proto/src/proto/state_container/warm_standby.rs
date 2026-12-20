@@ -109,7 +109,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             standby,
             route_id,
             peer_cid,
-            &mut endpoint.direct_journal.lock(),
+            &mut endpoint.link_journal.lock(),
             reseal,
         )
         .ok()?;

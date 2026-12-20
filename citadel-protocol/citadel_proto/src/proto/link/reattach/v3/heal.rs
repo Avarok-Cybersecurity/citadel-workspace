@@ -7,6 +7,7 @@ use super::chain::Challenge;
 use super::frame::{decode_answer, encode_confirm, encode_resume};
 use super::transcript::{seal_proof, sign};
 use super::wire::{Resume, ResumeBinding, ResumeMode};
+use super::zero_rtt::zero_rtt_with;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::link::journal::resume::{client_journal, client_resumes};
 use crate::proto::link::reattach::frame::{read_frame, write_frame, MAX_FIRST_FRAME_LEN};
@@ -19,6 +20,11 @@ use crate::proto::session_resume::{random_bytes, ResumeToken};
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::NetworkError;
 
+/// Whether this attempt sends ahead of its answer: to a server that takes it.
+fn sends_ahead<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) -> bool {
+    zero_rtt_with(inner_state!(session.state_container).adjacent_protocol_version)
+}
+
 fn local(why: &'static str) -> Failure {
     failed(HealFailure::Local)(NetworkError::msg(why))
 }
@@ -30,6 +36,7 @@ fn resume_frame<R: Ratchet, T: PlatformOps>(
     token: &ResumeToken,
     attempt: u64,
     journal: &crate::proto::link::journal::resume::ClientJournal,
+    ahead: bool,
 ) -> Result<(Resume, R), Failure> {
     let (n, c) = session
         .link
@@ -37,17 +44,28 @@ fn resume_frame<R: Ratchet, T: PlatformOps>(
         .as_ref()
         .map(|held| (held.n, held.link))
         .ok_or_else(|| local("the session holds no resumption"))?;
-    resume_frame_over(session, token, attempt, journal, n, c)
+    resume_frame_over(
+        session,
+        token,
+        attempt,
+        journal,
+        (n, c),
+        ResumeMode::Redial,
+        ahead,
+    )
 }
 
-/// A resume over link `n`, `c`, signed and sealed with the session's keys.
-pub(super) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
+/// A resume over link `n`, `c`, signed and sealed with the session's keys; `ahead`, whether its
+/// sender writes the journal's frames behind it before the answer (`zero_rtt`). A Migrate never
+/// sends ahead: its old stream carries everything until the cutover.
+pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     token: &ResumeToken,
     attempt: u64,
     journal: &crate::proto::link::journal::resume::ClientJournal,
-    n: u64,
-    c: Challenge,
+    (n, c): (u64, Challenge),
+    mode: ResumeMode,
+    ahead: bool,
 ) -> Result<(Resume, R), Failure> {
     let link = session
         .session_key()
@@ -63,7 +81,7 @@ pub(super) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
                 link,
                 epoch: n,
                 attempt,
-                mode: ResumeMode::Redial,
+                mode,
                 ratchet_version: ratchet.version(),
                 path_nonce: random_bytes(),
                 transport_binding: None,
@@ -71,8 +89,13 @@ pub(super) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
                 resend_floor: journal.resend_floor,
                 sent: journal.sent,
                 rekey_abandoned: journal.rekey_abandoned,
-                // Nothing is written behind this frame until the resume commits.
-                resend_from: journal.sent + 1,
+                // Sending ahead, the frames after the server's last acknowledgement follow this
+                // one at once; otherwise nothing is written behind it until the resume commits.
+                resend_from: if ahead {
+                    journal.resend_floor + 1
+                } else {
+                    journal.sent + 1
+                },
                 sig_scheme: held.scheme,
             };
             let proof = seal_proof(ratchet, &held.server, &binding, token, &c)?;
@@ -100,7 +123,8 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
         Err(reason) => return Ok(Attempt::Refused(reason)),
     };
     let attempt = session.link.next_attempt();
-    let (frame, ratchet) = resume_frame(session, token, attempt, &journal)?;
+    let ahead = sends_ahead(session);
+    let (frame, ratchet) = resume_frame(session, token, attempt, &journal, ahead)?;
     let b = frame.binding;
     let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
         &session.client_config,
@@ -116,6 +140,14 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
     };
     let encoded = encode_resume(&frame).map_err(failed(HealFailure::Local))?;
     write_frame(&mut stream, &encoded).await.map_err(broke)?;
+    if ahead {
+        // The writer sends what follows the server's last acknowledgement, then new data, and
+        // the session reads the answer first (`zero_rtt`).
+        if let Err(reason) = client_resumes(session, journal.resend_floor) {
+            return Ok(Attempt::Refused(reason));
+        }
+        return Ok(Attempt::Sent(stream, b));
+    }
     let answer = read_frame(&mut stream, MAX_FIRST_FRAME_LEN)
         .await
         .map_err(broke)?;

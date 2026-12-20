@@ -2,6 +2,11 @@
 //! whose heal steps the test sees. The proxy reads each direction of the link frame by frame from
 //! the start ([`NO_FRAME`]), so a test can make the link die at a chosen frame later.
 
+#[path = "migrate_rig.rs"]
+pub mod migrate_rig;
+#[path = "wt_migrate_rig.rs"]
+pub mod wt_migrate_rig;
+
 use super::half_open::{login_after_local_teardown, standard};
 use super::heal_steps::Observed;
 use super::link_kill::KillableProxy;
@@ -30,6 +35,10 @@ pub struct Rig {
     pub steps: UnboundedReceiver<LinkHealEvent>,
     /// The client's link clock: a heal attempt after a failed one waits for it.
     pub clock: std::sync::Arc<ManualClock>,
+    /// The server's link clock: its seal deadlines pass only when the test advances it.
+    pub server_clock: std::sync::Arc<ManualClock>,
+    /// The server itself, for a second path to it (a migrate's).
+    pub server_addr: std::net::SocketAddr,
     pub username: String,
 }
 
@@ -50,6 +59,8 @@ where
     Fut: Future<Output = Result<(), NetworkError>> + Send + 'static,
 {
     citadel_logging::setup_log();
+    let server_clock = ManualClock::new();
+    let server_links = server_clock.clone();
     let (server, server_addr) = server_info_reactive::<_, _, StackedRatchet>(
         |mut connection| async move {
             let (mut tx, mut rx) = connection.take_channel().unwrap().split();
@@ -59,7 +70,7 @@ where
             Ok(())
         },
         |builder| {
-            let _ = builder.with_link_manager(managed(ManualClock::new()));
+            let _ = builder.with_link_manager(managed(server_links));
         },
     );
     let proxy = KillableProxy::start(server_addr).await;
@@ -72,6 +83,8 @@ where
         proxy: proxy.clone(),
         steps,
         clock: clock.clone(),
+        server_clock,
+        server_addr,
         username: username.clone(),
     };
     let inner = SingleClientServerConnectionKernel::new(

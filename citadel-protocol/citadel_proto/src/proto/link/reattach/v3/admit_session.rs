@@ -6,10 +6,12 @@ use super::admission::{LinkKeys, Pending, ResumeKey};
 use super::answer::{confirm_digest, seal_resumed, Resumed};
 use super::chain::{exported, Challenge};
 use super::transcript::{proof_opens, verifies};
-use super::wire::LinkName;
+use super::wire::{LinkName, ResumeMode};
 use super::wire::{Resume, ResumeRefusal};
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
-use crate::proto::link::journal::resume::{ends_the_session, server_admits, ClientJournal};
+use crate::proto::link::journal::resume::{
+    ends_the_session, server_admits, server_admits_migrate, ClientJournal,
+};
 use crate::proto::link::ResponderId;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::CitadelSession;
@@ -62,6 +64,8 @@ pub(crate) struct Tentative<R: Ratchet, T: PlatformOps> {
     /// Seals the answer, and opens the confirmation.
     pub(crate) ratchet: R,
     pub(crate) answer: Vec<u8>,
+    /// The server's final count of the client's frames on the stream the resume fenced.
+    pub(crate) received: u64,
 }
 
 /// Why a resume was not admitted, and the session a theft ended.
@@ -141,7 +145,11 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             sent: b.sent,
             rekey_abandoned: b.rekey_abandoned,
         };
-        let received = server_admits(&session, &client).inspect_err(|reason| {
+        let admits = match b.mode {
+            ResumeMode::Migrate => server_admits_migrate,
+            ResumeMode::Redial => server_admits,
+        };
+        let received = admits(&session, &client).inspect_err(|reason| {
             self.abandon_resume(&key, b.attempt);
             if ends_the_session(*reason) {
                 log::warn!(target: "citadel", "{key} cannot resume whole ({reason:?}); it ends, and its client signs in afresh");
@@ -167,13 +175,17 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             key,
             ratchet,
             answer,
+            received,
         })
     }
 
+    /// `attempt`'s path is dropped; a rekey its Migrate held moves the chain now.
     pub(crate) fn abandon_resume(&self, key: &LinkName, attempt: u64) {
-        if let Some(holds) = inner_mut!(self).resume_holds.as_mut() {
+        let held = inner_mut!(self).resume_holds.as_mut().is_some_and(|holds| {
             holds.abandon(key, attempt);
-        }
+            holds.take_held_rotation(key)
+        });
+        self.rotate_held(key, held);
     }
 
     /// The tentative path confirmed: the resume commits, or `None` when nothing matches.
@@ -183,10 +195,27 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         attempt: u64,
         confirm: &[u8; 32],
     ) -> Option<u64> {
-        inner_mut!(self)
-            .resume_holds
-            .as_mut()?
-            .commit(key, attempt, confirm)
+        let (n, held) = {
+            let mut inner = inner_mut!(self);
+            let holds = inner.resume_holds.as_mut()?;
+            (
+                holds.commit(key, attempt, confirm),
+                holds.take_held_rotation(key),
+            )
+        };
+        self.rotate_held(key, held);
+        n
+    }
+
+    /// A Migrate's freeze ended with a rekey `held`: the session's chain moves now.
+    fn rotate_held(&self, key: &LinkName, held: bool) {
+        let session = key.c2s().filter(|_| held).and_then(|c2s| {
+            let sessions = &inner!(self).sessions;
+            sessions.get(&c2s).map(|(_, session)| session.clone())
+        });
+        if let Some(session) = session {
+            super::rotation::server_rotates_now(&session);
+        }
     }
 }
 

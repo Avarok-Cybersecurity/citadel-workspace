@@ -89,6 +89,39 @@ impl<W: FrameSink + ContextRequirements + 'static> DirectFrameWriter<W> {
         header_obfuscator: &HeaderObfuscator,
     ) -> io::Result<()> {
         match packet {
+            OutboundPacket::Contiguous(_) | OutboundPacket::Split { .. } => {
+                self.write_session_frame(packet, header_obfuscator).await
+            }
+            OutboundPacket::Flush(ack) => {
+                // Flush-barrier: push everything staged before this marker to the socket, then signal.
+                // BEST-EFFORT — a flush error on a closing socket is swallowed (returns Ok) so it can
+                // never become the writer task's result and override the session's exit reason.
+                let _ = self.flush().await;
+                let _ = ack.send(());
+                Ok(())
+            }
+            OutboundPacket::Raw(frame) => self.write_raw_frame(frame).await,
+            OutboundPacket::Cutover(_) => Ok(()), // the queue's receiver takes it: never written
+            OutboundPacket::Rewind(rewind) => {
+                let (mark, frames) = rewind.into_parts();
+                let lost = |err| io::Error::other(format!("a rewind lacks its frames: {err:?}"));
+                let frames = frames.map_err(lost)?;
+                self.write_raw_frame(mark).await?;
+                for frame in frames {
+                    self.write_session_frame(frame, header_obfuscator).await?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// A frame of the session's, its header obfuscated.
+    async fn write_session_frame(
+        &mut self,
+        packet: OutboundPacket,
+        header_obfuscator: &HeaderObfuscator,
+    ) -> io::Result<()> {
+        match packet {
             OutboundPacket::Contiguous(buf) => {
                 // `prepare_outbound` applies the cipher in place and freezes (no copy).
                 let body = header_obfuscator.prepare_outbound(buf);
@@ -101,14 +134,7 @@ impl<W: FrameSink + ContextRequirements + 'static> DirectFrameWriter<W> {
                 header_obfuscator.obfuscate_header(&mut header);
                 self.stage_frame(&header, payload).await
             }
-            OutboundPacket::Flush(ack) => {
-                // Flush-barrier: push everything staged before this marker to the socket, then signal.
-                // BEST-EFFORT — a flush error on a closing socket is swallowed (returns Ok) so it can
-                // never become the writer task's result and override the session's exit reason.
-                let _ = self.flush().await;
-                let _ = ack.send(());
-                Ok(())
-            }
+            other => Err(io::Error::other(format!("not a session frame: {other:?}"))),
         }
     }
 

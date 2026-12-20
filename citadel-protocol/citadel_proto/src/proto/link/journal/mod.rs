@@ -40,7 +40,10 @@ impl Frame {
                 header: header.clone(),
                 payload: payload.clone(),
             }),
-            OutboundPacket::Flush(_) => None,
+            OutboundPacket::Flush(_)
+            | OutboundPacket::Raw(_)
+            | OutboundPacket::Cutover(_)
+            | OutboundPacket::Rewind(_) => None,
         }
     }
 
@@ -66,6 +69,8 @@ pub(crate) enum TailError {
     Overflowed,
     /// The other end claims frames this end never sent.
     Ahead,
+    /// A rewind's frames were never read from the journal (`link::rewind`).
+    Unresolved,
 }
 
 /// What one end sent: the count, and the frames the other end has not acknowledged, within the
@@ -90,7 +95,6 @@ impl LinkJournal {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn sent(&self) -> u64 {
         self.sent
     }

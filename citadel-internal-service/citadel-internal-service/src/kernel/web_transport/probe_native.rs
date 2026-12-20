@@ -146,19 +146,8 @@ fn config(destination: SocketAddr, trust: &WebTransportTrust) -> Result<ClientCo
 }
 
 fn digests(hashes: &[String]) -> Result<Vec<wtransport::tls::Sha256Digest>, String> {
-    use base64::Engine;
-    hashes
-        .iter()
-        .map(|hash| {
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(hash)
-                .map_err(|e| format!("a pinned hash is not base64: {e}"))?;
-            let bytes: [u8; 32] = bytes
-                .try_into()
-                .map_err(|_| "a pinned hash is not SHA-256".to_string())?;
-            Ok(bytes.into())
-        })
-        .collect()
+    let pinned = super::carrier::pinned_hashes(hashes)?;
+    Ok(pinned.into_iter().map(Into::into).collect())
 }
 
 #[derive(Debug)]

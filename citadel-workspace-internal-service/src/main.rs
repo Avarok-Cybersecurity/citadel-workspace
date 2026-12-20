@@ -148,7 +148,9 @@ struct Options {
     identity_unlock_idle_secs: Option<String>,
     /// What to do with the WebTransport path the workspace server offers: `off` asks nothing
     /// and dials nothing; `measure` measures it in the background and reports it as a standby
-    /// path, never moving the session. Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
+    /// path, never moving the session; `upgrade` also moves the live session onto it while it
+    /// measures good (AGENT_UPGRADE_POLICY), and home to the WebSocket when it degrades.
+    /// Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
     #[arg(long)]
     webtransport: Option<String>,
 }
@@ -163,7 +165,8 @@ impl Options {
         )
     }
 
-    /// Whether the WebTransport path a server offers is measured (kernel/web_transport): env
+    /// Whether the WebTransport path a server offers is measured or moved onto
+    /// (kernel/web_transport): env
     /// over CLI, required, no default.
     fn web_transport(&self) -> Result<WebTransportUpgrade, String> {
         web_transport::resolve(

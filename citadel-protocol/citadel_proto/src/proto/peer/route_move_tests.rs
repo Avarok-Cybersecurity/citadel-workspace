@@ -2,7 +2,7 @@ use super::*;
 use crate::proto::outbound_sender::{
     unbounded, OutboundPacket, OutboundPrimaryStreamSender, UnboundedReceiver,
 };
-use crate::proto::peer::direct_journal::tests::{first_bytes, message, tag};
+use crate::proto::peer::link_journal::tests::{first_bytes, message, tag};
 use crate::proto::peer::p2p_conn_handler::next_route_id;
 use citadel_io::tokio::sync::oneshot;
 
@@ -30,7 +30,7 @@ fn route(
 /// tie-breaker keeps the old one.
 #[test]
 fn a_move_loses_no_unacknowledged_message_and_hands_back_the_old_route() {
-    let mut journal = DirectJournal::default();
+    let mut journal = LinkJournal::new(None);
     for (old_listened, new_listened) in [(true, false), (false, true), (true, true)] {
         let (old, _old_rx, mut old_stop) = route(old_listened);
         let old_id = old.route_id;
@@ -61,7 +61,7 @@ fn a_move_loses_no_unacknowledged_message_and_hands_back_the_old_route() {
 /// opened: the new route is stopped and the slot left as it is.
 #[test]
 fn a_move_from_a_route_the_connection_has_left_is_refused() {
-    let mut journal = DirectJournal::default();
+    let mut journal = LinkJournal::new(None);
     journal.record(1, message(1));
     let (current, mut current_rx, _current_stop) = route(true);
     let current_id = current.route_id;
