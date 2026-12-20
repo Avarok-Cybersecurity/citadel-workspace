@@ -11,8 +11,9 @@
  * an edge on loopback); --cert-hash pins a short-lived self-signed certificate
  * (serverCertificateHashes) instead of the WebPKI. With --expect-edge up it proves:
  *   1. the probe is ready and echoes a stream, and datagrams at the session's own maxDatagramSize
- *      round-trip >= 95%, paced 10 ms apart after a 1 s settle (the edge's MTU discovery runs in
- *      the first half second, and one home path lost a run of echoes then); 1400-byte datagrams,
+ *      round-trip >= 95%, paced 10 ms apart after a 1 s settle: on a home Wi-Fi path, a run of
+ *      echoes was lost 300-460 ms in, while the edge was probing its path MTU (the edge had sent
+ *      them all), and none after 1 s (deploy/turn/README.md "Datagrams"); 1400-byte datagrams,
  *      which never fit Chromium's ~1350-byte QUIC packets, must come back < 95%: the negative
  *      control that the counter sees loss at all;
  *   2. a session to an existing workspace is ready (the edge dialled it and it took the socket),
