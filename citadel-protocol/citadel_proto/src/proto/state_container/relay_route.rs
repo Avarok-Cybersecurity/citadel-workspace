@@ -20,11 +20,22 @@ use std::sync::Arc;
 /// What a server records of the accept that forged a pair's routes: its ticket, whether a key
 /// exchange has completed on the routes since, and the connection they carry. One record is
 /// shared by the pair's two routes.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ForgedRoute {
     by: Ticket,
     completed: Arc<AtomicBool>,
     carries: Arc<Mutex<Carries>>,
+}
+
+// By hand: the browser build's `Mutex` has no `Debug`.
+impl std::fmt::Debug for ForgedRoute {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ForgedRoute")
+            .field("by", &self.by)
+            .field("completed", &self.completed.load(Ordering::SeqCst))
+            .field("carries", &*self.carries.lock())
+            .finish()
+    }
 }
 
 /// What forged a pair's routes.
