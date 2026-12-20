@@ -175,8 +175,8 @@ TURN_POOL = '[{"id": "turn1", "host": "turn1.avarok.net"}, {"id": "turn2", "host
 # Whether a member's agent is told a relay's WebTransport edge to measure (control/wt/routes.mjs), and
 # the page may reach *.wt.avarok.net (control/ui.mjs). "on" or "off", never left out. Only a relay with
 # "webtransport": true in deploy/turn/inventory.json, its WT_EDGE_SECRET_<ID> set and a fresh heartbeat
-# is ever given; off until the owner approves the rollout (deploy/turn/README.md "WebTransport edge").
-WT_ROUTES = "off"
+# is ever given. On since the rollout (deploy/turn/README.md "WebTransport edge"), relay by relay.
+WT_ROUTES = "on"
 # How long a member's minted TURN credentials work (60..86400). Their app asks again after 80% of
 # it; a call already relayed is not cut when they expire.
 TURN_CREDENTIAL_TTL_SECONDS = "3600"
