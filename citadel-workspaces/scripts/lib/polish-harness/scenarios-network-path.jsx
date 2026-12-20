@@ -16,6 +16,7 @@
  *   network-path-webtransport-active  the same, after the session moved onto that edge: the WebSocket is the standby
  *   network-path-direct-call      Sam, media direct, the server alone at the bottom right where the minimap sits (live, 0.15.30)
  *   network-path-relays-unavailable  the same call, whose relay lookup timed out a minute ago: the panel says so
+ *   network-path-live             Sam, media, a new snapshot every second whose round trips move, as a live agent sends them
  */
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/sonner';
@@ -137,6 +138,18 @@ function feedRelaysUnavailable() {
   feedDirectCall();
 }
 
+/** Each measured link's round trip and jitter moved by a few ms, as consecutive live reads differ. */
+/** @param {number} tick @returns {Link[]} */
+const jittered = (tick) => sampleLinks().map((l) => (l[2].rtt_ms == null ? l
+  : /** @type {Link} */ ([l[0], l[1], W(l[2].rtt_ms + (tick % 3), (l[2].jitter_ms ?? 0) + (tick % 2), l[2].loss_pct ?? 0, l[2].throughput_kbps ?? 0, l[2].cost.class), l[3]])));
+
+/** The agent emits whenever a read differs from the last, which with measured links is every second. */
+function feedLive() {
+  let tick = 0;
+  feed(jittered(tick), sampleSelections());
+  setInterval(() => { tick += 1; feed(jittered(tick), sampleSelections()); }, 1000);
+}
+
 export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
@@ -150,5 +163,6 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-webtransport-active': scenario(() => feedWebTransport('active'), { cls: 'messaging', label: 'Direct' }),
   'network-path-direct-call': scenario(feedDirectCall, { cls: 'media', label: 'Direct' }),
   'network-path-relays-unavailable': scenario(feedRelaysUnavailable, { cls: 'media', label: 'Direct' }),
+  'network-path-live': scenario(feedLive, { cls: 'media', label: 'Relayed' }),
   'network-path-no-map': scenario(() => networkPathStore.forget(ME), { cls: 'media', label: 'Relayed' }),
 };

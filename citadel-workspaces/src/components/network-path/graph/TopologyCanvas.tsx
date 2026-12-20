@@ -13,6 +13,7 @@ import { isEnterCommit } from '@/lib/keyboard-commit';
 import { cn } from '@/lib/utils';
 import { cardBoxes, MINIMAP, minimapCorner, type MinimapCorner } from '@/lib/network-path/minimap';
 import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
+import { graphNews } from '@/lib/network-path/graph';
 import type { PathOption } from '@/lib/network-path/paths';
 import { flowElements } from './flow-elements';
 import { GraphControls } from './GraphControls';
@@ -21,6 +22,7 @@ import { TopologyEdgeLine, type TopologyFlowEdge } from './TopologyEdgeLine';
 import { TopologyNodeCard, type TopologyFlowNode } from './TopologyNodeCard';
 import { useDraining, useFlash } from './use-canvas-motion';
 import { useCanvasSize } from './use-canvas-size';
+import { useSteadyElements } from './use-steady-elements';
 
 export interface TopologyCanvasProps {
   graph: TopologyGraph;
@@ -47,14 +49,16 @@ function Canvas({ graph, cls, chosenId, path, phone, moving, onChoosePeer }: Top
   const pathEdges: ReadonlySet<string> = useMemo(() => new Set(path?.edges.map((e) => e.id) ?? []), [path]);
   const failed: (id: string) => boolean = useCallback((id: string): boolean => graph.edges.get(id)?.state === 'failed', [graph]);
   const draining: ReadonlySet<string> = useDraining(pathEdges, `${chosenId ?? ''}|${cls}`, failed, moving);
-  const flash: boolean = useFlash(graph.seq, moving);
+  const flash: boolean = useFlash(useMemo((): string => graphNews(graph), [graph]), moving);
   const fitOptions: typeof FIT_WIDE | typeof FIT_PHONE = phone ? FIT_PHONE : FIT_WIDE;
   const fit: () => void = useCallback((): void => { void flow.fitView(fitOptions); }, [flow, fitOptions]);
   const { ref, width, height } = useCanvasSize(fit, phone);
-  const { nodes, edges } = useMemo(
+  const built: { nodes: TopologyFlowNode[]; edges: TopologyFlowEdge[] } = useMemo(
     () => flowElements({ graph, cls, chosenId, pathNodes, pathEdges, draining, phone, moving }),
     [graph, cls, chosenId, pathNodes, pathEdges, draining, phone, moving],
   );
+  const nodes: TopologyFlowNode[] = useSteadyElements(built.nodes);
+  const { edges } = built;
   const view: Viewport = useViewport();
   const corner: MinimapCorner | null = useMemo(() => minimapCorner(cardBoxes(nodes, view), { width, height }), [nodes, view, width, height]);
   const local = (x: number, y: number): [number, number] => {
