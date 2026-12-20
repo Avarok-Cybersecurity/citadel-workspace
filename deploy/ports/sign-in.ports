@@ -1,0 +1,77 @@
+package citadel.sign_in@1;
+
+// Seams a10 (human-check verify), a9 (sign-in settings), a13 (server identity).
+
+use citadel.common.{ClientIp, SharedId};
+
+type ChallengeToken = string @len(1..4096) @class(secret);
+type KeySeed = bytes @class(secret);
+enum Verdict { Human, NotHuman, }
+enum CheckError { Unavailable @retryable, Misconfigured @final, }
+enum StoreError { Unavailable @retryable, Corrupt @final, }
+record SignInSettings { require_human_check: bool @class(enum), }
+
+/// Whether a sign-up or sign-in came from a person (kernel sign_in SiteVerify, AdmissionPolicy).
+port human-check@1 @fails_closed {
+  @timeout(5s)
+  fn verify(token: ChallengeToken, caller: ClientIp) -> Verdict ! CheckError;
+
+  observe {}
+  suite "deploy/ports/suites/human-check" { runner: "vitest", manifest: "cases.json" }
+}
+
+/// A workspace's sign-in settings (kernel sign_in.rs SignInSettingsStore).
+port sign-in-settings@1 {
+  @readonly @timeout(2s)
+  fn load() -> SignInSettings ! StoreError;
+  @idempotent(by: settings) @timeout(2s)
+  fn save(settings: SignInSettings) ! StoreError;
+
+  observe {}
+  suite "deploy/ports/suites/sign-in-settings" { runner: "cargo", manifest: "cases.json" }
+}
+
+/// The seed of the server's signing identity (kernel server_identity). Without it, nothing signs.
+port server-identity@1 @fails_closed {
+  @readonly @timeout(2s)
+  fn seed() -> KeySeed ! StoreError;
+
+  observe {}
+  suite "deploy/ports/suites/server-identity" { runner: "cargo", manifest: "cases.json" }
+}
+
+adapter turnstile implements human-check@1 {
+  lang: js; module: "deploy/tenant-worker/control/turnstile.mjs"; vendor: cloudflare;
+  params { site_key: SharedId, }
+  secrets { TURNSTILE_SECRET @class(secret), }
+}
+
+/// The native kernel's Turnstile siteverify client.
+adapter turnstile-native implements human-check@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/sign_in/native/siteverify.rs"; vendor: cloudflare;
+  params { site_key: SharedId, }
+  secrets { TURNSTILE_SECRET @class(secret), }
+}
+
+/// `admission = "none"`: every caller is admitted.
+adapter no-human-check implements human-check@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/sign_in/admission.rs"; vendor: none;
+}
+
+adapter do-settings implements sign-in-settings@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/sign_in.rs"; vendor: none;
+}
+
+adapter settings-file implements sign-in-settings@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/sign_in/native/settings_file.rs"; vendor: none;
+}
+
+adapter do-identity-seed implements server-identity@1 {
+  lang: rust; module: "deploy/tenant-worker/server-wasm/src/identity.rs"; vendor: none;
+}
+
+/// A key file made by `--init-server-key` (kernel.toml identity.server_key_file).
+adapter key-file implements server-identity@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/server_identity/config.rs"; vendor: none;
+  params { server_key_file: string @pattern("^/[A-Za-z0-9/_.-]+$") @class(enum), }
+}

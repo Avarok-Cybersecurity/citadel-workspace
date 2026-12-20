@@ -1,0 +1,1 @@
+{ "cases": ["fetch.timeout", "semantics.effects_only_through_io"] }

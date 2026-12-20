@@ -3,12 +3,13 @@
   "$id": "deploy/contract/contract.schema.json",
   "title": "The deployment contract: environments, the resources each needs, invariants and smoke obligations",
   "type": "object",
-  "required": ["contract", "service", "environments", "resources", "invariants", "smoke"],
+  "required": ["contract", "service", "environments", "ports", "resources", "invariants", "smoke"],
   "additionalProperties": false,
   "properties": {
     "contract": { "const": 1 },
     "service": { "$ref": "#/$defs/name" },
     "environments": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/environment" } },
+    "ports": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/port" } },
     "resources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/statement" } },
     "invariants": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/statement" } },
     "smoke": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/statement" } }
@@ -26,6 +27,16 @@
         "needs": { "type": "string", "minLength": 10 },
         "rule": { "type": "string", "minLength": 10 },
         "obligation": { "type": "string", "minLength": 10 }
+      },
+      "additionalProperties": false
+    },
+    "port": {
+      "type": "object",
+      "required": ["id", "needs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "secret_role": { "$ref": "#/$defs/name" },
+        "needs": { "type": "string", "minLength": 10 }
       },
       "additionalProperties": false
     },
@@ -72,7 +83,7 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
-              "role": { "enum": ["bot-check", "payments", "support-telemetry", "coupon-issuer", "operator-dashboard", "relay"] },
+              "role": { "$ref": "#/$defs/name" },
               "required": { "type": "boolean" }
             }
           }

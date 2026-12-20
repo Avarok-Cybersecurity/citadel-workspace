@@ -226,6 +226,10 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   check is not chosen.
 - **Check before changing:** `node plan.mjs <id> --inventory <copy with webtransport on>` here, then
   `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
+- **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
+  measures them after a 1 s settle, because early echoes were lost while the edge probed its path MTU,
+  seen on a home Wi-Fi path. If media ever moves to WT datagrams, early-session loss must be
+  re-measured without the settle.
 
 Turning it on, one server at a time:
 

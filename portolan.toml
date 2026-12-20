@@ -1,0 +1,103 @@
+# Citadel's ports, profiles and gates (portolan: github.com/Avarok-Cybersecurity/portolan, built
+# in CI at the commit deploy/ports/portolan.rev names). Every key is required.
+[project]
+ports = ["deploy/ports"]
+profiles = ["deploy/profiles"]
+schema = "deploy/profiles/profile.schema.json"
+max_series_per_metric = 100
+
+# G1/G2: vendor code only in the adapters that declare the vendor (deploy/ports/vendors.json).
+# G3: no deployment value of any profile written in code. Accepted findings, which may only shrink,
+# are in the baseline.
+[scan]
+roots = [
+  "apps", "billing", "citadel-docs", "citadel-internal-service", "citadel-support-signature",
+  "citadel-wake-seal", "citadel-workspace-client-ts", "citadel-workspace-codec",
+  "citadel-workspace-executor", "citadel-workspace-internal-service",
+  "citadel-workspace-server-kernel", "citadel-workspace-types", "citadel-workspaces", "crates",
+  "deploy", "tools",
+]
+exclude = [
+  "**/node_modules", "**/target", "**/dist", "**/pkg", "**/public/wasm", "**/ui-dist",
+  "**/test", "**/tests", "**/__tests__", "**/e2e", "**/*.test.*", "**/*.spec.*",
+  "**/*_tests.rs", "**/*_test.rs", "**/tests.rs", "**/examples", "**/scripts", "**/integration-tests",
+  "**/vitest.config.*", "**/playwright.config.*",
+]
+baseline = "deploy/ports/baseline.json"
+vendors = "deploy/ports/vendors.json"
+forbid = []
+
+# G5: what the profiles render. `portolan render` writes these; `check` fails when one drifts.
+# Staging's Worker vars that the profile owns. The rest of wrangler.toml is written by hand.
+[[render]]
+profile = "staging"
+file = "deploy/tenant-worker/wrangler.toml"
+format = "toml"
+mode = "keys"
+[render.keys]
+"env.staging.vars.DEPLOYMENT" = "environment.label"
+"env.staging.vars.ARGON_LANES" = "text(identity.argon.lanes)"
+"env.staging.vars.ARGON_MEM_KIB" = "text(identity.argon.mem_kib)"
+"env.staging.vars.ARGON_TIME_COST" = "text(identity.argon.time_cost)"
+"env.staging.vars.PQ_KSF_MEM_KIB" = "text(identity.pq_ksf.mem_kib)"
+"env.staging.vars.PQ_KSF_ITERATIONS" = "text(identity.pq_ksf.iterations)"
+"env.staging.vars.PQ_KSF_LANES" = "text(identity.pq_ksf.lanes)"
+"env.staging.vars.PQ_SECURITY_KEY_RP_ID" = "identity.security_key_rp_id"
+"env.staging.vars.PQ_RESUME_MAX_LIFETIME_SECS" = "text(identity.resume_max_lifetime_secs)"
+"env.staging.vars.LOG_FILTER" = "log.filter"
+"env.staging.vars.STUN_SERVERS" = 'join(ports.stun.params.servers, ",")'
+"env.staging.vars.REGISTRATION_NAMES" = "identity.registration_names"
+"env.staging.vars.CONTROL_HOST" = "environment.apex"
+"env.staging.vars.CONTROL_SERVER_KEY_ISSUED_AT" = "text(identity.control_server_key_issued_at)"
+"env.staging.vars.PUBLIC_ORIGIN" = 'format("https://{environment.apex}")'
+"env.staging.vars.ALLOWED_ORIGINS" = 'format("https://{environment.apex}")'
+"env.staging.vars.TURNSTILE_HOSTNAMES" = "environment.apex"
+"env.staging.vars.TURNSTILE_SITE_KEY" = "ports.human-check.params.site_key"
+"env.staging.vars.TENANT_PATH_ROUTING" = "network.tenant_path_routing"
+"env.staging.vars.TENANT_DIAGNOSTICS" = "network.tenant_diagnostics"
+"env.staging.vars.TURN_CREDENTIAL_TTL_SECONDS" = "text(ports.relay.params.credential_ttl_secs)"
+"env.staging.vars.LOOPBACK_AGENT_ORIGIN" = "network.loopback_agent_origin"
+"env.staging.vars.LOOPBACK_BRIDGE_ORIGIN" = "network.loopback_bridge_origin"
+"env.staging.vars.DEFAULT_WORKSPACE_SERVER" = "network.default_workspace_server"
+
+# deploy/contract's environments (P2): contract.mjs reads these and nothing else per environment.
+[[render]]
+profile = "production"
+file = "deploy/contract/environments/production.json"
+format = "json"
+mode = "file"
+[render.keys]
+"label" = "environment.label"
+"apex" = "environment.apex"
+"billing" = "environment.billing"
+"indexed" = "environment.indexed"
+"source" = "environment.source"
+"compute" = "ports.deploy.params.compute"
+"data_stores.control_db" = "ports.deploy.params.control_db"
+"agent.distribution" = "agent.distribution"
+"agent.data_dir" = "agent.data_dir"
+"secrets.human-check" = "ports.human-check.secrets"
+"secrets.billing" = "ports.billing.secrets"
+"secrets.support-grants" = "ports.support-grants.secrets"
+"secrets.control-io" = "ports.control-io.secrets"
+"secrets.relay" = "ports.relay.secrets"
+
+[[render]]
+profile = "staging"
+file = "deploy/contract/environments/staging.json"
+format = "json"
+mode = "file"
+[render.keys]
+"label" = "environment.label"
+"apex" = "environment.apex"
+"billing" = "environment.billing"
+"indexed" = "environment.indexed"
+"source" = "environment.source"
+"compute" = "ports.deploy.params.compute"
+"data_stores.control_db" = "ports.deploy.params.control_db"
+"agent.distribution" = "agent.distribution"
+"agent.data_dir" = "agent.data_dir"
+"secrets.human-check" = "ports.human-check.secrets"
+"secrets.support-grants" = "ports.support-grants.secrets"
+"secrets.control-io" = "ports.control-io.secrets"
+"secrets.relay" = "ports.relay.secrets"

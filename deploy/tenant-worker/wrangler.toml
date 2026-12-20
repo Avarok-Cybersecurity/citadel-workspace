@@ -250,6 +250,8 @@ database_name = "citadel-control-staging"
 database_id = "42dd15ab-1e60-4c3d-a0d0-71cd25d48c1f"
 migrations_dir = "control/migrations"
 
+# Most of these are rendered from deploy/profiles/staging.toml (portolan.toml lists which): change
+# the profile and run `portolan render`; CI fails when they differ. The rest are written by hand.
 [env.staging.vars]
 DEPLOYMENT = "staging"
 ARGON_LANES = "1"
