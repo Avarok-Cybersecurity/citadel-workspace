@@ -97,6 +97,9 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
                 rtt: Some(handshake_rtt),
             };
             endpoint.p2p_path.set_attached(facts.path, quality);
+            if let Some(link) = &facts.volunteer {
+                link.live(quic_conn.clone());
+            }
             super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn);
             if let (Some(renewal), Some(relay)) = (facts.renewal.clone(), facts.relay.relay.clone())
             {

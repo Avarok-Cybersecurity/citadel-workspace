@@ -2,7 +2,7 @@
 //! maps to which on the other, and the caps on what each tunnel forwards. It holds no keys and
 //! never looks inside a datagram (S2): it sees an end and a length, and answers where to send it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use super::tunnel_types::{ClosedTunnel, Forward, TunnelCloseReason, TunnelEnd, TunnelOpenError};
@@ -28,6 +28,8 @@ struct Tunnel {
 pub struct TunnelTable {
     tunnels: BTreeMap<TunnelId, Tunnel>,
     by_end: HashMap<TunnelEnd, TunnelId>,
+    /// Ends this node holds as a tunnel endpoint, never handed out here (`tunnel_reserve`).
+    reserved: HashSet<TunnelEnd>,
     next_id: TunnelId,
     next_tid: u32,
     total: TokenBucket,
@@ -40,6 +42,7 @@ impl TunnelTable {
         Self {
             tunnels: BTreeMap::new(),
             by_end: HashMap::new(),
+            reserved: HashSet::new(),
             next_id: 1,
             next_tid: 1,
             total: TokenBucket::new(cfg.max_total_kbps(), now),
@@ -102,7 +105,7 @@ impl TunnelTable {
                 tid: self.next_tid,
             };
             self.next_tid = self.next_tid.wrapping_add(1).max(1);
-            if !self.by_end.contains_key(&end) {
+            if !self.by_end.contains_key(&end) && !self.reserved.contains(&end) {
                 return end;
             }
         }
@@ -232,3 +235,6 @@ impl TunnelTable {
             .collect()
     }
 }
+
+#[path = "tunnel_reserve.rs"]
+mod reserve;

@@ -7,7 +7,7 @@ use super::*;
 const QUIC_DATAGRAM_RECV_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 /// Small: what waits here can no longer be overtaken or left out, so the rest waits where it can
 /// (`udp_outbound_sender`, and the sender itself, which `OutboundUdpSender::room` paces).
-const QUIC_DATAGRAM_SEND_BUFFER_BYTES: usize = 4 * 1024;
+pub const QUIC_DATAGRAM_SEND_BUFFER_BYTES: usize = 4 * 1024;
 
 /// Initial QUIC MTU (UDP payload bytes) on a direct, hole-punched path.
 pub const DIRECT_INITIAL_MTU: u16 = 1280;

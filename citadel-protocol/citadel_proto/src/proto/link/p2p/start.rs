@@ -28,6 +28,7 @@ use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
+use crate::proto::peer::volunteer::link::VolunteerLink;
 use crate::proto::peer::volunteer::pair as volunteer;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::peer::webrtc_path::transports::quic_proof;
@@ -148,6 +149,13 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let (offer_app, latest) = (app.clone(), self.endpoint_ratchet.version());
         let volunteer_app = app.clone();
         let volunteer_cell = self.cell.clone();
+        let (volunteer_link, link_ends) = match volunteer::takes_part(peer_protocol_version) {
+            true => {
+                let (link, ends) = VolunteerLink::new();
+                (Some(link), Some(ends))
+            }
+            false => (None, None),
+        };
         let ctx = P2pLinkContext {
             session: self.session,
             session_cid: self.session_cid,
@@ -166,6 +174,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             turn: self.turn,
             sync_time: self.sync_time,
             cell: self.cell.clone(),
+            volunteer: volunteer_link,
         };
         let clock = self.links.clock().clone();
         let establisher = P2pEstablisher {
@@ -194,9 +203,9 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             moves,
         );
         let volunteer = async {
-            if volunteer::takes_part(peer_protocol_version) {
+            if let Some(ends) = link_ends {
                 let (app, hubs, cell) = (&volunteer_app, volunteer_hubs, volunteer_cell);
-                volunteer::serve(app, hubs, peer_cid, peer_protocol_version, cell).await;
+                volunteer::serve(app, hubs, peer_cid, peer_protocol_version, cell, ends).await;
             }
         };
         // The pair's volunteer part lives no longer than its manager.

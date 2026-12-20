@@ -1,0 +1,156 @@
+//! A hub's data plane: the session's legs (its pairs' live routes), the tunnels it forwards
+//! (`ForwardingPlane`, inside the node), and the tunnels it is an end of. A tunnel frame from a
+//! peer goes to the end this node holds as `(peer, tid)` if it holds one, else to the plane,
+//! which forwards it or drops it. The two can never name the same `(peer, tid)`: an endpoint's
+//! end is reserved in the table first, and refused if the table already forwards on it.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use bytes::{Bytes, BytesMut};
+use citadel_io::time::Instant;
+use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use citadel_io::Mutex;
+use citadel_types::proto::volunteer::frame::{classify, Framed, TUNNEL_HEADER_LEN};
+use citadel_types::proto::volunteer::{Leg, PlaneOutcome, TunnelEnd, VolunteerNode};
+use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
+
+use super::{HubLeg, VolunteerHub};
+
+/// A link a tunnel can ride: forwarded frames leave on it, and an endpoint's socket sends on it.
+pub(crate) trait LinkLeg: Leg + TunnelOutlet + Send + Sync + 'static {}
+impl<T: Leg + TunnelOutlet + Send + Sync + 'static> LinkLeg for T {}
+
+pub(crate) type SharedLeg = Arc<dyn LinkLeg>;
+
+type Legs = Arc<Mutex<HashMap<u64, SharedLeg>>>;
+
+pub(super) struct DataPlane {
+    node: Arc<Mutex<VolunteerNode<HubLeg>>>,
+    legs: Legs,
+    endpoints: Mutex<HashMap<TunnelEnd, UnboundedSender<Bytes>>>,
+    epoch: Instant,
+}
+
+impl DataPlane {
+    pub(super) fn new(node: Arc<Mutex<VolunteerNode<HubLeg>>>, epoch: Instant) -> Self {
+        Self {
+            node,
+            legs: Arc::default(),
+            endpoints: Mutex::default(),
+            epoch,
+        }
+    }
+}
+
+/// The plane's handle on a shared leg.
+struct PlaneLeg(SharedLeg);
+
+impl Leg for PlaneLeg {
+    fn backlog(&self) -> (usize, usize) {
+        self.0.backlog()
+    }
+    fn send(&self, frame: Bytes) -> bool {
+        Leg::send(&*self.0, frame)
+    }
+}
+
+/// An endpoint's way to its volunteer: whichever leg the pair has to it now.
+#[derive(Debug)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the inner route opens endpoints (DP4)")
+)]
+struct ToVolunteer {
+    legs: Legs,
+    volunteer: u64,
+}
+
+impl TunnelOutlet for ToVolunteer {
+    fn send(&self, frame: Bytes) -> std::io::Result<()> {
+        let leg = self.legs.lock().get(&self.volunteer).cloned();
+        match leg {
+            Some(leg) => TunnelOutlet::send(&*leg, frame),
+            None => Err(std::io::Error::from(std::io::ErrorKind::NotConnected)),
+        }
+    }
+}
+
+impl VolunteerHub {
+    /// `leg` is now the link to `peer`, or it has none.
+    pub(crate) fn set_leg(&self, peer: u64, leg: Option<SharedLeg>) {
+        let mut node = self.plane.node.lock();
+        match leg {
+            Some(leg) => {
+                node.plane_mut()
+                    .add_leg(peer, Box::new(PlaneLeg(leg.clone())));
+                let _ = self.plane.legs.lock().insert(peer, leg);
+            }
+            None => {
+                let _ = node.plane_mut().remove_leg(peer);
+                let _ = self.plane.legs.lock().remove(&peer);
+            }
+        }
+    }
+
+    /// A tunnel frame `from` a peer, whole.
+    pub(crate) fn on_frame(&self, from: u64, frame: Bytes) {
+        let Framed::Tunnel { tid, .. } = classify(&frame) else {
+            return;
+        };
+        let end = TunnelEnd { peer: from, tid };
+        if let Some(inbound) = self.plane.endpoints.lock().get(&end) {
+            let _ = inbound.send(frame.slice(TUNNEL_HEADER_LEN..));
+            return;
+        }
+        let now = self.plane.epoch.elapsed();
+        let mut node = self.plane.node.lock();
+        let outcome = node
+            .plane_mut()
+            .on_frame(from, BytesMut::from(&frame[..]), now);
+        if outcome != PlaneOutcome::Forwarded {
+            log::trace!(target: "citadel", "Tunnel frame from {from} on {tid}: {outcome:?}");
+        }
+    }
+
+    /// Becomes the end `tid` of a tunnel `volunteer` forwards: the socket the pair's inner QUIC
+    /// connection runs over. `None` when this node's own table already uses that end.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the inner route opens endpoints (DP4)")
+    )]
+    pub(crate) fn open_endpoint(&self, volunteer: u64, tid: u32) -> Option<PeerRelaySocket> {
+        let end = TunnelEnd {
+            peer: volunteer,
+            tid,
+        };
+        if !self.plane.node.lock().plane_mut().table_mut().reserve(end) {
+            return None;
+        }
+        let (inbound, rx) = unbounded_channel();
+        let _ = self.plane.endpoints.lock().insert(end, inbound);
+        let outlet = Arc::new(ToVolunteer {
+            legs: self.plane.legs.clone(),
+            volunteer,
+        });
+        Some(PeerRelaySocket::new(tid, outlet, rx))
+    }
+
+    /// The tunnel ended: its frames are no longer this node's, and the end is free again.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the inner route opens endpoints (DP4)")
+    )]
+    pub(crate) fn close_endpoint(&self, volunteer: u64, tid: u32) {
+        let end = TunnelEnd {
+            peer: volunteer,
+            tid,
+        };
+        let _ = self.plane.endpoints.lock().remove(&end);
+        self.plane.node.lock().plane_mut().table_mut().release(end);
+    }
+}
+
+#[cfg(test)]
+#[path = "hub_plane_tests.rs"]
+mod tests;

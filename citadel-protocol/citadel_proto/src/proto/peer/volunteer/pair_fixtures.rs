@@ -15,14 +15,16 @@ use netbeam::sync::test_utils::create_streams_with_addrs;
 
 use super::driver::{DriverInput, VolunteerReport};
 use super::hubs::VolunteerHubs;
+use super::link::{LinkEnds, VolunteerLink};
 use super::pair::serve;
 use crate::constants::PEER_RELAY_SINCE;
 use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
 use crate::proto::peer::p2p_path_quality::RouteQuality;
+use citadel_types::proto::volunteer::{AcceptedTunnel, ReadyTunnel};
 
 pub(super) const A: u64 = 1;
 pub(super) const B: u64 = 2;
-const C: u64 = 3;
+pub(super) const C: u64 = 3;
 pub(super) const BOUND: Duration = Duration::from_secs(10);
 
 pub(super) fn gate() -> Option<u32> {
@@ -78,6 +80,11 @@ fn session(cid: u64, volunteer: bool) -> Session {
     }
 }
 
+/// A pair whose routes never attach: no frames arrive and no leg is ever live.
+pub(super) fn no_routes() -> LinkEnds {
+    VolunteerLink::new().1
+}
+
 /// Joins `x` and `y` by a pair; returns each end's cell.
 async fn pair(x: (u64, &Session), y: (u64, &Session)) -> (P2pPathCell, P2pPathCell) {
     let (ex, ey) = create_streams_with_addrs().await;
@@ -86,10 +93,10 @@ async fn pair(x: (u64, &Session), y: (u64, &Session)) -> (P2pPathCell, P2pPathCe
     let (cellx, celly) = (cx.clone(), cy.clone());
     let (px, py) = (y.0, x.0);
     drop(tokio::task::spawn_local(async move {
-        serve(&ex, hx, px, gate(), cellx).await
+        serve(&ex, hx, px, gate(), cellx, no_routes()).await
     }));
     drop(tokio::task::spawn_local(async move {
-        serve(&ey, hy, py, gate(), celly).await
+        serve(&ey, hy, py, gate(), celly, no_routes()).await
     }));
     (cx, cy)
 }
@@ -107,6 +114,8 @@ pub(super) struct World {
     pub(super) c: Session,
     pub(super) b_to_c: P2pPathCell,
     pub(super) b_to_a: P2pPathCell,
+    pub(super) ready: ReadyTunnel,
+    pub(super) accepted: AcceptedTunnel,
 }
 
 /// When the sessions get their settings: before their pairs start, or after.
@@ -143,7 +152,9 @@ pub(super) async fn tunnel_up(when: Settings) -> World {
         panic!("A not ready")
     };
     assert_eq!((ready.forwarder, ready.target, ready.mtu), (B, C, 1247));
-    assert!(matches!(next(&mut c).await, VolunteerReport::Accepted(_)));
+    let VolunteerReport::Accepted(accepted) = next(&mut c).await else {
+        panic!("C did not accept")
+    };
     assert!(matches!(
         next(&mut b).await,
         VolunteerReport::Event(VolunteerEvent::TunnelOpened { .. })
@@ -154,6 +165,8 @@ pub(super) async fn tunnel_up(when: Settings) -> World {
         c,
         b_to_c,
         b_to_a,
+        ready,
+        accepted,
     }
 }
 

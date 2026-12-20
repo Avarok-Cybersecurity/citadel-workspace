@@ -63,8 +63,12 @@ mod webrtc;
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use native::*;
+#[cfg(all(test, not(target_family = "wasm")))]
+pub(crate) use quic::loopback;
 #[cfg(not(target_family = "wasm"))]
 pub use quic::QuicUdpSocketConnector;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use quic::{LinkDemux, TunnelFrames};
 #[cfg(not(target_family = "wasm"))]
 pub use raw::RawUdpSocketConnector;
 #[cfg(not(target_family = "wasm"))]

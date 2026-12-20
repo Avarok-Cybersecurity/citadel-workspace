@@ -64,6 +64,8 @@ mod roles_tests;
 mod target_role;
 #[cfg(test)]
 mod target_role_tests;
+#[cfg(test)]
+mod tunnel_reserve_tests;
 mod tunnel_table;
 #[cfg(test)]
 mod tunnel_table_tests;

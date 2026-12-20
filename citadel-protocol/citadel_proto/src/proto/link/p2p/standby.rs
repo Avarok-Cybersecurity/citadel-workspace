@@ -26,6 +26,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::udp_internal_interface::{QuicUdpSocketConnector, UdpSplittableTypes};
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell, P2pRoute};
 use crate::proto::peer::p2p_path_quality::RouteQuality;
+use crate::proto::peer::volunteer::link::Framing;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualConnectionType;
@@ -42,6 +43,8 @@ pub(crate) struct RouteRevival {
     pub(crate) quic: Connection,
     pub(crate) local_addr: SocketAddr,
     pub(crate) meter: RouteMeter,
+    /// The route's volunteer framing, when its pair frames its datagrams.
+    pub(crate) framing: Option<Framing>,
     /// The datagram channel's facts, when the connection carries one.
     pub(crate) udp: Option<UdpRevival>,
 }
@@ -83,11 +86,19 @@ impl Promoted {
             local_addr,
             meter,
             udp,
+            framing,
             ..
         } = *self.revival;
         super::sampler::spawn(self.cell, quic.clone());
+        if let Some(framing) = &framing {
+            framing.link.live(quic.clone());
+        }
         if let Some(udp) = udp {
-            let conn = QuicUdpSocketConnector::new(quic, local_addr).metered(meter);
+            let conn = match &framing {
+                Some(framing) => framing.connector(quic, local_addr),
+                None => QuicUdpSocketConnector::new(quic, local_addr),
+            }
+            .metered(meter);
             T::spawn_udp_socket_loader(
                 session.clone(),
                 udp.v_conn,

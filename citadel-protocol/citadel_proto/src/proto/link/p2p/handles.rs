@@ -90,6 +90,7 @@ impl OpenedRoute {
             path,
             relay,
             renewal,
+            volunteer: ctx.volunteer.clone(),
         };
         Some((stream, facts))
     }

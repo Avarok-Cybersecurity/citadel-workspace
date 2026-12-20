@@ -74,7 +74,7 @@ async fn a_pair_whose_link_closes_before_any_settings_stops_waiting() {
         let hubs = VolunteerHubs::default();
         let cell = direct_cell(1252);
         cell.close();
-        let served = serve(&endpoint, hubs.subscribe(B), A, gate(), cell);
+        let served = serve(&endpoint, hubs.subscribe(B), A, gate(), cell, no_routes());
         tokio::time::timeout(BOUND, served)
             .await
             .expect("serve ended");

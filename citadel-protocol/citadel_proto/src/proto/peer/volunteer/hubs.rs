@@ -40,6 +40,8 @@ pub(crate) struct VolunteerHub {
     inputs: mpsc::UnboundedSender<DriverInput>,
     links: Arc<Links>,
     pub(crate) peers: LivePeers,
+    #[cfg(not(target_family = "wasm"))]
+    plane: plane::DataPlane,
 }
 
 impl VolunteerHub {
@@ -55,8 +57,11 @@ impl VolunteerHub {
         let (reports, mut reports_rx) = mpsc::unbounded_channel();
         let links = Arc::new(Links::default());
         let peers = LivePeers::new(trusted);
+        let node = Arc::new(Mutex::new(node));
+        #[cfg(not(target_family = "wasm"))]
+        let plane = plane::DataPlane::new(node.clone(), epoch);
         let driver = Driver {
-            node: Arc::new(Mutex::new(node)),
+            node,
             sink: links.clone(),
             dir: peers.clone(),
             reports,
@@ -72,6 +77,8 @@ impl VolunteerHub {
             inputs,
             links,
             peers,
+            #[cfg(not(target_family = "wasm"))]
+            plane,
         })
     }
 
@@ -86,9 +93,11 @@ impl VolunteerHub {
         rx
     }
 
-    /// `peer`'s pair is gone: no more frames to it, and its tunnels close.
+    /// `peer`'s pair is gone: no more frames to it, no leg, and its tunnels close.
     pub(crate) fn detach(&self, peer: u64) {
         self.links.0.lock().remove(&peer);
+        #[cfg(not(target_family = "wasm"))]
+        self.set_leg(peer, None);
         self.peers.remove(peer);
         self.input(DriverInput::LegsChanged);
     }
@@ -142,3 +151,7 @@ impl VolunteerHubs {
             .clone()
     }
 }
+
+#[cfg(not(target_family = "wasm"))]
+#[path = "hub_plane.rs"]
+pub(crate) mod plane;

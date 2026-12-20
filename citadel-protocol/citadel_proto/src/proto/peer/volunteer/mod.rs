@@ -16,6 +16,8 @@ pub(crate) mod hubs;
 #[cfg(test)]
 mod hubs_tests;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod link;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod pair;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod pair_fixtures;
