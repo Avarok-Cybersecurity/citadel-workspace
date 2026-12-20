@@ -108,6 +108,11 @@ impl TunnelTable {
         }
     }
 
+    /// The tunnel `end` belongs to.
+    pub fn id_of(&self, end: TunnelEnd) -> Option<TunnelId> {
+        self.by_end.get(&end).copied()
+    }
+
     /// The other end of `from`'s tunnel, charging nothing.
     pub fn destination(&self, from: TunnelEnd) -> Option<TunnelEnd> {
         let tunnel = self.tunnels.get(self.by_end.get(&from)?)?;

@@ -22,6 +22,8 @@ pub enum TunnelCloseReason {
     CapLowered,
     LegLost,
     ProtocolError,
+    /// Reserved for an offer the target declined or never answered.
+    NotAccepted,
 }
 
 /// Where a forwarded datagram goes.
