@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use citadel_io::tokio::sync::mpsc;
 use citadel_io::time::{sleep_until, Instant};
+use citadel_io::tokio::sync::mpsc;
 use citadel_io::{Mutex, Rng};
 use citadel_types::proto::volunteer::{
     AcceptedTunnel, AttemptRefusal, Leg, NodeSettings, NodeStep, PeerDirectory, ReadyTunnel,
