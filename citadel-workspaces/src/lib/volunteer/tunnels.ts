@@ -28,6 +28,14 @@ function pairKey([a, b]: readonly [bigint, bigint]): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
 }
 
+/** The pairs helped now, each low then high, in a stable order. */
+export function helpingPairs(activity: VolunteerActivity): Array<readonly [bigint, bigint]> {
+  return [...activity.helping].sort().map((key: string): readonly [bigint, bigint] => {
+    const [a, b] = key.split(':');
+    return [BigInt(a), BigInt(b)];
+  });
+}
+
 /** `activity` after `event`, told at `at` (ms). */
 export function withEvent(activity: VolunteerActivity, event: VolunteerTunnelEvent, at: number): VolunteerActivity {
   const helping: Set<string> = new Set(activity.helping);

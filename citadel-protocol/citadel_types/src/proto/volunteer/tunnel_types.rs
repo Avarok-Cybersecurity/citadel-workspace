@@ -39,6 +39,8 @@ pub enum Forward {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TunnelOpenError {
     AtTunnelCap,
+    /// One of the two peers already holds as many tunnels as the volunteer gives any one peer.
+    AtPeerTunnelCap,
     SamePeer,
 }
 

@@ -6,10 +6,13 @@ const S: fn(u64) -> Duration = Duration::from_secs;
 
 fn cfg(tunnels: u16) -> VolunteerRelayConfig {
     let c = VolunteerRelayConfig::CONSERVATIVE;
+    let mut limits = VolunteerLimits::DEFAULTS;
+    limits.network.tunnels = ResourceLimit {
+        total: tunnels,
+        per_peer: tunnels,
+    };
     VolunteerRelayConfig::new(
-        tunnels,
-        c.max_total_kbps(),
-        c.max_tunnel_kbps(),
+        limits,
         c.classes(),
         RelayScope::SameWorkspace,
         c.idle_timeout(),
@@ -44,9 +47,7 @@ fn a_peer_gets_at_most_one_advert_per_interval() {
 fn a_trusted_node_scope_is_advertised_without_its_name() {
     let mut p = AdvertPacer::default();
     let named = VolunteerRelayConfig::new(
-        4,
-        1000,
-        500,
+        VolunteerLimits::DEFAULTS,
         VolunteerRelayConfig::CONSERVATIVE.classes(),
         RelayScope::TrustedNode("finance".into()),
         S(60),

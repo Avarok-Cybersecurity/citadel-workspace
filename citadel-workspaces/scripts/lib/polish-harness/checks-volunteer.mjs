@@ -3,9 +3,10 @@ import { strict as assert } from 'node:assert';
 /**
  * Volunteer Mode at 390px and on a desktop: nothing scrolls sideways or leaves its row, the
  * switch stays on the title line, every control a person taps is a 44px target, the recent list
- * wraps inside the row, and the heart is drawn. The volunteered chip keeps its heart and fits.
+ * wraps inside the row, the pairs relayed now are listed inside it, the tunnels are counted against
+ * the limit, and the heart is drawn. The volunteered chip keeps its heart and fits.
  */
-async function fits(page, viewport) {
+export async function fits(page, viewport) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at ${viewport.width}px`);
 }
@@ -28,24 +29,17 @@ const theRowFits = (scenario, { controls }) => async ({ page, url, viewport }) =
   const targets = await row.locator('[data-testid="volunteer-mode-controls"] label, [data-testid="volunteer-stop"]').evaluateAll(
     (nodes) => nodes.map((n) => ({ id: n.getAttribute('for') ?? n.dataset.testid, ...n.getBoundingClientRect().toJSON() })),
   );
-  assert.ok(targets.length >= 5, `the bandwidth choices, calls and Stop now are drawn, found ${targets.length}`);
+  assert.ok(targets.length >= 2, `calls and Stop now are drawn, found ${targets.length}`);
   for (const t of targets) {
     assert.ok(t.height >= 44, `${t.id} is ${t.height}px tall`);
     assert.ok(t.x >= box.x - 0.5 && t.x + t.width <= box.x + box.width + 0.5, `${t.id} ${JSON.stringify(t)} overhangs the row`);
   }
-  // A wrapped choice still fits its 44px box, so count the text's own line boxes.
-  const lines = await row.locator('label[for^="volunteer-bw-"]').evaluateAll((nodes) => nodes.map((n) => {
-    const text = [...n.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE && c.textContent.trim() !== '');
-    const tops = text.flatMap((t) => { const range = document.createRange(); range.selectNodeContents(t); return [...range.getClientRects()].map((r) => Math.round(r.top)); });
-    return { text: n.textContent, lines: new Set(tops).size };
-  }));
-  for (const l of lines) assert.equal(l.lines, 1, `the bandwidth choice "${l.text}" wraps onto ${l.lines} lines`);
-  for (const item of await row.locator('[data-testid="volunteer-recent"] li').all()) {
+  assert.ok(await row.getByTestId('volunteer-relaying').locator('li').count() >= 2, 'the pairs relayed now are listed');
+  for (const item of await row.locator('[data-testid="volunteer-recent"] li, [data-testid="volunteer-relaying"] li').all()) {
     const b = await item.boundingBox();
-    assert.ok(b.x + b.width <= box.x + box.width + 0.5, `a recent entry ${JSON.stringify(b)} overhangs the row`);
+    assert.ok(b.x + b.width <= box.x + box.width + 0.5, `an entry ${JSON.stringify(b)} overhangs the row`);
   }
-  const consent = await page.getByTestId('peer-relay-consent-setting').locator('label').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().height));
-  assert.ok(consent.every((h) => h >= 44), `a consent choice is shorter than 44px: ${consent}`);
+  assert.equal(await row.getByTestId('volunteer-tunnels').textContent(), '2 of 8', 'the tunnels in use are counted against the limit');
 };
 
 const theCannotRowSaysWhy = async ({ page, url, viewport }) => {

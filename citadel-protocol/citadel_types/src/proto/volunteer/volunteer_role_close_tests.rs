@@ -42,10 +42,13 @@ fn closing_from_one_end_closes_the_other_and_only_ends_can_close() {
 #[test]
 fn a_full_table_refuses_with_the_same_answer() {
     let (_, _, mut r) = rig();
+    let mut limits = VolunteerLimits::DEFAULTS;
+    limits.network.tunnels = ResourceLimit {
+        total: 1,
+        per_peer: 1,
+    };
     let one = VolunteerRelayConfig::new(
-        1,
-        1000,
-        500,
+        limits,
         classes(),
         RelayScope::SameWorkspace,
         Duration::from_secs(60),

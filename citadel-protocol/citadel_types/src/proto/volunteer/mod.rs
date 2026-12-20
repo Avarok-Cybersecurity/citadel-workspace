@@ -36,6 +36,9 @@ mod frame_tests;
 mod intents;
 #[cfg(test)]
 mod intents_tests;
+mod limits;
+#[cfg(test)]
+mod limits_tests;
 mod node;
 #[cfg(test)]
 mod node_fixtures;
@@ -47,6 +50,7 @@ mod node_leg_tests;
 mod node_tests;
 mod node_types;
 mod outbound;
+mod peer_shares;
 mod plane;
 #[cfg(test)]
 mod plane_tests;
@@ -68,6 +72,8 @@ mod target_role_tests;
 mod tunnel_reserve_tests;
 mod tunnel_table;
 #[cfg(test)]
+mod tunnel_table_peer_tests;
+#[cfg(test)]
 mod tunnel_table_tests;
 mod tunnel_types;
 mod volunteer_role;
@@ -78,7 +84,9 @@ mod volunteer_role_fixtures;
 #[cfg(test)]
 mod volunteer_role_tests;
 
-pub use admission::{admit, Admission, LegState, TunnelAsk, VolunteerRefusal, WireAnswer};
+pub use admission::{
+    admit, Admission, LegState, OpenTunnels, TunnelAsk, VolunteerRefusal, WireAnswer,
+};
 pub use advert::{headroom, AdvertBook, AdvertPacer, ADVERT_INTERVAL};
 pub use attempts::{
     AttemptLimiter, ATTEMPT_WINDOW, MAX_ATTEMPTS_PER_TARGET, MAX_PARALLEL_ATTEMPTS,
@@ -91,6 +99,7 @@ pub use control::{
 };
 pub use explorer::forwarders_to_try;
 pub use intents::{IntentStore, INTENT_LIFETIME, MAX_INTENTS_PER_REQUESTER};
+pub use limits::{NetworkLimits, ResourceLimit, VolunteerLimits, VolunteerLimitsError};
 pub use node::VolunteerNode;
 pub use node_types::{NodeSettings, NodeStep, PeerDirectory, TunnelWish};
 pub use outbound::{Outbound, Step, VolunteerEvent};

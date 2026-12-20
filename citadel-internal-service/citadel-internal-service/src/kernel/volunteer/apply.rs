@@ -20,9 +20,8 @@ pub(crate) async fn give<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     settings: VolunteerSettings,
 ) -> Result<(), NetworkError> {
-    this.remote()
-        .set_volunteer_relay(cid, node_settings(settings), None)
-        .await
+    let node = node_settings(settings).map_err(|why| NetworkError::msg(why.to_string()))?;
+    this.remote().set_volunteer_relay(cid, node, None).await
 }
 
 /// After a sign-in: the account's stored choice, given to its new session.

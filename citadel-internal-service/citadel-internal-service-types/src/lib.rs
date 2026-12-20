@@ -161,9 +161,8 @@ pub use turn_test::{
 };
 pub use updates::{UpdateAvailable, UpdateInstall, UpdateStatus};
 pub use volunteer::{
-    PeerRelayConsent, VolunteerBandwidth, VolunteerMode, VolunteerSettings,
-    VolunteerSettingsFailure, VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent,
-    VolunteerTunnelNotification,
+    PeerRelayConsent, VolunteerMode, VolunteerSettings, VolunteerSettingsFailure,
+    VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent, VolunteerTunnelNotification,
 };
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a

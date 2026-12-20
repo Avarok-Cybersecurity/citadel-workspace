@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::limits::{VolunteerLimits, VolunteerLimitsError};
 use crate::proto::{PathClass, PathClasses};
 
 /// Whose traffic a volunteer forwards, and which volunteers an endpoint accepts. Never across
@@ -31,9 +32,7 @@ pub enum PeerRelayUse {
 #[serde(try_from = "UncheckedVolunteerRelayConfig")]
 pub struct VolunteerRelayConfig {
     enabled: bool,
-    max_tunnels: u16,
-    max_total_kbps: u32,
-    max_tunnel_kbps: u32,
+    limits: VolunteerLimits,
     classes: PathClasses,
     scope: RelayScope,
     idle_timeout: Duration,
@@ -43,12 +42,7 @@ pub struct VolunteerRelayConfig {
 /// Why a [`VolunteerRelayConfig`] was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VolunteerConfigError {
-    TunnelsOutOfRange(u16),
-    NoBandwidth,
-    TunnelAboveTotal {
-        tunnel_kbps: u32,
-        total_kbps: u32,
-    },
+    Limits(VolunteerLimitsError),
     NoControl,
     IdleTimeoutOutOfRange(Duration),
     NoRequests,
@@ -61,9 +55,7 @@ pub enum VolunteerConfigError {
 #[derive(Deserialize)]
 struct UncheckedVolunteerRelayConfig {
     enabled: bool,
-    max_tunnels: u16,
-    max_total_kbps: u32,
-    max_tunnel_kbps: u32,
+    limits: VolunteerLimits,
     classes: PathClasses,
     scope: RelayScope,
     idle_timeout: Duration,
@@ -76,9 +68,7 @@ impl TryFrom<UncheckedVolunteerRelayConfig> for VolunteerRelayConfig {
     fn try_from(u: UncheckedVolunteerRelayConfig) -> Result<Self, Self::Error> {
         let checked = match u.enabled {
             true => Self::new(
-                u.max_tunnels,
-                u.max_total_kbps,
-                u.max_tunnel_kbps,
+                u.limits,
                 u.classes,
                 u.scope,
                 u.idle_timeout,
@@ -86,9 +76,7 @@ impl TryFrom<UncheckedVolunteerRelayConfig> for VolunteerRelayConfig {
             )?,
             false => Self {
                 enabled: false,
-                max_tunnels: u.max_tunnels,
-                max_total_kbps: u.max_total_kbps,
-                max_tunnel_kbps: u.max_tunnel_kbps,
+                limits: u.limits,
                 classes: u.classes,
                 scope: u.scope,
                 idle_timeout: u.idle_timeout,
@@ -104,65 +92,49 @@ impl TryFrom<UncheckedVolunteerRelayConfig> for VolunteerRelayConfig {
 
 impl std::fmt::Display for VolunteerConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "invalid volunteer relay config: {self:?}")
+        match self {
+            Self::Limits(why) => write!(f, "invalid volunteer limits: {why}"),
+            other => write!(f, "invalid volunteer relay config: {other:?}"),
+        }
     }
 }
 
 impl VolunteerRelayConfig {
-    pub const MAX_TUNNELS: u16 = 16;
     pub const MIN_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
     pub const MAX_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 
     /// Volunteering off: no adverts, and every request is answered `Unavailable`.
     pub const DISABLED: Self = Self {
         enabled: false,
-        max_tunnels: 0,
-        max_total_kbps: 0,
-        max_tunnel_kbps: 0,
+        limits: VolunteerLimits::NONE,
         classes: PathClasses::NONE,
         scope: RelayScope::SameWorkspace,
         idle_timeout: Self::MIN_IDLE_TIMEOUT,
         requests_per_minute: 0,
     };
 
-    /// The owner's caps (decisions V12, 10): 4 tunnels, 5 Mbit/s in all and 2 Mbit/s a tunnel,
-    /// control, messages and files (calls are opt-in, V4), same workspace, a 60 s idle timeout and
-    /// 4 requests a minute from any one requester. No metered-network or battery limit.
+    /// The owner's defaults (decisions V12, 10): [`VolunteerLimits::DEFAULTS`], control, messages
+    /// and files (calls are opt-in, V4), same workspace, a 60 s idle timeout and 4 requests a
+    /// minute from any one requester. No metered-network or battery limit.
     pub const CONSERVATIVE: Self = Self {
         enabled: true,
-        max_tunnels: 4,
-        max_total_kbps: 5_000,
-        max_tunnel_kbps: 2_000,
+        limits: VolunteerLimits::DEFAULTS,
         classes: PathClasses::of(&[PathClass::Control, PathClass::Msg, PathClass::File]),
         scope: RelayScope::SameWorkspace,
         idle_timeout: Duration::from_secs(60),
         requests_per_minute: 4,
     };
 
-    /// An enabled volunteer with these caps, each checked. Control traffic must be carried: a
+    /// An enabled volunteer with these limits, each checked. Control traffic must be carried: a
     /// tunnel that cannot carry its own probes is never promoted.
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        max_tunnels: u16,
-        max_total_kbps: u32,
-        max_tunnel_kbps: u32,
+        limits: VolunteerLimits,
         classes: PathClasses,
         scope: RelayScope,
         idle_timeout: Duration,
         requests_per_minute: u16,
     ) -> Result<Self, VolunteerConfigError> {
-        if max_tunnels == 0 || max_tunnels > Self::MAX_TUNNELS {
-            return Err(VolunteerConfigError::TunnelsOutOfRange(max_tunnels));
-        }
-        if max_total_kbps == 0 || max_tunnel_kbps == 0 {
-            return Err(VolunteerConfigError::NoBandwidth);
-        }
-        if max_tunnel_kbps > max_total_kbps {
-            return Err(VolunteerConfigError::TunnelAboveTotal {
-                tunnel_kbps: max_tunnel_kbps,
-                total_kbps: max_total_kbps,
-            });
-        }
+        limits.check().map_err(VolunteerConfigError::Limits)?;
         if !classes.contains(PathClass::Control) {
             return Err(VolunteerConfigError::NoControl);
         }
@@ -174,9 +146,7 @@ impl VolunteerRelayConfig {
         }
         Ok(Self {
             enabled: true,
-            max_tunnels,
-            max_total_kbps,
-            max_tunnel_kbps,
+            limits,
             classes,
             scope,
             idle_timeout,
@@ -187,14 +157,8 @@ impl VolunteerRelayConfig {
     pub fn enabled(&self) -> bool {
         self.enabled
     }
-    pub fn max_tunnels(&self) -> u16 {
-        self.max_tunnels
-    }
-    pub fn max_total_kbps(&self) -> u32 {
-        self.max_total_kbps
-    }
-    pub fn max_tunnel_kbps(&self) -> u32 {
-        self.max_tunnel_kbps
+    pub fn limits(&self) -> &VolunteerLimits {
+        &self.limits
     }
     pub fn classes(&self) -> PathClasses {
         self.classes

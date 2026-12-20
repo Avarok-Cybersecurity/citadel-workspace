@@ -16,8 +16,22 @@ fn ask() -> TunnelAsk {
     }
 }
 
+/// `open` tunnels in all, none of them the requester's or the target's.
 fn decide(cfg: &VolunteerRelayConfig, open: usize, a: &TunnelAsk) -> Admission {
+    let open = OpenTunnels {
+        total: open,
+        requester: 0,
+        target: 0,
+    };
     admit(cfg, open, a, &mut RequestLimiter::default(), Duration::ZERO)
+}
+
+fn none_open() -> OpenTunnels {
+    OpenTunnels {
+        total: 0,
+        requester: 0,
+        target: 0,
+    }
 }
 
 fn refused(a: TunnelAsk) -> Admission {
@@ -126,12 +140,12 @@ fn every_request_counts_against_the_limit_whether_or_not_the_target_is_known() {
     };
     for _ in 0..cfg.requests_per_minute() {
         assert_eq!(
-            admit(&cfg, 0, &unknown, &mut limiter, Duration::ZERO),
+            admit(&cfg, none_open(), &unknown, &mut limiter, Duration::ZERO),
             Admission::Refuse(VolunteerRefusal::NotMyPeer)
         );
     }
     assert_eq!(
-        admit(&cfg, 0, &ask(), &mut limiter, Duration::ZERO),
+        admit(&cfg, none_open(), &ask(), &mut limiter, Duration::ZERO),
         Admission::Refuse(VolunteerRefusal::RateLimited),
         "probing unknown targets spent the allowance"
     );
@@ -174,4 +188,40 @@ fn the_unavailable_delay_spans_its_whole_window() {
             "{d:?}"
         );
     }
+}
+
+#[test]
+fn a_peer_already_at_its_tunnel_limit_is_refused_at_either_end() {
+    let mut limits = VolunteerLimits::DEFAULTS;
+    limits.network.tunnels = ResourceLimit {
+        total: 4,
+        per_peer: 2,
+    };
+    let idle = Duration::from_secs(60);
+    let classes = PathClasses::of(&[PathClass::Control, PathClass::Msg]);
+    let cfg =
+        VolunteerRelayConfig::new(limits, classes, RelayScope::SameWorkspace, idle, 4).unwrap();
+    let with = |requester, target| {
+        let open = OpenTunnels {
+            total: 2,
+            requester,
+            target,
+        };
+        admit(
+            &cfg,
+            open,
+            &ask(),
+            &mut RequestLimiter::default(),
+            Duration::ZERO,
+        )
+    };
+    assert_eq!(with(1, 1), Admission::Admit { classes });
+    assert_eq!(
+        with(2, 0),
+        Admission::Refuse(VolunteerRefusal::AtPeerTunnelCap)
+    );
+    assert_eq!(
+        with(0, 2),
+        Admission::Refuse(VolunteerRefusal::AtPeerTunnelCap)
+    );
 }

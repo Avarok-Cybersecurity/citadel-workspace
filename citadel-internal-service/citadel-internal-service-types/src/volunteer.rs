@@ -5,22 +5,12 @@
 //! no window is open; only `GetVolunteerSettings` and `SetVolunteerSettings`, from a window
 //! attached to the session, reach them.
 
+use citadel_types::proto::volunteer::VolunteerLimits;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
-
-/// How much of this connection volunteering may use in all.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[cfg_attr(feature = "typescript", ts(export))]
-pub enum VolunteerBandwidth {
-    Mbit1,
-    Mbit5,
-    Mbit20,
-}
 
 /// Whether this account forwards for its peers, and within what.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +18,9 @@ pub enum VolunteerBandwidth {
 #[cfg_attr(feature = "typescript", ts(export))]
 pub struct VolunteerMode {
     pub enabled: bool,
-    pub bandwidth: VolunteerBandwidth,
+    /// What this account gives, resource by resource, in all and to any one peer. Checked by the
+    /// agent against the core's bounds; a window cannot store limits the core would refuse.
+    pub limits: VolunteerLimits,
     /// Forward call audio and video too, which uses more bandwidth.
     pub help_with_calls: bool,
 }
@@ -37,7 +29,7 @@ impl VolunteerMode {
     /// Opt-in: an account that never chose volunteers for nobody.
     pub const OFF: Self = Self {
         enabled: false,
-        bandwidth: VolunteerBandwidth::Mbit5,
+        limits: VolunteerLimits::DEFAULTS,
         help_with_calls: false,
     };
 }
@@ -82,6 +74,10 @@ pub struct VolunteerSettingsInfo {
     pub settings: VolunteerSettings,
     /// Whether this agent can forward for peers at all; when not, the toggle is shown disabled.
     pub can_volunteer: bool,
+    /// The limits "Reset to defaults" restores: the core's documented preset.
+    pub defaults: VolunteerLimits,
+    /// The most each limit may be; a window bounds its inputs by these, the agent enforces them.
+    pub maxima: VolunteerLimits,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

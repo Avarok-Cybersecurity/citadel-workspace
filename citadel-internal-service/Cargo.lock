@@ -1488,6 +1488,7 @@ dependencies = [
  "sha3",
  "strum",
  "strum_macros",
+ "ts-rs",
  "uuid",
  "windows-sys 0.59.0",
  "zeroize",

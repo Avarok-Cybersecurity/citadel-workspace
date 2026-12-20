@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use super::{
     admit, Admission, LegState, Outbound, RequestLimiter, RttBucket, Step, TunnelAsk,
-    TunnelCloseReason, TunnelEnd, TunnelId, TunnelTable, VolunteerControl, VolunteerEvent,
-    VolunteerRefusal, VolunteerRelayConfig, WireAnswer,
+    TunnelCloseReason, TunnelEnd, TunnelId, TunnelOpenError, TunnelTable, VolunteerControl,
+    VolunteerEvent, VolunteerRefusal, VolunteerRelayConfig, WireAnswer,
 };
 use crate::proto::PathClasses;
 
@@ -77,7 +77,8 @@ impl VolunteerRole {
             all_at_version: view.all_at_version,
             outstanding_for_pair: self.outstanding(req.requester, req.target),
         };
-        let classes = match admit(cfg, table.len(), &ask, &mut self.limiter, now) {
+        let open = table.open_tunnels(req.requester, req.target);
+        let classes = match admit(cfg, open, &ask, &mut self.limiter, now) {
             Admission::Admit { classes } => classes,
             Admission::Refuse(reason) => return refused(&req, reason, entropy),
         };
@@ -86,6 +87,9 @@ impl VolunteerRole {
         };
         let (tunnel, end_a, end_c) = match table.open(req.requester, req.target, classes, now) {
             Ok(opened) => opened,
+            Err(TunnelOpenError::AtPeerTunnelCap) => {
+                return refused(&req, VolunteerRefusal::AtPeerTunnelCap, entropy)
+            }
             Err(_) => return refused(&req, VolunteerRefusal::AtTunnelCap, entropy),
         };
         let offer_id = self.next_offer;

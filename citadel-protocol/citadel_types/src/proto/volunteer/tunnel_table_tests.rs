@@ -77,9 +77,9 @@ fn a_tunnel_is_capped_at_its_rate_and_a_drop_charges_nothing() {
 
 #[test]
 fn the_volunteers_total_caps_every_tunnel_together() {
-    let mut t = table(); // 5 Mbit/s in all = 625 000 B/s
+    let mut t = table(); // 5 Mbit/s in all = 625 000 B/s; 250 000 B/s for any one peer
     let ends: Vec<_> = (0..3)
-        .map(|c| t.open(1, 10 + c, classes(), MS(0)).unwrap().1)
+        .map(|c| t.open(20 + c, 10 + c, classes(), MS(0)).unwrap().1)
         .collect();
     assert!(matches!(t.forward(ends[0], 250_000, MS(0)), Forward::To(_)));
     assert!(matches!(t.forward(ends[1], 250_000, MS(0)), Forward::To(_)));
@@ -143,16 +143,12 @@ fn lowering_the_cap_closes_the_newest_first() {
     let ids: Vec<_> = (0..4)
         .map(|c| t.open(1, 10 + c, classes(), MS(0)).unwrap().0)
         .collect();
-    let lower = VolunteerRelayConfig::new(
-        2,
-        5_000,
-        2_000,
-        classes(),
-        RelayScope::SameWorkspace,
-        Duration::from_secs(60),
-        4,
-    )
-    .unwrap();
+    let mut fewer = VolunteerLimits::DEFAULTS;
+    fewer.network.tunnels = ResourceLimit {
+        total: 2,
+        per_peer: 2,
+    };
+    let lower = super::tunnel_table_peer_tests::config(fewer);
     let closed = t.apply(&lower, MS(1));
     assert_eq!(
         closed.iter().map(|c| c.id).collect::<Vec<_>>(),

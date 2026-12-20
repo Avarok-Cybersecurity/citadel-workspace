@@ -4,13 +4,14 @@
 
 use crate::kernel::conversations::kv::{ConversationKv, HostKv};
 use crate::kernel::requests::HandledRequestResult;
-use crate::kernel::volunteer::{apply, store};
+use crate::kernel::volunteer::{apply, settings::node_settings, store};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, VolunteerSettings, VolunteerSettingsFailure,
     VolunteerSettingsInfo,
 };
+use citadel_sdk::prelude::volunteer_relay::VolunteerLimits;
 use citadel_sdk::prelude::Ratchet;
 use futures::future::BoxFuture;
 use uuid::Uuid;
@@ -62,6 +63,9 @@ pub(crate) async fn respond<'a>(
     if !attached {
         return failure("The session is not this connection's".to_string());
     }
+    if let Some(Err(why)) = set.map(node_settings) {
+        return failure(format!("These limits cannot be used: {why}"));
+    }
     let settled = match set {
         Some(settings) => match store::save(store, settings).await {
             Ok(()) => give(cid, settings)
@@ -78,6 +82,8 @@ pub(crate) async fn respond<'a>(
             request_id: Some(request_id),
             settings,
             can_volunteer: apply::CAN_VOLUNTEER,
+            defaults: VolunteerLimits::DEFAULTS,
+            maxima: VolunteerLimits::MAXIMA,
         }),
         Err(why) => failure(why),
     }

@@ -8,9 +8,10 @@ use crate::kernel::volunteer::store::{self, VOLUNTEER_KEY};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::in_memory::InMemoryInterface;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, PeerRelayConsent, VolunteerBandwidth,
-    VolunteerMode, VolunteerSettings,
+    InternalServiceRequest, InternalServiceResponse, PeerRelayConsent, VolunteerMode,
+    VolunteerSettings,
 };
+use citadel_sdk::prelude::volunteer_relay::{ResourceLimit, VolunteerLimits};
 use citadel_sdk::prelude::StackedRatchet;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -20,7 +21,7 @@ const ALICE: u64 = 42;
 const ON: VolunteerSettings = VolunteerSettings {
     mode: VolunteerMode {
         enabled: true,
-        bandwidth: VolunteerBandwidth::Mbit1,
+        limits: VolunteerLimits::DEFAULTS,
         help_with_calls: false,
     },
     relay_use: PeerRelayConsent::Never,
@@ -77,6 +78,14 @@ async fn an_attached_window_turns_it_on_and_the_session_is_given_it() {
     assert!(given.lock().is_empty(), "reading gives nothing");
     let saved = respond(&store, true, set(ON), giver(&given, false)).await;
     assert_eq!(settings(&saved), Some(ON), "{saved:?}");
+    let InternalServiceResponse::VolunteerSettings(info) = &saved else {
+        unreachable!()
+    };
+    assert_eq!(
+        (info.defaults, info.maxima),
+        (VolunteerLimits::DEFAULTS, VolunteerLimits::MAXIMA),
+        "the window resets to, and bounds its inputs by, the core's own values"
+    );
     assert_eq!(*given.lock(), vec![(ALICE, ON)]);
     assert_eq!(store::load(&store).await.unwrap(), ON, "kept in the store");
 }
@@ -103,6 +112,39 @@ async fn a_choice_the_session_could_not_take_is_a_failure_the_window_sees() {
     assert!(
         matches!(failed, InternalServiceResponse::VolunteerSettingsFailure(_)),
         "{failed:?}"
+    );
+}
+
+/// More bandwidth for any one peer than in all: the core's bounds, checked before anything is
+/// saved, so the window is told and the stored choice is what it was.
+#[tokio::test]
+async fn limits_outside_the_cores_bounds_are_refused_and_nothing_is_saved_or_given() {
+    let (store, given) = (MemoryKv::default(), Mutex::default());
+    let mut bad = ON;
+    bad.mode.limits.network.bandwidth_kbps = ResourceLimit {
+        total: 1_000,
+        per_peer: 2_000,
+    };
+    let refused = respond(&store, true, set(bad), giver(&given, false)).await;
+    let InternalServiceResponse::VolunteerSettingsFailure(failure) = &refused else {
+        panic!("{refused:?}")
+    };
+    assert!(
+        failure.message.contains("2000 kbit/s a peer"),
+        "{}",
+        failure.message
+    );
+    assert!(store.0.lock().get(VOLUNTEER_KEY).is_none());
+    assert!(given.lock().is_empty());
+    let mut off = bad;
+    off.mode.enabled = false;
+    let refused = respond(&store, true, set(off), giver(&given, false)).await;
+    assert!(
+        matches!(
+            refused,
+            InternalServiceResponse::VolunteerSettingsFailure(_)
+        ),
+        "limits are checked while off too, so turning it on cannot fail later: {refused:?}"
     );
 }
 

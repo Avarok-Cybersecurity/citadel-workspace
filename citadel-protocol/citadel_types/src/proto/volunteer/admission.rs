@@ -48,6 +48,16 @@ pub enum VolunteerRefusal {
     OutOfScope,
     ClassesNotOffered,
     AtTunnelCap,
+    /// The requester or the target already holds as many tunnels as any one peer may.
+    AtPeerTunnelCap,
+}
+
+/// The tunnels the volunteer has open: in all, and those the requester and the target are ends of.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct OpenTunnels {
+    pub total: usize,
+    pub requester: usize,
+    pub target: usize,
 }
 
 /// The decision.
@@ -88,12 +98,12 @@ impl WireAnswer {
     }
 }
 
-/// The volunteer's decision on `ask` at `now`, with `open_tunnels` already open. Counts the
+/// The volunteer's decision on `ask` at `now`, with `open` tunnels already open. Counts the
 /// request against the requester's limit before anything else is checked, so every request
 /// costs the same whether or not the volunteer knows the target.
 pub fn admit(
     cfg: &VolunteerRelayConfig,
-    open_tunnels: usize,
+    open: OpenTunnels,
     ask: &TunnelAsk,
     limiter: &mut RequestLimiter,
     now: Duration,
@@ -125,8 +135,12 @@ pub fn admit(
     if classes == control {
         return Admission::Refuse(ClassesNotOffered);
     }
-    if open_tunnels >= cfg.max_tunnels() as usize {
+    let tunnels = cfg.limits().network.tunnels;
+    if open.total >= tunnels.total as usize {
         return Admission::Refuse(AtTunnelCap);
+    }
+    if open.requester.max(open.target) >= tunnels.per_peer as usize {
+        return Admission::Refuse(AtPeerTunnelCap);
     }
     Admission::Admit { classes }
 }

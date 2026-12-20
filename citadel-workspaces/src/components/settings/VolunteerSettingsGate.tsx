@@ -1,8 +1,9 @@
 /**
- * Volunteer Mode and the consent to be carried by a volunteer, read once from the agent for the
- * session this window acts as, and saved through it. A change the agent refuses is reverted and
- * said in a toast that can try it again; a read that failed says so where the rows would be, and
- * can read again.
+ * The account's volunteer settings, read once from the agent for the session this window acts as
+ * and saved through it, for whatever is drawn from them: the Volunteer page, and the consent row
+ * in Privacy. A change the agent refuses is reverted and said in a toast that can try it again; a
+ * read that failed says so where the rows would be, and can read again. Nothing is drawn until
+ * the agent has answered.
  */
 import { useCallback, useRef } from 'react';
 import type { VolunteerSettings } from 'citadel-internal-service-wasm-client';
@@ -11,11 +12,17 @@ import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { VOLUNTEER_COPY } from '@/lib/volunteer/copy';
-import { useVolunteerSettings, type VolunteerState } from './use-volunteer-settings';
-import { VolunteerModeRow } from './VolunteerModeRow';
-import { PeerRelayConsentRow } from './PeerRelayConsentRow';
+import { useVolunteerSettings, type LimitBounds, type VolunteerState } from './use-volunteer-settings';
 
-export function VolunteerRows({ resolveCid }: { resolveCid: () => Promise<bigint | null> }): JSX.Element | null {
+/** The state once the agent has answered: settings and bounds are there. */
+export type HeldVolunteerState = VolunteerState & { settings: VolunteerSettings; bounds: LimitBounds };
+
+interface Props {
+  resolveCid: () => Promise<bigint | null>;
+  children: (held: HeldVolunteerState) => JSX.Element;
+}
+
+export function VolunteerSettingsGate({ resolveCid, children }: Props): JSX.Element | null {
   const { toast } = useToast();
   const onSaved: (held: VolunteerSettings) => void = useCallback((held: VolunteerSettings): void => { toast({ title: 'Settings saved', description: VOLUNTEER_COPY.saved(held.mode.enabled) }); }, [toast]);
   // The toast's retry sends what was attempted through the hook's latest update.
@@ -28,11 +35,6 @@ export function VolunteerRows({ resolveCid }: { resolveCid: () => Promise<bigint
   if (state.error !== null) {
     return <RecoveryNotice recovery={recovery('panel.unreadable', { retry: async (): Promise<void> => { state.reread(); } })} message={state.error} />;
   }
-  if (state.settings === null) return null;
-  return (
-    <>
-      <VolunteerModeRow settings={state.settings} canVolunteer={state.canVolunteer} activity={state.activity} saving={state.saving} onChange={state.update} />
-      <PeerRelayConsentRow settings={state.settings} saving={state.saving} onChange={state.update} />
-    </>
-  );
+  if (state.settings === null || state.bounds === null) return null;
+  return children({ ...state, settings: state.settings, bounds: state.bounds });
 }

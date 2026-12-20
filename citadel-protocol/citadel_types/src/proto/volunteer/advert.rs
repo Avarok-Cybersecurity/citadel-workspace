@@ -11,7 +11,7 @@ pub const ADVERT_INTERVAL: Duration = Duration::from_secs(30);
 
 /// The headroom left with `open` of the config's tunnels in use.
 pub fn headroom(cfg: &VolunteerRelayConfig, open: usize) -> Headroom {
-    let max = cfg.max_tunnels() as usize;
+    let max = cfg.limits().network.tunnels.total as usize;
     let free = max.saturating_sub(open);
     if free == 0 {
         Headroom::Low
