@@ -41,7 +41,18 @@ describe('a known agent this page could not reach', () => {
     expect(within(dialog).getByText(COPY.sentence)).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByTestId('connection-primary')).toHaveTextContent(COPY.tryAgain));
     expect(within(dialog).queryByText(AGENT_SETUP_COPY.modal.howToInstall)).toBeNull();
-    expect(within(dialog).queryByRole('link', { name: /Download/ })).toBeNull();
+    expect(within(within(dialog).getByTestId('connection-actions')).queryByRole('link', { name: /Download/ })).toBeNull();
+  });
+
+  // The record that an agent answered here outlives an uninstall, so this dialog can stand for good.
+  // Control: `advanced: 'none'` on menu-bar-recovery (connection-states.ts) -> no toggle, no download.
+  it('still offers this computer\'s installer, behind Advanced, for an agent that was removed', async () => {
+    const dialog: HTMLElement = await open();
+    const advanced: HTMLElement = within(dialog).getByTestId('agent-setup-advanced-toggle');
+    const download: HTMLElement = within(advanced).getByRole('link', { name: AGENT_SETUP_COPY.modal.buttons.mac });
+    expect(download).not.toBeVisible();
+    await act(async () => { fireEvent.click(within(advanced).getByText(AGENT_SETUP_COPY.advanced.toggle)); });
+    expect(download).toBeVisible();
   });
 
   it('warns, beside the takeover, when this browser\'s copy of the accounts is old, and not when it is fresh', async () => {
