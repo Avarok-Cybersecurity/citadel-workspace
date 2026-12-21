@@ -25,13 +25,13 @@ export const UNCHOSEN: VolunteerSettings = {
   relay_use: 'workspace',
 };
 
-/** `inPage`: an in-page agent, whose forwarding pauses in a background tab. */
-export interface FakeAgent { canVolunteer: boolean; refuse: boolean; failReads?: number; inPage?: boolean }
+/** `inPage`: an in-page agent, whose forwarding pauses in a background tab; `holds`: what it starts with (UNCHOSEN). */
+export interface FakeAgent { canVolunteer: boolean; refuse: boolean; failReads?: number; inPage?: boolean; holds?: VolunteerSettings }
 
 export function fakeAgent(opts: FakeAgent): Asked {
   let failReads: number = opts.failReads ?? 0;
   const asked: Asked = [];
-  let held: unknown = UNCHOSEN;
+  let held: unknown = opts.holds ?? UNCHOSEN;
   registerConversationSender(async (request: Record<string, unknown>): Promise<void> => {
     const [variant, body] = Object.entries(request)[0] as [string, Record<string, unknown>];
     asked.push([variant, body]);

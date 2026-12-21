@@ -60,6 +60,10 @@ const RENDERED_INDIRECTLY = new Map([
   ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],
   ['SignInAgain', 'LazyTakeoverSignIn.ts lazy-imports it, rendered as <LazyTakeoverSignIn>'],
   ['RemovedContactsDialog', 'contacts/lazy-removed-contacts.ts lazy-imports it, rendered in WorkspaceApp as <LazyRemovedContactsDialog>'],
+  // Loaded by import() after first paint, so the announcements are on no page's critical path.
+  ['AppNewFeatures', 'new-features/NewFeaturesInBackground.tsx imports it, rendered as <Features /> in AppLayout'],
+  // A feature's Source: new-features/registry.ts lists it, and NewFeaturesHost.tsx's Collect renders it as <first.Source.
+  ['VolunteerInviteSource', 'new-features/registry.ts FEATURE_ANNOUNCEMENTS, rendered by NewFeaturesHost.tsx as <first.Source'],
 ]);
 
 const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);

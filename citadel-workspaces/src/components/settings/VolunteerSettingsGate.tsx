@@ -22,7 +22,11 @@ interface Props {
   children: (held: HeldVolunteerState) => JSX.Element;
 }
 
-export function VolunteerSettingsGate({ resolveCid, children }: Props): JSX.Element | null {
+/**
+ * The settings with the one way a change is reported: a saved toast, or a failed one that can try
+ * again. For the gate below, and for anything else that changes Volunteer Mode (the invitation).
+ */
+export function useToastedVolunteerSettings(resolveCid: () => Promise<bigint | null>): VolunteerState {
   const { toast } = useToast();
   const onSaved: (held: VolunteerSettings) => void = useCallback((held: VolunteerSettings): void => { toast({ title: 'Settings saved', description: VOLUNTEER_COPY.saved(held.mode.enabled) }); }, [toast]);
   // The toast's retry sends what was attempted through the hook's latest update.
@@ -32,6 +36,11 @@ export function VolunteerSettingsGate({ resolveCid, children }: Props): JSX.Elem
   }, []);
   const state: VolunteerState = useVolunteerSettings(resolveCid, onSaved, onFailed);
   update.current = state.update;
+  return state;
+}
+
+export function VolunteerSettingsGate({ resolveCid, children }: Props): JSX.Element | null {
+  const state: VolunteerState = useToastedVolunteerSettings(resolveCid);
   if (state.error !== null) {
     return <RecoveryNotice recovery={recovery('panel.unreadable', { retry: async (): Promise<void> => { state.reread(); } })} message={state.error} />;
   }
