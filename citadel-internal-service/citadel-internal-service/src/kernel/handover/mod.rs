@@ -25,9 +25,9 @@ mod side_superseded;
 mod single_port;
 mod standby;
 mod takeover;
+mod unreadable;
 mod unsent;
 mod unsent_superseded;
-mod unreadable;
 
 use citadel_internal_service_types::{HandoverRefusal, LeaseHolder};
 
