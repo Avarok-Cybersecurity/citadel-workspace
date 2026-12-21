@@ -37,7 +37,12 @@ async fn run_for(window: Duration) {
 #[citadel_io::tokio::test(start_paused = true)]
 async fn readings_run_only_while_wanted_and_at_a_bounded_rate() {
     let cell = P2pPathCell::server_relayed();
-    let epoch = cell.standby_slot().kept(P2pPath::Turn, None);
+    let epoch = cell.standby_slot().kept(
+        P2pRoute::Turn {
+            relayed_both: false,
+        },
+        None,
+    );
     let counters = Counters::default();
     let reads = counters.0.clone();
     let task = citadel_io::tokio::spawn(measure_until_changed(cell.clone(), counters, epoch));

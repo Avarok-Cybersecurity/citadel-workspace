@@ -9,7 +9,7 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 
 use super::end::OpenedPath;
 use super::proof::{PeerProof, RouteProof};
-use super::prover::{promote_when_proven, ProbedRoute};
+use super::prover::{promote_when_proven, CarriedAs, ProbedRoute};
 use crate::proto::link::p2p::stream_end::{carry_stream, CarriedStream};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::safe_split_stream;
@@ -35,6 +35,7 @@ pub(super) struct CandidateFacts {
     pub(super) from_listener: bool,
     pub(super) security: SessionSecuritySettings,
     pub(super) peer_proof: PeerProof,
+    pub(super) carried_as: CarriedAs,
 }
 
 /// Starts carrying `opened` as a candidate and makes it the connection's route once it is proven;
@@ -62,6 +63,7 @@ where
         from_listener,
         security,
         peer_proof,
+        carried_as,
     } = facts;
     let session_cid = session.session_cid.get().ok_or(StageFailure::SessionGone)?;
     let (sink, source) = safe_split_stream(stream);
@@ -93,7 +95,7 @@ where
             .endpoint_container
             .as_mut()
             .ok_or(StageFailure::SessionGone)?;
-        endpoint.direct_probe = Some(DirectProbeLink {
+        endpoint.direct_probe.push(DirectProbeLink {
             route_id,
             stream: primary_tx.clone(),
             answers: answers_tx,
@@ -156,9 +158,10 @@ where
         answers,
         ended,
     };
-    promote_when_proven(&session, remote, probed).await?;
+    promote_when_proven(&session, remote, probed, carried_as).await?;
 
-    if let Some(datagrams) = datagrams {
+    // A standby's datagrams stay unused: the connection's datagram channel is its route's.
+    if let (Some(datagrams), CarriedAs::Route) = (datagrams, carried_as) {
         let datagrams =
             super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
         let target = VirtualConnectionType::LocalGroupPeer {

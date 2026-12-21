@@ -19,4 +19,9 @@ echo "Running WASM P2P integration tests in headless Chrome..."
 cd /usr/src/app/citadel_sdk
 wasm-pack test --headless --chrome --release \
   -- --locked --no-default-features --test wasm_p2p_connect
+
+# Built with nat-lab: the warm standby opens only in the release the lab build claims.
+echo "Running the WASM warm-standby test in headless Chrome..."
+wasm-pack test --headless --chrome --release \
+  -- --locked --no-default-features --features nat-lab --test wasm_p2p_standby
 echo "WASM P2P integration tests passed!"

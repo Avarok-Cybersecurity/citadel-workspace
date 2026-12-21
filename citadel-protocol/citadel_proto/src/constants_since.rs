@@ -154,6 +154,11 @@ pub const P2P_RESUME_SINCE: (u8, u8, u8) = (0, 12, 16);
 /// activation, and it opens only in the release that ships server, agent and SDK together (V13).
 pub const PEER_RELAY_SINCE: (u8, u8, u8) = (0, 12, 18);
 
+/// A WebRTC pair on a direct route keeps a relay-only route warm beside it, which replaces the
+/// direct one at once when it is lost (`state_container::live_standby`). Opens in the release
+/// that opens volunteer relaying, and only with it.
+pub const WEBRTC_STANDBY_SINCE: (u8, u8, u8) = PEER_RELAY_SINCE;
+
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).
 pub const LINK_MODE_SINCE: (u8, u8, u8) = (0, 12, 4);

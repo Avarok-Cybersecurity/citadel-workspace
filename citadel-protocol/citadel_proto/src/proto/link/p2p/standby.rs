@@ -58,11 +58,7 @@ pub(crate) struct UdpRevival {
 
 impl RouteRevival {
     pub(crate) fn leg(&self) -> P2pPath {
-        match self.route {
-            P2pRoute::Direct => P2pPath::Direct,
-            P2pRoute::Turn { .. } => P2pPath::Turn,
-            P2pRoute::PeerRelay => P2pPath::PeerRelay,
-        }
+        self.route.path()
     }
 
     /// Whether the route's QUIC connection is still open.

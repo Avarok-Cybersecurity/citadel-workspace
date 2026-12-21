@@ -55,9 +55,11 @@ use crate::proto::peer::p2p_plan::P2pPlan;
 use crate::proto::peer::p2p_rearm;
 use crate::proto::peer::p2p_release;
 use crate::proto::peer::p2p_retry::{wait_for_shared_fall_back, Retry, RetryEnd, Schedule};
+use crate::proto::peer::p2p_standby_open;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::peer::webrtc_path::transports::{self, DirectTransports, PathTransport};
+use crate::proto::peer::webrtc_path::CarriedAs;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 
@@ -256,19 +258,21 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         }
 
         let plan = std::sync::Mutex::new(plan);
-        let attempt = |sync_instant: Instant, udp_mode: UdpMode, coordinating_since: Instant| {
+        // One hole punch on the plan as it stands, its route kept as `carried_as` says: `None`
+        // once the session is gone, or for a standby when the plan has no relay to keep it on.
+        let punch = |sync_instant: Instant, udp_mode: UdpMode, carried_as: CarriedAs| {
             let session = CitadelSession::upgrade_weak(&weak_session);
             let app = app.clone();
             let plan = super::p2p_plan_refresh::current_plan(&plan, session.as_ref(), peer_cid);
+            let plan = match carried_as {
+                CarriedAs::Route => Some(plan),
+                CarriedAs::Standby => p2p_standby_open::standby_plan(&plan),
+            };
             let peer_nat_info = peer_nat_info.clone();
             let endpoint_ratchet = endpoint_ratchet.clone();
-            let (number, publish, outcomes) = (next_attempt(), &publish, &outcomes);
             async move {
-                let Some(session) = session else {
-                    return false;
-                };
-                let coordination = coordinating_since.elapsed();
-                let report = T::p2p_hole_punch(
+                let (session, plan) = (session?, plan?);
+                let punched = T::p2p_hole_punch(
                     session,
                     peer_connection_type,
                     ticket,
@@ -282,12 +286,41 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
                     session_security_settings,
                     plan,
                     transport,
-                )
-                .await;
+                    carried_as,
+                );
+                Some(punched.await)
+            }
+        };
+        let attempt = |sync_instant: Instant, udp_mode: UdpMode, coordinating_since: Instant| {
+            let punched = punch(sync_instant, udp_mode, CarriedAs::Route);
+            let (number, publish, outcomes) = (next_attempt(), &publish, &outcomes);
+            async move {
+                let coordination = coordinating_since.elapsed();
+                let Some(report) = punched.await else {
+                    return false;
+                };
                 let attached = report.route.is_some();
                 publish(outcomes.outcome(number, coordination, report));
                 attached
             }
+        };
+        // Beside each direct route the pair keeps a relayed one warm, when both ends can.
+        let standby = || async {
+            if p2p_standby_open::exchanges(&transport, peer_protocol_version) {
+                let has_relay = {
+                    let plan = plan
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    p2p_standby_open::standby_plan(&plan).is_some()
+                };
+                let wanted = p2p_standby_open::wants(cell.get(), has_relay);
+                p2p_standby_open::agree_and_open(&app, peer_cid, wanted, || async {
+                    let punched = punch(Instant::now(), udp_mode, CarriedAs::Standby).await;
+                    punched.is_some_and(|report| report.route.is_some())
+                })
+                .await;
+            }
+            std::future::pending::<std::convert::Infallible>().await
         };
 
         let slot = cell.rearm();
@@ -312,6 +345,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
                 let fell_back = citadel_io::tokio::select! {
                     fell_back = wait_for_shared_fall_back(&cell, &app, &cut) => fell_back,
                     never = p2p_release::release_when_due(&cell, &cut) => match never {},
+                    never = standby() => match never {},
                 };
                 if !fell_back {
                     return;

@@ -158,6 +158,7 @@ pub(crate) mod inbound_group_bounds;
 mod inbound_transfer;
 #[cfg(not(target_family = "wasm"))]
 mod link_resend;
+mod live_standby;
 mod liveness;
 mod monitoring;
 mod outbound_group_expiry;
@@ -472,17 +473,17 @@ impl<R: Ratchet> VirtualConnection<R> {
 
 pub struct EndpointChannelContainer<R: Ratchet> {
     pub(crate) direct_p2p_remote: Option<DirectP2PRemote>,
-    /// A route a move left, kept open and carrying nothing while a call holds the connection
-    /// (`warm_standby`).
-    #[cfg(not(target_family = "wasm"))]
+    /// A route kept open and carrying nothing beside the current one, to replace it when it is
+    /// lost: one a move left (`warm_standby`), or a browser pair's relayed route (`live_standby`).
     pub(crate) warm_standby: Option<DirectP2PRemote>,
     /// Shared with the application's `PeerChannel`.
     pub(crate) p2p_path: P2pPathCell,
     /// Messages sent over the direct route and not yet acknowledged, re-sent when that route ends.
     pub(crate) link_journal: SharedJournal,
-    /// The direct route under probe (a candidate not yet carrying traffic, or the promoted
-    /// route), where probes are answered and answers delivered. See `peer::direct_probe`.
-    pub(crate) direct_probe: Option<crate::proto::peer::direct_probe_link::DirectProbeLink>,
+    /// The direct routes under probe (a candidate not yet carrying traffic, the promoted route,
+    /// and a standby), where probes are answered and answers delivered. See
+    /// `peer::direct_probe`.
+    pub(crate) direct_probe: Vec<crate::proto::peer::direct_probe_link::DirectProbeLink>,
     pub(crate) ratchet_manager: ProtocolRatchetManager<R>,
     pub(crate) channel_signal: Option<NodeResult<R>>,
     to_ordered_local_channel:

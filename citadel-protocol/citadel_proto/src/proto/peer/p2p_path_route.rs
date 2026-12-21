@@ -3,6 +3,17 @@
 
 use super::*;
 
+impl P2pRoute {
+    /// The path this route is on.
+    pub(crate) fn path(self) -> P2pPath {
+        match self {
+            P2pRoute::Direct => P2pPath::Direct,
+            P2pRoute::Turn { .. } => P2pPath::Turn,
+            P2pRoute::PeerRelay => P2pPath::PeerRelay,
+        }
+    }
+}
+
 impl P2pPathCell {
     /// The bytes this connection has sent and received on each path so far, across every route
     /// it has had. Monotonic.

@@ -133,6 +133,7 @@ pub(crate) mod p2p_select_driver;
 pub(crate) mod p2p_select_paths;
 pub(crate) mod p2p_select_standby;
 pub(crate) mod p2p_standby;
+pub(crate) mod p2p_standby_open;
 pub(crate) mod p2p_volunteer_slot;
 
 /// Per-attempt outcomes of the P2P path campaign (which path won, and why the others did not)
@@ -148,7 +149,6 @@ pub(crate) mod link_journal;
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;
 pub(crate) mod pair_role;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod route_move;
 
 pub(crate) mod p2p_ice_plan;

@@ -50,7 +50,12 @@ fn sample(at: Duration, rtt_ms: u64) -> LinkSample {
 #[test]
 fn a_reading_counts_only_while_wanted_and_a_dropped_want_forgets_the_figure() {
     let slot = StandbySlot::default();
-    let epoch = slot.kept(P2pPath::Turn, Some(relay("turn1")));
+    let epoch = slot.kept(
+        P2pRoute::Turn {
+            relayed_both: false,
+        },
+        Some(relay("turn1")),
+    );
     assert_eq!(slot.observe(epoch, |at| sample(at, 40)), Some(false));
     assert_eq!((slot.reads(), slot.measurement().samples), (0, 0));
     slot.set_wanted(true);
@@ -75,13 +80,18 @@ fn a_reading_counts_only_while_wanted_and_a_dropped_want_forgets_the_figure() {
 fn only_a_standby_on_the_named_relay_is_drained() {
     let slot = StandbySlot::default();
     assert!(!slot.drain_if_on(&relay("turn1"), DrainReason::PolicyChange));
-    slot.kept(P2pPath::Turn, Some(relay("turn1")));
+    slot.kept(
+        P2pRoute::Turn {
+            relayed_both: false,
+        },
+        Some(relay("turn1")),
+    );
     assert!(!slot.drain_if_on(&relay("turn2"), DrainReason::PolicyChange));
     assert_eq!(slot.drained(), None);
     assert!(slot.drain_if_on(&relay("turn1"), DrainReason::PolicyChange));
     assert_eq!(slot.drained(), Some(DrainReason::PolicyChange));
     // A new standby starts undrained.
-    slot.kept(P2pPath::Direct, None);
+    slot.kept(P2pRoute::Direct, None);
     assert_eq!(slot.drained(), None);
     assert!(!slot.drain_if_on(&relay("turn1"), DrainReason::PolicyChange));
 }

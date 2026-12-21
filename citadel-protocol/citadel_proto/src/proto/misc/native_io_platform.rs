@@ -15,7 +15,6 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::udp_hole_puncher::{
     EndpointHolePunchExt, PunchBudget, STANDALONE_ATTEMPT_TIMEOUT,
 };
-use citadel_wire::udp_traversal::webrtc_types::RtcRole;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::RelativeNodeType;
 
@@ -37,6 +36,7 @@ use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::peer::webrtc_path::attempt::WebRtcAttempt;
 use crate::proto::peer::webrtc_path::transports::PathTransport;
+use crate::proto::peer::webrtc_path::CarriedAs;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualTargetType;
@@ -145,6 +145,7 @@ impl PlatformOps for NativeIO {
         session_security_settings: SessionSecuritySettings,
         plan: P2pPlan,
         transport: PathTransport,
+        carried_as: CarriedAs,
     ) -> impl std::future::Future<Output = AttemptReport> + ContextRequirements {
         async move {
             if plan.is_server_only() {
@@ -157,20 +158,18 @@ impl PlatformOps for NativeIO {
                     proof: peer_proof, ..
                 } => {
                     let tls = session.client_config.config.clone();
-                    let attempt = WebRtcAttempt {
+                    let attempt = WebRtcAttempt::new(
                         session,
                         peer_connection_type,
                         ticket,
                         app,
                         peer_cid,
-                        role: match node_type {
-                            RelativeNodeType::Initiator => RtcRole::Initiator,
-                            RelativeNodeType::Receiver => RtcRole::Responder,
-                        },
+                        node_type,
                         udp_mode,
-                        security: session_security_settings,
+                        session_security_settings,
                         peer_proof,
-                    };
+                        carried_as,
+                    );
                     return super::native_rtc::run(attempt, &plan, tls).await;
                 }
             };

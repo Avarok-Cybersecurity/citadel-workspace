@@ -17,6 +17,15 @@ use crate::proto::peer::p2p_outcome::StageFailure;
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::session::CitadelSession;
 
+/// What a proven candidate becomes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CarriedAs {
+    /// The connection's route.
+    Route,
+    /// The connection's warm standby, beside its route (`state_container::live_standby`).
+    Standby,
+}
+
 /// A candidate, or the route it became: where it is, and how its answers and its end arrive.
 pub(super) struct ProbedRoute {
     pub(super) peer_cid: u64,
@@ -40,12 +49,13 @@ fn first_nonce(proof: &RouteProof) -> u64 {
 }
 
 /// Probes the candidate `remote` until its probe comes back, then makes it the connection's
-/// route and keeps watching it. Without an answer within the probe timeout the candidate is
-/// dropped (closing its channel) and traffic stays on the relay.
+/// route, or its standby, as `carried_as` says, and keeps watching it. Without an answer within
+/// the probe timeout the candidate is dropped (closing its channel) and traffic stays where it is.
 pub(super) async fn promote_when_proven<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     remote: DirectP2PRemote,
     mut route: ProbedRoute,
+    carried_as: CarriedAs,
 ) -> Result<(), StageFailure> {
     let started = Instant::now();
     let probe = DirectProbe::new(
@@ -54,12 +64,15 @@ pub(super) async fn promote_when_proven<R: Ratchet, T: PlatformOps>(
         Duration::ZERO,
     );
     let promoted = match prove(session, probe, &mut route, started).await {
-        Ok(probe) => attach(session, remote, &route).map(|()| probe),
+        Ok(probe) => match carried_as {
+            CarriedAs::Route => attach(session, remote, &route).map(|()| probe),
+            CarriedAs::Standby => keep(session, remote, &route).map(|()| probe),
+        },
         Err(failure) => Err(failure),
     };
     match promoted {
         Ok(probe) => {
-            log::info!(target: "citadel", "[WebRTC P2P] a probe to {} came back over the data channel; it now carries the connection", route.peer_cid);
+            log::info!(target: "citadel", "[WebRTC P2P] a probe to {} came back over the data channel; it is now the connection's {carried_as:?}", route.peer_cid);
             spawn!(watch(session.clone(), probe, route, started));
             Ok(())
         }
@@ -136,7 +149,22 @@ fn attach<R: Ratchet, T: PlatformOps>(
     Ok(())
 }
 
-/// Watches a promoted route until it ends or stops delivering, then demotes it.
+/// Keeps a proven route as the connection's warm standby.
+fn keep<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    remote: DirectP2PRemote,
+    route: &ProbedRoute,
+) -> Result<(), StageFailure> {
+    let kept = inner_mut_state!(session.state_container).keep_live_standby(
+        route.peer_cid,
+        remote,
+        route.path,
+    );
+    kept.then_some(()).ok_or(StageFailure::SessionGone)
+}
+
+/// Watches a proven route until it ends or stops delivering, then lets it go: a standby is
+/// forgotten, a current route is replaced by its standby or falls back to the relay.
 async fn watch<R: Ratchet, T: PlatformOps>(
     session: CitadelSession<R, T>,
     mut probe: DirectProbe,
@@ -155,8 +183,12 @@ async fn watch<R: Ratchet, T: PlatformOps>(
             }
             _ = &mut route.ended => break,
             _ = sleep(tick(policy)) => {
-                let oldest = inner_state!(session.state_container)
-                    .journal_for(route.peer_cid)
+                // Only the route carrying the messages answers for their acks.
+                let state = inner_state!(session.state_container);
+                let oldest = state
+                    .carries(route.peer_cid, route.route_id)
+                    .then(|| state.journal_for(route.peer_cid))
+                    .flatten()
                     .and_then(|journal| journal.lock().oldest_wait(Instant::now()));
                 probe.on_tick(started.elapsed(), oldest)
             }
@@ -170,9 +202,11 @@ async fn watch<R: Ratchet, T: PlatformOps>(
                 times.sent(nonce, Instant::now());
             }
             ProbeStep::Demote(reason) => {
-                log::warn!(target: "citadel", "[WebRTC P2P] the data channel to {} stopped delivering ({reason:?}); demoting it to the relay", route.peer_cid);
-                let _ = inner_mut_state!(session.state_container)
-                    .fall_back_to_server_relay(route.peer_cid, route.route_id);
+                log::warn!(target: "citadel", "[WebRTC P2P] the data channel to {} stopped delivering ({reason:?}); letting it go", route.peer_cid);
+                let mut state = inner_mut_state!(session.state_container);
+                if !state.standby_took_loss(route.peer_cid, route.route_id) {
+                    let _ = state.fall_back_to_server_relay(route.peer_cid, route.route_id);
+                }
                 break;
             }
             ProbeStep::Wait | ProbeStep::Promote | ProbeStep::Abandon => {}

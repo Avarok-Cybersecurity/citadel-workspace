@@ -74,12 +74,12 @@ where
 
         let mut state_container = inner_mut_state!(sess.state_container);
         // A warm standby that ends is only forgotten; a lost route with a warm standby is
-        // replaced by it at once (`link::p2p::standby`).
+        // replaced by it at once (`live_standby`, `link::p2p::standby`).
+        if state_container.standby_took_loss(peer_cid, route_id) {
+            return res;
+        }
         #[cfg(not(target_family = "wasm"))]
         {
-            if state_container.forget_standby(peer_cid, route_id) {
-                return res;
-            }
             if let Some(promoted) = state_container.promote_warm_standby(peer_cid, route_id) {
                 drop(state_container);
                 promoted.revive(&sess);

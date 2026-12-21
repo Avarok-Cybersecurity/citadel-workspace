@@ -1,5 +1,6 @@
 //! The warm standby route of a peer connection (topology P3c) on the state container: kept,
-//! released, forgotten when it ends, and promoted when the connection's current route is lost.
+//! released, and promoted when the connection's current route is lost (forgotten when it ends:
+//! `live_standby`).
 //!
 //! Promotion is the reverse of a move's make-before-break, done by each end alone: the standby
 //! is already open, bound to the pair's session and carrying the peer's keep-alives, so it takes
@@ -30,13 +31,13 @@ impl<R: Ratchet> StateContainerInner<R> {
             route_move::stop(route);
             return None;
         };
-        let (leg, relay) = (revival.leg(), revival.quality.relay.relay.clone());
+        let (on, relay) = (revival.route, revival.quality.relay.relay.clone());
         let conn = revival.quic.clone();
         if let Some(previous) = endpoint.warm_standby.replace(route) {
             route_move::stop(previous);
         }
         let cell = endpoint.p2p_path.clone();
-        let epoch = cell.standby_slot().kept(leg, relay);
+        let epoch = cell.standby_slot().kept(on, relay);
         crate::proto::link::p2p::standby::measure(cell, conn, epoch);
         Some(epoch)
     }
@@ -47,23 +48,6 @@ impl<R: Ratchet> StateContainerInner<R> {
         let standby = endpoint.warm_standby.take()?;
         endpoint.p2p_path.standby_slot().cleared();
         Some(standby)
-    }
-
-    /// The route `route_id` ended: forgets it if it was the standby. `true` when it was.
-    pub(crate) fn forget_standby(&mut self, peer_cid: u64, route_id: u64) -> bool {
-        let Ok(endpoint) = self.get_endpoint_container_mut(peer_cid) else {
-            return false;
-        };
-        let was = endpoint
-            .warm_standby
-            .as_ref()
-            .is_some_and(|standby| standby.route_id == route_id);
-        if was {
-            drop(endpoint.warm_standby.take());
-            endpoint.p2p_path.standby_slot().cleared();
-            log::info!(target: "citadel", "The warm standby route to peer {peer_cid} ended");
-        }
-        was
     }
 
     /// The route `route_id` to `peer_cid` was lost: when it is the connection's current route,
