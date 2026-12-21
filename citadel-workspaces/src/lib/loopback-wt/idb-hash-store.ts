@@ -4,11 +4,12 @@
  * Kept apart from the agent's own store so clearing one never takes the other with it.
  */
 import type { HashRecordPort, StoredHashes } from './hash-store';
+import { ANSWERED_RECORD } from './answered-record.mjs';
 
-const DB: string = 'citadel-loopback-wt';
-const STORE: string = 'hashes';
+const DB: string = ANSWERED_RECORD.db;
+const STORE: string = ANSWERED_RECORD.store;
 const KEY: string = 'installed-agent';
-const ANSWERED_KEY: string = 'installed-agent-answered';
+const ANSWERED_KEY: string = ANSWERED_RECORD.key;
 
 function openDb(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

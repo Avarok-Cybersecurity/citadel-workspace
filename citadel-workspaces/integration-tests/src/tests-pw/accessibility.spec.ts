@@ -30,6 +30,7 @@ import { config } from '../lib/config.js';
 import { pressUntilOpened, type WizardOpening } from '../lib/open-registration.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
+import { forgetInstalledAgentAnswered } from '../lib/installed-agent-answered.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -323,6 +324,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   test('connection-failure modal, including the agent download offer', async ({ page }) => {
     await page.route(IN_PAGE_AGENT_BINARY, (route) => route.abort());
     await page.routeWebSocket('**/ws', (ws) => ws.close());
+    await forgetInstalledAgentAnswered(page);
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     const dialog: Locator = page.getByTestId('connection-retry-modal');
     await expect(dialog).toBeVisible({ timeout: 120_000 });
@@ -333,6 +335,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
 
   test('landing page running the in-page agent, with the agent download offer', async ({ page }) => {
     await page.routeWebSocket('**/ws', (ws) => ws.close());
+    await forgetInstalledAgentAnswered(page);
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await expect(page.getByTestId('agent-download-chip-link')).toBeVisible({ timeout: 120_000 });
     // Asked once the chip proves the page is up, so the absence is a reading, not an instant pass.
