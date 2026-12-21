@@ -810,6 +810,16 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* Above whatever the page keeps at its bottom (the first screen's legal links publish
+   --page-bottom-room): a toast never covers them. Sonner places a desktop toaster with
+   `bottom: var(--offset-bottom)`, which it sets inline, hence !important. Its own 24px stays the
+   least. A phone's toasts come from the top (ui/sonner.tsx). */
+@media (min-width: 768px) {
+  [data-sonner-toaster][data-y-position='bottom'] {
+    --offset-bottom: calc(var(--page-bottom-room, 0px) + 24px) !important;
+  }
+}
+
 /* A legal page printed or saved as a PDF is black on white whatever the screen theme is. The theme
    tokens are not redeclared here: the contrast gates read each one exactly twice, light then dark. */
 @media print {

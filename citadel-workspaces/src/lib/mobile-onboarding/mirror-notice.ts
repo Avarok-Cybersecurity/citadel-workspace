@@ -44,6 +44,8 @@ export interface MirrorNoticeFacts {
   /** When the mirrors began failing (ms since the epoch); null while they are not. */
   readonly failingSinceMs: number | null;
   readonly updateInFlight: boolean;
+  /** The update banner (lib/update/update-surface.ts) is showing: it says the update, so this says nothing. */
+  readonly updateBannerShown: boolean;
   readonly nowMs: number;
   /** How long a failure with no update behind it must last before it is said. */
   readonly graceMs: number;
@@ -52,7 +54,7 @@ export interface MirrorNoticeFacts {
 }
 
 export function mirrorNotice(facts: MirrorNoticeFacts): MirrorNotice {
-  if (!facts.failing) return 'none';
+  if (!facts.failing || facts.updateBannerShown) return 'none';
   const lasted: number | null = facts.failingSinceMs === null ? null : facts.nowMs - facts.failingSinceMs;
   if (facts.updateInFlight && (lasted === null || lasted < facts.updateWindowMs)) return 'update-landing';
   if (lasted === null || lasted < facts.graceMs) return 'none';

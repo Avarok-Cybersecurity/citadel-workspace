@@ -8,6 +8,7 @@
 
 use super::account_store::AccountStore;
 use super::accounts::{slot_paths, KvAccounts};
+use super::defaulted::fill_absent_leaves;
 use super::keys::RecordKey;
 use super::records_de::{from_records, RecordSet};
 use super::records_ser::to_records;
@@ -158,6 +159,7 @@ impl KvAccounts {
             let _ = done.delete(RecordKey::meta(MIGRATED).into_bytes());
             store.commit(&done).await?;
         }
+        fill_absent_leaves(cid, &mut store, &account, &records).await?;
         self.adopt(cid, store).await;
         Ok(Some(account))
     }

@@ -34,6 +34,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 files: self.files().ok(),
                 unsent: Unsent::Kept,
                 conversations: Some(self.conversations.clone()),
+                unreadable: Default::default(),
             }),
             Arc::new(BehindPort(manager.get_persistence_handler().clone())),
             Arc::new(super::page_values::PageValuesPort {
@@ -204,7 +205,7 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
     }
 
     /// Held in memory alone: one gone that did not end in this process went with a restart.
-    fn lost_with_a_restart(&self, key: AccountRecordKey) -> bool {
+    fn absent_but_not_removed(&self, key: AccountRecordKey) -> bool {
         matches!(key, AccountRecordKey::KeptSession { cid } if self.0.lost_with_a_restart(cid))
     }
 }

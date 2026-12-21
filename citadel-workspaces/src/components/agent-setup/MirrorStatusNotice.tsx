@@ -2,12 +2,13 @@
  * Says that the installed agent's changes are not being copied back into this browser
  * (lib/mobile-onboarding/mirror-status.ts), in the words that are true of why
  * (lib/mobile-onboarding/mirror-notice.ts): an update in flight is said as an update, at once; any
- * other reason plainly, once it has lasted. Its own notice, apart from transport readiness: the
+ * other reason plainly, once it has lasted. A toast, in the stack every transient notice shares, apart from transport readiness: the
  * page still works; what is at risk is the browser's copy, should the installed agent stop. Hidden
  * until the copying recovers, then a new failure is news again.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import { X } from 'lucide-react';
+import { toast } from 'sonner';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { restartPhase } from '@/lib/agent-update/restart-phase';
 import { RESTART_DEADLINE_MS, type RestartPhase } from '@/lib/agent-update/restart-flow';
@@ -16,6 +17,7 @@ import type { MirrorStatus, MirrorStatusSource } from '@/lib/mobile-onboarding/m
 import { updateProgress, type UpdateProgress } from '@/lib/pwa/update-progress';
 import { AGENT_GRACE_MS } from '@/lib/reconnect/agent-grace';
 import { agentSide } from '@/lib/update/agent-side';
+import { useUpdateSurface } from '@/components/update/use-update-surface';
 import type { AgentSide } from '@/lib/update/update-surface';
 
 const COPY: typeof AGENT_SETUP_COPY.notCopying = AGENT_SETUP_COPY.notCopying;
@@ -38,9 +40,10 @@ function useUpdateInFlight(): boolean {
   });
 }
 
-export function MirrorStatusNotice({ status }: { status: MirrorStatusSource }): JSX.Element | null {
+export function MirrorStatusNotice({ status }: { status: MirrorStatusSource }): null {
   const now: MirrorStatus = useSyncExternalStore(status.subscribe, status.get);
   const updating: boolean = useUpdateInFlight();
+  const bannerShown: boolean = useUpdateSurface().kind !== 'none';
   const [hidden, setHidden] = useState<boolean>(false);
   const failing: boolean = now.kind === 'not-copying';
   // When the failing began, and the clock as last read.
@@ -59,12 +62,35 @@ export function MirrorStatusNotice({ status }: { status: MirrorStatusSource }): 
     const timers: number[] = [MIRROR_NOTICE_GRACE_MS, UPDATE_LANDING_FOR_MS].map((ms: number): number => window.setTimeout((): void => setClock(Date.now()), ms));
     return (): void => timers.forEach((timer: number): void => window.clearTimeout(timer));
   }, [failing]);
-  const said: MirrorNotice = mirrorNotice({ failing, failingSinceMs: since, updateInFlight: updating, nowMs: clock, graceMs: MIRROR_NOTICE_GRACE_MS, updateWindowMs: UPDATE_LANDING_FOR_MS });
-  if (said === 'none' || hidden) return null;
+  const said: MirrorNotice = mirrorNotice({ failing, failingSinceMs: since, updateInFlight: updating, updateBannerShown: bannerShown, nowMs: clock, graceMs: MIRROR_NOTICE_GRACE_MS, updateWindowMs: UPDATE_LANDING_FOR_MS });
+  const shown: MirrorNotice = hidden ? 'none' : said;
+  // A toast, in the one place every transient notice takes (ui/sonner.tsx): not a second spot of its own.
+  // Each showing gets its own id: Sonner keeps a dismissed id and drops a later toast that reuses it.
+  const showing: MutableRefObject<string | null> = useRef<string | null>(null);
+  const showings: MutableRefObject<number> = useRef<number>(0);
+  useEffect(() => {
+    if (shown === 'none') {
+      if (showing.current !== null) toast.dismiss(showing.current);
+      showing.current = null;
+      return;
+    }
+    showings.current += 1;
+    const id: string = showing.current ?? `${MIRROR_TOAST_ID}-${showings.current}`;
+    showing.current = id;
+    toast.custom((): JSX.Element => <MirrorToast said={shown} onHide={(): void => setHidden(true)} />, { id, duration: Infinity });
+  }, [shown]);
+  useEffect(() => (): void => { if (showing.current !== null) toast.dismiss(showing.current); }, []);
+  return null;
+}
+
+/** The toast's id, before the showing's number: one at a time, its words replaced in place. */
+const MIRROR_TOAST_ID: string = 'agent-not-copying';
+
+function MirrorToast({ said, onHide }: { said: Exclude<MirrorNotice, 'none'>; onHide: () => void }): JSX.Element {
   return (
-    <div data-testid="agent-not-copying" data-reason={said} role="status" className="fixed bottom-4 left-4 right-4 z-50 mx-auto flex max-w-md items-center gap-2 rounded-md border border-border bg-background pl-4 text-sm text-foreground shadow-md">
+    <div data-testid="agent-not-copying" data-reason={said} role="status" className="flex w-full items-center gap-2 rounded-md border border-border bg-background pl-4 text-sm text-foreground shadow-lg">
       <p className="flex-1 py-2">{said === 'update-landing' ? UPDATE_LANDING_COPY : COPY.notice}</p>
-      <button type="button" aria-label={COPY.dismissLabel} onClick={(): void => setHidden(true)} className={TARGET}>
+      <button type="button" aria-label={COPY.dismissLabel} onClick={onHide} className={TARGET}>
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>

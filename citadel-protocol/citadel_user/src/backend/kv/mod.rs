@@ -23,6 +23,7 @@ for_the_file_backend! {
     mod accounts;
     mod accounts_removal;
     mod assemble;
+    mod defaulted;
     mod keys;
     mod migrate;
     mod records_de;

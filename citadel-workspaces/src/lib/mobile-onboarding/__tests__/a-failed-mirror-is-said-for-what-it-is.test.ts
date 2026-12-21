@@ -8,7 +8,7 @@ import { mirrorNotice, updateInFlight, type MirrorNoticeFacts } from '../mirror-
 
 const GRACE: number = 20_000;
 const WINDOW: number = 120_000;
-const facts = (over: Partial<MirrorNoticeFacts>): MirrorNoticeFacts => ({ failing: true, failingSinceMs: 1_000, updateInFlight: false, nowMs: 1_000, graceMs: GRACE, updateWindowMs: WINDOW, ...over });
+const facts = (over: Partial<MirrorNoticeFacts>): MirrorNoticeFacts => ({ failing: true, failingSinceMs: 1_000, updateInFlight: false, updateBannerShown: false, nowMs: 1_000, graceMs: GRACE, updateWindowMs: WINDOW, ...over });
 
 describe('a mirror that fails', () => {
   it('while an update is in flight, is said as the update, at once', () => {
@@ -30,6 +30,12 @@ describe('a mirror that fails', () => {
   it('is nothing once a mirror lands, update or not', () => {
     expect(mirrorNotice(facts({ failing: false, failingSinceMs: null, updateInFlight: true }))).toBe('none');
     expect(mirrorNotice(facts({ failing: false, failingSinceMs: null, nowMs: 1_000 + GRACE }))).toBe('none');
+  });
+
+  // One notice at a time: the update banner is already saying the update, with its own button.
+  it('is not said beside the update banner, in either words', () => {
+    expect(mirrorNotice(facts({ updateInFlight: true, updateBannerShown: true }))).toBe('none');
+    expect(mirrorNotice(facts({ updateBannerShown: true, nowMs: 1_000 + GRACE * 100 }))).toBe('none');
   });
 
   it('whose start is not known yet waits, rather than be said early', () => {
