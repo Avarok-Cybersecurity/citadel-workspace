@@ -47,6 +47,8 @@ mod node_gate_tests;
 #[cfg(test)]
 mod node_leg_tests;
 #[cfg(test)]
+mod node_stop_tests;
+#[cfg(test)]
 mod node_tests;
 mod node_types;
 mod outbound;

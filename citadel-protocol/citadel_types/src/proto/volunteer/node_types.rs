@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::{
     AcceptedTunnel, LegState, Outbound, PeerRelayUse, ReadyTunnel, RelayNonce, RelayScope, Step,
-    VolunteerEvent, VolunteerRelayConfig,
+    TunnelEnd, VolunteerEvent, VolunteerRelayConfig,
 };
 
 /// What the node knows about each peer, from its live connections.
@@ -51,6 +51,8 @@ pub struct NodeStep {
     pub ready: Vec<ReadyTunnel>,
     /// Targets whose attempt came back unavailable or timed out.
     pub failed: Vec<u64>,
+    /// This node's own tunnel ends that their volunteer closed: whatever runs over them is gone.
+    pub ended: Vec<TunnelEnd>,
 }
 
 impl NodeStep {

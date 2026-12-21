@@ -9,8 +9,8 @@ use citadel_io::time::{sleep_until, Instant};
 use citadel_io::tokio::sync::mpsc;
 use citadel_io::{Mutex, Rng};
 use citadel_types::proto::volunteer::{
-    AcceptedTunnel, AttemptRefusal, Leg, NodeSettings, NodeStep, ReadyTunnel, TunnelWish,
-    VolunteerEvent, VolunteerNode,
+    AcceptedTunnel, AttemptRefusal, Leg, NodeSettings, NodeStep, ReadyTunnel, TunnelEnd,
+    TunnelWish, VolunteerEvent, VolunteerNode,
 };
 use citadel_types::proto::PathClasses;
 
@@ -44,6 +44,8 @@ pub enum VolunteerReport {
         target: u64,
         reason: AttemptRefusal,
     },
+    /// The volunteer closed this node's own end of a tunnel: the route over it is gone.
+    Ended(TunnelEnd),
 }
 
 pub(crate) enum DriverInput {
@@ -151,14 +153,7 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
             }
             DriverInput::LegsChanged => self.node.lock().on_legs_changed(&self.dir, now),
             DriverInput::Settings(settings) => {
-                let closed = self.node.lock().set_settings(settings, now);
-                NodeStep {
-                    events: closed
-                        .into_iter()
-                        .map(VolunteerEvent::TunnelClosed)
-                        .collect(),
-                    ..NodeStep::default()
-                }
+                self.node.lock().set_settings(&self.dir, settings, now)
             }
         };
         self.deliver(step, delayed);
@@ -178,7 +173,8 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
                 step.failed
                     .into_iter()
                     .map(|target| VolunteerReport::Failed { target }),
-            );
+            )
+            .chain(step.ended.into_iter().map(VolunteerReport::Ended));
         for r in reports {
             log::debug!(target: LOG_TARGET, "{r:?}");
             let _ = self.reports.send(r);

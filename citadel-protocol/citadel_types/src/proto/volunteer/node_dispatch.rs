@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::super::frame::inner_mtu;
 use super::super::{
     IncomingOffer, IncomingRequest, Leg, NodeStep, OfferContext, Outbound, PeerDirectory,
-    PeerRelayUse, RequestView, VolunteerControl,
+    PeerRelayUse, RequestView, TunnelEnd, VolunteerControl,
 };
 use super::VolunteerNode;
 
@@ -113,6 +113,17 @@ impl<L: Leg> VolunteerNode<L> {
                     .collect(),
                 ..NodeStep::default()
             },
+            TunnelClose { tid }
+                if self
+                    .plane
+                    .table_mut()
+                    .is_reserved(TunnelEnd { peer: from, tid }) =>
+            {
+                NodeStep {
+                    ended: vec![TunnelEnd { peer: from, tid }],
+                    ..NodeStep::default()
+                }
+            }
             TunnelClose { tid } => {
                 NodeStep::of(
                     self.volunteer

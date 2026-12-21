@@ -41,7 +41,9 @@ impl VolunteerRelayReport {
                     reason: format!("{reason:?}"),
                 },
             ),
-            VolunteerReport::Event(_) | VolunteerReport::Accepted(_) => return None,
+            VolunteerReport::Event(_)
+            | VolunteerReport::Accepted(_)
+            | VolunteerReport::Ended(_) => return None,
         };
         Some(Self { target, outcome })
     }

@@ -8,10 +8,9 @@ use std::time::Duration;
 
 use super::frame::inner_mtu;
 use super::{
-    AdvertBook, AdvertPacer, AttemptAsk, AttemptRefusal, ClosedTunnel, ForwardingPlane, Leg,
-    LegState, NodeSettings, NodeStep, Outbound, PeerDirectory, RequesterRole, TargetRole,
-    TunnelCloseReason, TunnelEnd, TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent,
-    VolunteerRole,
+    AdvertBook, AdvertPacer, AttemptAsk, AttemptRefusal, ForwardingPlane, Leg, LegState,
+    NodeSettings, NodeStep, Outbound, PeerDirectory, RequesterRole, TargetRole, TunnelCloseReason,
+    TunnelEnd, TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent, VolunteerRole,
 };
 
 #[path = "node_dispatch.rs"]
@@ -54,11 +53,30 @@ impl<L: Leg> VolunteerNode<L> {
     }
 
     /// New settings, at runtime. Tunnels beyond the new caps close, newest first; all of them
-    /// when volunteering is turned off.
-    pub fn set_settings(&mut self, settings: NodeSettings, now: Duration) -> Vec<ClosedTunnel> {
+    /// when volunteering is turned off. Both ends of each are told, so their routes end now.
+    pub fn set_settings(
+        &mut self,
+        dir: &impl PeerDirectory,
+        settings: NodeSettings,
+        now: Duration,
+    ) -> NodeStep {
+        let ends = self.plane.table_mut().ends();
         let closed = self.plane.table_mut().apply(&settings.volunteer, now);
         self.settings = settings;
-        closed
+        let mut step = NodeStep::default();
+        for (id, a, c) in ends {
+            if closed.iter().any(|t| t.id == id) {
+                for end in [a, c] {
+                    let close = VolunteerControl::TunnelClose { tid: end.tid };
+                    step.out.push(Outbound::now(end.peer, close));
+                }
+            }
+        }
+        step.events = closed
+            .into_iter()
+            .map(VolunteerEvent::TunnelClosed)
+            .collect();
+        gated(dir, step)
     }
 
     /// Starts an attempt to reach `wish.target` through `wish.forwarder`.

@@ -97,7 +97,9 @@ services:
       ROUTER: 10.77.1.2
       LAB_REACH_SECS: "300"
       LAB_HOLD_SECS: "20"
-      LAB_FALLBACK_SECS: "45"
+      # The stopping volunteer tells both ends, so the warm TURN route takes over at once;
+      # a call silent until its route's loss is noticed (~30 s) fails.
+      LAB_FALLBACK_SECS: "10"
     volumes: [sync:/sync]
     depends_on:
       server: { condition: service_healthy }

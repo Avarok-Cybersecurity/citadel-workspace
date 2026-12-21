@@ -232,3 +232,6 @@ async fn an_end_whose_route_is_gone_is_free_again_at_the_next_frame() {
     })
     .await
 }
+
+#[path = "hub_stop_tests.rs"]
+mod stop;

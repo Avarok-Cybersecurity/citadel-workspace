@@ -90,6 +90,7 @@ pub(super) struct World {
     pub(super) ready: Vec<ReadyTunnel>,
     pub(super) failed: Vec<u64>,
     pub(super) events: Vec<(u64, VolunteerEvent)>,
+    pub(super) ended: Vec<(u64, TunnelEnd)>,
 }
 
 pub(super) fn world() -> World {
@@ -108,6 +109,7 @@ pub(super) fn world() -> World {
         ready: vec![],
         failed: vec![],
         events: vec![],
+        ended: vec![],
     }
 }
 
@@ -134,6 +136,7 @@ impl World {
         self.failed.extend(step.failed.iter().copied());
         self.events
             .extend(step.events.iter().cloned().map(|e| (at, e)));
+        self.ended.extend(step.ended.iter().map(|e| (at, *e)));
     }
 
     pub(super) fn attempt(&mut self) {

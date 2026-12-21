@@ -80,9 +80,11 @@ fn turning_volunteering_off_closes_every_tunnel() {
     w.attempt();
     let dir = w.dirs[&B].clone();
     let b = w.nodes.get_mut(&B).unwrap();
-    let closed = b.set_settings(settings(false), MS(10));
-    assert_eq!(closed.len(), 1);
-    assert_eq!(closed[0].reason, TunnelCloseReason::VolunteerStopped);
+    let closed = b.set_settings(&dir, settings(false), MS(10)).events;
+    let [VolunteerEvent::TunnelClosed(closed)] = closed.as_slice() else {
+        panic!("{closed:?}")
+    };
+    assert_eq!(closed.reason, TunnelCloseReason::VolunteerStopped);
     let late = b.on_message(
         &dir,
         A,

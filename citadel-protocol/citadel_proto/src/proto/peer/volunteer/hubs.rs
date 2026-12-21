@@ -57,7 +57,7 @@ pub(crate) struct VolunteerHub {
     inputs: mpsc::UnboundedSender<DriverInput>,
     links: Arc<Links>,
     pub(crate) peers: LivePeers,
-    plane: plane::DataPlane,
+    plane: Arc<plane::DataPlane>,
     /// The tunnel end this session holds towards each peer.
     pub(crate) tunnels: Arc<TunnelNotices>,
 }
@@ -76,7 +76,7 @@ impl VolunteerHub {
         let links = Arc::new(Links::default());
         let peers = LivePeers::new(trusted);
         let node = Arc::new(Mutex::new(node));
-        let plane = plane::DataPlane::new(node.clone(), epoch);
+        let plane = Arc::new(plane::DataPlane::new(node.clone(), epoch));
         let driver = Driver {
             node,
             sink: links.clone(),
@@ -87,9 +87,14 @@ impl VolunteerHub {
         spawn!(driver.run(inputs_rx));
         let tunnels = Arc::new(TunnelNotices::default());
         let noted = tunnels.clone();
+        let ends = plane.clone();
         spawn!(async move {
             while let Some(r) = reports_rx.recv().await {
                 noted.note(&r);
+                if let VolunteerReport::Ended(end) = &r {
+                    log::info!(target: super::LOG_TARGET, "Volunteer {} closed this session's tunnel end {}; the route over it ends now", end.peer, end.tid);
+                    ends.release_end(*end);
+                }
                 report(r);
             }
         });

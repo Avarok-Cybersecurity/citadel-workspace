@@ -17,7 +17,6 @@ use citadel_io::Mutex;
 #[cfg(not(target_family = "wasm"))]
 use citadel_types::proto::volunteer::frame::TUNNEL_HEADER_LEN;
 use citadel_types::proto::volunteer::frame::{classify, Framed};
-#[cfg(not(target_family = "wasm"))]
 use citadel_types::proto::volunteer::TunnelEnd;
 use citadel_types::proto::volunteer::{
     forwarders_to_try, relay_fault, AvoidedVolunteers, Leg, PeerRelayUse, PlaneOutcome,
@@ -62,6 +61,16 @@ impl DataPlane {
             endpoints: Mutex::default(),
             epoch,
         }
+    }
+}
+
+impl DataPlane {
+    /// `end` is no longer this node's: its socket reads the tunnel closed, so the route over it
+    /// ends now, and the end is free again.
+    pub(super) fn release_end(&self, end: TunnelEnd) {
+        #[cfg(not(target_family = "wasm"))]
+        let _ = self.endpoints.lock().remove(&end);
+        self.node.lock().plane_mut().table_mut().release(end);
     }
 }
 
@@ -220,12 +229,10 @@ impl VolunteerHub {
     /// The tunnel ended: its frames are no longer this node's, and the end is free again.
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn close_endpoint(&self, volunteer: u64, tid: u32) {
-        let end = TunnelEnd {
+        self.plane.release_end(TunnelEnd {
             peer: volunteer,
             tid,
-        };
-        let _ = self.plane.endpoints.lock().remove(&end);
-        self.plane.node.lock().plane_mut().table_mut().release(end);
+        });
     }
 }
 
