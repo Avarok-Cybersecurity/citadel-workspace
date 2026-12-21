@@ -21,6 +21,7 @@
 //!     credential_requirements: CredentialRequirements::default(),
 //!     pq_sign_in: None,
 //!     admission: None,
+//!     ended_pairs: None,
 //! };
 //!
 //! // Or use default settings
