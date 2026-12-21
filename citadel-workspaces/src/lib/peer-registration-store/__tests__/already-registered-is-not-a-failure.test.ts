@@ -29,7 +29,7 @@ const SELF: bigint = 7n;
 
 describe('accepting a peer registration', () => {
   it('resolves when the agent says the peer is already registered', async () => {
-    const settled: Promise<void> = waitForAcceptResponse(REQ, PEER, SELF);
+    const settled: Promise<void> = waitForAcceptResponse(REQ, PEER);
 
     eventEmitter.emit('websocket-message', {
       PeerRegisterFailure: { request_id: REQ, cid: SELF, message: 'Peer 42 is already registered' },
@@ -43,7 +43,7 @@ describe('accepting a peer registration', () => {
   it('still rejects a genuine registration failure', async () => {
     // The discrimination control. Resolving every PeerRegisterFailure would
     // satisfy the test above and turn a real refusal into a silent no-op.
-    const settled: Promise<void> = waitForAcceptResponse(REQ, PEER, SELF);
+    const settled: Promise<void> = waitForAcceptResponse(REQ, PEER);
 
     eventEmitter.emit('websocket-message', {
       PeerRegisterFailure: { request_id: REQ, cid: SELF, message: 'no such peer' },
@@ -54,7 +54,7 @@ describe('accepting a peer registration', () => {
 
   it('ignores a failure belonging to somebody else\'s request', async () => {
     let settledEarly: boolean = false;
-    const settled: Promise<void> = waitForAcceptResponse(REQ, PEER, SELF);
+    const settled: Promise<void> = waitForAcceptResponse(REQ, PEER);
     void settled.then(() => { settledEarly = true; }, () => { settledEarly = true; });
 
     eventEmitter.emit('websocket-message', {

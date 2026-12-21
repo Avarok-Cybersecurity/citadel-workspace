@@ -238,4 +238,8 @@ Turning it on, one server at a time:
 3. `./setup.sh <id> wt --dry-run`, then `./setup.sh <id> wt`; commit `wt-certs/<id>.csr.pem`.
 4. `gh workflow run wt-edge-certs.yml`; once its PR merges, the server installs it within a day (`sudo systemctl start wt-cert` there: at once).
 5. `./share-secret.sh <id> --edge`, then `gh workflow run turn-secrets.yml`.
+   The Worker checks the secrets only of servers flagged in the inventory it was deployed with,
+   and answers an unflagged one with the same 401 as a wrong secret. Until a Deploy whose *title*
+   names a commit containing step 1 is live, the heartbeat 401s whatever the secret. A Deploy run's
+   head commit is master's tip when it was dispatched, not what it deployed.
 6. Turn the Worker's `WT_ROUTES` on and deploy.
