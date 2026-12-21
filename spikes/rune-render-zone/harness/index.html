@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPIKE: Rune render zone</title>
+  <style>
+    body { margin: 0; font: 14px system-ui, sans-serif; background: #f4f4f5; color: #18181b; }
+    header { padding: 12px 16px; display: flex; gap: 12px; align-items: center; }
+    main { padding: 0 16px 16px; }
+    #zone-host { box-sizing: border-box; width: 100%; max-width: 720px; height: 640px; position: relative; border-radius: 12px; overflow: hidden; }
+    #zone { width: 100%; height: 100%; display: block; }
+    #status { font-size: 12px; color: #52525b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 style="font-size:16px;margin:0">Render zone spike</h1>
+    <button id="open" type="button">Open calendar app</button>
+    <span id="status" role="status">Rune not loaded</span>
+  </header>
+  <main id="zone-host" aria-label="App render zone"></main>
+  <script type="module" src="./harness.js"></script>
+</body>
+</html>

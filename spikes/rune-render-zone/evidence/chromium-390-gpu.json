@@ -1,0 +1,124 @@
+{
+  "tag": "chromium-390-gpu",
+  "steps": {
+    "firstContent": {
+      "ok": true,
+      "value": {
+        "marks": {
+          "click": 59,
+          "imported": 90.09999990463257,
+          "initialised": 117.59999990463257,
+          "mounted": 123,
+          "firstDrawn": 275.5,
+          "firstContent": 275.5
+        },
+        "frames": 2,
+        "applied": 1,
+        "refused": [],
+        "actions": 0,
+        "errors": [],
+        "gpuFallback": null,
+        "cpuOnly": false,
+        "elements": 84
+      }
+    },
+    "markupIsText": {
+      "ok": true,
+      "value": 0
+    },
+    "hostile": {
+      "ok": true,
+      "value": [
+        "Decode(\"Semantic(None, \\\"invalid type: break, expected map\\\")\")",
+        "Decode(\"Io(EndOfFile(()))\")",
+        "Decode(\"1 trailing byte(s)\")",
+        "FrameTooLarge { bytes: 307200 }",
+        "StaleSeq { seq: 1, last: 1 }"
+      ]
+    },
+    "ariaSnapshot": {
+      "ok": true,
+      "value": "- document:\n  - button \"‹\"\n  - heading \"December 2026\" [level=2]\n  - button \"›\"\n  - group \"December 2026\":\n    - paragraph: Mon Tue Wed Thu Fri Sat Sun\n    - button \"1\"\n    - button \"2\"\n    - button \"3\"\n    - button \"4\"\n    - button \"5\"\n    - button \"6\"\n    - button \"7\"\n    - button \"8\"\n    - button \"9\"\n    - button \"10\"\n    - button \"11\"\n    - button \"12\"\n    - button \"13\"\n    - button \"14\"\n    - button \"15\"\n    - button \"16\"\n    - button \"17\"\n    - button \"18\"\n    - button \"19\"\n    - button \"20\"\n    - button \"21\" [pressed]\n    - button \"22\"\n    - button \"23\"\n    - button \"24\"\n    - button \"25\"\n    - button \"26\"\n    - button \"27\"\n    - button \"28\"\n    - button \"29\"\n    - button \"30\"\n    - button \"31\"\n  - heading \"Monday 21 December\" [level=3]\n  - list \"Events\":\n    - listitem:\n      - paragraph: No events\n  - textbox \"New event\""
+    },
+    "axe": {
+      "ok": true,
+      "value": {
+        "violations": [],
+        "passes": 21
+      }
+    },
+    "pointerClickDay15": {
+      "ok": true,
+      "value": "Tuesday 15 December"
+    },
+    "tabOrder": {
+      "ok": true,
+      "value": [
+        "CANVAS -> button:16",
+        "CANVAS -> button:17",
+        "CANVAS -> button:18",
+        "CANVAS -> button:19"
+      ]
+    },
+    "keyboardNextMonth": {
+      "ok": true,
+      "value": {
+        "focused": "<button type=\"button\" tabindex=\"-1\" aria-pressed=\"false\" style=\"position: absolute; left: 302px; top: 16px; width: 40px; height: 40px; margin: 0px; padding: 0px",
+        "title": "January 2027"
+      }
+    },
+    "textEntry": {
+      "ok": true,
+      "value": {
+        "method": "cdp-ime-composition",
+        "focused": {
+          "tag": "TEXTAREA",
+          "aria": "New event"
+        },
+        "items": [
+          "日本語 review é"
+        ],
+        "actionsSent": 1
+      }
+    }
+  },
+  "adapter": {
+    "webgpu": true,
+    "adapter": {
+      "fallback": false
+    }
+  },
+  "runeLoadedBeforeOpen": false,
+  "wallToFirstContentMs": 246,
+  "dom": {
+    "runeCanvas": 1,
+    "cpuCanvas": 0,
+    "a11yMirror": 1,
+    "error": null
+  },
+  "final": {
+    "marks": {
+      "click": 59,
+      "imported": 90.09999990463257,
+      "initialised": 117.59999990463257,
+      "mounted": 123,
+      "firstDrawn": 275.5,
+      "firstContent": 275.5
+    },
+    "frames": 22,
+    "applied": 4,
+    "refused": [
+      "Decode(\"Semantic(None, \\\"invalid type: break, expected map\\\")\")",
+      "Decode(\"Io(EndOfFile(()))\")",
+      "Decode(\"1 trailing byte(s)\")",
+      "FrameTooLarge { bytes: 307200 }",
+      "StaleSeq { seq: 1, last: 1 }"
+    ],
+    "actions": 3,
+    "errors": [],
+    "gpuFallback": null,
+    "cpuOnly": false,
+    "elements": 87
+  },
+  "console": []
+}

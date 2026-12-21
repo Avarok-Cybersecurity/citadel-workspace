@@ -84,6 +84,8 @@ unused-allowed-license = "allow"
 unused-license-exception = "allow"
 # Each exception carries its reason in the comment on the line above it.
 exceptions = [
+    # SPIKE ONLY, branch spike/rune-render-zone, never to be merged. Reviewed 2026-12-21. OFL-1.1 covers the Inter font files rune-text-fonts bundles (permissive; the font may not be sold alone). Adopting Rune would need this reviewed again.
+    { allow = ["OFL-1.1"], name = "rune-text-fonts", version = "*" },
     # Reviewed 2026-12-14. MPL-2.0 is file-level copyleft: used unmodified, authenticator (citadel_proto's opt-in `security-key` feature, in the folded SDK's own lock) asks nothing of this repository's code. As Citadel-Protocol's deny.toml.
     { allow = ["MPL-2.0"], name = "authenticator", version = "*" },
     # Reviewed 2026-12-14. runloop, authenticator's helper, MPL-2.0 under the same reasoning. As Citadel-Protocol's deny.toml.
@@ -133,4 +135,6 @@ allow-git = [
     "https://github.com/Avarok-Cybersecurity/quinn",
     "https://github.com/Avarok-Cybersecurity/synchronized.work",
     "https://github.com/Avarok-Cybersecurity/wtransport",
+    # SPIKE ONLY, branch spike/rune-render-zone, never to be merged. Reviewed 2026-12-21. Rune (MIT) publishes no crates; the spike pins rev adaf72c0.
+    "https://github.com/anomalyco/rune",
 ]
