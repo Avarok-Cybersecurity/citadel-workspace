@@ -1,0 +1,157 @@
+//! What each node does once it holds its two links. A leads: it watches the call's path, asks B
+//! to stop when the judge says so, and proves the call still carries traffic afterwards. C
+//! answers on the call. B stops volunteering when A asks.
+
+use crate::judge::{Bounds, Judge, Mode, Next};
+use crate::node::settings;
+use crate::{env_secs, username, Role};
+use citadel_io::tokio;
+use citadel_sdk::prelude::*;
+use citadel_sdk::remote_ext::results::PeerConnectSuccess;
+use futures::StreamExt;
+use std::collections::HashMap;
+use std::time::Duration;
+
+type R = StackedRatchet;
+type Peers = HashMap<String, PeerConnectSuccess<R>>;
+
+/// Lab bound for one message on a live link.
+const ANSWER_WITHIN: Duration = Duration::from_secs(30);
+/// Lab bound for the whole run of a node that only answers.
+const FOLLOW_WITHIN: Duration = Duration::from_secs(900);
+
+fn err(e: impl std::fmt::Display) -> NetworkError {
+    NetworkError::msg(e.to_string())
+}
+
+fn take(peers: &mut Peers, name: &str) -> Result<PeerConnectSuccess<R>, NetworkError> {
+    peers
+        .remove(&username(name))
+        .ok_or_else(|| err(format!("no link with {name}")))
+}
+
+async fn next_word(
+    rx: &mut PeerChannelRecvHalf<R>,
+    within: Duration,
+) -> Result<String, NetworkError> {
+    let msg = tokio::time::timeout(within, rx.next())
+        .await
+        .map_err(|_| err("no answer in time"))?;
+    let msg = msg.ok_or_else(|| err("the link closed"))?;
+    Ok(String::from_utf8_lossy(msg.as_ref()).into_owned())
+}
+
+async fn say(tx: &mut PeerChannelSendHalf<R>, word: &str) -> Result<(), NetworkError> {
+    tx.send(word.as_bytes().to_vec()).await
+}
+
+pub async fn play(
+    role: Role,
+    mode: Mode,
+    cid: u64,
+    remote: &ClientServerRemote<R>,
+    mut peers: Peers,
+) -> Result<(), NetworkError> {
+    match role {
+        Role::End { lead: true } => {
+            lead(mode, take(&mut peers, "c")?, take(&mut peers, "b")?).await
+        }
+        Role::End { lead: false } => answer(take(&mut peers, "a")?, peers).await,
+        Role::Volunteer => volunteer(cid, remote, take(&mut peers, "a")?, peers).await,
+        Role::Server => Err(err("a server plays no scenario")),
+    }
+}
+
+async fn lead(
+    mode: Mode,
+    mut call: PeerConnectSuccess<R>,
+    mut b: PeerConnectSuccess<R>,
+) -> Result<(), NetworkError> {
+    let bounds = Bounds {
+        reach: env_secs("LAB_REACH_SECS"),
+        hold: env_secs("LAB_HOLD_SECS"),
+        fallback: env_secs("LAB_FALLBACK_SECS"),
+    };
+    println!("[nat-lab] a->b path: {:?}", b.channel.p2p_path());
+    let _udp = (call.udp_channel_rx.take(), b.udp_channel_rx.take());
+    let mut statuses = call.channel.p2p_path_cell().subscribe();
+    let (mut call_tx, mut call_rx) = call.channel.split();
+    let (mut b_tx, mut b_rx) = b.channel.split();
+    let mut judge = Judge::new(mode, bounds);
+    let started = tokio::time::Instant::now();
+    let mut asked = false;
+    let mut next = judge.see(started.elapsed(), *statuses.borrow_and_update());
+    let verdict = loop {
+        match next {
+            Next::Pass(why) => break Ok(why),
+            Next::Fail(why) => break Err(err(why)),
+            Next::AskVolunteerToStop if !asked => {
+                asked = true;
+                println!("[nat-lab] asking b to stop at {:?}", started.elapsed());
+                say(&mut b_tx, "stop").await?;
+                let reply = next_word(&mut b_rx, ANSWER_WITHIN).await?;
+                if reply != "stopped" {
+                    break Err(err(format!("b answered {reply:?} to stop")));
+                }
+                judge.volunteer_stopped(started.elapsed());
+            }
+            Next::AskVolunteerToStop | Next::Wait => {}
+        }
+        next = match tokio::time::timeout(Duration::from_secs(1), statuses.changed()).await {
+            Ok(Ok(())) => {
+                let status = *statuses.borrow_and_update();
+                println!("[nat-lab] a->c {:?} at {:?}", status, started.elapsed());
+                judge.see(started.elapsed(), status)
+            }
+            Ok(Err(_)) => Next::Fail("the call's path cell is gone".into()),
+            Err(_) => judge.tick(started.elapsed()),
+        };
+    };
+    let why = verdict?;
+    println!("[nat-lab] judged: {why}");
+    say(&mut call_tx, "ping").await?;
+    let pong = next_word(&mut call_rx, ANSWER_WITHIN).await?;
+    if pong != "pong" {
+        return Err(err(format!("c answered {pong:?} to ping")));
+    }
+    println!("[nat-lab] the call still carries messages");
+    say(&mut call_tx, "done").await?;
+    say(&mut b_tx, "done").await
+}
+
+/// C: answers pings on the call until A is done. The link with B stays up meanwhile.
+async fn answer(mut call: PeerConnectSuccess<R>, others: Peers) -> Result<(), NetworkError> {
+    let _keep = (others, call.udp_channel_rx.take());
+    let (mut tx, mut rx) = call.channel.split();
+    loop {
+        match next_word(&mut rx, FOLLOW_WITHIN).await?.as_str() {
+            "ping" => say(&mut tx, "pong").await?,
+            "done" => return Ok(()),
+            other => return Err(err(format!("a sent {other:?}"))),
+        }
+    }
+}
+
+/// B: stops volunteering when A asks, then waits for A to finish. The link with C stays up.
+async fn volunteer(
+    cid: u64,
+    remote: &ClientServerRemote<R>,
+    mut a: PeerConnectSuccess<R>,
+    others: Peers,
+) -> Result<(), NetworkError> {
+    let _keep = (others, a.udp_channel_rx.take());
+    let (mut tx, mut rx) = a.channel.split();
+    loop {
+        match next_word(&mut rx, FOLLOW_WITHIN).await?.as_str() {
+            "stop" => {
+                remote
+                    .set_volunteer_relay(cid, settings(false)?, None)
+                    .await?;
+                println!("[nat-lab] b stopped volunteering");
+                say(&mut tx, "stopped").await?;
+            }
+            "done" => return Ok(()),
+            other => return Err(err(format!("a sent {other:?}"))),
+        }
+    }
+}

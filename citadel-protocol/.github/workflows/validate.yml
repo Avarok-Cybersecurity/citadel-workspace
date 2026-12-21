@@ -810,6 +810,58 @@ jobs:
         timeout-minutes: 30
         run: docker compose -f ./docker/wasm_p2p.yml up --build --abort-on-container-exit --exit-code-from wasm_tests
 
+  # The three-node NAT lab (docker/nat_lab, VOLUNTEER-RELAY.md VR6): A and C behind their own
+  # symmetric NAT routers on separate networks, B public. A call starts on TURN, moves through B,
+  # and returns to TURN when B stops volunteering; the run without a volunteer is the negative
+  # control and must stay on TURN. Timing-sensitive, so a GitHub-hosted runner, never the Mac.
+  nat_lab:
+    name: NAT lab, three nodes
+    needs: [static_gates, clippy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - name: Maximize build space
+        uses: jlumbroso/free-disk-space@v1.3.1
+      - name: Build the lab image (and run the judge's tests)
+        timeout-minutes: 40
+        run: docker build -t citadel-nat-lab -f docker/nat_lab/Dockerfile .
+      - name: The release scan refuses the lab binary
+        run: |
+          docker create --name nat-lab-binary citadel-nat-lab
+          docker cp nat-lab-binary:/usr/local/bin/nat_lab "$RUNNER_TEMP/nat_lab"
+          docker rm nat-lab-binary
+          if node ci/wasm-test-surface.mjs --native "$RUNNER_TEMP/nat_lab"; then
+            echo "::error::the release scan passed a nat-lab binary"
+            exit 1
+          fi
+      - name: A call moves through the volunteer and back to TURN
+        id: volunteer
+        timeout-minutes: 15
+        env:
+          LAB_MODE: volunteer
+        run: docker compose -f docker/nat_lab/compose.yml up --abort-on-container-exit --exit-code-from a
+      - name: Lab logs (volunteer)
+        if: ${{ !cancelled() }}
+        env:
+          LAB_MODE: volunteer
+        run: |
+          docker compose -f docker/nat_lab/compose.yml logs --no-color router_a router_c b c | tail -n 400
+          docker compose -f docker/nat_lab/compose.yml down -v
+      - name: Without a volunteer the call stays on TURN
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        env:
+          LAB_MODE: no-volunteer
+        run: docker compose -f docker/nat_lab/compose.yml up --abort-on-container-exit --exit-code-from a
+      - name: Lab logs (no volunteer)
+        if: ${{ !cancelled() }}
+        env:
+          LAB_MODE: no-volunteer
+        run: |
+          docker compose -f docker/nat_lab/compose.yml logs --no-color router_a router_c b c | tail -n 400
+          docker compose -f docker/nat_lab/compose.yml down -v
+
   # What a user gets: an empty project per published crate, with no lock file and none of our
   # patches, on the oldest Rust we support and on today's stable. Everything above builds from the
   # committed Cargo.lock, so 0.14.0 could stop compiling for every user with all of it green.
@@ -863,6 +915,7 @@ jobs:
       - citadel_sdk_release
       - coverage
       - docker
+      - nat_lab
       - consumers
     runs-on: ubuntu-latest
     timeout-minutes: 5

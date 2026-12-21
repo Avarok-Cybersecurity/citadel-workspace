@@ -139,6 +139,12 @@ wasm-bindgen-futures = { workspace = true }
 
 # Macro end-to-end throughput/latency bench (Phase-0 measurement foundation + PGO training workload).
 # Custom harness (own main). Requires --features localhost-testing,multi-threaded to do real work.
+# One node of the three-node NAT lab (docker/nat_lab); only ever built with `nat-lab`.
+[[example]]
+name = "nat_lab"
+path = "examples/nat_lab/main.rs"
+required-features = ["nat-lab"]
+
 [[bench]]
 name = "macro_throughput"
 harness = false

@@ -3532,6 +3532,10 @@ jobs:
             exit 1
           fi
           echo "Production images built successfully"
+      - name: The production images' binaries hold no test surface
+        run: |
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-server:latest /usr/local/bin/citadel-workspace-server-kernel
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-internal-service:latest /usr/local/bin/citadel-workspace-internal-service
       - name: Smoke Test - /ws proxy security controls
         # The PR GATE for the agent proxy. These assertions used to live only in
         # publish-images.yml, which runs on master pushes - i.e. AFTER the merge decision.

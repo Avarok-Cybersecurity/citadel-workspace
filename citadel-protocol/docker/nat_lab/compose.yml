@@ -1,0 +1,127 @@
+# The three-node NAT lab (VOLUNTEER-RELAY.md, VR6): A and C each behind their own symmetric NAT
+# router, on separate networks; B, the server and the TURN relay on the public network. Real
+# routing, no in-container NAT tricks: A and C reach anything only through their routers.
+#
+#   docker build -t citadel-nat-lab -f docker/nat_lab/Dockerfile .
+#   LAB_MODE=volunteer docker compose -f docker/nat_lab/compose.yml up \
+#     --abort-on-container-exit --exit-code-from a
+#
+# LAB_MODE=no-volunteer is the negative control: B volunteers nothing, so the call must never
+# leave TURN. Test values only; nothing here is a real credential.
+name: nat-lab
+
+x-lab: &lab
+  image: citadel-nat-lab
+  pull_policy: never
+  cap_add: [NET_ADMIN]
+
+x-coturn: &coturn
+  image: ghcr.io/avarok-cybersecurity/ci-base/coturn/coturn:4.6.1-debian@sha256:276a800848f9a94d979cc5c6d254d827243c8129d64944c7c2fb72a12e79f253
+
+x-peer-env: &peer-env
+  CITADEL_SERVER_ADDR: "172.31.0.100:25000"
+  STUN_0_ADDR: "172.31.0.10:3478"
+  STUN_1_ADDR: "172.31.0.11:3478"
+  STUN_2_ADDR: "172.31.0.12:3478"
+  LAB_MODE: ${LAB_MODE:?set LAB_MODE to volunteer or no-volunteer}
+  LAB_PASSWORD: "nat-lab-test-password"
+  LAB_SYNC_DIR: /sync
+  TURN_URL: "turn:172.31.0.10:3478"
+  TURN_USER: "citadel"
+  TURN_PASSWORD: "nat-lab-turn-test"
+  RUST_LOG: "citadel=info,citadel::peer_connect=debug"
+
+x-router-env: &router-env
+  NAT: symmetric
+  WAN_PREFIX: "172.31.0."
+  TURN_ADDR: "172.31.0.10"
+  TURN_DELAY_MS: "40"
+
+services:
+  turn:
+    <<: *coturn
+    command: ["-n", "--log-file=stdout", "--listening-ip=172.31.0.10", "--relay-ip=172.31.0.10",
+              "--lt-cred-mech", "--user=citadel:nat-lab-turn-test", "--realm=citadel.test",
+              "--fingerprint", "--no-tls", "--min-port=49160", "--max-port=49260"]
+    networks: { wan: { ipv4_address: 172.31.0.10 } }
+  stun1:
+    <<: *coturn
+    command: ["-n", "--log-file=stdout", "--listening-ip=172.31.0.11", "--stun-only"]
+    networks: { wan: { ipv4_address: 172.31.0.11 } }
+  stun2:
+    <<: *coturn
+    command: ["-n", "--log-file=stdout", "--listening-ip=172.31.0.12", "--stun-only"]
+    networks: { wan: { ipv4_address: 172.31.0.12 } }
+
+  server:
+    <<: *lab
+    environment:
+      <<: *peer-env
+      LAB_ROLE: server
+    healthcheck:
+      test: ["CMD-SHELL", "ss -Hltn 'sport = :25000' | grep -q LISTEN"]
+      interval: 1s
+      timeout: 2s
+      retries: 300
+    depends_on: [turn, stun1, stun2]
+    networks: { wan: { ipv4_address: 172.31.0.100 } }
+
+  router_a:
+    <<: *lab
+    entrypoint: ["router.sh"]
+    environment: { <<: *router-env, LAN_PREFIX: "10.77.1." }
+    sysctls: { net.ipv4.ip_forward: 1 }
+    healthcheck: { test: ["CMD", "test", "-f", "/tmp/router-ready"], interval: 1s, retries: 60 }
+    networks:
+      wan: { ipv4_address: 172.31.0.2 }
+      lan_a: { ipv4_address: 10.77.1.2 }
+  router_c:
+    <<: *lab
+    entrypoint: ["router.sh"]
+    environment: { <<: *router-env, LAN_PREFIX: "10.77.3." }
+    sysctls: { net.ipv4.ip_forward: 1 }
+    healthcheck: { test: ["CMD", "test", "-f", "/tmp/router-ready"], interval: 1s, retries: 60 }
+    networks:
+      wan: { ipv4_address: 172.31.0.3 }
+      lan_c: { ipv4_address: 10.77.3.2 }
+
+  a:
+    <<: *lab
+    entrypoint: ["behind.sh"]
+    environment:
+      <<: *peer-env
+      LAB_ROLE: lead
+      LAB_NAME: a
+      ROUTER: 10.77.1.2
+      LAB_REACH_SECS: "300"
+      LAB_HOLD_SECS: "20"
+      LAB_FALLBACK_SECS: "45"
+    volumes: [sync:/sync]
+    depends_on:
+      server: { condition: service_healthy }
+      router_a: { condition: service_healthy }
+    networks: { lan_a: { ipv4_address: 10.77.1.10 } }
+  b:
+    <<: *lab
+    entrypoint: ["nat_lab"]
+    environment: { <<: *peer-env, LAB_ROLE: volunteer, LAB_NAME: b }
+    volumes: [sync:/sync]
+    depends_on: { server: { condition: service_healthy } }
+    networks: { wan: { ipv4_address: 172.31.0.20 } }
+  c:
+    <<: *lab
+    entrypoint: ["behind.sh"]
+    environment: { <<: *peer-env, LAB_ROLE: end, LAB_NAME: c, ROUTER: 10.77.3.2 }
+    volumes: [sync:/sync]
+    depends_on:
+      server: { condition: service_healthy }
+      router_c: { condition: service_healthy }
+    networks: { lan_c: { ipv4_address: 10.77.3.10 } }
+
+volumes:
+  sync:
+
+networks:
+  wan: { ipam: { config: [{ subnet: 172.31.0.0/24 }] } }
+  lan_a: { ipam: { config: [{ subnet: 10.77.1.0/24 }] } }
+  lan_c: { ipam: { config: [{ subnet: 10.77.3.0/24 }] } }
