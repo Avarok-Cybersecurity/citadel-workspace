@@ -58,8 +58,12 @@ where
 
     /// Acknowledge `original` -- now, or on the next frame to its sender.
     pub(crate) async fn acknowledge(&self, original: &M) {
-        let peer = original.source_id();
-        let message_id = original.message_id();
+        self.acknowledge_through(original.source_id(), original.message_id())
+            .await;
+    }
+
+    /// Acknowledge everything from `peer` through `message_id` -- now, or on its next frame.
+    pub(crate) async fn acknowledge_through(&self, peer: M::PeerId, message_id: M::MessageId) {
         let ack_id = match self.negotiation.defer_ack(peer, message_id) {
             AckPlan::SendNow => message_id,
             AckPlan::Release(highest) => highest,

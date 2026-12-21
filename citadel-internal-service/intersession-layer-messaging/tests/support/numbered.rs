@@ -3,7 +3,8 @@
 
 use intersession_layer_messaging::testing::{test_queues, InMemoryBackend, InMemoryNetwork};
 use intersession_layer_messaging::{
-    platform_timestamp_micros, Backend, IlmOptions, MessageMetadata, ILM, STORE_IS_BEHIND,
+    platform_timestamp_micros, Backend, IlmOptions, MessageMetadata, UnderlyingSessionTransport,
+    ILM, STORE_IS_BEHIND,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -58,15 +59,23 @@ impl MessageMetadata for Said {
 pub type Store = InMemoryBackend<Said>;
 type Sender = citadel_io::tokio::sync::mpsc::UnboundedSender<Said>;
 
-pub struct Node {
-    pub ilm: ILM<Said, Store, Sender, InMemoryNetwork<Said>>,
+pub trait Wire: UnderlyingSessionTransport<Message = Said> + Send + Sync + 'static {}
+impl<N: UnderlyingSessionTransport<Message = Said> + Send + Sync + 'static> Wire for N {}
+
+pub struct Node<N: Wire = InMemoryNetwork<Said>> {
+    pub ilm: ILM<Said, Store, Sender, N>,
     pub inbox: citadel_io::tokio::sync::mpsc::UnboundedReceiver<Said>,
 }
 
 impl Node {
     pub async fn start(network: &InMemoryNetwork<Said>, id: u64, store: &Store) -> Self {
+        Self::over(network.add_peer(id).await, store).await
+    }
+}
+
+impl<N: Wire> Node<N> {
+    pub async fn over(wire: N, store: &Store) -> Self {
         let (app, inbox) = citadel_io::tokio::sync::mpsc::unbounded_channel();
-        let wire = network.add_peer(id).await;
         let (store, options) = (store.clone(), IlmOptions::LEGACY);
         let ilm = ILM::new(store, app, wire, options, test_queues());
         let ilm = ilm.await.expect("a node");
