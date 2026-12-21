@@ -59,8 +59,23 @@ export async function waitForServer(origin) {
   throw new Error(`preview did not start on ${origin}`);
 }
 
-/** Whether the app's worker activates in `page` within 20 s. */
+/**
+ * Whether the app's worker is activated in `page` within 20 s. Not `serviceWorker.ready` alone:
+ * that resolves as soon as the worker is `activating`, while its activate handler still runs.
+ */
 export const activates = (page) => page.evaluate(() => Promise.race([
-  navigator.serviceWorker.ready.then((r) => Boolean(r.active)),
+  navigator.serviceWorker.ready.then(({ active: worker }) => new Promise((settle) => {
+    const check = () => {
+      if (worker.state === 'activated' || worker.state === 'redundant') settle(worker.state === 'activated');
+    };
+    worker.addEventListener('statechange', check);
+    check();
+  })),
   new Promise((r) => setTimeout(() => r(false), 20_000)),
 ]));
+
+/** The worker registration's states and whether it controls the page, for a failure's detail. */
+export const workerState = (page) => page.evaluate(async () => {
+  const r = await navigator.serviceWorker.getRegistration();
+  return { active: r?.active?.state ?? null, waiting: r?.waiting?.state ?? null, installing: r?.installing?.state ?? null, controlled: Boolean(navigator.serviceWorker.controller) };
+}).catch((err) => ({ unreadable: String(err).split('\n')[0] }));

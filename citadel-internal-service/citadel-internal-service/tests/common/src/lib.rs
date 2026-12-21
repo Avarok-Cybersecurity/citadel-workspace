@@ -6,6 +6,7 @@ pub mod group_rejoin;
 pub mod group_send;
 pub mod media_open;
 pub mod multi_window;
+pub mod network_view;
 pub mod node_settings;
 mod ports;
 pub mod pq;

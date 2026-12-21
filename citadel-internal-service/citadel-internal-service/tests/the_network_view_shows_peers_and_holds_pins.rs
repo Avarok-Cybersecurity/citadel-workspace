@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 mod tests {
+    use crate::common::network_view::{view_settles, PUSH_BOUND};
     use crate::common::setup_log;
     use crate::common::turn_harness::*;
     use citadel_internal_service_types::{
@@ -44,24 +45,24 @@ mod tests {
             request_id: Uuid::new_v4(),
             cid,
         })?;
-        let view = next_matching(rx, "the network view", |r| match r {
-            InternalServiceResponse::GetNetworkTopologySuccess(s) => Some(s),
-            _ => None,
-        })
+        // The view the agent keeps current, not the answer alone: a connect reports Direct while
+        // the agent may still be moving the pair off the server relay, and the view follows by push.
+        let (topology, reliable) = view_settles(
+            rx,
+            peer,
+            TrafficClassReport::Reliable,
+            PathCategory::Direct,
+            PUSH_BOUND,
+        )
         .await;
-        let node = view
-            .topology
+        let node = topology
             .nodes
             .iter()
             .find(|n| n.metadata.cid == Some(peer))
             .expect("the peer's node");
         assert_eq!(node.metadata.kind, NodeKind::Peer);
-        assert_eq!(
-            node.metadata.peer_path.as_ref().map(|p| p.current),
-            Some(PathCategory::Direct)
-        );
         // The node's own policy, per class: both start on Direct (the owner's ranking of 2026-12-18).
-        let policy = view.topology.policy.as_ref().expect("the session's policy");
+        let policy = topology.policy.as_ref().expect("the session's policy");
         let first = |class| {
             policy
                 .classes
@@ -84,14 +85,7 @@ mod tests {
             .expect("the peer's path")
             .breaches;
         assert_eq!(breaches.len(), 2, "one per traffic class");
-        let reliable = view
-            .selections
-            .iter()
-            .find(|s| s.peer_cid == peer && s.traffic_class == TrafficClassReport::Reliable);
-        assert_eq!(
-            reliable.map(|s| (s.category, s.pinned)),
-            Some((PathCategory::Direct, false))
-        );
+        assert!(!reliable.pinned, "nothing is pinned yet");
 
         let pin = |class, path| InternalServiceRequest::PinPath {
             request_id: Uuid::new_v4(),

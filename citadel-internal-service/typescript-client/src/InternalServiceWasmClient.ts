@@ -10,6 +10,7 @@ import type { ConnectionManagementSuccess } from './types/ConnectionManagementSu
 import type { ConnectionManagementFailure } from './types/ConnectionManagementFailure';
 import { isResponseType } from './type-guards.js';
 import { loadWasmModule } from './wasm-module.js';
+import { PendingAnswers } from './pending-answers.js';
 import { initFailure, wrapError } from './errors.js';
 import type { AgentTransport, WasmTransportBindings } from './transport/agent-transport.js';
 
@@ -63,6 +64,10 @@ export type ConnectOptions = ConnectRequestFields;
 export type RegisterOptions = RegisterRequestFields;
 export type MessageOptions = MessageRequestFields;
 
+// How long Connect and Register wait for their answer (the values the type-matched waits used).
+const CONNECT_ANSWER_MS = 30_000;
+const REGISTER_ANSWER_MS = 5_000;
+
 // Each client needs its own WASM module instance since WASM uses global state
 // that can only handle one connection at a time
 
@@ -73,6 +78,7 @@ export class InternalServiceWasmClient {
     private currentCid: string | null = null;
     private p2pConnections = new Set<string>();
     private messageHandler?: (message: InternalServiceResponse) => void;
+    private readonly pending = new PendingAnswers();
     private errorHandler?: (error: Error) => void;
     /** Additional subscribers, which do not displace `errorHandler`. */
     private errorListeners: Array<(error: Error) => void> = [];
@@ -151,14 +157,13 @@ export class InternalServiceWasmClient {
     async connect(options: ConnectOptions): Promise<ConnectSuccess> {
         this.ensureInitialized();
 
-        const connectRequest: InternalServiceRequest = {
-            Connect: options
-        };
-
-        await this.wasmModule!.send_direct_to_internal_service(connectRequest);
-
-        // Wait for ConnectSuccess response
-        return this.waitForResponse<ConnectSuccess>('ConnectSuccess');
+        return this.request<ConnectSuccess>(
+            options.request_id,
+            { Connect: options },
+            ['ConnectSuccess'],
+            ['ConnectFailure', 'SessionAlreadyActive'],
+            CONNECT_ANSWER_MS
+        );
     }
 
     async restart_ws_connection(): Promise<void> {
@@ -174,19 +179,33 @@ export class InternalServiceWasmClient {
     async register(options: RegisterOptions): Promise<RegisterSuccess> {
         this.ensureInitialized();
 
-        const registerRequest: InternalServiceRequest = {
-            Register: options
-        };
+        // With connect_after_register the agent may answer with the connect's ConnectSuccess,
+        // which carries this same request id.
+        return this.request<RegisterSuccess>(
+            options.request_id,
+            { Register: options },
+            ['RegisterSuccess', 'ConnectSuccess'],
+            ['RegisterFailure', 'ConnectFailure'],
+            REGISTER_ANSWER_MS
+        );
+    }
 
-        console.log('InternalServiceWasmClient.register - sending request:', JSON.stringify(registerRequest, null, 2));
-
-        // For registration with connect_after_register=false, we need to handle this differently
-        // The response might come before the connection closes
-        const responsePromise = this.waitForResponse<RegisterSuccess>('RegisterSuccess', 5000);
-
-        await this.wasmModule!.send_direct_to_internal_service(registerRequest);
-
-        return responsePromise;
+    /** Sends `request` and waits for the answer that carries its `requestId`. */
+    private async request<T>(
+        requestId: string,
+        request: InternalServiceRequest,
+        succeeds: readonly string[],
+        fails: readonly string[],
+        timeoutMs: number
+    ): Promise<T> {
+        // Waiting before sending: the answer can arrive before the send resolves.
+        const answer = this.pending.wait<T>(requestId, succeeds, fails, timeoutMs);
+        try {
+            await this.wasmModule!.send_direct_to_internal_service(request);
+        } catch (error) {
+            this.pending.cancel(requestId, wrapError('Failed to send the request', error));
+        }
+        return answer;
     }
 
     /**
@@ -251,6 +270,7 @@ export class InternalServiceWasmClient {
         this.p2pConnections.clear();
         this.wasmModule = null;
         this.initializationComplete = false;
+        this.pending.cancelAll(new Error('The connection to the agent was closed'));
     }
 
     /**
@@ -520,6 +540,8 @@ export class InternalServiceWasmClient {
                 console.log('Service connection accepted');
             }
 
+            this.pending.settle(message);
+
             // Call the user-provided message handler
             if (this.messageHandler) {
                 this.messageHandler(message);
@@ -544,55 +566,6 @@ export class InternalServiceWasmClient {
                 console.error('Error listener threw:', listenerError);
             }
         }
-    }
-
-    private async waitForResponse<T>(responseType: string, timeout: number = 30000): Promise<T> {
-        return new Promise((resolve, reject) => {
-            const timeoutId = setTimeout(() => {
-                reject(new Error(`Timeout waiting for ${responseType} after ${timeout}ms`));
-            }, timeout);
-
-            const originalHandler = this.messageHandler;
-
-            const responseHandler = (message: InternalServiceResponse) => {
-                // For registration with connect_after_register=true, accept either RegisterSuccess or ConnectSuccess
-                const isRegisterRequest = responseType === 'RegisterSuccess';
-                const hasConnectSuccess = isResponseType(message, 'ConnectSuccess');
-                const hasRegisterSuccess = responseType in message;
-
-                if (hasRegisterSuccess || (isRegisterRequest && hasConnectSuccess)) {
-                    clearTimeout(timeoutId);
-                    this.messageHandler = originalHandler; // Restore original handler
-
-                    // Always call the original handler to ensure events are propagated
-                    if (originalHandler) {
-                        originalHandler(message);
-                    }
-
-                    if (hasRegisterSuccess) {
-                        // TS-PATTERN: Dynamic property access on discriminated union — responseType is a runtime string
-                        resolve((message as any)[responseType]); // eslint-disable-line @typescript-eslint/no-explicit-any
-                    } else if (isRegisterRequest && hasConnectSuccess) {
-                        // Registration with connect_after_register=true returns ConnectSuccess
-                        // TS-PATTERN: Dynamic property access on discriminated union
-                        resolve((message as any)['ConnectSuccess']); // eslint-disable-line @typescript-eslint/no-explicit-any
-                    }
-                } else if (responseType.replace('Success', 'Failure') in message) {
-                    clearTimeout(timeoutId);
-                    this.messageHandler = originalHandler; // Restore original handler
-                    // TS-PATTERN: Dynamic property access on discriminated union — responseType is a runtime string
-                    const failure = (message as any)[responseType.replace('Success', 'Failure')]; // eslint-disable-line @typescript-eslint/no-explicit-any
-                    reject(new Error(failure.message || `${responseType} failed`));
-                } else {
-                    // Call original handler for other messages
-                    if (originalHandler) {
-                        originalHandler(message);
-                    }
-                }
-            };
-
-            this.messageHandler = responseHandler;
-        });
     }
 
     private ensureInitialized(): void {

@@ -32,7 +32,7 @@ import { dirname, resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { spawnPreview } from './lib/preview-world.mjs';
 import { freePort } from './lib/free-port.mjs';
-import { activates, closeNotifications, notifications, sealedPayload, tenantSeal, until, waitForServer, wakeKeyOf } from './lib/push-world.mjs';
+import { activates, closeNotifications, notifications, sealedPayload, tenantSeal, until, waitForServer, wakeKeyOf, workerState } from './lib/push-world.mjs';
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = await freePort();
@@ -145,13 +145,25 @@ async function webkitLeg() {
   const browser = await webkit.launch();
   try {
     const page = await (await browser.newContext()).newPage();
+    // What the page did, said with a failed reload: twice on Linux CI the reload came back "Frame
+    // load interrupted", and the page's text and the worker's state were gone with it.
+    const t0 = Date.now();
+    const trail = [];
+    const note = (line) => trail.push(`${Date.now() - t0} ms ${line}`);
+    page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) note(`navigated ${frame.url()}`); });
+    page.on('console', (message) => note(`console.${message.type()} ${message.text().slice(0, 200)}`));
+    page.on('requestfailed', (request) => note(`failed ${request.url()} ${request.failure()?.errorText}`));
     await page.goto(APP, { waitUntil: 'load' });
     const active = await activates(page);
     record('[webkit] the app\'s service worker activates with the push handlers imported', active);
     if (!active) return;
     const key = await wakeKeyOf(page);
     record('[webkit] the worker makes the wake key and hands the page its public half', key.length === 1184, `${key.length} bytes`);
-    await page.reload({ waitUntil: 'load' });
+    note(`worker before the reload: ${JSON.stringify(await workerState(page))}`);
+    const failed = await page.reload({ waitUntil: 'load' }).then(() => null, (error) => error);
+    record('[webkit] the page reloads', failed === null,
+      failed === null ? '' : `${String(failed.message).split('\n')[0]}\n    ${trail.join('\n    ')}`);
+    if (failed !== null) return;
     const again = await wakeKeyOf(page);
     record('[webkit] the wake key is kept: the same one after a reload', Buffer.from(again).equals(Buffer.from(key)));
   } finally {

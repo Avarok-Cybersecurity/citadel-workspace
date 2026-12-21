@@ -207,3 +207,22 @@ fn generations_order_by_lease_then_write() {
     assert!(generation(2, 1) > generation(1, 99));
     assert!(generation(2, 2) > generation(2, 1));
 }
+
+/// An account whose record cannot be read now (unreadable.rs) is absent from what the port gives,
+/// and is not a removal: the other agent's copy is all that is left of it.
+#[test]
+fn an_export_keeps_quiet_about_an_account_it_cannot_read() {
+    let mut manifest = Manifest {
+        lease: lease(InstalledAgent, 5),
+        ..Manifest::default()
+    };
+    let _first = manifest
+        .stamp(InstalledAgent, stored(&[(ALICE, b"a"), (BOB, b"b")]))
+        .unwrap();
+    let unreadable = |key: AccountRecordKey| key == ALICE;
+    let after = manifest
+        .stamp_for_export(InstalledAgent, stored(&[(BOB, b"b")]), &unreadable)
+        .unwrap();
+    let sent: Vec<_> = after.iter().map(|r| (r.key, r.bytes.is_none())).collect();
+    assert_eq!(sent, vec![(BOB, false)], "alice is left out, not removed");
+}
