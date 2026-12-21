@@ -18,12 +18,12 @@ cargo test --locked -p citadel_user --target wasm32-unknown-unknown --no-default
     --features browser-storage "${args[@]}" --no-run --message-format=json >"$artifacts"
 executables="$(python3 ci/wasm-test-executables.py "$artifacts" "${tests[@]}")"
 # Every suite in every engine, whichever fails.
-failed=0
+failed=()
 while read -r wasm; do
     # This one is about a browser with no room left, so it is given eight megabytes in all: room
     # for the account stores (Chromium holds a megabyte for each open OPFS slot), and little more.
     case $wasm in *browser_full_store*) export QUOTA_BYTES=8000000 ;; *) unset QUOTA_BYTES ;; esac
     PLAYWRIGHT_FROM="$playwright" TEST_PORT=28771 \
-        node citadel_user/tests/browser/run.mjs "$wasm" "$@" || failed=1
+        node citadel_user/tests/browser/run.mjs "$wasm" "$@" || failed+=("$(basename "$wasm")")
 done <<<"$executables"
-exit "$failed"
+[ "${#failed[@]}" -eq 0 ] || { echo "failed: ${failed[*]}" >&2; exit 1; }
