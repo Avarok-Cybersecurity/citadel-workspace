@@ -52,7 +52,7 @@ impl RecordPort for LiveSessions {
         }
         Ok(digest(self.live.lock().get(&key).map(Vec::as_slice)))
     }
-    fn lost_with_a_restart(&self, key: AccountRecordKey) -> bool {
+    fn absent_but_not_removed(&self, key: AccountRecordKey) -> bool {
         !self.ended.lock().contains(&key)
     }
 }

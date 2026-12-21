@@ -4,6 +4,7 @@
 use super::inbox_kept::adopt_keeping_inbox;
 use super::manifest::{digest, RecordDigest};
 pub(crate) use super::single_port::{BoxFuture, SinglePort};
+use super::unreadable::{readable, AccountRead};
 use super::unsent::adopt_keeping_unsent;
 use super::unsent_superseded::{keep_unsent_of, outbound_rows};
 use super::Refusal;
@@ -18,7 +19,7 @@ use async_trait::async_trait;
 use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal, LeaseHolder};
 use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::{CNACMetadata, PersistenceHandler, Ratchet};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
@@ -39,8 +40,9 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
-    /// `key` is gone only because it was held in memory and this process restarted: not removed.
-    fn lost_with_a_restart(&self, _key: AccountRecordKey) -> bool {
+    /// `key` is absent here but was not removed: it was held in memory and this process restarted,
+    /// or it cannot be read now (unreadable.rs). The other agent's copy stays.
+    fn absent_but_not_removed(&self, _key: AccountRecordKey) -> bool {
         false
     }
     /// The accounts here may be behind what another agent did with them.
@@ -82,6 +84,8 @@ pub(crate) struct AccountsPort<R: Ratchet> {
     /// The running agent's conversations, whose look-over of an account is stopped before the
     /// account's go; a standby runs none.
     pub conversations: Option<Arc<Engine>>,
+    /// The accounts the last read of the store could not read (unreadable.rs).
+    pub unreadable: parking_lot::Mutex<BTreeSet<u64>>,
 }
 
 impl<R: Ratchet> AccountsPort<R> {
@@ -108,19 +112,27 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
     }
 
     async fn stored(&self) -> Result<Stored, Refusal> {
-        let mut stored = Stored::new();
         let held = self
             .backend
             .get_clients_metadata(None)
             .await
             .map_err(store_error)?;
-        for cid in accounts_of_this_device(&held) {
-            let read = self.backend.stored_account_record(cid);
-            if let Some(bytes) = exclusive(cid, read).await.map_err(store_error)? {
-                let _none = stored.insert(AccountRecordKey::Account { cid }, bytes);
-            }
+        let own: Vec<u64> = accounts_of_this_device(&held);
+        let mut reads: Vec<AccountRead> = Vec::new();
+        for account in held.iter().filter(|account| own.contains(&account.cid)) {
+            let read = self.backend.stored_account_record(account.cid);
+            let read = exclusive(account.cid, read)
+                .await
+                .map_err(|e| e.into_string());
+            reads.push((account.cid, account.username.clone(), read));
         }
+        let (stored, unreadable) = readable(reads);
+        *self.unreadable.lock() = unreadable;
         Ok(stored)
+    }
+
+    fn absent_but_not_removed(&self, key: AccountRecordKey) -> bool {
+        matches!(key, AccountRecordKey::Account { cid } if self.unreadable.lock().contains(&cid))
     }
 
     /// What the superseded record still had to send is queued here (unsent_superseded.rs).
