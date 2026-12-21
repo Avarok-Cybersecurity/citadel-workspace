@@ -96,3 +96,33 @@ async fn a_session_whose_time_ran_out_while_closed_is_reported_signed_out() {
         Some(FailureReason::ResumeCredentialExpired)
     );
 }
+
+/// The installed agent keeps no shelf, yet still remembers which sessions ended in this process: a
+/// handover export tells those, its removals, from sessions a restart took (kernel/handover).
+///
+/// Control: remember only where a shelf is given, and the ended session reads as lost to a restart.
+#[tokio::test]
+async fn a_session_that_ends_without_a_shelf_is_remembered_as_ended() {
+    let transfers = tempfile::tempdir().unwrap();
+    let (_connector, svc): (_, Svc) = CitadelWorkspaceService::new_in_memory(
+        crate::SERVER_RECONNECT,
+        crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
+        crate::kernel::requests::file::os_launcher_fake::recording(),
+        CertVerification::SelfSignedAccepted,
+        crate::tenant_host::for_tests(),
+    );
+    assert!(svc.kept_sessions.is_none());
+    let _pruned = svc.prune_cid_scoped_state(7, None);
+    assert!(svc.ended_sessions.ended(7), "signed out here");
+    assert!(!svc.ended_sessions.ended(9), "never ended here");
+    assert!(!svc.lost_with_a_restart(7), "it ended here: a removal");
+    assert!(svc.lost_with_a_restart(9), "gone without ending here");
+    // With a shelf (the in-page agent), the shelf is what is kept: nothing is lost to a restart,
+    // so a session that is gone is a removal, as it was before.
+    // Control: drop the shelf check, and this reads as lost.
+    let shelved = svc.with_kept_sessions(Arc::new(MemoryShelf::default()));
+    assert!(
+        !shelved.lost_with_a_restart(9),
+        "a shelf keeps what a restart would take"
+    );
+}

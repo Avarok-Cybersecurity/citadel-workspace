@@ -65,6 +65,7 @@ pub mod operator;
 pub(crate) mod peer_path;
 pub(crate) mod peer_paths;
 pub(crate) mod peer_session_passwords;
+pub(crate) mod peer_sync;
 pub(crate) mod pending_group_invites;
 pub(crate) mod pending_requests;
 pub(crate) mod picked_files;
@@ -87,6 +88,7 @@ pub(crate) mod account_server;
 pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
+pub mod citadel_relays;
 pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
@@ -228,6 +230,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
     /// their encoding (kernel/workspace_relays); `None` races Citadel's relays alone.
     pub(crate) workspace_relays: Option<Arc<workspace_relays::WorkspaceRelayCache>>,
+    /// Citadel's relays as the agent asks for them itself (kernel/citadel_relays); `None` dials
+    /// with a window's relays alone.
+    pub(crate) citadel_relays: Option<Arc<citadel_relays::CitadelRelays>>,
     /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
     pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
@@ -249,6 +254,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) p2p_kex_pins: Arc<std::sync::OnceLock<Arc<p2p_kex::pins::PeerKeyPins>>>,
     /// Sessions kept across a restart, when the binary gave a shelf (kernel/kept_sessions).
     pub(crate) kept_sessions: Option<Arc<kept_sessions::KeptSessions>>,
+    /// Sessions that ended in this process, kept shelf or not (kernel/kept_sessions).
+    pub(crate) ended_sessions: kept_sessions::EndedSessions,
     /// What each account is on this device, set with the pins (kernel/p2p_kex/standing.rs).
     pub(crate) p2p_kex_standings:
         Arc<std::sync::OnceLock<Arc<p2p_kex::standings::DeviceStandings>>>,
@@ -316,6 +323,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             operator: self.operator.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            citadel_relays: self.citadel_relays.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
             app_sessions: self.app_sessions.clone(),
@@ -324,6 +332,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             revfs_dialing: self.revfs_dialing.clone(),
             p2p_kex_pins: self.p2p_kex_pins.clone(),
             kept_sessions: self.kept_sessions.clone(),
+            ended_sessions: self.ended_sessions.clone(),
             p2p_kex_standings: self.p2p_kex_standings.clone(),
             mailbox_keys: self.mailbox_keys.clone(),
             pairings: self.pairings.clone(),
@@ -394,6 +403,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             operator: None,
             identity: None,
             workspace_relays: None,
+            citadel_relays: None,
             relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
                 Arc::new(topology::relay_ips::SystemResolver),
                 topology::relay_ips::RELAY_IP_TIMING,
@@ -405,6 +415,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             revfs_dialing: Default::default(),
             p2p_kex_pins: Default::default(),
             kept_sessions: None,
+            ended_sessions: Default::default(),
             p2p_kex_standings: Default::default(),
             mailbox_keys: Default::default(),
             pairings: Default::default(),
@@ -478,6 +489,16 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         codec: Arc<dyn workspace_relays::WorkspaceRelayCodec>,
     ) -> Self {
         self.workspace_relays = Some(Arc::new(workspace_relays::WorkspaceRelayCache::new(codec)));
+        self
+    }
+
+    /// Ask each session's server for Citadel's relays in `codec`'s encoding and keep them fresh
+    /// (kernel/citadel_relays), so the agent's own dials carry a relay with no window involved.
+    pub fn with_citadel_relays(
+        mut self,
+        codec: Arc<dyn workspace_relays::WorkspaceRelayCodec>,
+    ) -> Self {
+        self.citadel_relays = Some(Arc::new(citadel_relays::CitadelRelays::new(codec)));
         self
     }
 

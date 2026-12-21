@@ -48,6 +48,6 @@ export const UPDATE_AGENT_COPY: {
   detail: (current: string, latest: string): string =>
     `This workspace needs Citadel Agent ${latest}. This computer runs ${current}, which can no longer connect to it.`,
   download: (latest: string): string => `Download ${latest}`,
-  restartHint: 'The update is already downloaded: choose Restart to update in the banner above.',
+  restartHint: 'The update is already downloaded: choose Update in the banner above.',
   retry: 'Retry',
 };

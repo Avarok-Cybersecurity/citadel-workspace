@@ -105,5 +105,5 @@ jobs:
             exit 1
           fi
           gh release create "$TAG" dist/citadel-wt-edge-x86_64-linux dist/citadel-wt-edge-x86_64-linux.sha256 \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "WebTransport edge $TAG" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "WebTransport edge $TAG" --latest=false \
             --notes "The relays' WebTransport edge (deploy/wt-edge), built by wt-edge-release.yml from $GITHUB_SHA. deploy/turn installs it by its SHA-256: $(cut -d' ' -f1 dist/citadel-wt-edge-x86_64-linux.sha256)."

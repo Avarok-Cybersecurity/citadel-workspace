@@ -187,6 +187,13 @@ pub enum WorkspaceTurnRequest {
         #[ts(type = "bigint")]
         tag: u64,
     },
+    /// Asked by a member's agent once its session is up and again before the grant expires:
+    /// Citadel's relays (what `GetIceServers` mints), answered with `Relays`, so the agent's own
+    /// dials carry them with no window involved. An older server answers this with an error.
+    CitadelRelays {
+        #[ts(type = "bigint")]
+        tag: u64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

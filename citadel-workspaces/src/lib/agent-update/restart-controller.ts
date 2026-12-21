@@ -33,11 +33,6 @@ export interface RestartPorts {
 
 let stopCurrent: (() => void) | null = null;
 
-/** Back to nothing to show, once an outcome has been read. A restart in progress is not dropped. */
-export function dismissRestart(): void {
-  if (restartPhase.get().kind !== 'restarting') restartPhase.set({ kind: 'idle' });
-}
-
 /** Ask the agent to install `target` (it runs `from`) and follow it to an outcome. */
 export function restartToUpdate(target: string, from: string, ports: RestartPorts): void {
   if (restartPhase.get().kind === 'restarting') return;

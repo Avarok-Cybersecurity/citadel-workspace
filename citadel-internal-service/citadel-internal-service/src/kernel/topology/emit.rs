@@ -10,6 +10,7 @@ use super::facts::{c2s_transport, current, local_nat, platform};
 use super::map;
 use super::origin::{located, named, origin_of};
 use super::state::TopologyState;
+use crate::kernel::citadel_relays::listed;
 use crate::kernel::peer_paths::PeerPaths;
 use crate::kernel::session_route::{Clients, SessionRoute};
 use crate::kernel::workspace_relays::WorkspaceRelayCache;
@@ -37,6 +38,7 @@ pub(crate) struct Sources<R: Ratchet> {
     pub(crate) usernames: Arc<RwLock<HashMap<(u64, u64), String>>>,
     pub(crate) clients: Clients,
     pub(crate) workspace_relays: Option<Arc<WorkspaceRelayCache>>,
+    pub(crate) citadel_relays: Option<Arc<crate::kernel::citadel_relays::CitadelRelays>>,
     pub(crate) relay_ips: Arc<super::relay_ip_cache::RelayIpCache>,
     pub(crate) web_transport: Option<Arc<crate::kernel::web_transport::WebTransportStandby>>,
 }
@@ -49,6 +51,7 @@ impl<R: Ratchet> Clone for Sources<R> {
             usernames: self.usernames.clone(),
             clients: self.clients.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            citadel_relays: self.citadel_relays.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
         }
@@ -76,7 +79,10 @@ impl<R: Ratchet> Sources<R> {
                 .filter(|(_, p)| p.media_hold.is_some())
                 .map(|(id, _)| *id)
                 .collect();
-            let citadel = named(conn.window_relay.as_ref().map_or(&[], |w| &w.ice_servers));
+            let held = self.citadel_relays.as_ref().and_then(|c| c.cache.held(cid));
+            let now = std::time::UNIX_EPOCH
+                + std::time::Duration::from_millis(u64::try_from(timestamp_ms).unwrap_or(0));
+            let citadel = named(&listed(conn.window_relay.as_ref(), held, now));
             (
                 conn.username.clone(),
                 calls,

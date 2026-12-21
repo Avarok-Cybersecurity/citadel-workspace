@@ -5,23 +5,31 @@
  * step it stopped at. jsdom has no layout, so the heights are read as the classes that set them;
  * the screenshots and the polish harness measure them in a browser.
  *
- * Nothing mocked: the banner is rendered with a notice whose accept is recorded, and the progress
- * store is told what the worker would say.
+ * Nothing mocked: the app's one update row (components/update) is drawn over a deploy notice whose
+ * accept is recorded, and the progress store is told what the worker would say.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DeployBanner } from '../DeployBanner';
+import { UpdateSurfaceRow } from '@/components/update/UpdateSurfaceRow';
+import { useUpdateSurface } from '@/components/update/use-update-surface';
+import { clearDeployNoticeForTests, offerDeployNotice } from '@/lib/pwa/deploy-notice';
 import { tellUpdateProgress, updateProgress, UPDATE_IDLE } from '@/lib/pwa/update-progress';
 
 const banner = (): HTMLElement => screen.getByTestId('deploy-banner');
 
-describe('DeployBanner', () => {
+function Row(): JSX.Element | null {
+  return <UpdateSurfaceRow surface={useUpdateSurface()} />;
+}
+
+describe('the update banner, for a newer page', () => {
   let accepted: string[];
   beforeEach(() => {
     updateProgress.set(UPDATE_IDLE);
     accepted = [];
-    render(<DeployBanner notice={{ reason: 'stale', accept: (): void => { accepted.push('accept'); } }} />);
+    clearDeployNoticeForTests();
+    offerDeployNotice({ reason: 'stale', accept: (): void => { accepted.push('accept'); } });
+    render(<Row />);
   });
   afterEach(cleanup);
 

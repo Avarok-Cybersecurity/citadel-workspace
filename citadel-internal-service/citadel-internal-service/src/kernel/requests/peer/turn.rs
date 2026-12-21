@@ -84,7 +84,7 @@ pub fn relay_config(turn: Option<&PeerTurnConfig>, now: SystemTime) -> Option<Tu
 /// config when it does, and clearing keeps a config left by an attempt that never started from
 /// being used by this one.
 ///
-/// The window's servers (Citadel's) are joined by the workspace's own, which the agent asks the
+/// Citadel's servers (the window's, or the agent's own grant) are joined by the workspace's own, which the agent asks the
 /// session's server for and keeps in memory (kernel/workspace_relays); they never pass through
 /// a window.
 pub async fn set_peer_turn<T: IOInterface, R: Ratchet>(
@@ -94,6 +94,9 @@ pub async fn set_peer_turn<T: IOInterface, R: Ratchet>(
     turn: Option<&PeerTurnConfig>,
 ) -> Result<(), NetworkError> {
     let now = crate::rt::system_now();
+    // The window's relays while usable, else the agent's own (kernel/citadel_relays).
+    let turn = this.relay_for_attempt(session_cid, turn, now).await;
+    let turn = turn.as_ref();
     let workspace = match &this.workspace_relays {
         Some(relays) => {
             let link = ServerLinks::new(this.server_connection_map.clone());

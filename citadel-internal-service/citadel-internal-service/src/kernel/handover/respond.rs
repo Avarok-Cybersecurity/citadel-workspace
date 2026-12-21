@@ -7,6 +7,7 @@ use citadel_internal_service_types::{
     AccountRecordKey, AccountRecordsExported, AccountRecordsImported, HandoverFailure,
     InternalServiceRequest, InternalServiceResponse, WriterLeaseState,
 };
+use citadel_sdk::logging::error;
 use uuid::Uuid;
 
 /// `None` for a request that is not a handover one.
@@ -15,16 +16,16 @@ pub(crate) async fn respond(
     request: InternalServiceRequest,
     now_ms: u64,
 ) -> Option<InternalServiceResponse> {
-    let request_id = match &request {
-        InternalServiceRequest::ExportAccountRecords { request_id, .. }
-        | InternalServiceRequest::ImportAccountRecords { request_id, .. }
-        | InternalServiceRequest::GetWriterLease { request_id } => *request_id,
+    let (request_id, step) = match &request {
+        InternalServiceRequest::ExportAccountRecords { request_id, .. } => (*request_id, "export"),
+        InternalServiceRequest::ImportAccountRecords { request_id, .. } => (*request_id, "import"),
+        InternalServiceRequest::GetWriterLease { request_id } => (*request_id, "lease"),
         _ => return None,
     };
     Some(
         answer(side, request, now_ms)
             .await
-            .unwrap_or_else(|refusal| failure(request_id, refusal)),
+            .unwrap_or_else(|refusal| failure(request_id, step, refusal)),
     )
 }
 
@@ -80,7 +81,11 @@ async fn answer(
     })
 }
 
-fn failure(request_id: Uuid, (reason, message): Refusal) -> InternalServiceResponse {
+/// The refusal as the page is answered, and said in the log first: at error, under a target the
+/// shipped filter keeps. It used to be returned only, so an agent whose every mirror was refused
+/// logged nothing, and a log without a refusal proved nothing (2026-12-20).
+fn failure(request_id: Uuid, step: &str, (reason, message): Refusal) -> InternalServiceResponse {
+    error!(target: "citadel", "[HANDOVER] {step} refused ({reason:?}): {message}");
     InternalServiceResponse::HandoverFailure(HandoverFailure {
         cid: 0,
         reason,

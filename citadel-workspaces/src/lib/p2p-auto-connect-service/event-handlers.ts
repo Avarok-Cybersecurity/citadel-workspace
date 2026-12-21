@@ -12,7 +12,8 @@ import { debugLog, warnLog } from '@/lib/debug-config';
 import { narrowWebSocketMessage, hasVariant, getVariant } from '@/lib/ws-message-boundary';
 import type { BroadcastStateSyncData, WebSocketMessage } from '@/types/ws-message-types';
 import type { AutoConnectState } from './state';
-import { connectToPeer } from './connection-logic';
+import { connectToPeer, handleConnectionSuccess } from './connection-logic';
+import { AGENT_LISTED_LINK } from './polling';
 import { offerAdmitted, type IncomingOffer } from './incoming-connect';
 import { sessionSteps, type SessionStep } from './session-steps';
 import type { ArrivalGate } from '@/lib/sessions/arrival-gate';
@@ -39,6 +40,10 @@ export function setupEventListeners(
   connectAll: () => Promise<void>
 ): void {
   installPollingLifecycle(state, connectAll);
+  // A link only the poll saw is one that came up: the same broadcast and event as PeerConnectSuccess.
+  eventEmitter.on(AGENT_LISTED_LINK, ({ localCid, peerCid }: { localCid: bigint; peerCid: bigint }): void => {
+    handleConnectionSuccess(state, localCid, peerCid, broadcastPeerConnected);
+  });
 
   installFollowerSnapshots({
     on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },

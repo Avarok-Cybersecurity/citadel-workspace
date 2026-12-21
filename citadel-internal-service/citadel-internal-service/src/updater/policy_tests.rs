@@ -23,7 +23,13 @@ fn s(trigger: Trigger, ready: bool, windows: Vec<WindowActivity>, auto: bool) ->
         now: NOW,
         auto_install: auto,
         failed_before: false,
+        sessions_held: 0,
     }
+}
+
+fn signed_in(mut situation: Situation, sessions: usize) -> Situation {
+    situation.sessions_held = sessions;
+    situation
 }
 
 fn waits(situation: &Situation) -> bool {
@@ -88,11 +94,50 @@ fn a_window_that_stopped_reporting_cannot_vouch_for_its_member() {
     );
 }
 
-/// Nobody's sign-in is an input: with no window open there is nobody to interrupt.
+/// With nobody signed in and no window open there is nobody to interrupt and nothing to lose.
 #[test]
-fn with_no_window_open_an_automatic_install_goes_ahead() {
+fn with_nobody_signed_in_and_no_window_open_an_automatic_install_goes_ahead() {
     assert_eq!(
         decide(&s(Trigger::Idle, true, vec![], true)),
+        Decision::Install
+    );
+}
+
+/// The agent keeps sessions in memory only; after a restart a connected page hands them back.
+/// With accounts signed in and no page to do that, a restart would sign everyone out.
+#[test]
+fn signed_in_accounts_with_no_page_to_hand_them_back_defer_an_automatic_install() {
+    assert_eq!(
+        decide(&signed_in(s(Trigger::Idle, true, vec![], true), 2)),
+        Decision::Wait(NO_PAGE_TO_HAND_BACK)
+    );
+}
+
+#[test]
+fn signed_in_accounts_with_a_quiet_page_connected_install() {
+    assert_eq!(
+        decide(&signed_in(s(Trigger::Idle, true, vec![quiet()], true), 2)),
+        Decision::Install
+    );
+}
+
+/// A connected page does not lift the usual rules: it must be away and not busy.
+#[test]
+fn a_connected_page_still_holds_an_install_back_while_it_is_in_use() {
+    assert_eq!(
+        decide(&signed_in(
+            s(Trigger::Idle, true, vec![window(0, false)], true),
+            1
+        )),
+        Decision::Wait("a window was used recently")
+    );
+}
+
+/// The page asked, so a page is there to hand the sessions back.
+#[test]
+fn the_user_may_install_with_accounts_signed_in_and_no_window_reporting() {
+    assert_eq!(
+        decide(&signed_in(s(Trigger::UserAsked, true, vec![], false), 3)),
         Decision::Install
     );
 }

@@ -9,6 +9,7 @@ pub(crate) mod failure_log;
 pub(crate) mod identity;
 pub mod list_all;
 pub mod list_registered;
+pub(crate) mod pair_heal;
 pub(crate) mod peer_read;
 pub mod register;
 pub mod respond_register;

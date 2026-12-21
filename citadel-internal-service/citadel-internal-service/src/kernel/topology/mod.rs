@@ -28,6 +28,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             usernames: self.peer_username_cache.clone(),
             clients: self.tx_to_localhost_clients.clone(),
             workspace_relays: self.workspace_relays.clone(),
+            citadel_relays: self.citadel_relays.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
         }

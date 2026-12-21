@@ -66,7 +66,11 @@ export const AGENT_SETUP_COPY = {
     useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
     otherOptions: 'Other options',
   },
-  /** When the installed agent's changes stop being copied back into this browser's standby. */
+  /**
+   * When the installed agent's changes stop being copied back into this browser's standby, for a
+   * reason that is not an update, once it has lasted. An update in flight has its own words, which
+   * load with the notice (mobile-onboarding/mirror-notice.ts UPDATE_LANDING_COPY).
+   */
   notCopying: {
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
     dismissLabel: 'Hide this notice',

@@ -129,6 +129,44 @@ fn a_session_kept_in_memory_is_written_again_when_a_restart_lost_it() {
     );
 }
 
+/// The installed agent holds kept sessions in memory alone: after a restart an export finds none,
+/// and must not tell the browser, which holds the only copy, that they were removed. One that ended
+/// in this process (signed out, refused, the account removed) is a removal as before.
+#[test]
+fn an_export_keeps_quiet_about_sessions_a_restart_lost_but_not_about_a_sign_out() {
+    let alice = AccountRecordKey::KeptSession { cid: 7 };
+    let bob = AccountRecordKey::KeptSession { cid: 9 };
+    let mut manifest = Manifest {
+        lease: lease(InstalledAgent, 5),
+        ..Manifest::default()
+    };
+    let first = manifest
+        .stamp(InstalledAgent, stored(&[(alice, b"a"), (bob, b"b")]))
+        .unwrap();
+    let lost_in_the_restart = |key: AccountRecordKey| key == alice;
+    let after = manifest
+        .stamp_for_export(InstalledAgent, stored(&[]), &lost_in_the_restart)
+        .unwrap();
+    let removed: Vec<_> = after.iter().map(|r| (r.key, r.bytes.is_none())).collect();
+    assert_eq!(
+        removed,
+        vec![(bob, true)],
+        "bob signed out; alice is left out"
+    );
+    assert!(after[0].generation > first[1].generation);
+    let again = manifest
+        .stamp_for_export(
+            InstalledAgent,
+            stored(&[(alice, b"a")]),
+            &lost_in_the_restart,
+        )
+        .unwrap();
+    assert_eq!(
+        again[0].generation, first[0].generation,
+        "given back as it was, still the same write"
+    );
+}
+
 #[test]
 fn a_repeated_hand_over_leaves_alone_what_changed_here_since() {
     let session = AccountRecordKey::KeptSession { cid: 7 };

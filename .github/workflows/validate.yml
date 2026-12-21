@@ -872,7 +872,7 @@ jobs:
         working-directory: citadel-workspace-client-ts
       - run: node --test scripts/lib/agent-release-decision.test.mjs scripts/lib/in-no-agent.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
+      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs scripts/lib/promote-action.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: node --test scripts/lib/lock-closure.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2466,6 +2466,13 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:oauth-consent
+        working-directory: citadel-workspaces
+      # The one update row on its harness: every state, dark and light, exactly one row, no sideways scroll at
+      # 320-390, 24px targets and 44px buttons on a phone, nothing cut off. No agent and no backend.
+      - name: Update banner
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:update-banner
         working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry

@@ -14,7 +14,8 @@
  * it holds, and report when this tab's is not among them. A failed query is
  * not an answer and reports nothing. The in-page agent signs its kept sessions in again after it
  * starts, so there the question is asked again (`comeBackRetry`) before anything is reported,
- * unless the agent says the server signed the account out.
+ * unless the agent says the server signed the account out. The installed agent restarted gets the
+ * browser's copy of its sessions back; nothing is reported until that has settled.
  *
  * A request refused because the agent holds no session for it asks the same question, once at a
  * time: the session can end with no restart, and a refusal alone does not say that it has.
@@ -35,6 +36,11 @@ export interface SessionLostDeps {
   wait(ms: number): Promise<void>;
   /** Whether the agent may still be signing its kept sessions in: the in-page one. */
   comesBack(): boolean;
+  /**
+   * Resolves once no kept session is on its way back to the installed agent (restarted, and given
+   * the browser's copy: mobile-onboarding/hand-kept-sessions-back.ts), within its own bound.
+   */
+  keptSessionsReturned(): Promise<void>;
   comeBackRetry: typeof KEPT_SESSION_RETRY;
   /** Signs this tab's account back in with this device's own key, where it has one (the in-page agent only). */
   returnWithOwnKey(cid: bigint): Promise<void>;
@@ -74,6 +80,8 @@ export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: num
 
 async function isLost(deps: SessionLostDeps, cid: bigint, graceMs: number, shown: () => Promise<boolean>): Promise<boolean> {
   await deps.wait(graceMs);
+  // A restart, or the browser's copy being given back after one, is not a loss until it settles.
+  await deps.keptSessionsReturned();
   for (let tries: number = 1; ; tries++) {
     const result: ActiveSessionsResult = await deps.activeSessions();
     if (!agentLacksSession(cid, result) || !(await shown())) return false;

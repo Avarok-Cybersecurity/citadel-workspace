@@ -154,6 +154,16 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
         None,
     );
 
+    // find_target reads only the local peer list; the server's is the truth (pair_heal.rs).
+    if let Err(message) = super::pair_heal::ensure_pair(remote, cid, peer_cid).await {
+        error!(target: "citadel", "[PeerConnect] {message}");
+        let failure = PeerConnectFailure {
+            cid,
+            message,
+            request_id,
+        };
+        return InternalServiceResponse::PeerConnectFailure(failure);
+    }
     info!(target: "citadel", "[PeerConnect] Calling find_target({}, {})...", cid, peer_cid);
     match client_to_server_remote.find_target(cid, peer_cid).await {
         Ok(symmetric_identifier_handle_ref) => {

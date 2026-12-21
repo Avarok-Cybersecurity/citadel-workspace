@@ -58,7 +58,7 @@ jobs:
             echo "::error::$tag is already released: a version is published once"
             exit 1
           fi
-          gh release create "$tag" "$path" --target "$GITHUB_SHA" --title "$tag" \
+          gh release create "$tag" "$path" --target "$GITHUB_SHA" --title "$tag" --latest=false \
             --notes "App Registry bundle. SHA-256: $sha"
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$(basename "$path")"
           {

@@ -192,6 +192,7 @@ mod updater_install_refusals;
 mod updater_launch_settings;
 mod updater_platforms;
 mod updater_signature;
+mod updater_signed_in;
 mod updater_watchdog;
 mod what_an_account_received_goes_with_it;
 mod workspace_turn_probe;

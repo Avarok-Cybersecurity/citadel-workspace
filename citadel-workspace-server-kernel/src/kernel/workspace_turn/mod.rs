@@ -4,6 +4,7 @@
 //! eligibility as `GetIceServers` (a role that may send). Credentials go in sealed (`seal`) and
 //! come out only as a member's relays (`grant`), which only an agent asks for and consumes.
 
+mod citadel_relays;
 pub mod grant;
 #[cfg(test)]
 mod grant_tests;
@@ -61,6 +62,12 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
     if let Req::WebTransportRoute { tag } = request {
         return web_transport::answer(kernel, actor, *tag).await;
     }
+    if let Req::CitadelRelays { tag } = request {
+        return Ok(citadel_relays::relays_from(
+            kernel.ice_servers_for(actor).await,
+            *tag,
+        ));
+    }
     if !kernel
         .domain_operations
         .holds_workspace_permission(actor, Permission::ManageNetwork)
@@ -80,7 +87,9 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
 pub(crate) fn internal(request: &Req) -> WorkspaceTurnResponse {
     let failure = (Refusal::Internal, INTERNAL.to_string());
     match request {
-        Req::MemberRelays { tag } | Req::TestRelay { tag, .. } => no_relays(*tag, failure),
+        Req::MemberRelays { tag } | Req::TestRelay { tag, .. } | Req::CitadelRelays { tag } => {
+            no_relays(*tag, failure)
+        }
         Req::WebTransportRoute { tag } => WorkspaceTurnResponse::WebTransportRoute {
             tag: *tag,
             route: None,
@@ -100,6 +109,7 @@ fn name(request: &Req) -> &'static str {
         Req::MemberRelays { .. } => "MemberRelays",
         Req::TestRelay { .. } => "TestRelay",
         Req::WebTransportRoute { .. } => "WebTransportRoute",
+        Req::CitadelRelays { .. } => "CitadelRelays",
     }
 }
 
