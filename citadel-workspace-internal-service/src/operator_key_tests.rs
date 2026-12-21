@@ -53,7 +53,7 @@ fn each_read_is_signed_for_its_route_and_this_deployment_for_one_minute() {
         let request = verify_operator(&public, &signed(read), "work.avarok.net", NOW).unwrap();
         assert_eq!(request.action, action);
         assert_eq!(request.expires_at_ms, NOW + 60_000);
-        assert!(60_000 < MAX_LIFETIME_MS);
+        const { assert!(60_000 < MAX_LIFETIME_MS) };
         assert_eq!(path_of(read), path);
         let elsewhere = verify_operator(&public, &signed(read), "staging.avarok.net", NOW);
         assert!(elsewhere.is_err());
