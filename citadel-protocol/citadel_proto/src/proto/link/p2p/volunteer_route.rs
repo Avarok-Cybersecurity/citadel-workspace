@@ -70,6 +70,13 @@ pub(crate) fn listens(local_cid: u64, peer_cid: u64) -> bool {
     local_cid < peer_cid
 }
 
+/// Which end asks a volunteer for the pair's tunnel: the one that listens on it. Only one may:
+/// two crossing asks give each end the requester's half of one tunnel and the target's half of
+/// the other, and the route is agreed on neither (the NAT lab, both ends on TURN).
+pub(crate) fn asks_for_tunnel(local_cid: u64, peer_cid: u64) -> bool {
+    listens(local_cid, peer_cid)
+}
+
 /// This session's end of a tunnel, given back to its hub when dropped unless a route took it.
 pub(crate) struct TunnelEndpoint {
     hub: Arc<VolunteerHub>,

@@ -7,6 +7,7 @@ use citadel_types::proto::volunteer::{AvoidedVolunteers, LegState, PeerDirectory
 use citadel_types::proto::PathClasses;
 
 use super::context::P2pLinkContext;
+use super::volunteer_route::asks_for_tunnel;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPath;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;
@@ -17,6 +18,8 @@ use crate::proto::peer::volunteer::LOG_TARGET;
 pub(crate) enum Exploring {
     /// The pair is on a path a volunteer does not replace ([`explores_from`]).
     NotFrom(P2pPath),
+    /// The peer is the end that asks ([`asks_for_tunnel`]).
+    PeerAsks,
     /// The server's plan for the pair permits no class on a volunteer's route.
     PlanForbids,
     /// This session's `PeerRelayUse` is `Never`.
@@ -51,8 +54,8 @@ pub(crate) fn explore<R: Ratchet, T: PlatformOps>(
     }
 }
 
-/// Asks while the pair is on a path a volunteer may replace, this session uses volunteers, the
-/// server's plan permits the path, and a volunteer the pair does not avoid serves the peer.
+/// Asks while the pair is on a path a volunteer may replace, this end is the one that asks, this
+/// session uses volunteers, the server's plan permits the path, and a volunteer the pair does not avoid serves the peer.
 fn decide<R: Ratchet, T: PlatformOps>(
     ctx: &P2pLinkContext<R, T>,
     hub: &VolunteerHub,
@@ -62,6 +65,9 @@ fn decide<R: Ratchet, T: PlatformOps>(
     let classes = ctx.cell.class_gates().on(P2pPath::PeerRelay);
     if !explores_from(path) {
         return Exploring::NotFrom(path);
+    }
+    if !asks_for_tunnel(ctx.local_cid, ctx.peer_cid) {
+        return Exploring::PeerAsks;
     }
     if classes == PathClasses::NONE {
         return Exploring::PlanForbids;

@@ -82,3 +82,24 @@ fn a_volunteer_is_explored_from_the_server_relay_and_from_turn_only() {
     assert!(!explores_from(P2pPath::Direct), "Direct costs no one");
     assert!(!explores_from(P2pPath::PeerRelay), "already through one");
 }
+
+#[test]
+fn exactly_one_end_of_a_pair_asks_a_volunteer() {
+    use super::asks_for_tunnel;
+    for (a, b) in [
+        (1u64, 2u64),
+        (7_322_908_205_353_164_756, 12_921_078_777_918_008_091),
+        (u64::MAX - 1, 3),
+    ] {
+        assert_ne!(
+            asks_for_tunnel(a, b),
+            asks_for_tunnel(b, a),
+            "{a} and {b} must not both ask"
+        );
+        assert_eq!(
+            asks_for_tunnel(a, b),
+            super::listens(a, b),
+            "the asker is the listener"
+        );
+    }
+}
