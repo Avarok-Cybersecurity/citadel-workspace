@@ -7,6 +7,7 @@ import { eventEmitter } from '../event-emitter';
 import { instanceManager } from '../multi-instance';
 import { LEADER_WIRE_EVENT } from '../websocket/leader-inbound-handler';
 import { installSupervisorStatus } from './status';
+import { installContactsRemoved } from '../contacts-removed/pending';
 
 export interface DialPolls {
   stopPolling: () => void;
@@ -17,4 +18,5 @@ export function standDownAndListen(polls: DialPolls): void {
   polls.stopPolling();
   polls.cancelAllRetries();
   installSupervisorStatus({ bus: eventEmitter, isLeader: (): boolean => instanceManager.isLeader, wireEvent: LEADER_WIRE_EVENT });
+  installContactsRemoved(eventEmitter, (): boolean => instanceManager.isLeader, LEADER_WIRE_EVENT);
 }

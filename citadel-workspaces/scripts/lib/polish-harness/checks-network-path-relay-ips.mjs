@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 import { newParityContext } from '../ci-parity.mjs';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * A relay's IP addresses, in the popover its host name opens (scenario network-path-relay-ips). On a
@@ -65,8 +66,9 @@ async function desktop(page, url) {
   await closed(page, 'the mouse leaving');
 
   await trigger.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
+  // WebKit, as Safari, Tabs between fields only; tabKey is the engine's every-control key.
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await page.keyboard.press(tabKey(page));
   await opened(page, trigger, IPS, 'keyboard focus');
   await page.keyboard.press('Escape');
   await closed(page, 'Escape');

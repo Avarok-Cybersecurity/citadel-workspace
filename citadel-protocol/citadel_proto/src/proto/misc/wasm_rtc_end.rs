@@ -5,6 +5,7 @@
 
 use std::io;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::webrtc_types::{RtcChannelKind, RtcRoute};
@@ -23,11 +24,13 @@ impl HostedEnd {
         spec: EndSpec,
         ice_servers: Vec<IceServerConfig>,
         relay_only: bool,
+        gather_deadline: Duration,
     ) -> io::Result<Self> {
         let spec = RtcPeerSpec {
             ice_servers,
             role: spec.role,
             unreliable: spec.unreliable,
+            gather_deadline,
         };
         let peer = match relay_only {
             true => host.create_relay_only_peer(spec),

@@ -68,6 +68,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     // The connection supervisor's report (types/agent-supervisor.ts): unsolicited,
     // so `cid` is the only route to the tab that holds the session it names.
     // With the generated binding's retry fields (agent kernel/retry_notice.rs).
+    ContactsRemovedNotification: { cid: targetCid, removed: [{ peer_cid: 5n, peer_username: 'sam', ended_by: 'Peer', at_ms: 9n }], request_id: null },
     SupervisorNotification: { cid: targetCid, peer_cid: null, state: 'Degraded', request_id: null, retrying: 'ServerSignIn', attempt: 3, reason: 'Unreachable', next_retry_ms: 8000 },
     // Multi-window (agent 0.8.6). A conversation change goes to every window of
     // the account; its request_id, when set, is the asking window's send, and
@@ -122,6 +123,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'AppNoticeNotification',
         'AppSessionMessage',
         'AppSessionState',
+        'ContactsRemovedNotification',
         'ConversationEvent',
         'FileTransferRequestNotification',
         'FileTransferStatusNotification',

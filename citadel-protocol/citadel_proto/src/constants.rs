@@ -82,8 +82,10 @@ pub const MINOR_VERSION: u8 = 12;
 // 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`), and a P2P
 // link resumes by signed proof, on a new route and across a C2S session's replacement, with a
 // per-link journal (`P2P_RESUME_SINCE`).
+// 16 -> 17: a server answers which of an account's pairs ended, who ended each and when
+// (`ENDED_PAIRS_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
-pub const PATCH_VERSION: u8 = 16;
+pub const PATCH_VERSION: u8 = 17;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
 #[cfg(feature = "nat-lab")]
 pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;

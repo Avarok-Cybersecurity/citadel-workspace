@@ -75,6 +75,7 @@ fn failure(failure: citadel_link::StageFailure) -> StageFailure {
         L::SkippedByPolicy => StageFailure::SkippedByPolicy,
         L::NotConfigured => StageFailure::NotConfigured,
         L::PunchFailed => StageFailure::PunchFailed,
+        L::NoIceCandidates => StageFailure::NoIceCandidates,
         L::AllocationFailed => StageFailure::AllocationFailed,
         L::PeerUnavailable => StageFailure::PeerUnavailable,
         L::PermissionFailed => StageFailure::PermissionFailed,

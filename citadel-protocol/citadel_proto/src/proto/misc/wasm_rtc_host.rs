@@ -30,6 +30,9 @@ pub struct RtcPeerSpec {
     /// Whether the unordered, zero-retransmit channel that backs the UDP subsystem is opened
     /// beside the reliable one (pre-negotiated on both ends, so both create it).
     pub unreliable: bool,
+    /// How long the browser may gather before it has found an ICE candidate; past it, offering
+    /// or answering fails with [`NoIceCandidates`].
+    pub gather_deadline: std::time::Duration,
 }
 
 /// What a channel reports after it opened.

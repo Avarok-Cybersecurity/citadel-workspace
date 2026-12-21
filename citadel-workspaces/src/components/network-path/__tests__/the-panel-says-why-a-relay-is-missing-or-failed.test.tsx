@@ -45,6 +45,7 @@ describe('the panel says why a relay is missing or failed', () => {
   it('gives the agent\'s reason on a path whose attempt failed', () => {
     renderPanel(toGraph(sampleTopology(1n, 0)), 'priya', null);
     const figures: string[] = screen.getAllByTestId('np-row-figures').map((e: HTMLElement): string => e.textContent ?? '');
-    expect(figures).toContain('No connection (PunchFailed)');
+    expect(figures).toContain('No connection: no direct route between the two devices opened');
+    expect(figures.join(' ')).not.toContain('PunchFailed');
   });
 });

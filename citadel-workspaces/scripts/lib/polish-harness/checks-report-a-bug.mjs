@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { settled } from './checks-controls.mjs';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * "Report a Bug" in a real engine, from the account menu to the thank-you: the form fits, takes the
@@ -65,8 +66,7 @@ async function aBugIsReportedFromTheAccountMenu({ page, url, viewport }) {
 
     // Keyboard alone: Tab from the field reaches Submit.
     // WebKit, like Safari, moves Tab between fields only; Alt+Tab is its every-control traversal.
-    const webkit = page.context().browser()?.browserType().name() === 'webkit';
-    await page.keyboard.press(webkit ? 'Alt+Tab' : 'Tab');
+    await page.keyboard.press(tabKey(page));
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'report-a-bug-submit');
     await page.keyboard.press('Enter');
     await page.getByTestId('report-a-bug-not-sent').waitFor({ state: 'visible' });

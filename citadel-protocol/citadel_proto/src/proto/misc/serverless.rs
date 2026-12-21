@@ -7,6 +7,8 @@
 
 use std::io;
 
+use citadel_types::proto::timing::ICE_GATHER_DEADLINE;
+
 use super::signaling::{
     compute_identity_hash, derive_room_id, determine_is_server, HelloMessage, SdpExchange,
     SignalingService,
@@ -26,6 +28,7 @@ fn open_peer(
         ice_servers: ice_servers.to_vec(),
         role,
         unreliable: false,
+        gather_deadline: ICE_GATHER_DEADLINE,
     })
 }
 

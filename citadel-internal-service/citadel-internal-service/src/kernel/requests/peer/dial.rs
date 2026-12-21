@@ -156,7 +156,8 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
     );
 
     // find_target reads only the local peer list; the server's is the truth (pair_heal.rs).
-    if let Err(message) = super::pair_heal::ensure_pair(remote, cid, peer_cid).await {
+    let windows = crate::kernel::membership::windows_of(this, cid);
+    if let Err(message) = super::pair_heal::ensure_pair(remote, cid, peer_cid, windows).await {
         error!(target: "citadel", "[PeerConnect] {message}");
         let failure = PeerConnectFailure {
             cid,

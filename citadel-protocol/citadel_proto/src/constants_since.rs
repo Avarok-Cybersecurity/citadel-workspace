@@ -152,7 +152,7 @@ pub const P2P_RESUME_SINCE: (u8, u8, u8) = (0, 12, 16);
 /// peer below it is never sent any of it. Above this build's own version on purpose: the tenant
 /// policy already enables `PathKind::PeerRelay`, so this gate is the only thing between today and
 /// activation, and it opens only in the release that ships server, agent and SDK together (V13).
-pub const PEER_RELAY_SINCE: (u8, u8, u8) = (0, 12, 17);
+pub const PEER_RELAY_SINCE: (u8, u8, u8) = (0, 12, 18);
 
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).
@@ -172,6 +172,11 @@ pub const PATH_LOSS_SHARED_SINCE: (u8, u8, u8) = (0, 12, 4);
 /// Group messages are signed by their sender's leaf and bound to the relaying session; sends are
 /// answered per member; members resume their kept group state and read what was held for them.
 pub const GROUP_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 5);
+
+/// A server answers `PeerSignal::GetEndedPairs`: the pairs an account was in that ended, who
+/// ended each and when. A client asks only a server at this release or later; an older one could
+/// not decode the question and would drop it unanswered, so the reason is left unknown instead.
+pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
 
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.

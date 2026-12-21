@@ -18,6 +18,7 @@ import { getCurrentCid } from './cid-resolver';
 import { refreshFromBackend, refreshOnlineStatus } from './polling';
 import { keepThroughAgent, supervisedByAgent } from '../agent-supervisor/supervised';
 import { mayPoll } from '../sessions/moved-away';
+import { registrationGone } from '../contacts-removed/pending';
 import type { PeerConnectionInfo, ConnectionAttempt } from '@/lib/p2p-auto-connect/types';
 
 /**
@@ -143,10 +144,10 @@ export async function connectToPeer(
     }
 
     state.removePendingConnection(peerCid);
+    if (registrationGone(eventEmitter, currentCid, peerCid, errorMessage)) { state.cancelRetry(peerCid); return; }
     const delay: number = Math.min(BASE_DELAY_MS * Math.pow(2, attempt.attempts), MAX_DELAY_MS);
     attempt.attempts++;
     const nextDelay: number = delay >= MAX_DELAY_MS ? POLL_INTERVAL_MS : delay;
-
     attempt.timeout = setTimeout(() => connectToPeer(state, peerCid), nextDelay);
     state.setConnectionAttempt(peerCid, attempt);
 

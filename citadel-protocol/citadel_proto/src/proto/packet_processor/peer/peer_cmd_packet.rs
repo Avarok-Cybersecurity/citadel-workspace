@@ -1842,6 +1842,10 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
     }
     match signal {
         PeerSignal::SignInManagement { .. } => Ok(PrimaryProcessorResult::Void),
+        PeerSignal::GetEndedPairs { session_cid, .. } => {
+            let reply = (&sess_ratchet, ticket, timestamp, security_level);
+            super::server::ended_pairs::answer(session, session_cid, reply).await
+        }
         PeerSignal::P2pResume {
             peer_conn_type,
             step,
@@ -2184,6 +2188,19 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                                     .await;
                             }
                             drop(peer_layer_lock);
+                            // The pair is gone either way; a record that could not be kept
+                            // leaves only its reason unknown.
+                            if register_event {
+                                if let Err(err) = super::server::ended_pairs::record(
+                                    session,
+                                    session_cid,
+                                    target_cid,
+                                )
+                                .await
+                                {
+                                    log::warn!(target: "citadel", "An ended pair was not recorded: {err}");
+                                }
+                            }
                             let peer_alert_signal = PeerSignal::DeregistrationSuccess {
                                 peer_conn_type: peer_conn_type.reverse(),
                             };

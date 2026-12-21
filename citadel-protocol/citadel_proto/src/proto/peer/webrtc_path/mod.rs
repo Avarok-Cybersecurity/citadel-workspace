@@ -10,6 +10,7 @@
 pub(crate) mod attempt;
 mod candidate;
 pub(crate) mod end;
+pub mod gather;
 pub(crate) mod proof;
 mod prover;
 mod signalling;

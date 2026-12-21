@@ -303,6 +303,6 @@ describe('worker agent transport', () => {
         await connecting;
         await until('the reply', () => replies.length > 0);
         assert.deepEqual(made, ['pc']);
-        assert.deepEqual(replies, [{ kind: 'reply', id: 1, error: 'this page cannot create a peer connection: Error: no RTCPeerConnection here', description: null, route: null }]);
+        assert.deepEqual(replies, [{ kind: 'reply', id: 1, error: 'this page cannot create a peer connection: Error: no RTCPeerConnection here', failure: null, description: null, route: null }]);
     });
 });

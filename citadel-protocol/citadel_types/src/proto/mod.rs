@@ -10,6 +10,7 @@ use strum::VariantNames;
 use ts_rs::TS;
 use uuid::Uuid;
 
+mod ended_pair;
 mod group_delivery;
 mod group_end;
 mod group_limits;
@@ -37,6 +38,7 @@ mod stage_order;
 pub mod timing;
 mod transfer_failure;
 mod turn_preference;
+pub use ended_pair::{EndedBy, EndedPair, EndedPairRetention, Retained};
 pub mod volunteer;
 mod volunteer_rule;
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};

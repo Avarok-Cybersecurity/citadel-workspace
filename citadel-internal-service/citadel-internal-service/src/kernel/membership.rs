@@ -34,13 +34,21 @@ pub(crate) fn tell_windows<T, R: Ratchet>(
     cid: u64,
     response: citadel_internal_service_types::InternalServiceResponse,
 ) {
-    if let Some(subscribers) = subscribers_of(this, cid) {
-        crate::kernel::session_route::SessionRoute::new(
-            subscribers,
-            this.tx_to_localhost_clients.clone(),
-        )
-        .send(response);
+    if let Some(windows) = windows_of(this, cid) {
+        windows.send(response);
     }
+}
+
+/// A route to every window attached to session `cid` at send time, if the session exists.
+pub(crate) fn windows_of<T, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) -> Option<crate::kernel::session_route::SessionRoute> {
+    let subscribers = subscribers_of(this, cid)?;
+    Some(crate::kernel::session_route::SessionRoute::new(
+        subscribers,
+        this.tx_to_localhost_clients.clone(),
+    ))
 }
 
 /// Make `caller` the only subscriber -- today's takeover and orphan claim --

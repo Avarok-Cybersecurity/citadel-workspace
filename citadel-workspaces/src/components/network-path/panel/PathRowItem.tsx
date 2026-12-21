@@ -12,7 +12,7 @@ import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
-import { CATEGORY_COPY, hopName, ms, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
+import { CATEGORY_COPY, hopName, ms, noConnectionLine, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
 import type { GraphNode } from '@/lib/network-path/model';
 import type { PathRowView } from '@/lib/network-path/selection';
 import { PILL_MANUAL, SMALL_BUTTON } from './panel-styles';
@@ -39,7 +39,7 @@ function Hop({ node }: { node: GraphNode }): JSX.Element {
 }
 
 function Figures({ row }: { row: PathRowView }): JSX.Element {
-  if (row.down) return <span data-testid="np-row-figures">{row.status === 'failed' ? `No connection${row.failure === null ? '' : ` (${row.failure})`}` : 'Not established yet'}</span>;
+  if (row.down) return <span data-testid="np-row-figures">{row.status === 'failed' ? noConnectionLine(row.failure) : 'Not established yet'}</span>;
   const m: PathRowView['metrics'] = row.metrics;
   const jitter: string | null = ms(m.jitterMs);
   const rtt: string | null = ms(m.rttMs);

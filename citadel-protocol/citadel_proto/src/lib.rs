@@ -607,6 +607,7 @@ pub mod prelude {
     };
     pub use crate::proto::peer::connect_stage::{self, ConnectStage};
     pub use crate::proto::peer::direct_probe::{DirectPathPolicy, PRODUCTION_DIRECT_PATH_POLICY};
+    pub use crate::proto::peer::webrtc_path::gather::NoIceCandidates;
     pub use crate::proto::peer::webrtc_path::transports::DirectTransports;
 
     pub use crate::proto::misc::platform_ops::{DefaultTransport, PlatformOps, TransferMetadata};
