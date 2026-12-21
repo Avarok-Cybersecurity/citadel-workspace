@@ -85,6 +85,7 @@ async fn connection(what: &str) -> ([Box<dyn RtcPeer>; 2], RtcChannel, RtcChanne
         ice_servers: ice_servers(),
         role,
         unreliable: true,
+        gather_deadline: citadel_types::proto::timing::ICE_GATHER_DEADLINE,
     };
     let near = PageRtcHost
         .create_peer(spec(RtcRole::Initiator))
