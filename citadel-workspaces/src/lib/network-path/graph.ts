@@ -87,3 +87,14 @@ export function toChoice(selection: WireSelection): { peerId: string; cls: Traff
     },
   };
 }
+
+/**
+ * What a snapshot says that is news: which nodes there are, and each link's state and what uses it.
+ * A round trip or a loss figure moving is not: the agent sends a snapshot whenever one does, which on
+ * a live call is about every second, and the canvas flashing at each of them read as flicker.
+ */
+export function graphNews(graph: TopologyGraph): string {
+  const nodes: string = [...graph.nodes.keys()].sort().join(';');
+  const edges: string = [...graph.edges.values()].map((e: GraphEdge): string => `${e.id}=${e.state}:${[...e.inUseBy].sort().join(',')}`).sort().join(';');
+  return `${nodes}#${edges}`;
+}

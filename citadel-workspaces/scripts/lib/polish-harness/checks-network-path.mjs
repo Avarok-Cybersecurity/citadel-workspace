@@ -150,4 +150,36 @@ async function networkPathNamesTheTransportInUse({ page, url, viewport }) {
 }
 networkPathNamesTheTransportInUse.colourBlind = true;
 
-export const NETWORK_PATH_CHECKS = { networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe, networkPathNamesTheTransportInUse };
+/**
+ * Over a feed that sends a snapshot every second with its round trips moving (a live call), no line
+ * of the graph leaves the DOM in any painted frame, no edge is remounted, and the canvas does not
+ * flash: before, React Flow re-adopted every card each snapshot and every edge blinked out for a frame.
+ */
+async function networkPathGraphHoldsStillOnALiveFeed({ page, url }) {
+  // The flash runs only in Full motion, which the sweep's reduced-motion context would switch off.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(url('network-path-live'));
+  await page.getByTestId('network-path-dialog').waitFor();
+  await page.locator('.react-flow__edges > svg').first().waitFor();
+  const seen = await page.evaluate(() => new Promise((done) => {
+    const edges = () => [...document.querySelectorAll('.react-flow__edges > svg')];
+    const first = edges();
+    const canvas = document.querySelector('[data-testid="np-canvas"]');
+    const fewer = []; let flashes = 0; const t0 = performance.now();
+    const tick = () => {
+      const now = edges();
+      if (now.length < first.length) fewer.push(`${Math.round(performance.now() - t0)} ms: ${now.length} of ${first.length}`);
+      if (canvas?.classList.contains('np-flash')) flashes += 1;
+      if (performance.now() - t0 < 3500) requestAnimationFrame(tick);
+      else done({ fewer, flashes, total: first.length, remounted: first.filter((el) => !el.isConnected).length });
+    };
+    requestAnimationFrame(tick);
+  }));
+  assert.ok(seen.total > 0, 'the live scenario drew no edges');
+  assert.deepEqual(seen.fewer, [], `edges left the DOM in painted frames: ${seen.fewer.join(', ')}`);
+  assert.equal(seen.remounted, 0, `${seen.remounted} of ${seen.total} edges were remounted by snapshots that changed only figures`);
+  assert.equal(seen.flashes, 0, `the canvas flashed in ${seen.flashes} frames for snapshots that changed only figures`);
+}
+networkPathGraphHoldsStillOnALiveFeed.colourBlind = true;
+
+export const NETWORK_PATH_CHECKS = { networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe, networkPathNamesTheTransportInUse, networkPathGraphHoldsStillOnALiveFeed };
