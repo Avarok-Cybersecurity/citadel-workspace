@@ -305,5 +305,6 @@ there is judged as sampled and named.
 | `check-timing-limits-allow-for-jitter.mjs` | No gate holds a limit at a display's frame boundary. |
 | `check-toast-clears-header.mjs` | On a phone, a toast must not land on the fixed header. |
 | `check-ui-sweep-geometry.mjs` | Measured layout for the quality sweep: people, overlays, spacing, touch reach, in a real browser engine. |
+| `check-update-banner.mjs` | The one update row (src/components/update) on its harness (lib/update-banner-harness): every state it has, dark and light, at 1280 and 390 wide. |
 | `check-user-facing-errors.mjs` | A user is never shown a raw thrown value. |
 | `check-wire-fields-exist.mjs` | Reading a field the wire message does not have. |

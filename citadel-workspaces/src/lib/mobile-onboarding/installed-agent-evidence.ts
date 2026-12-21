@@ -10,7 +10,11 @@
  * machine, it does not take over by itself; it says what to do (the connection dialog's menu-bar-recovery state),
  * and takes over only when the person chooses the browser (recoverAgent.useBrowser in agent-setup-copy.ts).
  *
- * Evidence, either of:
+ * Evidence, any of:
+ * - an installed agent has answered a dial from this browser before (idb-hash-store.ts). The
+ *   store's lease holder alone is not enough: a browser whose agent claimed the accounts while the
+ *   installed agent restarted, and whose mirrors were then refused, still names itself, and so
+ *   started unasked again at every restart (the shortcut below reads the same thing);
  * - this browser holds certificate hashes an installed agent announced (hash-store.ts);
  * - the browser's agent store names the installed agent as the last writer (its lease holder).
  * The loopback permission alone is not evidence: a first visit on Chrome reads `prompt` with no
@@ -35,6 +39,8 @@ export function leaseHolderKnownFrom(lastReady: AgentMode): LastStoreWriter | nu
 }
 
 export interface InstalledAgentEvidence {
+  /** An installed agent answered on this browser at some time. */
+  readonly answeredHere: boolean;
   readonly storedHashes: boolean;
   readonly leaseHolder: LastStoreWriter;
   /** The person chose the browser on this page (recoverAgent.useBrowser). */
@@ -45,7 +51,7 @@ export type UnansweredDecision = 'start-in-page-agent' | 'ask-the-person';
 
 export function decideWithoutAnInstalledAgent(e: InstalledAgentEvidence): UnansweredDecision {
   if (e.personChoseTheBrowser) return 'start-in-page-agent';
-  if (e.storedHashes) return 'ask-the-person';
+  if (e.answeredHere || e.storedHashes) return 'ask-the-person';
   switch (e.leaseHolder) {
     case 'installed-agent':
       return 'ask-the-person';

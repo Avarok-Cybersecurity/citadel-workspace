@@ -32,6 +32,7 @@ pub(crate) struct Readers {
     server_frames: Arc<ServerFrameRoutes>,
     ilm: Arc<IlmRegistry>,
     relays: Option<Arc<WorkspaceRelayCache>>,
+    citadel: Option<Arc<crate::kernel::citadel_relays::CitadelRelays>>,
     web_transport: Option<Arc<crate::kernel::web_transport::WebTransportStandby>>,
 }
 
@@ -49,16 +50,25 @@ impl Readers {
                 .challenges
                 .as_ref()
                 .is_none_or(|c| c.on_server_frame(cid, frame))
-            && self
-                .relays
-                .as_ref()
-                .is_none_or(|r| r.on_server_frame(cid, frame))
+            && self.relays_pass_on(cid, frame)
             && self
                 .web_transport
                 .as_ref()
                 .is_none_or(|w| w.on_server_frame(cid, frame))
             && self.ilm.on_server_frame(cid, frame)
             && self.server_frames.on_server_frame(cid, frame)
+    }
+}
+
+impl Readers {
+    /// Both relay caches read every relay answer (each resolves only its own tags), so neither
+    /// may stop the frame before the other has seen it.
+    fn relays_pass_on(&self, cid: u64, frame: &[u8]) -> bool {
+        let caches = [
+            self.relays.as_deref(),
+            self.citadel.as_deref().map(|c| &c.cache),
+        ];
+        crate::kernel::citadel_relays::pass_relay_answer(caches.into_iter().flatten(), cid, frame)
     }
 }
 
@@ -71,6 +81,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             server_frames: self.server_frames.clone(),
             ilm: self.ilm_hosts.clone(),
             relays: self.workspace_relays.clone(),
+            citadel: self.citadel_relays.clone(),
             web_transport: self.web_transport.clone(),
         }
     }
@@ -130,6 +141,7 @@ mod tests {
             server_frames,
             ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
             relays: None,
+            citadel: None,
             web_transport: None,
         };
         let frame = [SERVER_FRAME_TAG, 1, 2];
@@ -178,6 +190,7 @@ mod tests {
             server_frames: Arc::new(ServerFrameRoutes::new(4)),
             ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
             relays: Some(Arc::new(WorkspaceRelayCache::new(Arc::new(Codec)))),
+            citadel: None,
             web_transport: None,
         };
         assert!(!readers.pass_on(9, b"relays"));

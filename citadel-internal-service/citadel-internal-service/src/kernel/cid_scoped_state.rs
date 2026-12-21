@@ -58,6 +58,9 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             if let Some(relays) = &self.workspace_relays {
                 relays.forget(cid);
             }
+            if let Some(relays) = &self.citadel_relays {
+                relays.cache.forget(cid);
+            }
             if let Some(standby) = &self.web_transport {
                 standby.forget(cid);
             }

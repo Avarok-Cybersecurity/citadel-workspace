@@ -13,6 +13,7 @@ import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-han
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { createSilentUpdater, nobodySignedIn, type SilentUpdateIO } from './silent-update';
 import type { DeployNotice } from './deploy-notice';
+import { tellUpdateProgress, updateProgress } from './update-progress';
 
 /** How long the agent has to say which sessions it holds before this browser's own store decides. */
 export const SESSIONS_ANSWER_WAIT_MS: number = 5_000;
@@ -68,7 +69,18 @@ function pageIO(show: (notice: DeployNotice) => void): SilentUpdateIO {
     },
     show,
     // As the banner's press does (DeployBanner): drafts are carried, though a signed-out page has none.
-    apply: (notice: DeployNotice): void => reloadKeepingDrafts(browserSessionStorage(), notice.accept),
+    apply: (notice: DeployNotice, failed: () => void): void => {
+      // The banner's own progress carries the outcome (apply-waiting-update.ts tells it `failed`);
+      // nobody sees it here, so it is only listened to, and put away before the banner is raised.
+      tellUpdateProgress({ kind: 'pressed', unseen: true });
+      const stop: () => void = updateProgress.subscribe((): void => {
+        if (updateProgress.get().kind !== 'failed') return;
+        stop();
+        tellUpdateProgress({ kind: 'reset' });
+        failed();
+      });
+      reloadKeepingDrafts(browserSessionStorage(), notice.accept);
+    },
   };
 }
 

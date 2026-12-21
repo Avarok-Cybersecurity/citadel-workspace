@@ -7,10 +7,19 @@
 #                 D1 migration plan, the Stripe audit); it changes nothing
 #     -> plan:    would it roll production back? is the agent this commit builds already released?
 #                 (scripts/agent-release-state.mjs) If not, tag agent-vX.Y.Z here.
-#     -> release: publish that tag (release-agent.yml), notarised, attested, every asset the UI
-#                 links present
+#     -> release: publish that tag (release-agent.yml) as a PRERELEASE, notarised, attested, every
+#                 asset the UI links present
 #     -> deploy:  deploy/tenant-worker/deploy.sh --env production (its own gates, D1 migrations, smoke)
-#     -> verify:  the latest release IS this commit's agent, its downloads resolve, the site answers
+#     -> verify:  promote the release to latest (scripts/agent-release-promote.mjs), then check the
+#                 latest release IS this commit's agent, its downloads resolve, the site answers
+#
+# Prerelease first, latest only once the site is live: installed agents poll releases/latest and
+# never take a prerelease (the agent's src/updater/release.rs), so none installs a release whose
+# site is not deployed yet. Published as latest straight away, 0.15.31 and 0.15.32 were each ~20
+# minutes ahead of their site, and an agent that updated itself was "out of step" with the page.
+# Until the promotion, releases/latest/download (the UI's links) still serves the previous agent.
+# A run whose site deploy fails leaves the prerelease: the next run's plan reads it as
+# needs-promotion, skips the release, deploys and promotes it.
 #
 # staging.avarok.net is deploy-staging.yml: after each successful run of this workflow it deploys
 # the same commit with the same action (deployment: staging), with no agent release and no Stripe.
@@ -141,6 +150,8 @@ jobs:
     with:
       tag: ${{ needs.plan.outputs.tag }}
       publish: true
+      # verify promotes it after the site deploys; until then no installed agent takes it.
+      prerelease: true
     secrets: inherit
     permissions:
       contents: write
@@ -150,11 +161,12 @@ jobs:
   deploy:
     name: Deploy the site
     needs: [site-preflight, plan, release]
-    # After the release, or with no release needed; never after a failed or skipped-by-failure one,
-    # and never without a passed preflight.
+    # After the release, or with no release needed (released, or a prerelease a failed deploy left
+    # unpromoted); never after a failed or skipped-by-failure one, and never without a passed preflight.
     if: >-
       always() && needs.site-preflight.result == 'success' && needs.plan.result == 'success' &&
-      (needs.release.result == 'success' || (needs.release.result == 'skipped' && needs.plan.outputs.state == 'released'))
+      (needs.release.result == 'success' || (needs.release.result == 'skipped' &&
+      (needs.plan.outputs.state == 'released' || needs.plan.outputs.state == 'needs-promotion')))
     runs-on: ubuntu-24.04
     # 45 for the build, gates and deploy, and 20 more for deploy.sh's last step: waiting for the
     # Cron trigger (every 15 minutes) to bring every tenant up to server identities, which it
@@ -183,7 +195,25 @@ jobs:
     if: always() && needs.deploy.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write # promoting the release to latest; the deploy job itself never writes releases
     steps:
+      # The promotion script and what it imports, from the commit this run deploys.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            scripts/agent-release-promote.mjs
+            scripts/lib/promote-action.mjs
+            scripts/lib/release-api.mjs
+          sparse-checkout-cone-mode: false
+      # Only now, with the site live, may installed agents see the release. Idempotent: a release
+      # already latest is kept, so a re-run (or a run whose agent was already released) passes.
+      - name: Promote this commit's agent to the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: node scripts/agent-release-promote.mjs
       - name: The latest release is this commit's agent, and its downloads resolve
         env:
           GH_TOKEN: ${{ github.token }}

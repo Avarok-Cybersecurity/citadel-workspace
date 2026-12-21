@@ -7,21 +7,25 @@ const HOLDERS: readonly LastStoreWriter[] = ['installed-agent', 'in-page-agent',
 
 describe('with no installed agent answering', () => {
   it('asks the person when this browser holds hashes a desktop agent announced', () => {
-    for (const leaseHolder of HOLDERS) expect(decideWithoutAnInstalledAgent({ storedHashes: true, leaseHolder, personChoseTheBrowser: false })).toBe('ask-the-person');
+    for (const leaseHolder of HOLDERS) expect(decideWithoutAnInstalledAgent({ answeredHere: false, storedHashes: true, leaseHolder, personChoseTheBrowser: false })).toBe('ask-the-person');
   });
 
   it('asks the person when the browser store names the desktop agent as its last writer', () => {
-    expect(decideWithoutAnInstalledAgent({ storedHashes: false, leaseHolder: 'installed-agent', personChoseTheBrowser: false })).toBe('ask-the-person');
+    expect(decideWithoutAnInstalledAgent({ answeredHere: false, storedHashes: false, leaseHolder: 'installed-agent', personChoseTheBrowser: false })).toBe('ask-the-person');
   });
 
   it('starts the in-page agent at once with no evidence of a desktop agent here', () => {
-    expect(decideWithoutAnInstalledAgent({ storedHashes: false, leaseHolder: 'none', personChoseTheBrowser: false })).toBe('start-in-page-agent');
-    expect(decideWithoutAnInstalledAgent({ storedHashes: false, leaseHolder: 'in-page-agent', personChoseTheBrowser: false })).toBe('start-in-page-agent');
+    expect(decideWithoutAnInstalledAgent({ answeredHere: false, storedHashes: false, leaseHolder: 'none', personChoseTheBrowser: false })).toBe('start-in-page-agent');
+    expect(decideWithoutAnInstalledAgent({ answeredHere: false, storedHashes: false, leaseHolder: 'in-page-agent', personChoseTheBrowser: false })).toBe('start-in-page-agent');
+  });
+
+  it('asks the person wherever an installed agent answered on this browser, whatever the store names', () => {
+    for (const leaseHolder of HOLDERS) expect(decideWithoutAnInstalledAgent({ answeredHere: true, storedHashes: false, leaseHolder, personChoseTheBrowser: false })).toBe('ask-the-person');
   });
 
   it('starts it whatever the evidence once the person chose the browser', () => {
     for (const leaseHolder of HOLDERS) for (const storedHashes of [true, false]) {
-      expect(decideWithoutAnInstalledAgent({ storedHashes, leaseHolder, personChoseTheBrowser: true })).toBe('start-in-page-agent');
+      expect(decideWithoutAnInstalledAgent({ answeredHere: false, storedHashes, leaseHolder, personChoseTheBrowser: true })).toBe('start-in-page-agent');
     }
   });
 });

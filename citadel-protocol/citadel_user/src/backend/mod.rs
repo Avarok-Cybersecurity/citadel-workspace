@@ -66,6 +66,7 @@ use citadel_types::user::MutualPeer;
     all(feature = "browser-storage", target_family = "wasm")
 ))]
 mod account_write_order;
+mod adopted_mutuals;
 /// The browser's stores: OPFS, and IndexedDB where OPFS is not writable
 #[cfg(any(test, all(feature = "browser-storage", target_family = "wasm")))]
 pub mod browser;

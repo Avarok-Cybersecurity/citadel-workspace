@@ -872,7 +872,7 @@ jobs:
         working-directory: citadel-workspace-client-ts
       - run: node --test scripts/lib/agent-release-decision.test.mjs scripts/lib/in-no-agent.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
+      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs scripts/lib/promote-action.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: node --test scripts/lib/lock-closure.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2336,7 +2336,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs scripts/lib/staging-workflows.test.mjs deploy/contract/test/artifact-smoke.test.mjs deploy/contract/test/conformance.test.mjs deploy/contract/test/contract.test.mjs deploy/contract/test/migrations.test.mjs deploy/contract/test/pipeline.test.mjs deploy/contract/test/promotion.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs scripts/lib/staging-workflows.test.mjs scripts/lib/merge-queue-automerge.test.mjs deploy/contract/test/artifact-smoke.test.mjs deploy/contract/test/conformance.test.mjs deploy/contract/test/contract.test.mjs deploy/contract/test/migrations.test.mjs deploy/contract/test/pipeline.test.mjs deploy/contract/test/promotion.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
@@ -2470,6 +2470,13 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:oauth-consent
+        working-directory: citadel-workspaces
+      # The one update row on its harness: every state, dark and light, exactly one row, no sideways scroll at
+      # 320-390, 24px targets and 44px buttons on a phone, nothing cut off. No agent and no backend.
+      - name: Update banner
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:update-banner
         working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry

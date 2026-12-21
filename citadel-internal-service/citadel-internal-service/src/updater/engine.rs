@@ -4,7 +4,7 @@
 use super::fetch::Refusal;
 use super::io::{Fetched, Io, Staged};
 use super::platform::Plan;
-use super::policy::{decide, Decision, Situation, Trigger};
+use super::policy::{decide, Decision, Situation, Trigger, NO_PAGE_TO_HAND_BACK};
 use super::release::{self, Candidate, Release};
 use citadel_sdk::logging::{error, info, warn};
 use parking_lot::Mutex;
@@ -209,6 +209,7 @@ impl Engine {
             now: (self.io.now)(),
             auto_install,
             failed_before,
+            sessions_held: self.io.sessions.held(),
         };
         match (decide(&situation), staged) {
             (Decision::Install, Some((offer, path))) => {
@@ -222,6 +223,10 @@ impl Engine {
             (Decision::Wait(why), _) if trigger == Trigger::UserAsked => {
                 let why = installable.and_then(Result::err).unwrap_or(why.to_string());
                 Err(format!("Nothing was installed: {why}"))
+            }
+            (Decision::Wait(NO_PAGE_TO_HAND_BACK), Some((offer, _))) => {
+                info!(target: LOG_TARGET, "{} waits: {NO_PAGE_TO_HAND_BACK}", offer.version);
+                Ok(())
             }
             _ => Ok(()),
         }

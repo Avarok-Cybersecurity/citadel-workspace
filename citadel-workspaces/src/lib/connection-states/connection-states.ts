@@ -108,7 +108,9 @@ export const CONNECTION_STATES = [
     kind: 'menu-bar-recovery', applies: (s: ProblemSignals): boolean => s.recovery === 'needed', icon: 'computer', tone: 'accent',
     title: RECOVER.title, sentence: (): string => RECOVER.sentence, path: null,
     primary: { kind: 'retry', label: RECOVER.tryAgain, busyLabel: RECOVER.trying },
-    details: failureDetails, howToInstall: false, advanced: 'none',
+    // The record that an agent answered here outlives the agent: an uninstalled or broken one still
+    // reads as known, so its installer stays one step away, behind Advanced.
+    details: failureDetails, howToInstall: false, advanced: 'reinstall',
     collapsed: { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy },
   },
   {

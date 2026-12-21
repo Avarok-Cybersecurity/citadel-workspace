@@ -80,6 +80,9 @@ export async function runMatrix(CHECKS, { viewports, motions }) {
           };
           const attempt = async (page, check) => {
             page.problems.length = 0;
+            // The page is shared, so a check that changed the motion preference cannot leave it changed
+            // for the next: one left Full motion on and failed two checks that measure Reduced.
+            await page.emulateMedia({ reducedMotion: motion.reducedMotion });
             try { await check({ page, url: origin, viewport }); } catch (error) { return error.message; }
             return page.problems[0] ?? null;
           };

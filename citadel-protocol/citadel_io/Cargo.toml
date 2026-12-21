@@ -46,6 +46,9 @@ tokio = { workspace = true, features = [
     "sync",
     "net",
 ] }
+# No tokio `parking_lot` feature: tokio 1.55 (rust-version 1.85) asks parking_lot 0.13 for it, which
+# needs Rust 1.95, so every fresh consumer on our rust-version failed to resolve. tokio's locks are
+# std's, futex-based since 1.62; our own `parking_lot` below stays on 0.12.
 tokio-util = { workspace = true, features = ["codec", "time", "io", "io-util", "net"] }
 tokio-stream = { workspace = true }
 parking_lot = { workspace = true }

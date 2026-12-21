@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { agentPlatformCandidates, installerFamily, type AgentPlatform, type InstallerFamily } from '@/lib/agent-download';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
-import { useTypesStep } from '@/components/agent-update/TypesStepBanner';
+import { useTypesStep } from '@/components/agent-update/use-types-step';
 import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { agentFacts, type AgentFacts } from '@/lib/agent-update/agent-facts';

@@ -33,7 +33,7 @@ describe('the dialog state', () => {
       kind: 'use-browser', disclosure: AGENT_SETUP_COPY.recoverAgent.otherOptions,
       label: AGENT_SETUP_COPY.recoverAgent.useBrowser, consequence: AGENT_SETUP_COPY.recoverAgent.useBrowserWhy,
     });
-    expect([entry.howToInstall, entry.advanced]).toEqual([false, 'none']);
+    expect([entry.howToInstall, entry.advanced]).toEqual([false, 'reinstall']);
   });
 
   it('offers install help only where no agent was ever seen', () => {

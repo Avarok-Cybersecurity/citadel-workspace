@@ -1,82 +1,17 @@
-//! The recorders for what would restart the agent, and the world a test runs in.
+//! The world a test runs in (its recorders are recorder.rs).
 
+use super::recorder::{OpenWindows, Recorder};
 use super::staging::ReadsVersion;
 use super::{release_public_key, FakeSource, FakeVerifier, RELEASE_SEED};
-use async_trait::async_trait;
 use citadel_internal_service::updater::engine::Engine;
 use citadel_internal_service::updater::io::*;
 use citadel_internal_service::updater::launch_settings::ASSET_NAME as LAUNCH_ASSET;
 use citadel_internal_service::updater::platform::Plan;
 use citadel_internal_service::updater::staging::FsStaging;
 use citadel_internal_service_types::UpdateAvailable;
-use parking_lot::Mutex;
 use semver::Version;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
-#[derive(Default)]
-pub struct Recorder {
-    pub installs: Mutex<Vec<(PathBuf, String)>>,
-    pub announced: Mutex<Vec<UpdateAvailable>>,
-    pub auto: Mutex<Option<bool>>,
-    pub windows: Mutex<Vec<WindowActivity>>,
-}
-
-impl Installer for Recorder {
-    fn can_install(&self, _staged: &Staged) -> Result<(), String> {
-        Ok(())
-    }
-    fn install(&self, staged: &Staged, version: &Version) -> Result<(), String> {
-        self.installs
-            .lock()
-            .push((staged.path.clone(), version.to_string()));
-        Ok(())
-    }
-}
-impl Announcer for Recorder {
-    fn announce(&self, update: &UpdateAvailable) {
-        self.announced.lock().push(update.clone());
-    }
-}
-#[async_trait]
-impl SettingsStore for Recorder {
-    async fn auto_install(&self) -> Result<Option<bool>, String> {
-        Ok(*self.auto.lock())
-    }
-    async fn set_auto_install(&self, on: bool) -> Result<(), String> {
-        *self.auto.lock() = Some(on);
-        Ok(())
-    }
-}
-impl Windows for Recorder {
-    fn activity(&self) -> Vec<WindowActivity> {
-        self.windows.lock().clone()
-    }
-}
-
-/// The windows' reports the engine reads, at the fixture clock `NOW`.
-pub struct OpenWindows(Arc<Recorder>);
-impl OpenWindows {
-    /// One window used `used_ms_ago` before `NOW` that reported half a minute ago.
-    pub fn one(&self, used_ms_ago: u64, busy: bool) {
-        *self.0.windows.lock() = vec![WindowActivity {
-            idle_since_ms: NOW * 1000 - used_ms_ago,
-            busy,
-            reported_at: NOW - 30,
-        }];
-    }
-    /// One window in use right now.
-    pub fn in_use(&self) {
-        self.one(0, false);
-    }
-    /// Every window has been untouched for the whole quiet period.
-    pub fn away(&self) {
-        self.one(
-            citadel_internal_service::updater::policy::QUIET_FOR_MS,
-            false,
-        );
-    }
-}
 
 /// The fixture clock, in seconds since the Unix epoch.
 pub const NOW: u64 = 1_790_000_000;
@@ -198,6 +133,10 @@ impl World {
         Engine::new(Version::new(0, 8, 8), plan, io)
     }
 
+    /// `accounts` accounts are signed in through the agent.
+    pub fn sign_in(&self, accounts: usize) {
+        *self.recorder.sessions.lock() = accounts;
+    }
     pub fn announced(&self) -> Vec<UpdateAvailable> {
         self.recorder.announced.lock().clone()
     }
@@ -242,6 +181,7 @@ fn io(
         announcer: recorder.clone(),
         settings: recorder.clone(),
         windows: recorder.clone(),
+        sessions: recorder.clone(),
         release_key: release_key.into(),
         now: || NOW,
     }

@@ -54,7 +54,9 @@ export async function returnThisPage(steps: PageReturnSteps): Promise<InstalledA
       return null;
     }
     if (back.kind === 'given-back') await untilSignedIn(steps.installed, back.written, steps);
-    return keepMirrored(steps.boundAgent, standby, back.lease, 0, steps);
+    // The installed agent was the last writer, so the browser has only its copies; but it may have
+    // restarted since, losing the sessions it keeps in memory alone: those go back before any mirror.
+    return keepMirrored(steps.boundAgent, standby, back.lease, 0, back.kind === 'given-back' ? 'nothing-owed' : 'owed', steps);
   } catch (error: unknown) {
     standby.close('the accounts did not go back');
     throw error;

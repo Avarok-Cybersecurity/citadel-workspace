@@ -78,7 +78,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
 
         {/* The sidebar IS the app's navigation; naming it lets a screen reader
             skip past it or jump straight to it. */}
-        <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
+        <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
           <MobileDrawerHeader><DrawerWorkspaceName /></MobileDrawerHeader>
           <SidebarContent>
             <WorkspaceNav />
@@ -98,7 +98,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           // the first ~36px of this pane — it publishes its measured height and
           // both panes make room. Measured, not hardcoded: the copy wraps to two
           // lines at 375px. A workspace notice is a row above the page, which takes what is left.
-          className="min-h-0 has-[>[data-notice]]:flex has-[>[data-notice]]:flex-col [&:has(>[data-notice])>:not([data-notice])]:min-h-0 [&:has(>[data-notice])>:not([data-notice])]:flex-1 flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] peer-data-[shown=true]:pt-0 pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
+          className="min-h-0 has-[>[data-notice]]:flex has-[>[data-notice]]:flex-col [&:has(>[data-notice])>:not([data-notice])]:min-h-0 [&:has(>[data-notice])>:not([data-notice])]:flex-1 flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px))] peer-data-[shown=true]:pt-0 pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
         >
           {/* A call whose header is not on screen: a row above the page, like a notice. */}
           <OngoingCallBar placement="shell" />
