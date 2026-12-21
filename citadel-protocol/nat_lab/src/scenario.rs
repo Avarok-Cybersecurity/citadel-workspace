@@ -140,6 +140,21 @@ async fn farewell(
     }
 }
 
+/// A follower's answer to A's "done": "bye", then it stays up until A's shutdown closes the link.
+/// Compose stops every node as soon as any exits, so a follower that left first would end the lab
+/// under A's farewell to the other follower.
+async fn goodbye(
+    tx: &mut PeerChannelSendHalf<R>,
+    rx: &mut PeerChannelRecvHalf<R>,
+) -> Result<(), NetworkError> {
+    say(tx, "bye").await?;
+    match tokio::time::timeout(ANSWER_WITHIN, rx.next()).await {
+        Ok(None) => Ok(()),
+        Ok(Some(_)) => Err(err("a spoke after done")),
+        Err(_) => Err(err("a did not end the lab after done")),
+    }
+}
+
 /// C: answers pings on the call until A is done. The link with B stays up meanwhile.
 async fn answer(mut call: PeerConnectSuccess<R>, others: Peers) -> Result<(), NetworkError> {
     let _keep = (
@@ -151,7 +166,7 @@ async fn answer(mut call: PeerConnectSuccess<R>, others: Peers) -> Result<(), Ne
     loop {
         match next_word(&mut rx, FOLLOW_WITHIN).await?.as_str() {
             "ping" => say(&mut tx, "pong").await?,
-            "done" => return say(&mut tx, "bye").await,
+            "done" => return goodbye(&mut tx, &mut rx).await,
             other => return Err(err(format!("a sent {other:?}"))),
         }
     }
@@ -175,7 +190,7 @@ async fn volunteer(
                 println!("[nat-lab] b stopped volunteering");
                 say(&mut tx, "stopped").await?;
             }
-            "done" => return say(&mut tx, "bye").await,
+            "done" => return goodbye(&mut tx, &mut rx).await,
             other => return Err(err(format!("a sent {other:?}"))),
         }
     }
