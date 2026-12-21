@@ -30,6 +30,7 @@ use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
 pub(crate) use super::p2p_select_paths::{
     agreed_move, current_path, established_volunteer, reachable, with_volunteer, SelectFacts,
+    VolunteerTrace,
 };
 use super::p2p_select_standby::{observe_standby, with_standby};
 use crate::proto::state_container::SharedRtt;
@@ -102,6 +103,7 @@ async fn drive(
     ];
     let mut paths = cell.subscribe();
     let mut acted: Option<Instant> = None;
+    let mut traced = None;
     loop {
         let status = *paths.borrow_and_update();
         if status.closed {
@@ -170,6 +172,17 @@ async fn drive(
             published.set(traffic, selection);
         }
         cell.select_slot().publish(published);
+        let held = cell.volunteer_slot().route().map(|r| r.measurement);
+        let trace = VolunteerTrace {
+            on: current.path,
+            movable,
+            held: held.is_some(),
+            held_measured: held.is_some_and(|m| m.rtt.is_some()),
+            current_measured: current.measurement.rtt.is_some(),
+            wanted,
+            both_want: cell.volunteer_slot().takes_stage(),
+        };
+        trace.log_change(&mut traced, &current.measurement, held.as_ref());
         let volunteer = cell.volunteer_slot();
         volunteer.want(wanted == Some(RankedPath::Volunteer));
         let wanted = agreed_move(wanted, volunteer.takes_stage());

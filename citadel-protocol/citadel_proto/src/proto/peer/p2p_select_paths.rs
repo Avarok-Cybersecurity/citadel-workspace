@@ -159,3 +159,31 @@ mod volunteer_tests;
 #[cfg(test)]
 #[path = "p2p_select_volunteer_turn_tests.rs"]
 mod volunteer_turn_tests;
+
+/// What selection saw of a route through a volunteer, coarsely, for the `citadel::volunteer`
+/// log: logged when it changes, with the measurements of that moment.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct VolunteerTrace {
+    pub(crate) on: RankedPath,
+    pub(crate) movable: bool,
+    pub(crate) held: bool,
+    pub(crate) held_measured: bool,
+    pub(crate) current_measured: bool,
+    pub(crate) wanted: Option<RankedPath>,
+    pub(crate) both_want: bool,
+}
+
+impl VolunteerTrace {
+    /// Logs `self` when it differs from `last`, and remembers it.
+    pub(crate) fn log_change(
+        self,
+        last: &mut Option<Self>,
+        current: &PathMeasurement,
+        held: Option<&PathMeasurement>,
+    ) {
+        if self.held && *last != Some(self) {
+            log::debug!(target: crate::proto::peer::volunteer::LOG_TARGET, "Selection with a held route: {self:?}; on {current:?}, held {held:?}");
+        }
+        *last = Some(self);
+    }
+}
