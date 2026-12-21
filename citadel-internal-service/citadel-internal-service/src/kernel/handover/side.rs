@@ -121,8 +121,8 @@ impl HandoverSide {
         })
     }
 
-    /// Writes what is newer and takes or follows the lease. The lease is decided first, so a
-    /// refused one writes nothing. A mirror saves what it could write, then answers the refusal.
+    /// Writes what is newer (keeping an older record's unsent messages) and takes or follows the
+    /// lease, decided first, so a refused one writes nothing. A mirror saves what it could write.
     pub(crate) async fn import(
         &self,
         incoming: AccountRecords,
@@ -158,13 +158,13 @@ impl HandoverSide {
                 })?
             }
         };
-        // A mirror goes on past a record this side cannot write: the rest land, the lease is
-        // followed, and the refusal names the record, which the next mirror tries again. Stopping
-        // there froze every later record and the lease for good (poisoned_record_tests.rs).
+        // A mirror goes on past a record it cannot write: the rest land, the lease is followed, and
+        // the refusal names it for the next. Stopping froze both for good (poisoned_record_tests.rs).
         let mirror = matches!(intent, LeaseIntent::FollowLease);
         let (mut written, mut unwritten) = (Vec::new(), Vec::new());
         let stored = self.stored().await?;
         manifest.note_own_changes(self.me, &stored);
+        self.keep_superseded(&manifest, &incoming, mirror).await?;
         let mut newer = manifest.newer(&incoming.records, &stored);
         newer.sort_by_key(|record| record.key);
         let total = newer.len();

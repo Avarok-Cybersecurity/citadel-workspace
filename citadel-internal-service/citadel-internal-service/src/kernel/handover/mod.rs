@@ -21,9 +21,12 @@ mod ports;
 mod respond;
 mod side;
 mod side_restart;
+mod side_superseded;
+mod single_port;
 mod standby;
 mod takeover;
 mod unsent;
+mod unsent_superseded;
 
 use citadel_internal_service_types::{HandoverRefusal, LeaseHolder};
 

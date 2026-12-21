@@ -143,6 +143,17 @@ impl Manifest {
             .collect()
     }
 
+    /// The incoming records older than what this agent has stamped: superseded, never written.
+    pub(crate) fn superseded<'a>(&self, incoming: &'a [AccountRecord]) -> Vec<&'a AccountRecord> {
+        let stamps = self.stamps();
+        incoming
+            .iter()
+            .filter(|record| {
+                (stamps.get(&record.key)).is_some_and(|stamp| record.generation < stamp.generation)
+            })
+            .collect()
+    }
+
     /// Stamps what the writer changed itself since anyone last looked, before another agent's
     /// records are weighed against it: unstamped, a change would pass for as old as the record it
     /// replaced. A kept session that is gone stays as it was stamped, since the installed agent

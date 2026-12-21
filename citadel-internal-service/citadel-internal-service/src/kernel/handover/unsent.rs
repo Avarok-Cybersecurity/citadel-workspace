@@ -115,7 +115,7 @@ impl<R: Ratchet> AccountValues for PersistenceHandler<R, R> {
     }
 }
 
-fn id_of(row: &[u8]) -> Option<u64> {
+pub(super) fn id_of(row: &[u8]) -> Option<u64> {
     let row = queue_row::decode(row).ok()?;
     Some(row.message.message_id())
 }
@@ -134,7 +134,7 @@ fn after(cid: u64, aside: Vec<Row>, here: Rows) -> Vec<Row> {
 /// The rows of `unsent` that `record` lacks, and the keys they are to be stored under. Both agents
 /// may have given one id to two messages: the one queued here then takes an id above all others,
 /// and so does each one queued after it, or they would overtake it.
-fn lacking(cid: u64, unsent: Vec<Row>, record: &Rows) -> Vec<Row> {
+pub(super) fn lacking(cid: u64, unsent: Vec<Row>, record: &Rows) -> Vec<Row> {
     let rows = unsent.iter().map(|(_, row)| row).chain(record.values());
     let mut above = rows.filter_map(|row| id_of(row)).max().unwrap_or_default();
     let mut moving = false;
@@ -160,7 +160,7 @@ fn lacking(cid: u64, unsent: Vec<Row>, record: &Rows) -> Vec<Row> {
     lacking
 }
 
-fn under_id(cid: u64, row: &[u8], id: u64) -> Result<(String, Vec<u8>), String> {
+pub(super) fn under_id(cid: u64, row: &[u8], id: u64) -> Result<(String, Vec<u8>), String> {
     let Queued {
         message,
         queued_at_ms,
