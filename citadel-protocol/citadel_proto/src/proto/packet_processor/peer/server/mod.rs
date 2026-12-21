@@ -25,6 +25,7 @@
 //! - `CitadelSession`: Session management
 //! - `StateContainer`: State tracking
 
+pub(crate) mod ended_pairs;
 pub(crate) mod kex_revocations;
 pub(crate) mod p2p_resume;
 pub mod post_connect;

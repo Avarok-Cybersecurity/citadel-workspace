@@ -55,6 +55,7 @@ mod apps_kv;
 mod apps_net;
 mod apps_settings;
 mod browser_console;
+mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
 mod multi_window;
@@ -90,6 +91,7 @@ pub use apps_net::{
 };
 pub use apps_settings::{AppsAgentSettings, AppsAgentSettingsFailure};
 pub use browser_console::{BrowserConsoleEntry, BrowserConsoleSource};
+pub use contacts_removed::{ContactRemovedBy, ContactsRemovedNotification, RemovedContact};
 pub use conversation::{
     Attachment, ConversationMessage, ConversationMetadata, ConversationPage, MessagePatch,
     MessageStatus, MessageType, PageTimestamps, Reaction, TransferMode, TransferState,
@@ -1546,6 +1548,7 @@ pub enum InternalServiceResponse {
     PinPathFailure(PinPathFailure),
     UnpinPathSuccess(UnpinPathSuccess),
     UnpinPathFailure(UnpinPathFailure),
+    ContactsRemovedNotification(ContactsRemovedNotification),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]

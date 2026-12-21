@@ -206,6 +206,18 @@ total_items = 100000
 total_bytes = 268435456
 
 # =============================================================================
+# Ended pairs
+# =============================================================================
+# Which contacts each account lost, who removed them and when (two account ids and a
+# time; no names), so a device can say why a contact went away. Every key is required
+# and none may be 0: the server refuses to start without this section.
+[ended_pairs]
+# How long a record is kept after the pair ended (30 days).
+retention_ms = 2592000000
+# The most records one account keeps; the oldest go first.
+max_per_account = 256
+
+# =============================================================================
 # Documents (collaborative editing relay)
 # =============================================================================
 # Every key is required: the server refuses to start without this section.

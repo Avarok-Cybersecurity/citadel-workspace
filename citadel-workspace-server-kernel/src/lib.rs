@@ -142,6 +142,10 @@ pub mod config {
         /// how much it holds. Required by every server, with no default for any key. See
         /// `kernel::mailbox::config`.
         pub mailbox: Option<crate::kernel::mailbox::config::MailboxConfig>,
+        /// `[ended_pairs]`: how long, and how many, ended contact pairs the server keeps per
+        /// account, so a device can say who removed a contact. Required by every server, with no
+        /// default for any key. See `kernel::ended_pairs`.
+        pub ended_pairs: Option<crate::kernel::ended_pairs::EndedPairsConfig>,
         /// `[web]`: the WebSocket listener a native server opens for browsers and the URL it
         /// advertises. Absent: neither. Refused by a hosted server. See `crate::web_listener`.
         pub web: Option<crate::web_listener::WebConfig>,
@@ -193,6 +197,7 @@ pub mod config {
                 .field("path_policy", &self.path_policy)
                 .field("identity", &self.identity)
                 .field("mailbox", &self.mailbox)
+                .field("ended_pairs", &self.ended_pairs)
                 .field("web", &self.web)
                 .finish()
         }
@@ -965,6 +970,7 @@ pub async fn run_server_on<T: PlatformOps>(
         .with_server_misc_settings(ServerMiscSettings {
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
+            ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits())
@@ -1124,6 +1130,7 @@ pub async fn run_server_with_site_verify(
         .with_server_misc_settings(ServerMiscSettings {
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
+            ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits());
@@ -1306,6 +1313,7 @@ mod server_config_debug_tests {
             stun_servers: None,
             path_policy: None,
             mailbox: None,
+            ended_pairs: None,
             web: None,
         }
     }

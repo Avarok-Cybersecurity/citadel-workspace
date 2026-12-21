@@ -3,7 +3,9 @@
 
 use super::*;
 use async_trait::async_trait;
+use citadel_internal_service_types::{ContactRemovedBy, ContactsRemovedNotification};
 use citadel_sdk::prelude::MutualPeer;
+use citadel_sdk::types::proto::{EndedBy, EndedPair};
 use parking_lot::Mutex;
 
 fn peers(cids: &[u64]) -> Vec<MutualPeer> {
@@ -21,6 +23,9 @@ struct Fake {
     server: Result<Vec<MutualPeer>, String>,
     /// What lands in the local list while the server is being asked.
     meanwhile: Option<Vec<MutualPeer>>,
+    /// The server's answer to `GetEndedPairs`.
+    ended: Result<Option<Vec<EndedPair>>, String>,
+    told: Mutex<Vec<ContactsRemovedNotification>>,
 }
 
 impl Fake {
@@ -29,6 +34,8 @@ impl Fake {
             local: Mutex::new(peers(local)),
             server: server.map(peers).map_err(str::to_string),
             meanwhile: None,
+            ended: Ok(None),
+            told: Mutex::new(Vec::new()),
         }
     }
 
@@ -53,6 +60,14 @@ impl MutualsIo for Fake {
     async fn store(&self, list: Vec<MutualPeer>) -> Result<(), String> {
         *self.local.lock() = list;
         Ok(())
+    }
+
+    async fn ended(&self) -> Result<Option<Vec<EndedPair>>, String> {
+        self.ended.clone()
+    }
+
+    fn tell(&self, notice: ContactsRemovedNotification) {
+        self.told.lock().push(notice);
     }
 }
 
@@ -85,4 +100,38 @@ async fn a_peer_the_server_no_longer_lists_is_removed_and_reported() {
     let synced = sync_with(&io, 9, SyncCause::Connected).await.unwrap();
     assert_eq!(synced.removed, vec![2]);
     assert_eq!(io.local_cids(), vec![1]);
+}
+
+#[tokio::test]
+async fn a_removed_contact_is_told_with_who_removed_it() {
+    let mut io = Fake::new(&[1, 2], Ok(&[1]));
+    io.ended = Ok(Some(vec![EndedPair {
+        peer_cid: 2,
+        ended_by: EndedBy::Peer,
+        at_ms: 7,
+    }]));
+    sync_with(&io, 9, SyncCause::Connected).await.unwrap();
+    let told = io.told.lock().clone();
+    assert_eq!(told.len(), 1);
+    let only = &told[0].removed[0];
+    assert_eq!((told[0].cid, only.peer_cid), (9, 2));
+    assert_eq!(only.peer_username.as_deref(), Some("user2"));
+    assert_eq!(only.ended_by, Some(ContactRemovedBy::Peer));
+}
+
+#[tokio::test]
+async fn a_removal_the_server_cannot_explain_is_still_told() {
+    let mut io = Fake::new(&[1, 2], Ok(&[1]));
+    io.ended = Err("link down".to_string());
+    sync_with(&io, 9, SyncCause::Connected).await.unwrap();
+    let told = io.told.lock().clone();
+    assert_eq!(told[0].removed[0].ended_by, None);
+    assert_eq!(io.local_cids(), [1]);
+}
+
+#[tokio::test]
+async fn a_sync_that_removes_nothing_tells_nothing() {
+    let io = Fake::new(&[1], Ok(&[1, 2]));
+    sync_with(&io, 9, SyncCause::Connected).await.unwrap();
+    assert!(io.told.lock().is_empty());
 }
