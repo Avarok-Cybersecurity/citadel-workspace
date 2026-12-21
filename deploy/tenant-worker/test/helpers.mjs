@@ -91,7 +91,7 @@ export function outbound({ turnstile = { success: true, hostname: "example.com" 
         return Response.json({ id: expiring[1], status: "expired" });
       }
       const reading = url.pathname.match(/^\/v1\/checkout\/sessions\/(cs_[A-Za-z0-9_]+)$/);
-      if (reading && method === "GET") return Response.json({ id: reading[1], status: expire.refuse ?? "open" });
+      if (reading && method === "GET") return Response.json({ id: reading[1], status: expire.refuse ?? "open", url: `https://checkout.stripe.com/c/pay/${reading[1]}` });
       if (url.pathname === "/v1/checkout/sessions") {
         const id = checkout?.id ?? `cs_test_${crypto.randomUUID().replaceAll("-", "")}`;
         return Response.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });

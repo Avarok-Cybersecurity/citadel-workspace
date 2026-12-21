@@ -42,6 +42,7 @@ const PAYLOADS: Record<string, unknown> = {
   GroupReadCursorWithdrawn: { group_id: 'g1', member: 'ada' },
   SignInSettings: { require_turnstile_sign_in: true },
   BillingPortal: 'NoSubscription',
+  UpgradeCheckout: 'NotFree',
   Telemetry: { Deleted: { segments: 0 } },
   MessagingTrust: { Settings: { workspace: 'AllTrusted', mine: null, effective_root: 'workspace-root' } },
   Roles: { RoleChanged: { role_id: 'guest', roles: { roles: [], default_role_id: 'member' } } },
@@ -66,7 +67,7 @@ const STATE_WRITES: Record<string, () => ReturnType<typeof vi.spyOn>> = {
  * recognised by NOT reaching the router's Unhandled branch, which says so on the debug log
  * (on in this suite: debugEnabled is asserted below).
  */
-const ANSWERS_ONLY: ReadonlySet<string> = new Set(['BillingPortal']);
+const ANSWERS_ONLY: ReadonlySet<string> = new Set(['BillingPortal', 'UpgradeCheckout']);
 
 /**
  * Dispatch one response through the real router and report every event it

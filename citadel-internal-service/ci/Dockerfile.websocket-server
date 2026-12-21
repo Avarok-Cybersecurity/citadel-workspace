@@ -7,7 +7,9 @@
 # variants in citadel_user and citadel_proto under their deny(variant_size_differences), which no
 # pinned stable toolchain does, and failed this build on unchanged source. Move the digest
 # deliberately, with those lints addressed.
-FROM rustlang/rust:nightly-bookworm-slim@sha256:5061cd2cb17a0e8a6fd7589ecec71debaf1e62bf468d4f4dc8899cdadd67c9ad AS builder
+# Taken from our GHCR copy of rustlang/rust, made by .github/workflows/copy-ci-base-images.yml by
+# this same digest, so a Docker Hub outage cannot stop the build (the digest is the content).
+FROM ghcr.io/avarok-cybersecurity/ci-base/rustlang/rust:nightly-bookworm-slim@sha256:5061cd2cb17a0e8a6fd7589ecec71debaf1e62bf468d4f4dc8899cdadd67c9ad AS builder
 
 WORKDIR /app
 
@@ -48,7 +50,7 @@ COPY service ./service
 RUN cargo build --release -p citadel-internal-service-connector --features websockets --example websocket_server
 
 # Runtime stage
-FROM debian:bookworm-slim
+FROM ghcr.io/avarok-cybersecurity/ci-base/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 RUN apt-get update && apt-get install -y \
     ca-certificates \

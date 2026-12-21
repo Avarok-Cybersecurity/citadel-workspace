@@ -53,6 +53,7 @@ describe('debug formatting', () => {
     // The whole response, as WorkspaceResponseHandler logs every answer it processes.
     const url: string = `https://billing.stripe.com/p/session/${SECRET}`;
     expect(rendered({ BillingPortal: { Opened: { portal_url: url } } })).not.toContain(SECRET);
+    expect(rendered({ UpgradeCheckout: { Opened: { checkout_url: `https://checkout.stripe.com/c/pay/${SECRET}` } } })).not.toContain(SECRET);
   });
 
   it('still prints the non-secret fields, or the log is useless', () => {

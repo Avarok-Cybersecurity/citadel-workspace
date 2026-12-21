@@ -1,7 +1,7 @@
 # Multi-tool image for WASM client synchronization
 # Includes Rust toolchain, wasm-pack, Node.js, and build tools
 # The compiler scripts/wasm-toolchain.env pins for the committed package (wasm-pkg-source.test.mjs).
-FROM rust:1.100.0
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:1.100.0@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254
 
 # Install Node.js 20.x
 RUN apt-get update && \
