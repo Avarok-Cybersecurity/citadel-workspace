@@ -17,6 +17,11 @@ pub const TURN_CONNECT_TIMEOUT: Duration =
 /// one TURN attempt), and the wait for the peer at a retry's rendezvous.
 pub const P2P_STAGE_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a browser may gather ICE candidates before it has found one. It ends the stage with a
+/// named failure well before [`P2P_STAGE_TIMEOUT`] would end it as a bare timeout.
+pub const ICE_GATHER_DEADLINE: Duration = Duration::from_secs(10);
+const _: () = assert!(ICE_GATHER_DEADLINE.as_secs() < P2P_STAGE_TIMEOUT.as_secs());
+
 /// How long a P2P dial waits for the peer's answer through the server.
 pub const P2P_CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 

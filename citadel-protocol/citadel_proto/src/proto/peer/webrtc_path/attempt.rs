@@ -12,6 +12,7 @@ use netbeam::sync::network_endpoint::NetworkEndpoint;
 
 use super::candidate::{carry_candidate, CandidateFacts};
 use super::end::{EndSpec, OpenedPath, WebRtcEnd};
+use super::gather::no_path_failure;
 use super::proof::PeerProof;
 use super::signalling::Signalling;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -114,7 +115,7 @@ impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
             }
             signalling.meet(spec, relay_only, open).await.map_err(|err| {
                 log::warn!(target: "citadel", "[WebRTC P2P] no path to {peer_cid}: {err}; staying on the server relay");
-                StageFailure::PunchFailed
+                no_path_failure(&err)
             })
         };
         let met = timeout(P2P_STAGE_TIMEOUT, meeting).await;

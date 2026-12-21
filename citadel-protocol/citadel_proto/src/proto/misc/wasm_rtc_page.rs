@@ -47,6 +47,7 @@ fn open(spec: RtcPeerSpec, relay_only: bool) -> io::Result<Box<dyn RtcPeer>> {
         .then(|| wasm_rtc::create_unreliable_data_channel(&pc));
     Ok(Box::new(PagePeer {
         pc: Arc::new(pc),
+        gather_deadline: spec.gather_deadline,
         reliable: RefCell::new(Some(reliable)),
         unreliable: RefCell::new(unreliable),
     }))
@@ -90,6 +91,7 @@ fn listen_for_remote_channel(pc: &RtcPeerConnection) -> RemoteChannel {
 
 struct PagePeer {
     pc: Arc<RtcPeerConnection>,
+    gather_deadline: std::time::Duration,
     reliable: RefCell<Option<Reliable>>,
     unreliable: RefCell<Option<RtcDataChannel>>,
 }
@@ -121,7 +123,8 @@ impl PagePeer {
     async fn offer(&self) -> io::Result<SessionDescription> {
         let sdp = sdp_of(&await_js_promise(self.pc.create_offer()).await?)?;
         wasm_rtc::set_local_description(&self.pc, &description(RtcSdpType::Offer, &sdp)).await?;
-        let ice_candidates = wasm_rtc::gather_ice_candidates(&self.pc).await?;
+        let ice_candidates =
+            wasm_rtc::gather_ice_candidates(&self.pc, self.gather_deadline).await?;
         Ok(SessionDescription {
             sdp,
             ice_candidates,
@@ -134,7 +137,8 @@ impl PagePeer {
         wasm_rtc::add_ice_candidates(&self.pc, &offer.ice_candidates).await;
         let sdp = sdp_of(&await_js_promise(self.pc.create_answer()).await?)?;
         wasm_rtc::set_local_description(&self.pc, &description(RtcSdpType::Answer, &sdp)).await?;
-        let ice_candidates = wasm_rtc::gather_ice_candidates(&self.pc).await?;
+        let ice_candidates =
+            wasm_rtc::gather_ice_candidates(&self.pc, self.gather_deadline).await?;
         Ok(SessionDescription {
             sdp,
             ice_candidates,

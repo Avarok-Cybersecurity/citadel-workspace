@@ -56,6 +56,14 @@ pub enum WireRoute {
     RelayedBoth,
 }
 
+/// A failure the protocol names, beside a reply's error text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum WireFailure {
+    /// The page found no ICE candidate within the deadline it was given.
+    NoIceCandidates { deadline_ms: u32 },
+}
+
 /// From the worker. `Create` and the closes are not answered; the rest are, by `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -67,6 +75,9 @@ pub enum ToPage {
         relay_only: bool,
         role: WireRole,
         unreliable: bool,
+        /// How long the page may gather before it has found an ICE candidate; past it, the
+        /// `offer` or `accept` fails with [`WireFailure::NoIceCandidates`].
+        gather_deadline_ms: u32,
     },
     Offer {
         id: u32,
@@ -111,6 +122,8 @@ pub enum FromPage {
     Reply {
         id: u32,
         error: Option<String>,
+        /// What the error was, when the protocol names it (`null` otherwise, and on success).
+        failure: Option<WireFailure>,
         description: Option<WireDescription>,
         route: Option<WireRoute>,
     },

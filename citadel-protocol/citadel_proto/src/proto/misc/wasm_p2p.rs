@@ -8,6 +8,7 @@
 use super::wasm_io::WasmIO;
 use super::wasm_rtc_end::HostedEnd;
 use super::wasm_stream::SendFuture;
+use citadel_types::proto::timing::ICE_GATHER_DEADLINE;
 
 /// The browser's clock as the standard library's type, which credentials' expiries are in (the
 /// standard library has no clock of its own here).
@@ -89,6 +90,7 @@ impl super::platform_ops::PlatformOps for WasmIO {
                         spec,
                         servers.p2p_ice_servers(&ice),
                         ice.relay_only,
+                        ICE_GATHER_DEADLINE,
                     )
                 })
                 .await

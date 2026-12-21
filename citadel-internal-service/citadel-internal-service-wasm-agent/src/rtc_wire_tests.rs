@@ -13,10 +13,12 @@ fn requests_have_the_shapes_the_page_reads() {
         relay_only: true,
         role: WireRole::Initiator,
         unreliable: false,
+        gather_deadline_ms: 10_000,
     };
     assert_eq!(
         serde_json::to_value(create).unwrap(),
         json!({"op": "create", "peer": 1, "role": "initiator", "unreliable": false, "relay_only": true,
+               "gather_deadline_ms": 10_000,
                "ice_servers": [{"urls": ["stun:127.0.0.1:25530"], "username": null, "credential": null}]})
     );
     let open = ToPage::Open {
@@ -47,6 +49,7 @@ fn a_reply_carries_an_error_or_a_description() {
     let FromPage::Reply {
         id: 3,
         error: None,
+        failure: None,
         description: Some(description),
         route: None,
     } = ok
@@ -56,7 +59,7 @@ fn a_reply_carries_an_error_or_a_description() {
     assert_eq!(description.ice_candidates[0].sdp_mline_index, Some(0));
 
     let failed: FromPage = serde_json::from_value(
-        json!({"kind": "reply", "id": 4, "error": "no RTCPeerConnection", "description": null, "route": null}),
+        json!({"kind": "reply", "id": 4, "error": "no RTCPeerConnection", "failure": null, "description": null, "route": null}),
     )
     .unwrap();
     assert!(matches!(
@@ -67,6 +70,32 @@ fn a_reply_carries_an_error_or_a_description() {
             ..
         }
     ));
+}
+
+#[test]
+fn a_reply_names_a_gathering_that_found_no_candidate() {
+    let failed: FromPage = serde_json::from_value(json!({"kind": "reply", "id": 4,
+        "error": "no ICE candidate was gathered within 10000 ms",
+        "failure": {"no_ice_candidates": {"deadline_ms": 10_000}}, "description": null, "route": null}))
+    .unwrap();
+    let FromPage::Reply { failure, .. } = failed else {
+        panic!("{failed:?}")
+    };
+    assert_eq!(
+        failure,
+        Some(WireFailure::NoIceCandidates {
+            deadline_ms: 10_000
+        })
+    );
+    for bad in [
+        json!({"no_ice_candidates": {}}),
+        json!({"no_ice_candidates": {"deadline_ms": 1, "extra": 1}}),
+        json!("something_else"),
+    ] {
+        let reply = json!({"kind": "reply", "id": 4, "error": "x", "failure": bad,
+            "description": null, "route": null});
+        assert!(serde_json::from_value::<FromPage>(reply).is_err(), "{bad}");
+    }
 }
 
 #[test]
@@ -81,7 +110,7 @@ fn a_route_is_asked_for_and_answered() {
         ("relayed_both", WireRoute::RelayedBoth),
     ] {
         let reply: FromPage = serde_json::from_value(
-            json!({"kind": "reply", "id": 5, "error": null, "description": null, "route": wire}),
+            json!({"kind": "reply", "id": 5, "error": null, "failure": null, "description": null, "route": wire}),
         )
         .unwrap();
         assert!(matches!(reply, FromPage::Reply { route: Some(r), .. } if r == route));
@@ -107,10 +136,10 @@ fn channel_events_parse() {
 #[test]
 fn anything_else_from_the_page_is_refused() {
     for bad in [
-        json!({"kind": "reply", "id": "3", "error": null, "description": null, "route": null}),
+        json!({"kind": "reply", "id": "3", "error": null, "failure": null, "description": null, "route": null}),
         json!({"kind": "closed", "peer": 9, "channel": "sideways"}),
         json!({"kind": "opened", "peer": 9}),
-        json!({"kind": "reply", "id": 3, "error": null, "description": null, "route": null, "extra": 1}),
+        json!({"kind": "reply", "id": 3, "error": null, "failure": null, "description": null, "route": null, "extra": 1}),
     ] {
         assert!(
             serde_json::from_value::<FromPage>(bad.clone()).is_err(),

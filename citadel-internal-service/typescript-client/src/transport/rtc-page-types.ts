@@ -27,9 +27,12 @@ export interface WireDescription {
 /** `rtc_wire.rs`'s WireRoute: between the devices, or through a TURN relay at one end or both. */
 export type WireRoute = 'direct' | 'relayed' | 'relayed_both';
 
+/** `rtc_wire.rs`'s WireFailure: a failure the protocol names, beside a reply's error text. */
+export type WireFailure = { no_ice_candidates: { deadline_ms: number } };
+
 /** From the worker. */
 export type WorkerToPage =
-    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean }
+    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean; gather_deadline_ms: number }
     | { op: 'offer'; id: number; peer: number }
     | { op: 'accept'; id: number; peer: number; offer: WireDescription }
     | { op: 'answer'; id: number; peer: number; answer: WireDescription }
@@ -41,7 +44,7 @@ export type WorkerToPage =
 
 /** To the worker. A `message`'s `data` is transferred, not copied. */
 export type PageToWorker =
-    | { kind: 'reply'; id: number; error: string | null; description: WireDescription | null; route: WireRoute | null }
+    | { kind: 'reply'; id: number; error: string | null; failure: WireFailure | null; description: WireDescription | null; route: WireRoute | null }
     | { kind: 'message'; peer: number; channel: WireChannel; data: ArrayBuffer }
     /** One unreliable `send` left this page's buffer, or was refused: one for each. */
     | { kind: 'sent'; peer: number }
