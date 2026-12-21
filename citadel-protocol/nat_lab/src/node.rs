@@ -71,6 +71,7 @@ async fn drive<K: NetKernel<StackedRatchet>>(
 ) -> Result<(), NetworkError> {
     let backend = BackendType::Filesystem(account.state_dir.clone());
     lab.builder(NodeType::Peer, backend)?
+        .with_p2p_kex_identity(crate::identity::port())
         .build(kernel)
         .map_err(err)?
         .await?;

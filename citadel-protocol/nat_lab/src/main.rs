@@ -6,6 +6,7 @@
 //! Its crate builds citadel_sdk with `nat-lab`, which makes the protocol claim the volunteer-relaying version; the
 //! release scan refuses any binary built that way (`ci/wasm-test-surface.mjs --native`).
 
+mod identity;
 mod judge;
 mod node;
 mod scenario;

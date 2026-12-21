@@ -19,6 +19,7 @@ path = "src/main.rs"
 citadel_sdk = { path = "../citadel_sdk", features = ["nat-lab"] }
 citadel_io = { path = "../citadel_io" }
 citadel_logging = { path = "../citadel_logging" }
+citadel_user = { path = "../citadel_user" }
 futures = "0.3"
 
 # A [patch] applies only in the workspace that declares it, and this crate is its own: the root's
