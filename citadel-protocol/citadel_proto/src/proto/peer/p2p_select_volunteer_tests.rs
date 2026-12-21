@@ -1,5 +1,5 @@
-//! The held route through a volunteer in selection: offered only off the server relay and only
-//! for classes the plan permits on it, and taken automatically only past the owner's
+//! The held route through a volunteer in selection, off the server relay: offered only for classes
+//! the plan permits on it, and taken automatically only past the owner's
 //! measured-optimal rule, with the server relay a rival like any path in use.
 
 use std::time::Duration;
@@ -49,7 +49,7 @@ fn relay(measurement: PathMeasurement) -> PathView {
 
 fn offered(current: RankedPath, plan: PathClasses, traffic: TrafficClass) -> Vec<RankedPath> {
     let r = route(measured(20, 0.0));
-    let views = with_volunteer(Vec::new(), current, Some(&r), plan, traffic);
+    let views = with_volunteer(Vec::new(), current, Some(&r), plan, traffic, true);
     views.iter().map(|v| v.path).collect()
 }
 
@@ -66,7 +66,7 @@ fn the_route_is_offered_off_the_server_relay_for_a_class_the_plan_permits() {
     assert!(offered(ServerRelay, PathClasses::NONE, TrafficClass::Reliable).is_empty());
     assert!(
         offered(Direct, msg(), TrafficClass::Reliable).is_empty(),
-        "no sideways move yet"
+        "never from Direct"
     );
 }
 
@@ -97,6 +97,7 @@ fn wanted_with(
         Some(&r),
         msg(),
         TrafficClass::Reliable,
+        false,
     );
     let ranking = PathRanking::OWNER_DEFAULT;
     let _ = selector.step(Duration::ZERO, &relay(current), &others, &ranking, cfg);
@@ -167,20 +168,24 @@ fn off_the_relay_a_volunteer_beating_its_lower_bound_is_an_established_upgrade()
     let cfg = PathSwitchConfig::OWNER_DEFAULT;
     let srtt = Some(Duration::from_millis(200));
     let good = working(measured(40, 0.0));
+    let on = |path| PathView {
+        path,
+        ..relay(measured(200, 1.0))
+    };
     assert!(established_volunteer(
-        ServerRelay,
+        &on(ServerRelay),
         None,
         Some(&good),
         srtt,
         &cfg
     ));
     assert!(
-        !established_volunteer(Direct, None, Some(&good), srtt, &cfg),
-        "only off the relay"
+        !established_volunteer(&on(Direct), None, Some(&good), srtt, &cfg),
+        "never off Direct"
     );
     let pinned = Some(ServerRelay);
     assert!(
-        !established_volunteer(ServerRelay, pinned, Some(&good), srtt, &cfg),
+        !established_volunteer(&on(ServerRelay), pinned, Some(&good), srtt, &cfg),
         "a pin rules"
     );
     let draining = PathView {
@@ -188,13 +193,19 @@ fn off_the_relay_a_volunteer_beating_its_lower_bound_is_an_established_upgrade()
         ..good
     };
     assert!(!established_volunteer(
-        ServerRelay,
+        &on(ServerRelay),
         None,
         Some(&draining),
         srtt,
         &cfg
     ));
-    assert!(!established_volunteer(ServerRelay, None, None, srtt, &cfg));
+    assert!(!established_volunteer(
+        &on(ServerRelay),
+        None,
+        None,
+        srtt,
+        &cfg
+    ));
 }
 
 #[test]

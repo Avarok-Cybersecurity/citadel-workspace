@@ -384,6 +384,14 @@ In the background:
 
 Non-call traffic (Msg, File) starts on the server relay as today, then upgrades on the same tier rule.
 
+### 2.7a As built (VR6, from the NAT lab)
+
+The lab's first volunteer run found the call never left TURN: selection offered a volunteer only off the server relay, and a tunnel was only requested from there. Now:
+- **Exploring.** A pair asks for a tunnel from the server relay and from TURN (`explores_from`), not from Direct or from a volunteer's route.
+- **Leaving TURN.** A held route is offered off TURN to a pair that carries sideways moves. It is taken as an established move, like leaving the server relay, so it does not wait for opportunistic upgrades (off by the owner's default): the volunteer must beat the TURN route's own measure past the margins, held for `sustain`, and lose no more (`volunteer_beats_turn`). A pin, a withdrawing volunteer, or an unmeasured or failed TURN route moves nothing.
+- **The move.** Make-before-break through the existing sideways-move protocol (`link::p2p::moves`): both ends agree Turn → PeerRelay, the PeerRelay stage takes the route both hold, and a call keeps the TURN route warm.
+- **Back to TURN.** A working volunteer is never left for TURN, so the two cannot flap. A volunteer that withdraws, fails or falls below the floor is left for TURN: by a sideways move while its route still carries, which also releases the now-redundant warm standby; or, when the volunteer stops at once (its tunnels close), by promoting the warm TURN standby, which was already open. Browsers do not promote standbys yet, so there the pair falls back to the server relay and heals.
+
 ### 2.8 Version and setting gates
 
 - `PEER_RELAY_SINCE` is added in `constants.rs`, following the pattern at `:78-123`.
@@ -614,6 +622,10 @@ All tests are deterministic. Pure cores are tested without mocks, and I/O is rep
 - Vitest for copy and `connectionPathLabel(path, via)`.
 - Playwright for the toggle round-trip to the agent, the live count from a fixture notification, and the disabled state on an in-page agent.
 - Each UI assertion gets a negative control.
+
+### 5.2a Release checklist
+
+- **Terms v4's effective date.** `platform_terms.md` and `privacy_notice.md` carry December 21, 2026, the day the text was written, as a placeholder effective date. Set both to the date the release is cut, then re-pin v4 in `citadel-workspace-types/tests/platform_terms_version.rs`, copy both files to `citadel-workspaces/src/lib/terms/documents/`, and update `EFFECTIVE` in `legal-documents-parity.test.ts` and the version line in `terms-acceptance-modal.test.tsx`. Version 4 has not shipped, so re-pinning it is allowed until the release.
 
 ### 5.3 Decisions needed from the owner
 

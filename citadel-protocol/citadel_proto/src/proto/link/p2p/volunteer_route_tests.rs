@@ -69,3 +69,16 @@ fn the_lower_cid_listens_and_the_higher_dials() {
     assert!(listens(1, 3));
     assert!(!listens(3, 1));
 }
+
+#[test]
+fn a_volunteer_is_explored_from_the_server_relay_and_from_turn_only() {
+    use super::super::volunteer_route_keep::explores_from;
+    use crate::proto::peer::p2p_path::P2pPath;
+    assert!(explores_from(P2pPath::ServerRelay));
+    assert!(
+        explores_from(P2pPath::Turn),
+        "a call on TURN looks for a volunteer (§2.7)"
+    );
+    assert!(!explores_from(P2pPath::Direct), "Direct costs no one");
+    assert!(!explores_from(P2pPath::PeerRelay), "already through one");
+}

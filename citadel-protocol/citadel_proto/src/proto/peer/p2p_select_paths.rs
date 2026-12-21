@@ -4,8 +4,8 @@
 
 use citadel_types::proto::volunteer::{volunteer_view, TunnelRoute};
 use citadel_types::proto::{
-    volunteer_beats_relay, PathClasses, PathHealth, PathMeasurement, PathSwitchConfig, PathView,
-    RankedPath, TrafficClass,
+    volunteer_beats_relay, volunteer_beats_turn, PathClasses, PathHealth, PathMeasurement,
+    PathSwitchConfig, PathView, RankedPath, TrafficClass,
 };
 
 use super::p2p_outcome::{PathAttemptOutcome, PathStage};
@@ -91,41 +91,59 @@ pub(crate) fn reachable(
             Some(turn) => vec![view(turn, health(PathStage::Turn))],
             None => Vec::new(),
         },
-        RankedPath::Volunteer => Vec::new(),
+        // Back to TURN, make-before-break, when the volunteer must be left (§2.7).
+        RankedPath::Volunteer => match facts.turn.filter(|_| movable) {
+            Some(turn) => vec![view(turn, health(PathStage::Turn))],
+            None => Vec::new(),
+        },
     }
 }
 
+fn is_turn(path: RankedPath) -> bool {
+    matches!(path, RankedPath::OwnedRelay | RankedPath::CloudflareTurn)
+}
+
 /// `others` with the route held through a volunteer, when the server's plan permits `traffic` on
-/// it (`plan`: its classes on PeerRelay) and the connection is on the server relay: an upgrade's
-/// PeerRelay stage takes it from there. Sideways moves onto it from a P2P route do not exist yet.
+/// it (`plan`: its classes on PeerRelay): from the server relay, where an upgrade's PeerRelay
+/// stage takes it, and from TURN when the pair carries sideways moves (`movable`), where a move
+/// takes it make-before-break (§2.7). Never from Direct, which no volunteer beats on cost.
 pub(crate) fn with_volunteer(
     mut others: Vec<PathView>,
     current: RankedPath,
     route: Option<&TunnelRoute>,
     plan: PathClasses,
     traffic: TrafficClass,
+    movable: bool,
 ) -> Vec<PathView> {
-    if current == RankedPath::ServerRelay {
+    if current == RankedPath::ServerRelay || (is_turn(current) && movable) {
         others.extend(route.and_then(|route| volunteer_view(route, plan, traffic)));
     }
     others
 }
 
-/// Whether to leave the server relay for the held route through a volunteer on its measure alone:
-/// an established upgrade (`volunteer_beats_relay`), as leaving the relay for Direct or TURN is.
-/// Only off the relay, never against a pin of the class, and only for a route that works.
+/// Whether to leave the current path for the held route through a volunteer on its measure alone:
+/// an established move, which does not wait for opportunistic upgrades. Off the server relay
+/// against the relay's lower bound (`volunteer_beats_relay`); off a working TURN route against
+/// that route's own measure (`volunteer_beats_turn`). Never against a pin of the class, and only
+/// for a route that works; `route` is only ever offered from those two paths (`with_volunteer`).
 pub(crate) fn established_volunteer(
-    current: RankedPath,
+    current: &PathView,
     pin: Option<RankedPath>,
     route: Option<&PathView>,
     c2s_srtt: Option<std::time::Duration>,
     cfg: &PathSwitchConfig,
 ) -> bool {
-    current == RankedPath::ServerRelay
-        && pin.is_none()
-        && route.is_some_and(|v| {
-            v.health == PathHealth::Working && volunteer_beats_relay(&v.measurement, c2s_srtt, cfg)
-        })
+    let Some(v) = route.filter(|v| v.health == PathHealth::Working && pin.is_none()) else {
+        return false;
+    };
+    match current.path {
+        RankedPath::ServerRelay => volunteer_beats_relay(&v.measurement, c2s_srtt, cfg),
+        turn if is_turn(turn) => {
+            current.health == PathHealth::Working
+                && volunteer_beats_turn(&v.measurement, &current.measurement, turn, cfg)
+        }
+        _ => false,
+    }
 }
 
 /// The move selection may act on: a move onto the route through a volunteer waits until both
@@ -137,3 +155,7 @@ pub(crate) fn agreed_move(wanted: Option<RankedPath>, takes_stage: bool) -> Opti
 #[cfg(test)]
 #[path = "p2p_select_volunteer_tests.rs"]
 mod volunteer_tests;
+
+#[cfg(test)]
+#[path = "p2p_select_volunteer_turn_tests.rs"]
+mod volunteer_turn_tests;

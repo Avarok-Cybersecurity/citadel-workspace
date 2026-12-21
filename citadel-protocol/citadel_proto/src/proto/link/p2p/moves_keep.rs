@@ -81,6 +81,38 @@ pub(super) fn keep_warm<R: Ratchet, T: PlatformOps>(
     }
 }
 
+/// After both ends moved onto `stage`, stops a warm standby on that same path: the new route
+/// replaced it (a call that left TURN for a volunteer kept TURN warm, then moved back to TURN).
+pub(super) fn drop_standby_on<R: Ratchet, T: PlatformOps>(
+    ctx: &P2pLinkContext<R, T>,
+    stage: citadel_link::PathStage,
+) {
+    if ctx.cell.standby_slot().leg() != stage_path(stage) {
+        return;
+    }
+    let taken = CitadelSession::upgrade_weak(&ctx.session).and_then(|session| {
+        inner_mut_state!(session.state_container).take_warm_standby(ctx.peer_cid)
+    });
+    if let Some(route) = taken {
+        log::info!(target: "citadel", "Releasing the warm standby to peer {}: the move opened a new route on its path", ctx.peer_cid);
+        route_move::stop(route);
+    }
+}
+
+/// The path a sideways move's stage puts the route on.
+pub(crate) fn stage_path(
+    stage: citadel_link::PathStage,
+) -> Option<crate::proto::peer::p2p_path::P2pPath> {
+    use crate::proto::peer::p2p_path::P2pPath;
+    use citadel_link::PathStage;
+    match stage {
+        PathStage::Direct => Some(P2pPath::Direct),
+        PathStage::Turn => Some(P2pPath::Turn),
+        PathStage::PeerRelay => Some(P2pPath::PeerRelay),
+        _ => None,
+    }
+}
+
 /// Whether a warm standby is still wanted: a call holds the live connection, it is on a P2P
 /// route, and the standby is not drained.
 pub(crate) fn still_wanted(cell: &P2pPathCell) -> bool {

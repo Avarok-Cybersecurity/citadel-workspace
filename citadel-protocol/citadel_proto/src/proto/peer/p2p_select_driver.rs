@@ -6,13 +6,13 @@
 //! - off the server relay, by re-arming the campaign (`PathControl::upgrade`), which then runs
 //!   the plan both peers were stamped with;
 //! - off TURN to the server relay, by releasing the route (`PathControl::release`);
-//! - sideways between Direct and TURN, both ways, make-before-break (`link::p2p::moves`), on a
-//!   managed pair that agreed a stage order at its key exchange (P3b). Media never moves onto
-//!   the server relay.
+//! - sideways between Direct and TURN, and between TURN and a volunteer, both ways,
+//!   make-before-break (`link::p2p::moves`), on a managed pair that agreed a stage order at its
+//!   key exchange (P3b). Media never moves onto the server relay.
 //!
 //! The third runs only where both ends speak it; a pair with an older end keeps the first two.
-//! A route held through a volunteer is offered only off the server relay: the upgrade's PeerRelay
-//! stage takes it when this end's selection wants it (`link::p2p::order::volunteer_stage`).
+//! A route held through a volunteer is offered off the server relay, where the upgrade's PeerRelay
+//! stage takes it (`link::p2p::order::volunteer_stage`), and off TURN, where a sideways move does.
 //! A lost route is replaced by its warm standby (`link::p2p::standby`), else by the relay.
 //! The class that governs the connection's one route is media while a call holds it
 //! (`PathControl::hold`), messaging otherwise.
@@ -52,7 +52,12 @@ pub(crate) fn move_for(status: P2pPathStatus, to: RankedPath, movable: bool) -> 
     let turn = matches!(to, RankedPath::OwnedRelay | RankedPath::CloudflareTurn);
     match (status.path, to) {
         (P2pPath::Turn, RankedPath::Direct) if movable => Some(Move::Sideways(P2pPath::Direct)),
-        (P2pPath::Direct, _) if turn && movable => Some(Move::Sideways(P2pPath::Turn)),
+        (P2pPath::Turn, RankedPath::Volunteer) if movable => {
+            Some(Move::Sideways(P2pPath::PeerRelay))
+        }
+        (P2pPath::Direct | P2pPath::PeerRelay, _) if turn && movable => {
+            Some(Move::Sideways(P2pPath::Turn))
+        }
         (P2pPath::Turn, RankedPath::ServerRelay) => Some(Move::Release),
         (P2pPath::ServerRelay, RankedPath::ServerRelay) => None,
         (P2pPath::ServerRelay, _) if !status.upgrading => Some(Move::Upgrade),
@@ -147,6 +152,7 @@ async fn drive(
                 volunteer.as_ref(),
                 peer_relay,
                 traffic,
+                movable,
             );
             let step = selector.step(now, &current, &others, &ranking, &cfg);
             let mut selection = step.selection;
@@ -154,7 +160,7 @@ async fn drive(
                 wanted = step.move_to;
                 let route = others.iter().find(|v| v.path == RankedPath::Volunteer);
                 let srtt = c2s.lock().get();
-                if wanted.is_none() && established_volunteer(current.path, pin, route, srtt, &cfg) {
+                if wanted.is_none() && established_volunteer(&current, pin, route, srtt, &cfg) {
                     wanted = Some(RankedPath::Volunteer);
                 }
                 if waiting {

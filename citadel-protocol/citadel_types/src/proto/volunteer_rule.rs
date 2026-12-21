@@ -81,6 +81,30 @@ pub fn volunteer_beats_relay(
     volunteer_may_win(&candidate(RankedPath::Volunteer, volunteer), &[&relay], cfg)
 }
 
+/// Whether to leave a working TURN route for a volunteer (VOLUNTEER-RELAY.md §2.7: a call starts
+/// on TURN and moves to a volunteer that is measurably better). Like leaving the server relay, an
+/// established move that does not wait for opportunistic upgrades: the point of volunteering is
+/// to spend less of the cloud. The owner's rule governs against the TURN route's own measure: the
+/// volunteer must beat it past the margins, held for `sustain`, and lose no more. A TURN route
+/// whose round trip is unmeasured cannot be shown worse, so nothing moves.
+pub fn volunteer_beats_turn(
+    volunteer: &PathMeasurement,
+    turn: &PathMeasurement,
+    turn_class: RankedPath,
+    cfg: &PathSwitchConfig,
+) -> bool {
+    let candidate = |class, m: &PathMeasurement| Candidate {
+        class,
+        quality: m.quality(m.measured_for),
+    };
+    let incumbent = candidate(turn_class, turn);
+    volunteer_may_win(
+        &candidate(RankedPath::Volunteer, volunteer),
+        &[&incumbent],
+        cfg,
+    )
+}
+
 #[cfg(test)]
 #[path = "volunteer_rule_tests.rs"]
 mod tests;
@@ -92,3 +116,7 @@ mod upgrade_tests;
 #[cfg(test)]
 #[path = "volunteer_rule_relay_tests.rs"]
 mod relay_tests;
+
+#[cfg(test)]
+#[path = "volunteer_rule_turn_tests.rs"]
+mod turn_tests;

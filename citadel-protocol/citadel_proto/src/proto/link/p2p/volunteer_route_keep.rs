@@ -82,22 +82,32 @@ pub(crate) async fn keep<R: Ratchet, T: PlatformOps>(
     }
 }
 
-/// Asks the best volunteer for a tunnel to the peer while the pair is on the server relay, this
-/// session uses volunteers and the server's plan permits the path. The requester's limiter paces
-/// the attempts; a volunteer the pair avoids for this peer is never asked.
+/// Asks the best volunteer for a tunnel to the peer while the pair is on a path a volunteer may
+/// replace ([`explores_from`]), this session uses volunteers and the server's plan permits the
+/// path. The requester's limiter paces the attempts; a volunteer the pair avoids for this peer is
+/// never asked.
 fn explore<R: Ratchet, T: PlatformOps>(
     ctx: &P2pLinkContext<R, T>,
     hub: &VolunteerHub,
     avoided: &AvoidedVolunteers,
 ) {
     let classes = ctx.cell.class_gates().on(P2pPath::PeerRelay);
-    let on_relay = ctx.cell.status().path == P2pPath::ServerRelay;
-    if !on_relay || classes == PathClasses::NONE || !hub.uses_peer_relay() {
+    if !explores_from(ctx.cell.status().path)
+        || classes == PathClasses::NONE
+        || !hub.uses_peer_relay()
+    {
         return;
     }
     if let Some(&forwarder) = hub.forwarders_to(ctx.peer_cid, avoided).first() {
         hub.ask_for_tunnel(ctx.peer_cid, forwarder, classes);
     }
+}
+
+/// The paths a route through a volunteer may replace, so worth exploring from: the server relay
+/// (an upgrade takes it) and TURN (a sideways move does, §2.7). Not Direct, which costs no one,
+/// and not a volunteer's route, which is already one.
+pub(crate) fn explores_from(path: P2pPath) -> bool {
+    matches!(path, P2pPath::ServerRelay | P2pPath::Turn)
 }
 
 async fn hold_and_measure<R: Ratchet, T: PlatformOps>(
