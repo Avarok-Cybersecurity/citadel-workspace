@@ -894,7 +894,7 @@ jobs:
         env:
           LAB_MODE: volunteer
         run: |
-          docker compose -f docker/nat_lab/compose.yml logs --no-color router_a router_c b c | tail -n 400
+          docker compose -f docker/nat_lab/compose.yml logs --no-color server router_a router_c b c | tail -n 400
           docker compose -f docker/nat_lab/compose.yml down -v
       - name: Without a volunteer the call stays on TURN
         if: ${{ !cancelled() }}
@@ -907,7 +907,7 @@ jobs:
         env:
           LAB_MODE: no-volunteer
         run: |
-          docker compose -f docker/nat_lab/compose.yml logs --no-color router_a router_c b c | tail -n 400
+          docker compose -f docker/nat_lab/compose.yml logs --no-color server router_a router_c b c | tail -n 400
           docker compose -f docker/nat_lab/compose.yml down -v
 
   # What a user gets: an empty project per published crate, with no lock file and none of our

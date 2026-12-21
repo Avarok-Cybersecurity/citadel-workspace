@@ -55,6 +55,7 @@ services:
 
   server:
     <<: *lab
+    entrypoint: ["nat_lab"]
     environment:
       <<: *peer-env
       LAB_ROLE: server
