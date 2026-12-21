@@ -82,17 +82,28 @@ pub const MINOR_VERSION: u8 = 12;
 // 15 -> 16: a v3 resume sends its data before the server's answer (`SWAP_SINCE`), and a P2P
 // link resumes by signed proof, on a new route and across a C2S session's replacement, with a
 // per-link journal (`P2P_RESUME_SINCE`).
+#[cfg(not(feature = "nat-lab"))]
 pub const PATCH_VERSION: u8 = 16;
+/// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
+#[cfg(feature = "nat-lab")]
+pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
+
+/// What the shipped-artifact scan finds in a NAT-lab build: read whenever the version is.
+#[cfg(feature = "nat-lab")]
+const NAT_LAB_MARKER: &str = "citadel-test-surface:nat-lab-protocol-version";
 
 #[path = "constants_since.rs"]
 mod since;
 pub use since::*;
 
 lazy_static! {
-    pub static ref PROTOCOL_VERSION: u32 =
+    pub static ref PROTOCOL_VERSION: u32 = {
+        #[cfg(feature = "nat-lab")]
+        log::warn!(target: "citadel", "{}", std::hint::black_box(NAT_LAB_MARKER));
         Semver::new(MAJOR_VERSION as _, MINOR_VERSION as _, PATCH_VERSION as _)
             .to_u32()
-            .unwrap();
+            .unwrap()
+    };
 }
 
 /// by default, the UDP is not initialized

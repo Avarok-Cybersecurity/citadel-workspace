@@ -134,6 +134,7 @@ fn a_newer_version_is_at_least() {
 /// Volunteer relaying stays inert until the release that ships all of it (V13). Raising
 /// `PATCH_VERSION` to 17 fails this on purpose: that release must decide, here, that the server,
 /// agent and SDK halves are all in it.
+#[cfg(not(feature = "nat-lab"))]
 #[test]
 fn volunteer_relaying_is_not_yet_active_in_this_build() {
     assert!(!protocol_version_at_least(
@@ -146,6 +147,16 @@ fn volunteer_relaying_is_not_yet_active_in_this_build() {
     ));
     assert!(!protocol_version_at_least(
         version(0, 12, 16),
+        PEER_RELAY_SINCE
+    ));
+}
+
+/// The NAT lab's build is the one build in which volunteer relaying is active.
+#[cfg(feature = "nat-lab")]
+#[test]
+fn the_nat_lab_build_claims_the_volunteer_relaying_version() {
+    assert!(protocol_version_at_least(
+        Some(*PROTOCOL_VERSION),
         PEER_RELAY_SINCE
     ));
 }

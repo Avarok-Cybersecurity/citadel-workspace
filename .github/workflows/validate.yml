@@ -440,6 +440,7 @@ jobs:
         run: |
           node --test scripts/lib/assert-pe-subsystem.test.mjs
           node scripts/lib/assert-pe-subsystem.mjs target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe windows
+          node citadel-protocol/ci/wasm-test-surface.mjs --native target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe
       - name: It still prints its version when asked from a terminal
         shell: pwsh
         run: |

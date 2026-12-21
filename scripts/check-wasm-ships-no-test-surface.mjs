@@ -12,5 +12,5 @@ import { PACKAGES } from './lib/shipped-wasm.mjs';
 
 const given = process.argv.slice(2);
 const binaries = given.length > 0 ? given : Object.values(PACKAGES).map((p) => p.committed);
-check(binaries);
+check(binaries, 'wasm');
 console.log(`check-wasm-ships-no-test-surface: ${binaries.join(', ')} hold no test surface.`);

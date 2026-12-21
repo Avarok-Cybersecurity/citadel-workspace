@@ -39,6 +39,11 @@ localhost-testing = [
     "tracing",
 ]
 localhost-testing-assert-no-proxy = ["localhost-testing"]
+# The NAT lab only (docs/plans/network-topology/VOLUNTEER-RELAY.md, VR6): this build claims the
+# protocol version that opens volunteer relaying (PEER_RELAY_SINCE), so three lab nodes exercise it
+# before any release does. Never shipped: the build holds a `citadel-test-surface:` marker, and the
+# release builds are scanned for it.
+nat-lab = []
 google-services = ["citadel_user/google-services"]
 # Security keys (see `auth::SecurityKey`): over USB natively, where it builds against libudev on
 # Linux, and through the browser's WebAuthn API on WASM. Off by default. Natively it links p256:
