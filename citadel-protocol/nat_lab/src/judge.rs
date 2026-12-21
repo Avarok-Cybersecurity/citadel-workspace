@@ -54,7 +54,7 @@ impl Judge {
         }
     }
 
-    /// The caller has asked the volunteer to stop, at `at`, and the volunteer confirmed.
+    /// The caller asked the volunteer to stop at `at`, and the volunteer has confirmed.
     pub fn volunteer_stopped(&mut self, at: Duration) {
         self.stopped_at = Some(at);
     }

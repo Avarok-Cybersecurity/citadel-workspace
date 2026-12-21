@@ -90,13 +90,15 @@ async fn lead(
             Next::Fail(why) => break Err(err(why)),
             Next::AskVolunteerToStop if !asked => {
                 asked = true;
-                println!("[nat-lab] asking b to stop at {:?}", started.elapsed());
+                // Timed from the ask, so the fallback bound covers the stop's round trip too.
+                let asked_at = started.elapsed();
+                println!("[nat-lab] asking b to stop at {asked_at:?}");
                 say(&mut b_tx, "stop").await?;
                 let reply = next_word(&mut b_rx, ANSWER_WITHIN).await?;
                 if reply != "stopped" {
                     break Err(err(format!("b answered {reply:?} to stop")));
                 }
-                judge.volunteer_stopped(started.elapsed());
+                judge.volunteer_stopped(asked_at);
             }
             Next::AskVolunteerToStop | Next::Wait => {}
         }
