@@ -86,7 +86,8 @@ use crate::proto::pq_sign_in;
 use crate::proto::remote::Ticket;
 use crate::proto::session_manager::CitadelSessionManager;
 use crate::proto::state_container::relay_route::{
-    admits_key_exchange, already_connected, end_refused_route, ends_another_connection,
+    admits_key_exchange, already_connected, connection_ended, end_refused_route,
+    ends_another_connection,
 };
 use crate::proto::state_subcontainers::peer_kem_state_container::PeerKemStateContainer;
 use crate::proto::version_gate::check_peer_protocol_version;
@@ -2399,6 +2400,11 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                         log::info!(target: "citadel", "[Peer Vconn @ Server] {session_cid} ended a connection to {target_cid} ({disconnect_token:?}) its routes no longer carry; the routes are kept");
                     } else {
                         state_container.remove_udp_channel(target_cid);
+                        connection_ended(
+                            &state_container.active_virtual_connections,
+                            target_cid,
+                            disconnect_token.as_ref(),
+                        );
                     }
                     // Mark vconn inactive but do NOT remove from HashMap.
                     // Same rationale as client-side handler: removal races

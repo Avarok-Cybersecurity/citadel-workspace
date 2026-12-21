@@ -66,6 +66,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
         this.c2s_readers(),
     );
     this.supervisors.signal(cid, Signal::Link(LinkStatus::Up));
+    crate::kernel::peer_sync::sync_after_connect(this.remote(), cid);
     // Consent may have changed while the link was down, from another device.
     this.telemetry_session_started(cid).await;
     let sent = notify(

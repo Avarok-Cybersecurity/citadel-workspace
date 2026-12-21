@@ -1,6 +1,6 @@
 /**
  * The two moments of motion a path change gets on the canvas: the links the path just left drain
- * for 1.8 s, and the canvas flashes its edge when a new snapshot arrives. Neither happens below
+ * for 1.8 s, and the canvas flashes its edge when a snapshot brings news (graph.ts graphNews). Neither happens below
  * the Full motion tier, and choosing another peer or tab is not a switch, so nothing drains then.
  */
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
@@ -24,15 +24,15 @@ export function useDraining(pathEdges: ReadonlySet<string>, scope: string, faile
   return draining;
 }
 
-/** True for a moment after `seq` changes (never for the first snapshot). */
-export function useFlash(seq: bigint, moving: boolean): boolean {
-  const first: MutableRefObject<bigint> = useRef<bigint>(seq);
+/** True for a moment after `news` changes (never for the first snapshot). */
+export function useFlash(news: string, moving: boolean): boolean {
+  const first: MutableRefObject<string> = useRef<string>(news);
   const [on, setOn] = useState<boolean>(false);
   useEffect((): (() => void) | undefined => {
-    if (seq === first.current || !moving) return undefined;
+    if (news === first.current || !moving) return undefined;
     setOn(true);
     const timer: ReturnType<typeof setTimeout> = setTimeout((): void => setOn(false), FLASH_MS);
     return (): void => clearTimeout(timer);
-  }, [seq, moving]);
+  }, [news, moving]);
   return on;
 }

@@ -9,15 +9,15 @@ use async_trait::async_trait;
 use citadel_internal_service_types::{AccountRecordKey, LeaseHolder::*, WriterLease};
 use parking_lot::Mutex;
 
-pub(super) const ALICE: AccountRecordKey = AccountRecordKey::Account { cid: 7 };
+pub(crate) const ALICE: AccountRecordKey = AccountRecordKey::Account { cid: 7 };
 const ALICE_SESSION: AccountRecordKey = AccountRecordKey::KeptSession { cid: 7 };
-const VAULT: AccountRecordKey = AccountRecordKey::RevfsVault;
+pub(super) const VAULT: AccountRecordKey = AccountRecordKey::RevfsVault;
 /// A vault the importing side cannot take (kernel_side's port refuses one that is not whole keys).
-const UNREADABLE_VAULT: &[u8] = b"unreadable vault";
-pub(super) const TTL: u64 = 15_000;
+pub(super) const UNREADABLE_VAULT: &[u8] = b"unreadable vault";
+pub(crate) const TTL: u64 = 15_000;
 
 #[derive(Default)]
-pub(super) struct MapPort(Mutex<Stored>, Mutex<Vec<AccountRecordKey>>);
+pub(crate) struct MapPort(Mutex<Stored>, Mutex<Vec<AccountRecordKey>>);
 
 #[async_trait]
 impl RecordPort for MapPort {
@@ -45,7 +45,7 @@ impl RecordPort for MapPort {
     }
 }
 
-pub(super) fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {
+pub(crate) fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {
     let port = Arc::new(MapPort::default());
     let side = HandoverSide {
         me,
@@ -55,11 +55,11 @@ pub(super) fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {
     (side, port)
 }
 
-pub(super) fn put(port: &MapPort, key: AccountRecordKey, bytes: &[u8]) {
+pub(crate) fn put(port: &MapPort, key: AccountRecordKey, bytes: &[u8]) {
     let _ = port.0.lock().insert(key, bytes.to_vec());
 }
 
-pub(super) fn held(port: &MapPort, key: AccountRecordKey) -> Option<Vec<u8>> {
+pub(crate) fn held(port: &MapPort, key: AccountRecordKey) -> Option<Vec<u8>> {
     port.0.lock().get(&key).cloned()
 }
 

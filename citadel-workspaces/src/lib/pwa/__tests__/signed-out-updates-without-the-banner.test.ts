@@ -15,12 +15,14 @@ interface Page {
   signedOut: boolean | 'cannot-tell';
   busy: boolean;
   applied: DeployNotice[];
+  /** Says the last applied update could not be installed, as the edge does. */
+  fail: (() => void) | null;
   /** What the page's quiet watch would run, while one is armed. */
   quiet: (() => void) | null;
 }
 
 function page(signedOut: Page['signedOut'], busy: boolean): Page {
-  const p: Page = { signedOut, busy, applied: [], quiet: null };
+  const p: Page = { signedOut, busy, applied: [], fail: null, quiet: null };
   const route: (notice: DeployNotice) => void = createSilentUpdater({
     signedOut: async (): Promise<boolean> => {
       if (p.signedOut === 'cannot-tell') throw new Error('the agent did not answer');
@@ -29,7 +31,7 @@ function page(signedOut: Page['signedOut'], busy: boolean): Page {
     busy: (): boolean => p.busy,
     whenMaybeQuiet: (run: () => void): (() => void) => { p.quiet = run; return (): void => { p.quiet = null; }; },
     show: (notice: DeployNotice): void => { routedShow?.(notice); },
-    apply: (notice: DeployNotice): void => { p.applied.push(notice); },
+    apply: (notice: DeployNotice, failed: () => void): void => { p.applied.push(notice); p.fail = failed; },
   });
   let routedShow: ((notice: DeployNotice) => void) | null = null;
   routeDeployNotices((notice: DeployNotice, show: (n: DeployNotice) => void): void => { routedShow = show; route(notice); });
@@ -51,6 +53,21 @@ describe('a newer build', () => {
     await settle();
     expect(p.applied).toEqual([stale]);
     expect(getDeployNotice()).toBeNull();
+  });
+
+  it('signed out, and the install fails: becomes the banner instead of ending unseen', async () => {
+    const p: Page = page(true, false);
+    offerDeployNotice(stale);
+    await settle();
+    expect(getDeployNotice()).toBeNull();
+    p.fail?.();
+    expect(getDeployNotice()?.reason).toBe('stale');
+    // And later notices are shown too, rather than dropped as already applied.
+    clearDeployNoticeForTests();
+    offerDeployNotice({ reason: 'waiting', accept: (): void => undefined });
+    await settle();
+    expect(getDeployNotice()?.reason).toBe('waiting');
+    expect(p.applied).toEqual([stale]);
   });
 
   it('signed in: is the banner, and nothing is applied', async () => {

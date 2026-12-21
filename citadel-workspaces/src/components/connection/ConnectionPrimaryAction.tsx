@@ -8,7 +8,7 @@ import type { ConnectionAction, ProblemSignals } from '@/lib/connection-states/c
 export interface PrimaryActionHandlers {
   retry: () => void;
   reload: () => void;
-  /** Install `required` over `installed` ("Restart to update"). */
+  /** Install `required` over `installed` (the update banner's one press). */
   update: (required: string, installed: string) => void;
   /** Resolves true once the link is on the clipboard. */
   copyLink: () => Promise<boolean>;

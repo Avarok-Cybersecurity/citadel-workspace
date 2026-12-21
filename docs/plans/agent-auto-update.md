@@ -94,8 +94,10 @@ otherwise) and to the menu-bar app's notice stream (a native notification and a 
 ## Apply
 
 Download and verify in the background. Apply only when the user presses "Restart to update" (UI or
-menu bar), or automatically when no account is signed in and the setting is on. The UI states that
-open accounts will have to sign in again before it sends the request.
+menu bar), or automatically when the setting is on and every reporting window has been left alone
+(`updater/policy.rs`). An automatic install never signs anyone out: with accounts signed in it
+waits until a page is connected to hand the sessions back after the restart, and with nobody signed
+in it needs no page.
 
 - macOS app: the agent sends `UpdateInstall { version, path }` on the notice stream. The Swift app
   mounts the image read-only, copies the app beside the installed one, verifies it, stops the agent,

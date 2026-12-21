@@ -81,3 +81,42 @@ test('a change to Cloudflare before the preflight stop is refused', () => {
   assert.ok(deployScriptProblems(text).some((p) => p.includes('changes Cloudflare (the D1 migrations')));
   assert.deepEqual(deployScriptProblems('#!/bin/sh\nwr deploy\n'), ['deploy.sh has no --preflight stop (`if [ "$MODE" = preflight ]; then`)']);
 });
+
+// The agent is published as a prerelease, the site deploys, then the release is promoted to latest:
+// installed agents read releases/latest and skip prereleases, so none installs a release before
+// the site that speaks its types is live (0.15.31 and 0.15.32 were each ~20 minutes ahead of it).
+test('a release published as latest before the site deploys is refused', () => {
+  const wf = workflow();
+  wf.jobs.release.with.prerelease = false;
+  assert.ok(workflowProblems(wf).some((p) => p.includes("'release' publishes the agent as the latest release")));
+  delete wf.jobs.release.with.prerelease;
+  assert.ok(workflowProblems(wf).some((p) => p.includes("'release' publishes the agent as the latest release")));
+});
+
+test('a promotion that does not wait for a successful site deploy is refused', () => {
+  const ungated = workflow();
+  ungated.jobs.verify.if = 'always()';
+  assert.ok(workflowProblems(ungated).some((p) => p.includes("'verify' promotes the agent without requiring needs.deploy.result == 'success'")));
+  const early = workflow();
+  early.jobs.verify.needs = ['plan'];
+  assert.ok(workflowProblems(early).some((p) => p.includes("'verify' promotes the agent without waiting on 'deploy'")));
+});
+
+test('a missing promotion, or one after the latest release is checked, is refused', () => {
+  const none = workflow();
+  none.jobs.verify.steps = none.jobs.verify.steps.filter((s) => !String(s.run ?? '').includes('agent-release-promote.mjs'));
+  assert.ok(workflowProblems(none).some((p) => p.includes('no job promotes the agent')));
+  const late = workflow();
+  const at = late.jobs.verify.steps.findIndex((s) => String(s.run ?? '').includes('agent-release-promote.mjs'));
+  late.jobs.verify.steps.push(...late.jobs.verify.steps.splice(at, 1));
+  assert.ok(workflowProblems(late).some((p) => p.includes('reads the latest release before the promotion')), workflowProblems(late).join('\n'));
+});
+
+test('a site deploy job that can write releases, or never deploys an unpromoted prerelease, is refused', () => {
+  const writes = workflow();
+  writes.jobs.deploy.permissions = { contents: 'write' };
+  assert.ok(workflowProblems(writes).some((p) => p.includes("'deploy' deploys the site with contents: write")));
+  const stuck = workflow();
+  stuck.jobs.deploy.if = stuck.jobs.deploy.if.replaceAll('needs-promotion', 'released');
+  assert.ok(workflowProblems(stuck).some((p) => p.includes('needs-promotion')));
+});

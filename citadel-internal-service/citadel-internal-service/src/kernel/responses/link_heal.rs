@@ -29,6 +29,9 @@ pub(super) fn handle<T: IOInterface + Sync, R: Ratchet>(
     if let (HealStep::Reattached, Some(standby)) = (&event.step, &this.web_transport) {
         standby.healed(event.session_cid);
     }
+    if let (HealStep::Reattached, Some(remote)) = (&event.step, this.remote.as_ref()) {
+        crate::kernel::peer_sync::sync_after_connect(remote, event.session_cid);
+    }
     if let Some(status) = link_status_of(&event.step) {
         this.supervisors
             .signal(event.session_cid, Signal::Link(status));

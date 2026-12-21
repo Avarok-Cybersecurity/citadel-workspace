@@ -5,11 +5,13 @@
 use crate::kernel::conversations::kv::ConversationKv;
 use crate::kernel::session_route::{deliver, Clients};
 use crate::kernel::updates_handoff::{not_taken, MacAppHandoff, OnNotTaken, HANDOFF_TAKEN_WITHIN};
-use crate::kernel::CitadelWorkspaceService;
+use crate::kernel::{CitadelWorkspaceService, Connection};
 use crate::updater::attest::SigstoreVerifier;
 use crate::updater::engine::{Engine, LOG_TARGET};
 use crate::updater::github::GitHub;
-use crate::updater::io::{Announcer, Installer, Io, SettingsStore, WindowActivity, Windows};
+use crate::updater::io::{
+    Announcer, Installer, Io, Sessions, SettingsStore, WindowActivity, Windows,
+};
 use crate::updater::platform::{install_kind, plan};
 use crate::updater::staging::FsStaging;
 use crate::updater::{host, installer_for, release_key, version, UpdaterConfig};
@@ -91,6 +93,7 @@ fn engine_for<T: IOInterface + Sync, R: Ratchet>(
             activity: this.updates.activity.clone(),
             clients: this.tx_to_localhost_clients.clone(),
         }),
+        sessions: Arc::new(HeldSessions(this.server_connection_map.clone())),
         release_key: release_key::RELEASE_PUBLIC_KEY.into(),
         now: unix_now,
     };
@@ -141,6 +144,15 @@ impl Windows for ReportingWindows {
         let mut activity = self.activity.write();
         activity.retain(|connection, _| open.contains_key(connection));
         activity.values().copied().collect()
+    }
+}
+
+/// The agent's session map: every account signed in through it.
+struct HeldSessions<R: Ratchet>(Arc<parking_lot::RwLock<HashMap<u64, Connection<R>>>>);
+
+impl<R: Ratchet> Sessions for HeldSessions<R> {
+    fn held(&self) -> usize {
+        self.0.read().len()
     }
 }
 

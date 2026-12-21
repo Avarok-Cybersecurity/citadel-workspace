@@ -766,7 +766,7 @@ h1, h2, h3, h4, h5, h6 {
   /* The room a page without the app's top bar leaves at its top for what is fixed there: the offline
    * banner, the agent strip and the pill (PillPlace.tsx). Each publishes its own height; a page pads
    * by this one sum, so none of them can be left out of one page and sit on its header. */
-  --page-top-room: calc(var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px) + var(--agent-pill-room, 0px));
+  --page-top-room: calc(var(--offline-banner-height, 0px) + var(--agent-pill-room, 0px));
 }
 
 @media (pointer: coarse) {

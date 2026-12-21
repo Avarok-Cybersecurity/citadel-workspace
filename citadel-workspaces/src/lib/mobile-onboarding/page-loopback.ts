@@ -10,7 +10,7 @@ import { openBrowserWebTransport, type LoopbackWebTransportConfig } from 'citade
 import { pageLoopbackDials } from '@/lib/loopback-permission';
 import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
 import { rememberAnnouncement, storedHashesFor, type HashRecordPort } from '@/lib/loopback-wt/hash-store';
-import { indexedDbHashRecord } from '@/lib/loopback-wt/idb-hash-store';
+import { indexedDbAnsweredRecord, indexedDbHashRecord, type AnsweredHerePort } from '@/lib/loopback-wt/idb-hash-store';
 import { wtLinkHashFor } from '@/lib/loopback-wt/wt-link';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import { probeLoopbackAgent, promptingFor, type LoopbackProbeDeps, type ProbeSocket } from './loopback-probe';
@@ -45,6 +45,13 @@ let hashRecord: HashRecordPort | null = null;
 function hashes(): HashRecordPort {
   hashRecord ??= indexedDbHashRecord(window.indexedDB);
   return hashRecord;
+}
+
+/** Whether an installed agent ever answered on this browser; opened lazily, as the hash record is. */
+let answeredRecord: AnsweredHerePort | null = null;
+export function answeredHere(): AnsweredHerePort {
+  answeredRecord ??= indexedDbAnsweredRecord(window.indexedDB);
+  return answeredRecord;
 }
 
 /** Whether this browser holds any certificate hash an installed agent announced for `port`. */
@@ -92,17 +99,25 @@ function pageWtAttempt(whilePrompting: LoopbackProbeDeps['whilePrompting']): (en
   });
 }
 
-/** Records the installed-agent candidate that answers, for a handover to open on. */
-function remembered(candidate: TransportCandidate): TransportCandidate {
+/** `candidate`, telling `onAnswer` when an installed-agent attempt answers. */
+export function rememberingAnswers(candidate: TransportCandidate, onAnswer: (c: TransportCandidate) => void): TransportCandidate {
   if (candidate.mode !== 'loopback') return candidate;
   return {
     ...candidate,
     attempt: async (): Promise<CandidateAttempt> => {
       const result: CandidateAttempt = await candidate.attempt();
-      if (result === 'answers') answered = candidate;
+      if (result === 'answers') onAnswer(candidate);
       return result;
     },
   };
+}
+
+/** Records the installed-agent candidate that answers, for a handover to open on, and that one did. */
+function remembered(candidate: TransportCandidate): TransportCandidate {
+  return rememberingAnswers(candidate, (c: TransportCandidate): void => {
+    answered = c;
+    answeredHere().mark().catch((e: unknown): void => console.error('Keeping that the Citadel agent answered here failed', e));
+  });
 }
 
 export function candidatesOf(endpoints: readonly AgentEndpoint[], whilePrompting: LoopbackProbeDeps['whilePrompting']): readonly TransportCandidate[] {

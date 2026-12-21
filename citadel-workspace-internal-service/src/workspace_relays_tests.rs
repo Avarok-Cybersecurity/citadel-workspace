@@ -1,7 +1,7 @@
 //! The relay codec reads only the workspace's `Relays` answer, and maps it whole, credentials
 //! included, for the agent's TURN race; everything else is unrelated, and so forwarded.
 
-use crate::workspace_relays::WorkspaceRelaysCodec;
+use crate::workspace_relays::{CitadelRelaysCodec, WorkspaceRelaysCodec};
 use citadel_internal_service::kernel::workspace_relays::{RelaySignal, WorkspaceRelayCodec};
 use citadel_workspace_types::ice::IceServer;
 use citadel_workspace_types::workspace_turn::{
@@ -111,4 +111,29 @@ fn the_questions_are_the_workspace_requests_the_kernel_reads() {
         parse(WorkspaceRelaysCodec.test_relay_query("s-1", 6).unwrap()),
         WorkspaceTurnRequest::TestRelay { id, tag: 6 } if id == "s-1"
     ));
+}
+
+/// The agent asks for Citadel's relays with `CitadelRelays`, reads the answer as it reads the
+/// workspace's (both arrive as tagged `Relays`), and is never asked to test a server.
+#[test]
+fn citadels_relays_are_asked_with_their_own_request_and_read_like_the_workspaces() {
+    let parse = |bytes: Vec<u8>| match serde_json::from_slice(&bytes).unwrap() {
+        WorkspaceProtocolPayload::Request(WorkspaceProtocolRequest::WorkspaceTurn(r)) => r,
+        other => panic!("not a workspace TURN request: {other:?}"),
+    };
+    assert!(matches!(
+        parse(CitadelRelaysCodec.member_relays_query(9).unwrap()),
+        WorkspaceTurnRequest::CitadelRelays { tag: 9 }
+    ));
+    assert!(CitadelRelaysCodec.test_relay_query("s-1", 6).is_err());
+    let answer = frame(WorkspaceTurnResponse::Relays {
+        tag: 9,
+        grant: None,
+        reason: Some("none".into()),
+        refusal: None,
+    });
+    assert_eq!(
+        CitadelRelaysCodec.classify(&answer),
+        WorkspaceRelaysCodec.classify(&answer)
+    );
 }

@@ -7,8 +7,9 @@ import { outage } from '@/lib/reconnect/outage';
 import { retryProgress, shownRetry, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 import { serverLinkState } from '@/lib/reconnect/server-link';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
-import { DeployBanner, useDeployNotice } from './DeployBanner';
-import type { DeployNotice } from '@/lib/pwa/deploy-notice';
+import { UpdateSurfaceRow } from '@/components/update/UpdateSurfaceRow';
+import { useUpdateSurface } from '@/components/update/use-update-surface';
+import type { UpdateSurface } from '@/lib/update/update-surface';
 
 /**
  * Tell the user when the device has lost connectivity.
@@ -42,13 +43,13 @@ export function OfflineBanner(): JSX.Element | null {
   const linkRetry: boolean = !escalated && serverLinkState(false, retries) === 'down';
   const reconnectingServer: string | null = escalated || linkRetry ? null : linkServer;
   const restarting: string | null = escalated ? null : reconnectingServer ? reconnectingMessage(reconnectingServer) : shutdown;
-  // A new build: its own row in the same stack, so the two never overlap.
-  const deploy: DeployNotice | null = useDeployNotice();
+  // An update, of the page, the agent or both: one row in the same stack (lib/update/update-surface.ts).
+  const update: UpdateSurface = useUpdateSurface();
   const ref: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   // The agent itself is not this strip's: a lost or unreachable agent is the pill under the header
   // and then the connection dialog (connection/AgentConnectionPill.tsx, owner-approved 2026-12-13).
   const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected;
-  const showing: boolean = connectivity || deploy !== null || retry !== null;
+  const showing: boolean = connectivity || update.kind !== 'none' || retry !== null;
 
   // Publish the stack's real height (deploy row included) so the layout can make room for it. It is
   // `fixed`, so it took no space and covered the first ~36px of BOTH the sidebar
@@ -116,7 +117,7 @@ export function OfflineBanner(): JSX.Element | null {
         'fixed inset-x-0 top-[calc(var(--app-top,0px)+var(--app-header-height,0px))] z-banner flex flex-col',
       ].join(' ')}
     >
-      {deploy && <DeployBanner notice={deploy} />}
+      <UpdateSurfaceRow surface={update} />
       {retry && <RetryStatus progress={retry} className="bg-muted px-4 py-2 text-sm font-medium text-foreground border-b border-surface" />}
       {connectivity && (
         <div

@@ -36,19 +36,19 @@ impl HandoverSide {
         Ok(())
     }
 
-    async fn manifest(&self) -> Result<Manifest, Refusal> {
+    pub(super) async fn manifest(&self) -> Result<Manifest, Refusal> {
         match self.manifest.load().await.map_err(store_error)? {
             Some(bytes) => serde_json::from_slice(&bytes).map_err(store_error),
             None => Ok(Manifest::default()),
         }
     }
 
-    async fn save(&self, manifest: &Manifest) -> Result<(), Refusal> {
+    pub(super) async fn save(&self, manifest: &Manifest) -> Result<(), Refusal> {
         let bytes = serde_json::to_vec(manifest).map_err(store_error)?;
         self.manifest.save(bytes).await.map_err(store_error)
     }
 
-    async fn stored(&self) -> Result<Stored, Refusal> {
+    pub(super) async fn stored(&self) -> Result<Stored, Refusal> {
         let mut all = Stored::new();
         for port in &self.ports {
             all.extend(port.stored().await?);
@@ -95,15 +95,19 @@ impl HandoverSide {
                 manifest.lease = Some(renewed);
             }
         }
-        let records =
-            manifest
-                .stamp(self.me, self.stored().await?)
-                .map_err(|TwoWriters(key)| {
-                    (
-                        HandoverRefusal::TwoWriters,
-                        format!("{key:?} changed on an agent that does not hold the writer lease"),
-                    )
-                })?;
+        let lost = |key: AccountRecordKey| {
+            self.ports
+                .iter()
+                .any(|port| port.owns(key) && port.lost_with_a_restart(key))
+        };
+        let records = manifest
+            .stamp_for_export(self.me, self.stored().await?, &lost)
+            .map_err(|TwoWriters(key)| {
+                (
+                    HandoverRefusal::TwoWriters,
+                    format!("{key:?} changed on an agent that does not hold the writer lease"),
+                )
+            })?;
         self.save(&manifest).await?;
         // Unrenewed, it is to be taken by the other agent, which goes on from it. Should this one
         // have to go on after all, the other may have begun.
@@ -117,8 +121,8 @@ impl HandoverSide {
         })
     }
 
-    /// Writes what is newer and takes or follows the lease. The lease is decided first, so a
-    /// refused one writes nothing.
+    /// Writes what is newer (keeping an older record's unsent messages) and takes or follows the
+    /// lease, decided first, so a refused one writes nothing. A mirror saves what it could write.
     pub(crate) async fn import(
         &self,
         incoming: AccountRecords,
@@ -154,18 +158,29 @@ impl HandoverSide {
                 })?
             }
         };
-        let mut written = Vec::new();
+        // A mirror goes on past a record it cannot write: the rest land, the lease is followed, and
+        // the refusal names it for the next. Stopping froze both for good (poisoned_record_tests.rs).
+        let mirror = matches!(intent, LeaseIntent::FollowLease);
+        let (mut written, mut unwritten) = (Vec::new(), Vec::new());
         let stored = self.stored().await?;
         manifest.note_own_changes(self.me, &stored);
+        self.keep_superseded(&manifest, &incoming, mirror).await?;
         let mut newer = manifest.newer(&incoming.records, &stored);
         newer.sort_by_key(|record| record.key);
+        let total = newer.len();
         for record in newer {
             let Some(port) = self.ports.iter().find(|port| port.owns(record.key)) else {
                 continue;
             };
-            let stored = port.write(record.key, record.bytes.clone()).await?;
-            manifest.written(record.key, record.generation, stored);
-            written.push(record.key);
+            match port.write(record.key, record.bytes.clone()).await {
+                Ok(stored) => {
+                    manifest.written(record.key, record.generation, stored);
+                    written.push(record.key);
+                }
+                // A hand-over is all or nothing: cut short, it is made again.
+                Err(refused) if !mirror => return Err(refused),
+                Err((reason, why)) => unwritten.push((record.key, reason, why)),
+            }
         }
         // After the records, which replace what is in an account, and before the lease: a hand-over
         // cut short is made again.
@@ -174,7 +189,16 @@ impl HandoverSide {
         }
         manifest.lease = Some(lease);
         self.save(&manifest).await?;
-        Ok((lease, written))
+        match unwritten.first() {
+            None => Ok((lease, written)),
+            Some((key, reason, why)) => Err((
+                *reason,
+                format!(
+                    "{} of {total} mirrored record(s) could not be written, first {key:?}: {why}",
+                    unwritten.len()
+                ),
+            )),
+        }
     }
 
     /// This agent starts as the writer by itself (the in-page agent, active). Refused while the
@@ -203,7 +227,7 @@ impl HandoverSide {
 
 #[cfg(test)]
 #[path = "side_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "first_write_cut_short_tests.rs"]
@@ -216,3 +240,11 @@ mod lost_answer_tests;
 #[cfg(test)]
 #[path = "went_on_alone_tests.rs"]
 mod went_on_alone_tests;
+
+#[cfg(test)]
+#[path = "restart_tests.rs"]
+mod restart_tests;
+
+#[cfg(test)]
+#[path = "poisoned_record_tests.rs"]
+mod poisoned_record_tests;

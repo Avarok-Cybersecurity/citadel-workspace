@@ -20,6 +20,7 @@ import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
 import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
 import { agentMode } from '../mobile-onboarding/agent-mode';
+import { keptSessionsComingBack } from '../mobile-onboarding/hand-kept-sessions-back';
 import { keptHistory, type KeptHistory } from '../agent-conversations/kept-history';
 import { installKeptHistoryRelay } from '../multi-instance/kept-history-relay';
 import { noticesHeard } from '../agent-conversations/capabilities';
@@ -53,7 +54,7 @@ installFollowerSessionClaims({
   isGoneFromTheAgent,
   reportFailure: (cid: bigint, error: unknown): void => { errorLog('FollowerSessionClaims', `claiming ${cid} for another tab failed`, error); },
   noteGone: (cid: bigint): void => { debugLog('FollowerSessionClaims', `the agent holds no session ${cid}; nothing to claim`); },
-  comesBack: (): boolean => agentMode.get() === 'worker',
+  comesBack: (): boolean => agentMode.get() === 'worker' || keptSessionsComingBack(),
   comeBackRetry: KEPT_SESSION_RETRY,
   wait: (ms: number): Promise<void> => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
   requestReports: (): void => instanceChannel.requestCidReport(),
