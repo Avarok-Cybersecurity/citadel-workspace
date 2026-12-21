@@ -5,7 +5,9 @@ use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{InternalServiceResponse, PeerConnectSuccess};
 use citadel_sdk::logging::{error, info, warn};
-use citadel_sdk::prelude::{NetworkError, PeerChannelCreated, Ratchet};
+use citadel_sdk::prelude::{
+    connect_stage, ConnectStage, NetworkError, PeerChannelCreated, Ratchet,
+};
 
 /// Handle PeerChannelCreated events from the SDK.
 ///
@@ -79,6 +81,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         // its UDP transport survive — a blind insert here used to drop the
         // existing entry, whose Drop aborted a mid-call inbound media pump.
         connection.add_peer_connection_channel_only(peer_cid, peer_device, sink, udp_rx);
+        connect_stage::reached(session_cid, peer_cid, ConnectStage::ChannelTaken);
         info!(target: "citadel", "[PeerChannelCreated] {} peer {} to session {} (channel only). Total peers: {}",
             if peer_existed { "Updated" } else { "Added" },
             peer_cid, session_cid, connection.peers.len());

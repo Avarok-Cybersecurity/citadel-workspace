@@ -30,6 +30,7 @@
 //! `PeerChannel::ensure_direct` follows. Every attempt's outcome (see `p2p_outcome`) is published
 //! there too, and sent to the kernel.
 
+use crate::proto::peer::connect_stage::{self, ConnectStage};
 use crate::proto::peer::coordination::COORDINATION_WIRE;
 use crate::proto::peer::volunteer::beside_campaign::BesideCampaign;
 use crate::proto::peer::volunteer::pair::takes_part;
@@ -170,12 +171,18 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             outcome,
         });
         if kernel_tx.unbounded_send(event).is_err() {
-            log::trace!(target: "citadel", "Kernel gone before a path outcome for peer {peer_cid} could be delivered");
+            log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "Kernel gone before a path outcome for peer {peer_cid} could be delivered");
         }
     };
 
+    let stage = |reached: ConnectStage| {
+        if let Some(this_cid) = session_cid {
+            connect_stage::reached(this_cid, peer_cid, reached);
+        }
+    };
     let body = async {
         let release = |signal: NodeResult<R>| {
+            stage(ConnectStage::ChannelReleased);
             if kernel_tx.unbounded_send(signal).is_err() {
                 log::warn!(target: "citadel", "Kernel gone before the channel to peer {peer_cid} could be delivered");
             }
@@ -196,8 +203,12 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             }
         };
         let app = match app {
-            Ok(Ok(app)) => app,
+            Ok(Ok(app)) => {
+                stage(ConnectStage::CoordinationRegistered);
+                app
+            }
             Ok(Err(err)) => {
+                stage(ConnectStage::CoordinationFailed);
                 log::warn!(target: "citadel", "Coordination endpoint for peer {peer_cid} failed to register ({err}); staying on the server relay");
                 publish(outcomes.unmet(
                     next_attempt(),
@@ -207,6 +218,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
                 return;
             }
             Err(_) => {
+                stage(ConnectStage::CoordinationFailed);
                 log::warn!(target: "citadel", "Coordination endpoint for peer {peer_cid} did not register within {REGISTER_TIMEOUT:?}; staying on the server relay");
                 publish(outcomes.unmet(next_attempt(), StageFailure::Timeout, started.elapsed()));
                 return;
@@ -336,7 +348,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
     citadel_io::tokio::select! {
         _ = body => {}
         _ = cancel_rx => {
-            log::trace!(target: "citadel", "P2P campaign for peer {peer_cid} cancelled");
+            log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "P2P campaign for peer {peer_cid} cancelled");
         }
     }
     drop(guard);

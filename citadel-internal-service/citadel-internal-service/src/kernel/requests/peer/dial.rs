@@ -15,6 +15,7 @@ use citadel_internal_service_types::{
 };
 use citadel_sdk::logging::{error, info};
 use citadel_sdk::prefabs::ClientServerRemote;
+use citadel_sdk::prelude::{connect_stage, ConnectStage};
 use citadel_sdk::prelude::{
     PreSharedKey, ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, TrafficClass,
     VirtualTargetType,
@@ -239,6 +240,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                                 peer_connect_success.remote,
                                 udp_rx,
                             );
+                            connect_stage::reached(cid, peer_cid, ConnectStage::ChannelTaken);
                             info!(target: "citadel", "[PeerConnect] Added peer {} to cid {}'s peers. Total peers: {}", peer_cid, cid, conn.peers.len());
                         } else {
                             error!(target: "citadel", "[PeerConnect] CRITICAL: Cannot find session {} in server_connection_map to add peer {}", cid, peer_cid);

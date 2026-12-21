@@ -31,6 +31,7 @@
 //! - `StackedRatchet`: Cryptographic operations
 //! - `StateContainer`: State management
 
+use crate::proto::peer::connect_stage::{self, ConnectStage};
 use crate::proto::peer::kex_path::{self, KexPath};
 use crate::proto::session_map::{DeviceTarget, SessionKey};
 use crate::proto::state_container::relay_route::route_end;
@@ -361,7 +362,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                             udp_mode: udp_enabled,
                             session_password: _,
                         } => {
-                            log::trace!(target: "citadel", "Handling peer connect");
+                            log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "Handling peer connect");
                             let accepted = matches!(resp, PeerResponse::Accept(_));
                             // the connection was mutually accepted. Now, we must begin the KEM subroutine
                             if accepted {
@@ -634,7 +635,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                                 timestamp,
                                                 security_level,
                                             )?;
-                                        log::trace!(target: "citadel", "Sent peer KEM stage 0 outbound");
+                                        connect_stage::reached(
+                                            *original_target_cid,
+                                            *original_session_cid,
+                                            ConnectStage::KexStage0Sent,
+                                        );
                                         // send to central server
                                         Ok(PrimaryProcessorResult::ReplyToSender(stage0_peer_kem))
                                     }
@@ -694,7 +699,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                     udp_enabled,
                                     p2p_connection_id,
                                 ) => {
-                                    log::trace!(target: "citadel", "RECV STAGE 0 PEER KEM");
+                                    connect_stage::reached(
+                                        conn.get_original_target_cid(),
+                                        conn.get_original_session_cid(),
+                                        ConnectStage::KexStage0Received,
+                                    );
                                     // We generate bob's pqc, as well as a nonce
                                     //let mut state_container = inner_mut!(session.state_container);
                                     //let this_cid = conn.get_original_target_cid();
@@ -962,7 +971,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         timestamp,
                                         security_level,
                                     )?;
-                                    log::trace!(target: "citadel", "Sent stage 1 peer KEM");
+                                    connect_stage::reached(
+                                        conn.get_original_target_cid(),
+                                        conn.get_original_session_cid(),
+                                        ConnectStage::KexStage1Sent,
+                                    );
                                     Ok(PrimaryProcessorResult::ReplyToSender(stage1_kem))
                                 }
 
@@ -976,7 +989,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                     // The toolset gets encrypted to ensure the central server doesn't see the toolset. This is
                                     // to combat a "chinese communist hijack" scenario wherein a rogue government takes over our
                                     // central servers
-                                    log::trace!(target: "citadel", "RECV STAGE 1 PEER KEM");
+                                    connect_stage::reached(
+                                        conn.get_original_target_cid(),
+                                        conn.get_original_session_cid(),
+                                        ConnectStage::KexStage1Received,
+                                    );
                                     //let security_level = session.security_level;
 
                                     // The peer's Stage1 is checked, and a first pin awaited,
@@ -1168,7 +1185,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             crate::proto::peer::pair_role::follows(
                                                 this_cid, peer_cid,
                                             );
-                                        log::trace!(target: "citadel", "P2P session {this_cid} <-> {peer_cid}: local_is_initiator={local_is_initiator} (CID comparison)");
+                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "P2P session {this_cid} <-> {peer_cid}: local_is_initiator={local_is_initiator} (CID comparison)");
                                         let peer_crypto =
                                             PeerSessionCrypto::new(toolset, local_is_initiator);
                                         let hole_punch_key =
@@ -1181,7 +1198,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             .generate_proper_listener_connect_addr(
                                                 &session.local_nat_type,
                                             );
-                                        log::trace!(target: "citadel", "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", bob_predicted_socket_addr, needs_turn);
+                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", bob_predicted_socket_addr, needs_turn);
                                         let udp_rx_opt = kem_state.udp_channel_sender.rx.take();
                                         let local_is_file_transfer_compat = session
                                             .account_manager
@@ -1242,7 +1259,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             plan: None,
                                         };
                                         state_container.peer_kem_states.insert(peer_cid, kem_state);
-                                        log::trace!(target: "citadel", "Virtual connection forged on endpoint tuple {this_cid} -> {peer_cid}");
+                                        connect_stage::reached(
+                                            this_cid,
+                                            peer_cid,
+                                            ConnectStage::ChannelForged,
+                                        );
 
                                         let header_time = header.timestamp.get();
                                         let (sync_instant, sync_time_ns) =
@@ -1285,7 +1306,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                                 timestamp,
                                                 security_level,
                                             )?;
-                                        log::trace!(target: "citadel", "Sent stage 2 peer KEM");
+                                        connect_stage::reached(
+                                            conn.get_original_target_cid(),
+                                            conn.get_original_session_cid(),
+                                            ConnectStage::KexStage2Sent,
+                                        );
 
                                         session.send_to_primary_stream(None, stage2_kem_packet)?;
 
@@ -1335,7 +1360,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 ) => {
                                     // NEW UPDATE: now that we know the other side successfully created its toolset,
                                     // calculate sync time then begin the hole punch subroutine
-                                    log::trace!(target: "citadel", "RECV STAGE 2 PEER KEM");
+                                    connect_stage::reached(
+                                        conn.get_original_target_cid(),
+                                        conn.get_original_session_cid(),
+                                        ConnectStage::KexStage2Received,
+                                    );
                                     let peer_cid = conn.get_original_session_cid();
                                     let this_cid = conn.get_original_target_cid();
                                     //let security_level = session.security_level;
@@ -1396,7 +1425,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             crate::proto::peer::pair_role::follows(
                                                 this_cid, peer_cid,
                                             );
-                                        log::trace!(target: "citadel", "P2P session {this_cid} <-> {peer_cid}: local_is_initiator={local_is_initiator} (CID comparison)");
+                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "P2P session {this_cid} <-> {peer_cid}: local_is_initiator={local_is_initiator} (CID comparison)");
                                         let peer_crypto =
                                             PeerSessionCrypto::new(toolset, local_is_initiator);
                                         let hole_punch_key =
@@ -1416,7 +1445,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             .get_backend_type()
                                             .stores_streamed_objects();
 
-                                        log::trace!(target: "citadel", "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", alice_predicted_socket_addr, needs_turn);
+                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", alice_predicted_socket_addr, needs_turn);
 
                                         let p2p_connection_id = kem.p2p_connection_id;
                                         let answered_ticket = kem.answered_ticket;
@@ -1461,7 +1490,11 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             .move_slot()
                                             .set_kex_terms(kex_terms);
 
-                                        log::trace!(target: "citadel", "Virtual connection forged on endpoint tuple {this_cid} -> {peer_cid}");
+                                        connect_stage::reached(
+                                            this_cid,
+                                            peer_cid,
+                                            ConnectStage::ChannelForged,
+                                        );
                                         let delivery = state_container
                                             .outgoing_peer_connect_attempts
                                             .remove(&peer_cid)
@@ -1541,7 +1574,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 }
 
                                 KeyExchangeProcess::HolePunchFailed => {
-                                    log::trace!(target: "citadel", "RECV HolePunchFailed");
+                                    log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "RECV HolePunchFailed");
                                     // TODO/optional: for future consideration, but is currently not at all necessary
                                     Ok(PrimaryProcessorResult::Void)
                                 }
@@ -1637,7 +1670,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 let we_are_lower =
                                     crate::proto::peer::pair_role::leads(session_cid, peer_cid);
                                 if we_are_lower {
-                                    log::trace!(target: "citadel", "Simultaneous connect detected client-side: {session_cid} auto-accepting incoming PostConnect from {peer_cid}");
+                                    log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "Simultaneous connect detected client-side: {session_cid} auto-accepting incoming PostConnect from {peer_cid}");
                                     // Nobody was asked to accept: both dialled. The link
                                     // takes the stronger of the two offers.
                                     let endpoint_security_settings =
@@ -1679,7 +1712,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                     )?;
                                     return Ok(PrimaryProcessorResult::ReplyToSender(packet));
                                 } else {
-                                    log::trace!(target: "citadel", "Simultaneous connect detected client-side: {session_cid} deferring to {peer_cid} (lower CID)");
+                                    log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "Simultaneous connect detected client-side: {session_cid} deferring to {peer_cid} (lower CID)");
                                     // Higher CID defers: the lower CID auto-accepts our dial, and
                                     // the link that makes answers the peer's dial (its channel
                                     // takes over that dial's attempt). That accept reaches the

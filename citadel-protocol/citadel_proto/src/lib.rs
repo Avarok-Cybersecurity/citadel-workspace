@@ -605,6 +605,7 @@ pub mod prelude {
         wasm_stream::{WasmStream, WasmWebSocketStream},
         wasm_stream_wt::WasmWebTransportStream,
     };
+    pub use crate::proto::peer::connect_stage::{self, ConnectStage};
     pub use crate::proto::peer::direct_probe::{DirectPathPolicy, PRODUCTION_DIRECT_PATH_POLICY};
     pub use crate::proto::peer::webrtc_path::transports::DirectTransports;
 
