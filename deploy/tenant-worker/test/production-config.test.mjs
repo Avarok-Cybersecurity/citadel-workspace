@@ -36,10 +36,10 @@ describe("wrangler.toml, as wrangler reads it", () => {
     expect(vars.TENANT_PATH_ROUTING).toBe("off");
     expect(config(productionEnv())).toMatchObject({ diagnostics: false, pathRouting: false, controlHost: "work.avarok.net" });
   });
-  it("gives no member a WebTransport route until the owner approves the rollout", () => {
-    expect(production().vars.WT_ROUTES).toBe("off");
-    expect(config(productionEnv()).wtRoutes).toBe(false);
-    expect(config(productionEnv({ WT_ROUTES: "on" })).wtRoutes).toBe(true);
+  it("gives members a WebTransport route since the rollout, and none when it is turned off", () => {
+    expect(production().vars.WT_ROUTES).toBe("on");
+    expect(config(productionEnv()).wtRoutes).toBe(true);
+    expect(config(productionEnv({ WT_ROUTES: "off" })).wtRoutes).toBe(false);
   });
   it("routes the apex and every tenant host to the Worker, which runs before any asset", () => {
     const { routes, assets } = production();

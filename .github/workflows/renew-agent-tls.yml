@@ -111,9 +111,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # The certificate an unmerged renewal already holds, if any: the branch is
-      # deleted when its PR merges (--delete-branch below), so a branch means a
-      # proposal not yet landed. Read anonymously; the repository is public.
+      # The certificate an unmerged renewal already holds, if any. The merge queue
+      # refuses --delete-branch beside --auto, and the repository keeps merged
+      # branches, so a branch whose certificate is master's is a renewal that has
+      # landed, not one pending. Read anonymously; the repository is public.
       - name: Is renewal due?
         id: due
         shell: bash
@@ -126,7 +127,11 @@ jobs:
             git fetch --quiet --depth=1 origin bot/tls-renewal
             pending="$RUNNER_TEMP/pending.crt.pem"
             git show FETCH_HEAD:citadel-workspace-internal-service/tls/local.avarok.net.crt.pem > "$pending"
-            echo "pending-end=$(openssl x509 -in "$pending" -noout -enddate | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+            if cmp -s "$pending" citadel-workspace-internal-service/tls/local.avarok.net.crt.pem; then
+              pending=none
+            else
+              echo "pending-end=$(openssl x509 -in "$pending" -noout -enddate | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+            fi
           fi
           node scripts/agent-certificate-decision.mjs renew --renew-below-days "$RENEW_BELOW_DAYS" \
             --force "$FORCE" --pending "$pending"
@@ -295,7 +300,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! gh pr merge bot/tls-renewal --squash --auto --delete-branch; then
+          if ! gh pr merge bot/tls-renewal --squash --auto; then
             echo "::error::auto-merge was refused. It needs the repository setting \"Allow auto-merge\" (Settings > General > Pull Requests) and the App's pull_requests: write. The PR is open; merge it by hand, or a release cut after it lands ships the new certificate."
             exit 1
           fi

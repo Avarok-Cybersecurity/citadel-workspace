@@ -155,5 +155,5 @@ jobs:
           else
             gh pr edit bot/wt-edge-certs --title "$title" --body "$body"
           fi
-          gh pr merge bot/wt-edge-certs --squash --auto --delete-branch \
+          gh pr merge bot/wt-edge-certs --squash --auto \
             || { echo "::error::auto-merge was refused; the PR is open, merge it by hand."; exit 1; }
