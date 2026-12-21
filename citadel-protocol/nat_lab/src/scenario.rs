@@ -122,8 +122,22 @@ async fn lead(
         return Err(err(format!("c answered {pong:?} to ping")));
     }
     println!("[nat-lab] the call still carries messages");
-    say(&mut call_tx, "done").await?;
-    say(&mut b_tx, "done").await
+    farewell(&mut call_tx, &mut call_rx, "c").await?;
+    farewell(&mut b_tx, &mut b_rx, "b").await
+}
+
+/// Tells a node the lab is over and waits for its goodbye, so A's shutdown cannot end the link
+/// under a word still in flight (the node would read a closed link and fail a passing lab).
+async fn farewell(
+    tx: &mut PeerChannelSendHalf<R>,
+    rx: &mut PeerChannelRecvHalf<R>,
+    who: &str,
+) -> Result<(), NetworkError> {
+    say(tx, "done").await?;
+    match next_word(rx, ANSWER_WITHIN).await?.as_str() {
+        "bye" => Ok(()),
+        other => Err(err(format!("{who} answered {other:?} to done"))),
+    }
 }
 
 /// C: answers pings on the call until A is done. The link with B stays up meanwhile.
@@ -137,7 +151,7 @@ async fn answer(mut call: PeerConnectSuccess<R>, others: Peers) -> Result<(), Ne
     loop {
         match next_word(&mut rx, FOLLOW_WITHIN).await?.as_str() {
             "ping" => say(&mut tx, "pong").await?,
-            "done" => return Ok(()),
+            "done" => return say(&mut tx, "bye").await,
             other => return Err(err(format!("a sent {other:?}"))),
         }
     }
@@ -161,7 +175,7 @@ async fn volunteer(
                 println!("[nat-lab] b stopped volunteering");
                 say(&mut tx, "stopped").await?;
             }
-            "done" => return Ok(()),
+            "done" => return say(&mut tx, "bye").await,
             other => return Err(err(format!("a sent {other:?}"))),
         }
     }
