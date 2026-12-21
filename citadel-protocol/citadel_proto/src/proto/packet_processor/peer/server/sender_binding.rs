@@ -34,7 +34,8 @@ pub(crate) fn as_sent_by(mut signal: PeerSignal, sender: u64) -> PeerSignal {
             ..
         } => set_client_sender(peer_conn_type, sender),
         PeerSignal::BroadcastConnected { session_cid, .. }
-        | PeerSignal::SignInManagement { session_cid, .. } => *session_cid = sender,
+        | PeerSignal::SignInManagement { session_cid, .. }
+        | PeerSignal::GetEndedPairs { session_cid, .. } => *session_cid = sender,
         PeerSignal::SignalReceived { .. } => {}
     }
     signal

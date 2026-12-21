@@ -1073,6 +1073,14 @@ pub enum PeerSignal {
         peer_conn_type: PeerConnectionType,
         step: super::p2p_resume_step::P2pResumeStep,
     },
+    /// The pairs this account was in that ended and that the server still keeps (who ended each,
+    /// and when). Asked with `ended: None`; answered with them, or with `None` by a server that
+    /// keeps none. Last on purpose: an older node decodes every variant before it as before.
+    /// Never sent to a server older than `ENDED_PAIRS_SINCE`, which could not decode it.
+    GetEndedPairs {
+        session_cid: u64,
+        ended: Option<Vec<citadel_types::proto::EndedPair>>,
+    },
 }
 
 // Channel packets don't get decrypted/encrypted at the central node; only at the endpoints

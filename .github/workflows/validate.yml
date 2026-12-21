@@ -2489,6 +2489,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The removed-contacts dialog at 1280, 390 and 375px, light and dark: long names and many rows fit, 44px
+      # "Send request again" and OK, focus trapped and handed back, axe clean.
+      - name: Removed contacts geometry
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:removed-contacts
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # A peer's shared screen in the real direct chat: the messages keep room and the composer takes typing, at 1280 and 390.
       - name: Chat beside a screen share
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}

@@ -129,6 +129,8 @@ export class Provisioning {
       "total_items = 20000",
       "total_bytes = 16777216",
     );
+    // Required too: who removed each contact an account lost, and when (no names), 30 days.
+    lines.push("[ended_pairs]", "retention_ms = 2592000000", "max_per_account = 256");
     // Last: a table takes every key after it. Required; the kernel refuses to start without it.
     lines.push(
       "[documents]",

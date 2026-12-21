@@ -21,6 +21,7 @@
 //!     credential_requirements: CredentialRequirements::default(),
 //!     pq_sign_in: None,
 //!     admission: None,
+//!     ended_pairs: None,
 //! };
 //!
 //! // Or use default settings
@@ -65,6 +66,10 @@ pub struct ServerMiscSettings {
     /// work on it, such as a Turnstile token (see [`crate::auth::pq::admission`]). `None`
     /// admits everyone. A resume-token reconnect is not asked; a recovery is (as `Recover`).
     pub admission: Option<Arc<dyn AdmissionPolicy>>,
+    /// How long, and how many, pairs that ended this server keeps per account, so a device can
+    /// say who ended a contact it finds gone. `None` keeps no record, as before; a deployment
+    /// that keeps them sets both bounds explicitly.
+    pub ended_pairs: Option<citadel_types::proto::EndedPairRetention>,
 }
 
 impl Default for ServerMiscSettings {
@@ -72,13 +77,15 @@ impl Default for ServerMiscSettings {
     /// the project owner (2026-11-24), not an implicit fallback: a transient account still has an
     /// identity (its CID) for as long as it is connected, and allowing it keeps existing servers
     /// and clients working as before. A server turns it off with `allow_transient_connections:
-    /// false` (or `NodeBuilder::with_transient_accounts(false)`).
+    /// false` (or `NodeBuilder::with_transient_accounts(false)`). No record of ended pairs is
+    /// kept unless a server asks for one: that keeps what every server did before.
     fn default() -> Self {
         Self {
             allow_transient_connections: true,
             credential_requirements: Default::default(),
             pq_sign_in: None,
             admission: None,
+            ended_pairs: None,
         }
     }
 }

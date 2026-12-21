@@ -59,6 +59,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],
   ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],
   ['SignInAgain', 'LazyTakeoverSignIn.ts lazy-imports it, rendered as <LazyTakeoverSignIn>'],
+  ['RemovedContactsDialog', 'contacts/lazy-removed-contacts.ts lazy-imports it, rendered in WorkspaceApp as <LazyRemovedContactsDialog>'],
 ]);
 
 const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);

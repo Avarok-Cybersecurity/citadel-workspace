@@ -165,6 +165,11 @@ pub const PATH_LOSS_SHARED_SINCE: (u8, u8, u8) = (0, 12, 4);
 /// answered per member; members resume their kept group state and read what was held for them.
 pub const GROUP_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 5);
 
+/// A server answers `PeerSignal::GetEndedPairs`: the pairs an account was in that ended, who
+/// ended each and when. A client asks only a server at this release or later; an older one could
+/// not decode the question and would drop it unanswered, so the reason is left unknown instead.
+pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
+
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {

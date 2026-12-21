@@ -34,6 +34,7 @@ pub mod display_name;
 /// The Documents relay: configuration and the log's rules.
 pub mod document_pictures;
 pub mod documents;
+pub mod ended_pairs;
 /// pq-oauth: outside apps signing members in with this workspace account.
 pub mod external_apps;
 pub mod group_access;

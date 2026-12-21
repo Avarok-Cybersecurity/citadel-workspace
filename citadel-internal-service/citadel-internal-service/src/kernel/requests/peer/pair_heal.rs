@@ -36,6 +36,7 @@ pub(crate) async fn ensure_pair<R: Ratchet>(
     remote: &NodeRemote<R>,
     cid: u64,
     peer_cid: u64,
+    windows: Option<crate::kernel::session_route::SessionRoute>,
 ) -> Result<(), String> {
     let local_has = remote
         .account_manager()
@@ -45,7 +46,7 @@ pub(crate) async fn ensure_pair<R: Ratchet>(
         .is_some();
     let synced = match local_has {
         true => None,
-        false => Some(sync_mutuals(remote, cid, SyncCause::DialMissed).await),
+        false => Some(sync_mutuals(remote, cid, SyncCause::DialMissed, windows).await),
     };
     match plan(local_has, peer_cid, synced.as_ref()) {
         PairPlan::Dial => Ok(()),

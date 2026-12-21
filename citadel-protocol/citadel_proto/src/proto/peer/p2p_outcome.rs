@@ -40,6 +40,8 @@ pub enum StageFailure {
     PunchFailed,
     /// The peer took no part in the stage, though the server relay reaches it.
     PeerUnmet,
+    /// The browser gathered no ICE candidate before its deadline, so it had nothing to offer.
+    NoIceCandidates,
     /// No TURN server granted this node an allocation.
     AllocationFailed,
     /// The peer had no TURN allocation to offer.

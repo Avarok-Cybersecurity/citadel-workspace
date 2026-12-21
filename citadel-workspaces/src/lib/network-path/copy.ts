@@ -101,3 +101,60 @@ export function orderLine(cls: TrafficClass, policy: ClassPolicy | null): string
   const last: string = names[names.length - 1];
   return `Calls prefer ${names.slice(0, -1).join(', then ')}. ${last} only when nothing else works.`;
 }
+
+/**
+ * Why a path's last attempt failed, in words, by the SDK's stage-failure name (`StageFailure` in
+ * citadel_proto's p2p_outcome.rs and citadel_link's path.rs; a test holds this to both).
+ */
+export const STAGE_FAILURE_COPY: Readonly<Record<string, string>> = {
+  NatIncompatible: 'both networks block a direct connection',
+  SkippedByPolicy: 'not tried, as relays alone are allowed',
+  NotConfigured: 'no relay is set up for this connection',
+  PunchFailed: 'no direct route between the two devices opened',
+  PeerUnmet: 'the other device did not take part',
+  NoIceCandidates: 'this browser found no network route for a direct connection',
+  AllocationFailed: 'no relay would carry this connection',
+  PeerUnavailable: 'the other device had no relay to offer',
+  PermissionFailed: 'the relay refused the connection',
+  ProbeFailed: 'the route opened but carried nothing',
+  Signalling: 'the two devices could not coordinate through the server',
+  HandshakeFailed: 'the secure connection could not be set up',
+  CertificateMismatch: 'something on the route intercepted the connection, so it was refused',
+  AttachFailed: 'a connection was made but could not be used',
+  LocalSocket: 'this device could not open a network socket',
+  Timeout: 'it took too long',
+  SessionGone: 'the session ended first',
+  Unsupported: 'this device cannot make this kind of connection',
+  Unreachable: 'the server could not be reached',
+  PeerOffline: 'the other device is offline',
+};
+
+/** "No connection", with why when the agent named a known reason; never the name itself. */
+export function noConnectionLine(failure: string | null): string {
+  const why: string | undefined = failure === null ? undefined : STAGE_FAILURE_COPY[failure];
+  return why === undefined ? 'No connection' : `No connection: ${why}`;
+}
+
+/**
+ * Why a measured WebTransport path to the workspace failed, in words, by the agent's probe stage
+ * (`ProbeStage` in the agent's kernel/web_transport/measure.rs; a test holds this to it).
+ */
+export const PROBE_STAGE_COPY: Readonly<Record<string, string>> = {
+  Dial: 'the relay could not be reached over WebTransport',
+  Echo: 'the relay answered, but nothing came back through it',
+};
+
+/** A failed server path: the headline in words, and the agent's own reason, for Details only. */
+export interface ServerPathFailure {
+  readonly line: string;
+  readonly details: string | null;
+}
+
+/** The agent reports "<stage>: <reason>" (standby.rs); the stage becomes words, the reason stays out of the headline. */
+export function serverPathFailure(failure: string | null): ServerPathFailure {
+  if (failure === null) return { line: 'No connection', details: null };
+  const parts: RegExpExecArray | null = /^(\w+): ([\s\S]+)$/.exec(failure);
+  const why: string | undefined = parts === null ? undefined : PROBE_STAGE_COPY[parts[1]];
+  if (why === undefined || parts === null) return { line: 'No connection', details: failure };
+  return { line: `No connection: ${why}`, details: parts[2] };
+}
