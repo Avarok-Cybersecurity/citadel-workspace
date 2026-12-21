@@ -7,7 +7,7 @@ import { Fragment } from 'react';
 import { Waypoints } from '@/components/network-path/network-path-icons';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { cn } from '@/lib/utils';
-import { ms, SERVER_PATH_COPY, TRANSPORT_COPY } from '@/lib/network-path/copy';
+import { ms, SERVER_PATH_COPY, serverPathFailure, TRANSPORT_COPY, type ServerPathFailure } from '@/lib/network-path/copy';
 import type { GraphNode, TopologyGraph } from '@/lib/network-path/model';
 import { serverConnection, type ServerConnectionView, type ServerPathStatus, type ServerPathView } from '@/lib/network-path/server-paths';
 import { SECTION_HEADING } from './panel-styles';
@@ -31,8 +31,22 @@ function Relay({ node }: { node: GraphNode }): JSX.Element {
   );
 }
 
+function Failed({ failure }: { failure: ServerPathFailure }): JSX.Element {
+  return (
+    <span className="grid gap-[2px]">
+      <span data-testid="np-server-figures">{failure.line}</span>
+      {failure.details !== null && (
+        <details data-testid="np-server-failure-details">
+          <summary className="flex min-h-[28px] cursor-pointer items-center rounded-sm max-md:min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Details</summary>
+          <span className="block break-words font-mono">{failure.details}</span>
+        </details>
+      )}
+    </span>
+  );
+}
+
 function Figures({ path }: { path: ServerPathView }): JSX.Element {
-  if (path.status === 'failed') return <span data-testid="np-server-figures">No connection{path.failure === null ? '' : ` (${path.failure})`}</span>;
+  if (path.status === 'failed') return <Failed failure={serverPathFailure(path.failure)} />;
   const rtt: string | null = ms(path.metrics.rttMs);
   const figures: string[] = [rtt, path.metrics.lossPct === null ? null : `${path.metrics.lossPct.toFixed(1)}% loss`].filter((f): f is string => f !== null);
   if (figures.length === 0) return <span data-testid="np-server-figures">{path.status === 'probing' ? 'Measuring…' : 'Not measured yet'}</span>;

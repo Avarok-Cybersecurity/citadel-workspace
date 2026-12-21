@@ -134,3 +134,27 @@ export function noConnectionLine(failure: string | null): string {
   const why: string | undefined = failure === null ? undefined : STAGE_FAILURE_COPY[failure];
   return why === undefined ? 'No connection' : `No connection: ${why}`;
 }
+
+/**
+ * Why a measured WebTransport path to the workspace failed, in words, by the agent's probe stage
+ * (`ProbeStage` in the agent's kernel/web_transport/measure.rs; a test holds this to it).
+ */
+export const PROBE_STAGE_COPY: Readonly<Record<string, string>> = {
+  Dial: 'the relay could not be reached over WebTransport',
+  Echo: 'the relay answered, but nothing came back through it',
+};
+
+/** A failed server path: the headline in words, and the agent's own reason, for Details only. */
+export interface ServerPathFailure {
+  readonly line: string;
+  readonly details: string | null;
+}
+
+/** The agent reports "<stage>: <reason>" (standby.rs); the stage becomes words, the reason stays out of the headline. */
+export function serverPathFailure(failure: string | null): ServerPathFailure {
+  if (failure === null) return { line: 'No connection', details: null };
+  const parts: RegExpExecArray | null = /^(\w+): ([\s\S]+)$/.exec(failure);
+  const why: string | undefined = parts === null ? undefined : PROBE_STAGE_COPY[parts[1]];
+  if (why === undefined || parts === null) return { line: 'No connection', details: failure };
+  return { line: `No connection: ${why}`, details: parts[2] };
+}
