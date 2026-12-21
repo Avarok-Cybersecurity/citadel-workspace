@@ -16,7 +16,7 @@ services:
       - server
     command: ["-n", "--log-file=stdout", "--listening-port=3478", "--lt-cred-mech",
               "--user=citadel:standby-test", "--realm=citadel.test", "--fingerprint", "--no-tls",
-              "--allow-loopback-peers", "--min-port=49160", "--max-port=49260"]
+              "--allow-loopback-peers", "--no-cli", "--min-port=49160", "--max-port=49260"]
 
   wasm_tests:
     build:
