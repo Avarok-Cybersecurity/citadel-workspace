@@ -215,6 +215,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
       },
       identity: this.identity.host(),
       billingPortal: () => this.billingPortal(),
+      upgradeCheckout: (plan) => this.upgradeCheckout(plan),
       push: this.push.host(),
       mailbox: this.mailbox,
     });

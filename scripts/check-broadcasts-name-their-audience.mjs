@@ -131,6 +131,7 @@ const UNSCOPED = new Map([
   ['PushUnavailable', 'the answer to the requesting member that it gets no push, and why'],
   ['SignInSettings', 'only ever the answer to the requesting member (never fanned out); whether sign-in needs a human check is public anyway'],
   ['BillingPortal', 'only ever the answer to the requesting member, after the kernel admits them (never fanned out); its URL is a bearer link to the subscription'],
+  ['UpgradeCheckout', 'only ever the answer to the requesting member, after the kernel admits them (never fanned out); its URL is the Checkout that member pays at'],
   ['ServerIdentity', 'only ever the answer to the requesting session (never fanned out); its signature binds that session\'s own CID, and the key and domain are public'],
   ['TreeStructure', 'a response to a tree query, filtered by the handler'],
   ['TreeSchema', 'schema, not content'],

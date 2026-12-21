@@ -57,6 +57,7 @@ export const SUCCESS_RESPONSES: Record<string, readonly string[]> = {
   UpdateSignInSettings: ['SignInSettings'],
   // Plan & billing over the session; a refusal is an Error answer.
   OpenBillingPortal: ['BillingPortal'],
+  OpenUpgradeCheckout: ['UpgradeCheckout'],
   DeleteNode: ['NodeDeleted'],
   MoveNode: ['NodeMoved'],
 

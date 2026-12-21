@@ -3,23 +3,21 @@
  * asked about the same plan. Both clamp the plan the same way, here, so a code
  * is never previewed against one selection and redeemed against another.
  */
+import type { UpgradePlan } from 'citadel-workspace-client-ts';
 import type { CreateTenantRequest, HumanCheckFields } from './control-plane-client';
 import type { CouponPreviewRequest } from './coupon-preview';
 import type { FlowDraft } from './create-flow';
 import { SHOWN_CUSTOMER_TERMS_VERSION } from '@/lib/terms/customer-terms';
 import { clampChatDocumentPacks, clampLinkPacks, clampSeats, clampStorageBlocks, isPaid, type BillingInterval, type PaidTierId, type PlanSelection } from './tiers';
 
-interface PaidPlanFields {
+/** The paid plan as the server takes it: the generated UpgradePlan, its tier and interval narrowed. */
+export type PaidPlanFields = Omit<UpgradePlan, 'tier' | 'interval'> & {
   readonly tier: PaidTierId;
   readonly interval: BillingInterval;
-  readonly seats: number;
-  readonly storage_blocks: number;
-  readonly link_packs: number;
-  readonly chat_document_packs: number;
-}
+};
 
-/** The plan as the control plane reads it, or undefined on the free tier, which takes none of it. */
-function paidPlanFields(plan: PlanSelection): PaidPlanFields | undefined {
+/** The plan as the control plane reads it (creation, and an existing workspace's upgrade), or undefined on the free tier, which takes none of it. */
+export function paidPlanFields(plan: PlanSelection): PaidPlanFields | undefined {
   const tier: PlanSelection['tier'] = plan.tier;
   if (!isPaid(tier)) return undefined;
   return {

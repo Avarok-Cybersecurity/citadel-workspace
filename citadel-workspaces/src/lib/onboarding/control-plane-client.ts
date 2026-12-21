@@ -11,7 +11,7 @@
  * contract promises is an error with a sentence a visitor can read, never an
  * `undefined` that surfaces three screens later.
  */
-import type { BillingInterval, TierId } from './tiers';
+import { TIERS, type BillingInterval, type Tier, type TierId } from './tiers';
 import { ControlPlaneError } from './control-plane-error';
 import { answerFromBody, answerFromError, type CouponPreviewAnswer, type CouponPreviewRequest } from './coupon-preview';
 
@@ -71,6 +71,8 @@ export interface ControlPlane {
   checkSlug(slug: string, signal?: AbortSignal): Promise<SlugAvailability>;
   createTenant(request: CreateTenantRequest): Promise<CreateTenantResult>;
   tenantStatus(slug: string, sessionId: string, signal?: AbortSignal): Promise<TenantStatus>;
+  /** The tier `slug` is on now, as the registry holds it: what the webhook last applied (public). */
+  tenantTier(slug: string, signal?: AbortSignal): Promise<TierId>;
   /** A Stripe Billing Portal address for `slug`, for the holder of its claim code. */
   openPortal(slug: string, claimCode: string): Promise<string>;
   /** What a code would do to a plan. Refusals are answers, not throws; only an abort throws. */
@@ -164,6 +166,13 @@ function parseCreated(body: Record<string, unknown>): CreateTenantResult {
   return { kind: 'created', claimCode, workspaceHost };
 }
 
+function parseTier(body: Record<string, unknown>): TierId {
+  const tier: unknown = body.tier;
+  const known: Tier | undefined = TIERS.find((t: Tier): boolean => t.id === tier);
+  if (known === undefined) throw malformed('tier');
+  return known.id;
+}
+
 function parseStatus(body: Record<string, unknown>): TenantStatus {
   if (body.status === 'pending') return { status: 'pending' };
   if (body.status !== 'active') throw malformed('status');
@@ -199,6 +208,9 @@ export function createControlPlane(fetchFn: FetchLike, base: string): ControlPla
         { method: 'GET', signal },
       );
       return parseStatus(body);
+    },
+    async tenantTier(slug: string, signal?: AbortSignal): Promise<TierId> {
+      return parseTier(await send(fetchFn, `${base}/tenants/${encodeURIComponent(slug)}/status`, { method: 'GET', signal }));
     },
     async openPortal(slug: string, claimCode: string): Promise<string> {
       // The code is the owner's proof: in the body, never the URL, where it
