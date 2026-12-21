@@ -1,4 +1,4 @@
-# syntax=docker.io/docker/dockerfile:1.7-labs
+# syntax=ghcr.io/avarok-cybersecurity/ci-base/docker/dockerfile:1.7-labs@sha256:b99fecfe00268a8b556fad7d9c37ee25d716ae08a5d7320e6d51c4dd83246894
 # =============================================================================
 # Internal Service (the "citadel agent") image.
 #
@@ -20,7 +20,7 @@
 # The slim stage lands at roughly 150 MB.
 # =============================================================================
 
-FROM rust:1.92.0 AS builder
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:1.92.0@sha256:f58923369ba295ae1f60bc49d03f2c955a5c93a0b7d49acfb2b2a65bebaf350d AS builder
 
 WORKDIR /usr/src/app
 
@@ -97,7 +97,7 @@ RUN cp ./target/release/citadel-workspace-internal-service /usr/local/bin/
 # Production runtime: binary only. No toolchain, no source, no target/.
 # Selected explicitly with `target: production`; never the default (see above).
 # =============================================================================
-FROM debian:trixie-slim AS production
+FROM ghcr.io/avarok-cybersecurity/ci-base/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS production
 
 # Runtime dependencies only, derived from `ldd` against the built binary:
 #   libssl3t64 - provides BOTH libssl.so.3 and libcrypto.so.3. Named `libssl3t64`, not

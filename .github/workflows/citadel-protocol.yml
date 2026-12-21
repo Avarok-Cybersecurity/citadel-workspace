@@ -46,7 +46,8 @@ jobs:
       # No build cache: docs is the only build here (1.4 cold / 0.7 cached min for 0.20 GB, runs
       # 44912599709 / 45000163171). Every key is saved per pull request, and one pull request's 24
       # keys filled the 10 GB Actions cache (10.56 GB on 2026-11-22, #397).
-      - uses: ./.github/actions/setup-rust
+      - id: ready
+        uses: ./.github/actions/setup-rust
         with:
           cache-key: none
           cache-on-failure: "false"
@@ -54,43 +55,43 @@ jobs:
           components: rustfmt
           tools: deny,audit,make
       - run: cargo fmt --check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - name: Every CI cargo invocation uses the committed lockfile
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 ci/cargo_locked_gate.py .
       - name: Every build uses the toolchain rust-toolchain.toml pins
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 ci/toolchain_pin_gate.py .
       - name: Every workspace dependency is used by a member
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 ci/workspace_deps_gate.py .
       - name: No job checks out over a local action it ran
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 ci/checkout_over_local_action_gate.py .
       - name: The types' tests run on the Node the publish job uses
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 ci/types_node_gate.py .
       - name: Every check branch protection requires is one a pull request reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 ci/required_checks_gate.py .
       - name: No internal tracking identifier enters public history
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           BASE_REF: ${{ github.base_ref || 'master' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 ci/tracking_id_gate.py . "origin/$BASE_REF"
       - name: The supply-chain gates' own tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: python3 -m unittest discover -s ci/tests -v
       # Both tools fetch the RustSec database before they judge; the cache only spares the clone.
       - name: Date for the advisory database cache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         id: day
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
       # cargo deny's checkouts (deny.toml db-path) and cargo audit's are separate directories.
       - uses: actions/cache@v5
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         with:
           path: |
             ~/.cargo/advisory-dbs
@@ -98,25 +99,25 @@ jobs:
           key: advisory-dbs-${{ steps.day.outputs.day }}
           restore-keys: advisory-dbs-
       - run: cargo deny --locked check all
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - name: cargo audit (exceptions from deny.toml)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: ci/cargo-audit.sh
       # The lockfile age gate: a pull request is judged against its base; a run started by hand,
       # against master.
       - name: Fetch the base commit
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || 'master' }}
         run: git fetch --no-tags . refs/remotes/origin/master
       # Publish dates never change; the cache spares crates.io a request per entry already seen.
       - uses: actions/cache@v5
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         with:
           path: ~/crates-io-published.json
           key: crates-io-published-${{ github.run_id }}
           restore-keys: crates-io-published-
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: >-
           python3 ci/lockfile_age_gate.py
           --base-ref FETCH_HEAD
@@ -126,29 +127,29 @@ jobs:
           --lockfile Cargo.lock
           --lockfile fuzz/Cargo.lock
       - run: cargo make docs
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           RUSTDOCFLAGS: "-D warnings"
       - name: A change to the types bumps the npm package version
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           BASE_REF: ${{ github.base_ref || 'master' }}
         run: python3 ci/types_version_gate.py . "origin/$BASE_REF"
       - uses: actions/setup-node@v5
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         with:
           # the same Node the publish job runs (typescript-publish.yml)
           node-version: '24'
       - name: Install dependencies
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: citadel-protocol-types-ts
         run: npm ci
       - name: Build TypeScript
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: citadel-protocol-types-ts
         run: npm run build
       - name: Run tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: citadel-protocol-types-ts
         run: npm test
 
@@ -162,7 +163,8 @@ jobs:
       - name: The workspace is citadel-protocol/ alone
         shell: bash
         run: bash -c "$(cat scripts/ci/workspace-is-folder.sh)" _ citadel-protocol
-      - uses: ./.github/actions/setup-rust
+      - id: ready
+        uses: ./.github/actions/setup-rust
         with:
           cache-key: t0-clippy
           cache-on-failure: "false"
@@ -170,21 +172,21 @@ jobs:
           components: clippy
           tools: ""
       - run: cargo clippy --locked --features=webrtc,sql,redis,multi-threaded -- -D warnings
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --features=webrtc,sql,redis,multi-threaded --release -- -D warnings
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --features=webrtc,sql,redis -- -D warnings
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --features=webrtc,sql,redis --release -- -D warnings
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --tests --examples -- -D warnings
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       # Benches are built by no other job; check them in both threading modes so one that compiles
       # only under multi-threaded cannot go unnoticed.
       - run: cargo check --locked --workspace --benches --features=citadel_sdk/localhost-testing,citadel_sdk/multi-threaded
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo check --locked --package citadel_sdk --benches --no-default-features --features=std,filesystem,localhost-testing
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       # Clippy is a superset of `cargo check`, so the wasm32 build checks this job once ran
       # (citadel_pqcrypto without default features, citadel_sdk, citadel_media, the browser
       # security-key backend) are the configurations the script lints.
@@ -193,13 +195,13 @@ jobs:
       - name: The SDK's thread model per build
         run: python3 ci/sdk_threading_gate.py .
       - name: Clippy for wasm32, warnings denied, every browser feature set
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: ci/wasm-clippy.sh
       - name: No classical signature crate in the wasm32 server graph
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: ci/no-classical-signatures.sh
       - name: No WASI crate, fork or cfg; one crates.io tokio on wasm32
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: ci/no-wasi.sh
 
   # ------------------------------------------------------------------- tier 1: the test suites
@@ -245,7 +247,7 @@ jobs:
         run: |
           docker run --detach --name postgres -p 5432:5432 -e POSTGRES_PASSWORD=postgres \
             --health-cmd 'pg_isready -h 127.0.0.1 -U postgres' --health-interval 1s --health-retries 120 \
-            postgres:latest
+            ghcr.io/avarok-cybersecurity/ci-base/postgres:latest@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
           until [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ]; do
             [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = unhealthy ] && { docker logs postgres; exit 1; }
             sleep 1
@@ -262,18 +264,25 @@ jobs:
       - name: Add sqlite databases
         if: runner.os == 'Linux'
         run: touch /home/runner/hyxewave.db && touch /home/runner/hyxewave2.db
+      # A plain container from our GHCR copy: the action this replaced pulled redis from Docker Hub.
       - name: Start Redis
         if: runner.os == 'Linux'
-        uses: supercharge/redis-github-action@1.8.1
-        with:
-          redis-version: 7
-          redis-port: 6379
+        timeout-minutes: 10
+        run: |
+          docker run --detach --name redis -p 6379:6379 \
+            --health-cmd 'redis-cli ping' --health-interval 1s --health-retries 120 \
+            ghcr.io/avarok-cybersecurity/ci-base/redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' redis)" = healthy ]; do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' redis)" = unhealthy ] && { docker logs redis; exit 1; }
+            sleep 1
+          done
       - name: Install libudev
         if: runner.os == 'Linux'
         run: sudo apt-get update -y && sudo apt-get install -y libudev-dev
       # Saved on failure too: a cold Windows build can outrun the budget, and a run that times out
       # must still leave the next one a cache.
-      - uses: ./.github/actions/setup-rust
+      - id: ready
+        uses: ./.github/actions/setup-rust
         with:
           cache-key: t2-core-${{ matrix.os }}
           cache-on-failure: "true"
@@ -281,62 +290,62 @@ jobs:
           components: ""
           tools: nextest
       - name: Crypto tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo nextest run --locked --package citadel_pqcrypto --package citadel_crypt
       - name: Holistic user library + SQL backends
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
         env:
           TESTING_SQL_SERVER_ADDR_SERVER: "mysql://root:password@localhost/hyxewave,postgres://nologik:password@localhost/hyxewave,sqlite:/home/runner/hyxewave.db,redis://127.0.0.1:6379/1"
           TESTING_SQL_SERVER_ADDR_CLIENT: "mysql://root:password@localhost/hyxewave2,postgres://nologik:password@localhost/hyxewave2,sqlite:/home/runner/hyxewave2.db,redis://127.0.0.1:6379/2"
         run: cargo nextest run --locked --package citadel_user --features sql,redis
       - name: Minimal user library
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os != 'Linux' }}
         env:
           SKIP_EXT_BACKENDS: "true"
         run: cargo nextest run --locked --package citadel_user --features localhost-testing
       - name: The small crates below citadel_proto
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
         run: cargo nextest run --locked -p citadel_types -p citadel_io -p citadel_logging -p citadel_treekem -p async_ip -p citadel_negotiation -p citadel_media -p citadel_identity_digest
       - run: cargo nextest run --locked --package netbeam
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       # --release: the UDP-traversal timing tests (esp. the high-lag consensus regression) are
       # calibrated against fixed timeouts; a debug build's slowness widens the lag/barrier
       # windows enough that shared-runner scheduler jitter tips a boundary-calibrated attempt
       # over its deadline. Release removes that confounder (mirrors the citadel_sdk_release job).
       - name: Run basic localhost NAT tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo nextest run --locked --release --package citadel_wire --features="localhost-testing$VENDORED"
       # The whole crate again, built as production builds it: localhost-testing short-circuits
       # NatType::identify and the loopback bind, so identification failing (or succeeding)
       # inside a hole punch, and every other cfg-gated path, is only exercised without it.
       - name: Run citadel_wire without localhost-testing (Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
         run: cargo nextest run --locked --release --package citadel_wire
       - name: Run citadel_wire without localhost-testing
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os != 'Linux' }}
         run: cargo nextest run --locked --release --package citadel_wire --features="${VENDORED#,}"
       - name: Doc tests
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
         run: cargo test --locked --doc
       - name: citadel_proto multi-threaded
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo nextest run --locked --features="localhost-testing,multi-threaded$VENDORED" --package citadel_proto
       # Single-threaded builds spawn with spawn_local inside a LocalSet; this step is the only
       # place citadel_proto's own tests run that way.
       - name: citadel_proto single-threaded
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo nextest run --locked --features="localhost-testing$VENDORED" --package citadel_proto
       # citadel_link's own tests (the link scheduler and its property tests). No features: its
       # tests enable `harness` through its own dev-dependency.
       - name: citadel_link
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           CARGO_INCREMENTAL: "0"
         run: cargo nextest run --locked --package citadel_link
       # citadel_kv's model, crash-injection (every byte and call, kill and power loss) and unit
       # tests; its core is no_std and needs no features.
       - name: citadel_kv
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           CARGO_INCREMENTAL: "0"
         run: cargo nextest run --locked --package citadel_kv
@@ -344,16 +353,16 @@ jobs:
       # each OS, so its platform code (Windows elevation, Linux udev) is checked, and its tests run
       # our key channel and cancellation logic; none needs a key. The browser one is linted in clippy.
       - name: Security key tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo nextest run --locked --package citadel_proto --features="security-key$VENDORED" -E 'test(security_key)'
       - name: Build the hardware test
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
         run: cargo check --locked --package citadel_sdk --features=localhost-testing,security-key --test it
       # macOS's single-threaded citadel_sdk run lives here, not in a citadel_sdk job of its own: the
       # organisation gets five macOS runners at once, and coverage and the release run take four.
       # The coverage shards run the multi-threaded suite on macOS (see citadel_sdk below).
       - name: Cache media test fixtures
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' }}
         uses: actions/cache@v5
         with:
           path: target/media_fixtures
@@ -361,11 +370,11 @@ jobs:
       # The suite reads the media fixtures from disk only (CITADEL_OFFLINE); this step fetches
       # them, so a network failure fails here and never inside a media test (run 44263624976).
       - name: Fetch media test fixtures
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' }}
         id: macos_fixtures
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED" --test it -E 'test(/^media_fixtures::/)' --run-ignored only
       - name: citadel_sdk single-threaded testing
-        if: ${{ !cancelled() && runner.os == 'macOS' && steps.macos_fixtures.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' && steps.macos_fixtures.outcome == 'success' }}
         env:
           CITADEL_OFFLINE: "1"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED"
@@ -423,7 +432,8 @@ jobs:
       - name: The workspace is citadel-protocol/ alone
         shell: bash
         run: bash -c "$(cat scripts/ci/workspace-is-folder.sh)" _ citadel-protocol
-      - uses: ./.github/actions/setup-rust
+      - id: ready
+        uses: ./.github/actions/setup-rust
         with:
           cache-key: t2-sdk-${{ matrix.os }}-${{ matrix.threading }}
           cache-on-failure: "false"
@@ -446,14 +456,14 @@ jobs:
       # Blocking. It ran with continue-on-error, so a failure could never turn the run red; the
       # last runs before this change all passed (0 failures in 10 iterations each).
       - name: Ratchet stability test
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
         run: cargo make ratchet-stability-test
       - uses: actions/setup-node@v5
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
         with:
           node-version: '22'
       - name: Run WASM integration tests
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
         working-directory: citadel_sdk
         run: |
           read -ra tests <<< "$SDK_WASM_TESTS"
@@ -462,7 +472,7 @@ jobs:
       # Cargo, not a path guess, names the artifacts: the build-dir layout moved test binaries
       # out of deps/. The same flags as wasm-pack's cargo call keep this a no-op rebuild.
       - name: The wasm32 test artifacts import only wasm-bindgen host functions
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
         working-directory: citadel_sdk
         run: |
           read -ra tests <<< "$SDK_WASM_TESTS"
@@ -473,10 +483,10 @@ jobs:
           python3 ../ci/wasm-imports-are-bindgen-only.py "${paths[@]}"
       # The runner image ships Chrome and its driver.
       - name: Failed and dropped connects leave no callback behind (browser)
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
         run: ci/wasm-dropped-callbacks-test.sh
       - name: Run citadel_media WASM tests
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'single-threaded' }}
         working-directory: citadel_media
         run: wasm-pack test --node --release -- --locked --test wasm_media
       # The opt-in io_uring inbound-UDP backend: compile-check both thread models with the feature
@@ -484,13 +494,13 @@ jobs:
       # the backend falls back to the standard tokio path, so these still pass — the steps then
       # assert "no regression with the feature enabled" rather than io_uring-specific behavior.
       - name: Build with io_uring (single-threaded)
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'multi-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'multi-threaded' }}
         run: cargo build --locked --package citadel_sdk --no-default-features --features=std,filesystem,localhost-testing,io-uring
       - name: Build with io_uring (multi-threaded)
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'multi-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'multi-threaded' }}
         run: cargo build --locked --package citadel_sdk --features=multi-threaded,localhost-testing,io-uring
       - name: UDP stress tests with io_uring
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.threading == 'multi-threaded' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.os == 'ubuntu-24.04' && matrix.threading == 'multi-threaded' }}
         run: cargo nextest run --locked --package citadel_sdk --features=multi-threaded,localhost-testing,io-uring -E 'test(stress_test_c2s_messaging) | test(stress_test_p2p_messaging)'
 
   # The account stores in real browsers: OPFS (sync access handles in a dedicated Worker) and
@@ -569,7 +579,8 @@ jobs:
         shell: bash
         run: bash -c "$(cat scripts/ci/workspace-is-folder.sh)" _ citadel-protocol
       # Saved on failure too: a cold compile of both feature sets can outrun the budget.
-      - uses: ./.github/actions/setup-rust
+      - id: ready
+        uses: ./.github/actions/setup-rust
         with:
           cache-key: t2-sdk-release
           cache-on-failure: "true"
@@ -590,10 +601,10 @@ jobs:
           CITADEL_OFFLINE: "1"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features=std,filesystem,localhost-testing --release
       - name: Fetch media test fixtures (multi-threaded build)
-        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && steps.fixtures.outcome == 'success' }}
         run: cargo nextest run --locked --package citadel_sdk --features=multi-threaded,localhost-testing --release --test it -E 'test(/^media_fixtures::/)' --run-ignored only
       - name: multi-threaded testing
-        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && steps.fixtures.outcome == 'success' }}
         env:
           CITADEL_OFFLINE: "1"
         run: cargo nextest run --locked --package citadel_sdk --features=multi-threaded,localhost-testing --release
@@ -625,196 +636,197 @@ jobs:
       - name: The workspace is citadel-protocol/ alone
         shell: bash
         run: bash -c "$(cat scripts/ci/workspace-is-folder.sh)" _ citadel-protocol
-      - name: Maximize build space
+      - id: ready
+        name: Maximize build space
         uses: jlumbroso/free-disk-space@v1.3.1
       - name: client/server, client_a behind full_cone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_CLIENT_A: full_cone
         run: docker compose -f ./docker/client_server.yml up --abort-on-container-exit --exit-code-from client_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: client/server, client_a behind address_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_CLIENT_A: address_restricted
         run: docker compose -f ./docker/client_server.yml up --abort-on-container-exit --exit-code-from client_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: client/server, client_a behind port_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_CLIENT_A: port_restricted
         run: docker compose -f ./docker/client_server.yml up --abort-on-container-exit --exit-code-from client_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: client/server, client_a behind symmetric
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_CLIENT_A: symmetric
         run: docker compose -f ./docker/client_server.yml up --abort-on-container-exit --exit-code-from client_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind full_cone, peer_b behind full_cone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: full_cone
           NAT_TYPE_PEER_B: full_cone
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind full_cone, peer_b behind address_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: full_cone
           NAT_TYPE_PEER_B: address_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind full_cone, peer_b behind port_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: full_cone
           NAT_TYPE_PEER_B: port_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind full_cone, peer_b behind symmetric
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: full_cone
           NAT_TYPE_PEER_B: symmetric
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind address_restricted, peer_b behind full_cone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: address_restricted
           NAT_TYPE_PEER_B: full_cone
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind address_restricted, peer_b behind address_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: address_restricted
           NAT_TYPE_PEER_B: address_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind address_restricted, peer_b behind port_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: address_restricted
           NAT_TYPE_PEER_B: port_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind address_restricted, peer_b behind symmetric
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: address_restricted
           NAT_TYPE_PEER_B: symmetric
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind port_restricted, peer_b behind full_cone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: port_restricted
           NAT_TYPE_PEER_B: full_cone
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind port_restricted, peer_b behind address_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: port_restricted
           NAT_TYPE_PEER_B: address_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind port_restricted, peer_b behind port_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: port_restricted
           NAT_TYPE_PEER_B: port_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind port_restricted, peer_b behind symmetric
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: port_restricted
           NAT_TYPE_PEER_B: symmetric
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind symmetric, peer_b behind full_cone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: symmetric
           NAT_TYPE_PEER_B: full_cone
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind symmetric, peer_b behind address_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: symmetric
           NAT_TYPE_PEER_B: address_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: P2P, peer_a behind symmetric, peer_b behind port_restricted
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         env:
           NAT_TYPE_PEER_A: symmetric
           NAT_TYPE_PEER_B: port_restricted
         run: docker compose -f ./docker/peer_to_peer.yml up --abort-on-container-exit --exit-code-from peer_a
       - name: Remove the containers and network before the next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: docker ps -aq | xargs -r docker rm -f && docker network prune -f
       - name: wasm P2P
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 30
         run: docker compose -f ./docker/wasm_p2p.yml up --build --abort-on-container-exit --exit-code-from wasm_tests
 

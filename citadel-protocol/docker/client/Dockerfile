@@ -1,4 +1,4 @@
-FROM rust:latest as builder
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:latest@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f as builder
 WORKDIR /usr/src/client
 COPY . .
 # The toolchain rust-toolchain.toml names, not the base image's.
