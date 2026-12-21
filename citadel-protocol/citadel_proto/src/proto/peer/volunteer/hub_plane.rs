@@ -108,6 +108,11 @@ impl VolunteerHub {
         forwarders_to_try(target, &volunteers, &self.peers, avoided, now)
     }
 
+    /// How many volunteers this session has adverts from.
+    pub(crate) fn advertised_volunteers(&self) -> usize {
+        self.plane.node.lock().adverts().volunteers().len()
+    }
+
     /// Relay health: avoids `forwarder` for `target` when the `route` through it loses heavily
     /// while the leg to it stays clean (`relay_fault`). True when it did.
     pub(crate) fn avoid_if_faulty(

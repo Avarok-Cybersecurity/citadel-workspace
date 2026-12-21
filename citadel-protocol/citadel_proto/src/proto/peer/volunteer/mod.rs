@@ -3,6 +3,9 @@
 //! [`VolunteerNode`](citadel_types::proto::volunteer::VolunteerNode) against its peers. Inert
 //! below `PEER_RELAY_SINCE`: the node never sends to, or acts on, a peer below the gate.
 
+/// The log target of volunteer relaying's decisions; off unless asked for (debug level).
+pub(crate) const LOG_TARGET: &str = "citadel::volunteer";
+
 pub(crate) mod beside_campaign;
 pub(crate) mod delayed;
 #[cfg(test)]

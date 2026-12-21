@@ -47,7 +47,7 @@ impl ControlSink for Arc<Links> {
                 let _ = tx.send(frame);
             }
             None => {
-                log::debug!(target: "citadel", "No volunteer control link to {to}; frame dropped")
+                log::debug!(target: super::LOG_TARGET, "No volunteer control link to {to}; frame dropped")
             }
         }
     }

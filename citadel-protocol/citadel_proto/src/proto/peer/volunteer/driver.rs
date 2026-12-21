@@ -17,6 +17,7 @@ use citadel_types::proto::PathClasses;
 use super::delayed::DelayedSends;
 use super::facts::KnownPeers;
 use super::wire;
+use super::LOG_TARGET;
 
 /// How often timeouts and idle tunnels are checked when nothing else wakes the driver.
 pub(crate) const TICK: Duration = Duration::from_secs(1);
@@ -115,7 +116,7 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
         let step = match input {
             DriverInput::Inbound { from, frame } => {
                 let Some(msg) = wire::decode(&frame) else {
-                    log::debug!(target: "citadel", "Dropped an unreadable volunteer control frame from {from}");
+                    log::debug!(target: LOG_TARGET, "Dropped an unreadable volunteer control frame from {from}");
                     return;
                 };
                 self.node
@@ -140,6 +141,7 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
                 match self.node.lock().attempt(&self.dir, wish, now) {
                     Ok(step) => step,
                     Err(reason) => {
+                        log::debug!(target: LOG_TARGET, "No attempt towards {target} via {forwarder}: {reason:?}");
                         let _ = self
                             .reports
                             .send(VolunteerReport::NotStarted { target, reason });
@@ -178,6 +180,7 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
                     .map(|target| VolunteerReport::Failed { target }),
             );
         for r in reports {
+            log::debug!(target: LOG_TARGET, "{r:?}");
             let _ = self.reports.send(r);
         }
     }

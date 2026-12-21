@@ -9,23 +9,24 @@ use citadel_io::time::timeout;
 use citadel_io::tokio::sync::watch;
 use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 use citadel_types::proto::volunteer::AvoidedVolunteers;
-use citadel_types::proto::PathClasses;
 
 use super::context::P2pLinkContext;
 use super::direct::accept_one;
 use super::sampler::reading;
 use super::standby::MEASURE_EVERY;
 use super::turn::RelayedPath;
+use super::volunteer_explore::explore;
 use super::volunteer_route::{agree_route, listens, HeldTunnel, RouteHello, TunnelEndpoint};
 use crate::proto::misc::native_connect::{p2p_connect_over_tunnel, p2p_listener_over_tunnel};
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::peer::p2p_path::{P2pPath, P2pRoute};
+use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::quic_binding::{QuicBinding, TransportBinding};
 use crate::proto::peer::volunteer::hub_tunnels::TunnelNotice;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;
 use crate::proto::peer::volunteer::pair::wait_for_hub;
 use crate::proto::peer::volunteer::wire::{VOLUNTEER_ROUTE, VOLUNTEER_ROUTE_BINDING};
+use crate::proto::peer::volunteer::LOG_TARGET;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::peer_relay::PEER_RELAY_REMOTE_ADDR;
@@ -36,6 +37,7 @@ pub(crate) async fn run<R: Ratchet, T: PlatformOps>(
     hubs: watch::Receiver<Option<Arc<VolunteerHub>>>,
 ) {
     if let Some(hub) = wait_for_hub(hubs, &ctx.cell).await {
+        log::debug!(target: LOG_TARGET, "Volunteer routes towards {} kept", ctx.peer_cid);
         let wants = super::volunteer_wants::exchange(&ctx.app, &ctx.cell);
         futures::join!(keep(ctx.clone(), hub), wants);
     }
@@ -52,6 +54,7 @@ pub(crate) async fn keep<R: Ratchet, T: PlatformOps>(
     let mut avoided = AvoidedVolunteers::default();
     // Each tunnel end is tried once: a route taken, closed or refused waits for the next one.
     let mut fresh = true;
+    let mut exploring = None;
     loop {
         let notice = fresh.then(|| *notices.borrow_and_update()).flatten();
         fresh = false;
@@ -77,37 +80,9 @@ pub(crate) async fn keep<R: Ratchet, T: PlatformOps>(
                 Ok(()) => fresh = true,
                 Err(_) => return,
             },
-            () = citadel_io::time::sleep(MEASURE_EVERY) => explore(&ctx, &hub, &avoided),
+            () = citadel_io::time::sleep(MEASURE_EVERY) => explore(&ctx, &hub, &avoided, &mut exploring),
         }
     }
-}
-
-/// Asks the best volunteer for a tunnel to the peer while the pair is on a path a volunteer may
-/// replace ([`explores_from`]), this session uses volunteers and the server's plan permits the
-/// path. The requester's limiter paces the attempts; a volunteer the pair avoids for this peer is
-/// never asked.
-fn explore<R: Ratchet, T: PlatformOps>(
-    ctx: &P2pLinkContext<R, T>,
-    hub: &VolunteerHub,
-    avoided: &AvoidedVolunteers,
-) {
-    let classes = ctx.cell.class_gates().on(P2pPath::PeerRelay);
-    if !explores_from(ctx.cell.status().path)
-        || classes == PathClasses::NONE
-        || !hub.uses_peer_relay()
-    {
-        return;
-    }
-    if let Some(&forwarder) = hub.forwarders_to(ctx.peer_cid, avoided).first() {
-        hub.ask_for_tunnel(ctx.peer_cid, forwarder, classes);
-    }
-}
-
-/// The paths a route through a volunteer may replace, so worth exploring from: the server relay
-/// (an upgrade takes it) and TURN (a sideways move does, §2.7). Not Direct, which costs no one,
-/// and not a volunteer's route, which is already one.
-pub(crate) fn explores_from(path: P2pPath) -> bool {
-    matches!(path, P2pPath::ServerRelay | P2pPath::Turn)
 }
 
 async fn hold_and_measure<R: Ratchet, T: PlatformOps>(

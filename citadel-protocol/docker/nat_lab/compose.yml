@@ -30,7 +30,7 @@ x-peer-env: &peer-env
   TURN_URL: "turn:172.31.0.10:3478"
   TURN_USER: "citadel"
   TURN_PASSWORD: "nat-lab-turn-test"
-  RUST_LOG: "citadel=info,citadel::peer_connect=debug"
+  RUST_LOG: "citadel=info,citadel::peer_connect=debug,citadel::volunteer=debug"
 
 x-router-env: &router-env
   NAT: symmetric
