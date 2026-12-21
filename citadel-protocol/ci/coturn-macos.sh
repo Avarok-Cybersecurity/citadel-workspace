@@ -25,7 +25,12 @@ cd "$work/coturn-$VERSION"
 # As the relays build it: no databases, metrics server or SCTP.
 export TURN_NO_SQLITE=1 TURN_NO_PQ=1 TURN_NO_MYSQL=1 TURN_NO_MONGO=1 TURN_NO_HIREDIS=1 TURN_NO_PROMETHEUS=1 TURN_NO_SCTP=1
 libevent="$(brew --prefix libevent)"
-openssl="$(brew --prefix openssl@3)"
+# The OpenSSL libevent itself links (openssl@3 here, openssl@4 on newer runners): coturn's
+# configure refuses two OpenSSL majors in one turnserver.
+deps="$(brew deps libevent)"
+openssl_formula="$(grep -E '^openssl@[0-9]+$' <<<"$deps" | sed -n 1p)"
+[ -n "$openssl_formula" ] || { echo "libevent names no OpenSSL dependency: $deps" >&2; exit 1; }
+openssl="$(brew --prefix "$openssl_formula")"
 export CFLAGS="-I$libevent/include -I$openssl/include"
 export LDFLAGS="-L$libevent/lib -L$openssl/lib"
 export PKG_CONFIG_PATH="$libevent/lib/pkgconfig:$openssl/lib/pkgconfig"
