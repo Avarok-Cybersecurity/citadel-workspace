@@ -22,11 +22,11 @@ a product requires, not whether we already have it.
 | MoQ relay | broadcast-shaped pub/sub over WebTransport; data tracks | Now (flag) | M | beta, free; about $0.05/GB at GA | ciphertext objects (secure-objects draft); tokens per relay, not per track; max 10 tokens | No |
 | Realtime TURN | relay of last resort behind our coturn | Now | — | $0.05/GB, free when used with the SFU | relays Citadel ciphertext | **Yes** (`control/turn/cloudflare.mjs`) |
 | Workers | the tenant Worker: control plane, dispatch, sign-in, pq-oauth | Now + FD | — | Paid: $5/mo, then $0.30/M requests, $0.02/M CPU-ms | runs our verify-only code | **Yes** (`citadel-tenant`) |
-| Durable Objects | the workspace server node (DO relay), pairing shards; door rate buckets and the whitelist | Now + FD | — | $0.15/M requests, plus duration and SQLite rows | forwards ciphertext (`check_proxy`) | **Yes** (`WORKSPACE_V2`, `PAIRING_SHARD`) |
+| Durable Objects | the workspace server node (DO relay), pairing shards; door rate buckets, the whitelist, door bindings and the offline-handler queue | Now + FD | — | $0.15/M requests, plus duration and SQLite rows | forwards ciphertext (`check_proxy`) | **Yes** (`WORKSPACE_V2`, `PAIRING_SHARD`) |
 | D1 | control database: tenants, domains, usage, wt-edge health | Now | — | 25B reads / 50M writes included (Paid) | metadata only | **Yes** (`CONTROL_DB`) |
 | R2 | storage for front-door releases and assets; agent release artefacts; backups of non-secret state | FD | S | $0.0185/GB-mo from 2027 (the old price holds until 2027-03-15); no egress fees | stores signed and, where private, sealed blobs; never keys | No (owner decision on record: R2 for storage) |
 | KV | read-mostly front-door config: release-hash pointers, kill-switch fan-out | FD | S | $0.50/M reads, $5/M writes | eventually consistent: never for the whitelist or revocation | No |
-| Queues | inside-execution call queue; usage reconciliation; webhook retries | FD | S | $0.40/M ops after 1M (Paid) | carries sealed calls only | No |
+| Queues | usage reconciliation; webhook retries (calls queued for an offline handler node stay in the tenant DO, next to the binding) | Now | S | $0.40/M ops after 1M (Paid) | metadata only | No |
 | Workflows | durable deploy pipeline: validate, sign check, upload, probe, promote; billing jobs | FD | M | Workers pricing; step billing announced, not yet active | none | No |
 | Hyperdrive | Postgres/MySQL pooling, for a "another server" target with a database | FD (later) | S | free / unlimited on Paid | credentials held by Cloudflare | No |
 | Workers AI | summaries and moderation of front-door submissions; abuse triage | FD (later) | M | $0.011 per 1k neurons after 10k/day | sees what it processes: never member content | No |
@@ -34,8 +34,8 @@ a product requires, not whether we already have it.
 | Images | the wizard's icon and og-image resizing at scale (wasm does it today) | FD | S | $0.50 per 1k transformations after 5k free | public assets only | No |
 | Stream | recorded or VOD streams; live ingest with WHIP | Later | M | $5 per 1k minutes stored, $1 per 1k delivered | **sees plaintext video**: only for content meant to be public | No |
 | Workers static assets (Pages is de-emphasised) | our UI bundle; front-door PWA assets in user Workers | Now + FD | — | asset requests free; 25 MiB per file; 20k/100k files (Free/Paid) | public | **Yes** (`ASSETS`, `ui-dist`) |
-| **Workers for Platforms** | **the front door's runtime: one isolated user Worker per deployment, per-call CPU and subrequest limits, an outbound Worker for egress, static assets per user Worker** | **FD** | L | **$25/mo**: 20M requests, 60M CPU-ms, 1,000 scripts included | untrusted mode by default (no `request.cf`, its own cache) | No (planned, endpoints D4) |
-| Containers | run an "inside" app that needs a full OS, as a hosted option | FD (later) | M | Paid; active-CPU pricing; GA 2026-04 | sees the plaintext it runs, so not for sealed calls | No |
+| **Workers for Platforms** | **the front side's runtime: one isolated user Worker per deployment serving that site's PWA shell, SDK pages and static assets, with per-request CPU limits. It serves the site only and runs no Citadel App: door calls go inward to bound nodes** | **FD** | M | **$25/mo**: 20M requests, 60M CPU-ms, 1,000 scripts included | untrusted mode by default (no `request.cf`, its own cache) | No (planned, endpoints D4) |
+| Containers | not for Citadel Apps: apps run only inside the wall, on members' nodes. A possible later use is a workspace-owned headless agent node, but Cloudflare would then hold that node's keys | Not recommended | M | Paid; active-CPU pricing; GA 2026-04 | would put a node's keys and plaintext on Cloudflare | No |
 | Sandbox SDK | review sandbox: build and test a submitted release in isolation before countersigning | FD | M | Container pricing; SDK 1.0 on the `@next` tag | isolates untrusted builds | No |
 | Access / Zero Trust | gate operator dashboards, staging and admin routes behind SSO plus device posture | Now | S | free to 50 seats | protects ops only | No |
 | Tunnel | self-host: expose a workspace server with no open ports; PQ key exchange by default | Now (self-host) | S | free | carries Citadel ciphertext | Compose profile only, not live |
@@ -77,7 +77,7 @@ a product requires, not whether we already have it.
 
 ## Recommended first three, front door
 
-1. **Workers for Platforms**: the runtime, isolation, per-call limits and an egress outbound Worker.
+1. **Workers for Platforms**: isolated serving of each workspace's site (PWA shell, SDK pages, assets) next to the door logic. No app code runs there; door calls cross the wall to bound in-wall nodes.
 2. **R2 + Workflows**: signed release storage, and a durable validate → probe → promote deploy
    pipeline.
 3. **WAF custom rules + rate limiting + API Shield schema validation** on the two door paths. Cheap

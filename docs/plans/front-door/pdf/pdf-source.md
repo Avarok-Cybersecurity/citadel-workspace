@@ -5,11 +5,11 @@ Design summary for owner review, 2026-12-21. Nothing here is built. The full des
 
 ## 1. The wall
 
-A workspace's members, agents, server and apps sit behind a wall. Exactly two ports face the WAN:
+A workspace's members, nodes, agents, server and Citadel Apps sit behind a wall. Exactly two ports face the WAN:
 
 - the **pq-oauth door** authenticates outsiders and issues short-lived, key-bound credentials;
-- the **I/O door** accepts one authenticated, authorised call at a time into the deployed app, like
-  a syscall.
+- the **I/O door** accepts one authenticated, authorised call at a time and passes it, sealed,
+  through the wall to a Citadel App on an authorised member's node, like a syscall.
 
 Nothing else from the WAN reaches the network. Deploys come only from inside, from a member who
 holds `deploy-front-door`.
@@ -32,10 +32,16 @@ holds `deploy-front-door`.
   - Answers are ML-DSA-signed, so outsiders get post-quantum authenticity even though edge
     certificates are classical.
   - Access tokens are DPoP-bound, not bearer.
-- **Apps run in one of two places:**
-  - at the **edge** (an isolated WfP user Worker, wasm only);
-  - **inside** the wall on an agent, with calls sealed to the app's ML-KEM-1024 key so that the edge
-    sees only ciphertext.
+- **Citadel Apps never touch the front door.** The front side serves the site and runs the two
+  doors, and nothing else.
+  - An authorised call crosses the wall inward, sealed to an ML-KEM-1024 key.
+  - The workspace server re-checks the scope and the binding, logs the call, and routes it to an
+    online node whose owner bound a Citadel App to that operation.
+  - The app sees an internal request in its unchanged sandbox. With no node online, the operation
+    refuses (503) or queues (202), as chosen per operation.
+  - The answer returns sealed and signed, and the door signs it again for the outside.
+  - A binding is proposed by a `deploy-front-door` holder and accepted by the node's owner, who
+    holds the app-install and door-serve grants.
 - **Every site is a PWA.** Avarok generates the manifest and one signed service worker from the
   wizard. That worker never handles `/.citadel/*` or `/.well-known/*`. Customer content stays
   SDK-only.
