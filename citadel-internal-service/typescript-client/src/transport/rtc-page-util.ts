@@ -51,47 +51,6 @@ export async function addCandidates(pc: PeerConnectionLike, candidates: WireCand
 }
 
 /**
- * How long gathering may run once it has something to offer, as the SDK's own page host allows
- * (`wasm_rtc.rs` GATHER_PATIENCE). A relay that never answers keeps a browser gathering for many
- * seconds; everything that does answer does so well within this.
- */
-const GATHER_PATIENCE_MS = 4000;
-
-/**
- * The ICE candidates `pc` gathers: all of them once gathering completes (the null candidate), or
- * those found when the patience above is spent, waiting on for the first when there is none yet.
- * Listen before setting the local description, so no candidate is missed.
- */
-export function gatherCandidates(pc: PeerConnectionLike, patienceMs: number = GATHER_PATIENCE_MS): Promise<WireCandidate[]> {
-    const gathered: WireCandidate[] = [];
-    return new Promise((resolve) => {
-        let done = false;
-        let impatient = false;
-        const finish = (): void => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            resolve(gathered);
-        };
-        const timer = setTimeout(() => {
-            impatient = true;
-            if (gathered.length > 0) finish();
-        }, patienceMs);
-        pc.addEventListener('icecandidate', (event) => {
-            if (done) return;
-            const candidate = field(event, 'candidate') as IceCandidateLike | null | undefined;
-            if (candidate === null || candidate === undefined || candidate.candidate === '') return finish();
-            gathered.push({
-                candidate: candidate.candidate,
-                sdp_mid: candidate.sdpMid ?? null,
-                sdp_mline_index: candidate.sdpMLineIndex ?? null,
-            });
-            if (impatient) finish();
-        });
-    });
-}
-
-/**
  * The route `pc` uses, from the candidates of its selected pair: a `relay` one belongs to a TURN
  * server. The pair is the one the transport names, or (Firefox names none) the succeeded pair
  * marked selected or nominated.

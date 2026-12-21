@@ -55,6 +55,8 @@ fn peer(role: RtcRole) -> Box<dyn RtcPeer> {
         ice_servers: vec![],
         role,
         unreliable: false,
+        // The production deadline: these peers gather host candidates in milliseconds.
+        gather_deadline: citadel_types::proto::timing::ICE_GATHER_DEADLINE,
     };
     PageRtcHost.create_peer(spec).expect("peer connection")
 }

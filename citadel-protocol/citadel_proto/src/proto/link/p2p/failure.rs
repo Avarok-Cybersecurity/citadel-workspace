@@ -13,6 +13,7 @@ pub(crate) fn link_failure(err: StageError) -> StageFailure {
         P::SkippedByPolicy => StageFailure::SkippedByPolicy,
         P::NotConfigured => StageFailure::NotConfigured,
         P::PunchFailed => StageFailure::PunchFailed,
+        P::NoIceCandidates => StageFailure::NoIceCandidates,
         P::AllocationFailed => StageFailure::AllocationFailed,
         P::PeerUnavailable => StageFailure::PeerUnavailable,
         P::PermissionFailed => StageFailure::PermissionFailed,

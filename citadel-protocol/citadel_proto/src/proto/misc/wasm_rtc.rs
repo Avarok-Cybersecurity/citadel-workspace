@@ -31,6 +31,8 @@ use super::rtc_candidates::add_each;
 use super::wasm_io::IceServerConfig;
 use super::wasm_promise::{settle, DetachOnDrop};
 use crate::proto::peer::peer_crypt::IceCandidateData;
+use crate::proto::peer::webrtc_path::gather::{next_step, GatherStep};
+use citadel_io::time::Instant;
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
@@ -97,16 +99,11 @@ pub fn create_unreliable_data_channel(pc: &RtcPeerConnection) -> RtcDataChannel 
     pc.create_data_channel_with_data_channel_dict(UDP_DATACHANNEL_LABEL, &init)
 }
 
-/// How long gathering may run once it has something to offer. A relay that never answers keeps a
-/// browser gathering for many seconds, and everything that does answer does so well within this.
-const GATHER_PATIENCE: Duration = Duration::from_secs(4);
-/// How often a gathering past its patience is looked at again.
-const GATHER_POLL: Duration = Duration::from_millis(250);
-
-/// Collect ICE candidates until gathering is complete, or until [`GATHER_PATIENCE`] has passed
-/// and there is at least one.
+/// Collect ICE candidates until gathering is complete, or until its patience has passed and there
+/// is at least one (`gather.rs`). With none by `deadline` it fails with `NoIceCandidates`.
 pub(super) async fn gather_ice_candidates(
     pc: &RtcPeerConnection,
+    deadline: Duration,
 ) -> io::Result<Vec<IceCandidateData>> {
     let candidates = Arc::new(std::sync::Mutex::new(Vec::<IceCandidateData>::new()));
     let (done_tx, done_rx) = oneshot::channel::<()>();
@@ -132,13 +129,17 @@ pub(super) async fn gather_ice_candidates(
     let _detach = DetachOnDrop(|| pc.set_onicecandidate(None));
     pc.set_onicecandidate(Some(cb.as_ref().unchecked_ref()));
     let mut complete = std::pin::pin!(done_rx);
-    let mut wait = GATHER_PATIENCE;
-    while citadel_io::time::timeout(wait, &mut complete)
-        .await
-        .is_err()
-        && candidates.lock().unwrap().is_empty()
-    {
-        wait = GATHER_POLL;
+    let started = Instant::now();
+    loop {
+        let found_any = !candidates.lock().unwrap().is_empty();
+        match next_step(started.elapsed(), found_any, deadline)? {
+            GatherStep::Finish => break,
+            GatherStep::Wait(wait) => {
+                if citadel_io::time::timeout(wait, &mut complete).await.is_ok() {
+                    break;
+                }
+            }
+        }
     }
 
     let result = candidates.lock().unwrap().clone();

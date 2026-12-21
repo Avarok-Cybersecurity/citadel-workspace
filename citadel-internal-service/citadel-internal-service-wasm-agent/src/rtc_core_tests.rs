@@ -48,6 +48,7 @@ fn each_request_gets_its_own_answer() {
     core.receive(FromPage::Reply {
         id: second_id,
         error: Some("no".into()),
+        failure: None,
         description: None,
         route: None,
     })
@@ -55,6 +56,7 @@ fn each_request_gets_its_own_answer() {
     core.receive(FromPage::Reply {
         id: first_id,
         error: None,
+        failure: None,
         description: Some(description()),
         route: None,
     })
@@ -66,7 +68,7 @@ fn each_request_gets_its_own_answer() {
             route: None,
         })
     );
-    assert_eq!(second_rx.try_recv().unwrap(), Err("no".to_string()));
+    assert_eq!(second_rx.try_recv().unwrap(), Err(Refusal::unnamed("no")));
 }
 
 #[test]
@@ -76,6 +78,7 @@ fn a_reply_to_nothing_pending_is_refused() {
     let reply = |id| FromPage::Reply {
         id,
         error: None,
+        failure: None,
         description: None,
         route: None,
     };
@@ -179,7 +182,10 @@ fn losing_the_page_fails_every_request_and_channel() {
         channel: WireChannel::Reliable,
     });
     core.fail_all("the page is gone");
-    assert_eq!(rx.try_recv().unwrap(), Err("the page is gone".to_string()));
+    assert_eq!(
+        rx.try_recv().unwrap(),
+        Err(Refusal::unnamed("the page is gone"))
+    );
     let reliable = receivers.get_mut(&WireChannel::Reliable).unwrap();
     assert_eq!(
         reliable.try_recv().unwrap(),
@@ -219,5 +225,26 @@ fn datagrams_wait_for_the_page_to_let_go_of_others() {
     assert!(
         core.room.poll(peer, waker).is_ready(),
         "its end is found out"
+    );
+}
+
+#[test]
+fn a_named_refusal_reaches_the_sdk_as_its_own_failure() {
+    let named: io::Error = Refusal {
+        reason: "no ICE candidate was gathered within 10000 ms".into(),
+        failure: Some(WireFailure::NoIceCandidates {
+            deadline_ms: 10_000,
+        }),
+    }
+    .into();
+    assert!(NoIceCandidates::is(&named));
+    assert!(named.to_string().contains("10s"), "{named}");
+
+    let unnamed: io::Error =
+        Refusal::unnamed("no ICE candidate was gathered within 10000 ms").into();
+    assert!(!NoIceCandidates::is(&unnamed));
+    assert_eq!(
+        unnamed.to_string(),
+        "no ICE candidate was gathered within 10000 ms"
     );
 }

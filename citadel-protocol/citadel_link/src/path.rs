@@ -36,6 +36,8 @@ pub enum StageFailure {
     NotConfigured,
     /// The hole punch found no working pair of addresses.
     PunchFailed,
+    /// The browser gathered no ICE candidate before its deadline, so it had nothing to offer.
+    NoIceCandidates,
     /// No TURN server granted this node an allocation.
     AllocationFailed,
     /// The peer had no TURN allocation to offer.
