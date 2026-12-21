@@ -1,0 +1,72 @@
+THE WALL: a workspace's front door, its two high-security ports, and the network behind it
+(monospace, 94 columns; the numbers are the steps of a first call, in order)
+
+  OUTSIDE: the WAN (untrusted)
+  +------------------------------------------------------------------------------------------+
+  |  [Browser visitor]        [Headless client]          [Attacker, scanner, bot]            |
+  |   loads the PWA            a server or script,        sees two TLS ports and             |
+  |                            holds an ML-DSA key        nothing else (404 / drop)          |
+  +------------------------------------------------------------------------------------------+
+        |  ^                  |  ^                            |  ^
+    (1) |  | (3)         (1h) |  | (3h)                   (4) |  | (9) calls from browsers
+        |  |                  |  |                            |  |     and headless clients
+        v  |                  v  |                            v  |
+  ======================  THE WALL: only these two ports face the WAN  =======================
+  ==========[ pq-oauth DOOR ]==========   ===================[ I/O DOOR ]====================
+  #  https://<door>/.citadel/oauth/*  #   #  https://<door>/.citadel/io/v1/<app>/<op>       #
+  #  - fresh PQ sign-in: ML-KEM       #   #  every call, in order, before app code:         #
+  #    factors, OPAQUE, passkey PRF   #   #   a. reserved path, size, schema                #
+  #  - Sign in with Citadel (other    #   #   b. token hash (SHA3-256), not revoked         #
+  #    workspaces' accounts)          #   #   c. PQ-DPoP proof (ML-DSA-65) over             #
+  #  - client credentials for         #   #      method, URL, time, nonce, body hash        #
+  #    headless (ML-DSA assertion)    #   #   d. WHITELIST still holds the principal        #
+  #  - checks the WHITELIST (2)       #   #   e. scope = token ∩ entry ∩ op                 #
+  #  - issues PKCE code, then         #   #   f. rate limit: principal, app, IP prefix      #
+  #    cwt_ / cwr_ / ML-DSA id token  #   #   g. idempotency key on writes                  #
+  #  - never forwards a call inward;  #   #  answers are ML-DSA-signed by the door          #
+  #    it only reads the whitelist    #   #  (PQ authenticity; edge certs are not)          #
+  ################ (2) ################   ####################### (4) #######################
+                   |  (2) whitelist read only                     |  (5) one authorised
+                   |                                              |      "syscall"
+  - - - - - - - - -|- - - - - - - - - - - - - - - - - - - - - - - | - - - - - - - - - - - - -
+  INSIDE: the workspace network (hidden; no WAN route reaches it but doors 2 and 4)
+  +----------------------------------------------------------------------------------------+
+  |                v                                              v                        |
+  |  +------------------------------------+     +--------------------------------------+   |
+  |  | WORKSPACE SERVER (tenant DO kernel)|     | FRONT DOOR runtime (per workspace)   |   |
+  |  |                                    |-(0)>| the PWA (manifest, Avarok-signed SW, |   |
+  |  | - permissions: deploy-front-door   |     | icons, SDK pages) and the op table   |   |
+  |  | - the WHITELIST and app scopes     |     +--------------------------------------+   |
+  |  | - audit log of every door call     |                 |(6)        ^(9)               |
+  |  | - quotas, rate budgets, kill switch|     +--------------------------------------+   |
+  |  | - publishes signed deploys to the  |<(7)-| APP handler, at the edge (WfP,       |   |
+  |  |   front door runtime               |     | wasm, no JS) or inside (an agent);   |   |
+  |  |                                    |-(8)>| its ABI imports are its "syscalls"   |   |
+  |  +------------------------------------+     +--------------------------------------+   |
+  |       ^                                                                                |
+  |       | (0) DEPLOY, over the member's own Citadel session                              |
+  |  +----------+ +----------+ +----------+     members and agents talk P2P, end to end;   |
+  |  | Member A | | Member B | | Agent(s) |     they never face the WAN, and neither       |
+  |  | (deploys)| |          | | P2P E2E  |     door ever holds one of their keys          |
+  |  +----------+ +----------+ +----------+                                                |
+  +----------------------------------------------------------------------------------------+
+
+  REQUEST FLOW (numbers match the arrows)
+   0  A member who holds deploy-front-door deploys a signed PWA + app, from inside only.
+   1  An outsider signs in at the pq-oauth door (browser), or a headless client presents
+      an ML-DSA client assertion (1h).
+   2  The pq-oauth door checks the workspace's WHITELIST for that principal and app scope.
+   3  It issues a short-lived access token bound to the caller's ML-DSA key (PQ-DPoP);
+      3h is the same for a headless client.
+   4  The caller sends a read or write to the I/O door: token plus a fresh DPoP proof.
+      The door runs checks a to g. Anything failing stops here; nothing passes the wall.
+   5  The door hands one authorised call (a "syscall") to the front-door runtime.
+   6  The runtime dispatches it to the app's handler (at the edge, or inside on an agent).
+   7  The handler reads or writes workspace data only through its declared, scoped
+      imports; the workspace server re-checks every scope and logs it.
+   8  The workspace server answers the handler.
+   9  The result returns through the runtime and the I/O door, signed, to the caller.
+
+  NEVER: a WAN packet to a member, an agent or the kernel; a door holding a member's
+         keys; a deploy from outside; customer JavaScript; plaintext of P2P, calls,
+         files or DMs.
