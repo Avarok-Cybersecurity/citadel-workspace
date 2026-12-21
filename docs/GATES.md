@@ -96,6 +96,7 @@ there is judged as sampled and named.
 | `check-committed-bindings-match-the-rust.mjs` | The committed ts-rs bindings must be what the Rust types generate. |
 | `check-compose-up-keeps-the-exit-status.mjs` | A foreground `docker compose up` must fail when the container it runs fails. |
 | `check-connect-in-progress-matches-the-agent.mjs` | The UI's "already connecting" test must match what the agent actually sends. |
+| `check-coturn-pins-agree.mjs` | The coturn the browser tests build on macOS is the coturn the relays run. |
 | `check-crate-coverage.mjs` | Fails if a Cargo workspace member has no cargo-fmt, cargo-clippy or test job. |
 | `check-customer-terms-version-parity.mjs` | The Customer Terms version is declared in the crate (the SSOT, beside the text) and carried by the control-plane Worker, which refuses a creation that accepted any other version. |
 | `check-deploy-order.mjs` | The deploy workflow refuses a site deploy before it releases the agent, never after (scripts/lib/deploy-order.mjs has the rules and their reason). |

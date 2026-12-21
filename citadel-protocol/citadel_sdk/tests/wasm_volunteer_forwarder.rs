@@ -64,11 +64,25 @@ fn candidates(description: &SessionDescription) -> Vec<String> {
         .collect()
 }
 
+/// The TURN server given to a runner whose browser gathers no candidate of its own (WebKit on the
+/// hosted macOS runner; `ci/turn-for-browser-tests.sh`), read when the test is built. Test default
+/// (PCND): none, for the engines that pair over their own host candidates within the page.
+fn ice_servers() -> Vec<IceServerConfig> {
+    let Some(url) = option_env!("CITADEL_TEST_TURN_URL") else {
+        return vec![];
+    };
+    vec![IceServerConfig {
+        urls: vec![url.into()],
+        username: option_env!("CITADEL_TEST_TURN_USER").map(Into::into),
+        credential: option_env!("CITADEL_TEST_TURN_PASSWORD").map(Into::into),
+    }]
+}
+
 /// Two in-page peer connections joined to each other, and each end's datagram channel. The
 /// connections are returned too: dropping one releases it.
 async fn connection(what: &str) -> ([Box<dyn RtcPeer>; 2], RtcChannel, RtcChannel) {
     let spec = |role| RtcPeerSpec {
-        ice_servers: vec![],
+        ice_servers: ice_servers(),
         role,
         unreliable: true,
     };

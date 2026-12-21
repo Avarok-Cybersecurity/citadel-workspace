@@ -4191,8 +4191,10 @@ jobs:
           sudo install -D "$RUNNER_TEMP/coturn/bin/turnserver" /opt/coturn/current/bin/turnserver
           sudo install -D deploy/turn/server/turn-watchdog.sh /usr/local/sbin/turn-watchdog
           systemd-analyze verify deploy/turn/server/*.service deploy/turn/server/*.timer
+      - name: The browser tests' macOS coturn is the relays' coturn
+        run: node scripts/check-coturn-pins-agree.mjs
       - name: The scripts
-        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh
       - name: The suite
         working-directory: deploy/turn
         env:

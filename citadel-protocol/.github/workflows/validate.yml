@@ -498,11 +498,12 @@ jobs:
           # Playwright's Linux WebKit gives a worker no navigator.storage, so no OPFS at all
           # (every OPFS case failed so on ubuntu-24.04); the macOS build is the one Safari ships.
           # The forwarder's WebRTC test needs ICE candidates, and WebKit on the hosted macOS
-          # runner gathers none (its first offer never completed, run 50690817939); it passes in
-          # WebKit on a desktop Mac, in about a second.
+          # runner gathers none of its own (its first offer never completed, run 50690817939), so
+          # this row gives it a TURN server: coturn from the relays' pinned source (ci/coturn-macos.sh).
           - os: macos-latest
             engines: webkit
-            forwarder: ""
+            forwarder: webkit
+            turn: true
     name: browser account stores (${{ matrix.engines }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -526,6 +527,15 @@ jobs:
           npm ci
           read -ra engines <<< "$ENGINES"
           npx playwright install --with-deps "${engines[@]}"
+      # Docker is not on the hosted macOS runner, which is why coturn is built here rather than
+      # run from the CI image mirror; this line keeps that a recorded fact, not a belief.
+      - name: A TURN server for a browser that gathers no candidate of its own
+        if: ${{ matrix.turn }}
+        run: |
+          command -v docker || echo "docker: absent on this runner"
+          brew list libevent >/dev/null 2>&1 || brew install libevent
+          ci/coturn-macos.sh "$RUNNER_TEMP/coturn"
+          ci/turn-for-browser-tests.sh "$RUNNER_TEMP/coturn" "$RUNNER_TEMP/turn" >> "$GITHUB_ENV"
       - name: Browser store tests
         env:
           ENGINES: ${{ matrix.engines }}
@@ -534,6 +544,9 @@ jobs:
         run: |
           read -ra engines <<< "$ENGINES"
           ci/browser-store-test.sh "$GITHUB_WORKSPACE/citadel_user/tests/browser/package.json" "${engines[@]}"
+      - name: What the TURN server saw
+        if: ${{ failure() && matrix.turn }}
+        run: tail -100 "$RUNNER_TEMP/turn/turnserver.log" "$RUNNER_TEMP/turn/turnserver.out" || true
 
   citadel_sdk_release:
     # Both nextest passes, one after the other, in one job: macOS runners are the scarce ones.
