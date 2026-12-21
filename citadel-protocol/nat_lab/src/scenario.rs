@@ -74,6 +74,9 @@ async fn lead(
     };
     let b_path = b.channel.p2p_path_cell();
     let _udp = (call.udp_channel_rx.take(), b.udp_channel_rx.take());
+    // A call holds its route, as the app's calls do: a TURN route that carries no message is
+    // otherwise released as idle after TURN_IDLE_RELEASE, which is not what is being judged.
+    let _call = call.channel.path_control().hold();
     let mut statuses = call.channel.p2p_path_cell().subscribe();
     let (mut call_tx, mut call_rx) = call.channel.split();
     let (mut b_tx, mut b_rx) = b.channel.split();
@@ -125,7 +128,11 @@ async fn lead(
 
 /// C: answers pings on the call until A is done. The link with B stays up meanwhile.
 async fn answer(mut call: PeerConnectSuccess<R>, others: Peers) -> Result<(), NetworkError> {
-    let _keep = (others, call.udp_channel_rx.take());
+    let _keep = (
+        others,
+        call.udp_channel_rx.take(),
+        call.channel.path_control().hold(),
+    );
     let (mut tx, mut rx) = call.channel.split();
     loop {
         match next_word(&mut rx, FOLLOW_WITHIN).await?.as_str() {
