@@ -11,20 +11,18 @@ import { debugLog } from '@/lib/debug-config';
 import { isAlreadyRegistered } from './already-registered';
 import { narrowWebSocketMessage } from '@/lib/ws-message-boundary';
 import { TIMEOUT } from '../timeout-constants';
-import { toCidKey, type CidLike } from '@/lib/utils/cid-utils';
 import type { WebSocketMessage } from '@/types/ws-message-types';
 
 /**
- * Wait for a PeerRegister/PeerConnect response matching the given request.
- * Matches by request_id (primary), peer_cid (fallback), or session notification.
+ * Wait for the answer to the accept's own PeerRegister: every answer the agent gives it carries
+ * `registerRequestId` (requests/peer/register.rs). Nothing else is its answer -- not a
+ * PeerConnectNotification to this session, nor another session's or an unasked PeerConnectSuccess
+ * naming the peer -- and settling on one would stop listening before the accept's own refusal.
  */
 export function waitForAcceptResponse(
   registerRequestId: string,
   targetPeerCid: bigint,
-  currentCid: bigint
 ): Promise<void> {
-  const targetKey: string = toCidKey(targetPeerCid);
-
   return failOnSocketLoss('AcceptPeerRegister', new Promise<void>((resolve, reject) => {
     const timeout: NodeJS.Timeout = setTimeout((): void => {
       eventEmitter.off('websocket-message', handleMessage);
@@ -37,33 +35,8 @@ export function waitForAcceptResponse(
 
       const msg: Record<string, Record<string, unknown> | undefined> = message as Record<string, Record<string, unknown> | undefined>;
 
-      const matchesByRequestId: boolean =
-        msg.PeerRegisterSuccess?.request_id === registerRequestId ||
-        msg.PeerConnectSuccess?.request_id === registerRequestId;
-
-      const responsePeerCid: unknown =
-        msg.PeerRegisterSuccess?.peer_cid ||
-        msg.PeerConnectSuccess?.peer_cid ||
-        msg.PeerConnectNotification?.peer_cid;
-      const responseCid: unknown = msg.PeerConnectNotification?.cid;
-
-      const matchesByPeerCid: boolean = !!targetKey && toCidKey(responsePeerCid as CidLike) === targetKey;
-      const matchesByCid: boolean = !!targetKey && toCidKey(responseCid as CidLike) === targetKey;
-
-      const currentKey: string = toCidKey(currentCid);
-      const isOurNotification: boolean = !!msg.PeerConnectNotification && !!currentKey &&
-        (toCidKey(msg.PeerConnectNotification.cid as CidLike) === currentKey ||
-         toCidKey(msg.PeerConnectNotification.peer_cid as CidLike) === currentKey);
-
-      if (msg.PeerRegisterSuccess || msg.PeerConnectSuccess || msg.PeerConnectNotification) {
-        debugLog('PeerRegistrationStore', 'Checking response match', {
-          messageType: msg.PeerRegisterSuccess ? 'PeerRegisterSuccess' :
-                      msg.PeerConnectSuccess ? 'PeerConnectSuccess' : 'PeerConnectNotification',
-          matchesByRequestId, matchesByPeerCid, matchesByCid, isOurNotification
-        });
-      }
-
-      if (matchesByRequestId || matchesByPeerCid || matchesByCid || isOurNotification) {
+      if (msg.PeerRegisterSuccess?.request_id === registerRequestId ||
+          msg.PeerConnectSuccess?.request_id === registerRequestId) {
         clearTimeout(timeout);
         eventEmitter.off('websocket-message', handleMessage);
         debugLog('PeerRegistrationStore', 'Registration succeeded', { targetPeerCid });
