@@ -83,14 +83,7 @@ impl Manifest {
             let now = digest(bytes.map(Vec::as_slice));
             let generation = match stamps.get(&key) {
                 Some(stamp) if stamp.digest == now => stamp.generation,
-                Some(stamp)
-                    if matches!(key, AccountRecordKey::KeptSession { .. })
-                        && bytes.is_none()
-                        && stamp.digest.is_some()
-                        && lost(key) =>
-                {
-                    continue
-                }
+                Some(stamp) if bytes.is_none() && stamp.digest.is_some() && lost(key) => continue,
                 _ => {
                     let lease = writing.ok_or(TwoWriters(key))?;
                     let generation = RecordGeneration {

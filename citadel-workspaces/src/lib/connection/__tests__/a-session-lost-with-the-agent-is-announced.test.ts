@@ -17,7 +17,7 @@ type Handler = (state: AgentSocketState) => void;
 
 interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; refuse: (cid: bigint) => Promise<void>; notify: Mock; ownKey: Mock; asked: () => number }
 
-function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true; returned?: Promise<void> }): Harness {
+function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true; returned?: Promise<void>; firstScreen?: true }): Harness {
   const handlers: Handler[] = [];
   const refused: Array<(cid: bigint) => void> = [];
   const notify: Mock = vi.fn();
@@ -41,6 +41,7 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
     keptSessionsReturned: () => opts.returned ?? Promise.resolve(),
     returnWithOwnKey: ownKey,
     notifySessionLost: notify,
+    onFirstScreen: () => opts.firstScreen === true,
   };
   const fire = async (event: 'down' | 'up'): Promise<void> => {
     for (const h of handlers) h({ up: event === 'up' });
@@ -84,6 +85,16 @@ describe('a session lost with the agent', () => {
     await h.fire('down');
     await h.fire('up');
     expect(h.notify).toHaveBeenCalledTimes(1);
+  });
+
+  // The first screen's cards say each account's state, with its way back in: a toast said it twice.
+  it('is not toasted on the first screen, after a restart or a refusal', async () => {
+    const h: Harness = harness({ currentCid: 7n, sessions: { ok: true, sessions: [], signedOut: [] }, firstScreen: true });
+    watchForSessionLostWithAgent(h.deps, 0);
+    await h.fire('down');
+    await h.fire('up');
+    await h.refuse(7n);
+    expect(h.notify).not.toHaveBeenCalled();
   });
 
   it('is not announced when the session survived', async () => {

@@ -235,3 +235,7 @@ impl KvAccounts {
 #[cfg(all(test, feature = "filesystem", not(target_family = "wasm")))]
 #[path = "accounts_removal_tests.rs"]
 mod removal_tests;
+
+#[cfg(all(test, feature = "filesystem", not(target_family = "wasm")))]
+#[path = "defaulted_records_tests.rs"]
+mod defaulted_tests;

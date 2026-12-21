@@ -21,10 +21,14 @@ const TARGET: string = 'inline-flex min-h-[44px] items-center rounded-md px-3 fo
 
 const usernames = (accounts: readonly SignedOutSession[]): string[] => accounts.map((a: SignedOutSession): string => a.username);
 
-export function SignedOutNotice({ store }: { store: SettledStore }): JSX.Element {
+/**
+ * `onCards`: the usernames whose first-screen card already says "Signed out" and is the way back
+ * in. One sign-out is said once, so the line names only the others.
+ */
+export function SignedOutNotice({ store, onCards }: { store: SettledStore; onCards: ReadonlySet<string> }): JSX.Element {
   const accounts: SignedOutSession[] = useSignedOutAccounts();
   const needAgent: SignedOutSession[] = accounts.filter((a: SignedOutSession): boolean => a.reason_code === 'no_web_endpoint');
-  const signedOut: SignedOutSession[] = accounts.filter((a: SignedOutSession): boolean => a.reason_code !== 'no_web_endpoint');
+  const signedOut: SignedOutSession[] = accounts.filter((a: SignedOutSession): boolean => a.reason_code !== 'no_web_endpoint' && !onCards.has(a.username));
   return (
     <>
       {signedOut.length > 0 && (

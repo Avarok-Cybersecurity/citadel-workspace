@@ -98,7 +98,7 @@ impl HandoverSide {
         let lost = |key: AccountRecordKey| {
             self.ports
                 .iter()
-                .any(|port| port.owns(key) && port.lost_with_a_restart(key))
+                .any(|port| port.owns(key) && port.absent_but_not_removed(key))
         };
         let records = manifest
             .stamp_for_export(self.me, self.stored().await?, &lost)

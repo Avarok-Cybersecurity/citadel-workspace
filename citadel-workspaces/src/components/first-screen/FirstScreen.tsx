@@ -9,7 +9,7 @@
  *
  * Drawing only: which accounts there are and what the buttons start is the page's (pages/Landing).
  */
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Shield } from 'lucide-react';
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
@@ -20,7 +20,9 @@ import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { LazyAgentDownloadChip } from '@/components/agent-setup/LazyAgentDownloadChip';
 import ROUTE_PATHS from '@/app-route-paths.json';
+import { usePublishedHeight } from '@/hooks/use-published-height';
 import type { FirstScreenAccounts } from './use-first-screen-accounts';
+import type { SavedAccountCard } from '@/lib/first-screen/saved-accounts';
 import { firstScreenLayout, REDRAW_TAP_GUARD_MS, useRedrawTapGuard, type FirstScreenLayout } from './first-screen-settle';
 import { useCardWait, type CardWait } from './first-screen-wait';
 import { useFirstScreenVoice } from './use-first-screen-voice';
@@ -54,6 +56,11 @@ const SHORT_HEADER: string = 'lg:[@media(max-height:860px)]:h-[56px]';
 const SHORT_MAIN: string = 'lg:[@media(max-height:860px)]:py-[8px]';
 const CHIP: string = 'inline-flex min-h-[44px] items-center gap-[8px] rounded-full border border-border px-[16px] text-[13px] font-medium text-foreground hover:bg-primary-accent/15';
 
+/** The accounts whose card says "Signed out" itself. */
+function signedOutOnCards(accounts: FirstScreenAccounts): ReadonlySet<string> {
+  return new Set(accounts.saved.filter((card: SavedAccountCard): boolean => card.state === 'out').map((card: SavedAccountCard): string => card.username));
+}
+
 export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, onSignInAs, onCreateAccount }: FirstScreenProps): JSX.Element {
   const layout: FirstScreenLayout = firstScreenLayout(accounts.settled, accounts.count);
   const returning: boolean = layout === 'returning';
@@ -61,6 +68,9 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
   useFirstScreenVoice(layout, wait);
   // A tap aimed at a button the redraw has just moved must not land on what is there now.
   const dropTapAimedAtOldLayout: (event: MouseEvent) => void = useRedrawTapGuard(layout, REDRAW_TAP_GUARD_MS);
+  // What floats at the bottom (a notice, a toast) stands above the legal links: index.css reads it.
+  const footer: RefObject<HTMLElement> = useRef<HTMLElement>(null);
+  usePublishedHeight(footer, true, '--page-bottom-room');
   return (
     <div data-surface="ground" className="flex h-dvh w-full flex-col overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(8px,env(safe-area-inset-bottom))] pt-[max(24px,env(safe-area-inset-top))] md:px-[36px] md:pb-[12px] md:pt-0">
       {/* The banner stack (OfflineBanner, the update banner in it) is in the flow here: the page moves down by
@@ -81,7 +91,7 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
         </p>
 
         <div className="flex w-full flex-col gap-[16px] lg:[grid-area:card]">
-          <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
+          <SignedOutNotice store={BROWSER_ONBOARDING_STORE} onCards={signedOutOnCards(accounts)} />
           <FirstScreenCard layout={layout} wait={wait} computer={computer} accounts={accounts} signIn={signIn} formOpen={formOpen}
             onSignIn={onSignIn} onSignInAs={onSignInAs} onCreateAccount={onCreateAccount} />
         </div>
@@ -101,7 +111,7 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
       </main>
 
       {/* On a phone, two even columns: wrapped and centred, the six of them fell into ragged rows of three, two and one. */}
-      <footer className="grid shrink-0 grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:flex-wrap md:gap-x-[22px]">
+      <footer ref={footer} className="grid shrink-0 grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:flex-wrap md:gap-x-[22px]">
         <LegalLinks className="contents [&_a]:whitespace-nowrap [&_a]:text-[12px] [&_ul]:contents" />
         <Link to={ROUTE_PATHS.deviceSettings} data-testid="device-settings-link" className="inline-flex min-h-[44px] items-center whitespace-nowrap text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           Settings for this device

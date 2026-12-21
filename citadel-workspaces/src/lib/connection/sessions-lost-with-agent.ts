@@ -45,6 +45,8 @@ export interface SessionLostDeps {
   /** Signs this tab's account back in with this device's own key, where it has one (the in-page agent only). */
   returnWithOwnKey(cid: bigint): Promise<void>;
   notifySessionLost(): void;
+  /** The first screen is showing: each account's card says its own state and is its way back in. */
+  onFirstScreen(): boolean;
 }
 
 export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: number): () => void {
@@ -68,11 +70,11 @@ export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: num
     const lost: Promise<bigint | null> | null = cidAtLoss;
     cidAtLoss = null;
     if (!lost) return;
-    void lost.then((cid: bigint | null): Promise<void> | undefined => (cid === null ? undefined : askFor(cid, async (): Promise<boolean> => true)));
+    void lost.then((cid: bigint | null): Promise<void> | undefined => (cid === null ? undefined : askFor(cid, async (): Promise<boolean> => !deps.onFirstScreen())));
   });
   const offRefused: () => void = deps.onSessionRefused((cid: bigint): void => {
     // A refusal can come from signing out, so it counts only while the tab still shows the account.
-    const shown = async (): Promise<boolean> => (await deps.currentCid()) === cid;
+    const shown = async (): Promise<boolean> => !deps.onFirstScreen() && (await deps.currentCid()) === cid;
     void shown().then((yes: boolean): Promise<void> | undefined => (yes ? askFor(cid, shown) : undefined));
   });
   return (): void => { offSocket(); offRefused(); };
