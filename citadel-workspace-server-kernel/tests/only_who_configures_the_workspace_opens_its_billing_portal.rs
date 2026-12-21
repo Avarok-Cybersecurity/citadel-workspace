@@ -1,7 +1,9 @@
 //! "Plan & billing" over a member's session: the kernel admits whoever holds EditWorkspaceConfig
 //! at the workspace root -- the session's own account, never anything the request carries -- and
 //! only then asks the host to open the portal. A member without it is refused before the host is
-//! asked anything, and a kernel built without a host says it has none.
+//! asked anything, and a kernel built without a host says it has none. The same holds for the
+//! Checkout that moves a Free workspace onto a paid plan (`OpenUpgradeCheckout`), whose plan
+//! reaches the host exactly as the member sent it.
 //!
 //! Real: the kernel, its command processor, the role table and the in-memory backend. The host is
 //! the boundary (a tenant's Durable Object, which opens a Stripe session for its own tenant); here
@@ -11,7 +13,7 @@ use citadel_workspace_server_kernel::kernel::billing::{
     BillingPortalHost, BillingPortalUnavailable, NOT_SUPPORTED,
 };
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
-use citadel_workspace_types::billing::BillingPortalAnswer;
+use citadel_workspace_types::billing::{BillingPortalAnswer, UpgradeCheckoutAnswer, UpgradePlan};
 use citadel_workspace_types::structs::Permission;
 use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use common::member_test_utils::{
@@ -20,13 +22,16 @@ use common::member_test_utils::{
 use common::roles_fixture::{MEMBER_ROLE_ID, OWNER_ROLE_ID};
 use common::workspace_test_utils::{create_configured_test_kernel, create_test_kernel};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const PORTAL: &str = "https://billing.stripe.com/p/session/test_fixture";
+const CHECKOUT: &str = "https://checkout.stripe.com/c/pay/cs_test_fixture";
 
-/// The host: how often it was asked, and whether it fails as an unreachable Stripe would.
+/// The host: how often it was asked (and with which plans), and whether it fails as an
+/// unreachable Stripe would.
 struct Recorder {
     asked: AtomicUsize,
+    plans: Mutex<Vec<UpgradePlan>>,
     fail: bool,
 }
 
@@ -43,12 +48,29 @@ impl BillingPortalHost for Recorder {
             portal_url: PORTAL.into(),
         })
     }
+
+    async fn upgrade(
+        &self,
+        plan: UpgradePlan,
+    ) -> Result<UpgradeCheckoutAnswer, BillingPortalUnavailable> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.plans.lock().expect("plans").push(plan);
+        if self.fail {
+            return Err(BillingPortalUnavailable(
+                "billing could not be reached".into(),
+            ));
+        }
+        Ok(UpgradeCheckoutAnswer::Opened {
+            checkout_url: CHECKOUT.into(),
+        })
+    }
 }
 
 /// "configures" holds EditWorkspaceConfig (and nothing else); "member" is a plain Member.
 async fn hosted(fail: bool) -> (Arc<Kernel>, Arc<Recorder>) {
     let recorder = Arc::new(Recorder {
         asked: AtomicUsize::new(0),
+        plans: Mutex::new(Vec::new()),
         fail,
     });
     let host: Arc<dyn BillingPortalHost> = recorder.clone();
@@ -150,4 +172,74 @@ async fn a_failing_host_is_unavailable_not_refused() {
         }
     );
     assert_eq!(recorder.asked.load(Ordering::SeqCst), 1);
+}
+
+fn team_plan() -> UpgradePlan {
+    UpgradePlan {
+        tier: "team".into(),
+        interval: "month".into(),
+        seats: 4,
+        storage_blocks: 1,
+        link_packs: 0,
+        chat_document_packs: 0,
+    }
+}
+
+async fn upgrade(kernel: &Kernel, actor: &str) -> WorkspaceProtocolResponse {
+    let request = WorkspaceProtocolRequest::OpenUpgradeCheckout { plan: team_plan() };
+    process_command_with_user(kernel, &request, actor)
+        .await
+        .expect("dispatch")
+}
+
+#[tokio::test]
+async fn whoever_configures_the_workspace_gets_a_checkout_for_the_plan_they_sent() {
+    let (kernel, recorder) = hosted(false).await;
+    match upgrade(&kernel, "configures").await {
+        WorkspaceProtocolResponse::UpgradeCheckout(answer) => assert_eq!(
+            answer,
+            UpgradeCheckoutAnswer::Opened {
+                checkout_url: CHECKOUT.into()
+            }
+        ),
+        other => panic!("expected the checkout answer, got {other:?}"),
+    }
+    assert_eq!(*recorder.plans.lock().expect("plans"), vec![team_plan()]);
+}
+
+#[tokio::test]
+async fn a_member_without_the_permission_cannot_upgrade_and_the_host_is_never_asked() {
+    let (kernel, recorder) = hosted(false).await;
+    let message = refusal(upgrade(&kernel, "member").await);
+    assert!(message.contains("EditWorkspaceConfig"), "{message}");
+    assert_eq!(recorder.asked.load(Ordering::SeqCst), 0);
+    assert!(recorder.plans.lock().expect("plans").is_empty());
+}
+
+#[tokio::test]
+async fn an_upgrade_on_a_server_without_a_billing_host_says_so() {
+    let kernel = create_test_kernel().await;
+    seed_role(
+        &kernel,
+        "role-config",
+        250,
+        &[Permission::EditWorkspaceConfig],
+    )
+    .await;
+    member_holding(&kernel, "configures", "role-config").await;
+    assert_eq!(refusal(upgrade(&kernel, "configures").await), NOT_SUPPORTED);
+}
+
+#[tokio::test]
+async fn a_failing_host_makes_the_upgrade_unavailable_not_refused() {
+    let (kernel, _) = hosted(true).await;
+    match upgrade(&kernel, "configures").await {
+        WorkspaceProtocolResponse::UpgradeCheckout(answer) => assert_eq!(
+            answer,
+            UpgradeCheckoutAnswer::Unavailable {
+                reason: "billing could not be reached".into()
+            }
+        ),
+        other => panic!("expected the checkout answer, got {other:?}"),
+    }
 }

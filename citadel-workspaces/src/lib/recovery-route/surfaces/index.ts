@@ -3,6 +3,7 @@
  * and the UX score (scripts/ux-score.mjs) reads this registry.
  */
 import { APPS_SURFACES } from './apps';
+import { BILLING_SURFACES } from './billing';
 import { CALENDAR_SURFACES } from './calendar';
 import { DEVICES_SURFACES } from './devices';
 import { GENERAL_SURFACES } from './general';
@@ -32,6 +33,7 @@ export const SURFACES = {
   ...OAUTH_SURFACES,
   ...TURN_SERVER_SURFACES,
   ...NETWORK_PATH_SURFACES,
+  ...BILLING_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

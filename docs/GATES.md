@@ -88,6 +88,7 @@ there is judged as sampled and named.
 | `check-cargo-patches-reach-every-workspace.mjs` | Every Cargo workspace that resolves a crate the root manifest patches must carry the same patch. |
 | `check-cargo-targets-are-bounded.mjs` | The disk has room for a build, and this checkout's cargo targets hold no stale units. |
 | `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml, and in the suites it calls, is followed at once by the no-nested-repos action. |
+| `check-ci-base-images-avoid-docker-hub.mjs` | No image CI pulls comes from Docker Hub: Dockerfiles, compose files, workflow services and containers, and every `docker run\|create\|pull` in a workflow, action or script name a GHCR copy that .github/workflows/copy-ci-base-images.yml makes, by that digest. |
 | `check-ci-first-party-root-stays-in-ci.mjs` | The CI first-party root (the kernel's `ci-first-party-root` feature) is reachable from the pull-request integration image only, never from a build that publishes or deploys. |
 | `check-ci-job-timeouts.mjs` | Every CI job declares how long it may run. |
 | `check-ci-liveness-recipe-reads-jobs.mjs` | No document may recommend the run-level CI liveness check. |

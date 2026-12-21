@@ -120,9 +120,10 @@ export function formatForDebug(obj: unknown): unknown {
  * add it here.
  *
  * `portal_url` is a bearer link: a Stripe billing portal session opens the workspace's
- * subscription to whoever holds it (`BillingPortal` answers carry one).
+ * subscription to whoever holds it (`BillingPortal` answers carry one). `checkout_url` is the
+ * Checkout an upgrade pays at (`UpgradeCheckout` answers), the caller's alone.
  */
-const SECRET_FIELD_PATTERN: RegExp = /^(pass(word|phrase)|secret|token|psk|credential|portal_url)$|pass(word|phrase)$|^.*_?secret$/i;
+const SECRET_FIELD_PATTERN: RegExp = /^(pass(word|phrase)|secret|token|psk|credential|portal_url|checkout_url)$|pass(word|phrase)$|^.*_?secret$/i;
 
 export function isSecretField(fieldName: string): boolean {
   return SECRET_FIELD_PATTERN.test(fieldName);

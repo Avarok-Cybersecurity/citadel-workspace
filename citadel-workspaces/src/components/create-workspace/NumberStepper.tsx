@@ -33,7 +33,8 @@ export function NumberStepper({ id, label, value, min, max, onChange, testId }: 
   };
 
   return (
-    <div className="inline-flex h-11 overflow-hidden rounded-md border border-control-border bg-background">
+    // Sized by its buttons: a fixed h-11 here held them 2px short (its border), clipping their bottoms.
+    <div className="inline-flex overflow-hidden rounded-md border border-control-border bg-background">
       <button
         type="button"
         className={BUTTON}

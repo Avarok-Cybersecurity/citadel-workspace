@@ -2,7 +2,7 @@
 # router, on separate networks; B, the server and the TURN relay on the public network. Real
 # routing, no in-container NAT tricks: A and C reach anything only through their routers.
 #
-#   docker build -t citadel-nat-lab -f docker/nat_lab/Dockerfile .
+#   docker build -t localhost/citadel-nat-lab -f docker/nat_lab/Dockerfile .
 #   LAB_MODE=volunteer docker compose -f docker/nat_lab/compose.yml up \
 #     --abort-on-container-exit --exit-code-from a
 #
@@ -11,7 +11,7 @@
 name: nat-lab
 
 x-lab: &lab
-  image: citadel-nat-lab
+  image: localhost/citadel-nat-lab
   pull_policy: never
   cap_add: [NET_ADMIN]
 

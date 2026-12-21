@@ -27,6 +27,8 @@ export type { AppsResponse } from './generated/AppsResponse.js';
 export type { ArtifactLocation } from './generated/ArtifactLocation.js';
 export type { ArtifactRef } from './generated/ArtifactRef.js';
 export type { BillingPortalAnswer } from './generated/BillingPortalAnswer.js';
+export type { UpgradeCheckoutAnswer } from './generated/UpgradeCheckoutAnswer.js';
+export type { UpgradePlan } from './generated/UpgradePlan.js';
 export type { Capability } from './generated/Capability.js';
 export type { CapabilityRequest } from './generated/CapabilityRequest.js';
 export type { ChatDocumentsRequest } from './generated/ChatDocumentsRequest.js';

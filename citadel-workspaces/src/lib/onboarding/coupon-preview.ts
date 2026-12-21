@@ -11,19 +11,17 @@
  * The preview keeps the wire's field names so that one validator serves both
  * the response and the copy kept in the create-flow draft across Checkout.
  */
+import type { UpgradePlan } from 'citadel-workspace-client-ts';
 import { TRIAL_MAX_DAYS } from './coupon-code';
 import { ControlPlaneError } from './control-plane-error';
 import type { BillingInterval, PaidTierId } from './tiers';
 
-export interface CouponPreviewRequest {
+/** The code, and the paid plan as the server takes it (the generated UpgradePlan, its tier and interval narrowed). */
+export type CouponPreviewRequest = Omit<UpgradePlan, 'tier' | 'interval'> & {
   readonly code: string;
   readonly tier: PaidTierId;
   readonly interval: BillingInterval;
-  readonly seats: number;
-  readonly storage_blocks: number;
-  readonly link_packs: number;
-  readonly chat_document_packs: number;
-}
+};
 
 type DiscountAmount =
   | { readonly percent_off: number; readonly amount_off_cents?: undefined }

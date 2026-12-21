@@ -1,4 +1,4 @@
-# syntax=docker.io/docker/dockerfile:1.7-labs
+# syntax=ghcr.io/avarok-cybersecurity/ci-base/docker/dockerfile:1.7-labs@sha256:b99fecfe00268a8b556fad7d9c37ee25d716ae08a5d7320e6d51c4dd83246894
 # =============================================================================
 # Workspace Server image.
 #
@@ -30,7 +30,7 @@
 ARG KERNEL_BUILDER=builder
 
 # 1.99: the kernel links cdoc-crdt (the Documents relay's CRDT), whose rust-version is 1.99.
-FROM rust:1.99.0 AS builder-base
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:1.99.0@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS builder-base
 
 WORKDIR /usr/src/app
 
@@ -133,7 +133,7 @@ COPY --chmod=0755 ./docker/workspace-server/start.sh /usr/local/bin/start-worksp
 # Production runtime: binary + assets only. No toolchain, no source, no target/.
 # Selected explicitly with `target: production`; never the default (see above).
 # =============================================================================
-FROM debian:trixie-slim AS production
+FROM ghcr.io/avarok-cybersecurity/ci-base/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS production
 
 # Runtime dependencies only, derived from `ldd` against the built binary:
 #   libssl3t64 - provides BOTH libssl.so.3 and libcrypto.so.3. Named `libssl3t64`, not

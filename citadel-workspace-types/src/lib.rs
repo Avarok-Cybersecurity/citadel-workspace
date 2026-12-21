@@ -440,6 +440,14 @@ pub enum WorkspaceProtocolRequest {
     /// `Error`. Answered with `BillingPortal`, or `Error` from a server with no billing host.
     OpenBillingPortal,
 
+    /// Open a Stripe Checkout that moves this Free workspace onto `plan` (`billing`). Admitted as
+    /// `OpenBillingPortal` is (EditWorkspaceConfig at the root, from the session's own account);
+    /// answered with `UpgradeCheckout`, or `Error` from a server with no billing host. The plan
+    /// changes only when Stripe's webhook says the subscription exists, never on this answer.
+    OpenUpgradeCheckout {
+        plan: billing::UpgradePlan,
+    },
+
     // ========== Generic Tree Node Operations ==========
     /// Create a new node in the workspace hierarchy tree.
     /// If parent_id is None, creates at workspace root level.
@@ -878,6 +886,9 @@ pub enum WorkspaceProtocolResponse {
 
     /// The answer to an admitted `OpenBillingPortal`, to the caller alone.
     BillingPortal(billing::BillingPortalAnswer),
+
+    /// The answer to an admitted `OpenUpgradeCheckout`, to the caller alone.
+    UpgradeCheckout(billing::UpgradeCheckoutAnswer),
 
     // ========== Tree Node Responses ==========
     /// Single node response

@@ -1,5 +1,5 @@
 # UI Development Container with HMR Support
-FROM node:20-alpine AS dev
+FROM ghcr.io/avarok-cybersecurity/ci-base/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS dev
 
 WORKDIR /app
 
@@ -66,7 +66,7 @@ CMD ["npm", "run", "dev:docker"]
 # ==============================================================================
 # Production build stage
 # ==============================================================================
-FROM node:20-alpine AS build
+FROM ghcr.io/avarok-cybersecurity/ci-base/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS build
 
 # LEAVE THIS EMPTY. It exists only as an escape hatch, and setting it re-breaks the
 # thing this image was fixed to do.
@@ -171,7 +171,7 @@ RUN npm run build --workspace=citadel-workspaces
 # how the config renders. The smoke test asserts the rendered output, so such a break would fail
 # the build rather than ship - but a deterministic base means it fails when we bump it, not at a
 # random hour because upstream moved a tag. Patch releases still flow in.
-FROM nginx:1.30-alpine AS production
+FROM ghcr.io/avarok-cybersecurity/ci-base/nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS production
 
 # Copy the built static assets from the build stage
 COPY --from=build /app/citadel-workspaces/dist /usr/share/nginx/html
