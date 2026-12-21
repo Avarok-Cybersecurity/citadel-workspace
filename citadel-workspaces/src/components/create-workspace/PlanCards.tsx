@@ -12,7 +12,7 @@ import {
 } from '@/lib/onboarding/tiers';
 
 export interface PlanCardsProps {
-  /** The plans this deployment offers (PlanStep: every tier, or the free one where billing is off). */
+  /** The plans offered (PlanStep: every tier, or the free one where billing is off; an upgrade: the paid ones). */
   readonly tiers: readonly Tier[];
   readonly selected: TierId;
   readonly interval: BillingInterval;
@@ -49,7 +49,7 @@ export function PlanCards({ tiers, selected, interval, onSelect }: PlanCardsProp
   return (
     <fieldset>
       <legend className="sr-only">Plan</legend>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className={cn('grid gap-3', tiers.length >= 3 ? 'md:grid-cols-3' : 'sm:grid-cols-2')}>
         {tiers.map((tier) => {
           const checked: boolean = tier.id === selected;
           const price: string = tier.unitAmount ? formatUsd(tier.unitAmount[interval]) : '$0';

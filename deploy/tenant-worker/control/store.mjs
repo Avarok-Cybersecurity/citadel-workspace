@@ -9,7 +9,7 @@ const COLUMNS =
   `slug, tenant_id, display_name, status, tier, interval, seats, ${ADDON_COLUMNS.join(", ")}, stripe_customer, ` +
   "stripe_subscription, created_at, expires_at, claim_hash, checkout_hash, sub_event_created, reservation_hash, checkout_sealed, " +
   "period_start, period_end, usage_subscription, coupon_hash, grant_id, grant_unlimited, trial_end, stripe_status, " +
-  "custom_domain, former_domains";
+  "custom_domain, former_domains, upgrade_checkout, upgrade_plan";
 /** The coupon columns (migration 0009), which every insert names: a comp grant is set when it activates. */
 const COUPON_COLUMNS = ["coupon_hash", "grant_id", "grant_unlimited", "trial_end", "stripe_status"];
 const INSERT_COLUMNS = ["slug", "tenant_id", "display_name", "status", "tier", "interval", "seats", ...ADDON_COLUMNS,
@@ -162,6 +162,19 @@ export class Store {
     return done.meta.changes === 1;
   }
 
+  /**
+   * Records `sessionId` as the active tenant's open upgrade Checkout, opened for `planKey`, only
+   * while the row still holds `previous` (null for none): of two requests racing to replace the
+   * same session, exactly one is answered true.
+   */
+  async holdUpgrade(tenantId, previous, sessionId, planKey) {
+    const done = await this.db
+      .prepare("UPDATE tenants SET upgrade_checkout = ?, upgrade_plan = ? WHERE tenant_id = ? AND status = 'active' AND upgrade_checkout IS ?")
+      .bind(sessionId, planKey, tenantId, previous)
+      .run();
+    return done.meta.changes === 1;
+  }
+
   async eventSeen(id) {
     return (await this.db.prepare("SELECT 1 AS seen FROM stripe_events WHERE id = ?").bind(id).first()) !== null;
   }
@@ -196,4 +209,5 @@ export class Store {
 export const EVENT_FIELDS = new Set([
   "status", "tier", "interval", "seats", ...ADDON_COLUMNS, "stripe_customer", "stripe_subscription",
   "sub_event_created", "expires_at", "period_start", "period_end", "usage_subscription", "trial_end", "stripe_status",
+  "upgrade_checkout", "upgrade_plan",
 ]);

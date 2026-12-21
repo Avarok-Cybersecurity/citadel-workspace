@@ -93,6 +93,11 @@ const ALLOW = new Map(Object.entries({
   'citadel-workspaces/src/lib/websocket/session-management.ts#SessionManagementResult': 'the outcome a session-management call returns to the UI, not a group-leave notification',
   'citadel-workspaces/src/lib/calendar/invite-notices.ts#Notice': 'a calendar invitation notice with its told-marker key, before it is posted; not the agent\'s NativeNotice',
   'deploy/tenant-worker/control/turn/cloudflare.mjs#CLOUDFLARE_IDENTITY': 'the value (not a type) the Worker stamps on each Cloudflare IceServer entry; plain JS has no type to hold it to, and ice.test.mjs reads the entries back',
+  'deploy/tenant-worker/proof-control.mjs#plan': 'a control-plane plan body in plain JS (the tenant Worker cannot import TypeScript types); its field names are the catalogue\'s own (control/plan-request.mjs), which the generated UpgradePlan mirrors',
+  'deploy/tenant-worker/test/chat-document-packs.test.mjs#old': 'a control-plane plan body in plain JS (the tenant Worker cannot import TypeScript types); its field names are the catalogue\'s own (control/plan-request.mjs), which the generated UpgradePlan mirrors',
+  'deploy/tenant-worker/test/coupon-rules.test.mjs#team': 'a control-plane plan body in plain JS (the tenant Worker cannot import TypeScript types); its field names are the catalogue\'s own (control/plan-request.mjs), which the generated UpgradePlan mirrors',
+  'deploy/tenant-worker/test/link-packs.test.mjs#oldFree': 'a control-plane plan body in plain JS (the tenant Worker cannot import TypeScript types); its field names are the catalogue\'s own (control/plan-request.mjs), which the generated UpgradePlan mirrors',
+  'deploy/tenant-worker/test/upgrade-checkout.test.mjs#TEAM': 'a control-plane plan body in plain JS (the tenant Worker cannot import TypeScript types); its field names are the catalogue\'s own (control/plan-request.mjs), which the generated UpgradePlan mirrors',
   'citadel-workspaces/src/lib/citadel-apps/host/wire-schemas.ts#rect': 'the schema fragment that validates DrawCommand\'s rect fields; it is typed by Schema<DrawCommand>',
 }));
 

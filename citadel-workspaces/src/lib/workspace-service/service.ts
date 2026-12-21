@@ -5,7 +5,7 @@
  * Delegates operations to focused sub-modules.
  */
 
-import type { BillingPortalAnswer, GroupMessageType, NodeEntityType, Permission, SignInSettings, UpdateOperation, WorkspaceProtocolPayload, WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
+import type { BillingPortalAnswer, UpgradeCheckoutAnswer, UpgradePlan, GroupMessageType, NodeEntityType, Permission, SignInSettings, UpdateOperation, WorkspaceProtocolPayload, WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { failOnSocketLoss } from '../websocket/request-response';
 import { websocketService } from '@/lib/websocket-service';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -126,6 +126,11 @@ export class WorkspaceService implements ProtocolSender {
   public getSignInSettings(): Promise<SignInSettings> { return signIn.getSignInSettings(this); }
   public updateSignInSettings(settings: SignInSettings): Promise<SignInSettings> { return signIn.updateSignInSettings(this, settings); }
   public openBillingPortal(): Promise<BillingPortalAnswer> { return openBillingPortal(this); }
+  /** Loaded with the call: only Settings' "Upgrade plan" sends it, so the landing page never downloads it. */
+  public async openUpgradeCheckout(plan: UpgradePlan): Promise<UpgradeCheckoutAnswer> {
+    const { openUpgradeCheckout } = await import('./upgrade-checkout');
+    return openUpgradeCheckout(this, plan);
+  }
 
   public cleanup(): void { /* Any cleanup needed */ }
 
