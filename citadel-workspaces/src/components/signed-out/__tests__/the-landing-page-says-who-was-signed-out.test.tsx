@@ -37,12 +37,33 @@ function memoryStore(): SettledStore {
 const alice: SignedOutSession = { cid: 7n, username: 'alice', reason: 'CID not registered to this node' };
 const bob: SignedOutSession = { cid: 9n, username: 'bob', reason: 'no answer from the server in 600s' };
 
+// Most cases: no card on the first screen names these accounts, so the line is theirs to say.
+const NONE_ON_CARDS: ReadonlySet<string> = new Set<string>();
+
 afterEach(cleanup);
+
+describe('one sign-out, said once', () => {
+  // The first screen's card already says "Signed out" on the account and is its way back in.
+  it('leaves out an account whose card already says it, and names the rest', async (): Promise<void> => {
+    agent.answer = { ok: true, sessions: [], signedOut: [alice, bob] };
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={new Set(['alice'])} /></MemoryRouter>);
+    expect((await screen.findByTestId('signed-out-notice')).textContent).toBe(signedOutNotice(['bob']));
+  });
+
+  it('says nothing when every one is on a card', async (): Promise<void> => {
+    agent.answer = { ok: true, sessions: [], signedOut: [alice, bob] };
+    agent.answered = 0;
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={new Set(['alice', 'bob'])} /></MemoryRouter>);
+    await vi.waitFor((): void => { expect(agent.answered).toBe(1); });
+    await act(async (): Promise<void> => {});
+    expect(screen.queryByTestId('signed-out-notice')).toBeNull();
+  });
+});
 
 describe('the landing page’s signed-out notice', () => {
   it('names the one account the server signed out', async (): Promise<void> => {
     agent.answer = { ok: true, sessions: [], signedOut: [alice] };
-    render(<MemoryRouter><SignedOutNotice store={memoryStore()} /></MemoryRouter>);
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={NONE_ON_CARDS} /></MemoryRouter>);
     const notice: HTMLElement = await screen.findByTestId('signed-out-notice');
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent).toBe(signedOutNotice(['alice']));
@@ -51,7 +72,7 @@ describe('the landing page’s signed-out notice', () => {
 
   it('names several', async (): Promise<void> => {
     agent.answer = { ok: true, sessions: [], signedOut: [alice, bob] };
-    render(<MemoryRouter><SignedOutNotice store={memoryStore()} /></MemoryRouter>);
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={NONE_ON_CARDS} /></MemoryRouter>);
     expect((await screen.findByTestId('signed-out-notice')).textContent).toContain('2 accounts (alice, bob) were signed out');
   });
 
@@ -62,7 +83,7 @@ describe('the landing page’s signed-out notice', () => {
   ])('says nothing when %s', async (_why: string, answer: ActiveSessionsResult): Promise<void> => {
     agent.answer = answer;
     agent.answered = 0;
-    render(<MemoryRouter><SignedOutNotice store={memoryStore()} /></MemoryRouter>);
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={NONE_ON_CARDS} /></MemoryRouter>);
     // Absence proves nothing until the agent has answered and React has rendered it.
     await vi.waitFor((): void => { expect(agent.answered).toBe(1); });
     await act(async (): Promise<void> => {});
@@ -75,7 +96,7 @@ describe('an account only the installed agent can continue', () => {
 
   it('asks for the Citadel Agent, with the download, and is not called signed out', async (): Promise<void> => {
     agent.answer = { ok: true, sessions: [], signedOut: [carol] };
-    render(<MemoryRouter><SignedOutNotice store={memoryStore()} /></MemoryRouter>);
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={NONE_ON_CARDS} /></MemoryRouter>);
     const notice: HTMLElement = await screen.findByTestId('agent-needed-notice');
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent).toContain(agentNeededNotice(['carol']));
@@ -86,7 +107,7 @@ describe('an account only the installed agent can continue', () => {
 
   it('is said beside the accounts the server did sign out', async (): Promise<void> => {
     agent.answer = { ok: true, sessions: [], signedOut: [alice, carol] };
-    render(<MemoryRouter><SignedOutNotice store={memoryStore()} /></MemoryRouter>);
+    render(<MemoryRouter><SignedOutNotice store={memoryStore()} onCards={NONE_ON_CARDS} /></MemoryRouter>);
     expect((await screen.findByTestId('signed-out-notice')).textContent).toBe(signedOutNotice(['alice']));
     expect(screen.getByTestId('agent-needed-notice').textContent).toContain('carol');
   });
