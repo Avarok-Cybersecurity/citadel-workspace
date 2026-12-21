@@ -7,6 +7,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { settled } from './checks-controls.mjs';
+import { tabKey } from './checks-home.mjs';
 
 const MIN_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
@@ -41,7 +42,7 @@ async function target(page, name, viewport) {
  * unmodified Tab, so WebKit's walk stops at an end instead of wrapping.
  */
 async function pressByKeyboard(page, button) {
-  const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(page);
   const focused = () => button.evaluate((el) => el === document.activeElement);
   for (const key of [tab, `Shift+${tab}`]) {
     for (let i = 0; i < 6 && !(await focused()); i += 1) await page.keyboard.press(key);

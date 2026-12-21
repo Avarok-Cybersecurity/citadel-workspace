@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { settled } from './checks-controls.mjs';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * The first screen. A device with accounts opens on them, in the card: "Welcome back" and one card each, the
@@ -135,7 +136,7 @@ async function theFootersLinksAreEven({ page, url, viewport }) {
 async function theCardsAreWalkedByKeyboard({ page, url }) {
   await page.goto(at(url, 2));
   await page.getByTestId('session-button-mara').waitFor();
-  const tab = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(page);
   await page.getByTestId('session-button-mara').focus();
   const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.boxShadow !== 'none' || s.outlineStyle !== 'none'; });
   assert.ok(ring, 'a focused card shows no focus ring');

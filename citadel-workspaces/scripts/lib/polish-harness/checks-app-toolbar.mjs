@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * An app's toolbar at 375px and on a desktop: no sideways scroll; every button inside the bar and
@@ -27,8 +28,7 @@ const theAppToolbarFits = async ({ page, url, viewport }) => {
     const zone = await page.getByTestId('app-toolbar-zone').boundingBox();
     assert.ok(box.y + box.height <= zone.y + 0.5, `the bar ${JSON.stringify(box)} overlaps the zone ${JSON.stringify(zone)}`);
     // WebKit, like Safari, moves Tab between fields only; Alt+Tab is its every-control traversal.
-    const webkit = page.context().browser()?.browserType().name() === 'webkit';
-    await page.keyboard.press(webkit ? 'Alt+Tab' : 'Tab');
+    await page.keyboard.press(tabKey(page));
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Run', 'the first button is reached from the keyboard');
   } finally {
     await page.setViewportSize(viewport);

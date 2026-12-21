@@ -3,6 +3,7 @@ import { settled } from './checks-controls.mjs';
 import { newParityContext } from '../ci-parity.mjs';
 import { reachByScrolling } from './overflow-probe.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * Settings is a page in the shell, not a pop-up: the list of sections beside the open one, every
@@ -155,7 +156,7 @@ async function theKeyboardWalksTheList({ page, url, viewport }) {
   await page.goto(at(url, 'profile'));
   await page.getByTestId('settings-nav-profile').waitFor();
   // Safari's Tab skips links unless keyboard navigation is on; Option-Tab is its Tab to every control.
-  const tab = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(page);
   await page.getByTestId('settings-nav-profile').focus();
   await page.keyboard.press(tab);
   await page.keyboard.press(tab);

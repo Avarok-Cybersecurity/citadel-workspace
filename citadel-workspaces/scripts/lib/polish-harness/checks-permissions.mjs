@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { settled, targetsAreBigEnough } from './checks-controls.mjs';
+import { tabKey } from './checks-home.mjs';
 
 /** Half a CSS px: the most a centred glyph can be off once the browser has snapped it to the device grid. */
 const TOLERANCE = 0.5;
@@ -131,7 +132,7 @@ async function aTabbedCheckboxIsNeverUnderTheStickyStrips({ page, url }) {
   const count = await boxes.count();
   // Safari's Tab skips buttons unless the person has turned on keyboard navigation; Option-Tab is
   // its Tab to every control, and the walk a keyboard user there makes.
-  const tab = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(page);
   await boxes.first().focus();
   for (let i = 0; i < count; i += 1) {
     if (i > 0) await page.keyboard.press(tab);
