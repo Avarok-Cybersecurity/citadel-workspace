@@ -134,8 +134,7 @@ describe('toCidKey', () => {
 
   it('collapses every unusable value to the same empty key', () => {
     // Two different bad inputs both yield '', so a caller comparing keys must also
-    // check truthiness — which is exactly why waitForAcceptResponse guards on
-    // `!!targetKey` before trusting a match.
+    // check truthiness before trusting a match.
     expect(toCidKey('garbage')).toBe(toCidKey(null));
   });
 });
