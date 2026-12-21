@@ -64,7 +64,7 @@ fn metrics_are_bounded_by_the_ring() {
         .iter()
         .map(|e| match &e.metric {
             Some(TelemetryMetric::PathReport(r)) => r.attempt,
-            None => panic!("a metric entry without its metric"),
+            other => panic!("not the path report kept: {other:?}"),
         })
         .collect();
     assert_eq!(attempts, vec![2, 3], "the oldest is evicted first");

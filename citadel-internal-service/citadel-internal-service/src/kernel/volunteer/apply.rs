@@ -3,13 +3,14 @@
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{InternalServiceResponse, VolunteerSettings};
-use citadel_sdk::logging::{info, warn};
+use citadel_sdk::logging::{debug, info, warn};
 use citadel_sdk::prelude::{NetworkError, ProtocolRemoteExt, Ratchet};
 
 use super::{events::tunnel_event, settings::node_settings, store};
 use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
+use crate::telemetry::{TelemetryMetric, VolunteerRelayReport};
 
 /// Whether this agent's forwarding stops while its tab is in the background. An in-page agent
 /// forwards over its browser's WebRTC routes (citadel_proto's pair service runs on wasm too), but
@@ -51,12 +52,25 @@ pub(crate) fn on_sign_in<T: IOInterface + Sync, R: Ratchet>(
     }));
 }
 
-/// The SDK's report of the session's relaying, told to its windows when it is about this node's
-/// own forwarding.
+/// The SDK's report of the session's relaying: told to its windows when it is about this node's
+/// own forwarding, and kept in the session's opt-in telemetry when it is about an attempt of its
+/// own through a volunteer.
 pub(crate) fn report<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     notice: &citadel_sdk::prelude::VolunteerNotice,
 ) {
+    if let (Some(uplink), Some(attempt)) = (
+        this.telemetry.as_ref(),
+        VolunteerRelayReport::of(&notice.report),
+    ) {
+        let (cid, target) = (notice.session_cid, attempt.target);
+        let kept = uplink.collector().capture_metric(
+            cid,
+            target,
+            TelemetryMetric::VolunteerRelay(attempt),
+        );
+        debug!(target: "citadel", "[Volunteer] {cid}: an attempt to {target} ended; telemetry kept it: {kept}");
+    }
     let Some(event) = tunnel_event(&notice.report) else {
         return;
     };

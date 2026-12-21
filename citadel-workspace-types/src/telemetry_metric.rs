@@ -11,7 +11,9 @@ use ts_rs::TS;
 /// The metric format this build writes and, on a server, stores. A server names it in
 /// `MyConsent::metric_format`; an agent uploads metric entries only to a server naming this
 /// one, because a server built before metrics existed refuses the whole batch they ride in.
-pub const TELEMETRY_METRIC_FORMAT_VERSION: u32 = 1;
+///
+/// 2: [`TelemetryMetric::VolunteerRelay`].
+pub const TELEMETRY_METRIC_FORMAT_VERSION: u32 = 2;
 
 /// What a metric entry measured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -19,6 +21,25 @@ pub const TELEMETRY_METRIC_FORMAT_VERSION: u32 = 1;
 pub enum TelemetryMetric {
     /// How one P2P path-upgrade attempt ended.
     PathReport(PathReport),
+    /// How one of the agent's attempts to reach the entry's peer through a volunteer member ended.
+    VolunteerRelay(VolunteerRelayReport),
+}
+
+/// An attempt to reach a peer (the entry's `peer_cid`) through a volunteer, as its requester saw
+/// it. Kept beside the connection's path reports, whose stages it does not change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum VolunteerRelayReport {
+    /// The volunteer reported the tunnel ready.
+    Ready {
+        #[ts(type = "bigint")]
+        forwarder: u64,
+    },
+    /// The volunteer came back unavailable, or never answered.
+    Failed,
+    /// The agent did not start the attempt: the protocol's name for why (`Limited`,
+    /// `NotPermitted`, ...), passed through so a reason this build does not know is still stored.
+    NotStarted { reason: String },
 }
 
 /// One upgrade attempt of a P2P connection: the path it attached and why every stage that did

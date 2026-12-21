@@ -114,6 +114,7 @@ export type { TelemetryEntry } from './generated/TelemetryEntry.js';
 export type { TelemetryFilter } from './generated/TelemetryFilter.js';
 export type { TelemetryLevel } from './generated/TelemetryLevel.js';
 export type { TelemetryMetric } from './generated/TelemetryMetric.js';
+export type { VolunteerRelayReport } from './generated/VolunteerRelayReport.js';
 export type { TelemetryPage } from './generated/TelemetryPage.js';
 export type { TelemetryPageResult } from './generated/TelemetryPageResult.js';
 export type { TelemetryPolicy } from './generated/TelemetryPolicy.js';
