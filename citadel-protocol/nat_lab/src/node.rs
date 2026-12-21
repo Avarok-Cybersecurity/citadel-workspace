@@ -11,6 +11,7 @@ use citadel_sdk::prelude::volunteer_relay::{
 };
 use citadel_sdk::prelude::*;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const NAMES: [&str; 3] = ["a", "b", "c"];
@@ -40,6 +41,42 @@ pub fn settings(volunteers: bool) -> Result<NodeSettings, NetworkError> {
     })
 }
 
+/// What a kernel's closure ended with. A node's own result is Ok once its kernel shuts down even
+/// when the closure failed, so the verdict is read from here, and a closure that never ran fails.
+#[derive(Clone, Default)]
+struct Slot(Arc<Mutex<Option<Result<(), String>>>>);
+
+impl Slot {
+    fn set(&self, outcome: &Result<(), NetworkError>) {
+        let outcome = outcome.as_ref().map(|_| ()).map_err(|e| e.to_string());
+        *self.0.lock().expect("the outcome slot") = Some(outcome);
+    }
+
+    fn verdict(&self, what: &str) -> Result<(), NetworkError> {
+        match self.0.lock().expect("the outcome slot").take() {
+            Some(Ok(())) => Ok(()),
+            Some(Err(why)) => Err(err(why)),
+            None => Err(err(format!("{what} never finished"))),
+        }
+    }
+}
+
+/// Runs a peer node on the account's own store to its end, and returns its closure's outcome.
+async fn drive<K: NetKernel<StackedRatchet>>(
+    lab: &Lab,
+    account: &Account,
+    kernel: K,
+    slot: &Slot,
+    what: &str,
+) -> Result<(), NetworkError> {
+    let backend = BackendType::Filesystem(account.state_dir.clone());
+    lab.builder(NodeType::Peer, backend)?
+        .build(kernel)
+        .map_err(err)?
+        .await?;
+    slot.verdict(what)
+}
+
 async fn register(lab: &Lab, account: &Account) -> Result<(), NetworkError> {
     let settings = DefaultServerConnectionSettingsBuilder::credentialed_registration(
         lab.server.as_str(),
@@ -49,14 +86,13 @@ async fn register(lab: &Lab, account: &Account) -> Result<(), NetworkError> {
         CertVerification::SelfSignedAccepted,
     )
     .build()?;
+    let slot = Slot::default();
+    let registered = slot.clone();
     let kernel = SingleClientServerConnectionKernel::new(settings, |conn| async move {
+        registered.set(&Ok(()));
         conn.remote.shutdown_kernel().await
     });
-    lab.builder(NodeType::Peer)?
-        .build(kernel)
-        .map_err(err)?
-        .await
-        .map(|_| ())
+    drive(lab, account, kernel, &slot, "the registration").await
 }
 
 async fn all_registered(account: &Account) -> Result<(), NetworkError> {
@@ -112,31 +148,33 @@ pub async fn run(lab: &Lab, account: &Account) -> Result<(), NetworkError> {
     )
     .build()?;
     let (role, mode) = (lab.role, lab.mode);
+    let slot = Slot::default();
+    let played = slot.clone();
     let kernel = PeerConnectionKernel::new(
         login,
         links(account, role)?,
         move |mut results, conn| async move {
-            let volunteers = role == Role::Volunteer && mode == judge::Mode::Volunteer;
-            conn.remote
-                .set_volunteer_relay(conn.cid, settings(volunteers)?, None)
-                .await?;
-            let mut peers = HashMap::new();
-            while peers.len() < NAMES.len() - 1 {
-                let peer = results
-                    .recv()
-                    .await
-                    .ok_or_else(|| err("the peer links ended"))??;
-                let name = peer.remote.target_username().map(str::to_owned);
-                peers.insert(name.ok_or_else(|| err("a link without a username"))?, peer);
+            let outcome = async {
+                let volunteers = role == Role::Volunteer && mode == judge::Mode::Volunteer;
+                conn.remote
+                    .set_volunteer_relay(conn.cid, settings(volunteers)?, None)
+                    .await?;
+                let mut peers = HashMap::new();
+                while peers.len() < NAMES.len() - 1 {
+                    let peer = results
+                        .recv()
+                        .await
+                        .ok_or_else(|| err("the peer links ended"))??;
+                    let name = peer.remote.target_username().map(str::to_owned);
+                    peers.insert(name.ok_or_else(|| err("a link without a username"))?, peer);
+                }
+                scenario::play(role, mode, conn.cid, &conn.remote, peers).await
             }
-            let outcome = scenario::play(role, mode, conn.cid, &conn.remote, peers).await;
+            .await;
+            played.set(&outcome);
             let _ = conn.remote.shutdown_kernel().await;
             outcome
         },
     );
-    lab.builder(NodeType::Peer)?
-        .build(kernel)
-        .map_err(err)?
-        .await
-        .map(|_| ())
+    drive(lab, account, kernel, &slot, "the scenario").await
 }

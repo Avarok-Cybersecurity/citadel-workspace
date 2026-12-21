@@ -26,6 +26,7 @@ x-peer-env: &peer-env
   LAB_MODE: ${LAB_MODE:?set LAB_MODE to volunteer or no-volunteer}
   LAB_PASSWORD: "nat-lab-test-password"
   LAB_SYNC_DIR: /sync
+  LAB_STATE_DIR: /state
   TURN_URL: "turn:172.31.0.10:3478"
   TURN_USER: "citadel"
   TURN_PASSWORD: "nat-lab-turn-test"

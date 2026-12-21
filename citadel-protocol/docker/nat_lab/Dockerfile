@@ -7,9 +7,9 @@ COPY . .
 # The toolchain rust-toolchain.toml names, not the base image's.
 RUN rustup toolchain install
 ENV CARGO_NET_RETRY=10 CARGO_HTTP_MULTIPLEXING=false CARGO_NET_GIT_FETCH_WITH_CLI=true
-RUN cargo test --locked -p citadel_sdk --example nat_lab --features nat-lab \
- && cargo build --locked -p citadel_sdk --example nat_lab --features nat-lab \
- && cp target/debug/examples/nat_lab /nat_lab
+RUN cargo test --locked --manifest-path nat_lab/Cargo.toml \
+ && cargo build --locked --manifest-path nat_lab/Cargo.toml \
+ && cp nat_lab/target/debug/nat_lab /nat_lab
 
 FROM ghcr.io/avarok-cybersecurity/ci-base/rustlang/rust:nightly-bookworm-slim@sha256:5061cd2cb17a0e8a6fd7589ecec71debaf1e62bf468d4f4dc8899cdadd67c9ad
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates iptables iproute2 && rm -rf /var/lib/apt/lists/*

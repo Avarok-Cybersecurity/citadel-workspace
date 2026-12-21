@@ -3,7 +3,7 @@
 //! B (PeerRelay), and returns to its warm TURN allocation when B stops volunteering. A judges it
 //! ([`judge`]) and its exit code is the lab's verdict.
 //!
-//! Built only with `nat-lab`, which makes the protocol claim the volunteer-relaying version; the
+//! Its crate builds citadel_sdk with `nat-lab`, which makes the protocol claim the volunteer-relaying version; the
 //! release scan refuses any binary built that way (`ci/wasm-test-surface.mjs --native`).
 
 mod judge;
@@ -48,6 +48,8 @@ pub struct Account {
     pub name: String,
     pub password: String,
     pub sync_dir: PathBuf,
+    /// The node's account store, kept between its registration and its sign-in.
+    pub state_dir: String,
 }
 
 pub fn env(key: &'static str) -> String {
@@ -89,12 +91,18 @@ impl Lab {
     }
 
     /// The parts every lab node shares; the production link manager, since volunteering runs on
-    /// managed pairs only.
-    pub fn builder(&self, node_type: NodeType) -> Result<DefaultNodeBuilder, NetworkError> {
+    /// managed pairs only. The backend is named: left out, a node picks a fresh directory of its
+    /// own, and a sign-in would not find the account its registration stored.
+    pub fn builder(
+        &self,
+        node_type: NodeType,
+        backend: BackendType,
+    ) -> Result<DefaultNodeBuilder, NetworkError> {
         let links = LinkManagerMode::production().map_err(|e| NetworkError::msg(e.to_string()))?;
         let mut builder = DefaultNodeBuilder::default();
         let _ = builder
             .with_node_type(node_type)
+            .with_backend(backend)
             .with_link_manager(links)
             .with_stun_servers(self.stun.clone())
             .with_direct_path(PRODUCTION_DIRECT_PATH_POLICY)
@@ -106,8 +114,9 @@ impl Lab {
 async fn serve(lab: &Lab) -> Result<(), NetworkError> {
     let addr = SocketAddr::from_str(&lab.server).map_err(|e| NetworkError::msg(e.to_string()))?;
     let kernel = citadel_sdk::prefabs::server::empty::EmptyKernel::<StackedRatchet>::default();
-    let mut builder = lab.builder(NodeType::Server(addr))?;
+    let mut builder = lab.builder(NodeType::Server(addr), BackendType::InMemory)?;
     let _ = builder
+        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
         .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
         .with_server_limits(citadel_sdk::test_common::localhost_server_limits());
     let node = builder
@@ -127,6 +136,7 @@ async fn main() {
                 name: env("LAB_NAME"),
                 password: env("LAB_PASSWORD"),
                 sync_dir: PathBuf::from(env("LAB_SYNC_DIR")),
+                state_dir: env("LAB_STATE_DIR"),
             };
             node::run(&lab, &account).await
         }

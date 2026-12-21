@@ -72,7 +72,7 @@ async fn lead(
         hold: env_secs("LAB_HOLD_SECS"),
         fallback: env_secs("LAB_FALLBACK_SECS"),
     };
-    println!("[nat-lab] a->b path: {:?}", b.channel.p2p_path());
+    let b_path = b.channel.p2p_path_cell();
     let _udp = (call.udp_channel_rx.take(), b.udp_channel_rx.take());
     let mut statuses = call.channel.p2p_path_cell().subscribe();
     let (mut call_tx, mut call_rx) = call.channel.split();
@@ -100,7 +100,11 @@ async fn lead(
         next = match tokio::time::timeout(Duration::from_secs(1), statuses.changed()).await {
             Ok(Ok(())) => {
                 let status = *statuses.borrow_and_update();
-                println!("[nat-lab] a->c {:?} at {:?}", status, started.elapsed());
+                let at = started.elapsed();
+                println!(
+                    "[nat-lab] a->c {status:?} (a->b {:?}) at {at:?}",
+                    b_path.get()
+                );
                 judge.see(started.elapsed(), status)
             }
             Ok(Err(_)) => Next::Fail("the call's path cell is gone".into()),
@@ -108,7 +112,7 @@ async fn lead(
         };
     };
     let why = verdict?;
-    println!("[nat-lab] judged: {why}");
+    println!("[nat-lab] judged: {why} (a->b {:?})", b_path.get());
     say(&mut call_tx, "ping").await?;
     let pong = next_word(&mut call_rx, ANSWER_WITHIN).await?;
     if pong != "pong" {
