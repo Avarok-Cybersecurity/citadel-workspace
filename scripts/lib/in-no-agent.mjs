@@ -13,8 +13,6 @@
  * The agent crate's integration tests (its tests/*.rs and their *_support folders) are compiled
  * into test binaries only. Its tests/common crate is not excluded: a build without `-p` unifies
  * its features into the binary (docker/internal-service/Dockerfile), and its fixtures stay too.
- * The SDK's browser-store driver (citadel_user/tests/browser, a Node package that runs the WASM
- * test bundles in Playwright) is read by CI's browser job only; citadel_user's Rust tests still count.
  */
 export const IN_NO_AGENT = [
   ":(exclude,glob)citadel-internal-service/typescript-client/src/*.ts", // not its folders
@@ -25,5 +23,4 @@ export const IN_NO_AGENT = [
   ":(exclude,glob)citadel-internal-service/citadel-internal-service/tests/*_support/**",
   ":(exclude)citadel-internal-service/ci/Dockerfile.websocket-server",
   ":(exclude)citadel-internal-service/ci/docker-compose.test.yml",
-  ":(exclude)citadel-protocol/citadel_user/tests/browser",
 ];
