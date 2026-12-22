@@ -1,6 +1,6 @@
 # Citadel Workspace Terms of Use
 
-**Version 4 · Effective December 21, 2026**
+**Version 4 · Effective December 22, 2026**
 
 These Terms of Use ("Terms") are a binding agreement between you and **Avarok Corp**, a Delaware corporation ("Avarok", "we", "us"). They govern your use of Citadel Workspace, including the web application, the Citadel Agent software you install on your device, the hosted workspace servers, and related services (together, the "Service").
 

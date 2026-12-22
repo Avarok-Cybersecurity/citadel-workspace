@@ -10,7 +10,7 @@ const PINNED: &[(u32, u64)] = &[
     (1, 0x79c3_ab2f_f6e9_a7c7),
     (2, 0xc53f_c3f4_4696_3216),
     (3, 0x2848_d1c1_6063_f8ff),
-    (4, 0x4726_e8bf_f6a3_658a),
+    (4, 0x3ed0_9f5d_c2c1_d0d9),
 ];
 
 fn fnv1a(bytes: &[u8]) -> u64 {
