@@ -82,12 +82,17 @@ impl<R: Ratchet> StateContainerInner<R> {
             route_move::stop(standby);
             return None;
         };
+        let promoted = standby.route_id;
         // Its handler is already on its way out: this is that handler.
         let lost = self.swap_route(peer_cid, standby, route_id).ok()?;
         drop(lost);
         cell.set_attached(revival.route, revival.quality.clone());
         log::warn!(target: "citadel", "Route to peer {peer_cid} lost; promoted its warm {:?} standby in its place", revival.leg());
-        Some(Promoted { revival, cell })
+        Some(Promoted {
+            route_id: promoted,
+            revival,
+            cell,
+        })
     }
 }
 

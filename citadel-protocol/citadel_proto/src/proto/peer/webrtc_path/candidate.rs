@@ -166,7 +166,7 @@ where
     let datagrams = super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
     match carried_as {
         CarriedAs::Route => {
-            super::datagrams::load(session, session_cid, peer_cid, datagrams, ticket);
+            super::datagrams::load(session, session_cid, peer_cid, route_id, datagrams, ticket);
         }
         // The connection's datagram channel is its route's: a standby's waits for its promotion.
         CarriedAs::Standby => {

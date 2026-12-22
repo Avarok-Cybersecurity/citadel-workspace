@@ -236,6 +236,7 @@ impl PlatformOps for NativeIO {
         udp_conn: UdpSplittableTypes,
         addr: TargettedSocketAddr,
         ticket: Ticket,
+        route_id: Option<u64>,
         tcp_conn_awaiter: Option<citadel_io::tokio::sync::oneshot::Receiver<()>>,
     ) {
         super::udp_session_loader::spawn(
@@ -244,6 +245,7 @@ impl PlatformOps for NativeIO {
             udp_conn,
             addr,
             ticket,
+            route_id,
             tcp_conn_awaiter,
         );
     }

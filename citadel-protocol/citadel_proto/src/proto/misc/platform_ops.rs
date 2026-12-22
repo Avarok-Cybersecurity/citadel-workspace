@@ -196,9 +196,18 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         udp_conn: UdpSplittableTypes,
         addr: TargettedSocketAddr,
         ticket: Ticket,
+        route_id: Option<u64>,
         tcp_conn_awaiter: Option<citadel_io::tokio::sync::oneshot::Receiver<()>>,
     ) {
-        let _ = (session, v_target, udp_conn, addr, ticket, tcp_conn_awaiter);
+        let _ = (
+            session,
+            v_target,
+            udp_conn,
+            addr,
+            ticket,
+            route_id,
+            tcp_conn_awaiter,
+        );
     }
 
     // ── Serverless transport (WASM only) ──

@@ -70,6 +70,8 @@ impl RouteRevival {
 /// A standby that has just replaced the connection's lost route, for the caller (which holds
 /// the session) to restart.
 pub(crate) struct Promoted {
+    /// The promoted route's id: its datagram channel is loaded for it.
+    pub(crate) route_id: u64,
     pub(crate) revival: Box<RouteRevival>,
     pub(crate) cell: P2pPathCell,
 }
@@ -78,6 +80,7 @@ impl Promoted {
     /// Starts the promoted route's measurement and, when the connection carries one, its
     /// datagram channel: the call follows it.
     pub(crate) fn revive<R: Ratchet, T: PlatformOps>(self, session: &CitadelSession<R, T>) {
+        let route_id = self.route_id;
         let RouteRevival {
             quic,
             local_addr,
@@ -102,6 +105,7 @@ impl Promoted {
                 UdpSplittableTypes::Quic(conn),
                 udp.addr,
                 udp.ticket,
+                Some(route_id),
                 None,
             );
         }

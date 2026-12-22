@@ -14,11 +14,13 @@ use crate::proto::session::CitadelSession;
 use crate::proto::state_container::live_standby::StandbyTook;
 use crate::proto::state_container::VirtualConnectionType;
 
-/// Loads `datagrams` as the UDP channel of the connection to `peer_cid`.
+/// Loads `datagrams`, carried by the route `route_id`, as the UDP channel of the connection to
+/// `peer_cid`: given to it only while that route is still its current one.
 pub(crate) fn load<R: Ratchet, T: PlatformOps>(
     session: CitadelSession<R, T>,
     session_cid: u64,
     peer_cid: u64,
+    route_id: u64,
     datagrams: UdpSplittableTypes,
     ticket: Ticket,
 ) {
@@ -27,7 +29,15 @@ pub(crate) fn load<R: Ratchet, T: PlatformOps>(
         peer_cid,
     };
     let addr = TargettedSocketAddr::new_invariant(NO_ADDR);
-    T::spawn_udp_socket_loader(session, target, datagrams, addr, ticket, None);
+    T::spawn_udp_socket_loader(
+        session,
+        target,
+        datagrams,
+        addr,
+        ticket,
+        Some(route_id),
+        None,
+    );
 }
 
 /// Starts what a standby that took a lost route needs: its datagram channel, when it has one.
@@ -43,8 +53,16 @@ pub(crate) fn after_standby<R: Ratchet, T: PlatformOps>(
         StandbyTook::Promoted(Some(parked)) => *parked,
     };
     if let Some(session_cid) = session.session_cid.get() {
+        let route_id = parked.route_id;
         let (datagrams, ticket) = parked.into_parts();
-        load(session.clone(), session_cid, peer_cid, datagrams, ticket);
+        load(
+            session.clone(),
+            session_cid,
+            peer_cid,
+            route_id,
+            datagrams,
+            ticket,
+        );
     }
     true
 }
@@ -66,8 +84,16 @@ pub(crate) fn settle_return<R: Ratchet, T: PlatformOps>(
     };
     drop(state);
     if let (Some(parked), Some(session_cid)) = (parked, session.session_cid.get()) {
+        let route_id = parked.route_id;
         let (datagrams, ticket) = parked.into_parts();
-        load(session.clone(), session_cid, peer_cid, datagrams, ticket);
+        load(
+            session.clone(),
+            session_cid,
+            peer_cid,
+            route_id,
+            datagrams,
+            ticket,
+        );
     }
     true
 }
