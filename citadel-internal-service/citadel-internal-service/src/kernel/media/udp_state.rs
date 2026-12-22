@@ -44,7 +44,13 @@ pub enum UdpState<R: Ratchet> {
     },
     /// The receive half is inside a live session's pump. The send half is
     /// retained here (it is Clone) so the pair can be re-parked on close.
-    Lent { tx: OutboundUdpSender },
+    /// `spare` holds the offers the call did not take, and any made while it runs (a link
+    /// dialled again under the call): if the call's channel ends, the next open races them
+    /// instead of finding nothing (live_offer.rs).
+    Lent {
+        tx: OutboundUdpSender,
+        spare: Vec<OneshotReceiver<UdpChannel<R>>>,
+    },
     /// No usable UDP path: the peer connected with UdpMode disabled, every offer
     /// was withdrawn, or the stream ended. Not terminal: the next open re-dials
     /// the link with UDP (requests/media/redial.rs), and the fresh handshake
@@ -115,11 +121,36 @@ impl<R: Ratchet> UdpState<R> {
         }
     }
 
+    /// An offer made while a call holds the transport: kept beside it, not dropped. `false`
+    /// when no call holds it, and the offer is given back.
+    pub fn offer_beside_call(
+        &mut self,
+        rx: OneshotReceiver<UdpChannel<R>>,
+    ) -> Result<(), OneshotReceiver<UdpChannel<R>>> {
+        match self {
+            Self::Lent { spare, .. } => {
+                spare.push(rx);
+                Ok(())
+            }
+            _ => Err(rx),
+        }
+    }
+
+    /// The state once a call's channel has ended: its spare offers to race, or no path at all.
+    pub fn after_channel_ended(spare: Vec<OneshotReceiver<UdpChannel<R>>>) -> Self {
+        if spare.is_empty() {
+            Self::Unavailable
+        } else {
+            Self::Pending(spare)
+        }
+    }
+
     /// How many offers are outstanding. Test seam.
     #[cfg(test)]
     pub fn pending_offers(&self) -> usize {
         match self {
             Self::Pending(offers) => offers.len(),
+            Self::Lent { spare, .. } => spare.len(),
             _ => 0,
         }
     }
@@ -200,6 +231,29 @@ mod tests {
 
         assert!(matches!(state, UdpState::Unavailable));
         assert_eq!(state.pending_offers(), 0);
+    }
+
+    #[test]
+    fn a_call_whose_channel_ended_races_the_offers_it_kept() {
+        let ended: UdpState<StackedRatchet> =
+            UdpState::after_channel_ended(vec![offer_rx(), offer_rx()]);
+        assert_eq!(
+            ended.pending_offers(),
+            2,
+            "the kept offers were not handed to the next open"
+        );
+        let none: UdpState<StackedRatchet> = UdpState::after_channel_ended(Vec::new());
+        assert!(matches!(none, UdpState::Unavailable));
+    }
+
+    #[test]
+    fn an_offer_beside_a_call_is_given_back_when_no_call_holds_the_transport() {
+        let mut idle: UdpState<StackedRatchet> = UdpState::Unavailable;
+        assert!(idle.offer_beside_call(offer_rx()).is_err());
+        let mut pending: UdpState<StackedRatchet> =
+            UdpState::from_optional_channel(Some(offer_rx()));
+        assert!(pending.offer_beside_call(offer_rx()).is_err());
+        assert_eq!(pending.pending_offers(), 1);
     }
 
     #[tokio::test]

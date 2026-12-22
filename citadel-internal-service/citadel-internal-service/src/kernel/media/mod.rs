@@ -24,6 +24,7 @@
 #[cfg(test)]
 mod delivers_tests;
 pub(crate) mod lane;
+mod live_offer;
 mod outbound;
 pub(crate) mod pump;
 #[cfg(test)]
@@ -35,9 +36,10 @@ mod tests;
 mod udp_state;
 
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
+pub use live_offer::{ended, first_live, live_halves, Halves};
 pub use outbound::{FragmentSink, MediaOutbound, Outgoing};
 pub use send_queue::Pushed;
-pub use udp_state::{first_delivered, LateOffer, UdpState};
+pub use udp_state::{LateOffer, UdpState};
 
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::MediaConfig;

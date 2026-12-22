@@ -908,7 +908,15 @@ impl<R: Ratchet> Connection<R> {
                 // A fresh UDP offer is adopted only between calls: a live call
                 // keeps the transport it is using, and an open mid-await keeps
                 // its `Opening` marker so its commit logic stays single-owner.
-                if peer.media.is_none() && !matches!(peer.udp, UdpState::Opening { .. }) {
+                if peer.media.is_some() {
+                    // A link dialled again under a call: its offer is kept beside the call,
+                    // not dropped. The call stays on the channel it has while that carries
+                    // sound (a crossed dial's second connection may be the one that loses);
+                    // once it does not, the open that follows races this offer.
+                    if let Some(rx) = udp_rx {
+                        drop(peer.udp.offer_beside_call(rx));
+                    }
+                } else if !matches!(peer.udp, UdpState::Opening { .. }) {
                     if let Some(rx) = udp_rx {
                         // APPENDED, not assigned. A simultaneous connect makes
                         // two peer connections and the SDK offers a UDP channel
@@ -949,7 +957,14 @@ impl<R: Ratchet> Connection<R> {
         };
         if let Some(call) = peer.media.as_mut() {
             let (tx, rx) = channel.split();
-            peer.udp = UdpState::Lent { tx: tx.clone() };
+            let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {
+                UdpState::Lent { spare, .. } => spare,
+                _ => Vec::new(),
+            };
+            peer.udp = UdpState::Lent {
+                tx: tx.clone(),
+                spare,
+            };
             call.rebind_transport(tx, rx, session_cid, peer_cid);
             return true;
         }
