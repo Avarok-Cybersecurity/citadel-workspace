@@ -73,7 +73,7 @@ export function toGraph(topology: WireTopology): TopologyGraph {
   const meId: string = coordinateKey(topology.my_node);
   const nodes: Map<string, GraphNode> = new Map([...found].map(([id, n]): [string, GraphNode] => [id, { ...n, reach: reachOf(n, meId, edges.values()) }]));
   return {
-    nodes, edges, meId, seq: topology.seq,
+    nodes, edges, meId, agentInstance: topology.agent_instance, seq: topology.seq,
     timestamp: Number(topology.timestamp), omittedPeers: topology.omitted_peers,
     policy: topology.policy == null ? null : new Map(topology.policy.classes.map((c) => [CLASS_OF[c.traffic_class], { order: [...c.order], floor: { ...c.floor } }])),
   };

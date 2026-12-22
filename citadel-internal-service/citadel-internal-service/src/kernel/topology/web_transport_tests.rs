@@ -56,6 +56,7 @@ fn graph(view: Option<StandbyView>, granted_relay: bool) -> Built {
     });
     build(Snapshot {
         policy: None,
+        agent_instance: 7,
         seq: 1,
         timestamp_ms: 0,
         me: MeView {

@@ -102,7 +102,12 @@ export interface SampleExtras {
   policy?: PathPolicyReport | null;
   breaches?: { [K in 'alex' | 'sam' | 'priya']?: ClassBreaches[] };
   relays?: { [K in 'txe' | 'txu' | 'turn']?: SampleRelayAddress };
+  /** The agent run that wrote the snapshot. */
+  agentInstance?: bigint;
 }
+
+/** One agent run for every sample that does not say otherwise, as one agent writes a session's snapshots. */
+const SAMPLE_AGENT_INSTANCE = 7n;
 
 export function sampleTopology(seq: bigint, timestamp: number, links: readonly Link[] = sampleLinks(), extras: SampleExtras = {}): WireTopology {
   const nodes: Record<string, WireNode> = {};
@@ -123,7 +128,7 @@ export function sampleTopology(seq: bigint, timestamp: number, links: readonly L
     if (at !== undefined) Object.assign(nodes[relay], { relay_address: at.address, relay_ips: at.ips });
   }
   const { me, ...rest } = nodes;
-  return { schema_version: 1, seq, my_node: me, nodes: Object.values(rest), timestamp: BigInt(timestamp), omitted_peers: 0, policy: extras.policy ?? null };
+  return { schema_version: 1, agent_instance: extras.agentInstance ?? SAMPLE_AGENT_INSTANCE, seq, my_node: me, nodes: Object.values(rest), timestamp: BigInt(timestamp), omitted_peers: 0, policy: extras.policy ?? null };
 }
 
 /** A selection naming the sample's nodes by id; `hops` are the relays between me and the peer. */

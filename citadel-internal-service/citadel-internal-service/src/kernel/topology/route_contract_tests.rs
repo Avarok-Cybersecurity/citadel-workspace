@@ -46,6 +46,7 @@ fn a_selection_walks_from_this_device_to_the_peer() {
 fn snapshot_with_my_nat(nat: Option<NatClass>) -> Built {
     build(Snapshot {
         policy: None,
+        agent_instance: 7,
         seq: 1,
         timestamp_ms: 0,
         me: MeView {

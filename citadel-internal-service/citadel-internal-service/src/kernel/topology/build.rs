@@ -7,6 +7,7 @@ use super::edges::{c2s_edge, direct_edge, relay_edge, server_relay_edge, turn_ed
 use super::layout::{label_identity, Layout, ME};
 use super::nodes::{infrastructure, metadata, peer_node, relay_node};
 use super::policy::Policy;
+pub(crate) use super::route_nodes::RouteNodes;
 use citadel_internal_service_types::{
     Coordinate, EdgeTransport, LinkWeight, LiveNetworkTopology, NetworkTopologicalNode, NodeKind,
     NodeOperator, NodePlatform, RelayReport, RouteHop, TOPOLOGY_SCHEMA_VERSION,
@@ -23,6 +24,7 @@ const SERVER_IDENTITY: u64 = u64::MAX;
 pub(crate) struct Snapshot {
     /// The policy the session's selection follows, once a connection has one.
     pub(crate) policy: Option<Policy>,
+    pub(crate) agent_instance: u64,
     pub(crate) seq: u64,
     pub(crate) timestamp_ms: i64,
     pub(crate) me: MeView,
@@ -66,25 +68,6 @@ pub(crate) struct PeerView {
     pub(crate) webrtc: bool,
 }
 
-/// Where a peer's route runs: the peer's node and the nodes between.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RouteNodes {
-    pub(crate) peer: Coordinate,
-    pub(crate) hops: Vec<Coordinate>,
-}
-
-impl RouteNodes {
-    /// The route's nodes as a selection names them (`PathSelection::hops`): this device, the
-    /// nodes between, the peer.
-    pub(crate) fn walk(&self) -> Vec<Coordinate> {
-        let mut walk = Vec::with_capacity(self.hops.len() + 2);
-        walk.push(ME);
-        walk.extend(&self.hops);
-        walk.push(self.peer);
-        walk
-    }
-}
-
 pub(crate) struct Built {
     pub(crate) topology: LiveNetworkTopology<LinkWeight>,
     pub(crate) routes: BTreeMap<u64, RouteNodes>,
@@ -93,6 +76,7 @@ pub(crate) struct Built {
 pub(crate) fn build(snapshot: Snapshot) -> Built {
     let Snapshot {
         policy,
+        agent_instance,
         seq,
         timestamp_ms,
         me,
@@ -224,6 +208,7 @@ pub(crate) fn build(snapshot: Snapshot) -> Built {
     }
     let topology = LiveNetworkTopology {
         schema_version: TOPOLOGY_SCHEMA_VERSION,
+        agent_instance,
         seq,
         my_node,
         nodes,

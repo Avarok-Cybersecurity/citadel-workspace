@@ -51,6 +51,7 @@ pub(super) fn graph(peers: Vec<PeerView>) -> Built {
 pub(super) fn graph_with(peers: Vec<PeerView>, standby: Vec<StandbyRelay>) -> Built {
     build(Snapshot {
         policy: Some((PathRanking::OWNER_DEFAULT, PathSwitchConfig::OWNER_DEFAULT)),
+        agent_instance: 7,
         seq: 1,
         timestamp_ms: 0,
         me: MeView {

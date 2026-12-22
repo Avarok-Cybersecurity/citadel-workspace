@@ -132,6 +132,7 @@ impl<R: Ratchet> Sources<R> {
         let policy = cells.iter().find_map(|(_, cell)| cell.path_policy());
         let snapshot = Snapshot {
             policy,
+            agent_instance: self.state().instance(),
             seq: self.state().next_seq(),
             timestamp_ms,
             me,

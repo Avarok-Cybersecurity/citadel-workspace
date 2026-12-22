@@ -73,6 +73,8 @@ export interface TopologyGraph {
   nodes: ReadonlyMap<string, GraphNode>;
   edges: ReadonlyMap<string, GraphEdge>;
   meId: string;
+  /** The agent run that wrote the snapshot; `seq` orders snapshots of one run only. */
+  agentInstance: bigint;
   seq: bigint;
   /** Unix ms. */
   timestamp: number;
