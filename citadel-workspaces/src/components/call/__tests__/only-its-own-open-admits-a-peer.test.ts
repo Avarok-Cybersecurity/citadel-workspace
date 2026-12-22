@@ -19,6 +19,7 @@ import { CALL_MEDIA_MOVED, useInboundMedia } from '../use-inbound-media';
 import { eventEmitter } from '@/lib/event-emitter';
 import { callIdentity } from '@/lib/call/identity/call-identity';
 import type { CallSession } from '@/lib/call/call-session';
+import { CALL_TRACK_SCREEN } from '@/types/p2p-commands';
 
 vi.mock('@/lib/p2p/current-cid', () => ({
   getCurrentCid: vi.fn(async (): Promise<bigint> => 7n),
@@ -60,6 +61,17 @@ describe('a peer\'s frames', () => {
     eventEmitter.emit('websocket-message', opened('issued-here'));
     eventEmitter.emit('websocket-message', frame());
     expect(acceptFrame).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('are rendered on every track once admitted: a shared screen is not a second admission', async () => {
+    const { acceptFrame, unmount } = await mounted();
+    callIdentity.issued('issued-here-screen');
+    eventEmitter.emit('websocket-message', opened('issued-here-screen'));
+    const screen: Record<string, unknown> = frame();
+    (screen.MediaFrameNotification as { track: number }).track = CALL_TRACK_SCREEN;
+    eventEmitter.emit('websocket-message', screen);
+    expect(acceptFrame).toHaveBeenCalledWith(PEER, expect.objectContaining({ track: CALL_TRACK_SCREEN }));
     unmount();
   });
 
