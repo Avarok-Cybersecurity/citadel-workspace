@@ -1,5 +1,32 @@
 //! Cutting a UDP path at the OS level, for the tests that lose a direct route on purpose.
 
+/// How nextest says it runs every test in a process of its own. The killers below act on every
+/// UDP socket in the process, so they are only safe where the process holds one test: under plain
+/// `cargo test` the binary's tests are threads of one process, and a kill reaches the sockets of
+/// whichever test is mid-handshake beside it (#525's aborts).
+#[cfg(unix)]
+const ONE_TEST_PER_PROCESS: &str = "process-per-test";
+
+/// Whether a process whose nextest execution mode is `mode` holds only the running test.
+#[cfg(unix)]
+pub fn holds_only_this_test(mode: Option<&str>) -> Result<(), String> {
+    match mode {
+        Some(ONE_TEST_PER_PROCESS) => Ok(()),
+        other => Err(format!(
+            "this test kills UDP sockets process-wide, so it runs only in a process of its own \
+             (`cargo nextest run`); NEXTEST_EXECUTION_MODE is {other:?}"
+        )),
+    }
+}
+
+#[cfg(unix)]
+fn assert_only_this_test() {
+    let mode = std::env::var("NEXTEST_EXECUTION_MODE").ok();
+    if let Err(refusal) = holds_only_this_test(mode.as_deref()) {
+        panic!("{refusal}");
+    }
+}
+
 /// Cuts a UDP path at the OS level: every descriptor in this process bound to `addr`'s port
 /// is atomically replaced (`dup2`) by a fresh, unregistered socket on another port. The owner
 /// keeps its descriptor number but nothing arrives on it again, and what it sends leaves from
@@ -13,6 +40,7 @@ pub fn kill_udp_socket(addr: std::net::SocketAddr) -> usize {
 /// [`kill_udp_socket`] for every UDP socket bound to `ip` itself, whatever its port.
 #[cfg(unix)]
 pub fn kill_udp_sockets_at(ip: std::net::IpAddr) -> usize {
+    assert_only_this_test();
     kill_udp_sockets(ip, |bound| bound.ip() == ip)
 }
 
@@ -80,4 +108,19 @@ fn kill_udp_sockets(ip: std::net::IpAddr, chosen: impl Fn(std::net::SocketAddr) 
         replaced += 1;
     }
     replaced
+}
+
+#[cfg(all(test, unix))]
+mod process_guard_tests {
+    use super::holds_only_this_test;
+
+    #[test]
+    fn a_socket_kill_runs_only_in_a_process_of_its_own() {
+        assert_eq!(holds_only_this_test(Some("process-per-test")), Ok(()));
+        assert!(
+            holds_only_this_test(None).is_err(),
+            "plain cargo test shares the process"
+        );
+        assert!(holds_only_this_test(Some("process-per-test-group")).is_err());
+    }
 }
