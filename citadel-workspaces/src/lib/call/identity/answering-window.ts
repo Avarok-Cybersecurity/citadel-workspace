@@ -19,9 +19,7 @@ import type { CallManagerInternals } from '../call-manager-internals';
 import type { CallState } from '../call-state';
 import { closeIfFinished } from '../media-session-lifecycle';
 import { callIdentity, type CallIdentity } from './call-identity';
-
-/** Emitted when this window stood down because the caller named another as the one that answered. */
-export const CALL_ANSWERED_ELSEWHERE: 'call:answered-elsewhere' = 'call:answered-elsewhere';
+import { CALL_ANSWERED_ELSEWHERE } from './identity-events';
 
 type Accept = Extract<CallSignalPayload, { kind: 'CallAccept' }>;
 type Answered = Extract<CallSignalPayload, { kind: 'CallAnswered' }>;

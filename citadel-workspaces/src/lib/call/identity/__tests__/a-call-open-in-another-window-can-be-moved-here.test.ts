@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { eventEmitter } from '@/lib/event-emitter';
 import { callIdentity } from '../call-identity';
-import { CALL_HELD_ELSEWHERE } from '../held-elsewhere';
+import { CALL_HELD_ELSEWHERE } from '../identity-events';
 import { OWNED_BY_ANOTHER_WINDOW } from '../outgoing-stamp';
 import { accept, CALL, harness, ME, PEER, ringingOut, type Harness } from './call-harness';
 

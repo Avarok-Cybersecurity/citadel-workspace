@@ -14,7 +14,8 @@ import { paintHarnessLook } from '../harness-look';
 import { Toaster } from '@/components/ui/sonner';
 import { CallElsewhereNotice } from '@/components/call/CallElsewhereNotice';
 import { eventEmitter } from '@/lib/event-emitter';
-import { CALL_MOVE_HERE, markHeldElsewhere, MOVED_TO_ANOTHER_WINDOW_NOTICE } from '@/lib/call/identity/held-elsewhere';
+import { markHeldElsewhere } from '@/lib/call/identity/held-elsewhere';
+import { CALL_MOVE_HERE, MOVED_TO_ANOTHER_WINDOW_NOTICE } from '@/lib/call/identity/identity-events';
 
 const PEER: bigint = 2n;
 

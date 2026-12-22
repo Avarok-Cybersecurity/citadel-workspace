@@ -11,8 +11,8 @@
  * Removing the `senderHolds` line from deliverRelayedFrame fails the first two cases.
  */
 import { describe, it, expect, vi, type Mock } from 'vitest';
-import { deliverRelayedFrame, installMediaFrameRelay, mayRelayAs, MEDIA_FRAME_OUT, type MediaFrameSink, type RelayedFrame } from '../media-frame-relay';
-import { callIdentity } from '@/lib/call/identity/call-identity';
+import { deliverRelayedFrame, installMediaFrameRelay, mayRelayAs, MEDIA_FRAME_OUT, RELAY_REFUSED, type MediaFrameSink, type RelayedFrame } from '../media-frame-relay';
+import { eventEmitter } from '@/lib/event-emitter';
 
 const frame: RelayedFrame = { cid: 11n, peerCid: 22n, track: 1, kind: 0, timestamp: 5, flags: 0, payload: new Uint8Array([1]), repeat: false };
 
@@ -36,9 +36,12 @@ function leaderHearing(registered: bigint | null | undefined): Mock {
 
 describe('a relayed frame', () => {
   it('is not sent for a session the registry has its sender not holding', () => {
-    const before: number = callIdentity.counted('relay_refused');
+    const said: Mock = vi.fn();
+    const off: () => void = eventEmitter.on(RELAY_REFUSED, said);
     expect(leaderHearing(99n)).not.toHaveBeenCalled();
-    expect(callIdentity.counted('relay_refused')).toBe(before + 1);
+    // Said for the call code to count (use-inbound-media.ts): this module loads with the landing page.
+    expect(said).toHaveBeenCalledTimes(1);
+    off();
   });
 
   it('is not sent when whoever vouches for the sender says no', () => {

@@ -11,8 +11,9 @@
  * third and fourth cases.
  */
 import { describe, it, expect } from 'vitest';
-import { callIdentity } from '../call-identity';
-import { signalRefusal } from '../signal-gate';
+import { callIdentity, type NotForThisCall } from '../call-identity';
+import { signalRefusal, type SignalInQuestion } from '../signal-gate';
+import type { CallSignalPayload } from '@/types/p2p-commands';
 import { accept, CALL, harness, invited, ME, PEER, ringingOut, type Harness } from './call-harness';
 import type { CallState } from '../../call-state';
 
@@ -62,8 +63,8 @@ describe('a call signal', () => {
 
   it('is judged in order: whose account, which call, which sender', () => {
     const state: CallState = { callId: CALL, participants: new Map([[PEER, {}]]) } as unknown as CallState;
-    const beat = { kind: 'CallHeartbeat', call_id: CALL } as const;
-    const ask = (over: Partial<Parameters<typeof signalRefusal>[0]>) =>
+    const beat: CallSignalPayload = { kind: 'CallHeartbeat', call_id: CALL };
+    const ask = (over: Partial<SignalInQuestion>): NotForThisCall | null =>
       signalRefusal({ to: ME, selfCid: ME, from: PEER, signal: beat, state, ...over });
     expect(ask({})).toBeNull();
     expect(ask({ to: ANOTHER_ACCOUNT })).toBe('wrong_recipient');

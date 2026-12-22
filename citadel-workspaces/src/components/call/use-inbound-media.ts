@@ -26,6 +26,7 @@ import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { isByteArray } from '@/lib/utils/encoding-utils';
 import { callIdentity } from '@/lib/call/identity/call-identity';
 import { MOVED_TO_ANOTHER_WINDOW } from '@/lib/call/identity/outgoing-stamp';
+import { RELAY_REFUSED } from '@/lib/multi-instance/media-frame-relay';
 
 /** Emitted when the agent says this window's media session with a peer went to another window. */
 export const CALL_MEDIA_MOVED: 'call:media-moved' = 'call:media-moved';
@@ -164,8 +165,10 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
       if (dropped && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkFellBehind(dropped.track, Date.now());
     };
     eventEmitter.on('websocket-message', onMessage);
+    const offRelayRefused: () => void = eventEmitter.on(RELAY_REFUSED, (): void => callIdentity.count('relay_refused'));
     return (): void => {
       disposed = true;
+      offRelayRefused();
       window.clearInterval(cidTimer);
       eventEmitter.off('websocket-message', onMessage);
     };

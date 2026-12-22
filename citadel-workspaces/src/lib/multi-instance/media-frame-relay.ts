@@ -16,9 +16,12 @@
  */
 
 import type { WireFrame } from '@/lib/call/frame-codec';
-import { callIdentity } from '@/lib/call/identity/call-identity';
+import { eventEmitter } from '@/lib/event-emitter';
 
 export const MEDIA_FRAME_OUT: 'media-frame-out' = 'media-frame-out';
+/** Emitted when a relayed frame is refused. Said, not counted here: this module loads with the
+ *  landing page, and the call code that keeps the count does not (use-inbound-media.ts). */
+export const RELAY_REFUSED: 'call:relay-refused' = 'call:relay-refused';
 
 /** A frame and who sends it: `cid` is the follower's own session, never the leader's. */
 export type RelayedFrame = WireFrame & { cid: bigint; peerCid: bigint; repeat: boolean };
@@ -95,7 +98,7 @@ export function deliverRelayedFrame(
   if (!frame) return;
   // A frame is put on the socket only for a session its sender holds: this socket serves every
   // session in the browser, and the frame names the one it goes out as.
-  if (!senderHolds(frame.cid)) return callIdentity.count('relay_refused');
+  if (!senderHolds(frame.cid)) return void eventEmitter.emit(RELAY_REFUSED, {});
   try {
     sink.sendMediaFrame(frame.cid, frame.peerCid, frame.track, frame.kind, frame.timestamp, frame.flags, frame.payload, frame.repeat);
   } catch {

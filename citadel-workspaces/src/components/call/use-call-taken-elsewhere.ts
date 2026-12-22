@@ -9,10 +9,9 @@ import { instanceChannel } from '@/lib/multi-instance';
 import { CALL_TAKEN, readCallTaken, standsDown, type CallTaken } from '@/lib/call/call-taken-elsewhere';
 import type { CallManager } from '@/lib/call/call-manager';
 import type { CallState } from '@/lib/call/call-state';
-import { CALL_ANSWERED_ELSEWHERE } from '@/lib/call/identity/answering-window';
 import { callIdentity } from '@/lib/call/identity/call-identity';
 import { onMediaMoved, type MovedOutcome } from '@/lib/call/identity/media-moved';
-import { CALL_MOVE_HERE, MOVED_TO_ANOTHER_WINDOW_NOTICE } from '@/lib/call/identity/held-elsewhere';
+import { CALL_ANSWERED_ELSEWHERE, CALL_MOVE_HERE, MOVED_TO_ANOTHER_WINDOW_NOTICE } from '@/lib/call/identity/identity-events';
 import { CALL_MEDIA_MOVED } from './use-inbound-media';
 
 export const ANSWERED_ELSEWHERE: string = 'This call was answered in another Citadel tab.';

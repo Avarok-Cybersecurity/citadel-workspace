@@ -7,7 +7,7 @@ import { MonitorSmartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { eventEmitter } from '@/lib/event-emitter';
 import { callIdentity } from '@/lib/call/identity/call-identity';
-import { CALL_HELD_ELSEWHERE, CALL_MOVE_HERE, MOVE_IT_HERE, OPEN_IN_ANOTHER_WINDOW } from '@/lib/call/identity/held-elsewhere';
+import { CALL_HELD_ELSEWHERE, CALL_MOVE_HERE, MOVE_IT_HERE, OPEN_IN_ANOTHER_WINDOW } from '@/lib/call/identity/identity-events';
 
 export function CallElsewhereNotice(): JSX.Element | null {
   const [held, setHeld] = useState<boolean>((): boolean => callIdentity.peersHeldElsewhere().length > 0);

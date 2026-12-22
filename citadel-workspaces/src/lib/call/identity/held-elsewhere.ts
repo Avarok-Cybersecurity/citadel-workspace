@@ -9,15 +9,7 @@
  */
 import { eventEmitter } from '@/lib/event-emitter';
 import { callIdentity, type CallIdentity } from './call-identity';
-
-/** Emitted whenever the set of peers held elsewhere changes. */
-export const CALL_HELD_ELSEWHERE: 'call:held-elsewhere' = 'call:held-elsewhere';
-/** Emitted by the notice's button: this window takes the call's media over. */
-export const CALL_MOVE_HERE: 'call:move-here' = 'call:move-here';
-
-export const OPEN_IN_ANOTHER_WINDOW: string = 'This call is open in another window.';
-export const MOVE_IT_HERE: string = 'Move it here';
-export const MOVED_TO_ANOTHER_WINDOW_NOTICE: string = 'This call moved to another Citadel window.';
+import { CALL_HELD_ELSEWHERE } from './identity-events';
 
 /** Records that `peer`'s session is, or is no longer, held by another window, and says so. */
 export function markHeldElsewhere(peer: bigint, held: boolean, identity: CallIdentity = callIdentity): void {
