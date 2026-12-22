@@ -101,3 +101,19 @@ export class ReconnectBackoff {
     this.failures = lived >= this.policy.stableAfterMs ? 0 : this.failures + 1;
   }
 }
+
+/**
+ * `open`, for a request: one refused inside the backoff's window waits it out, once, and tries again
+ * then, when the leader's own reconnect is also due (leader-reconnect.ts). A request made in the
+ * window therefore waits for the next attempt rather than failing on the spacing between attempts,
+ * which says nothing to the person; a second refusal (another attempt failed first) is thrown.
+ */
+export async function openOnceTheWindowCloses(open: () => Promise<void>, sleep: (ms: number) => Promise<void>): Promise<void> {
+  try {
+    await open();
+  } catch (error: unknown) {
+    if (!(error instanceof ReconnectDeferredError)) throw error;
+    await sleep(error.retryInMs);
+    await open();
+  }
+}
