@@ -128,7 +128,7 @@ async fn a_member_gets_the_key_and_registers_and_unregisters_their_own_device() 
 
     let key = ask(&kernel, "alice", WorkspaceProtocolRequest::GetPushKey).await;
     assert!(
-        matches!(&key, WorkspaceProtocolResponse::PushKey { application_server_key, wake_verifying_key } if application_server_key == KEY && *wake_verifying_key == wake_key()),
+        matches!(&key, WorkspaceProtocolResponse::PushKey { application_server_key, wake_verifying_key } if application_server_key == KEY && *wake_verifying_key == Some(wake_key())),
         "{key:?}"
     );
     let registered = ask(&kernel, "alice", register("alice", "https://push/1")).await;

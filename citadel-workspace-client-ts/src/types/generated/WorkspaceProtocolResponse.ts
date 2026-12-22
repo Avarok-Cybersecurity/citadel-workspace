@@ -106,9 +106,10 @@ revfs_storage_quota_mb: bigint,
 request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "PushKey": { application_server_key: string, 
 /**
  * The server's ML-DSA-44 wake key, base64url: what a device checks each notice's
- * signature with. Learned here, over the session, never fetched over plain TLS.
+ * signature with. Learned here, over the session, never fetched over plain TLS. Absent
+ * from a server built before wake notices, whose answer must still decode.
  */
-wake_verifying_key: string, } } | { "PushTargetRegistered": { device_id: string, } } | { "PushTargetUnregistered": { device_id: string, } } | { "PushUnavailable": { reason: string, } } | { "Answered": { request_id: bigint, digest: string, } } | { "NewFeatures": { show_update: boolean, } } | { "SignInSettings": SignInSettings } | { "BillingPortal": BillingPortalAnswer } | { "UpgradeCheckout": UpgradeCheckoutAnswer } | { "Node": DomainNode } | { "Nodes": Array<DomainNode> } | { "TreeStructure": { root: TreeNode, } } | { "TreeSchema": TreeSchema } | { "NodeTypes": Array<CustomNodeType> } | { "NodeDeleted": { node_id: string, 
+wake_verifying_key?: string, } } | { "PushTargetRegistered": { device_id: string, } } | { "PushTargetUnregistered": { device_id: string, } } | { "PushUnavailable": { reason: string, } } | { "Answered": { request_id: bigint, digest: string, } } | { "NewFeatures": { show_update: boolean, } } | { "SignInSettings": SignInSettings } | { "BillingPortal": BillingPortalAnswer } | { "UpgradeCheckout": UpgradeCheckoutAnswer } | { "Node": DomainNode } | { "Nodes": Array<DomainNode> } | { "TreeStructure": { root: TreeNode, } } | { "TreeSchema": TreeSchema } | { "NodeTypes": Array<CustomNodeType> } | { "NodeDeleted": { node_id: string, 
 /**
  * IDs of child nodes that were also deleted (if cascade was true)
  */

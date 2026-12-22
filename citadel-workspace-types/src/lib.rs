@@ -867,8 +867,11 @@ pub enum WorkspaceProtocolResponse {
     PushKey {
         application_server_key: String,
         /// The server's ML-DSA-44 wake key, base64url: what a device checks each notice's
-        /// signature with. Learned here, over the session, never fetched over plain TLS.
-        wake_verifying_key: String,
+        /// signature with. Learned here, over the session, never fetched over plain TLS. Absent
+        /// from a server built before wake notices, whose answer must still decode.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        wake_verifying_key: Option<String>,
     },
 
     /// The device's subscription is stored.
