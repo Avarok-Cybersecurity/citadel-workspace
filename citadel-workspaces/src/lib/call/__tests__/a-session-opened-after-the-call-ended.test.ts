@@ -24,6 +24,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openSessionFor } from '../media-session-lifecycle';
 import type { CallManagerInternals } from '../call-manager-internals';
+import { NO_CALL_HEALTH } from './no-call-health';
 import type { CallState, CallEvent } from '../call-state';
 
 const PEER: bigint = 900n;
@@ -54,6 +55,8 @@ function harness(): Harness {
       closeSession: async (cid: bigint): Promise<void> => { closed.push(cid); },
     },
     openSessions: new Set<bigint>(),
+    // An opened session is counted for the readout; these tests are not about the count.
+    health: NO_CALL_HEALTH,
     openingSessions: new Map<bigint, Promise<void>>(),
     now: (): number => 0,
     getState: (): CallState | null => state(),

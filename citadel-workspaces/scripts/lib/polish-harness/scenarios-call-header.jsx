@@ -145,6 +145,7 @@ function HealthDialog() {
     snapshot: { micLevel: 0.31, micPeak: 0.42, micFormat: { sampleRate: 48000, channels: 1 }, micSilent: false, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [{
       peer: 2n, sent: { audio: 50, video: 30 }, received: { audio: 50, video: 30 }, decodedAudio: 50, soundSilent: false, audioDecodeErrors: 0, lastAudioDecodeError: null,
       theyReceive: { audio: 0, video: 30 }, theySend: { audio: 50, video: 30 }, theirPlayback: 'playing',
+      sendRefusals: 0, lastSendRefusal: null, sessionOpens: 1, lastSessionOpenAt: 1000, gaps: 0,
     }] },
   };
   const nameOf = () => 'alejandro';
