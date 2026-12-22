@@ -21,7 +21,9 @@ wasm-pack test --headless --chrome --release \
   -- --locked --no-default-features --test wasm_p2p_connect
 
 # Built with nat-lab: the warm standby opens only in the release the lab build claims.
+# The runner's own timeout (20 s by default) must outlast the test's bounds, which sum to about
+# 270 s, so a stalled step fails on its own assertion rather than as an unnamed runner timeout.
 echo "Running the WASM warm-standby test in headless Chrome..."
-wasm-pack test --headless --chrome --release \
+WASM_BINDGEN_TEST_TIMEOUT=300 wasm-pack test --headless --chrome --release \
   -- --locked --no-default-features --features nat-lab --test wasm_p2p_standby
 echo "WASM P2P integration tests passed!"
