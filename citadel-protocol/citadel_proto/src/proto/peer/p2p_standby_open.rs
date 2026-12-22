@@ -35,10 +35,15 @@ fn exchanges_between(transport: &PathTransport, own: Option<u32>, peer: Option<u
 
 /// The plan of a standby attempt: `plan`'s relay steps alone. `None` when it has none.
 pub(crate) fn standby_plan(plan: &P2pPlan) -> Option<P2pPlan> {
+    plan_of(plan, |stage| stage == PathStage::Turn)
+}
+
+/// `plan` with only the steps whose stage `keep` accepts. `None` when none is left.
+pub(crate) fn plan_of(plan: &P2pPlan, keep: impl Fn(PathStage) -> bool) -> Option<P2pPlan> {
     let steps: Vec<_> = plan
         .steps
         .iter()
-        .filter(|timed| timed.step.stage() == PathStage::Turn)
+        .filter(|timed| keep(timed.step.stage()))
         .cloned()
         .collect();
     (!steps.is_empty()).then(|| P2pPlan {

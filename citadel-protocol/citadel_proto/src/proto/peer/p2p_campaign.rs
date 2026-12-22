@@ -50,11 +50,12 @@ use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStre
 use crate::proto::peer::p2p_outcome::{
     OutcomeContext, PathAttemptOutcome, PeerPathOutcome, StageFailure,
 };
-use crate::proto::peer::p2p_path::CampaignEndGuard;
+use crate::proto::peer::p2p_path::{CampaignEndGuard, P2pPath};
 use crate::proto::peer::p2p_plan::P2pPlan;
 use crate::proto::peer::p2p_rearm;
 use crate::proto::peer::p2p_release;
 use crate::proto::peer::p2p_retry::{wait_for_shared_fall_back, Retry, RetryEnd, Schedule};
+use crate::proto::peer::p2p_return;
 use crate::proto::peer::p2p_standby_open;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
@@ -267,6 +268,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             let plan = match carried_as {
                 CarriedAs::Route => Some(plan),
                 CarriedAs::Standby => p2p_standby_open::standby_plan(&plan),
+                CarriedAs::Return => p2p_return::return_plan(&plan),
             };
             let peer_nat_info = peer_nat_info.clone();
             let endpoint_ratchet = endpoint_ratchet.clone();
@@ -322,6 +324,20 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             }
             std::future::pending::<std::convert::Infallible>().await
         };
+        // A pair whose direct route was replaced by its standby moves back once one works again.
+        let leads = session_cid.is_some_and(|cid| super::pair_role::leads(cid, peer_cid));
+        let back_to_direct = || async {
+            let on_direct = cell.get() == P2pPath::Direct;
+            if on_direct && p2p_standby_open::exchanges(&transport, peer_protocol_version) {
+                p2p_return::back_to_direct(&app, &cell, peer_cid, leads, || async {
+                    let punched = punch(Instant::now(), udp_mode, CarriedAs::Return).await;
+                    punched.is_some_and(|report| report.route.is_some())
+                })
+                .await;
+                return;
+            }
+            std::future::pending::<()>().await
+        };
 
         let slot = cell.rearm();
         let retry = Retry {
@@ -346,6 +362,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
                     fell_back = wait_for_shared_fall_back(&cell, &app, &cut) => fell_back,
                     never = p2p_release::release_when_due(&cell, &cut) => match never {},
                     never = standby() => match never {},
+                    () = back_to_direct() => continue,
                 };
                 if !fell_back {
                     return;

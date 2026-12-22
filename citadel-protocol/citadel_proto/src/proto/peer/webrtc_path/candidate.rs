@@ -164,16 +164,12 @@ where
     };
     let datagrams = super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
     match carried_as {
-        CarriedAs::Route => {
+        CarriedAs::Route | CarriedAs::Return => {
             super::datagrams::load(session, session_cid, peer_cid, datagrams, ticket);
         }
         // The connection's datagram channel is its route's: a standby's waits for its promotion.
         CarriedAs::Standby => {
-            let parked = StandbyDatagrams {
-                route_id,
-                datagrams,
-                ticket,
-            };
+            let parked = StandbyDatagrams::new(route_id, datagrams, ticket);
             inner_mut_state!(session.state_container).park_standby_datagrams(peer_cid, parked);
         }
     }

@@ -25,6 +25,9 @@ pub(crate) enum CarriedAs {
     Route,
     /// The connection's warm standby, beside its route (`state_container::live_standby`).
     Standby,
+    /// The connection's route in place of the relayed one that replaced a lost direct route
+    /// (`peer::p2p_return`).
+    Return,
 }
 
 /// A candidate, or the route it became: where it is, and how its answers and its end arrive.
@@ -68,6 +71,7 @@ pub(super) async fn promote_when_proven<R: Ratchet, T: PlatformOps>(
         Ok(probe) => match carried_as {
             CarriedAs::Route => attach(session, remote, &route).map(|()| probe),
             CarriedAs::Standby => keep(session, remote, &route).map(|()| probe),
+            CarriedAs::Return => take_back(session, remote, &route).map(|()| probe),
         },
         Err(failure) => Err(failure),
     };
@@ -148,6 +152,17 @@ fn attach<R: Ratchet, T: PlatformOps>(
         endpoint.p2p_path.set(route.path);
     }
     Ok(())
+}
+
+/// Moves the connection back onto a proven route, off the one it is on.
+fn take_back<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    remote: DirectP2PRemote,
+    route: &ProbedRoute,
+) -> Result<(), StageFailure> {
+    let moved =
+        inner_mut_state!(session.state_container).return_onto(route.peer_cid, remote, route.path);
+    moved.then_some(()).ok_or(StageFailure::AttachFailed)
 }
 
 /// Keeps a proven route as the connection's warm standby.

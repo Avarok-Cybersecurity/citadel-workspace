@@ -1,7 +1,9 @@
 //! Two in-page clients on a direct WebRTC route keep a relayed one warm beside it, and when the
 //! direct route is lost the connection moves onto the relayed one at once: its path goes from
 //! Direct to Turn and never reads ServerRelay, the standby's datagram channel becomes the
-//! connection's UDP channel, and a call's media streams over it.
+//! connection's UDP channel, and a call's media streams over it. Once the direct route works
+//! again the connection moves back onto it, make-before-break, still never on ServerRelay, and
+//! keeps a fresh standby beside it.
 //!
 //! The direct route's loss is the one thing a single headless Chrome cannot cause on the
 //! network, so each client's WebRTC host is the production `PageRtcHost` behind a
@@ -15,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use citadel_io::tokio::sync::oneshot;
-use citadel_sdk::media::{MediaEndpoint, MediaTransportKind};
+use citadel_sdk::media::{MediaEndpoint, MediaReceiver, MediaTransportKind};
 use citadel_sdk::prefabs::client::peer_connection::PeerConnectionKernel;
 use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
 use citadel_sdk::prelude::*;
@@ -55,9 +57,8 @@ async fn within<T>(what: &str, bound: Duration, fut: impl std::future::Future<Ou
 }
 
 /// Waits until the connection keeps a relayed standby beside its direct route.
-async fn standby_kept(channel: &PeerChannel<StackedRatchet>) {
+async fn standby_kept(cell: &P2pPathCell) {
     within("a relayed standby kept", BOUND, async {
-        let cell = channel.p2p_path_cell();
         while cell.warm_standby() != Some(P2pPath::Turn) {
             citadel_io::time::sleep(Duration::from_millis(100)).await;
         }
@@ -65,10 +66,10 @@ async fn standby_kept(channel: &PeerChannel<StackedRatchet>) {
     .await
 }
 
-/// Follows the path after the cut: it must reach Turn without ever reading ServerRelay.
-async fn moves_onto_the_standby(channel: &PeerChannel<StackedRatchet>) {
-    let mut changes = channel.path_changes();
-    within("the path moved onto the standby", PROMPTLY, async {
+/// Follows the path until it reads `to`, within `bound`; it must never read ServerRelay.
+async fn moves_onto(cell: &P2pPathCell, to: P2pPath, bound: Duration) {
+    let mut changes = cell.subscribe();
+    within(&format!("the path moved onto {to:?}"), bound, async {
         loop {
             let path = changes.borrow_and_update().path;
             assert_ne!(
@@ -76,7 +77,7 @@ async fn moves_onto_the_standby(channel: &PeerChannel<StackedRatchet>) {
                 P2pPath::ServerRelay,
                 "the connection fell to the server relay"
             );
-            if path == P2pPath::Turn {
+            if path == to {
                 return;
             }
             changes.changed().await.expect("the connection is live");
@@ -87,7 +88,9 @@ async fn moves_onto_the_standby(channel: &PeerChannel<StackedRatchet>) {
 
 /// One end: waits for its direct route and the relayed standby beside it, cuts the direct route
 /// when it is `cutter`'s end, follows the move onto the standby, and then carries a call over the
-/// standby's datagram channel: `sends` streams the media, the other end receives it.
+/// standby's datagram channel: `sends` streams the media, the other end receives it. Then, the
+/// direct route working again, follows the move back onto it, its datagram channel and a fresh
+/// standby beside it.
 async fn one_end(
     mut conn: PeerConnectSuccess<StackedRatchet>,
     cutter: Option<Arc<CuttableHost>>,
@@ -97,11 +100,12 @@ async fn one_end(
     let _first_udp = first_udp.await.expect("the direct route's UDP channel");
     let mut restored = conn.channel.take_restored_udp().expect("restored channels");
     assert_eq!(conn.channel.ensure_direct().await?, P2pPath::Direct);
-    standby_kept(&conn.channel).await;
+    let cell = conn.channel.p2p_path_cell();
+    standby_kept(&cell).await;
     if let Some(cutter) = cutter {
         cutter.cut();
     }
-    moves_onto_the_standby(&conn.channel).await;
+    moves_onto(&cell, P2pPath::Turn, PROMPTLY).await;
     let udp = within("the standby's UDP channel", PROMPTLY, restored.recv())
         .await
         .expect("restored channels open");
@@ -116,11 +120,22 @@ async fn one_end(
     let (mut media_tx, mut media_rx) = endpoint.split();
     if sends {
         send_pcm(&mut media_tx).await?;
-        // Long enough for the other end to drain before teardown.
-        citadel_io::time::sleep(Duration::from_millis(1500)).await;
-        return Ok(());
+    } else {
+        received_intact(&mut media_rx).await;
     }
-    let (frames, missing) = within("the call's media", BOUND, receive_pcm(&mut media_rx)).await;
+    moves_onto(&cell, P2pPath::Direct, BOUND).await;
+    within("the direct route's UDP channel", PROMPTLY, restored.recv())
+        .await
+        .expect("restored channels open");
+    standby_kept(&cell).await;
+    // Long enough for the other end to see the same before teardown.
+    citadel_io::time::sleep(Duration::from_millis(1500)).await;
+    Ok(())
+}
+
+/// The call's media, received over a datagram channel: most frames, every one intact.
+async fn received_intact(media_rx: &mut MediaReceiver) {
+    let (frames, missing) = within("the call's media", BOUND, receive_pcm(media_rx)).await;
     // Datagrams may be lost; most must arrive, and every one that does must be intact.
     assert!(
         frames.len() * 2 >= MEDIA_FRAMES,
@@ -134,7 +149,6 @@ async fn one_end(
             "a frame byte-exact"
         );
     }
-    Ok(())
 }
 
 fn client<K: NetKernel<StackedRatchet> + 'static>(
@@ -160,7 +174,7 @@ fn client<K: NetKernel<StackedRatchet> + 'static>(
 }
 
 #[wasm_bindgen_test]
-async fn a_lost_direct_route_moves_onto_the_relayed_standby_and_the_call_follows() {
+async fn a_lost_direct_route_moves_onto_the_standby_and_back_and_the_call_follows() {
     std::panic::set_hook(Box::new(|info| {
         web_sys::console::error_1(&format!("TEST PANIC: {info}").into());
     }));

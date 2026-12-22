@@ -9,17 +9,37 @@
 //! who loads it and the call follows it (`misc::udp_restored`).
 
 use super::includes::*;
-use super::virtual_connections::resealer;
 use crate::proto::misc::udp_internal_interface::UdpSplittableTypes;
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::route_move;
 use crate::proto::remote::Ticket;
 
-/// A live standby's datagram channel, held unused until the standby is promoted.
+/// A live standby's datagram channel, held unused until the standby is promoted. The channel is
+/// behind a lock only so that the state holding it can be shared between threads; nothing
+/// contends for it.
 pub(crate) struct StandbyDatagrams {
     pub(crate) route_id: u64,
-    pub(crate) datagrams: UdpSplittableTypes,
-    pub(crate) ticket: Ticket,
+    datagrams: std::sync::Mutex<UdpSplittableTypes>,
+    ticket: Ticket,
+}
+
+impl StandbyDatagrams {
+    pub(crate) fn new(route_id: u64, datagrams: UdpSplittableTypes, ticket: Ticket) -> Self {
+        Self {
+            route_id,
+            datagrams: std::sync::Mutex::new(datagrams),
+            ticket,
+        }
+    }
+
+    /// The channel, and the ticket it is loaded under.
+    pub(crate) fn into_parts(self) -> (UdpSplittableTypes, Ticket) {
+        let datagrams = self
+            .datagrams
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (datagrams, self.ticket)
+    }
 }
 
 /// What became of a lost route (`standby_took_loss`).
@@ -101,11 +121,7 @@ impl<R: Ratchet> StateContainerInner<R> {
 
     /// Whether `route_id` is `peer_cid`'s current route.
     pub(crate) fn carries(&self, peer_cid: u64, route_id: u64) -> bool {
-        self.active_virtual_connections
-            .get(&peer_cid)
-            .and_then(|vconn| vconn.endpoint_container.as_ref())
-            .and_then(|endpoint| endpoint.direct_p2p_remote.as_ref())
-            .is_some_and(|remote| remote.route_id == route_id)
+        self.current_route(peer_cid) == Some(route_id)
     }
 
     /// The route `route_id` to `peer_cid` was lost: when it is the connection's current route,
@@ -117,7 +133,6 @@ impl<R: Ratchet> StateContainerInner<R> {
         peer_cid: u64,
         route_id: u64,
     ) -> Option<Option<Box<StandbyDatagrams>>> {
-        let time_tracker = self.time_tracker;
         let promotable = self
             .active_virtual_connections
             .get(&peer_cid)
@@ -131,10 +146,7 @@ impl<R: Ratchet> StateContainerInner<R> {
         if !promotable {
             return None;
         }
-        // The lost route's datagrams went with it, as on a fall back.
-        self.remove_udp_channel(peer_cid);
-        let vconn = self.active_virtual_connections.get_mut(&peer_cid)?;
-        let endpoint = vconn.endpoint_container.as_mut()?;
+        let endpoint = self.get_endpoint_container_mut(peer_cid).ok()?;
         let cell = endpoint.p2p_path.clone();
         let (Some(standby), Some(on)) = (endpoint.warm_standby.take(), cell.standby_slot().route())
         else {
@@ -143,24 +155,9 @@ impl<R: Ratchet> StateContainerInner<R> {
         cell.standby_slot().cleared();
         let parked = endpoint.standby_datagrams.take();
         let datagrams = parked.filter(|d| parked_for(Some(d.route_id), standby.route_id));
-        let reseal = resealer(endpoint.ratchet_manager.get_ratchet(None), time_tracker);
-        let moved = route_move::move_onto(
-            &mut endpoint.direct_p2p_remote,
-            standby,
-            route_id,
-            peer_cid,
-            &mut endpoint.link_journal.lock(),
-            reseal,
-        );
-        let Ok(lost) = moved else {
+        if !self.move_route(peer_cid, standby, route_id, on) {
             return None;
-        };
-        route_move::stop(lost);
-        vconn.sender = endpoint
-            .direct_p2p_remote
-            .as_ref()
-            .map(|remote| (None, remote.p2p_primary_stream.clone()));
-        cell.set(on);
+        }
         log::warn!(target: "citadel", "Route to peer {peer_cid} lost; promoted its warm {:?} standby in its place", on.path());
         Some(datagrams)
     }

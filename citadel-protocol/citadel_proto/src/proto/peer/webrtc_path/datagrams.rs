@@ -43,13 +43,8 @@ pub(crate) fn after_standby<R: Ratchet, T: PlatformOps>(
         StandbyTook::Promoted(Some(parked)) => *parked,
     };
     if let Some(session_cid) = session.session_cid.get() {
-        load(
-            session.clone(),
-            session_cid,
-            peer_cid,
-            parked.datagrams,
-            parked.ticket,
-        );
+        let (datagrams, ticket) = parked.into_parts();
+        load(session.clone(), session_cid, peer_cid, datagrams, ticket);
     }
     true
 }
