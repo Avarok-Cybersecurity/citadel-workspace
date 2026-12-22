@@ -88,15 +88,15 @@ impl Dialer {
     }
 }
 
-/// The edge's client TLS: the WebPKI roots, TLS 1.3 and 1.2 as the workspace's edge offers them,
-/// and the aws-lc-rs provider, which leads with the hybrid X25519MLKEM768 group (plan D3).
+/// The edge's client TLS: the WebPKI roots, TLS 1.3, and the hybrid X25519MLKEM768 alone: the
+/// upstream is the workspace's Cloudflare edge (the SDK's `citadel_wire::pq_tls::HYBRID_ONLY`).
 pub fn client_tls() -> Result<Arc<rustls::ClientConfig>, String> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let provider = crate::tls::post_quantum(&[rustls::NamedGroup::X25519MLKEM768]);
     let mut config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| e.to_string())?
         .with_root_certificates(roots)
         .with_no_client_auth();
