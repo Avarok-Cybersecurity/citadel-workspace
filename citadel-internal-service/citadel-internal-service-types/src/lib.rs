@@ -549,7 +549,27 @@ pub struct MediaSessionOpened {
     /// Largest frame the transport will accept, so the encoder can be capped to
     /// something that will actually fit rather than failing per frame.
     pub max_frame_bytes: u32,
+    /// What the session is attached to; none from an agent that does not say.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub binding: Option<MediaBinding>,
     pub request_id: Option<Uuid>,
+}
+
+/// What a media session is attached to.
+///
+/// `peer_connection` names the connection to the peer that carries the session's frames. The
+/// peer's agent has the same value for it, so the two ends can find out whether they are on one
+/// connection; it is compared for equality and nothing else. `generation` orders this agent's
+/// sessions with the peer: a later session has a greater one.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaBinding {
+    /// None for a connection made by a peer or protocol version that names none.
+    pub peer_connection: Option<String>,
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub generation: u64,
 }
 
 /// A media session could not be opened. Carries why, because "call failed" with
@@ -581,6 +601,19 @@ pub enum MediaRefusal {
     PeerAgentOutdated,
     /// The peer's open page predates direct connections with an installed agent.
     PeerPageOutdated,
+    /// Another window attached to this session holds the media session with this peer, and is
+    /// still there. Asking again does not help: the call is in that window until it ends it, or
+    /// this one takes it over (`MediaOpen::take_over`).
+    OwnedByAnotherWindow,
+}
+
+/// Why a media session was closed with no `MediaClose` from the window told.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum MediaCloseReason {
+    /// Another window attached to this session took the call over.
+    MovedToAnotherWindow,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -591,6 +624,14 @@ pub struct MediaSessionClosed {
     pub cid: u64,
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub peer_cid: u64,
+    /// Set when the window did not ask for the close.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub reason: Option<MediaCloseReason>,
+    /// The session that closed, when the agent says.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub binding: Option<MediaBinding>,
     pub request_id: Option<Uuid>,
 }
 
@@ -1815,6 +1856,16 @@ pub enum InternalServiceRequest {
         #[serde(default)]
         #[cfg_attr(feature = "typescript", ts(optional = nullable))]
         turn: Option<PeerTurnConfig>,
+        /// Take the session from another window of this session that holds it. Sent by the
+        /// window in which the person placed or answered the call; without it, an open that
+        /// finds the session held by another window still attached is refused
+        /// (`MediaRefusal::OwnedByAnotherWindow`).
+        #[serde(default)]
+        take_over: bool,
+        /// The call this session is for, as the windows name it. Logged, never interpreted.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        call_id: Option<String>,
     },
 
     /// Send one encoded media frame to a peer.

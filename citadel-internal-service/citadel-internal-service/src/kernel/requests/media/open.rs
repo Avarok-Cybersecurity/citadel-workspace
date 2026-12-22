@@ -4,16 +4,17 @@
 //! lock; when a wait is unavoidable, capture `media_generation` first and
 //! refuse to commit if it moved.
 
-use super::commit::{finish_first_open, rebuild_after_stale, start_session};
+use super::commit::{no_channel, rebuild_after_stale, start_session};
+use super::first_open::{race_and_finish, Waiting};
+use super::ownership::{self, OnOpen};
 use super::{failed, opened};
-use crate::kernel::media::{self, PeerMediaSession, UdpState, UDP_WAIT};
+use crate::kernel::media::{self, Binding, OfConnection, Offers, PeerMediaSession, UdpState};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::logging::info;
 use citadel_sdk::prelude::{Ratchet, UdpChannel};
-use tokio::sync::oneshot::Receiver as OneshotReceiver;
 use uuid::Uuid;
 
 /// What the first locked inspection decided. Only the paths that must await
@@ -23,14 +24,18 @@ enum OpenPath<R: Ratchet> {
     // whole enum (clippy::large_enum_variant).
     Done(Box<InternalServiceResponse>),
     AwaitChannel {
-        /// Every outstanding offer; the open races them. See `UdpState`'s
-        /// header for why there can be more than one.
-        rxs: Vec<OneshotReceiver<UdpChannel<R>>>,
+        /// Every outstanding offer; the open races those of `connection`
+        /// (media/tagged_offer.rs).
+        offers: Offers<UdpChannel<R>>,
         generation: u64,
+        /// The connection the peer was reached by when the open began.
+        connection: OfConnection,
     },
     RebuildStale {
         session: Box<PeerMediaSession<R>>,
         generation: u64,
+        /// The window the session is taken from, told once the lock is released.
+        moved_from: Option<Uuid>,
     },
 }
 
@@ -44,6 +49,8 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
         cid,
         peer_cid,
         turn,
+        take_over,
+        call_id,
     } = request
     else {
         unreachable!("Should never happen if programmed properly")
@@ -70,6 +77,9 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
         });
     }
 
+    let holder = super::moved::Holder::read(this, cid, peer_cid);
+    info!(target: "citadel", "[Media] open cid={cid} peer_cid={peer_cid} window={uuid} take_over={take_over} call={call_id:?}");
+
     let path = {
         let hold = super::commit::hold_route(this, cid, peer_cid);
         let mut map = this.server_connection_map.write();
@@ -93,57 +103,71 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
             return Some(HandledRequestResult { response, uuid });
         };
 
+        let connection = peer.instance;
         if let Some(session) = peer.media.as_ref() {
-            // Idempotent only when the existing session can still deliver both ways. After
-            // a WebSocket reconnect the pump has exited (its client sender died), the
-            // outbound sender may have ended with its route, and/or the requester holds a
-            // fresh uuid; confirming such a session would produce a one-way call, so it is
-            // torn down and rebuilt.
-            if session.can_deliver() && session.owner() == uuid {
-                info!(target: "citadel", "[Media] session already open cid={cid} peer_cid={peer_cid}");
-                OpenPath::Done(Box::new(opened(cid, peer_cid, request_id)))
-            } else {
-                info!(target: "citadel", "[Media] rebuilding stale session cid={cid} peer_cid={peer_cid}");
-                peer.media_generation += 1;
-                let generation = peer.media_generation;
-                let session = peer.media.take().expect("checked Some above");
-                OpenPath::RebuildStale {
-                    session,
-                    generation,
+            let held = holder.held(session, connection);
+            match ownership::on_open(Some(held), uuid, take_over) {
+                OnOpen::Confirm => {
+                    info!(target: "citadel", "[Media] session already open cid={cid} peer_cid={peer_cid}");
+                    let binding = session.binding();
+                    OpenPath::Done(Box::new(opened(cid, peer_cid, request_id, binding)))
+                }
+                OnOpen::Refuse => {
+                    info!(target: "citadel", "[Media] open refused: window {} holds the session cid={cid} peer_cid={peer_cid}", held.owner);
+                    OpenPath::Done(Box::new(super::owned_elsewhere(cid, peer_cid, request_id)))
+                }
+                decision => {
+                    info!(target: "citadel", "[Media] rebuilding session ({decision:?}) cid={cid} peer_cid={peer_cid}");
+                    peer.media_generation += 1;
+                    let generation = peer.media_generation;
+                    let session = peer.media.take().expect("checked Some above");
+                    let moved_from = match decision {
+                        OnOpen::Move { from } => Some(from),
+                        _ => None,
+                    };
+                    OpenPath::RebuildStale {
+                        session,
+                        generation,
+                        moved_from,
+                    }
                 }
             }
         } else {
             match std::mem::replace(&mut peer.udp, UdpState::opening()) {
-                UdpState::Pending(mut rxs) => {
-                    // A channel the SDK restores while this open waits joins its race.
+                UdpState::Pending(mut offers) => {
+                    // A channel the SDK restores while this open waits joins its race: it is
+                    // this connection's (`Connection::offer_restored_udp` refuses another's).
                     let (late, late_rx) = media::LateOffer::armed();
-                    rxs.push(late_rx);
-                    peer.udp = UdpState::Opening { late };
+                    offers.push(connection, late_rx);
+                    peer.udp = UdpState::Opening {
+                        late,
+                        arrived: Offers::default(),
+                    };
                     // Claimed before the await so a close arriving from a stale
                     // connection can tell whose open it would be cancelling.
                     peer.media_pending_owner = Some(uuid);
                     OpenPath::AwaitChannel {
-                        rxs,
+                        offers,
                         generation: peer.media_generation,
+                        connection,
                     }
                 }
                 // Reopen on parked halves: nothing to wait for, so the whole
                 // open commits under this one lock and cannot race a close.
-                // Parked halves whose channel ended while no call used them (its route was left)
-                // carry nothing: as a link with no channel, below.
-                UdpState::Idle { tx, rx: _ended } if media::ended(&tx) => {
+                // Parked halves whose channel ended while no call used them (its route was left),
+                // or that are of a connection the peer is no longer reached by, carry nothing:
+                // as a link with no channel, below.
+                UdpState::Idle {
+                    tx,
+                    rx: _unusable,
+                    connection: parked,
+                } if media::ended(&tx) || !media::belongs(parked, connection) => {
                     peer.udp = UdpState::Unavailable;
-                    let (reason, refusal) =
-                        super::redial::no_channel(this, cid, peer_cid, transfer);
-                    OpenPath::Done(Box::new(super::refused(
-                        cid,
-                        peer_cid,
-                        request_id,
-                        reason.to_string(),
-                        refusal,
+                    OpenPath::Done(Box::new(no_channel(
+                        this, cid, peer_cid, transfer, request_id,
                     )))
                 }
-                UdpState::Idle { tx, rx } => OpenPath::Done(Box::new(start_session(
+                UdpState::Idle { tx, rx, .. } => OpenPath::Done(Box::new(start_session(
                     peer,
                     tx,
                     rx,
@@ -154,7 +178,11 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                     to_client.clone(),
                     media_lane.clone(),
                     hold,
-                    Vec::new(),
+                    Offers::default(),
+                    Binding {
+                        connection,
+                        generation: peer.media_generation,
+                    },
                 ))),
                 // Distinguished from "no UDP path": the channel exists, it is
                 // just held by a concurrent open or a close still in flight.
@@ -173,14 +201,8 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                 // per call, and the call waits for it (redial.rs).
                 UdpState::Unavailable => {
                     peer.udp = UdpState::Unavailable;
-                    let (reason, refusal) =
-                        super::redial::no_channel(this, cid, peer_cid, transfer);
-                    OpenPath::Done(Box::new(super::refused(
-                        cid,
-                        peer_cid,
-                        request_id,
-                        reason.to_string(),
-                        refusal,
+                    OpenPath::Done(Box::new(no_channel(
+                        this, cid, peer_cid, transfer, request_id,
                     )))
                 }
             }
@@ -190,55 +212,33 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
     let response = match path {
         OpenPath::Done(response) => *response,
         OpenPath::AwaitChannel {
-            mut rxs,
+            offers,
             generation,
+            connection,
         } => {
-            // Every offer is raced, and awaited through &mut so all of them stay
-            // alive on timeout for a later open to retry. Consuming them here is
-            // what used to kill media on this peer connection for ever after one
-            // failed open; keeping only ONE of them is what made a simultaneous
-            // connect fail every time.
-            // Timed, on BOTH outcomes.
-            //
-            // Backlog #56 records that tuning `UDP_WAIT` would be "a guess
-            // dressed as a fix", because no run had ever measured a SUCCESSFUL
-            // negotiation -- the only tests that used UDP were the ones that
-            // failed, so the evidence was equally consistent with "slow" and
-            // with "never comes up on this link at all". Runs since have gone
-            // green, so negotiation does succeed; what is still missing is how
-            // long it takes when it does. Logging the elapsed time on success
-            // is what turns the next green run into the measurement the
-            // constant can be set from, instead of another guess.
-            let started = web_time::Instant::now();
-            let raced = rxs.len();
-            let outcome = citadel_io::time::timeout(
-                UDP_WAIT,
-                media::first_live(&mut rxs, media::live_halves),
-            )
-            .await;
-            let waited = started.elapsed();
-            match &outcome {
-                Ok(_) => info!(
-                    target: "citadel",
-                    "[UDP-NEGOTIATION] peer {peer_cid}: channel ready after {waited:?} (budget {UDP_WAIT:?}, {raced} offer(s) raced)"
-                ),
-                Err(_) => info!(
-                    target: "citadel",
-                    "[UDP-NEGOTIATION] peer {peer_cid}: NO channel within {waited:?} (budget {UDP_WAIT:?}, {raced} offer(s) raced)"
-                ),
-            }
-            finish_first_open(
-                this, cid, peer_cid, uuid, request_id, to_client, media_lane, rxs, outcome,
+            let waiting = Waiting {
+                offers,
                 generation,
+                connection,
+            };
+            race_and_finish(
+                this, cid, peer_cid, uuid, request_id, to_client, media_lane, waiting,
             )
+            .await
         }
         OpenPath::RebuildStale {
             session,
             generation,
+            moved_from,
         } => {
+            if let Some(from) = moved_from {
+                super::moved::tell_moved(this, from, cid, peer_cid, session.binding());
+            }
+            let was_on = session.binding().connection;
             let recovered = session.close().await;
             rebuild_after_stale(
-                this, cid, peer_cid, uuid, request_id, to_client, media_lane, recovered, generation,
+                this, cid, peer_cid, uuid, request_id, to_client, media_lane, recovered,
+                generation, was_on,
             )
         }
     };

@@ -1277,6 +1277,14 @@ jobs:
         # that tab; the only trace was a line saying the send failed.
         run: node scripts/check-session-removals-are-documented.mjs
 
+      - name: Media chooses a channel, a session and a window by identity
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A peer dialled again left two offers of a UDP channel in one list, and
+        # the open took the first to deliver: both ends sent sound and neither
+        # received any. Offers are now raced by connection, in one file, and a
+        # session's owner and channel each change in one function.
+        run: node scripts/check-media-selects-by-id.mjs
+
       - name: Remote checks read the deployment, not a literal
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The wrapper probed `nc -z 127.0.0.1 12349` while the deployed server

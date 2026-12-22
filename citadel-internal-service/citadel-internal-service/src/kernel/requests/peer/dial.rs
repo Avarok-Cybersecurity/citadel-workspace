@@ -230,6 +230,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                             this.server_connection_map.clone(),
                             cid,
                             peer_cid,
+                            peer_connect_success.channel.connection_id(),
                             restored,
                         );
                     }

@@ -135,7 +135,18 @@ resume_lifetime_s?: number | null, } } | { "Message": { request_id: string, mess
  * key exchange by an hour at most, so a call long after it would otherwise look for a
  * path with none; these replace them for the path attempts the call waits on.
  */
-turn?: PeerTurnConfig | null, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
+turn?: PeerTurnConfig | null, 
+/**
+ * Take the session from another window of this session that holds it. Sent by the
+ * window in which the person placed or answered the call; without it, an open that
+ * finds the session held by another window still attached is refused
+ * (`MediaRefusal::OwnedByAnotherWindow`).
+ */
+take_over: boolean, 
+/**
+ * The call this session is for, as the windows name it. Logged, never interpreted.
+ */
+call_id?: string | null, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
 /**
  * Which stream within the call: audio, main video, or thumbnail video.
  */

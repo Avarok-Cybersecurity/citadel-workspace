@@ -30,6 +30,20 @@ pub async fn open_media_with(
     turn: Option<PeerTurnConfig>,
     within: Duration,
 ) -> Asked<Result<MediaSessionOpened, MediaSessionFailed>> {
+    open_media_as(tx, rx, cid, peer_cid, turn, false, within).await
+}
+
+/// [`open_media_with`], saying whether this window takes the session over from another window
+/// of its session (`MediaOpen::take_over`).
+pub async fn open_media_as(
+    tx: &UnboundedSender<InternalServiceRequest>,
+    rx: &mut UnboundedReceiver<InternalServiceResponse>,
+    cid: u64,
+    peer_cid: u64,
+    turn: Option<PeerTurnConfig>,
+    take_over: bool,
+    within: Duration,
+) -> Asked<Result<MediaSessionOpened, MediaSessionFailed>> {
     let deadline = tokio::time::Instant::now() + within;
     let mut asks = 0;
     loop {
@@ -40,6 +54,8 @@ pub async fn open_media_with(
             cid,
             peer_cid,
             turn: turn.clone(),
+            take_over,
+            call_id: None,
         })
         .expect("the service is gone");
         let answer = tokio::time::timeout_at(deadline, answer_to(rx, request_id))
