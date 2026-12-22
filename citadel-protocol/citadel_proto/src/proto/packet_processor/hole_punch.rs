@@ -30,11 +30,11 @@
 use super::includes::*;
 use crate::error::NetworkError;
 use crate::inner_arg::ExpectedInnerTarget;
-use crate::proto::state_container::StateContainerInner;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_processor::primary_group_packet::{
     get_orientation_safe_ratchet, get_resp_target_cid_from_header,
 };
+use crate::proto::state_container::StateContainerInner;
 use citadel_crypt::ratchets::Ratchet;
 
 /// The ratchet that opens a hole-punch packet: a live connection's, never an ended one's.

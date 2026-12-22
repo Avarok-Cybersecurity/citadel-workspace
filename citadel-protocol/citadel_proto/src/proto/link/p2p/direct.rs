@@ -122,13 +122,32 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
     })
 }
 
-/// How long either end waits for the QUIC handshake once the listener is ready: the path's idle
-/// timeout. The dialler's handshake is bounded by it; the listener's accept is bounded by the same
-/// value, so a handshake that fails ends both ends' stage together. With only the dialler bounded,
-/// the dialler gave up in seconds and retried while the listener waited out the whole stage, and
-/// each then waited for an attempt the other had already left.
+/// How long either end of a direct stage waits for the QUIC handshake once the listener is
+/// ready: the path's idle timeout, the silence after which the path would be given up anyway.
+/// The dialler's handshake and the listener's accept are both bounded by it, so a handshake that
+/// fails ends both ends' stage together. Before, the dialler had a server connect's bound
+/// (`TRANSPORT_CONNECT_TIMEOUT`, 4 s) and the listener none: the dialler gave up and retried while
+/// the listener waited out the whole 30 s stage, and each then waited for an attempt the other
+/// had already left.
 pub(crate) fn handshake_window(liveness: &PathLiveness) -> Duration {
     liveness.idle_timeout()
+}
+
+/// A ready listener's accept, bounded by `window`: no dial within it fails the handshake.
+pub(crate) async fn accept_within(
+    listener: GenericNetworkListener,
+    window: Duration,
+) -> Result<GenericNetworkStream, StageError> {
+    citadel_io::time::timeout(window, accept_one(listener))
+        .await
+        .unwrap_or_else(|_| Err(no_dial_within(window)))
+}
+
+fn no_dial_within(window: Duration) -> StageError {
+    StageError::new(
+        StageFailure::HandshakeFailed,
+        format!("no dial arrived within the {window:?} handshake window"),
+    )
 }
 
 /// Accepts the dialler's connection while `ready` tells it the listener is up.
@@ -147,14 +166,11 @@ pub(crate) async fn accept_while_signalling(
     let accept = std::pin::pin!(accept_one(listener));
     let ready = std::pin::pin!(ready);
     match futures::future::select(ready, accept).await {
-        futures::future::Either::Left((Ok(()), accept)) => citadel_io::time::timeout(window, accept)
-            .await
-            .unwrap_or_else(|_| {
-                Err(StageError::new(
-                    StageFailure::HandshakeFailed,
-                    "no dial arrived within the handshake window",
-                ))
-            }),
+        futures::future::Either::Left((Ok(()), accept)) => {
+            citadel_io::time::timeout(window, accept)
+                .await
+                .unwrap_or_else(|_| Err(no_dial_within(window)))
+        }
         futures::future::Either::Left((Err(err), _)) => Err(err),
         futures::future::Either::Right((accepted, _)) => accepted,
     }

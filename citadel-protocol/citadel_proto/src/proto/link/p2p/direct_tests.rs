@@ -78,8 +78,8 @@ async fn a_failed_ready_signal_fails_the_accept() {
         DIAL_BOUND,
         accept_while_signalling(listener, failed, DIAL_BOUND),
     )
-        .await
-        .expect("a failed signal must not leave the accept waiting for a dial that never comes");
+    .await
+    .expect("a failed signal must not leave the accept waiting for a dial that never comes");
     assert!(outcome.is_err());
 }
 
