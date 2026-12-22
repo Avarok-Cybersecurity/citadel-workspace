@@ -243,3 +243,8 @@ Turning it on, one server at a time:
    names a commit containing step 1 is live, the heartbeat 401s whatever the secret. A Deploy run's
    head commit is master's tip when it was dispatched, not what it deployed.
 6. Turn the Worker's `WT_ROUTES` on and deploy.
+7. After any change to the relay list, prove a real session through each new relay, not only its
+   heartbeat: `node deploy/wt-edge/browser-proof.mjs --relay <id> --expect-edge up` (its header has the rest).
+   The Worker answers a heartbeat on the new deploy at once; a workspace's object answers a session, and
+   one with members online keeps its previous code and relay list for up to 5 minutes after a deploy,
+   refusing the new relay with 403 `edge-unauthenticated` until it restarts on the new version.
