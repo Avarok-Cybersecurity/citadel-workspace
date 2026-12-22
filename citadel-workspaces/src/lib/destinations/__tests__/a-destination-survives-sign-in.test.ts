@@ -1,6 +1,6 @@
 /**
  * Where a signed-out visitor was going, kept across sign-in: by the workspace loader as it leaves
- * for sign-in, and by `?return=` for links made outside the page. Validated going in and coming
+ * for sign-in, and by `?continue=` for links made outside the page. Validated going in and coming
  * out, taken once, dropped when stale.
  *
  * Storage is an in-memory `HandoffStorage` (a Map), the same three methods sessionStorage has:
@@ -69,11 +69,11 @@ describe('the pending destination', () => {
   });
 });
 
-describe('?return=', () => {
+describe('?continue=', () => {
   it('keeps a destination and takes only its own key out of the address', () => {
     const storage: MapStorage = mapStorage();
     let search: string | null = null;
-    captureReturn(`?return=${encodeURIComponent('/groups/g-1?x=1')}&keep=1`, storage, (s: string) => { search = s; }, T0);
+    captureReturn(`?continue=${encodeURIComponent('/groups/g-1?x=1')}&keep=1`, storage, (s: string) => { search = s; }, T0);
     expect(search).toBe('keep=1');
     expect(takeDestination(storage, T0)).toBe('/groups/g-1?x=1');
   });
@@ -83,7 +83,7 @@ describe('?return=', () => {
     (value: string) => {
       const storage: MapStorage = mapStorage();
       let search: string | null = null;
-      captureReturn(`?return=${encodeURIComponent(value)}`, storage, (s: string) => { search = s; }, T0);
+      captureReturn(`?continue=${encodeURIComponent(value)}`, storage, (s: string) => { search = s; }, T0);
       expect(search).toBe('');
       expect(takeDestination(storage, T0)).toBeNull();
     },
@@ -98,7 +98,17 @@ describe('?return=', () => {
 
   it('refuses two', () => {
     const storage: MapStorage = mapStorage();
-    captureReturn('?return=%2Fworkspace&return=%2Fmessages', storage, () => {}, T0);
+    captureReturn('?continue=%2Fworkspace&continue=%2Fmessages', storage, () => {}, T0);
+    expect(takeDestination(storage, T0)).toBeNull();
+  });
+
+  // Found by CI: the key was `return`, which a Sign in with Citadel link (/sign-in?...&return=<url>,
+  // lib/sign-in-with-citadel/link.ts) also carries. Capturing it at boot took the link's return away.
+  it("leaves a Sign in with Citadel link's `return` alone", () => {
+    const storage: MapStorage = mapStorage();
+    let called: boolean = false;
+    captureReturn(`?client=c&state=s&return=${encodeURIComponent('https://rp.example/cb')}`, storage, () => { called = true; }, T0);
+    expect(called).toBe(false);
     expect(takeDestination(storage, T0)).toBeNull();
   });
 });
