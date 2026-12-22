@@ -1653,6 +1653,11 @@ jobs:
       - name: Check the sync image has every script the WASM sync runs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-sync-image-has-its-scripts.mjs
+      - name: Check no shell script calls a function nothing defines
+        # sync-wasm-clients.sh called a stamp function by a name it no longer had; bash only finds
+        # that when the line runs, and it sat in an `if`, so every sync warned and went on.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/shell-calls.test.mjs && node scripts/check-shell-calls-defined-functions.mjs
       - name: Check the dev UI container mounts everything Citadel Docs loads
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-ui-mounts-serve-cdoc.mjs
@@ -4124,6 +4129,18 @@ jobs:
         # the card does not shift when the ask is read (CLS), the card fits 1280x800, the
         # headline and footer hold at 768, and touch targets are 44 px (scripts/check-signed-out-geometry.mjs).
         run: npm run check:signed-out-geometry
+        working-directory: citadel-workspaces
+
+      - name: A peer is heard whatever clock stamped their sound
+        # In the runner's installed Google Chrome, not Playwright's Chromium: Chrome 159 plays a
+        # track generator's audio at its timestamp on the listening page's clock, and the bundled
+        # Chromium (147) does not, so it cannot see a peer who is stamped in the listener's future
+        # and never heard. The call's receive chain (Opus, the wire timestamp, decode, the audio
+        # sink, an audio element) with the sender's page 600 s older; the element's rendered
+        # output is read back and its energy asserted. A window is needed (a headless Chrome
+        # renders no sound), hence xvfb; the meter first proves it hears a tone the browser makes
+        # and exits 2 if it cannot (scripts/check-remote-audio-is-heard.mjs).
+        run: xvfb-run -a npm run check:call-audio
         working-directory: citadel-workspaces
 
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).

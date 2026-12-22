@@ -29,6 +29,7 @@
     "check:first-paint": "node scripts/check-first-paint.mjs",
     "check:mobile": "node scripts/check-mobile-layout.mjs",
     "check:signed-out-geometry": "node scripts/check-signed-out-geometry.mjs",
+    "check:call-audio": "node scripts/check-remote-audio-is-heard.mjs",
     "check:mobile-fit": "node scripts/check-mobile-fit.mjs",
     "check:mobile-onboarding": "node scripts/check-mobile-onboarding.mjs",
     "check:mobile-chrome": "node scripts/check-mobile-chrome.mjs",

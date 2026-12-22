@@ -185,6 +185,7 @@ there is judged as sampled and named.
 | `check-session-removals-are-documented.mjs` | A session outlives its connection, and is removed only where CLAUDE.md says. |
 | `check-session-teardown-prunes-cid-state.mjs` | Every place a session leaves `server_connection_map` must also prune the CID-keyed kernel maps (pending peer signals, username cache). |
 | `check-setup-node-restores-the-npm-cache.mjs` | Every `actions/setup-node` step must restore the npm cache. |
+| `check-shell-calls-defined-functions.mjs` | A shell script calls no function that nothing defines. |
 | `check-shell-syntax.mjs` | Every tracked shell script must parse. |
 | `check-shipped-agent-verifies-server-certificates.mjs` | The agent shipped with Citadel Workspaces verifies every workspace server's certificate. |
 | `check-shipped-wasm-is-the-committed-pkg.mjs` | The WASM a page is tested with, published with or deployed with is the committed package, byte for byte (lib/shipped-wasm.mjs says why). |
@@ -294,6 +295,7 @@ there is judged as sampled and named.
 | `check-pwa-update-while-installing.mjs` | Verifies that ONE press of Reload on an out-of-date tab lands on the new build, even when the new service worker is still installing at the moment of the press. |
 | `check-pwa-update.mjs` | Verifies the promise the app makes when it says "A new version of Citadel is ready" — that an ALREADY-INSTALLED app notices a deployment and offers the user the reload, rather than serving yesterday's bundle forever. |
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |
+| `check-remote-audio-is-heard.mjs` | A peer's sound is heard whatever clock their page stamped it with, measured in Google Chrome. |
 | `check-removed-contacts.mjs` | The removed-contacts dialog at 390px and 375px as well as desktop, light and dark: it fits with long names and many rows, 44px "Send request again" and OK, focus trapped and handed back, axe clean. |
 | `check-signed-out-geometry.mjs` | The signed-out pages, measured where a first-time visitor meets them (lib/signed-out-world.mjs): a hosted origin, Chrome's local-network permission still to ask, and the in-page agent or none. |
 | `check-silent-mic.mjs` | The silent-microphone notice and its microphone list fit, are opaque and move nothing, on a desktop and on a 390x844 phone, light and dark (checks-silent-mic). |

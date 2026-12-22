@@ -10,6 +10,7 @@
 
 import { createAudioDecoder, createVideoDecoder, type AudioDecoderHandle, type VideoDecoderHandle } from './media-decoders';
 import { createRemoteAudioSink, createRemoteVideoSink, type RemoteAudioSink, type RemoteVideoSink } from './remote-stream';
+import { pageClockMicros } from './local-audio-clock';
 import { isScreenFrame, isVideoFrame, type WireFrame } from './frame-codec';
 import { CALL_TRACK_SCREEN } from '@/types/p2p-commands';
 import { debugLog } from '@/lib/debug-config';
@@ -133,7 +134,7 @@ export class PeerReceiver {
   }
 
   private acceptAudio(frame: WireFrame): void {
-    if (!this.audioSink) this.audioSink = createRemoteAudioSink();
+    if (!this.audioSink) this.audioSink = createRemoteAudioSink(pageClockMicros);
     if (!this.audio) {
       this.audio = createAudioDecoder(
         (data) => { this.options.onAudioDecoded(this.audioLevel(data)); this.audioSink?.write(data); },
