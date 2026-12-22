@@ -77,8 +77,8 @@ Totals:
   ML-DSA-44 signature (FIPS 204, security category 2). That leaves about **230 bytes** for the
   sealed title and preview; the designer says so and truncates cleanly.
 - Notice v2 carries a **signature-version byte**, so a later algorithm needs no format change.
-- The key is a dedicated server **ML-DSA-44 wake key**, published next to the ML-DSA-65 identity
-  key and delivered by `GetPushKey` over the PQ session (below).
+- The key is a dedicated server **ML-DSA-44 wake key**, delivered by `GetPushKey` over the PQ
+  session (below). It is not published in `/.well-known/citadel` (owner, 2026-12-22).
 - Not chosen: (a) fetching the ML-DSA-65 signature by notice id (a request per push), and (c) a
   per-device symmetric key (loses forward secrecy for captured pushes).
 
@@ -103,8 +103,10 @@ Totals:
 
   Naming the device and the expiry stops a notice being replayed to another device or after it
   expires. The context string is `citadel-wake-notice-v2`.
-- **Key:** a dedicated server ML-DSA-44 wake key, published in `/.well-known/citadel` next to
-  the ML-DSA-65 identity key (`kernel/server_identity`).
+- **Key:** a dedicated server ML-DSA-44 wake key, derived from the server's identity seed
+  (`kernel/wake_notices/signer`). Not in `/.well-known/citadel`: that document refuses unknown
+  fields, so the key would need a new document version, and `GetPushKey` already delivers it
+  over the PQ session (owner, 2026-12-22).
 - **How the worker learns the key:** `GetPushKey` returns it. That answer travels over the PQ
   Citadel session at subscription, and the page stores it in IndexedDB for that server, where
   the worker reads it. The worker never fetches a key over plain TLS.
@@ -157,17 +159,9 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
      - `GetPushKey` returns `wake_verifying_key`; a server with no identity gives no key.
    - **Next (3b):** `DurableObjectWake` and `TenantPush.notice()`, the mailbox on v2,
      `LiveSessionWake`, T7.
-   - **Open, for the owner:**
-     - *Sealed sender text.* Text sealed by the sender for each device is a second ML-KEM
-       ciphertext: 1088 × 2 + 2420 + ~250 ≈ 4846 bytes, over 3993. The ~230 bytes fit only if one
-       party seals the signed notice and the text together, once, for each device. Notice v2
-       already carries the text's digest; the text path, `GetWakeKeys` and
-       `max_sealed_text_bytes` wait for this decision. Until then a notice carries the sender and
-       the kind, and the worker shows the generic text.
-     - *The wake key in `/.well-known/citadel`.* That document refuses unknown fields
-       (`deny_unknown_fields`), so adding the key there needs a new document version, or older
-       agents stop reading it. For now the key reaches devices only through `GetPushKey`, over
-       the PQ session.
+   - **Sender text:** v1 ships without it: a notice carries the sender and the kind (owner,
+     2026-12-22). The options, under the rule that the server never sees the text, are in
+     `wake-notifications-sender-text.md`, with a recommendation.
 4. **Stage 4: service-worker verification and display rules.**
    - The worker opens, verifies, then evaluates the recipient's display rules. The pure core is
      shared by the worker and the designer's preview, so the preview cannot disagree with what
