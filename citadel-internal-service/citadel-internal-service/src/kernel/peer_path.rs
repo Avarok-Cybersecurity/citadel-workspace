@@ -165,6 +165,9 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
         crate::telemetry::span::peer_span(cid, peer_cid),
         async move {
             while let Some(channel) = restored.recv().await {
+                // The channel names its own connection; one that names none is taken as of
+                // the connection it was restored on.
+                let of = channel.connection_id().or(of);
                 let adopted = map
                     .write()
                     .get_mut(&cid)
