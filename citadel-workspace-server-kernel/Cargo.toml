@@ -72,6 +72,13 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # The portable identity (kernel::server_identity, sign_in::name_policy, identity_binding): names,
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
+# Wake notices (kernel::wake_notices): each device's notice is signed with the server's ML-DSA-44
+# wake key, the parameter set that fits a Web Push message (wake-notifications-decisions.md). The
+# version citadel-identity uses for ML-DSA-65; pure Rust, wasm32 clean.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc", "zeroize"] }
+# Key material wiped once used: the wake key's seed (kernel::wake_notices::signer), and natively the
+# OPRF seed as `--init-sign-in-seed` makes it and the server reads it (kernel::sign_in::native).
+zeroize = "1"
 hex = "0.4"
 # The mailbox, device directory and forwarding on members' C2S sessions (kernel::mailbox): the
 # rules, the wire and the service are the multipath crate's, shared with the agent that speaks to them.
@@ -81,8 +88,6 @@ citadel-multipath = { path = "../citadel-internal-service/citadel-multipath", fe
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "signal"] }
 citadel_sdk = { workspace = true, features = ["sql"] }
-# The OPRF seed as `--init-sign-in-seed` makes it and the server reads it (kernel::sign_in::native).
-zeroize = "1"
 # Turnstile's siteverify (kernel::sign_in::native::siteverify): rustls with Mozilla's roots, as the
 # agent's updater has it.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }

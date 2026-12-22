@@ -6,7 +6,7 @@
 //! Control: delete a table from either source → its test fails.
 
 use citadel_workspace_server_kernel::kernel::ended_pairs::{self, EndedPairsConfig};
-use citadel_workspace_server_kernel::kernel::wake_links::config::{self as wake, WakeConfig};
+use citadel_workspace_server_kernel::kernel::wake_notices::config::{self as wake, WakeConfig};
 
 fn source(path: &str) -> String {
     let path = format!("{}/../{path}", env!("CARGO_MANIFEST_DIR"));

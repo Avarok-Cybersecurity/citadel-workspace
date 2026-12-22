@@ -40,6 +40,7 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   ShareSecureLinks: 'Can make links that hide where they point and open only for the people chosen',
   SendMessages: 'Can send messages',
   ReadMessages: 'Can read messages',
+  SendWakeNotice: "Can send a notification to someone else's phone or computer, even with the app closed",
   UploadFiles: 'Can upload files',
   DownloadFiles: 'Can download files',
   CreateNode: 'Can create new spaces',

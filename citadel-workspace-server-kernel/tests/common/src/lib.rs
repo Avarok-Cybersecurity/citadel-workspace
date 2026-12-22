@@ -23,5 +23,6 @@ pub mod secure_links_test_utils;
 pub mod sign_in_client;
 pub mod telemetry_test_utils;
 pub mod trust_test_utils;
+pub mod wake_notices_test_utils;
 pub mod workspace_test_utils;
 pub mod workspace_turn_test_utils;

@@ -93,6 +93,7 @@ pub mod terms;
 /// The IANA time-zone names a workspace or node may be set to.
 pub mod time_zones;
 pub mod turn_usage;
+pub mod wake_notices;
 pub mod web_transport_route;
 pub mod workspace_turn;
 pub mod workspace_turn_answers;
@@ -650,6 +651,8 @@ pub enum WorkspaceProtocolRequest {
     DocumentPictures(document_pictures::DocumentPicturesRequest),
     /// Secure links; see `secure_links`.
     SecureLinks(secure_links::SecureLinksRequest),
+    /// Wake another member's devices, or read and set who may wake the caller's.
+    WakeNotices(wake_notices::WakeNoticesRequest),
     /// Citadel Apps: listings, installs and their artifacts; see `apps_protocol`.
     Apps(apps_protocol::AppsRequest),
     /// Prove this server holds the key the client pinned; see `server_identity`.
@@ -855,6 +858,9 @@ pub enum WorkspaceProtocolResponse {
     /// The base64url uncompressed P-256 key to pass as `applicationServerKey`.
     PushKey {
         application_server_key: String,
+        /// The server's ML-DSA-44 wake key, base64url: what a device checks each notice's
+        /// signature with. Learned here, over the session, never fetched over plain TLS.
+        wake_verifying_key: String,
     },
 
     /// The device's subscription is stored.
@@ -950,6 +956,7 @@ pub enum WorkspaceProtocolResponse {
     ChatAttachments(chat_attachments::ChatAttachmentsResponse),
     DocumentPictures(document_pictures::DocumentPicturesResponse),
     SecureLinks(secure_links::SecureLinksResponse),
+    WakeNotices(wake_notices::WakeNoticesResponse),
     Apps(apps_responses::AppsResponse),
     ExternalApps(external_apps_protocol::ExternalAppsResponse),
     /// The answer to `ServerIdentityChallenge`.

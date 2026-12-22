@@ -147,8 +147,8 @@ pub mod config {
         /// default for any key. See `kernel::ended_pairs`.
         pub ended_pairs: Option<crate::kernel::ended_pairs::EndedPairsConfig>,
         /// `[wake]`: how long a wake notice's link opens its item. Required by every server, with
-        /// no default. See `kernel::wake_links::config`.
-        pub wake: Option<crate::kernel::wake_links::config::WakeConfig>,
+        /// no default. See `kernel::wake_notices::config`.
+        pub wake: Option<crate::kernel::wake_notices::config::WakeConfig>,
         /// `[web]`: the WebSocket listener a native server opens for browsers and the URL it
         /// advertises. Absent: neither. Refused by a hosted server. See `crate::web_listener`.
         pub web: Option<crate::web_listener::WebConfig>,
@@ -1112,7 +1112,7 @@ pub async fn run_server_with_site_verify(
     // After every other required section, so a config missing one of those is refused with its
     // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
     let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
-    kernel.set_wake_link_policy(kernel::wake_links::config::resolve(config.wake.as_ref())?);
+    kernel.set_wake_policy(kernel::wake_notices::config::resolve(config.wake.as_ref())?);
     let rows = kernel.domain_operations.backend_tx_manager.clone();
     let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
     kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox, keys));

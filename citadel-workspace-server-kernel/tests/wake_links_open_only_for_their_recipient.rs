@@ -8,7 +8,6 @@
 //! the dispatch every client request takes.
 
 use citadel_workspace_server_kernel::kernel::secure_links::quota::{FixedLinkQuota, LinkQuota};
-use citadel_workspace_server_kernel::kernel::wake_links::config::WakeLinkPolicy;
 use citadel_workspace_server_kernel::kernel::wake_links::mint::mint_wake_link;
 use citadel_workspace_types::secure_links::{SecureLinksRequest, SecureLinksResponse};
 use common::member_test_utils::GateKernel;
@@ -16,6 +15,7 @@ use common::roles_fixture::{BANNED, MEMBER_ROLE_ID};
 use common::secure_links_test_utils::{
     create, enrol, expires, links, members, now_ms, opened, resolve, try_create, HOUR_MS,
 };
+use common::wake_notices_test_utils::TEST_WAKE_POLICY;
 use common::workspace_test_utils::create_configured_test_kernel;
 use std::sync::Arc;
 
@@ -27,9 +27,7 @@ const DAY_MS: u64 = 24 * HOUR_MS;
 async fn kernel() -> Arc<GateKernel> {
     let kernel = create_configured_test_kernel(|kernel| {
         kernel.set_link_quota_source(Some(Arc::new(FixedLinkQuota(LinkQuota::counts(1, 0)))));
-        kernel.set_wake_link_policy(WakeLinkPolicy {
-            link_ttl_ms: DAY_MS,
-        });
+        kernel.set_wake_policy(TEST_WAKE_POLICY);
     })
     .await;
     for (id, role) in [

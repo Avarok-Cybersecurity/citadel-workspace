@@ -144,6 +144,30 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
    - The mailbox adopts v2.
    - Tests: T1 and T7, plus signature tests with negative controls: a flipped byte, another
      device's notice, an expired notice, the wrong key.
+   - **Built (3a, the kernel):**
+     - `kernel/wake_notices`: `config` (`[wake]`: `link_ttl_seconds`, `per_pair_burst`,
+       `per_pair_refill_seconds`, `per_sender_per_hour`, all required), `rules` (pure), `prefs`
+       (the W7 default: anyone in the workspace, nobody muted), `notice` (v2), `signer` (the
+       ML-DSA-44 wake key, derived from the server's identity seed with its own label) and
+       `sender` (the `WakeNoticeSender` host capability; none means no notice is sent).
+     - `Permission::SendWakeNotice`, given to every role but Guest; role table format 4.
+     - `WakeNotices { Send, GetPrefs, SetPrefs }`. A refused send counts nothing; a muted
+       recipient, one who cannot be woken and one with no device all get the same
+       `NotDelivered` and are counted, so a sender cannot tell them apart.
+     - `GetPushKey` returns `wake_verifying_key`; a server with no identity gives no key.
+   - **Next (3b):** `DurableObjectWake` and `TenantPush.notice()`, the mailbox on v2,
+     `LiveSessionWake`, T7.
+   - **Open, for the owner:**
+     - *Sealed sender text.* Text sealed by the sender for each device is a second ML-KEM
+       ciphertext: 1088 × 2 + 2420 + ~250 ≈ 4846 bytes, over 3993. The ~230 bytes fit only if one
+       party seals the signed notice and the text together, once, for each device. Notice v2
+       already carries the text's digest; the text path, `GetWakeKeys` and
+       `max_sealed_text_bytes` wait for this decision. Until then a notice carries the sender and
+       the kind, and the worker shows the generic text.
+     - *The wake key in `/.well-known/citadel`.* That document refuses unknown fields
+       (`deny_unknown_fields`), so adding the key there needs a new document version, or older
+       agents stop reading it. For now the key reaches devices only through `GetPushKey`, over
+       the PQ session.
 4. **Stage 4: service-worker verification and display rules.**
    - The worker opens, verifies, then evaluates the recipient's display rules. The pure core is
      shared by the worker and the designer's preview, so the preview cannot disagree with what

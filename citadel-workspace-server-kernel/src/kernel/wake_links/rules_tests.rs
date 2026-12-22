@@ -1,31 +1,7 @@
-use super::config::{resolve, WakeConfig, WakeLinkPolicy};
 use super::rules::{decide_wake_link, NewWakeLink};
+use crate::kernel::wake_notices::test_support::TEST_POLICY;
 
-const DAY: WakeLinkPolicy = WakeLinkPolicy {
-    link_ttl_ms: 86_400_000,
-};
-
-#[test]
-fn a_server_without_the_table_does_not_start() {
-    assert!(resolve(None).is_err());
-}
-
-#[test]
-fn a_link_that_lives_no_time_or_past_the_longest_is_refused() {
-    for link_ttl_seconds in [0, 30 * 24 * 60 * 60 + 1, u64::MAX] {
-        assert!(
-            resolve(Some(&WakeConfig { link_ttl_seconds })).is_err(),
-            "{link_ttl_seconds}"
-        );
-    }
-    assert_eq!(
-        resolve(Some(&WakeConfig {
-            link_ttl_seconds: 86_400
-        }))
-        .expect("a day"),
-        DAY
-    );
-}
+const DAY: crate::kernel::wake_notices::config::WakeLinkPolicy = TEST_POLICY.link;
 
 #[test]
 fn a_wake_link_lives_its_ttl_from_now() {

@@ -851,6 +851,7 @@ dependencies = [
  "hex",
  "hmac",
  "log",
+ "ml-dsa",
  "parking_lot",
  "reqwest",
  "rustls",

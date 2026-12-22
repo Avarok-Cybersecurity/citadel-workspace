@@ -188,8 +188,11 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     push_targets: crate::kernel::push_targets::PushTargetHostHandle,
     /// The mailbox, directory and forwarding on members' sessions; none answers them `Unavailable`.
     mailbox: Option<crate::kernel::mailbox::KernelMailbox>,
-    /// How long a wake notice's link lives (`[wake]`), or none, in which case none is made.
-    wake_link_policy: Option<crate::kernel::wake_links::config::WakeLinkPolicy>,
+    /// `[wake]`: how long a notice's link lives and how often notices may be sent, or none, in
+    /// which case no notice and no wake link is made.
+    wake_policy: Option<crate::kernel::wake_notices::config::WakePolicy>,
+    /// Delivers signed wake notices: the host's, or none, which sends none.
+    wake_sender: crate::kernel::wake_notices::sender::WakeNoticeSenderHandle,
     /// Where a registration's wake key is checked against: the account store the node keeps.
     published_identities: crate::kernel::push_wake_keys::PublishedIdentitiesHandle,
     /// Told when an admin changes the support grant: the host's mirror of it, or none.
@@ -265,7 +268,8 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             billing_portal: self.billing_portal.clone(),
             push_targets: self.push_targets.clone(),
             mailbox: self.mailbox.clone(),
-            wake_link_policy: self.wake_link_policy,
+            wake_policy: self.wake_policy,
+            wake_sender: self.wake_sender.clone(),
             published_identities: self.published_identities.clone(),
             support_grants: self.support_grants.clone(),
             turn_usage: self.turn_usage.clone(),
@@ -331,7 +335,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             billing_portal: None,
             push_targets: None,
             mailbox: None,
-            wake_link_policy: None,
+            wake_policy: None,
+            wake_sender: None,
             published_identities,
             support_grants: None,
             turn_usage: None,
@@ -408,15 +413,24 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     }
 
     /// Set by the server bootstrap from `[wake]`, which every server must have.
-    pub fn set_wake_link_policy(
-        &mut self,
-        policy: crate::kernel::wake_links::config::WakeLinkPolicy,
-    ) {
-        self.wake_link_policy = Some(policy);
+    pub fn set_wake_policy(&mut self, policy: crate::kernel::wake_notices::config::WakePolicy) {
+        self.wake_policy = Some(policy);
     }
 
-    pub fn wake_link_policy(&self) -> Option<&crate::kernel::wake_links::config::WakeLinkPolicy> {
-        self.wake_link_policy.as_ref()
+    pub fn wake_policy(&self) -> Option<&crate::kernel::wake_notices::config::WakePolicy> {
+        self.wake_policy.as_ref()
+    }
+
+    /// Set by a host that delivers wake notices; without one, none is sent.
+    pub fn set_wake_sender(
+        &mut self,
+        sender: crate::kernel::wake_notices::sender::WakeNoticeSenderHandle,
+    ) {
+        self.wake_sender = sender;
+    }
+
+    pub fn wake_sender(&self) -> &crate::kernel::wake_notices::sender::WakeNoticeSenderHandle {
+        &self.wake_sender
     }
 
     /// Set by the server bootstrap: the host's secure-link limits, or none, in which case no
@@ -546,12 +560,16 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             },
             PushRequest::Key | PushRequest::Unregister { .. } => None,
         };
+        let wake_key = self.server_identity.as_ref().map(|identity| {
+            citadel_identity::base64url_encode(&identity.wake_key().verifying_key())
+        });
         answer(
             &self.push_targets,
             may_register_push(role.as_ref()),
             user_id,
             request,
             published.as_ref(),
+            wake_key.as_deref(),
         )
         .await
     }

@@ -138,6 +138,7 @@ const UNSCOPED = new Map([
   ['NodeTypes', 'schema, not content'],
   ['Telemetry', 'only ever the answer to the requesting member (never fanned out); it carries consent state and agent logs'],
   ['SecureLinks', 'only ever the answer to the requesting member: a link, its token and its target are never fanned out'],
+  ['WakeNotices', 'only ever the answer to the requesting member: whether their notice went, and their own rule for who may wake them'],
   ['Apps', 'only ever the answer to the requesting member: listings, installs, artifacts and the audit log are never fanned out (a header the kernel writes goes out as NodeContentUpdated through broadcast_to_node)'],
   ['WorkspaceTurn', 'only ever the answer to the requesting member (never fanned out): an admin\'s server list, or an agent\'s relays, which carry TURN credentials'],
   ['ExternalApps', 'only ever the answer to the requesting member on its own connection (never fanned out): a consent view, a ticket, a code, grants and the audit log are bearer or private material'],

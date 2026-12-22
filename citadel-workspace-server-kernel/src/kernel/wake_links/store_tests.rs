@@ -1,19 +1,17 @@
 //! A wake link is stored like any link but listed in no member's index: its sender's own links
 //! and limit never see it, and the hourly purge removes it at expiry all the same.
 
-use super::config::WakeLinkPolicy;
 use super::mint::mint_wake_link;
 use crate::kernel::secure_links::records::{index_key, record_key};
 use crate::kernel::secure_links::test_support::{kernel_with_member, Kernel};
 use crate::kernel::secure_links::token::digest_of;
+use crate::kernel::wake_notices::test_support::TEST_POLICY;
 
-const DAY_MS: u64 = 86_400_000;
+use crate::kernel::wake_notices::test_support::DAY_MS;
 
 async fn kernel() -> Kernel {
     let mut kernel = kernel_with_member("bob").await;
-    kernel.set_wake_link_policy(WakeLinkPolicy {
-        link_ttl_ms: DAY_MS,
-    });
+    kernel.set_wake_policy(TEST_POLICY);
     kernel
 }
 

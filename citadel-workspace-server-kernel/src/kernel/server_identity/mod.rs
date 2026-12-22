@@ -35,6 +35,7 @@ pub const TOO_SOON: &str = "the server identity challenge was asked again within
 pub struct ServerIdentity {
     plan: IdentityPlan,
     key: ServerKey,
+    wake_key: crate::kernel::wake_notices::signer::WakeSigningKey,
     at_rest: crate::kernel::workspace_turn::seal::AtRestKey,
     last_answered: Mutex<HashMap<u64, Instant>>,
 }
@@ -44,12 +45,13 @@ pub struct ServerIdentity {
 pub type ServerIdentityHandle = Option<Arc<ServerIdentity>>;
 
 impl ServerIdentity {
-    /// The identity a seed expands to: its signing key, and the key secrets are sealed at rest
-    /// with (`workspace_turn::seal`), derived apart from it.
+    /// The identity a seed expands to: its signing key, its wake key (`wake_notices::signer`), and
+    /// the key secrets are sealed at rest with (`workspace_turn::seal`), each derived apart.
     pub fn new(plan: IdentityPlan, seed: &[u8; citadel_identity::SEED_LEN]) -> Self {
         Self {
             plan,
             key: ServerKey::from_seed(seed),
+            wake_key: crate::kernel::wake_notices::signer::WakeSigningKey::from_identity_seed(seed),
             at_rest: crate::kernel::workspace_turn::seal::AtRestKey::from_identity_seed(seed),
             last_answered: Mutex::new(HashMap::new()),
         }
@@ -61,6 +63,11 @@ impl ServerIdentity {
 
     pub fn key(&self) -> &ServerKey {
         &self.key
+    }
+
+    /// The ML-DSA-44 key each device's wake notice is signed with (`wake_notices::signer`).
+    pub fn wake_key(&self) -> &crate::kernel::wake_notices::signer::WakeSigningKey {
+        &self.wake_key
     }
 
     /// The id this server's sessions resume under (reattach v3): its key's whole fingerprint

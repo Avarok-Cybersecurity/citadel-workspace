@@ -6,9 +6,8 @@
 //! maker would: it is in no member's index, counts against no limit (owner decision W4), and is
 //! never one-time, because every device the notice reached must be able to open it.
 //!
-//! `config` is `[wake]` in kernel.toml, `rules` decides, `mint` stores.
+//! Its lifetime is `[wake]`'s (`kernel::wake_notices::config`); `rules` decides, `mint` stores.
 
-pub mod config;
 pub mod mint;
 pub mod rules;
 

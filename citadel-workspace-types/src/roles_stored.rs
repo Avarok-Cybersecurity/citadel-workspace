@@ -2,17 +2,22 @@
 //!
 //! The stored form is the wire form without the Owner, which is never written, plus the format
 //! `version`. A table stored by an earlier server (no `default_role_id`, or another version) is
-//! refused, not upgraded, with one exception: format 2 is read as format 3 by giving every role
-//! but Guest `UseExternalApps` (pq-oauth contract §7), the one-time migration the owner accepted.
-//! The upgraded table is written as format 3 by the next edit; until then each read upgrades it
-//! the same way, so an admin's later removal of the permission is never undone.
+//! refused, not upgraded, with two exceptions, each a one-time migration the owner accepted:
+//! format 2 is read as format 3 by giving every role but Guest `UseExternalApps` (pq-oauth
+//! contract §7), and format 3 as format 4 by giving every role but Guest `SendWakeNotice`
+//! (wake notifications, W7). The upgraded table is written as format 4 by the next edit; until
+//! then each read upgrades it the same way, so an admin's later removal of a permission is never
+//! undone.
 
 use crate::roles::{seed_roles, RoleDefinition, WorkspaceRoles, GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use crate::structs::Permission;
 use serde::{Deserialize, Serialize};
 
 /// The stored format. A table with any other version was written by another server.
-pub const ROLE_TABLE_VERSION: u32 = 3;
+pub const ROLE_TABLE_VERSION: u32 = 4;
+
+/// The format before `SendWakeNotice` existed; read through `upgrade_from_3`.
+pub const ROLE_TABLE_VERSION_BEFORE_WAKE_NOTICES: u32 = 3;
 
 /// The format before `UseExternalApps` existed; read through `upgrade_from_2`.
 pub const ROLE_TABLE_VERSION_BEFORE_EXTERNAL_APPS: u32 = 2;
@@ -21,6 +26,14 @@ pub const ROLE_TABLE_VERSION_BEFORE_EXTERNAL_APPS: u32 = 2;
 fn upgrade_from_2(mut roles: Vec<RoleDefinition>) -> Vec<RoleDefinition> {
     for role in roles.iter_mut().filter(|role| role.id != GUEST_ROLE_ID) {
         role.permissions.insert(Permission::UseExternalApps);
+    }
+    roles
+}
+
+/// Format 3's roles as format 4 reads them: every role but Guest gains `SendWakeNotice`.
+fn upgrade_from_3(mut roles: Vec<RoleDefinition>) -> Vec<RoleDefinition> {
+    for role in roles.iter_mut().filter(|role| role.id != GUEST_ROLE_ID) {
+        role.permissions.insert(Permission::SendWakeNotice);
     }
     roles
 }
@@ -70,7 +83,8 @@ impl StoredRoles {
     pub fn into_table(self) -> Result<(WorkspaceRoles, DefaultRoleRead), String> {
         let roles = match self.version {
             ROLE_TABLE_VERSION => self.roles,
-            ROLE_TABLE_VERSION_BEFORE_EXTERNAL_APPS => upgrade_from_2(self.roles),
+            ROLE_TABLE_VERSION_BEFORE_WAKE_NOTICES => upgrade_from_3(self.roles),
+            ROLE_TABLE_VERSION_BEFORE_EXTERNAL_APPS => upgrade_from_3(upgrade_from_2(self.roles)),
             other => {
                 return Err(format!(
                     "a role table of format {other} (this server reads {ROLE_TABLE_VERSION}) was \

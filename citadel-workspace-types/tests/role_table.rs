@@ -79,6 +79,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         ManageExternalApps,
         UseExternalApps,
         ManageNetwork,
+        SendWakeNotice,
     ]);
     let expected = [
         (OWNER_ROLE_ID, owner),
@@ -95,6 +96,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
                 ShareSecureLinks,
                 AppInstall,
                 UseExternalApps,
+                SendWakeNotice,
             ]),
         ),
         (GUEST_ROLE_ID, set(&[ViewContent, ViewMembers])),
