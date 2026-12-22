@@ -28,9 +28,9 @@ function crateVersion(constant: string): number {
 
 /** Each document's effective date: the terms and the notice changed for volunteer relaying. */
 const EFFECTIVE: Readonly<Record<LegalDocumentId, string>> = {
-  terms: 'December 22, 2026',
+  terms: 'December 23, 2026',
   'customer-terms': 'October 14, 2026',
-  privacy: 'December 22, 2026',
+  privacy: 'December 23, 2026',
   dpa: 'October 14, 2026',
   subprocessors: 'October 14, 2026',
 };

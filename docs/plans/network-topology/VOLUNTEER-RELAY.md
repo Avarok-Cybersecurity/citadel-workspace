@@ -628,7 +628,7 @@ All tests are deterministic. Pure cores are tested without mocks, and I/O is rep
 
 ### 5.2a Release checklist
 
-- **Terms v4's effective date** is December 22, 2026, the day #479 was queued for the release. `platform_terms.md` and `privacy_notice.md` carry it in `citadel-workspace-types` and in `citadel-workspaces/src/lib/terms/documents/`, v4 is re-pinned in `citadel-workspace-types/tests/platform_terms_version.rs`, and `legal-documents-parity.test.ts` and `terms-acceptance-modal.test.tsx` expect it. If the release is cut on another day, set that day the same way before it ships; once v4 has shipped it is never re-pinned.
+- **Terms v4's effective date** is December 23, 2026, the day the release carrying #479 (agent 0.15.36) is expected to ship. `platform_terms.md` and `privacy_notice.md` carry it in `citadel-workspace-types` and in `citadel-workspaces/src/lib/terms/documents/`, v4 is re-pinned in `citadel-workspace-types/tests/platform_terms_version.rs`, and `legal-documents-parity.test.ts` and `terms-acceptance-modal.test.tsx` expect it. If the release is cut on another day, set that day the same way before it ships; once v4 has shipped it is never re-pinned.
 
 ### 5.3 Decisions needed from the owner
 
