@@ -5,6 +5,7 @@
  */
 import type { ConversationEvent } from 'citadel-internal-service-wasm-client';
 import { debugLog, errorLog } from '@/lib/debug-config';
+import { isNoAgentConnected } from '@/lib/agent-connection-error-text';
 import { createConversationEventApplier, conversationEventOf, type ConversationEventDeps } from './conversation-events';
 import { HISTORY_CHANGED, type HistoryChanged } from './history-changed';
 import type { AgentActionDeps } from './agent-actions';
@@ -18,6 +19,16 @@ import { agentKeepsNotesToSelf } from './capabilities';
 import { createPreferencesTeller, type PreferencesTeller } from './tell-preferences';
 
 type Listen = (event: string, handler: (data: unknown) => void) => void;
+
+/**
+ * Settings and focus are said again on the next connection that claims the session (SESSION_CLAIMED
+ * below), so one not said while no agent was connected (the desktop agent quit, the page moving to
+ * the browser's own) is a debug line, not an error; any other failure still is one.
+ */
+function notTold(what: string, error: unknown): void {
+  if (isNoAgentConnected(error)) debugLog('AgentConversations', `${what} yet: no agent is connected; said again on the next claim`);
+  else errorLog('AgentConversations', what, error);
+}
 
 export interface AgentConversationParts extends ConversationEventDeps {
   findMessage: AgentActionDeps['findMessage'];
@@ -61,7 +72,7 @@ export function bindAgentConversations(listen: Listen, parts: AgentConversationP
     push: (own: bigint): Promise<void> => pushAccountPreferences(own, parts.peers),
     deferred: (own: bigint): void => debugLog('AgentConversations', `settings for ${own.toString().slice(0, 8)}... wait for this connection to claim the session`),
   });
-  const untold = (error: unknown): void => errorLog('AgentConversations', 'could not tell the agent this account\'s settings', error);
+  const untold = (error: unknown): void => notTold('could not tell the agent this account\'s settings', error);
   const told = (): void => { teller.changed().catch(untold); };
   listen('p2p:messages-loaded', told);
   onPrivacySettingsSaved(told);
@@ -70,7 +81,7 @@ export function bindAgentConversations(listen: Listen, parts: AgentConversationP
   const reporter: FocusReporter = createFocusReporter({
     ownCid: parts.ownCid, activePeer: parts.activePeer, inFront: windowInFront, send: sendToAgent,
   });
-  const failed = (error: unknown): void => errorLog('AgentConversations', 'could not tell the agent what is in front', error);
+  const failed = (error: unknown): void => notTold('could not tell the agent what is in front', error);
   const focusChanged = (): void => { reporter.changed().catch(failed); };
   // Said again on every connection that claims this session: see report-focus.ts.
   listen(SESSION_CLAIMED, (event: unknown): void => {

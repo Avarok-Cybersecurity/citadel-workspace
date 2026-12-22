@@ -48,6 +48,15 @@ export const AGENT_SETUP_COPY = {
     copyLink: 'Copy the link',
     copied: 'Link copied',
   },
+  /**
+   * A desktop agent is known on this computer and is not running, so the page runs Citadel itself
+   * (mobile-onboarding/agent-presence.ts). It hands back to the agent when it starts again.
+   */
+  inBrowser: {
+    notice: 'Your Citadel agent isn’t running. You’re using Citadel in this browser.',
+    link: 'Start or install the agent',
+    dismissLabel: 'Hide this notice',
+  },
   /** When another tab's in-page agent holds this browser's store, so this tab follows that one. */
   anotherTab: {
     notice: 'Citadel is running in another tab of this browser. This tab works through that one.',
