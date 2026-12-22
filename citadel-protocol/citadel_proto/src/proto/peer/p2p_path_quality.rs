@@ -71,8 +71,13 @@ impl std::fmt::Debug for PathQuality {
 }
 
 impl PathQuality {
-    /// Forgets the previous route's and starts from `quality`.
+    /// Forgets the previous route's and starts from `quality`, on a QUIC route.
     pub(super) fn attach(&self, quality: RouteQuality) {
+        self.attach_carried(quality, false);
+    }
+
+    /// [`Self::attach`], on a route carried by a WebRTC data channel when `webrtc`.
+    pub(super) fn attach_carried(&self, quality: RouteQuality, webrtc: bool) {
         let now = self.now();
         let mut state = self.state.lock();
         let mut estimate = LinkEstimator::default();
@@ -82,7 +87,7 @@ impl PathQuality {
         state.relay = quality.relay;
         state.estimate = estimate;
         state.max_datagram = None;
-        state.webrtc = false;
+        state.webrtc = webrtc;
         state.epoch = state.epoch.wrapping_add(1);
     }
 
@@ -134,11 +139,6 @@ impl P2pPathCell {
         self.quality().state.lock().webrtc
     }
 
-    /// Marks the route just attached as a WebRTC data channel; the next attach clears it.
-    pub(crate) fn mark_webrtc(&self) {
-        self.quality().state.lock().webrtc = true;
-    }
-
     /// The current route's largest datagram, as its sampler or its WebRTC leg last set it.
     pub(crate) fn max_datagram(&self) -> Option<usize> {
         self.quality().state.lock().max_datagram
@@ -180,93 +180,5 @@ impl P2pPathCell {
 mod datagram_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::RouteQuality;
-    use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell, P2pRoute};
-    use citadel_wire::udp_traversal::turn_relay::{
-        AllocationSample, RelayChoice, TurnRelayIdentity, TurnTransport,
-    };
-    use std::time::Duration;
-
-    fn relay() -> TurnRelayIdentity {
-        TurnRelayIdentity::new("Avarok relay 1", Some("US East".into())).unwrap()
-    }
-
-    fn choice() -> RelayChoice {
-        RelayChoice {
-            relay: Some(relay()),
-            samples: vec![AllocationSample {
-                relay: Some(relay()),
-                priority: Some(0),
-                transport: TurnTransport::Udp,
-                elapsed: Duration::from_millis(31),
-                allocated: true,
-            }],
-        }
-    }
-
-    #[test]
-    fn a_turn_route_names_its_relay_until_the_route_is_lost() {
-        let cell = P2pPathCell::server_relayed();
-        assert_eq!((cell.relay(), cell.smoothed_rtt()), (None, None));
-        let rx = cell.subscribe();
-        let quality = RouteQuality {
-            relay: choice(),
-            rtt: Some(Duration::from_millis(48)),
-        };
-        cell.set_attached(
-            P2pRoute::Turn {
-                relayed_both: false,
-            },
-            quality,
-        );
-        assert!(rx.has_changed().unwrap());
-        assert_eq!(cell.get(), P2pPath::Turn);
-        assert_eq!(cell.relay(), Some(relay()));
-        assert_eq!(cell.smoothed_rtt(), Some(Duration::from_millis(48)));
-        assert_eq!(cell.relay_samples(), choice().samples);
-        cell.fall_back_to_server_relay();
-        assert_eq!((cell.relay(), cell.smoothed_rtt()), (None, None));
-        assert!(cell.relay_samples().is_empty());
-    }
-
-    #[test]
-    fn a_new_route_does_not_inherit_the_old_one_s_relay_or_round_trip() {
-        let cell = P2pPathCell::server_relayed();
-        let quality = RouteQuality {
-            relay: choice(),
-            rtt: Some(Duration::from_millis(48)),
-        };
-        cell.set_attached(P2pRoute::Turn { relayed_both: true }, quality);
-        cell.set(P2pRoute::Direct);
-        assert_eq!((cell.relay(), cell.smoothed_rtt()), (None, None));
-    }
-
-    #[test]
-    fn later_samples_are_smoothed_into_the_route_s_round_trip() {
-        let cell = P2pPathCell::server_relayed();
-        let quality = RouteQuality {
-            relay: Default::default(),
-            rtt: Some(Duration::from_millis(40)),
-        };
-        cell.set_attached(P2pRoute::Direct, quality);
-        assert_eq!(
-            cell.observe_rtt(Duration::from_millis(200)),
-            Duration::from_millis(60)
-        );
-        assert_eq!(cell.smoothed_rtt(), Some(Duration::from_millis(60)));
-    }
-
-    /// A WebRTC route is named so until the next attach, which may be QUIC.
-    #[test]
-    fn a_webrtc_route_is_named_until_the_route_moves() {
-        let cell = P2pPathCell::server_relayed();
-        cell.set_attached(P2pRoute::Direct, RouteQuality::default());
-        assert!(!cell.on_webrtc(), "a QUIC route is not WebRTC");
-        cell.set_attached(P2pRoute::Direct, RouteQuality::default());
-        cell.mark_webrtc();
-        assert!(cell.on_webrtc());
-        cell.fall_back_to_server_relay();
-        assert!(!cell.on_webrtc());
-    }
-}
+#[path = "p2p_path_quality_tests.rs"]
+mod tests;

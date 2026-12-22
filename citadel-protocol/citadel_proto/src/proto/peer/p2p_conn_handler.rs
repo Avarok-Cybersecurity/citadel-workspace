@@ -56,6 +56,9 @@ pub struct DirectP2PRemote {
     /// browser, whose routes are not its own to revive (the type is uninhabited there).
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) revival: Option<Box<RouteRevival>>,
+    /// The route is a WebRTC data channel (`webrtc_path`), not QUIC: what the network view names
+    /// its transport, wherever the route is made the connection's (`P2pPathCell::set_carried`).
+    pub(crate) webrtc: bool,
 }
 
 /// A native route's [`crate::proto::link::p2p::standby::RouteRevival`]; nothing is kept warm in a
@@ -94,6 +97,7 @@ impl DirectP2PRemote {
             from_listener,
             route_id,
             revival: None,
+            webrtc: false,
         }
     }
 }

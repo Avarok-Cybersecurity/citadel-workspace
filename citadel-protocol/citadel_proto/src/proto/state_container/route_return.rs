@@ -83,7 +83,7 @@ impl<R: Ratchet> StateContainerInner<R> {
         };
         route_move::stop(left);
         if let Ok(endpoint) = self.get_endpoint_container_mut(peer_cid) {
-            endpoint.p2p_path.set(on);
+            route_move::publish(&endpoint.p2p_path, &endpoint.direct_p2p_remote, on);
         }
         true
     }
