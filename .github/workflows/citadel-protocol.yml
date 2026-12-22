@@ -572,6 +572,18 @@ jobs:
       - name: What the TURN server saw
         if: ${{ failure() && matrix.turn }}
         run: tail -100 "$RUNNER_TEMP/turn/turnserver.log" "$RUNNER_TEMP/turn/turnserver.out" || true
+      # A crashed page leaves only "Target crashed" in the log: macOS keeps the browser's own report.
+      - name: The browser's crash reports
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-crash-reports-${{ matrix.engines }}
+          path: |
+            ~/Library/Logs/DiagnosticReports/*WebContent*
+            ~/Library/Logs/DiagnosticReports/*WebKit*
+            ~/Library/Logs/DiagnosticReports/*Playwright*
+          if-no-files-found: ignore
+          retention-days: 14
 
   citadel_sdk_release:
     # Both nextest passes, one after the other, in one job: macOS runners are the scarce ones.

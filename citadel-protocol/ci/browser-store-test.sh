@@ -39,7 +39,7 @@ case "$status:$found" in
     *) echo "ERROR: $surface_check did not find the surface in $forwarder ($status): $found" >&2; exit 1 ;;
 esac
 # Every suite in every engine, whichever fails.
-failed=0
+failed=()
 run() {
     PLAYWRIGHT_FROM="$playwright" TEST_PORT=28771 node citadel_user/tests/browser/run.mjs "$@"
 }
@@ -47,10 +47,10 @@ while read -r wasm; do
     # This one is about a browser with no room left, so it is given eight megabytes in all: room
     # for the account stores (Chromium holds a megabyte for each open OPFS slot), and little more.
     case $wasm in *browser_full_store*) export QUOTA_BYTES=8000000 ;; *) unset QUOTA_BYTES ;; esac
-    run "$wasm" "$@" || failed=1
+    run "$wasm" "$@" || failed+=("$(basename "$wasm")")
 done <<<"$stores"
 unset QUOTA_BYTES
 if [ "${#forwarder_engines[@]}" -gt 0 ]; then
-    run "$forwarder" "${forwarder_engines[@]}" || failed=1
+    run "$forwarder" "${forwarder_engines[@]}" || failed+=("$(basename "$forwarder")")
 fi
-exit "$failed"
+[ "${#failed[@]}" -eq 0 ] || { echo "failed: ${failed[*]}" >&2; exit 1; }
