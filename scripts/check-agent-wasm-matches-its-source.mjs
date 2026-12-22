@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { pkgContentHash, CONTENT_PREFIX } from './lib/pkg-content-hash.mjs';
 import { releaseProducerFailure } from './lib/wasm-producer-gate.mjs';
 import { listedPaths, sourceTreeIds } from './lib/source-trees.mjs';
+import { notInABinary } from './lib/in-no-agent.mjs';
 
 const PKG = 'citadel-workspace-client-ts/agent-pkg';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +26,7 @@ const STAMP = `${PKG}/.wasm-source-tree`;
 
 let actual;
 try {
-  actual = sourceTreeIds(ROOT, 'citadel-internal-service', listedPaths(join(ROOT, 'scripts', 'agent-source-trees.txt'))).join(' ');
+  actual = sourceTreeIds(ROOT, 'citadel-internal-service', listedPaths(join(ROOT, 'scripts', 'agent-source-trees.txt')), notInABinary(ROOT)).join(' ');
 } catch (error) {
   console.error(`FAIL: cannot hash the agent's source (scripts/agent-source-trees.txt): ${error.message}.`);
   process.exit(1);
