@@ -157,6 +157,8 @@ pub(crate) mod p2p_ice_plan;
 pub mod webrtc_path;
 
 pub(crate) mod p2p_campaign;
+mod p2p_campaign_facts;
+mod p2p_campaign_paths;
 
 pub(crate) mod coordination;
 

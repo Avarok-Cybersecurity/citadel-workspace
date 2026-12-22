@@ -16,12 +16,9 @@ use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::remote::Ticket;
-use crate::proto::session::{CitadelSession, CitadelSessionInner};
+use crate::proto::session::CitadelSession;
 
-#[cfg(all(feature = "multi-threaded", not(target_arch = "wasm32")))]
-pub(crate) type WeakSession<R, T> = std::sync::Weak<CitadelSessionInner<R, T>>;
-#[cfg(any(not(feature = "multi-threaded"), target_arch = "wasm32"))]
-pub(crate) type WeakSession<R, T> = std::rc::Weak<CitadelSessionInner<R, T>>;
+pub(crate) use crate::proto::session::WeakSession;
 
 /// One pair's facts. Every field is fixed for the pair's connection (PCND: no defaults).
 pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
