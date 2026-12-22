@@ -62,9 +62,16 @@ fn mailbox() -> Arc<dyn crate::kernel::mailbox::MailboxHost> {
     ))
 }
 
-type Slot = Arc<Mutex<Option<AsyncWorkspaceServerKernel<StackedRatchet>>>>;
+pub(crate) type Slot = Arc<Mutex<Option<AsyncWorkspaceServerKernel<StackedRatchet>>>>;
 
-async fn hosted_with(meter: Arc<dyn UsageMeter>) -> Slot {
+pub(crate) async fn hosted_with(meter: Arc<dyn UsageMeter>) -> Slot {
+    hosted_with_push(meter, no_push()).await
+}
+
+pub(crate) async fn hosted_with_push(
+    meter: Arc<dyn UsageMeter>,
+    push: crate::kernel::push_targets::HostedPush,
+) -> Slot {
     let slot: Slot = Arc::default();
     let handed = slot.clone();
     let telemetry = HostedTelemetry {
@@ -86,7 +93,7 @@ async fn hosted_with(meter: Arc<dyn UsageMeter>) -> Slot {
         None,
         identity(&config),
         None,
-        None,
+        push,
         mailbox(),
     )
     .await
@@ -145,7 +152,7 @@ async fn a_hosted_kernel_keeps_chat_files_only_as_large_as_its_config_says() {
             None,
             identity(&config),
             None,
-            None,
+            no_push(),
             mailbox(),
         )
         .await
@@ -202,7 +209,7 @@ async fn a_hosted_kernel_without_its_mailbox_table_does_not_build() {
         None,
         identity(&config),
         None,
-        None,
+        no_push(),
         mailbox(),
     )
     .await;
@@ -211,4 +218,12 @@ async fn a_hosted_kernel_without_its_mailbox_table_does_not_build() {
         refused.to_string().contains("[mailbox] must be set"),
         "{refused}"
     );
+}
+
+/// A host that cannot push: no subscriptions, no wake-notice delivery.
+fn no_push() -> crate::kernel::push_targets::HostedPush {
+    crate::kernel::push_targets::HostedPush {
+        targets: None,
+        wake: None,
+    }
 }

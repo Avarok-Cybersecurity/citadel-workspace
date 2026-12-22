@@ -13,6 +13,7 @@ import { toBase64url } from "../sign-in-code.mjs";
 import { fetchNotice } from "./notice.mjs";
 import { acked, afterSend, deposited, sendableAt } from "./notifier-policy.mjs";
 import { deviceIdRefusal, parseSubscription } from "./subscription.mjs";
+import { deliverWakeNotices } from "./wake-delivery.mjs";
 
 /** The most due notices one pass sends; the rest are due at once and run on the next alarm. */
 export const PUSH_BATCH = 32;
@@ -52,9 +53,19 @@ export class TenantPush {
     return rowToPending(this.sql.exec("SELECT * FROM push_pending WHERE user_id = ? AND device_id = ?", userId, deviceId).toArray()[0]);
   }
 
-  #target(userId, deviceId) {
+  target(userId, deviceId) {
     const r = this.sql.exec("SELECT * FROM push_targets WHERE user_id = ? AND device_id = ?", userId, deviceId).toArray()[0];
     return r ? { ...r, p256dh: new Uint8Array(r.p256dh), auth: new Uint8Array(r.auth), wake_key: new Uint8Array(r.wake_key) } : null;
+  }
+
+  /** `userId`'s devices that can be pushed to, by id. */
+  devicesOf(userId) {
+    return this.sql.exec("SELECT device_id FROM push_targets WHERE user_id = ? ORDER BY device_id", userId).toArray().map((r) => r.device_id);
+  }
+
+  /** A push went to the device at `nowMs`: the per-device minimum interval runs from here. */
+  sentTo(userId, deviceId, nowMs) {
+    this.sql.exec("UPDATE push_targets SET last_sent_ms = ? WHERE user_id = ? AND device_id = ?", nowMs, userId, deviceId);
   }
 
   #write(userId, deviceId, pending) {
@@ -113,7 +124,7 @@ export class TenantPush {
   async deposited({ userId, deviceId, conversation, upTo, expiresMs }) {
     if (conversation === "group") return "GroupNotPushed";
     if (conversation !== "direct") throw new Error(`a deposit's conversation is "direct" or "group", not ${String(conversation)}`);
-    if (this.#target(userId, deviceId) === null) return "NoTarget";
+    if (this.target(userId, deviceId) === null) return "NoTarget";
     this.#write(userId, deviceId, deposited(this.#pending(userId, deviceId), { upTo, expiresMs, nowMs: this.io.nowMs() }));
     await this.runDue(this.io.nowMs());
     return "Scheduled";
@@ -149,17 +160,19 @@ export class TenantPush {
 
   async #send(userId, deviceId, nowMs) {
     const pending = this.#pending(userId, deviceId);
-    const target = this.#target(userId, deviceId);
+    const target = this.target(userId, deviceId);
     if (pending === null || pending.due_ms > nowMs) return;
     if (target === null || nowMs > pending.expires_ms) return this.#write(userId, deviceId, null);
     const at = sendableAt(this.policy, target.last_sent_ms, nowMs);
     if (at > nowMs) return this.#write(userId, deviceId, { ...pending, due_ms: at });
     // Claimed before the await: a deposit or alarm arriving while the push is in flight finds it not due.
     this.#write(userId, deviceId, { ...pending, due_ms: pending.expires_ms + 1 });
-    this.sql.exec("UPDATE push_targets SET last_sent_ms = ? WHERE user_id = ? AND device_id = ?", nowMs, userId, deviceId);
+    this.sentTo(userId, deviceId, nowMs);
     let outcome;
     try {
-      outcome = await this.notify.notify(target, await this.seal.wakePayload(target.wake_key, fetchNotice(pending.up_to)));
+      const payload = await this.seal.wakePayload(target.wake_key, fetchNotice(pending.up_to));
+      // One topic per device: the push service replaces an undelivered fetch notice with the newer one.
+      outcome = await this.notify.notify(target, payload, { urgency: "high", topic: target.topic });
     } catch (e) {
       if (e?.down) return this.#write(userId, deviceId, null);
       const unavailable = e?.unavailable === true;
@@ -175,7 +188,8 @@ export class TenantPush {
   /**
    * What the node's kernel registers members' devices through (server-wasm `push.rs`): the VAPID
    * public key, or null when this deployment sends no push, register/unregister by member, and
-   * forgetMember when the kernel removed or banned one.
+   * forgetMember when the kernel removed or banned one. And what it delivers wake notices through
+   * (server-wasm `wake.rs`): a member's devices, and one signed notice per device.
    */
   host() {
     return {
@@ -191,6 +205,8 @@ export class TenantPush {
         this.forgetMember(memberId);
         return { forgotten: true };
       },
+      devices: async (memberId) => ({ devices: this.devicesOf(memberId) }),
+      notice: (memberId, kind, notices) => deliverWakeNotices(this, { userId: memberId, kind, notices, nowMs: this.io.nowMs() }),
     };
   }
 

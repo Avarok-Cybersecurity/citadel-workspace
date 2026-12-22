@@ -157,8 +157,13 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
        recipient, one who cannot be woken and one with no device all get the same
        `NotDelivered` and are counted, so a sender cannot tell them apart.
      - `GetPushKey` returns `wake_verifying_key`; a server with no identity gives no key.
-   - **Next (3b):** `DurableObjectWake` and `TenantPush.notice()`, the mailbox on v2,
-     `LiveSessionWake`, T7.
+   - **Built (3b, Web Push):** server-wasm `wake.rs` (`DurableObjectWake`) relays to the
+     tenant object's `devices` and `notice` (`control/push/wake-delivery.mjs`). Each notice is
+     sealed as bytes, not base64url text; urgency is `normal` for Basic and `high` for Persistent
+     and Call; it carries no topic, so it neither replaces nor is replaced by another push; the
+     per-device minimum interval holds; a gone subscription is unregistered. The push plaintext
+     limit is RFC 8291's 3993 bytes (it was the record size less 17, which ignored the header).
+   - **Next (3c):** `LiveSessionWake` for desktops with the agent, and the mailbox on v2.
    - **Sender text:** v1 ships without it: a notice carries the sender and the kind (owner,
      2026-12-22). The options, under the rule that the server never sees the text, are in
      `wake-notifications-sender-text.md`, with a recommendation.

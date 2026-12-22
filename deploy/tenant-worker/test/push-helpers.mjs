@@ -35,6 +35,11 @@ export async function deviceOpen(device, body) {
   return (await deviceSeal()).open(device.wakeSecret, fromBase64url(payload));
 }
 
+/** The same for a signed wake notice, which travels as bytes rather than base64url text. */
+export async function deviceOpenBinary(device, body) {
+  return (await deviceSeal()).open(device.wakeSecret, await browserDecrypt(device, body));
+}
+
 async function hkdf(salt, ikm, info, bytes) {
   const key = await subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
   return new Uint8Array(await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, bytes * 8));

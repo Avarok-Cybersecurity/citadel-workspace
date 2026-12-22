@@ -48,6 +48,14 @@ describe("RFC 8291 aes128gcm encryption", () => {
     await expect(encrypt({ ...base, uaPublic: new Uint8Array(65) })).rejects.toThrow(/uncompressed/);
     await expect(encrypt({ ...base, plaintext: new Uint8Array(MAX_PLAINTEXT_BYTES + 1) })).rejects.toThrow(/at most/);
   });
+
+  it("takes the largest plaintext RFC 8291 allows, 3993 bytes, in a body push services accept: 4096 bytes", async () => {
+    const keys = await serverKeys(rfc.as_private, rfc.as_public);
+    const base = { subtle, plaintext: b(rfc.plaintext), uaPublic: b(rfc.ua_public), authSecret: b(rfc.auth_secret), serverKeys: keys, salt: b(rfc.salt) };
+    expect(MAX_PLAINTEXT_BYTES).toBe(3993);
+    const body = await encrypt({ ...base, plaintext: new Uint8Array(MAX_PLAINTEXT_BYTES) });
+    expect(body.length).toBe(4096);
+  });
 });
 
 describe("the VAPID header", () => {

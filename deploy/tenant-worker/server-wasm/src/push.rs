@@ -20,7 +20,7 @@ extern "C" {
     pub type PushHost;
 
     #[wasm_bindgen(method)]
-    fn key(this: &PushHost) -> Option<String>;
+    pub(crate) fn key(this: &PushHost) -> Option<String>;
 
     #[wasm_bindgen(method, catch)]
     fn register(
