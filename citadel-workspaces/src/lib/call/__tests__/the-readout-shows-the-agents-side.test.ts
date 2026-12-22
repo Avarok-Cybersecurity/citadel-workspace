@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { CallMediaStats, type HealthSnapshot, type PeerHealth } from '../call-media-stats';
 import { diagnosticsText } from '../call-diagnostics-text';
+import { CALL_SILENCE_RULE } from '../silent-audio';
 import type { CallHealthReading } from '../call-health';
 import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 
@@ -16,14 +17,14 @@ const BOB: bigint = 2n;
 
 function textOf(snapshot: HealthSnapshot, at: number): string {
   const reading: CallHealthReading = {
-    at, snapshot, playback: new Map(), carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms',
+    at, snapshot, playback: new Map(), carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null,
   };
-  return diagnosticsText(reading, 'Chrome 159');
+  return diagnosticsText(reading, { peerMuted: (): boolean => false }, 'Chrome 159');
 }
 
 describe('the agent\'s side of a leg in the readout', () => {
   it('counts session opens with the time of the last, gaps and refused frames, per peer', () => {
-    const stats: CallMediaStats = new CallMediaStats();
+    const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     stats.sessionOpened(BOB, 1_000);
     stats.sessionOpened(BOB, 61_000);
     stats.gapReported(BOB);
@@ -41,7 +42,7 @@ describe('the agent\'s side of a leg in the readout', () => {
   });
 
   it('prints them on the peer\'s own line', () => {
-    const stats: CallMediaStats = new CallMediaStats();
+    const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     stats.sessionOpened(BOB, 1_000);
     stats.sessionOpened(BOB, 61_000);
     stats.gapReported(BOB);
@@ -54,13 +55,13 @@ describe('the agent\'s side of a leg in the readout', () => {
   });
 
   it('says a healthy leg plainly: opened once, nothing refused', () => {
-    const stats: CallMediaStats = new CallMediaStats();
+    const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     stats.sessionOpened(BOB, 1_000);
     expect(textOf(stats.snapshot(4_000), 4_000)).toContain('  media session: opened 1 time, last 3 s ago; gaps reported: 0; frames refused by the agent: 0');
   });
 
   it('forgets a peer who left', () => {
-    const stats: CallMediaStats = new CallMediaStats();
+    const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     stats.sessionOpened(BOB, 1_000);
     stats.sendRefused(BOB, 'refused');
     stats.gapReported(BOB);

@@ -131,10 +131,12 @@ async fn evaluate_result<R: Ratchet, T: PlatformOps>(
             // drops the writer. Queued and left to yields and a sleep, it lost the race on
             // loaded runners and the peer saw a bare EOF instead of the refusal. The same
             // flush barrier as the disconnect responder's FINAL: acknowledged once the
-            // writer has flushed, bounded for a peer that has stopped reading.
+            // writer has flushed, bounded for a peer that has stopped reading. This wait's
+            // clock also runs while the runtime cannot run the writer, so the queue is marked
+            // too: a C2S stream's end then finishes the writer on the writer's own clock.
             if let Ok(sent) = citadel_io::time::timeout(
                 FINAL_REPLY_FLUSH_GRACE,
-                primary_stream.send_and_flush(packet),
+                primary_stream.send_final(packet),
             )
             .await
             {

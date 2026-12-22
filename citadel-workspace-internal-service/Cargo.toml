@@ -1,6 +1,6 @@
 [package]
 name = "citadel-workspace-internal-service"
-version = "0.15.34"
+version = "0.15.35"
 edition = "2021"
 publish = false
 license.workspace = true
