@@ -4119,6 +4119,18 @@ jobs:
         run: npm run check:signed-out-geometry
         working-directory: citadel-workspaces
 
+      - name: A peer is heard whatever clock stamped their sound
+        # In the runner's installed Google Chrome, not Playwright's Chromium: Chrome 159 plays a
+        # track generator's audio at its timestamp on the listening page's clock, and the bundled
+        # Chromium (147) does not, so it cannot see a peer who is stamped in the listener's future
+        # and never heard. The call's receive chain (Opus, the wire timestamp, decode, the audio
+        # sink, an audio element) with the sender's page 600 s older; the element's rendered
+        # output is read back and its energy asserted. A window is needed (a headless Chrome
+        # renders no sound), hence xvfb; the meter first proves it hears a tone the browser makes
+        # and exits 2 if it cannot (scripts/check-remote-audio-is-heard.mjs).
+        run: xvfb-run -a npm run check:call-audio
+        working-directory: citadel-workspaces
+
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]

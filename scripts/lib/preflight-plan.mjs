@@ -41,6 +41,7 @@ export const NOT_DERIVED = new Map([
   ['Write the UX score to the run summary', "reruns the check the step before it runs (derived as 'run check:ux-score') to write its score for the run"],
   ['The production bundle ships the committed WASM', "judges CI's bundle; a developer's dist/ rightly holds the package they compiled (WASM_PKG_SOURCE=build)"],
   ['The production image ships the committed WASM', 'needs the production image, which only a Docker build makes'],
+  ['A peer is heard whatever clock stamped their sound', 'needs the installed Google Chrome and a display for its window, which CI supplies with xvfb; by hand: `npm run check:call-audio` in citadel-workspaces/'],
 ]);
 
 /**
