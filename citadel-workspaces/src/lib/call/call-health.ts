@@ -7,8 +7,10 @@
  * AudioContext and no channel itself (SBIO); the hints and the diagnostics text are pure too.
  */
 import { CallMediaStats, type HealthSnapshot, type PlaybackState } from './call-media-stats';
+import { CALL_SILENCE_RULE } from './silent-audio';
 import type { CallHealthPort } from './call-manager-internals';
 import type { CallTransport } from './call-transport';
+import type { CaptureFailure } from './media-capture';
 
 /** Which tab puts this call's frames on the agent's socket. */
 export interface MediaCarrier {
@@ -27,6 +29,10 @@ export interface CallHealthDeps {
   videoCodec: () => string | null;
   /** 'track-transforms' or 'worklet': which route the microphone and the speaker take. */
   audioRoute: () => 'track-transforms' | 'worklet';
+  /** Take sound from another input device mid-call (lib/call/microphone-switch); '' is the default. */
+  switchMicrophone: (deviceId: string) => Promise<CaptureFailure | null>;
+  /** The input device the call takes sound from, or null with no microphone. */
+  microphoneId: () => string | null;
 }
 
 export interface CallHealthReading {
@@ -40,7 +46,7 @@ export interface CallHealthReading {
 }
 
 export class CallHealth {
-  readonly stats: CallMediaStats = new CallMediaStats();
+  readonly stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
 
   constructor(private readonly deps: CallHealthDeps) {}
 
@@ -78,6 +84,11 @@ export class CallHealth {
       audioRoute: this.deps.audioRoute(),
     };
   }
+
+  /** For a microphone that delivers silence: another input device, without leaving the call. */
+  chooseMicrophone(deviceId: string): Promise<CaptureFailure | null> { return this.deps.switchMicrophone(deviceId); }
+
+  microphoneId(): string | null { return this.deps.microphoneId(); }
 
   /** Everything this end can do for its sound: play what arrives, and a fresh encoder for what leaves. */
   async fixAudio(): Promise<void> {

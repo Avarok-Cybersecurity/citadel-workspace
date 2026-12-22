@@ -6,7 +6,7 @@
  * session is the last four digits of its number, enough to match two people's reports.
  */
 import type { CallHealthReading } from './call-health';
-import { healthHints, type HealthHint } from './call-health-hints';
+import { healthHints, type HealthHint, type MuteStates } from './call-health-hints';
 import type { MediaRates, PeerHealth } from './call-media-stats';
 
 export function shortId(cid: bigint): string {
@@ -27,13 +27,14 @@ export function browserLabel(userAgent: string): string {
   return match[0].startsWith('Version') ? `Safari ${match[1]}` : `${match[1] === 'Edg' ? 'Edge' : match[1]} ${match[2]}`;
 }
 
-export function diagnosticsText(reading: CallHealthReading, browser: string): string {
+/** This reading's hints, worded with "peer 1" rather than a name; the banner's are held (steady-hints.ts). */
+export function diagnosticsText(reading: CallHealthReading, mutes: MuteStates, browser: string): string {
   const { snapshot, carrier } = reading;
   const labels: Map<bigint, string> = new Map(snapshot.peers.map((p: PeerHealth, i: number) => [p.peer, `peer ${i + 1}`]));
   const label = (peer: bigint): string => labels.get(peer) ?? 'peer';
   const mic: string = snapshot.micFormat === null
     ? 'no microphone block yet'
-    : `${snapshot.micFormat.channels} ch @ ${snapshot.micFormat.sampleRate} Hz, level ${snapshot.micLevel.toFixed(3)}`;
+    : `${snapshot.micFormat.channels} ch @ ${snapshot.micFormat.sampleRate} Hz, level ${snapshot.micLevel.toFixed(3)}${snapshot.micSilent ? ' (silent)' : ''}`;
   const lines: string[] = [
     'Citadel call diagnostics (no addresses, names or messages)',
     `At: ${new Date(reading.at).toISOString()}`,
@@ -48,10 +49,10 @@ export function diagnosticsText(reading: CallHealthReading, browser: string): st
       `${label(p.peer)} (${shortId(p.peer)}):`,
       `  we send: ${rates(p.sent)}; they receive: ${rates(p.theyReceive)}; their playback: ${p.theirPlayback ?? 'not reported'}`,
       `  they send: ${rates(p.theySend)}; we receive: ${rates(p.received)}; our playback: ${reading.playback.get(p.peer) ?? 'none'}`,
-      `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
+      `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}${p.soundSilent ? ' (silent)' : ''}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
     );
   }
-  const hints: HealthHint[] = healthHints(reading, label);
+  const hints: HealthHint[] = healthHints(reading, label, mutes);
   lines.push(hints.length === 0 ? 'Hints: none' : 'Hints:', ...hints.map((h: HealthHint): string => `  - ${h.text}`));
   return lines.join('\n');
 }

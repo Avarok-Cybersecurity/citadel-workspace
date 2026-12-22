@@ -12,6 +12,7 @@
  */
 import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 import type { MediaCounts, PeerMediaReport, PlaybackState } from '@/types/call-signals';
+import { NO_SILENCE_WATCHED, isSustainedSilence, observeLevel, type SilenceRule, type SilenceWatch } from './silent-audio';
 
 export type { MediaCounts, PeerMediaReport, PlaybackState };
 
@@ -34,6 +35,8 @@ export interface PeerHealth {
   received: MediaRates;
   /** Of those, the audio frames the decoder turned into sound, a second. */
   decodedAudio: number | null;
+  /** Whether the peer's decoded sound has stayed silent for the rule's window (silent-audio.ts). */
+  soundSilent: boolean;
   /** Audio decoder failures for this peer since the call began. */
   audioDecodeErrors: number;
   lastAudioDecodeError: string | null;
@@ -49,6 +52,8 @@ export interface HealthSnapshot {
   /** RMS of the last microphone block, 0..1. */
   micLevel: number;
   micFormat: MicFormat | null;
+  /** Whether the microphone has delivered silence for the rule's window while this app had it on. */
+  micSilent: boolean;
   audioEncodeErrors: number;
   lastAudioEncodeError: string | null;
   peers: PeerHealth[];
@@ -72,6 +77,8 @@ function rate(previous: Reading | undefined, current: Reading): MediaRates {
 }
 
 export class CallMediaStats {
+  constructor(private readonly silence: SilenceRule) {}
+
   private readonly sentTo: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
   private readonly receivedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
   /** Audio frames decoded per peer, in `audio`; video is not counted here. */
@@ -83,6 +90,8 @@ export class CallMediaStats {
   private readonly lastRead: Map<string, Reading> = new Map<string, Reading>();
   private micLevel: number = 0;
   private micFormat: MicFormat | null = null;
+  private micSilence: SilenceWatch = NO_SILENCE_WATCHED;
+  private readonly decodedSilence: Map<bigint, SilenceWatch> = new Map<bigint, SilenceWatch>();
   private audioEncodeErrors: number = 0;
   private lastAudioEncodeError: string | null = null;
 
@@ -98,19 +107,24 @@ export class CallMediaStats {
     this.receivedFrom.set(peer, counts);
   }
 
-  audioDecoded(peer: bigint): void {
+  /** One decoded block from `peer`, with its level, or null where the level cannot be measured. */
+  audioDecoded(peer: bigint, level: number | null, at: number): void {
     const counts: MediaCounts = this.decodedFrom.get(peer) ?? zero();
     counts.audio += 1;
     this.decodedFrom.set(peer, counts);
+    // Whether the peer muted is theirs to announce, not ours to see in the sound; the hints weigh it.
+    if (level !== null) this.decodedSilence.set(peer, observeLevel(this.decodedSilence.get(peer) ?? NO_SILENCE_WATCHED, level, at, false, this.silence));
   }
 
   audioDecodeFailed(peer: bigint, message: string): void {
     this.decodeErrors.set(peer, { count: (this.decodeErrors.get(peer)?.count ?? 0) + 1, last: message });
   }
 
-  microphone(level: number, format: MicFormat): void {
+  /** One microphone block; `appMuted` when this app's mute made it silent. */
+  microphone(level: number, format: MicFormat, at: number, appMuted: boolean): void {
     this.micLevel = level;
     this.micFormat = format;
+    this.micSilence = observeLevel(this.micSilence, level, at, appMuted, this.silence);
   }
 
   audioEncodeFailed(message: string): void {
@@ -135,6 +149,7 @@ export class CallMediaStats {
     this.receivedFrom.delete(peer);
     this.decodedFrom.delete(peer);
     this.decodeErrors.delete(peer);
+    this.decodedSilence.delete(peer);
     this.reports.delete(peer);
     for (const key of [...this.lastRead.keys()]) if (key.endsWith(`:${peer}`)) this.lastRead.delete(key);
   }
@@ -144,6 +159,7 @@ export class CallMediaStats {
     return {
       micLevel: this.micLevel,
       micFormat: this.micFormat,
+      micSilent: isSustainedSilence(this.micSilence, now, this.silence),
       audioEncodeErrors: this.audioEncodeErrors,
       lastAudioEncodeError: this.lastAudioEncodeError,
       peers: [...peers].map((peer: bigint): PeerHealth => this.peerHealth(peer, now)),
@@ -161,6 +177,7 @@ export class CallMediaStats {
       sent: this.readRate(`sent:${peer}`, this.sentTo.get(peer), now),
       received: this.readRate(`received:${peer}`, this.receivedFrom.get(peer), now),
       decodedAudio: this.readRate(`decoded:${peer}`, this.decodedFrom.get(peer), now).audio,
+      soundSilent: isSustainedSilence(this.decodedSilence.get(peer) ?? NO_SILENCE_WATCHED, now, this.silence),
       audioDecodeErrors: this.decodeErrors.get(peer)?.count ?? 0,
       lastAudioDecodeError: this.decodeErrors.get(peer)?.last ?? null,
       theyReceive: reported((r) => r.received),

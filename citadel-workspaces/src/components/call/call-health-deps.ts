@@ -17,5 +17,10 @@ export function createCallHealth(session: () => CallSession | null, selfCid: big
     carrier: () => ({ leader: instanceManager.isLeader, session: selfCid }),
     videoCodec: () => session()?.getCodec() ?? null,
     audioRoute: () => (trackProcessor() === null ? 'worklet' : 'track-transforms'),
+    switchMicrophone: async (deviceId: string) => {
+      const current: CallSession | null = session();
+      return current === null ? null : current.switchMicrophone(deviceId);
+    },
+    microphoneId: () => session()?.microphoneId() ?? null,
   });
 }
