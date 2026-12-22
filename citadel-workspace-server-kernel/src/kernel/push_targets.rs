@@ -44,6 +44,13 @@ pub trait PushTargetHost: Send + Sync {
 /// The capability as the kernel holds it: absent unless the host passed one.
 pub type PushTargetHostHandle = Option<Arc<dyn PushTargetHost>>;
 
+/// What a hosted server's host gives for push: where members' devices subscribe, and what
+/// delivers wake notices to them (`kernel::wake_notices::sender`). Either may be absent.
+pub struct HostedPush {
+    pub targets: PushTargetHostHandle,
+    pub wake: crate::kernel::wake_notices::sender::WakeNoticeSenderHandle,
+}
+
 pub(crate) const NOT_CONFIGURED: &str = "this workspace server does not send push notifications";
 pub(crate) const NO_WAKE_KEY: &str =
     "this workspace server has no identity to sign its notices with";

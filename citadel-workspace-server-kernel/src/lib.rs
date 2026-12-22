@@ -21,6 +21,8 @@ pub mod handlers;
 mod hosted_kernel;
 #[cfg(test)]
 mod hosted_kernel_tests;
+#[cfg(test)]
+mod hosted_kernel_wake_tests;
 pub mod kernel;
 pub mod network;
 #[cfg(test)]
@@ -894,8 +896,9 @@ fn name_policy(
 /// apps' `net.server` requests (`kernel::apps::egress`), or `None` for a host that has none.
 /// `network` is what the host says about the network: its STUN servers (`crate::network`).
 /// `billing_portal` opens the tenant's billing portal for an admitted `OpenBillingPortal`
-/// (`kernel::billing`), or `None` for a host that has none. `push_targets` keeps members'
-/// devices' push subscriptions (`kernel::push_targets`), or `None` for a host that cannot push.
+/// (`kernel::billing`), or `None` for a host that has none. `push` keeps members' devices' push
+/// subscriptions and delivers wake notices to them (`kernel::push_targets::HostedPush`), each
+/// `None` for a host that cannot.
 /// `mailbox` keeps what waits for members' offline devices and wakes them (`kernel::mailbox`).
 #[allow(clippy::too_many_arguments)]
 pub async fn run_server_on<T: PlatformOps>(
@@ -913,7 +916,7 @@ pub async fn run_server_on<T: PlatformOps>(
     network: network::HostedNetwork,
     server_identity: std::sync::Arc<kernel::server_identity::ServerIdentity>,
     billing_portal: kernel::billing::BillingPortalHandle,
-    push_targets: kernel::push_targets::PushTargetHostHandle,
+    push: kernel::push_targets::HostedPush,
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
@@ -951,7 +954,7 @@ pub async fn run_server_on<T: PlatformOps>(
         server_egress,
         server_identity,
         billing_portal,
-        push_targets,
+        push,
         mailbox,
     )
     .await?;

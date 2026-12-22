@@ -26,5 +26,15 @@ export function wakeSealPort(randomBytes) {
       const seal = await loaded();
       return new TextEncoder().encode(toBase64url(seal.seal(publicKey, notice, randomBytes(seal.SEAL_RANDOM_LEN))));
     },
+    /**
+     * A signed wake notice (v2) sealed to the device's `publicKey`, as bytes: base64url would add a
+     * third, and the signature leaves no room for it (wake-notifications-decisions.md). The
+     * service worker tells the two apart by the first byte, the seal's magic, which no base64url
+     * character is.
+     */
+    async wakeBinary(publicKey, notice) {
+      const seal = await loaded();
+      return seal.seal(publicKey, notice, randomBytes(seal.SEAL_RANDOM_LEN));
+    },
   });
 }

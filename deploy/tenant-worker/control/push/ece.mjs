@@ -16,8 +16,13 @@ const P256_POINT_BYTES = 65;
 const AUTH_SECRET_BYTES = 16;
 /** AES-GCM tag (16) and the padding delimiter (1) in the one record. */
 const RECORD_OVERHEAD = 17;
-/** The largest plaintext that fits one record. */
-export const MAX_PLAINTEXT_BYTES = RECORD_SIZE - RECORD_OVERHEAD;
+/** The header in front of the record: salt, rs (4), idlen (1) and the key id. */
+const HEADER_BYTES = SALT_BYTES + 4 + 1 + P256_POINT_BYTES;
+/**
+ * The largest plaintext a push may carry: the whole body, header included, is at most 4096
+ * octets, which leaves 3993 (RFC 8291 §4). Push services refuse a larger body.
+ */
+export const MAX_PLAINTEXT_BYTES = RECORD_SIZE - HEADER_BYTES - RECORD_OVERHEAD;
 
 function concat(...parts) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
