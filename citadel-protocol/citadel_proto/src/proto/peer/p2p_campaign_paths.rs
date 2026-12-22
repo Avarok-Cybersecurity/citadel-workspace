@@ -154,11 +154,7 @@ where
     let leads = session_cid.is_some_and(|cid| super::pair_role::leads(cid, peer_cid));
     let back_to_direct = || async {
         let on_direct = cell.get() == P2pPath::Direct;
-        // NEGATIVE CONTROL: the pair never moves back to direct.
-        if std::hint::black_box(false)
-            && on_direct
-            && p2p_standby_open::exchanges(&transport, peer_protocol_version)
-        {
+        if on_direct && p2p_standby_open::exchanges(&transport, peer_protocol_version) {
             p2p_return::back_to_direct(&app, &cell, peer_cid, leads, || async {
                 let punched = punch(Instant::now(), udp_mode, CarriedAs::Return).await;
                 punched.is_some_and(|report| report.route.is_some())
