@@ -107,7 +107,7 @@ export interface SampleExtras {
 }
 
 /** One agent run for every sample that does not say otherwise, as one agent writes a session's snapshots. */
-const SAMPLE_AGENT_INSTANCE = 7n;
+const SAMPLE_AGENT_INSTANCE: bigint = 7n;
 
 export function sampleTopology(seq: bigint, timestamp: number, links: readonly Link[] = sampleLinks(), extras: SampleExtras = {}): WireTopology {
   const nodes: Record<string, WireNode> = {};

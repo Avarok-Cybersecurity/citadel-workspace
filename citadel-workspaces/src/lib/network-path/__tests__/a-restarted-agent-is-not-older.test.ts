@@ -6,8 +6,8 @@ import { sampleTopology } from '@/test/network-topology-sample';
 // map numbered at or below the last one it had seen, so after a restart the window froze on the
 // old agent's last map. A map is ordered by `seq` only within the agent run that wrote it.
 const fresh = (): NetworkPathStore => new NetworkPathStore(vi.fn());
-const BEFORE = 1n;
-const AFTER = 2n;
+const BEFORE: bigint = 1n;
+const AFTER: bigint = 2n;
 
 describe('a restarted agent', () => {
   it("is not older: its first map replaces the last one of the agent it replaced", () => {
