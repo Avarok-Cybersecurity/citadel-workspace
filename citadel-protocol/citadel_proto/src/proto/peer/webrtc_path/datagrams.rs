@@ -42,9 +42,7 @@ pub(crate) fn after_standby<R: Ratchet, T: PlatformOps>(
         StandbyTook::Forgotten | StandbyTook::Promoted(None) => return true,
         StandbyTook::Promoted(Some(parked)) => *parked,
     };
-    // NEGATIVE CONTROL: the promoted standby's datagram channel is dropped, not loaded.
-    if std::hint::black_box(false) {
-        let session_cid = session.session_cid.get().unwrap_or_default();
+    if let Some(session_cid) = session.session_cid.get() {
         let (datagrams, ticket) = parked.into_parts();
         load(session.clone(), session_cid, peer_cid, datagrams, ticket);
     }
