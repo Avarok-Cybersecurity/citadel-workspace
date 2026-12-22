@@ -8,7 +8,7 @@
  *   1. the visitor is sent away (to the agent page, the server picker or sign-in), and
  *   2. the tab holds exactly that page and query as its pending destination
  *      (src/lib/destinations/pending-destination.ts), surviving a reload.
- * And `?return=`: a destination is kept and its key taken out of the address; a foreign or
+ * And `?continue=`: a destination is kept and its key taken out of the address; a foreign or
  * protocol-relative one keeps nothing and is still taken out.
  *
  * Before the loader kept it, every case of (2) failed: the visitor left and nothing was held.
@@ -89,11 +89,11 @@ async function sentAway(browser, engine, device, asked) {
 }
 
 async function returnParam(browser, engine, device, value, expected) {
-  const name = `${engine} ${device.label} ?return=${value}`;
+  const name = `${engine} ${device.label} ?continue=${value}`;
   const context = await signedOutContext(browser, PORT, device, { inPageAgent: false });
   try {
     const page = await context.newPage();
-    await page.goto(`${SIGNED_OUT_ORIGIN}/?return=${encodeURIComponent(value)}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${SIGNED_OUT_ORIGIN}/?continue=${encodeURIComponent(value)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !new URLSearchParams(location.search).has('return'), null, { timeout: 30_000 });
     const held = await kept(page);
     record(`${name}: ${expected === null ? 'keeps nothing' : 'is kept'}, and leaves the address`, held === expected, `held ${JSON.stringify(held)}`);

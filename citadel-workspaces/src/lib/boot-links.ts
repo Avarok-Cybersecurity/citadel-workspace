@@ -2,7 +2,7 @@
  * At boot, before any page reads the address: the links that must survive sign-in are kept and
  * their keys taken out of the address -- a secure link (`?redirect=&server=`, share/pending-redirect.ts)
  * an app link (`/workspace?app=…`, citadel-apps/app-link.ts) and a sign-in's return
- * (`?return=<path>`, destinations/pending-destination.ts). Each sees the address the one before it
+ * (`?continue=<path>`, destinations/pending-destination.ts). Each sees the address the one before it
  * left.
  */
 import type { HandoffStorage } from '@/lib/chat/draft-handoff';

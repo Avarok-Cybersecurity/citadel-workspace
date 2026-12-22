@@ -108,12 +108,12 @@ redirect was found: every sink is `navigate()` behind an allow-list.
   is cleared on sign-out. Both stores are read by one consumer, `resolvePendingRedirect`. A secure
   link wins there, and the kept path is dropped with it. Stage 2 adds the wake token to the
   secure-link side.
-- **Capture at boot** (`captureBootLinks`): `?redirect=`, `?wake=` and `?return=` are read and
+- **Capture at boot** (`captureBootLinks`): `?redirect=`, `?wake=` and `?continue=` are read and
   stripped. The "exactly two keys" rule is kept for each link shape, and shapes are not combined.
 - **The guard.** When `WorkspaceLoader` decides to leave (`nothing-to-claim`, `session-ended`,
   `agent-unreachable`), it saves `{path: location.pathname + search}` if that path parses under
   the grammar, then navigates as today. Saving the path to the store is the change.
-  `/?return=<path>` is the spelling for links made outside the page, for example in email.
+  `/?continue=<path>` is the spelling for links made outside the page, for example in email.
 - **After sign-in,** the existing calls to `resolvePendingRedirect` (Landing, Connect,
   switch-to-session, loader `ready`) take the store. A token is resolved, then validated, then
   `navigate()`d. A path is validated, then `navigate()`d. If there is nothing, they keep today's
@@ -216,7 +216,7 @@ Server (`deploy/tenant-worker`, vitest):
 End to end (Playwright, Chromium and WebKit, 390px and 1280px):
 
 - **T8 guard + return.** For each of the six protected routes, open it signed out, sign in, and
-  land on the same path and query. A `?return=https://evil.example` or `//evil.example` lands on
+  land on the same path and query. A `?continue=https://evil.example` or `//evil.example` lands on
   `/workspace`. Negative control: revert the loader change and every case fails.
 - **T9 push click to destination** (extends `check:pwa-push`):
   - CDP `ServiceWorker.deliverPushMessage` delivers a v2 notice sealed as the DO seals it.

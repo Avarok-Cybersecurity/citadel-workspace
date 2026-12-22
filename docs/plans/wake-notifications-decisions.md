@@ -111,7 +111,7 @@ Every stage is test-first with negative controls, has screenshots at 390px and 1
 and WebKit, and goes through the merge queue with `&&`-gated commands.
 
 1. **Stage 1** (in progress): the sign-in redirect that keeps the destination, the one route
-   list, the pending-destination store, `?return=`, and the three push-lifecycle fixes.
+   list, the pending-destination store, `?continue=`, and the three push-lifecycle fixes.
 2. **Stage 2: the link resolver.**
    - A `Wake` secure-link kind outside the quota, minted by the kernel only and granted to one
      member, with a TTL from the required `[wake] link_ttl_seconds`. One-time is refused.

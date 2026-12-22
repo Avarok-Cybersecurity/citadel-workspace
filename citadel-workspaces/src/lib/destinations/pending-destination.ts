@@ -2,7 +2,7 @@
  * Where a signed-out visitor was going, held across sign-in.
  *
  * Kept by the workspace loader as it leaves a signed-in page for sign-in, the agent or the server
- * picker (leave.ts), and by `?return=<path>` for links made outside the page (captured at boot,
+ * picker (leave.ts), and by `?continue=<path>` for links made outside the page (captured at boot,
  * boot-links.ts). Taken once, by the one function every post-sign-in path calls
  * (share/resolve-here.ts `resolvePendingRedirect`), after any secure link.
  *
@@ -14,7 +14,7 @@ import type { HandoffStorage } from '@/lib/chat/draft-handoff';
 import { debugLog } from '@/lib/debug-config';
 import { isDestination } from './destinations';
 
-export const RETURN_PARAM: 'return' = 'return';
+export const RETURN_PARAM: 'continue' = 'continue';
 const STORAGE_KEY: string = 'citadel.pending-destination';
 
 /**
@@ -85,7 +85,7 @@ export function captureReturn(search: string, storage: HandoffStorage | null, re
   const values: string[] = params.getAll(RETURN_PARAM);
   params.delete(RETURN_PARAM);
   replaceSearch(params.toString());
-  // A `?return=` that is not kept is refused by design (not a destination of this app); the
+  // A `?continue=` that is not kept is refused by design (not a destination of this app); the
   // visitor then lands where sign-in would have taken them anyway.
-  if (values.length !== 1 || !keepDestination(values[0], storage, nowMs)) debugLog('Destinations', 'a ?return= was refused');
+  if (values.length !== 1 || !keepDestination(values[0], storage, nowMs)) debugLog('Destinations', 'a ?continue= was refused');
 }

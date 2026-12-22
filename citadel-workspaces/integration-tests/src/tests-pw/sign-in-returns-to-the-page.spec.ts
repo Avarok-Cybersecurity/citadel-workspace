@@ -9,7 +9,7 @@
  * not the final address: /groups/<id> for a group nobody has is opened and then left for
  * /workspace by GroupChatPage, as it should be.
  *
- * Negative case: `/?return=//evil.example` keeps nothing, and sign-in lands on /workspace of this
+ * Negative case: `/?continue=//evil.example` keeps nothing, and sign-in lands on /workspace of this
  * origin.
  */
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -103,7 +103,7 @@ test.describe.serial('Sign-in returns to the page that was asked for', () => {
     test(`${viewport.name}: a foreign return is refused`, async ({}, testInfo) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await page.goto(`${config.BASE_URL}/?return=${encodeURIComponent('//evil.example/workspace')}`, { waitUntil: 'commit', timeout: 60_000 });
+      await page.goto(`${config.BASE_URL}/?continue=${encodeURIComponent('//evil.example/workspace')}`, { waitUntil: 'commit', timeout: 60_000 });
       await waitForAppReady(page, 60_000);
       expect(new URL(page.url()).searchParams.has('return'), 'the key is taken out of the address').toBe(false);
       await signIn();
