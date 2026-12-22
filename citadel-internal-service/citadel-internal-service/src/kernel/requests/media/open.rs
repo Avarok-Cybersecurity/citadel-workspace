@@ -129,6 +129,20 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                 }
                 // Reopen on parked halves: nothing to wait for, so the whole
                 // open commits under this one lock and cannot race a close.
+                // Parked halves whose channel ended while no call used them (its route was left)
+                // carry nothing: as a link with no channel, below.
+                UdpState::Idle { tx, rx: _ended } if media::ended(&tx) => {
+                    peer.udp = UdpState::Unavailable;
+                    let (reason, refusal) =
+                        super::redial::no_channel(this, cid, peer_cid, transfer);
+                    OpenPath::Done(Box::new(super::refused(
+                        cid,
+                        peer_cid,
+                        request_id,
+                        reason.to_string(),
+                        refusal,
+                    )))
+                }
                 UdpState::Idle { tx, rx } => OpenPath::Done(Box::new(start_session(
                     peer,
                     tx,
@@ -140,6 +154,7 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                     to_client.clone(),
                     media_lane.clone(),
                     hold,
+                    Vec::new(),
                 ))),
                 // Distinguished from "no UDP path": the channel exists, it is
                 // just held by a concurrent open or a close still in flight.
@@ -196,8 +211,11 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
             // constant can be set from, instead of another guess.
             let started = web_time::Instant::now();
             let raced = rxs.len();
-            let outcome =
-                citadel_io::time::timeout(UDP_WAIT, media::first_delivered(&mut rxs)).await;
+            let outcome = citadel_io::time::timeout(
+                UDP_WAIT,
+                media::first_live(&mut rxs, media::live_halves),
+            )
+            .await;
             let waited = started.elapsed();
             match &outcome {
                 Ok(_) => info!(

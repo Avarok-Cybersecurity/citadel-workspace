@@ -258,11 +258,18 @@ pub(crate) fn park_recovered_receive_half<T: IOInterface, R: Ratchet>(
     else {
         return;
     };
-    if let UdpState::Lent { tx } = &peer.udp {
+    if matches!(peer.udp, UdpState::Lent { .. }) {
+        let UdpState::Lent { tx, spare } = std::mem::replace(&mut peer.udp, UdpState::Unavailable)
+        else {
+            unreachable!("matched Lent above, under the same lock")
+        };
         peer.udp = match recovered {
-            Some(rx) => UdpState::Idle { tx: tx.clone(), rx },
-            // The pump saw the UDP stream end; there is no path left to lend.
-            None => UdpState::Unavailable,
+            // An offer kept beside the call outlives it: a later open on halves that have
+            // ended falls back to it (open.rs).
+            Some(rx) if spare.is_empty() => UdpState::Idle { tx, rx },
+            Some(_rx) => UdpState::Pending(spare),
+            // The pump saw the UDP stream end: the kept offers, or no path left to lend.
+            None => UdpState::after_channel_ended(spare),
         };
     }
     // Any other state means a fresh handshake replaced the transport while the

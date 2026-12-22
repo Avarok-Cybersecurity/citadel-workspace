@@ -4,6 +4,7 @@
 //! anything. Split from `open.rs` piecewise to respect the file-size limit.
 
 use super::{failed, opened, park_recovered_receive_half};
+use crate::kernel::media::Halves;
 use crate::kernel::media::{MediaLaneTx, MediaOutbound, PeerMediaSession, UdpState, UDP_WAIT};
 use crate::kernel::{CitadelWorkspaceService, PeerConnection};
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -15,8 +16,11 @@ use tokio::sync::oneshot::Receiver as OneshotReceiver;
 use uuid::Uuid;
 
 pub(super) type ClientSender = UnboundedSender<InternalServiceResponse>;
-/// The first offer's channel, `None` when every offer was withdrawn, or the wait's timeout.
-pub(super) type ChannelOutcome<R> = Result<Option<UdpChannel<R>>, Elapsed>;
+/// The first live channel's halves, `None` when every offer was withdrawn or ended, or the
+/// wait's timeout (media/live_offer.rs).
+pub(super) type ChannelOutcome<R> = Result<Option<Halves<R>>, Elapsed>;
+/// The offers a call did not take, kept beside it (`UdpState::Lent`).
+pub(super) type Spare<R> = Vec<OneshotReceiver<UdpChannel<R>>>;
 
 /// Commits a session from halves already in hand. Runs under the map lock —
 /// spawning the pump and building the packetizer are both synchronous.
@@ -32,12 +36,13 @@ pub(super) fn start_session<R: Ratchet>(
     to_client: ClientSender,
     media_lane: MediaLaneTx,
     hold: Option<PathHold>,
+    spare: Spare<R>,
 ) -> InternalServiceResponse {
     match MediaOutbound::new(tx.clone()) {
         Ok(outbound) => {
             let session =
                 PeerMediaSession::start(outbound, rx, cid, peer_cid, owner, to_client, media_lane);
-            peer.udp = UdpState::Lent { tx };
+            peer.udp = UdpState::Lent { tx, spare };
             peer.media = Some(Box::new(session));
             peer.media_hold = hold;
             opened(cid, peer_cid, request_id)
@@ -118,10 +123,7 @@ pub(super) fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
             // no session may be installed — but the channel must be preserved
             // for the NEXT call, whichever way the wait ended.
             peer.udp = match outcome {
-                Ok(Some(channel)) => {
-                    let (tx, rx) = channel.split();
-                    UdpState::Idle { tx, rx }
-                }
+                Ok(Some((tx, rx))) => UdpState::Idle { tx, rx },
                 Ok(None) => UdpState::Unavailable,
                 Err(_) => UdpState::Pending(rxs),
             };
@@ -135,21 +137,21 @@ pub(super) fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
     }
 
     match outcome {
-        Ok(Some(channel)) => {
-            let (tx, rx) = channel.split();
-            start_session(
-                peer,
-                tx,
-                rx,
-                cid,
-                peer_cid,
-                uuid,
-                request_id,
-                to_client,
-                media_lane,
-                hold_route(this, cid, peer_cid),
-            )
-        }
+        // The offers not taken stay beside the call (`rxs`): one of them may be the live
+        // connection's, and dropping it would tear its path down when it delivers.
+        Ok(Some((tx, rx))) => start_session(
+            peer,
+            tx,
+            rx,
+            cid,
+            peer_cid,
+            uuid,
+            request_id,
+            to_client,
+            media_lane,
+            hold_route(this, cid, peer_cid),
+            rxs,
+        ),
         // Every offer withdrawn: no channel, as on a link that never had one (redial.rs).
         Ok(None) => {
             peer.udp = UdpState::Unavailable;
@@ -205,20 +207,37 @@ pub(super) fn rebuild_after_stale<T: IOInterface + Sync, R: Ratchet>(
                 recovered,
                 std::mem::replace(&mut peer.udp, UdpState::opening()),
             ) {
-                (Some(rx), UdpState::Lent { tx }) => start_session(
-                    peer,
-                    tx,
-                    rx,
-                    cid,
-                    peer_cid,
-                    uuid,
-                    request_id,
-                    to_client,
-                    media_lane,
-                    hold_route(this, cid, peer_cid),
-                ),
-                // The channel ended under the last call: re-dialled for a new one (redial.rs).
-                (None, UdpState::Lent { .. }) => {
+                // The pump gave its half back, but a channel that has ended cannot carry the
+                // call again: it is treated as the one below.
+                (Some(rx), UdpState::Lent { tx, spare }) if !crate::kernel::media::ended(&tx) => {
+                    start_session(
+                        peer,
+                        tx,
+                        rx,
+                        cid,
+                        peer_cid,
+                        uuid,
+                        request_id,
+                        to_client,
+                        media_lane,
+                        hold_route(this, cid, peer_cid),
+                        spare,
+                    )
+                }
+                // The channel ended under the last call. An offer kept beside it (a link
+                // dialled again under the call) is raced by the open that follows this answer;
+                // with none, the link is re-dialled for a new channel (redial.rs).
+                (_ended, UdpState::Lent { spare, .. }) if !spare.is_empty() => {
+                    peer.udp = UdpState::Pending(spare);
+                    failed(
+                        cid,
+                        peer_cid,
+                        request_id,
+                        "the call's channel to this peer ended; another is being taken up (retry shortly)"
+                            .to_string(),
+                    )
+                }
+                (_ended, UdpState::Lent { .. }) => {
                     peer.udp = UdpState::Unavailable;
                     no_channel(this, cid, peer_cid, transfer, request_id)
                 }
