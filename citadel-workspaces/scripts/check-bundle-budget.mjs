@@ -78,6 +78,14 @@ const DEFERRED_MODULES = [
   // A failed call's copy loads with the call stage; the landing page's media lifecycle needs only
   // the takeover reason (lib/call/lost-on-takeover.ts).
   'src/lib/call/call-failure-detail.ts',
+  // The call protocol itself: the manager, its signal handling and the media-session lifecycle
+  // load when a call is placed or arrives (components/call/use-call-runtime.ts). CallProvider is
+  // mounted for the whole app, and a static import of the manager there put all of this before
+  // first paint (4.2 KB of the landing path). The transport stays: the leader tab builds one, in
+  // the same turn, to end the call of a tab that is closing (use-call-departure.ts).
+  'src/lib/call/call-manager.ts',
+  'src/lib/call/call-signal-handling.ts',
+  'src/lib/call/media-session-lifecycle.ts',
   // The kill switch loads only when /version.json pulls it (lib/pwa/watch-deployed-version.ts).
   'src/lib/pwa/kill-switch.ts',
   // Console capture for opt-in diagnostic logs: it runs while a workspace is open (TermsGate),
