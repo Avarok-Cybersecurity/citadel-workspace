@@ -2196,6 +2196,23 @@ jobs:
         uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/rust-toolchain
       - uses: taiki-e/install-action@nextest
+      # The runner has 16 GB of RAM and 3 GB of swap, and this build needs about that much: seven
+      # crates (the agent's unit tests, test-common, the connector, the types' tests, the WebSocket
+      # service bin and the E2E agent example) each monomorphise the whole generic kernel, at 4-6 GB
+      # of rustc apiece, and when three or four overlap the VM runs out. RAM plus swap in use peaked
+      # at 14.0-16.3 GB, sampled every 15 s, in 18 probe builds; two filled swap to the last MB.
+      # Out of memory, the kernel takes the runner agent with it: "The runner has received a
+      # shutdown signal", exit 143, about 1 run in 4 (5 between 2026-12-20 and 12-22). Debug
+      # info is not the cost (debug=0 peaked the same, 11.7-15.1 GB), nor is the linker, and
+      # CARGO_BUILD_JOBS=3 peaked the same and built 50% slower. Swap absorbs the overlap at no
+      # cost to the runs that never reach it.
+      - name: Add swap for the test build
+        run: |
+          sudo fallocate -l 16G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -m
       - name: Run Cargo Nextest
         # `--features websockets`: the origin-policy and handshake tests are
         # behind `#[cfg(feature = "websockets")]`, which is not a default. Without
@@ -2217,6 +2234,9 @@ jobs:
           # twice on 2026-10-21, once the app crates, the SDK inspector and the agent's app
           # transport joined the workspace).
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          # Nothing restores a target here, so incremental state is written and never read: off,
+          # the build took 697 s on average over six probe runs, against 810 s over two with it on.
+          CARGO_INCREMENTAL: "0"
 
   rust-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
