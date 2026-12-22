@@ -23,9 +23,12 @@ export function listedPaths(listFile) {
 /**
  * @param {string} root the checkout  @param {string} area the folder the paths are relative to
  * @param {string[]} paths folders or files; '.' is the area itself, '../x' is beside it
+ * @param {string[]} unshipped git pathspecs, from the root, of what lies under those paths and
+ *   reaches no binary (lib/in-no-agent.mjs notInABinary): left out before anything is hashed, so
+ *   a change there moves no id. The caller passes them; an empty list leaves nothing out.
  * @returns {string[]} one object id per path. Throws when a path holds no source.
  */
-export function sourceTreeIds(root, area, paths) {
+export function sourceTreeIds(root, area, paths, unshipped) {
   const named = paths.map((path) => posix.join(area, path).replace(/\/$/, ''));
   const missing = named.find((path) => !existsSync(join(root, path)));
   if (missing !== undefined) throw new Error(`${missing} holds no source in this checkout`);
@@ -35,6 +38,7 @@ export function sourceTreeIds(root, area, paths) {
     const git = (...args) => execFileSync('git', args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     copyFileSync(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).trim(), index);
     git('add', '--all', '--', ...named);
+    if (unshipped.length > 0) git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...unshipped);
     const tree = git('write-tree');
     return named.map((path) => {
       try {
