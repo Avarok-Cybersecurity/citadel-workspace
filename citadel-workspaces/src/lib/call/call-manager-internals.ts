@@ -19,6 +19,10 @@ export interface CallHealthPort {
   reportFor(cid: bigint): PeerMediaReport;
   /** What `cid` told us on theirs. */
   reported(cid: bigint, report: PeerMediaReport): void;
+  /** The agent confirmed a media session with `cid`: the first, or one opened again. */
+  sessionOpened(cid: bigint): void;
+  /** The agent refused a frame sent to `cid`, in its words (send-refusal.ts). */
+  sendRefused(cid: bigint, message: string): void;
 }
 
 /** An invite declined because a live call holds this tab: who called, and how, so it can be called back. */
@@ -77,6 +81,8 @@ export interface CallManagerInternals {
    * which CI reported as the call failing.
    */
   readonly openingSessions: Map<bigint, Promise<void>>;
+  /** When a session was last opened again for a refused frame, by peer (send-refusal.ts). */
+  readonly sendReopens: Map<bigint, number>;
   /** See CallManagerOptions.now. */
   now(): number;
   /** See CallManagerOptions.schedule. */

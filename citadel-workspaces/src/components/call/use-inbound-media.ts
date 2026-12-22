@@ -35,7 +35,7 @@ import { isByteArray } from '@/lib/utils/encoding-utils';
 const SESSION_CID_POLL_MS: number = 2_000;
 
 /** The wire carries u64 cids as bigint, but some paths deliver strings. */
-function wireCid(value: unknown): bigint | null {
+export function wireCid(value: unknown): bigint | null {
   if (typeof value === 'bigint') return value;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
   if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);

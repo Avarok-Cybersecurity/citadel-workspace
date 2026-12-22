@@ -27,6 +27,15 @@ export function browserLabel(userAgent: string): string {
   return match[0].startsWith('Version') ? `Safari ${match[1]}` : `${match[1] === 'Edg' ? 'Edge' : match[1]} ${match[2]}`;
 }
 
+/** The agent's side of the leg: how often its session was opened, the holes it reported, the frames it refused. */
+function sessionText(p: PeerHealth, at: number): string {
+  const opened: string = p.lastSessionOpenAt === null
+    ? 'not opened'
+    : `opened ${p.sessionOpens} time${p.sessionOpens === 1 ? '' : 's'}, last ${Math.round((at - p.lastSessionOpenAt) / 1000)} s ago`;
+  const refused: string = p.sendRefusals === 0 ? '0' : `${p.sendRefusals} (last: ${(p.lastSendRefusal ?? '').slice(0, 120)})`;
+  return `media session: ${opened}; gaps reported: ${p.gaps}; frames refused by the agent: ${refused}`;
+}
+
 export function diagnosticsText(reading: CallHealthReading, browser: string): string {
   const { snapshot, carrier } = reading;
   const labels: Map<bigint, string> = new Map(snapshot.peers.map((p: PeerHealth, i: number) => [p.peer, `peer ${i + 1}`]));
@@ -49,6 +58,7 @@ export function diagnosticsText(reading: CallHealthReading, browser: string): st
       `  we send: ${rates(p.sent)}; they receive: ${rates(p.theyReceive)}; their playback: ${p.theirPlayback ?? 'not reported'}`,
       `  they send: ${rates(p.theySend)}; we receive: ${rates(p.received)}; our playback: ${reading.playback.get(p.peer) ?? 'none'}`,
       `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
+      `  ${sessionText(p, reading.at)}`,
     );
   }
   const hints: HealthHint[] = healthHints(reading, label);
