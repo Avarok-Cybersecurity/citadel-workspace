@@ -64,6 +64,10 @@ COPY ./scripts/strip-wasm-names.mjs /workspace/scripts/
 # The build and stamp shared with scripts/regenerate-committed-pkg.sh, and what they read.
 COPY ./scripts/lib/wasm-pkg.sh /workspace/scripts/lib/
 COPY ./scripts/lib/pkg-content-hash.mjs /workspace/scripts/lib/
+# The stamp's tree ids, and the one definition of what they leave out (source_stamp in wasm-pkg.sh).
+COPY ./scripts/lib/source-tree-ids.mjs /workspace/scripts/lib/
+COPY ./scripts/lib/source-trees.mjs /workspace/scripts/lib/
+COPY ./scripts/lib/in-no-agent.mjs /workspace/scripts/lib/
 COPY ./scripts/wasm-source-trees.txt /workspace/scripts/
 # The build's --remap-path-prefix flags (wasm-pkg.sh), so the image's pkg ships no home path.
 COPY ./scripts/remap-path-env.mjs /workspace/scripts/

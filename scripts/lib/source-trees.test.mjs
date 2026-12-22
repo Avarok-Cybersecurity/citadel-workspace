@@ -26,7 +26,7 @@ function repo() {
   git(root, 'commit', '-q', '-m', 'one');
   return root;
 }
-const ids = (root) => sourceTreeIds(root, 'agent', PATHS);
+const ids = (root, unshipped = []) => sourceTreeIds(root, 'agent', PATHS, unshipped);
 
 test('a clean checkout has the ids HEAD records', () => {
   const root = repo();
@@ -58,7 +58,7 @@ test('an added source counts, an ignored build output does not', () => {
 });
 
 test('a path that holds nothing throws rather than matching', () => {
-  assert.throws(() => sourceTreeIds(repo(), 'agent', ['gone']), /agent\/gone holds no source/);
+  assert.throws(() => sourceTreeIds(repo(), 'agent', ['gone'], []), /agent\/gone holds no source/);
 });
 
 test('one byte in a folder beside the area moves that id and no other', () => {
@@ -76,4 +76,33 @@ test('a list with nothing but comments is refused', () => {
   assert.throws(() => listedPaths(join(root, 'list.txt')), /names nothing/);
   put(join(root, 'list.txt'), '# a\nx\n ../y \n');
   assert.deepEqual(listedPaths(join(root, 'list.txt')), ['x', '../y']);
+});
+
+test('what reaches no binary is left out before anything is hashed: a change there moves no id', () => {
+  const root = repo();
+  put(join(root, 'agent', 'ilm', 'tests', 'it.rs'), 't\n');
+  put(join(root, 'sdk', 'io', 'tests', 'browser', 'run.mjs'), 'r\n');
+  const unshipped = ['agent/ilm/tests', ':(glob)sdk/*/tests/**'];
+  const before = ids(root, unshipped);
+  put(join(root, 'agent', 'ilm', 'tests', 'it.rs'), 'changed\n');
+  put(join(root, 'sdk', 'io', 'tests', 'browser', 'run.mjs'), 'changed\n');
+  put(join(root, 'sdk', 'io', 'tests', 'new.rs'), 'new\n');
+  assert.deepEqual(ids(root, unshipped), before);
+  // The same edits are a change to every tree that holds them once nothing is left out.
+  const whole = ids(root);
+  assert.notEqual(whole[0], before[0]);
+  assert.notEqual(whole[2], before[2]);
+  assert.notEqual(whole[4], before[4]);
+});
+
+test('a source beside what is left out still moves its id', () => {
+  const root = repo();
+  put(join(root, 'agent', 'ilm', 'tests', 'it.rs'), 't\n');
+  const unshipped = ['agent/ilm/tests'];
+  const before = ids(root, unshipped);
+  put(join(root, 'agent', 'ilm', 'src', 'lib.rs'), 'changed\n');
+  const after = ids(root, unshipped);
+  assert.notEqual(after[2], before[2]);
+  assert.notEqual(after[0], before[0]);
+  assert.equal(git(root, 'status', '--porcelain', '--', 'agent/ilm/tests'), '?? agent/ilm/tests/', 'nothing is removed from the checkout or its index');
 });
