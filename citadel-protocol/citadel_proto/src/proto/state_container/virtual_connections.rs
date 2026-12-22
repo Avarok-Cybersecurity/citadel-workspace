@@ -448,6 +448,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             direct_p2p_remote: None,
             warm_standby: None,
             standby_datagrams: None,
+            return_candidate: None,
             p2p_path,
             link_journal: LinkJournal::shared(self.journal_bound),
             direct_probe: Vec::new(),

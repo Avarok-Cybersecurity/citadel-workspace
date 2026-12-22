@@ -48,3 +48,26 @@ pub(crate) fn after_standby<R: Ratchet, T: PlatformOps>(
     }
     true
 }
+
+/// Applies the pair's decision on a direct route held for a move back: moves onto it and loads
+/// its datagram channel when `commit`, else drops it. `true` when this end moved.
+pub(crate) fn settle_return<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    peer_cid: u64,
+    commit: bool,
+) -> bool {
+    let mut state = inner_mut_state!(session.state_container);
+    if !commit {
+        state.drop_return(peer_cid);
+        return false;
+    }
+    let Some(parked) = state.commit_return(peer_cid) else {
+        return false;
+    };
+    drop(state);
+    if let (Some(parked), Some(session_cid)) = (parked, session.session_cid.get()) {
+        let (datagrams, ticket) = parked.into_parts();
+        load(session.clone(), session_cid, peer_cid, datagrams, ticket);
+    }
+    true
+}

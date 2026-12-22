@@ -94,10 +94,10 @@ impl<R: Ratchet> StateContainerInner<R> {
     }
 
     /// The route `route_id` to `peer_cid` ended or stopped delivering: forgotten when it was the
-    /// standby, replaced by the standby when it was the current route and the standby never
+    /// standby or a direct route held for a move back, replaced by the standby when it was the current route and the standby never
     /// stopped.
     pub(crate) fn standby_took_loss(&mut self, peer_cid: u64, route_id: u64) -> StandbyTook {
-        if self.forget_standby(peer_cid, route_id) {
+        if self.forget_standby(peer_cid, route_id) || self.forget_return(peer_cid, route_id) {
             return StandbyTook::Forgotten;
         }
         self.promote_live_standby(peer_cid, route_id)

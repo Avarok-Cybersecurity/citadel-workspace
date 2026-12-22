@@ -155,11 +155,18 @@ where
     let back_to_direct = || async {
         let on_direct = cell.get() == P2pPath::Direct;
         if on_direct && p2p_standby_open::exchanges(&transport, peer_protocol_version) {
-            p2p_return::back_to_direct(&app, &cell, peer_cid, leads, || async {
+            let try_direct = || async {
                 let punched = punch(Instant::now(), udp_mode, CarriedAs::Return).await;
                 punched.is_some_and(|report| report.route.is_some())
-            })
-            .await;
+            };
+            let apply = |commit: bool| {
+                CitadelSession::upgrade_weak(&weak_session).is_some_and(|session| {
+                    crate::proto::peer::webrtc_path::datagrams::settle_return(
+                        &session, peer_cid, commit,
+                    )
+                })
+            };
+            p2p_return::back_to_direct(&app, &cell, peer_cid, leads, try_direct, apply).await;
             return;
         }
         std::future::pending::<()>().await

@@ -169,7 +169,7 @@ pub(crate) mod relay_route;
 mod revfs_open;
 #[cfg(not(target_family = "wasm"))]
 mod route_move;
-mod route_return;
+pub(crate) mod route_return;
 mod stale_token;
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) mod test_support;
@@ -479,6 +479,9 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     pub(crate) warm_standby: Option<DirectP2PRemote>,
     /// A live standby's datagram channel, until the standby is promoted (`live_standby`).
     pub(crate) standby_datagrams: Option<Box<live_standby::StandbyDatagrams>>,
+    /// A proven direct route held beside the relayed one until the pair agrees to move back onto
+    /// it (`route_return`).
+    pub(crate) return_candidate: Option<Box<route_return::ReturnCandidate>>,
     /// Shared with the application's `PeerChannel`.
     pub(crate) p2p_path: P2pPathCell,
     /// Messages sent over the direct route and not yet acknowledged, re-sent when that route ends.
