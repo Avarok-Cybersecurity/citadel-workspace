@@ -3,6 +3,7 @@
  * audio graph, whether it holds the agent socket, and which route the microphone takes.
  */
 import { CallHealth, type MicTrackState } from '@/lib/call/call-health';
+import { framesOf, processingOf } from '@/lib/call/mic-processing';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import type { CallSession } from '@/lib/call/call-session';
 import { trackProcessor } from '@/lib/call/track-transforms';
@@ -27,7 +28,7 @@ export function createCallHealth(session: () => CallSession | null, selfCid: big
       if (track === null) return null;
       const settings: MediaTrackSettings = track.getSettings();
       return { deviceId: settings.deviceId ?? null, enabled: track.enabled, muted: track.muted, readyState: track.readyState,
-        channelCount: settings.channelCount ?? null, echoCancellation: typeof settings.echoCancellation === 'boolean' ? settings.echoCancellation : null };
+        channelCount: settings.channelCount ?? null, ...processingOf(settings as Record<string, unknown>), frames: framesOf((track as { stats?: unknown }).stats) };
     },
   });
 }

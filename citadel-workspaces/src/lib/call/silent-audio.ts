@@ -40,17 +40,34 @@ export interface SilenceWatch {
   quietSince: number | null;
   /** When the last block arrived; null before the first. */
   lastBlockAt: number | null;
+  /** When the current unbroken run of blocks whose every sample is zero began; null while there is none. */
+  zeroSince: number | null;
 }
 
-export const NO_SILENCE_WATCHED: SilenceWatch = { quietSince: null, lastBlockAt: null };
+export const NO_SILENCE_WATCHED: SilenceWatch = { quietSince: null, lastBlockAt: null, zeroSince: null };
 
 /**
  * One block's level. `muted` is a mute this app applied: its blocks are zeros by design, so they
  * neither count as silence nor carry a silence across the unmute.
  */
 export function observeLevel(watch: SilenceWatch, level: number, at: number, muted: boolean, rule: SilenceRule): SilenceWatch {
-  if (muted || level >= rule.silentBelowRms) return { quietSince: null, lastBlockAt: at };
-  return { quietSince: watch.quietSince ?? at, lastBlockAt: at };
+  if (muted || level >= rule.silentBelowRms) return { quietSince: null, lastBlockAt: at, zeroSince: null };
+  // An RMS of exactly zero is a block of exact zeros, and only that.
+  return { quietSince: watch.quietSince ?? at, lastBlockAt: at, zeroSince: level === 0 ? watch.zeroSince ?? at : null };
+}
+
+/**
+ * Whether the stream has carried no signal at all for the rule's window: every sample of every
+ * block exactly zero. That is not a quiet room. A working microphone has a noise floor, and
+ * measured in Chromium 159 a silent room after noise suppression gave no all-zero block in 300,
+ * while a capture with nothing behind it (a disabled track) gave nothing else. A stereo device
+ * whose channels cancel in the browser's processing is silent but not zero (8e-7): a signal
+ * arrives and is lost, which is another fault with another remedy.
+ */
+export function isNoSignal(watch: SilenceWatch, now: number, rule: SilenceRule): boolean {
+  if (watch.zeroSince === null || watch.lastBlockAt === null) return false;
+  if (now - watch.lastBlockAt > rule.staleAfterMs) return false;
+  return now - watch.zeroSince >= rule.sustainedMs;
 }
 
 export function isSustainedSilence(watch: SilenceWatch, now: number, rule: SilenceRule): boolean {
