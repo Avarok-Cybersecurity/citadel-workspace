@@ -12,11 +12,11 @@ import type { CallState } from '@/lib/call/call-state';
 import { CALL_ANSWERED_ELSEWHERE } from '@/lib/call/identity/answering-window';
 import { callIdentity } from '@/lib/call/identity/call-identity';
 import { onMediaMoved, type MovedOutcome } from '@/lib/call/identity/media-moved';
+import { CALL_MOVE_HERE, MOVED_TO_ANOTHER_WINDOW_NOTICE } from '@/lib/call/identity/held-elsewhere';
 import { CALL_MEDIA_MOVED } from './use-inbound-media';
 
 export const ANSWERED_ELSEWHERE: string = 'This call was answered in another Citadel tab.';
 export const ANSWERED_IN_ANOTHER_WINDOW: string = 'This call was answered in another Citadel window.';
-export const CONTINUES_IN_ANOTHER_WINDOW: string = 'This call continues in another Citadel window.';
 
 export function useCallTakenElsewhere(
   selfCid: bigint | null,
@@ -54,9 +54,11 @@ export function useCallTakenElsewhere(
       for (const cid of state.participants.keys()) {
         void manager.handleSignal(cid, '', { kind: 'CallEnd', call_id: state.callId, reason: 'hangup' });
       }
-      toast(CONTINUES_IN_ANOTHER_WINDOW);
+      toast(MOVED_TO_ANOTHER_WINDOW_NOTICE);
     });
   }, [managerRef]);
+  // "Move it here": this window takes the call's media from the window that holds it.
+  useEffect(() => eventEmitter.on(CALL_MOVE_HERE, (): void => void managerRef.current?.reopenMedia(true)), [managerRef]);
 
   return useCallback(
     (callId: string, answered: boolean): void => {

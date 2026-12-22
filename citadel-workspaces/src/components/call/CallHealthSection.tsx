@@ -13,6 +13,7 @@ import { agentWords, identityLines } from '@/lib/call/identity/identity-text';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { useCallHealthReading } from './use-call-health-reading';
 import { CallHealthNotice } from './CallHealthNotice';
+import { CallElsewhereNotice } from './CallElsewhereNotice';
 import { CallHealthDialog } from './CallHealthDialog';
 
 export interface CallHealthSectionProps {
@@ -34,6 +35,7 @@ export function CallHealthSection({ call, live, open, onOpenChange }: CallHealth
   }, [health, reading]);
   return (
     <>
+      {live && <CallElsewhereNotice />}
       {live && <CallHealthNotice hints={hints} onFix={(): void => void fix()} onDetails={(): void => onOpenChange(true)} />}
       <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={hints} nameOf={nameOf} onFix={fix} diagnostics={diagnostics} />
     </>

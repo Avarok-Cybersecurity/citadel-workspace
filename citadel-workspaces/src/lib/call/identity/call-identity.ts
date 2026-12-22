@@ -49,6 +49,8 @@ export class CallIdentity {
   private readonly bindings: Map<bigint, SessionBinding> = new Map<bigint, SessionBinding>();
   private readonly answers: Map<string, string> = new Map<string, string>();
   readonly agreements: Map<bigint, AgreementStanding> = new Map<bigint, AgreementStanding>();
+  /** Peers whose media session another window of this session holds (held-elsewhere.ts). */
+  private readonly elsewhere: Set<bigint> = new Set<bigint>();
   /** The window named by the caller as the one that answered, per call. */
   private readonly confirmed: Set<string> = new Set<string>();
 
@@ -89,6 +91,16 @@ export class CallIdentity {
     return this.bindings.get(peer) ?? null;
   }
 
+  /** The agent refused this tab's open with `peer`: another window holds that session. Or no longer. */
+  heldElsewhere(peer: bigint, held: boolean): void {
+    if (held) this.elsewhere.add(peer);
+    else this.elsewhere.delete(peer);
+  }
+
+  peersHeldElsewhere(): bigint[] {
+    return [...this.elsewhere];
+  }
+
   /**
    * The caller's record of which window of `peer`'s account answered `callId`. The first to
    * answer is the call's; a later answer from another window is not.
@@ -120,6 +132,7 @@ export class CallIdentity {
    *  the diagnostics of whichever call is looked at next. */
   callEnded(): void {
     this.bindings.clear();
+    this.elsewhere.clear();
     this.agreements.clear();
     this.answers.clear();
     this.confirmed.clear();

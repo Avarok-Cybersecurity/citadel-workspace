@@ -13,6 +13,8 @@ import { isPeerOutdated } from './peer-outdated';
 import { LOST_ON_TAKEOVER } from './lost-on-takeover';
 import { warnLog } from '@/lib/debug-config';
 import { callIdentity } from './identity/call-identity';
+import { markHeldElsewhere, nothingHeldElsewhere } from './identity/held-elsewhere';
+import { OWNED_BY_ANOTHER_WINDOW } from './identity/outgoing-stamp';
 
 /** A delay expressed through the manager's injected timer, so tests own the clock. */
 function pause(m: CallManagerInternals, delayMs: number): Promise<void> {
@@ -92,12 +94,16 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
       }
 
       m.openSessions.add(cid);
+      markHeldElsewhere(cid, false);
       // The transport resolves only once the service confirmed the session, so
       // this is the moment the peer is genuinely reachable — which is what
       // moves the call to 'active' and starts the duration clock.
       m.apply({ type: 'peer-connected', cid });
       return;
     } catch (error) {
+      // Another window of this session holds the session: the call is alive there. It is kept
+      // here, said to be there, and can be moved here (identity/held-elsewhere.ts).
+      if (error instanceof Error && error.message === OWNED_BY_ANOTHER_WINDOW) return markHeldElsewhere(cid, true);
       const pending: boolean = error instanceof Error && error.message === PATH_PENDING;
       if (pending && stillOpening(m, cid) && m.now() - startedAt < CONNECT_TIMEOUT_MS) {
         pendingAsks += 1;
@@ -156,12 +162,14 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
  * and that peer is told, so neither side sits on a dead media leg.
  */
 export async function reopenAllSessions(m: CallManagerInternals, takeOver: boolean): Promise<void> {
-  const peers: bigint[] = [...m.openSessions];
+  // A take-over also opens the sessions another window holds: that is what it is for.
+  const peers: bigint[] = [...new Set([...m.openSessions, ...(takeOver ? callIdentity.peersHeldElsewhere() : [])])];
   await Promise.all(peers.map(async (cid: bigint): Promise<void> => {
     m.openSessions.delete(cid);
     await openSessionFor(m, cid, LOST_ON_TAKEOVER, takeOver);
     const state: CallState | null = m.getState();
-    if (m.openSessions.has(cid) || !state) return;
+    // A leg another window holds has not failed, and its peer is not told it has.
+    if (m.openSessions.has(cid) || !state || callIdentity.peersHeldElsewhere().includes(cid)) return;
     await m.transport.sendSignal(cid, { kind: 'CallEnd', call_id: state.callId, reason: 'error' }).catch(() => undefined);
   }));
   await closeIfFinished(m);
@@ -175,6 +183,7 @@ export async function closeSessionFor(m: CallManagerInternals, cid: bigint): Pro
 export async function closeAllSessions(m: CallManagerInternals): Promise<void> {
   const peers: bigint[] = [...m.openSessions];
   m.openSessions.clear();
+  nothingHeldElsewhere();
   callIdentity.callEnded();
   await Promise.all(peers.map((cid) => m.transport.closeSession(cid).catch(() => undefined)));
 }

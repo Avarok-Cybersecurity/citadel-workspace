@@ -25,6 +25,8 @@ export interface Harness {
   sendSignal: Mock;
   keyframes: Mock;
   links: Mock;
+  /** Runs `work` to its end, firing the retry pauses it schedules on the way. */
+  settle: (work: Promise<void>) => Promise<void>;
   /** Signals of `kind` sent so far, with whom they went to. */
   sent: (kind: CallSignalPayload['kind']) => Array<[bigint, CallSignalPayload]>;
 }
@@ -34,16 +36,26 @@ export function harness(): Harness {
   const sendSignal: Mock = vi.fn().mockResolvedValue(undefined);
   const keyframes: Mock = vi.fn();
   const links: Mock = vi.fn();
+  const timers: Array<() => void> = [];
   const transport: CallTransport = { openSession, closeSession: vi.fn().mockResolvedValue(undefined), sendFrame: vi.fn(), sendSignal };
   const manager: CallManager = new CallManager({
     health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
     transport, selfCid: ME, capabilities: CAPS, now: () => 0,
-    schedule: () => (): void => undefined,
+    schedule: (fn: () => void) => { timers.push(fn); return (): void => undefined; },
     onStateChanged: () => undefined, resolvePeerName: (cid: bigint) => `peer-${cid}`,
     onKeyframeRequested: keyframes, onLinkReported: (verdict: LinkVerdict): void => { links(verdict); },
   });
   return {
     manager, openSession, sendSignal, keyframes, links,
+    settle: async (work: Promise<void>): Promise<void> => {
+      let done: boolean = false;
+      void work.finally((): void => { done = true; });
+      for (let round: number = 0; round < 50 && !done; round += 1) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+        for (const fn of timers.splice(0)) fn();
+      }
+      await work;
+    },
     sent: (kind) => sendSignal.mock.calls.filter((c) => (c[1] as CallSignalPayload).kind === kind) as Array<[bigint, CallSignalPayload]>,
   };
 }

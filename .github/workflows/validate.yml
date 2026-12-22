@@ -2494,6 +2494,13 @@ jobs:
         timeout-minutes: 12
         run: npm run check:update-banner
         working-directory: citadel-workspaces
+      # A call whose media another window holds: the notice and "Move it here" on their harness, dark and
+      # light, at 1280 and 390; the words in full, no overflow, a 44px button on a phone, one tap asking once.
+      - name: A call in another window says so, and can be moved here
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-elsewhere
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}

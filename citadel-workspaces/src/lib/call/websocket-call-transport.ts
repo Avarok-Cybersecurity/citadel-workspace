@@ -107,7 +107,11 @@ export class WebSocketCallTransport implements CallTransport {
               | { request_id?: string; message?: string; refusal?: string }
               | undefined;
             if (failed?.request_id !== requestId) return undefined;
-            if (failed.refusal === OWNED_BY_ANOTHER_WINDOW) callIdentity.count('owned_by_another_window');
+            // By its name, as a pending path is: the lifecycle keeps the call and offers to move it here.
+            if (failed.refusal === OWNED_BY_ANOTHER_WINDOW) {
+              callIdentity.count('owned_by_another_window');
+              return OWNED_BY_ANOTHER_WINDOW;
+            }
             if (isPeerOutdated(failed.refusal) || failed.refusal === PATH_PENDING) return failed.refusal;
             return failed.message ?? 'the media session could not be opened';
           },
@@ -122,7 +126,7 @@ export class WebSocketCallTransport implements CallTransport {
       // Not PathPending: that one is asked again every few seconds while the two look for a
       // path, and it is the lifecycle's to report once it gives up (media-session-lifecycle.ts).
       const reason: string = error instanceof Error ? error.message : String(error);
-      if (reason === PATH_PENDING) debugLog('Call', `media session with ${peerCid} waits for a path`);
+      if (reason === PATH_PENDING || reason === OWNED_BY_ANOTHER_WINDOW) debugLog('Call', `media session with ${peerCid} waits for a path`);
       else warnLog('Call', `media session with ${peerCid} was refused:`, reason);
       throw error;
     }
