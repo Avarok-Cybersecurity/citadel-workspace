@@ -7,13 +7,13 @@
 import { describe, it, expect } from 'vitest';
 import { CallMediaStats } from '../call-media-stats';
 import { CALL_SILENCE_RULE } from '../silent-audio';
-import { healthHints, type HealthHint } from '../call-health-hints';
+import { type MuteStates, healthHints, type HealthHint } from '../call-health-hints';
 import { HINT_HYSTERESIS, NO_STEADY_HINTS, nextSteadyHints, type SteadyHints } from '../steady-hints';
 import type { CallHealthReading } from '../call-health';
 import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 
 const BOB: bigint = 7n;
-const NOBODY_MUTED = { peerMuted: (): boolean => false };
+const NOBODY_MUTED: MuteStates = { peerMuted: (): boolean => false };
 
 /** One second of a call in which Bob's app reports sending fifty frames; `arrived` of them reach us. */
 class Call {

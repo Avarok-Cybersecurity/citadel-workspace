@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { CALL_SILENCE_RULE, NO_SILENCE_WATCHED, isSustainedSilence, observeLevel, type SilenceWatch } from '../silent-audio';
-import { CallMediaStats } from '../call-media-stats';
+import { CallMediaStats, type MicFormat } from '../call-media-stats';
 import { SILENT_MICROPHONE_TEXT, healthHints, type HealthHint } from '../call-health-hints';
 import { diagnosticsText } from '../call-diagnostics-text';
 import type { CallHealthReading } from '../call-health';
@@ -102,7 +102,7 @@ describe('the call health readout', () => {
       carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null };
     return healthHints(reading, (): string => 'bob', { peerMuted: (): boolean => peerMuted });
   };
-  const FORMAT = { sampleRate: 48_000, channels: 1 };
+  const FORMAT: MicFormat = { sampleRate: 48_000, channels: 1 };
   /** `ms` of microphone blocks at `level`; of Bob's decoded sound at `bobLevel`, with frames flowing both ways. */
   function seconds(stats: CallMediaStats, from: number, ms: number, level: number, appMuted: boolean, bobLevel: number): number {
     for (let t: number = from + BLOCK_MS; t <= from + ms; t += BLOCK_MS) {

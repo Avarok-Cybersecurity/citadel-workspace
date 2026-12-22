@@ -6,14 +6,14 @@
 import { describe, it, expect } from 'vitest';
 import { CallMediaStats, type PeerHealth } from '../call-media-stats';
 import { CALL_SILENCE_RULE } from '../silent-audio';
-import { healthHints } from '../call-health-hints';
+import { type MuteStates, healthHints } from '../call-health-hints';
 import { diagnosticsText } from '../call-diagnostics-text';
 import type { CallHealthReading } from '../call-health';
 import { readPeerMediaReport } from '@/types/call-signals';
 import { CALL_KIND_AUDIO, CALL_KIND_VIDEO } from '@/types/p2p-commands';
 
 const BOB: bigint = 12345678901234n;
-const NOBODY_MUTED = { peerMuted: (): boolean => false };
+const NOBODY_MUTED: MuteStates = { peerMuted: (): boolean => false };
 
 function reading(stats: CallMediaStats, at: number, playback: 'playing' | 'blocked' = 'playing'): CallHealthReading {
   return { at, snapshot: stats.snapshot(at), playback: new Map([[BOB, playback]]), carrier: { leader: true, session: 1n }, videoCodec: 'vp09.00.31.08', audioRoute: 'track-processor', microphone: null } as unknown as CallHealthReading;

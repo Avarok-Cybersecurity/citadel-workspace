@@ -12,6 +12,7 @@ import { microphoneConstraints, switchMicrophone, type MicrophoneSwitchHost } fr
 import { CapturePump } from '../capture-pump';
 import { MICROPHONE_CONSTRAINTS } from '../media-capture';
 
+interface FakeReader { read: () => Promise<unknown>; cancel: Mock }
 interface FakeTrack { kind: 'audio'; id: string; enabled: boolean; stop: Mock; addEventListener: Mock }
 
 const track = (id: string, enabled: boolean = true): FakeTrack => ({ kind: 'audio', id, enabled, stop: vi.fn(), addEventListener: vi.fn() });
@@ -27,7 +28,9 @@ function stream(tracks: FakeTrack[]): MediaStream {
   } as unknown as MediaStream;
 }
 
-function host(local: MediaStream | null, captured: Promise<MediaStream>, closed: boolean = false): MicrophoneSwitchHost & { replaced: FakeTrack[] } {
+type SwitchHost = MicrophoneSwitchHost & { replaced: FakeTrack[] };
+
+function host(local: MediaStream | null, captured: Promise<MediaStream>, closed: boolean = false): SwitchHost {
   const replaced: FakeTrack[] = [];
   return {
     replaced,
@@ -51,7 +54,7 @@ describe('switching the microphone', () => {
     const old: FakeTrack = track('built-in');
     const local: MediaStream = stream([old]);
     const next: FakeTrack = track('headset');
-    const h = host(local, Promise.resolve(stream([next])));
+    const h: SwitchHost = host(local, Promise.resolve(stream([next])));
     expect(await switchMicrophone('headset', h)).toBeNull();
     expect(local.getAudioTracks()).toEqual([next]);
     expect(h.replaced).toEqual([next]);
@@ -69,7 +72,7 @@ describe('switching the microphone', () => {
   it('names a refusal and leaves the call on its old device', async () => {
     const old: FakeTrack = track('built-in');
     const local: MediaStream = stream([old]);
-    const h = host(local, Promise.reject(new DOMException('busy', 'NotReadableError')));
+    const h: SwitchHost = host(local, Promise.reject(new DOMException('busy', 'NotReadableError')));
     expect((await switchMicrophone('headset', h))?.kind).toBe('device-in-use');
     expect(local.getAudioTracks()).toEqual([old]);
     expect(old.stop).not.toHaveBeenCalled();
@@ -89,11 +92,11 @@ describe('the capture pump', () => {
   it('stops reading the old microphone when another replaces it, and reads the new one', () => {
     const readers: Array<{ track: unknown; cancel: Mock }> = [];
     vi.stubGlobal('MediaStreamTrackProcessor', class {
-      readable: { getReader: () => { read: () => Promise<unknown>; cancel: Mock } };
+      readable: { getReader: () => FakeReader };
       constructor(init: { track: unknown }) {
-        const reader = { read: (): Promise<unknown> => new Promise((): void => {}), cancel: vi.fn().mockResolvedValue(undefined) };
+        const reader: FakeReader = { read: (): Promise<unknown> => new Promise((): void => {}), cancel: vi.fn().mockResolvedValue(undefined) };
         readers.push({ track: init.track, cancel: reader.cancel });
-        this.readable = { getReader: () => reader };
+        this.readable = { getReader: (): FakeReader => reader };
       }
     });
     const pump: CapturePump = new CapturePump({ onVideoFrame: vi.fn(), onAudioData: vi.fn() });

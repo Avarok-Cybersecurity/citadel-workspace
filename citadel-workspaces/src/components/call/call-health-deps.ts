@@ -3,6 +3,7 @@
  * audio graph, whether it holds the agent socket, and which route the microphone takes.
  */
 import { CallHealth, type MicTrackState } from '@/lib/call/call-health';
+import type { CaptureFailure } from '@/lib/call/media-capture';
 import type { CallSession } from '@/lib/call/call-session';
 import { trackProcessor } from '@/lib/call/track-transforms';
 import { instanceManager } from '@/lib/multi-instance';
@@ -17,7 +18,7 @@ export function createCallHealth(session: () => CallSession | null, selfCid: big
     carrier: () => ({ leader: instanceManager.isLeader, session: selfCid }),
     videoCodec: () => session()?.getCodec() ?? null,
     audioRoute: () => (trackProcessor() === null ? 'worklet' : 'track-transforms'),
-    switchMicrophone: async (deviceId: string) => {
+    switchMicrophone: async (deviceId: string): Promise<CaptureFailure | null> => {
       const current: CallSession | null = session();
       return current === null ? null : current.switchMicrophone(deviceId);
     },
