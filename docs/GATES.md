@@ -186,6 +186,7 @@ there is judged as sampled and named.
 | `check-session-removals-are-documented.mjs` | A session outlives its connection, and is removed only where CLAUDE.md says. |
 | `check-session-teardown-prunes-cid-state.mjs` | Every place a session leaves `server_connection_map` must also prune the CID-keyed kernel maps (pending peer signals, username cache). |
 | `check-setup-node-restores-the-npm-cache.mjs` | Every `actions/setup-node` step must restore the npm cache. |
+| `check-shell-calls-defined-functions.mjs` | A shell script calls no function that nothing defines. |
 | `check-shell-syntax.mjs` | Every tracked shell script must parse. |
 | `check-shipped-agent-verifies-server-certificates.mjs` | The agent shipped with Citadel Workspaces verifies every workspace server's certificate. |
 | `check-shipped-wasm-is-the-committed-pkg.mjs` | The WASM a page is tested with, published with or deployed with is the committed package, byte for byte (lib/shipped-wasm.mjs says why). |

@@ -100,7 +100,7 @@ pub async fn process_disconnect<R: Ratchet, T: PlatformOps>(
             // exposed by removing the sleep: the peer's disconnect().await would hang forever).
             if let Ok(sent) = citadel_io::time::timeout(
                 crate::proto::session::FINAL_REPLY_FLUSH_GRACE,
-                primary_stream.send_and_flush(packet),
+                primary_stream.send_final(packet),
             )
             .await
             {

@@ -1658,6 +1658,11 @@ jobs:
       - name: Check the sync image has every script the WASM sync runs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-sync-image-has-its-scripts.mjs
+      - name: Check no shell script calls a function nothing defines
+        # sync-wasm-clients.sh called a stamp function by a name it no longer had; bash only finds
+        # that when the line runs, and it sat in an `if`, so every sync warned and went on.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/shell-calls.test.mjs && node scripts/check-shell-calls-defined-functions.mjs
       - name: Check the dev UI container mounts everything Citadel Docs loads
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-ui-mounts-serve-cdoc.mjs
