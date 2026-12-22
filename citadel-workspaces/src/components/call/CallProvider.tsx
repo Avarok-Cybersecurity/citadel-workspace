@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { reportCallSystemUnavailable } from './report-call-system-unavailable';
 import { useCallMediaToggles } from './use-call-media-toggles';
 import { CallContext, type CallContextValue } from '@/lib/call/call-context';
@@ -7,13 +7,14 @@ import { adoptPeerCodecs, syncNegotiatedCodecs } from '@/lib/call/codec-sync';
 import type { CallHome, CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import { useCallRuntime } from './use-call-runtime';
+import { loadCallRuntime, useWarmCallRuntime, whenIdle } from './call-runtime-modules';
 import type { CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { useInboundMedia } from './use-inbound-media';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import { eventEmitter } from '@/lib/event-emitter';
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { toast } from 'sonner';
-import { recoveryToast } from '@/components/recovery-route/recovery-toast';
+import { useCaptureFailureNotice, type PlaceAgain } from './use-capture-failure-notice';
 import { startCall as runStartCall } from './start-call';
 import { useCallInterest } from './use-call-interest';
 import { useCallHoldsReload } from './use-call-holds-reload';
@@ -73,6 +74,9 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     setCaptureFailure,
   });
 
+  // In hand before a call arrives, so that no invite waits for a download (call-runtime-modules.ts).
+  useWarmCallRuntime(selfCid, whenIdle, loadCallRuntime);
+
   // Inbound call control.
   useEffect(() => {
     const onSignal = ({ peerCid, payload }: { peerCid: bigint; payload: CallSignalPayload }): void => {
@@ -114,14 +118,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     [teardown, managerRef],
   );
 
-  // A toast rather than CallStage, which is not mounted when startCall fails before a call
-  // exists; with Retry for a call this person placed that captured nothing (capture-failure-toast.ts).
-  const placeAgain: MutableRefObject<(() => Promise<void>) | null> = useRef<(() => Promise<void>) | null>(null);
-  useEffect(() => {
-    if (!captureFailure) return;
-    const captured: boolean = sessionRef.current?.getLocalStream() != null;
-    void import('./capture-failure-toast').then(({ retryFor, sayCaptureFailure }): void => sayCaptureFailure(captureFailure, retryFor(captureFailure, placeAgain.current, captured), recoveryToast));
-  }, [captureFailure, sessionRef]);
+  const placeAgain: PlaceAgain = useCaptureFailureNotice(captureFailure, sessionRef);
 
   const startCall: (peers: Array<{ cid: bigint; username: string; }>, video: boolean, home: CallHome) => Promise<void> = useCallback(
     (peers: Array<{ cid: bigint; username: string }>, video: boolean, home: CallHome) => {
@@ -131,7 +128,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
       placeAgain.current = place;
       return place();
     },
-    [ensureManager, ensureSession, teardown, managerRef],
+    [ensureManager, ensureSession, teardown, managerRef, placeAgain],
   );
 
   const accept: (media: CallMediaKinds) => Promise<void> = useCallback(
@@ -155,7 +152,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
       await manager.accept(got, session.getCodec());
       if (callId !== undefined) announceTaken(callId, true);
     },
-    [ensureSession, teardown, managerRef, announceTaken],
+    [ensureSession, teardown, managerRef, announceTaken, placeAgain],
   );
 
   const decline: () => Promise<void> = useCallback(async (): Promise<void> => {
