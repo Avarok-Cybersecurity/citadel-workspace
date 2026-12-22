@@ -15,7 +15,7 @@ use super::telemetry::now_ms;
 use crate::handlers::domain::async_ops::AsyncPermissionOperations;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::secure_links::quota::{Draw, LinkQuota, LinkQuotaUnavailable, LinkSource};
-use crate::kernel::secure_links::records::LinkRecord;
+use crate::kernel::secure_links::records::{LinkKind, LinkRecord};
 use crate::kernel::secure_links::rules::{decide_create, CreateInput};
 use crate::kernel::secure_links::target::target_node_id;
 use crate::kernel::secure_links::token::{digest_of, mint_token};
@@ -136,6 +136,7 @@ async fn create<R: Ratchet + Send + Sync + 'static>(
         last_used_ms: None,
         from_pool: source == LinkSource::Pool,
         guests: Vec::new(),
+        kind: LinkKind::Shared,
     };
     backend.insert_link(&record).await?;
     answer(SecureLinksResponse::Created {

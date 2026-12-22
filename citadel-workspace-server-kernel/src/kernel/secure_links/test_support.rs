@@ -1,7 +1,7 @@
 //! What the in-crate secure-link tests share: a kernel with one member, and records to store.
 
 use super::quota::{FixedLinkQuota, LinkQuota};
-use super::records::LinkRecord;
+use super::records::{LinkKind, LinkRecord};
 use super::token::digest_of;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::WORKSPACE_ROOT_ID;
@@ -62,5 +62,6 @@ pub(crate) fn record(owner: &str, n: u64, expires_ms: u64) -> LinkRecord {
         last_used_ms: None,
         from_pool: false,
         guests: Vec::new(),
+        kind: LinkKind::Shared,
     }
 }

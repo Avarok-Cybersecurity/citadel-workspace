@@ -21,16 +21,36 @@ export interface RedirectDeps {
   ready: () => boolean;
   /** The server this tab's session is on, or null when it is not known. */
   sessionServer: () => Promise<string | null>;
+  /** The account this tab's session is, or null when it is not known. */
+  sessionAccount: () => Promise<string | null>;
   resolve: (token: string) => Promise<ResolveOutcome>;
   navigate: (path: string) => void;
-  unavailable: (detail: string) => void;
+  unavailable: (notice: UnavailableNotice) => void;
 }
 
-export const UNAVAILABLE_COPY: { title: string; generic: string; otherServer: (server: string) => string } = {
-  title: "This link isn't available to you",
-  generic: 'It may have expired or been used, or it was made for someone else.',
-  otherServer: (server: string): string => `It belongs to the workspace at ${server}. Sign in to an account there to open it.`,
+export interface UnavailableNotice {
+  title: string;
+  detail: string;
+}
+
+const LINK_TITLE: string = "This link isn't available to you";
+
+export const UNAVAILABLE_COPY: { generic: UnavailableNotice; otherServer: (server: string) => UnavailableNotice; wakeExpired: UnavailableNotice } = {
+  generic: { title: LINK_TITLE, detail: 'It may have expired or been used, or it was made for someone else.' },
+  otherServer: (server: string): UnavailableNotice => ({ title: LINK_TITLE, detail: `It belongs to the workspace at ${server}. Sign in to an account there to open it.` }),
+  // A wake link is made for its recipient alone and never used up, so the one refusal its
+  // recipient meets is its end (wake-notifications-flow-and-tests.md §1).
+  wakeExpired: { title: 'This notification has expired', detail: 'Whatever it was about is in your workspace.' },
 };
+
+/**
+ * Whether this tab may ask about `pending` now: a shared link, through any session; a wake link,
+ * only through its own account's. Another account's leaves it waiting for the switch the notice
+ * asks for, and tells the server nothing.
+ */
+async function isForThisSession(deps: RedirectDeps, pending: PendingRedirect): Promise<boolean> {
+  return pending.account === undefined || (await deps.sessionAccount()) === pending.account;
+}
 
 /**
  * `fallback` is where to go when there is no link to open, or it cannot be opened: the workspace
@@ -39,7 +59,8 @@ export const UNAVAILABLE_COPY: { title: string; generic: string; otherServer: (s
  */
 export async function resolvePendingRedirectWith(deps: RedirectDeps, fallback: string | null): Promise<void> {
   const go = (path: string | null): void => { if (path !== null) deps.navigate(path); };
-  if (deps.peek() === null || !deps.ready()) { go(fallback); return; }
+  const waiting: PendingRedirect | null = deps.peek();
+  if (waiting === null || !deps.ready() || !(await isForThisSession(deps, waiting))) { go(fallback); return; }
   const pending: PendingRedirect | null = deps.take();
   if (pending === null) { go(fallback); return; }
 
@@ -60,7 +81,7 @@ export async function resolvePendingRedirectWith(deps: RedirectDeps, fallback: s
     deps.navigate(outcome.target);
     return;
   }
-  deps.unavailable(UNAVAILABLE_COPY.generic);
+  deps.unavailable(pending.account === undefined ? UNAVAILABLE_COPY.generic : UNAVAILABLE_COPY.wakeExpired);
   // From the loader the visitor is in the workspace already; elsewhere the fallback is it.
   deps.navigate(fallback ?? getWorkspacePath());
 }
@@ -72,7 +93,7 @@ export async function resolvePendingRedirectWith(deps: RedirectDeps, fallback: s
  */
 export async function resolveInPlaceWith(deps: RedirectDeps): Promise<boolean> {
   const pending: PendingRedirect | null = deps.peek();
-  if (pending === null || !deps.ready()) return false;
+  if (pending === null || !deps.ready() || !(await isForThisSession(deps, pending))) return false;
   const server: string | null = await deps.sessionServer();
   if (server === null || !sessionIsOnServer({ server_address: server }, pending.server)) return false;
   await resolvePendingRedirectWith(deps, null);
