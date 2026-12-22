@@ -7,6 +7,7 @@
  * `channels` and `rate` shape the microphone (default one channel at 48 kHz).
  */
 import { CallMediaStats } from '@/lib/call/call-media-stats';
+import { CALL_SILENCE_RULE } from '@/lib/call/silent-audio';
 import { CallSession } from '@/lib/call/call-session';
 import { probeMediaCapabilities, supportedVideoDecoders, type MediaCapabilityReport } from '@/lib/call/codec-support';
 import type { WireFrame } from '@/lib/call/frame-codec';
@@ -59,7 +60,7 @@ async function run(): Promise<CallMediaResult> {
     onNeedKeyframe: () => sessions[other]?.requestKeyframe(),
     onCaptureFailed: (failure) => { throw new Error(`capture failed: ${failure.message}`); },
     onVideoPausedForLink: () => {},
-    stats: new CallMediaStats(),
+    stats: new CallMediaStats(CALL_SILENCE_RULE),
   });
   const callee: CallSession = session(() => {}, 'caller');
   const caller: CallSession = session((frame) => {

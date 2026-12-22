@@ -52,17 +52,17 @@ export type CaptureResult =
  * call is unusable — this is the one place where the browser's DSP is doing
  * something we could not reasonably do ourselves.
  */
+export const MICROPHONE_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  sampleRate: AUDIO_SAMPLE_RATE,
+  channelCount: AUDIO_CHANNELS,
+};
+
 function constraintsFor(request: CaptureRequest): MediaStreamConstraints {
   return {
-    audio: request.audio
-      ? {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: AUDIO_SAMPLE_RATE,
-          channelCount: AUDIO_CHANNELS,
-        }
-      : false,
+    audio: request.audio ? MICROPHONE_CONSTRAINTS : false,
     video: request.video
       ? {
           width: { ideal: 1280 },
