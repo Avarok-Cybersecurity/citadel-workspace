@@ -66,7 +66,7 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 WORKSPACE_ROOT="$SCRIPT_DIR"
 INTERNAL_SERVICE_ROOT="$WORKSPACE_ROOT/citadel-internal-service"
 
-# build_wasm_pkg, wasm_source_stamp and stamp_committed_pkg: shared with
+# build_wasm_pkg, source_stamp and stamp_committed_pkg: shared with
 # scripts/regenerate-committed-pkg.sh, so both build and stamp the pkg alike.
 # shellcheck source=scripts/lib/wasm-pkg.sh
 source "$WORKSPACE_ROOT/scripts/lib/wasm-pkg.sh"
@@ -219,9 +219,13 @@ if [ -d "$DEST1" ]; then
     # never rebuilds it (SKIP_WASM_BUILD=1), so without this a source change can
     # be committed, reviewed and merged while the browser keeps loading the old
     # binary — the fix present in the diff and absent at runtime.
-    if wasm_source_stamp > "$DEST1/.wasm-source-tree"; then
+    # Written beside it and moved into place, so a stamp that could not be made (uncommitted
+    # source, most often) leaves the last good one rather than an empty file.
+    if source_stamp "$WORKSPACE_ROOT/scripts/wasm-source-trees.txt" > "$DEST1/.wasm-source-tree.tmp"; then
+        mv "$DEST1/.wasm-source-tree.tmp" "$DEST1/.wasm-source-tree"
         echo "  Stamped $DEST1/.wasm-source-tree"
     else
+        rm -f "$DEST1/.wasm-source-tree.tmp"
         echo "  WARNING: could not stamp the wasm source tree; check-wasm-matches-its-source will fail"
     fi
     # package.json is validated up front, before the clean step - the copy above only
