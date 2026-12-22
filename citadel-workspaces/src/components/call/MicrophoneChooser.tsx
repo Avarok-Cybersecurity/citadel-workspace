@@ -30,7 +30,7 @@ export function MicrophoneList({ inputs, chosen, onChoose, said }: MicrophoneLis
         {inputs === null ? <p className="text-sm text-muted-foreground">Looking for microphones…</p> : inputs.map((input: AudioInput) => (
           <button key={input.id || 'default'} type="button" role="radio" aria-checked={input.id === chosen} onClick={(): void => onChoose(input.id)}
             data-testid="call-microphone-option"
-            className="flex min-h-[44px] items-center gap-2 rounded-lg bg-surface px-3 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-[36px]">
+            className="flex min-h-[44px] items-center gap-2 rounded-lg bg-surface px-3 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Check className={cn('h-4 w-4 shrink-0', input.id === chosen ? 'text-primary-accent' : 'invisible')} aria-hidden="true" />
             <span className="min-w-0 truncate">{input.label}</span>
           </button>

@@ -27,7 +27,7 @@ export function CallHealthNotice({ hints, onFix, onDetails, renderChooser }: Cal
   return (
     <div className="relative h-0" data-testid="call-health-notice-anchor">
       {/* Opaque underneath, since it lies over the conversation; the warning tint on top. */}
-      <div className="absolute inset-x-0 top-0 z-30 bg-background shadow-sm">
+      <div className="absolute inset-x-0 top-0 z-20 bg-background shadow-sm">
       <div role="status" data-testid="call-health-notice"
         className="flex flex-wrap items-center gap-2 border-b border-border bg-warning/10 px-3 py-2 text-sm text-foreground">
         <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
