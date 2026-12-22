@@ -29,7 +29,7 @@ const row = (category: string): HTMLElement => screen.getAllByTestId('np-path-ro
 
 describe('a refused pin', () => {
   it('is said on the row that asked, and leaves the class in Auto', async () => {
-    const agent: NetworkPathAgent = { follow: () => () => undefined, send: vi.fn(async () => { throw new Error('media cannot be pinned to the server relay'); }) };
+    const agent: NetworkPathAgent = { follow: () => () => undefined, askRelays: async () => undefined, send: vi.fn(async () => { throw new Error('media cannot be pinned to the server relay'); }) };
     render(<Harness agent={agent} />);
     await userEvent.click(within(row('Server relay')).getByRole('button', { name: 'Use this path' }));
     expect(await within(row('Server relay')).findByRole('alert')).toHaveTextContent('media cannot be pinned to the server relay. The path stays in Auto');
@@ -41,7 +41,7 @@ describe('a refused pin', () => {
 
   it('clears when anything is asked again', async () => {
     let refuse: boolean = true;
-    const agent: NetworkPathAgent = { follow: () => () => undefined, send: vi.fn(async () => { if (refuse) throw new Error('no'); }) };
+    const agent: NetworkPathAgent = { follow: () => () => undefined, askRelays: async () => undefined, send: vi.fn(async () => { if (refuse) throw new Error('no'); }) };
     render(<Harness agent={agent} />);
     await userEvent.click(within(row('Server relay')).getByRole('button', { name: 'Use this path' }));
     await screen.findByTestId('np-row-refusal');

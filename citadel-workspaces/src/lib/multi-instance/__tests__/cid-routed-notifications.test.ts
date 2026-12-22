@@ -92,7 +92,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     AppSessionMessage: { cid: targetCid, request_id: null, install_id: 'inst-1', session: 7, body: [1, 2, 3] },
     // The generated bindings (agent types topology/selection.rs): unsolicited, so `cid` is the
     // only route; a peer_cid inside the selection must never be read as the route.
-    NetworkTopologyNotification: { cid: targetCid, topology: { schema_version: 1, seq: 1n, my_node: { x: 32768, y: 32768, z: 0, inbound_edges: [], outbound_edges: [], kind: 'me', label: 'This device', cid: targetCid, nat_behaviour: 'unknown', presence: 'online' }, nodes: [], timestamp: 0n, omitted_peers: 0, policy: null }, request_id: null },
+    NetworkTopologyNotification: { cid: targetCid, topology: { schema_version: 1, agent_instance: 1n, seq: 1n, my_node: { x: 32768, y: 32768, z: 0, inbound_edges: [], outbound_edges: [], kind: 'me', label: 'This device', cid: targetCid, nat_behaviour: 'unknown', presence: 'online' }, nodes: [], timestamp: 0n, omitted_peers: 0, policy: null }, request_id: null },
     PathSelectionNotification: { cid: targetCid, selection: { peer_cid: sender_cid, peer: { x: 1, y: 2, z: 1 }, traffic_class: 'unreliable', category: 'owned_relay', hops: [], pinned: false, reason: 'initial', warning: null }, request_id: null },
     // The generated binding (agent types volunteer.rs): `cid` is the volunteering session; the
     // pair it helps is in `between`, never the route.

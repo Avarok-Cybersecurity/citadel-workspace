@@ -143,8 +143,15 @@ pub(crate) fn direct_edge(
     route_id: u32,
     peer: &PeerView,
 ) -> NetworkEdge<LinkWeight> {
+    // What the route is, as the SDK attached it: a browser's direct route is a WebRTC data
+    // channel. Found live: one was labelled "UDP (hole-punched)".
+    let transport = if peer.webrtc {
+        EdgeTransport::WebRtcDataChannel
+    } else {
+        EdgeTransport::QuicHolePunchedUdp
+    };
     let hop = Hop {
-        transport: EdgeTransport::QuicHolePunchedUdp,
+        transport,
         path_kind: EdgePathKind::Direct,
         in_use_by: peer_classes(peer),
         route: route(peer, route_id, 1, 1),

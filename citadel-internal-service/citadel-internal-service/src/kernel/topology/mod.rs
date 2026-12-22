@@ -13,6 +13,7 @@ pub(crate) mod origin;
 mod policy;
 pub(crate) mod relay_ip_cache;
 pub(crate) mod relay_ips;
+mod route_nodes;
 pub(crate) mod standby;
 pub(crate) mod state;
 mod web_transport;

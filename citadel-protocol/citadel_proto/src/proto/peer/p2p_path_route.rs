@@ -109,8 +109,20 @@ impl P2pPathCell {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn set(&self, route: P2pRoute) {
         self.set_attached(route, super::super::p2p_path_quality::RouteQuality::UNKNOWN);
+    }
+
+    /// [`Self::set`], for a route carried by a WebRTC data channel when `webrtc`: called by
+    /// whatever makes the route the connection's, from the route itself
+    /// (`DirectP2PRemote::webrtc`). Recorded before the change is published, as below.
+    pub(crate) fn set_carried(&self, route: P2pRoute, webrtc: bool) {
+        self.0.quality.attach_carried(
+            super::super::p2p_path_quality::RouteQuality::UNKNOWN,
+            webrtc,
+        );
+        self.publish_route(route);
     }
 
     /// [`Self::set`], with what is known of the new route. Recorded before the change is
@@ -121,6 +133,11 @@ impl P2pPathCell {
         quality: super::super::p2p_path_quality::RouteQuality,
     ) {
         self.0.quality.attach(quality);
+        self.publish_route(route);
+    }
+
+    /// Publishes `route` as the connection's, its quality already recorded.
+    fn publish_route(&self, route: P2pRoute) {
         let (path, relayed_both) = match route {
             P2pRoute::Direct => (P2pPath::Direct, false),
             P2pRoute::Turn { relayed_both } => (P2pPath::Turn, relayed_both),

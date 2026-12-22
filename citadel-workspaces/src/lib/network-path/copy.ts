@@ -1,15 +1,38 @@
 /** Every word the network path dialog shows for a value of the graph: one copy of each, keyed by the whole union. */
-import type { ClassPolicy, CostClass, EdgeTransport, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
+import type { ClassPolicy, CostClass, EdgeTransport, GraphNode, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
+import type { NodeReach } from './reach';
 import type { PathStatus } from './paths';
 import type { ServerPathStatus } from './server-paths';
 import type { WebTransportState } from './web-transport';
 
-export const NAT_COPY: Readonly<{ [K in NatBehaviour]: { label: string; tone: 'ok' | 'hard' | 'plain'; detail: string } }> = {
-  public: { label: 'Open', tone: 'ok', detail: 'No NAT in the way.' },
+export type TagTone = 'ok' | 'hard' | 'plain';
+
+export interface TagCopy { label: string; tone: TagTone; detail: string }
+
+/** A device's NAT as its connection attempts measured it. `unknown` is completed by `UNREPORTED_WHY`. */
+export const NAT_COPY: Readonly<{ [K in NatBehaviour]: TagCopy }> = {
+  public: { label: 'No NAT', tone: 'ok', detail: 'Measured: its own address is its public one, so nothing translates it.' },
   cone: { label: 'Cone NAT', tone: 'plain', detail: 'The same outside port for every destination: hole-punching usually works.' },
   symmetric: { label: 'Symmetric NAT', tone: 'hard', detail: 'A new outside port per destination: direct paths rarely open.' },
-  unknown: { label: 'NAT unknown', tone: 'plain', detail: 'Not measured yet.' },
+  unknown: { label: 'Not reported yet', tone: 'plain', detail: '' },
 };
+
+/** Why a device's NAT is not known, by who it is: it is measured during a connection attempt to a peer. */
+const UNREPORTED_WHY: Readonly<Record<'me' | 'other', string>> = {
+  me: 'Measured during this device\'s connection attempts to peers; none has finished yet.',
+  other: 'Learned when a connection attempt with it finishes. None has yet, or its device could not identify its NAT.',
+};
+
+/** What a node's tag says, from how it is reached (reach.ts). */
+export function reachCopy(node: Pick<GraphNode, 'kind' | 'reach'>): TagCopy {
+  const reach: NodeReach = node.reach;
+  if (reach.kind === 'public_endpoint') {
+    const over: string = reach.transport === null ? 'No connection to it is drawn yet.' : `Reached over ${TRANSPORT_COPY[reach.transport]}.`;
+    return { label: 'Public endpoint', tone: 'ok', detail: `Dialled at its public address, so no NAT stands in front of it. ${over}` };
+  }
+  const nat: TagCopy = NAT_COPY[reach.nat];
+  return reach.nat === 'unknown' ? { ...nat, detail: UNREPORTED_WHY[node.kind === 'me' ? 'me' : 'other'] } : nat;
+}
 
 export const TRANSPORT_COPY: Readonly<{ [K in EdgeTransport]: string }> = {
   quic_hole_punched_udp: 'UDP (hole-punched)', turn_udp: 'TURN-UDP', turn_tcp: 'TURN-TCP', turns_tls: 'TURNS (TLS)',

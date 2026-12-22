@@ -149,7 +149,11 @@ fn attach<R: Ratchet, T: PlatformOps>(
         .as_ref()
         .is_some_and(|remote| remote.route_id == route.route_id);
     if is_current {
-        endpoint.p2p_path.set(route.path);
+        crate::proto::peer::route_move::publish(
+            &endpoint.p2p_path,
+            &endpoint.direct_p2p_remote,
+            route.path,
+        );
     }
     Ok(())
 }

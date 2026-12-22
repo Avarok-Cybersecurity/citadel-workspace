@@ -46,7 +46,7 @@ export function relayAvailability(graph: TopologyGraph, lookup: RelayLookup | nu
   const listed: boolean = listsRelays(graph);
   const why: string | null = lookup === null ? null : whyNoRelays(lookup, nowMs);
   if (listed) return why === null ? null : { tone: 'stale', text: `Last relay lookup failed: ${why}. The agent keeps the relays it was given.` };
-  if (lookup === null) return { tone: 'missing', text: 'Relays unavailable: none listed, and this window has not asked the workspace for them.' };
+  if (lookup === null) return { tone: 'missing', text: 'Relays unavailable: none listed yet. Asking the workspace for this session\'s relays…' };
   if (why === null && lookup.kind === 'given') {
     return { tone: 'missing', text: `Relays unavailable: the workspace gave ${lookup.count} relay${lookup.count === 1 ? '' : 's'} ${ago(lookup.atMs, nowMs)}, but the agent lists none.` };
   }

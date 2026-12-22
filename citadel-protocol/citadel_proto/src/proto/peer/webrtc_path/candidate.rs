@@ -76,6 +76,7 @@ where
         from_listener,
         route_id,
         revival: None,
+        webrtc: true,
     };
     let proof = RouteProof {
         peer: peer_proof,

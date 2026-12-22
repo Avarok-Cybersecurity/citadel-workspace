@@ -1,7 +1,7 @@
 /**
  * The latest network graph and path selections of each session, keyed by session CID.
  *
- * A snapshot replaces the last one, never merges into it, and one no newer (by `seq`) than the
+ * A snapshot replaces the last one, never merges into it, and one no newer (`isNewer`) than the
  * last is dropped. Selections are kept as sent and resolved against whichever graph is current,
  * so one that arrives before its first snapshot is not lost. A snapshot the adapter refuses is
  * reported and the last good graph stays on screen.
@@ -41,6 +41,14 @@ function resolve(state: SessionState): SessionNetwork {
   return { graph: state.graph, choices };
 }
 
+/**
+ * Whether `topology` is newer than `held`. `seq` counts within one agent run: a restarted agent
+ * starts again at 1 under a new `agent_instance`, and its maps are newer than any of the last run's.
+ */
+export function isNewer(topology: WireTopology, held: TopologyGraph): boolean {
+  return topology.agent_instance !== held.agentInstance || topology.seq > held.seq;
+}
+
 export type RefusalReporter = (cid: bigint, error: unknown) => void;
 
 export class NetworkPathStore {
@@ -69,7 +77,7 @@ export class NetworkPathStore {
    */
   ingestTopology(cid: bigint, topology: WireTopology): void {
     const s: SessionState = this.state(cid);
-    if (s.graph !== null && topology.seq <= s.graph.seq) return;
+    if (s.graph !== null && !isNewer(topology, s.graph)) return;
     let graph: TopologyGraph;
     try {
       graph = toGraph(topology);
