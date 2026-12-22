@@ -1,0 +1,24 @@
+/**
+ * This page's agent presence (agent-presence.ts), fed by the page's dials of the installed agent
+ * (page-loopback.ts) and its ready transports (websocket-service/index.ts). Only the leader dials
+ * and chooses, so only the leader's moves; it decides nothing the other tabs show.
+ */
+import { createValueStore, type ValueStore } from '@/lib/value-store';
+import { nextPresence, UNKNOWN, type AgentPresence, type PresenceEvent } from './agent-presence';
+
+export interface PresenceTracker {
+  get(): AgentPresence;
+  observe(event: PresenceEvent): void;
+}
+
+export function presenceTracker(store: ValueStore<AgentPresence>): PresenceTracker {
+  return {
+    get: store.get,
+    observe: (event: PresenceEvent): void => {
+      const next: AgentPresence = nextPresence(store.get(), event);
+      if (next !== store.get()) store.set(next);
+    },
+  };
+}
+
+export const agentPresence: PresenceTracker = presenceTracker(createValueStore<AgentPresence>('agent-presence', UNKNOWN));

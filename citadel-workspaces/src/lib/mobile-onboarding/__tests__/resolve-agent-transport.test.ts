@@ -7,6 +7,7 @@ import type { CandidateAttempt, TransportCandidate } from '../transport-candidat
 import type { AgentTransportConfig, InPageAgent } from 'citadel-internal-service-wasm-client';
 import type { UnansweredDecision } from '../installed-agent-evidence';
 import { InstalledAgentUnreachableError } from '../installed-agent-recovery';
+import { graceUnderTest } from './grace-under-test';
 
 // A URL handed through as text; nothing dials it.
 const URL_: string = 'ws://127.0.0.1:4433';
@@ -54,14 +55,27 @@ function probeReturning(result: CandidateAttempt, inPageAgent: InPageAgentSource
 const notRestarting = (): boolean => false;
 const start = async (): Promise<UnansweredDecision> => 'start-in-page-agent';
 const resolve = async (profile: DeviceProfile, inPageAgent: InPageAgentSource | null, p: CountingProbe, unanswered: () => Promise<UnansweredDecision> = start): Promise<AgentTransportConfig> =>
-  (await resolveAgentTransportConfig({ profile, inPageAgent, candidates: p.candidates, unanswered, agentRestarting: notRestarting })).config;
+  (await resolveAgentTransportConfig({ profile, inPageAgent, candidates: p.candidates, unanswered, agentRestarting: notRestarting, grace: graceUnderTest() })).config;
 
 describe('option 3: a desktop agent known here and not answering', () => {
-  it('is never started over unasked: the choice fails with the named error for the recovery notice', async () => {
-    let asked: number = 0;
-    const ask = async (): Promise<UnansweredDecision> => { asked += 1; return 'ask-the-person'; };
-    await expect(resolve(desktop, provision, probeReturning('silent'), ask)).rejects.toThrow(InstalledAgentUnreachableError);
-    expect(asked).toBe(1);
+  it('is never started over unasked where the browser refuses the dial: the agent may be running', async () => {
+    for (const refusal of ['blocked-by-browser', 'not-allowed-here', 'permission-not-asked'] as const) {
+      let asked: number = 0;
+      const ask = async (): Promise<UnansweredDecision> => { asked += 1; return 'ask-the-person'; };
+      await expect(resolve(desktop, provision, probeReturning(refusal), ask)).rejects.toThrow(InstalledAgentUnreachableError);
+      expect(asked).toBe(1);
+    }
+  });
+
+  it('is waited out while silent, dialled again through the grace, and then the browser runs Citadel', async () => {
+    const ask = async (): Promise<UnansweredDecision> => 'ask-the-person';
+    const p: CountingProbe = probeReturning('silent');
+    const grace: ReturnType<typeof graceUnderTest> = graceUnderTest();
+    const run: Awaited<ReturnType<typeof resolveAgentTransportConfig>> = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: p.candidates, unanswered: ask, agentRestarting: notRestarting, grace });
+    expect(run.config).toEqual(worker);
+    expect(grace.slept.reduce((a: number, b: number): number => a + b, 0)).toBe(grace.timing.graceAtLoadMs);
+    expect(p.calls()).toBe(1 + grace.slept.length);
+    expect(grace.presence.get()).toMatchObject({ kind: 'installed-silent', gaveUp: true });
   });
 
   it('is not asked about when the installed agent answers', async () => {
@@ -104,7 +118,7 @@ describe('resolveAgentTransportConfig', () => {
   });
 
   it('says what the installed-agent candidates said, for the watch to decide on', async () => {
-    const run: Awaited<ReturnType<typeof resolveAgentTransportConfig>> = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: probeReturning('not-allowed-here').candidates, unanswered: start, agentRestarting: notRestarting });
+    const run: Awaited<ReturnType<typeof resolveAgentTransportConfig>> = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: probeReturning('not-allowed-here').candidates, unanswered: start, agentRestarting: notRestarting, grace: graceUnderTest() });
     expect(run.installed).toBe('not-allowed-here');
   });
 });

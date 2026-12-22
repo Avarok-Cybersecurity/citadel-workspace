@@ -1,4 +1,5 @@
 import { describeError } from './describe-error';
+import { agentConnectionErrorText } from './agent-connection-error-text';
 import { readableSdkError } from './sdk-error-text';
 import { SERVER_HOLDS_A_SESSION } from './server-session-copy';
 import { credentialErrorMessage } from './credential-error-messages';
@@ -25,22 +26,10 @@ import { workspaceMasterPasswordError, isWrongMasterPassword, WRONG_MASTER_PASSW
 export function getUserFriendlyErrorMessage(error: unknown): string {
   const errorMessage: string = readableSdkError(describeError(error));
   
-  // Connection-related errors
-  if (errorMessage.includes('WebSocket connection failed') || 
-      errorMessage.includes('Failed to initialize WASM client')) {
-    // Not "check your internet connection". This socket is SAME-ORIGIN /ws,
-    // proxied to the internal service — the local agent that owns protocol
-    // connections. When it fails, the usual cause is that the agent is not
-    // running or is restarting, and a user who goes off to check their wifi is
-    // being sent somewhere that cannot help.
-    //
-    // Genuine loss of network is already covered, and better: OfflineBanner
-    // watches navigator.onLine, and WorkspaceApp suppresses the retry modal
-    // while offline so the two never both fire. That left this string handling
-    // only the case its advice did not fit.
-    return 'Unable to reach the Citadel agent on this machine. It may not be running yet, or may be restarting. Try again in a moment.';
-  }
-  
+  // The agent's socket, or no agent connected at that moment: see agent-connection-error-text.ts.
+  const agentConnection: string | null = agentConnectionErrorText(errorMessage);
+  if (agentConnection !== null) return agentConnection;
+
   if (errorMessage.includes('Connection closed before receiving a handshake')) {
     return 'The workspace server is not responding. It may be restarting. Please try again in a moment.';
   }
