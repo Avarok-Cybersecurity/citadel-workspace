@@ -1215,6 +1215,7 @@ dependencies = [
  "hmac",
  "libc",
  "log",
+ "ml-dsa",
  "parking_lot",
  "reqwest",
  "rstest",

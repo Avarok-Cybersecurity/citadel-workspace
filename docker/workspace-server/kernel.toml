@@ -220,11 +220,20 @@ max_per_account = 256
 # =============================================================================
 # Wake notices
 # =============================================================================
-# The link a wake notice carries opens its item for its one recipient, on any of
-# their devices, for this long; then it is purged. Required: the server refuses to
-# start without this section. Above 0 and at most 30 days.
+# Required: the server refuses to start without this section; every key above 0.
+#
+# link_ttl_seconds: the link a wake notice carries opens its item for its one
+#   recipient, on any of their devices, for this long, then is purged. At most
+#   30 days.
+# per_pair_burst / per_pair_refill_seconds: one member may send another this
+#   many notices at once, then one more each interval.
+# per_sender_per_hour: the most notices one member may send in an hour, to
+#   everyone together.
 [wake]
 link_ttl_seconds = 86400
+per_pair_burst = 3
+per_pair_refill_seconds = 60
+per_sender_per_hour = 30
 
 # =============================================================================
 # Documents (collaborative editing relay)

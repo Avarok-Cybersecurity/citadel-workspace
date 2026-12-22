@@ -131,8 +131,15 @@ export class Provisioning {
     );
     // Required too: who removed each contact an account lost, and when (no names), 30 days.
     lines.push("[ended_pairs]", "retention_ms = 2592000000", "max_per_account = 256");
-    // Required too: how long a wake notice's link opens its item (24 h, owner decision W4).
-    lines.push("[wake]", "link_ttl_seconds = 86400");
+    // Required too: how long a wake notice's link opens its item (24 h, owner decision W4), and
+    // how often one member may wake another (3 at once, then 1 a minute) and anyone (30 an hour).
+    lines.push(
+      "[wake]",
+      "link_ttl_seconds = 86400",
+      "per_pair_burst = 3",
+      "per_pair_refill_seconds = 60",
+      "per_sender_per_hour = 30",
+    );
     // Last: a table takes every key after it. Required; the kernel refuses to start without it.
     lines.push(
       "[documents]",

@@ -45,6 +45,8 @@ pub trait PushTargetHost: Send + Sync {
 pub type PushTargetHostHandle = Option<Arc<dyn PushTargetHost>>;
 
 pub(crate) const NOT_CONFIGURED: &str = "this workspace server does not send push notifications";
+pub(crate) const NO_WAKE_KEY: &str =
+    "this workspace server has no identity to sign its notices with";
 pub(crate) const REFUSED: &str = "push notifications are for members of this workspace";
 
 /// `user_id` is no longer a member (removed or banned): every push target of the account goes, so
@@ -74,13 +76,16 @@ pub fn may_register_push(role: Option<&RoleDefinition>) -> bool {
 }
 
 /// The answer, once eligibility and, for a registration, the account's published identity are
-/// known.
+/// known. `wake_verifying_key` is the server's ML-DSA-44 wake key, base64url, which a device checks
+/// each notice with (`wake_notices::signer`); none on a server not yet given its identity, which
+/// gives no key rather than one its notices would not be signed with.
 pub async fn answer(
     host: &PushTargetHostHandle,
     eligible: bool,
     user_id: &str,
     request: PushRequest,
     published: Option<&PublishedRevocations>,
+    wake_verifying_key: Option<&str>,
 ) -> WorkspaceProtocolResponse {
     let unavailable = |reason: &str| WorkspaceProtocolResponse::PushUnavailable {
         reason: reason.to_string(),
@@ -92,8 +97,12 @@ pub async fn answer(
         return unavailable(REFUSED);
     }
     match request {
-        PushRequest::Key => WorkspaceProtocolResponse::PushKey {
-            application_server_key: host.application_server_key(),
+        PushRequest::Key => match wake_verifying_key {
+            Some(wake_verifying_key) => WorkspaceProtocolResponse::PushKey {
+                application_server_key: host.application_server_key(),
+                wake_verifying_key: wake_verifying_key.to_string(),
+            },
+            None => unavailable(NO_WAKE_KEY),
         },
         PushRequest::Register(sub) => match wake_key_vouched(&sub, published) {
             Err(reason) => unavailable(&reason),

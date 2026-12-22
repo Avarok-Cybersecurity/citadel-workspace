@@ -4,7 +4,7 @@ use crate::member_test_utils::{insert_user_with_role, join_root, GateKernel};
 use crate::workspace_test_utils::create_configured_test_kernel;
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
 use citadel_workspace_server_kernel::kernel::server_identity::config::IdentityConfig;
-use citadel_workspace_server_kernel::kernel::server_identity::hosted_identity;
+use citadel_workspace_server_kernel::kernel::server_identity::{hosted_identity, ServerIdentity};
 use citadel_workspace_types::workspace_turn::{
     WorkspaceTurnCredentials, WorkspaceTurnPriority, WorkspaceTurnRefusal, WorkspaceTurnRequest,
     WorkspaceTurnResponse, WorkspaceTurnServer, WorkspaceTurnServerDraft,
@@ -17,15 +17,20 @@ pub const STATIC_PASSWORD: &str = "hunter2-static-password";
 /// Every secret a test enters; no admin-facing answer may contain any of them.
 pub const SECRETS: [&str; 2] = [SHARED_SECRET, STATIC_PASSWORD];
 
-/// A kernel whose host gave it a server identity, as every running server has: the key secrets
-/// are sealed with comes from it.
-pub async fn turn_kernel() -> Arc<GateKernel> {
+/// The identity every running server has, for `acme.example`, from a fixed seed.
+pub fn test_server_identity() -> ServerIdentity {
     let config: IdentityConfig = toml::from_str(
         "canonical_domain = \"acme.example\"\nformer_domains = []\ndiscovery = \"pinned\"\n\
          registration_names = \"require_canonical\"\n",
     )
     .expect("config");
-    let identity = hosted_identity(Some(&config), &[7; 32]).expect("identity");
+    hosted_identity(Some(&config), &[7; 32]).expect("identity")
+}
+
+/// A kernel whose host gave it a server identity, as every running server has: the key secrets
+/// are sealed with comes from it.
+pub async fn turn_kernel() -> Arc<GateKernel> {
+    let identity = test_server_identity();
     create_configured_test_kernel(|kernel| kernel.set_server_identity(Some(Arc::new(identity))))
         .await
 }

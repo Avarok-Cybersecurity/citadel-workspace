@@ -32,6 +32,7 @@
       "ViewTelemetry",
       "ManageRoles",
       "ShareSecureLinks",
+      "SendWakeNotice",
       "AppInstall",
       "AppInstallScoped",
       "AppPublish",
@@ -78,6 +79,7 @@
       "UploadFiles",
       "DownloadFiles",
       "ShareSecureLinks",
+      "SendWakeNotice",
       "AppInstall",
       "UseExternalApps"
     ],

@@ -27,7 +27,7 @@ pub(crate) async fn hosted_kernel(
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<AsyncWorkspaceServerKernel<StackedRatchet>, NetworkError> {
     let mailbox_limits = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
-    let wake_link_policy = kernel::wake_links::config::resolve(config.wake.as_ref())?;
+    let wake_policy = kernel::wake_notices::config::resolve(config.wake.as_ref())?;
     let workspace_structure = crate::resolve_workspace_structure(config, None)?;
     let first_connect_admin =
         crate::resolve_first_connect_admin(None, config.allow_first_connect_admin)?;
@@ -50,7 +50,7 @@ pub(crate) async fn hosted_kernel(
     kernel.set_turn_usage_sink(telemetry.turn_usage);
     kernel.set_billing_portal(billing_portal);
     kernel.set_push_targets(push_targets);
-    kernel.set_wake_link_policy(wake_link_policy);
+    kernel.set_wake_policy(wake_policy);
     let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
     kernel.set_mailbox(kernel::mailbox::KernelMailbox::new(
         mailbox,

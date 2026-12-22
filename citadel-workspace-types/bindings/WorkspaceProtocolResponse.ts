@@ -25,6 +25,7 @@ import type { TreeNode } from "./TreeNode";
 import type { TreeSchema } from "./TreeSchema";
 import type { UpgradeCheckoutAnswer } from "./UpgradeCheckoutAnswer";
 import type { User } from "./User";
+import type { WakeNoticesResponse } from "./WakeNoticesResponse";
 import type { Workspace } from "./Workspace";
 import type { WorkspaceMetadata } from "./WorkspaceMetadata";
 import type { WorkspaceTurnResponse } from "./WorkspaceTurnResponse";
@@ -102,8 +103,13 @@ revfs_storage_quota_mb: bigint,
  * `Some(true)` from a kernel that reads a request frame's `request_id` and pairs each
  * such answer with `Answered`; absent from one built before (request_frame.rs).
  */
-request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "PushKey": { application_server_key: string, } } | { "PushTargetRegistered": { device_id: string, } } | { "PushTargetUnregistered": { device_id: string, } } | { "PushUnavailable": { reason: string, } } | { "Answered": { request_id: bigint, digest: string, } } | { "NewFeatures": { show_update: boolean, } } | { "SignInSettings": SignInSettings } | { "BillingPortal": BillingPortalAnswer } | { "UpgradeCheckout": UpgradeCheckoutAnswer } | { "Node": DomainNode } | { "Nodes": Array<DomainNode> } | { "TreeStructure": { root: TreeNode, } } | { "TreeSchema": TreeSchema } | { "NodeTypes": Array<CustomNodeType> } | { "NodeDeleted": { node_id: string, 
+request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "PushKey": { application_server_key: string, 
+/**
+ * The server's ML-DSA-44 wake key, base64url: what a device checks each notice's
+ * signature with. Learned here, over the session, never fetched over plain TLS.
+ */
+wake_verifying_key: string, } } | { "PushTargetRegistered": { device_id: string, } } | { "PushTargetUnregistered": { device_id: string, } } | { "PushUnavailable": { reason: string, } } | { "Answered": { request_id: bigint, digest: string, } } | { "NewFeatures": { show_update: boolean, } } | { "SignInSettings": SignInSettings } | { "BillingPortal": BillingPortalAnswer } | { "UpgradeCheckout": UpgradeCheckoutAnswer } | { "Node": DomainNode } | { "Nodes": Array<DomainNode> } | { "TreeStructure": { root: TreeNode, } } | { "TreeSchema": TreeSchema } | { "NodeTypes": Array<CustomNodeType> } | { "NodeDeleted": { node_id: string, 
 /**
  * IDs of child nodes that were also deleted (if cascade was true)
  */
-children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity } | { "WorkspaceTurn": WorkspaceTurnResponse };
+children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "WakeNotices": WakeNoticesResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity } | { "WorkspaceTurn": WorkspaceTurnResponse };

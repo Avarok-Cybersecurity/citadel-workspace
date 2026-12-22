@@ -27,9 +27,10 @@ pub async fn mint_wake_link<R: Ratchet + Send + Sync + 'static>(
     now_ms: u64,
 ) -> Result<MintedWakeLink, NetworkError> {
     let policy = kernel
-        .wake_link_policy()
+        .wake_policy()
         .ok_or_else(|| NetworkError::msg("This server has no [wake] policy"))?;
-    let new = decide_wake_link(recipient, target, policy, now_ms).map_err(NetworkError::msg)?;
+    let new =
+        decide_wake_link(recipient, target, &policy.link, now_ms).map_err(NetworkError::msg)?;
     let token = mint_token()?;
     let record = LinkRecord {
         digest: digest_of(&token),

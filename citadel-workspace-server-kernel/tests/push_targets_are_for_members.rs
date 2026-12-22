@@ -18,6 +18,7 @@ use common::push_device_test_utils::{
 };
 use common::roles_fixture::{BANNED, GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use common::workspace_test_utils::{create_configured_test_kernel, create_test_kernel};
+use common::workspace_turn_test_utils::test_server_identity;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -87,6 +88,7 @@ async fn kernel_with(targets: &Arc<InMemoryTargets>) -> Arc<GateKernel> {
     create_configured_test_kernel(|kernel| {
         kernel.set_push_targets(Some(host));
         kernel.set_published_identities(accounts);
+        kernel.set_server_identity(Some(Arc::new(test_server_identity())));
     })
     .await
 }
@@ -126,7 +128,7 @@ async fn a_member_gets_the_key_and_registers_and_unregisters_their_own_device() 
 
     let key = ask(&kernel, "alice", WorkspaceProtocolRequest::GetPushKey).await;
     assert!(
-        matches!(&key, WorkspaceProtocolResponse::PushKey { application_server_key } if application_server_key == KEY),
+        matches!(&key, WorkspaceProtocolResponse::PushKey { application_server_key, wake_verifying_key } if application_server_key == KEY && *wake_verifying_key == wake_key()),
         "{key:?}"
     );
     let registered = ask(&kernel, "alice", register("alice", "https://push/1")).await;
@@ -224,4 +226,19 @@ async fn with_no_host_every_push_request_is_unavailable() {
         let response = ask(&kernel, "alice", request).await;
         assert!(unavailable(&response, "does not send push"), "{response:?}");
     }
+}
+
+/// The server's wake key as a device is given it: base64url of the ML-DSA-44 verifying key.
+fn wake_key() -> String {
+    citadel_identity::base64url_encode(&test_server_identity().wake_key().verifying_key())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_with_no_identity_gives_no_key_rather_than_one_it_cannot_sign_with() {
+    let targets = Arc::new(InMemoryTargets::default());
+    let host = targets.clone() as Arc<dyn PushTargetHost>;
+    let kernel = create_configured_test_kernel(|kernel| kernel.set_push_targets(Some(host))).await;
+    enrol(&kernel, "alice", MEMBER_ROLE_ID).await;
+    let response = ask(&kernel, "alice", WorkspaceProtocolRequest::GetPushKey).await;
+    assert!(unavailable(&response, "no identity"), "{response:?}");
 }
