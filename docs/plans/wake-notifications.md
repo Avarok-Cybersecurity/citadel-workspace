@@ -197,7 +197,7 @@ These were answered. The record, and what each changes in this design, is in
 [wake-notifications-decisions.md](wake-notifications-decisions.md):
 
 - W1: the default type is Basic.
-- W2: yes, and the server signs each notice with ML-DSA-65 **in v1**.
+- W2: yes, and the server signs each notice **in v1** (ML-DSA-44; see the decisions file).
 - W3: the opaque token.
 - W4: wake links sit outside the 5/50 quota and live 24 h.
 - W5: replaced by per-sender, per-type display control with a live-preview designer.

@@ -11,7 +11,8 @@ Where this file and the earlier parts disagree, this file wins.
 - **W2. PQ.**
   - The sender name, the kind and opt-in end-to-end text may travel inside the P-256 wrapper,
     sealed to the device's ML-KEM key as today.
-  - The server signs every notice with ML-DSA-65 **in v1**.
+  - The server signs every notice **in v1**: with ML-DSA-44, which fits in the push (the finding
+    below; owner, 2026-12-22).
   - The service worker verifies the signature before it shows anything. An unsigned notice, or
     one whose signature fails, shows only the generic content-free text.
 - **W3. Link.** The notice carries an opaque secure-link token (part two, §1).
@@ -70,23 +71,28 @@ Totals:
   binary (`PushMessageData.arrayBuffer()`). CDP delivery in tests takes a string, so the
   test-only delivery path would encode it.
 
-Options, for the owner:
+**Decided (owner, 2026-12-22): ML-DSA-44 in the push, no fetch.**
 
-- **(a) Recommended: the push carries the sealed notice, and the worker fetches the signature.**
-  - The push carries the ML-KEM-sealed notice as today, plus a random 16-byte notice id.
-  - The worker fetches the 3309-byte ML-DSA-65 signature over the notice from
-    `/<server>/wake/<notice id>`, verifies it, then shows the notification.
-  - If the fetch or the check fails, it shows the generic text.
-  - The server keeps only the signature, until the TTL ends.
-  - Costs: one network request per push, which a delivered push implies is possible. On a slow
-    network the notification appears a moment later.
-- **(b) Use ML-DSA-44 instead of ML-DSA-65.** Binary payload, about 230 bytes of text room. This
-  needs the owner to accept security category 2 instead of 3.
-- **(c) Replace the per-push ML-KEM seal with a per-device symmetric key** agreed once by ML-KEM
-  at subscription. ML-DSA-65 then fits as binary. This loses the property that the server cannot
-  open a push it captured earlier, so it is not recommended.
+- The notice is binary (`PushMessageData.arrayBuffer()`): the ML-KEM seal, the notice and an
+  ML-DSA-44 signature (FIPS 204, security category 2). That leaves about **230 bytes** for the
+  sealed title and preview; the designer says so and truncates cleanly.
+- Notice v2 carries a **signature-version byte**, so a later algorithm needs no format change.
+- The key is a dedicated server **ML-DSA-44 wake key**, published next to the ML-DSA-65 identity
+  key and delivered by `GetPushKey` over the PQ session (below).
+- Not chosen: (a) fetching the ML-DSA-65 signature by notice id (a request per push), and (c) a
+  per-device symmetric key (loses forward secrecy for captured pushes).
 
-Stage 3 waits on this answer. Stage 2 does not.
+**FN-DSA (FIPS 206, Falcon) was evaluated and deferred:**
+
+- FIPS 206 is not published, not even as a draft (NIST's FIPS list ends at 205, 2026-12-22).
+- `fn-dsa` 0.4.0 (pornin/rust-fn-dsa) says it is a "best guess" at the forthcoming draft, keeps no
+  backward compatibility, and reaches 1.0 only after the final standard; no audit is mentioned.
+  Signing is constant-time "best effort": strict-IEEE hardware floating point on x86-64 and
+  aarch64, integer emulation elsewhere (wasm32 included).
+- Measured: FN-DSA-1024 has a 1793-byte key and a 1280-byte signature (category 5); verify and
+  sign build for wasm32-unknown-unknown. It would fit, with ~1.3 KB of text room.
+- Revisit when FIPS 206 is final and `fn-dsa` reaches 1.0: the version byte makes FN-DSA-1024 a
+  new signature version, not a new format.
 
 ## The signature (applies to every option)
 
@@ -97,12 +103,12 @@ Stage 3 waits on this answer. Stage 2 does not.
 
   Naming the device and the expiry stops a notice being replayed to another device or after it
   expires. The context string is `citadel-wake-notice-v2`.
-- **Key:** the server's identity key (`kernel/server_identity`, ML-DSA-65), already published in
-  `/.well-known/citadel`.
+- **Key:** a dedicated server ML-DSA-44 wake key, published in `/.well-known/citadel` next to
+  the ML-DSA-65 identity key (`kernel/server_identity`).
 - **How the worker learns the key:** `GetPushKey` returns it. That answer travels over the PQ
   Citadel session at subscription, and the page stores it in IndexedDB for that server, where
   the worker reads it. The worker never fetches a key over plain TLS.
-- **Verifier:** an ML-DSA-65 verify step added to the `citadel-wake-seal` wasm, so there is one
+- **Verifier:** an ML-DSA-44 verify step added to the `citadel-wake-seal` wasm, so there is one
   wasm module and one loader.
 
 ## Stage plans
@@ -118,12 +124,22 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
    - The page resolves a wake token into the pending-destination store.
    - Extends the shared fixture.
    - Tests: T2 and T4 (part two, §6).
-3. **Stage 3: server sender, rules, signing** (after the size answer).
+   - **Built:**
+     - `kernel/wake_links` (`config`, `rules`, `mint`). `LinkRecord.kind` is `Shared` or
+       `Wake`; a wake link is listed only in its expiry bucket.
+     - `[wake] link_ttl_seconds` in `kernel.toml` and in tenant provisioning, above 0 and at
+       most 30 days.
+     - The page keeps `{token, server, account}` with `keepWakeLink`
+       (`share/pending-redirect.ts`). It resolves the link only through that account's
+       session; another account's session leaves it waiting.
+     - Every refusal says "This notification has expired".
+     - Stage 4 calls `keepWakeLink` once the worker has opened a v2 notice.
+3. **Stage 3: server sender, rules, signing** (after stage 2).
    - `wake_notices::rules`, pure, with required `[wake]` config.
    - `SendWakeNotice`, `GetWakeKeys`, and `WakeNoticeSender` (`DurableObjectWake`,
      `LiveSessionWake` and a test double).
    - Server-side wake permission: workspace by default, plus per-sender mute and allow.
-   - Notice v2 encoding and ML-DSA-65 signing.
+   - Notice v2 encoding (binary, with a signature-version byte) and ML-DSA-44 signing.
    - `TenantPush.notice()`, with urgency per kind.
    - The mailbox adopts v2.
    - Tests: T1 and T7, plus signature tests with negative controls: a flipped byte, another

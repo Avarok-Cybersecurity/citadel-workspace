@@ -73,6 +73,12 @@ pub fn shipped_ended_pairs_toml() -> String {
     shipped_table_toml("ended_pairs")
 }
 
+/// The shipped kernel.toml's `[wake]` table, alone, as TOML: the server refuses to start without
+/// one.
+pub fn shipped_wake_toml() -> String {
+    shipped_table_toml("wake")
+}
+
 fn shipped_table_toml(table: &str) -> String {
     let shipped: toml::Value = toml::from_str(include_str!(
         "../../../../docker/workspace-server/kernel.toml"
@@ -199,10 +205,11 @@ async fn start_native_server_on(
     );
     // The shipped `[documents]` limits, after `extra_toml`: a table takes every key after it.
     let config: ServerConfig = toml::from_str(&format!(
-        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}",
+        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}",
         test_stun_servers_toml(),
         shipped_mailbox_toml(),
         shipped_ended_pairs_toml(),
+        shipped_wake_toml(),
         crate::documents_test_utils::shipped_documents_section(),
         test_path_policy_toml(),
         identity

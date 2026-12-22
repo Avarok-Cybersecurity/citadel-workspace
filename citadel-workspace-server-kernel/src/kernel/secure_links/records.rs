@@ -61,6 +61,32 @@ pub struct LinkRecord {
     /// The accounts a booking-guest grant admitted, in the order they came (Calendar design
     /// §3.6.4).
     pub guests: Vec<GuestGrant>,
+    /// Who made it: a member, through `Create`, or the kernel, for a wake notice.
+    #[serde(default = "LinkKind::stored_before_wake_links")]
+    pub kind: LinkKind,
+}
+
+/// Who made a link, which decides where it is listed and what it counts against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LinkKind {
+    /// A member's, through `Create`: in its owner's index, against their limit or the pool.
+    Shared,
+    /// The kernel's, for one wake notice (`kernel::wake_links`): in no index and against no
+    /// limit (owner decision W4, 2026-12-22). Only its expiry bucket lists it, for the purge.
+    Wake,
+}
+
+impl LinkKind {
+    /// The kind of a record stored before wake links existed: every one was a member's. Named,
+    /// not `Default`, so nothing else can reach for it.
+    fn stored_before_wake_links() -> Self {
+        LinkKind::Shared
+    }
+
+    /// Whether its owner's index lists it.
+    pub(crate) fn indexed(self) -> bool {
+        self == LinkKind::Shared
+    }
 }
 
 /// One account a link admitted as a guest of `node`. It is the whole grant: while the link is live

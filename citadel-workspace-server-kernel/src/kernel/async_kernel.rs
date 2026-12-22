@@ -188,6 +188,8 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     push_targets: crate::kernel::push_targets::PushTargetHostHandle,
     /// The mailbox, directory and forwarding on members' sessions; none answers them `Unavailable`.
     mailbox: Option<crate::kernel::mailbox::KernelMailbox>,
+    /// How long a wake notice's link lives (`[wake]`), or none, in which case none is made.
+    wake_link_policy: Option<crate::kernel::wake_links::config::WakeLinkPolicy>,
     /// Where a registration's wake key is checked against: the account store the node keeps.
     published_identities: crate::kernel::push_wake_keys::PublishedIdentitiesHandle,
     /// Told when an admin changes the support grant: the host's mirror of it, or none.
@@ -265,6 +267,7 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             billing_portal: self.billing_portal.clone(),
             push_targets: self.push_targets.clone(),
             mailbox: self.mailbox.clone(),
+            wake_link_policy: self.wake_link_policy,
             published_identities: self.published_identities.clone(),
             support_grants: self.support_grants.clone(),
             turn_usage: self.turn_usage.clone(),
@@ -331,6 +334,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             billing_portal: None,
             push_targets: None,
             mailbox: None,
+            wake_link_policy: None,
             published_identities,
             support_grants: None,
             turn_usage: None,
@@ -419,6 +423,18 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     pub fn artifact_fetcher(&self) -> &crate::kernel::apps::fetcher::ArtifactFetcherHandle {
         &self.artifact_fetcher
+    }
+
+    /// Set by the server bootstrap from `[wake]`, which every server must have.
+    pub fn set_wake_link_policy(
+        &mut self,
+        policy: crate::kernel::wake_links::config::WakeLinkPolicy,
+    ) {
+        self.wake_link_policy = Some(policy);
+    }
+
+    pub fn wake_link_policy(&self) -> Option<&crate::kernel::wake_links::config::WakeLinkPolicy> {
+        self.wake_link_policy.as_ref()
     }
 
     /// Set by the server bootstrap: the host's secure-link limits, or none, in which case no

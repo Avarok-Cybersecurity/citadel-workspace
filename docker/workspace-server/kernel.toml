@@ -218,6 +218,15 @@ retention_ms = 2592000000
 max_per_account = 256
 
 # =============================================================================
+# Wake notices
+# =============================================================================
+# The link a wake notice carries opens its item for its one recipient, on any of
+# their devices, for this long; then it is purged. Required: the server refuses to
+# start without this section. Above 0 and at most 30 days.
+[wake]
+link_ttl_seconds = 86400
+
+# =============================================================================
 # Documents (collaborative editing relay)
 # =============================================================================
 # Every key is required: the server refuses to start without this section.

@@ -8,7 +8,11 @@
  * them, and it is taken -- read and removed -- exactly once when a session is ready to resolve it.
  *
  * The URL carries only the token and the server: nothing in it says where the link points.
+ *
+ * A wake notice's link is kept here too (`keepWakeLink`), with the one account it is for: the
+ * page that opened the notice puts it here, never the address.
  */
+import { isLinkableUsername } from '@/lib/credential-rules';
 import { isWorkspaceServerShape } from '@/lib/default-workspace-server';
 import type { HandoffStorage } from '@/lib/chat/draft-handoff';
 
@@ -24,6 +28,11 @@ const MAX_SERVER_LENGTH: number = 259;
 export interface PendingRedirect {
   token: string;
   server: string;
+  /**
+   * A wake notice's link only: the account it opens for, which no other account's session may
+   * ask about (resolve-pending-redirect.ts). A shared link has none: its grants say who it opens for.
+   */
+  account?: string;
 }
 
 export type RedirectStorage = HandoffStorage;
@@ -65,7 +74,8 @@ export function secureLinkUrl(origin: string, token: string, server: string): st
 function store(storage: RedirectStorage | null, pending: PendingRedirect): boolean {
   if (storage === null) return false;
   try {
-    storage.setItem(STORAGE_KEY, `${pending.token}\n${pending.server}`);
+    const lines: string[] = [pending.token, pending.server, ...(pending.account === undefined ? [] : [pending.account])];
+    storage.setItem(STORAGE_KEY, lines.join('\n'));
     return true;
   } catch {
     return false;
@@ -81,9 +91,11 @@ function read(storage: RedirectStorage | null): PendingRedirect | null {
     return null;
   }
   if (raw === null) return null;
-  const [token, server, ...rest] = raw.split('\n');
+  const [token, server, account, ...rest] = raw.split('\n');
   if (rest.length > 0 || server === undefined) return null;
-  return readRedirectParams(new URLSearchParams({ [REDIRECT_PARAM]: token, [SERVER_PARAM]: server }));
+  const link: PendingRedirect | null = readRedirectParams(new URLSearchParams({ [REDIRECT_PARAM]: token, [SERVER_PARAM]: server }));
+  if (link === null || account === undefined) return link;
+  return isLinkableUsername(account) ? { ...link, account } : null;
 }
 
 function forget(storage: RedirectStorage | null): void {
@@ -111,6 +123,19 @@ export function capturePendingRedirect(search: string, storage: RedirectStorage 
   inMemory = store(storage, pending) ? null : pending;
   changed();
   return pending;
+}
+
+/**
+ * Keep the link a wake notice carried, for its account, as a secure link is kept: across sign-in
+ * and reload, taken once. False, and nothing kept, when any part of it is malformed.
+ */
+export function keepWakeLink(link: Required<PendingRedirect>, storage: RedirectStorage | null): boolean {
+  const shared: PendingRedirect | null = readRedirectParams(new URLSearchParams({ [REDIRECT_PARAM]: link.token, [SERVER_PARAM]: link.server }));
+  if (shared === null || !isLinkableUsername(link.account)) return false;
+  const pending: PendingRedirect = { ...shared, account: link.account };
+  inMemory = store(storage, pending) ? null : pending;
+  changed();
+  return true;
 }
 
 /** The link waiting to be opened, left in place. */
