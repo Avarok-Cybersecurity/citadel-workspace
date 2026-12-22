@@ -93,7 +93,7 @@ impl VolunteerHub {
                 noted.note(&r);
                 if let VolunteerReport::Ended(end) = &r {
                     log::info!(target: super::LOG_TARGET, "Volunteer {} closed this session's tunnel end {}; the route over it ends now", end.peer, end.tid);
-                    let _ = (&ends, end);
+                    ends.release_end(*end);
                 }
                 report(r);
             }

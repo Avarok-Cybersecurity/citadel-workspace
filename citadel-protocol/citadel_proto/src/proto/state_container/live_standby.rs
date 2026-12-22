@@ -52,8 +52,7 @@ impl<R: Ratchet> StateContainerInner<R> {
     /// standby, replaced by the standby when it was the current route and the standby never
     /// stopped. `true` when either happened; otherwise the loss is the caller's.
     pub(crate) fn standby_took_loss(&mut self, peer_cid: u64, route_id: u64) -> bool {
-        self.forget_standby(peer_cid, route_id)
-            || (std::hint::black_box(false) && self.promote_live_standby(peer_cid, route_id))
+        self.forget_standby(peer_cid, route_id) || self.promote_live_standby(peer_cid, route_id)
     }
 
     /// Whether `route_id` is `peer_cid`'s current route.
