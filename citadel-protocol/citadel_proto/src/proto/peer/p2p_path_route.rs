@@ -126,7 +126,9 @@ impl P2pPathCell {
     }
 
     /// [`Self::set`], with what is known of the new route. Recorded before the change is
-    /// published, so a reader woken by it sees the new route's relay and round trip.
+    /// published, so a reader woken by it sees the new route's relay and round trip. Native
+    /// links attach through it; a browser's WebRTC route is published by `set_carried`.
+    #[cfg(any(test, not(target_family = "wasm")))]
     pub(crate) fn set_attached(
         &self,
         route: P2pRoute,
