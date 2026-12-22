@@ -7,6 +7,7 @@
 use crate::proto::outbound_budget::{Class, OutboundBudget};
 use crate::proto::outbound_sender::{OutboundPacket, SendError, UnboundedSender};
 use bytes::{Bytes, BytesMut};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 #[path = "outbound_primary_receiver.rs"]
@@ -24,6 +25,9 @@ pub struct OutboundPrimaryStreamSender {
     control: UnboundedSender<OutboundPacket>,
     bulk: Option<UnboundedSender<OutboundPacket>>,
     budget: Option<Arc<OutboundBudget>>,
+    /// Set once a session's last reply is queued: the stream's end then finishes its writer
+    /// rather than stopping it (`link::writer_task`).
+    ends_with_reply: Arc<AtomicBool>,
 }
 
 impl OutboundPrimaryStreamSender {
@@ -98,7 +102,7 @@ impl OutboundPrimaryStreamSender {
     /// Queue a flush-barrier: the writer flushes everything queued before this marker, then signals
     /// `ack`. See [`OutboundPacket::Flush`].
     #[inline]
-    fn send_flush(
+    pub(crate) fn send_flush(
         &self,
         ack: citadel_io::tokio::sync::oneshot::Sender<()>,
     ) -> Result<(), SendError<OutboundPacket>> {
@@ -116,6 +120,21 @@ impl OutboundPrimaryStreamSender {
         // Err: the writer dropped the barrier unflushed, so its stream has ended.
         let _ = ack_rx.await;
         Ok(())
+    }
+
+    /// [`Self::send_and_flush`] for the last thing a session says before it ends, marking the
+    /// queue so that the stream's end writes it even if this wait gives up first.
+    pub(crate) async fn send_final(
+        &self,
+        packet: BytesMut,
+    ) -> Result<(), SendError<OutboundPacket>> {
+        self.ends_with_reply.store(true, Ordering::Release);
+        self.send_and_flush(packet).await
+    }
+
+    /// Whether a last reply was queued ([`Self::send_final`]); clears the mark.
+    pub(crate) fn take_ends_with_reply(&self) -> bool {
+        self.ends_with_reply.swap(false, Ordering::AcqRel)
     }
 
     /// Waits until the writer has flushed everything queued before this call. False when the
@@ -166,6 +185,7 @@ impl From<UnboundedSender<OutboundPacket>> for OutboundPrimaryStreamSender {
             control: inner,
             bulk: None,
             budget: None,
+            ends_with_reply: Arc::default(),
         }
     }
 }

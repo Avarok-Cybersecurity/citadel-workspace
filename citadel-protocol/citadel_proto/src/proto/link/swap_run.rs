@@ -15,7 +15,7 @@ use crate::proto::misc;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::outbound_sender::OutboundPrimaryStreamReceiver;
 use crate::proto::packet::HeaderObfuscator;
-use crate::proto::session::CitadelSession;
+use crate::proto::session::{CitadelSession, FINAL_REPLY_FLUSH_GRACE};
 use crate::proto::traffic::meter::StreamMeter;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
@@ -194,6 +194,16 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
             res = &mut reader => Ended::Stream(res),
         };
     };
-    writer.stop().await;
+    // A session that ended with a reply queued (a refusal, a disconnect's FINAL) writes it before
+    // the writer goes, on the writer's clock: stopped here, a reply the runtime had not yet run
+    // the writer for was dropped, and the peer read an EOF in place of it.
+    match session
+        .to_primary_stream
+        .as_ref()
+        .filter(|queue| queue.take_ends_with_reply())
+    {
+        Some(queue) => writer.finish(queue, FINAL_REPLY_FLUSH_GRACE).await,
+        None => writer.stop().await,
+    }
     ended
 }
