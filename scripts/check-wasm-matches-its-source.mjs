@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { pkgContentHash, CONTENT_PREFIX } from './lib/pkg-content-hash.mjs';
 import { releaseProducerFailure } from './lib/wasm-producer-gate.mjs';
 import { listedPaths, sourceTreeIds } from './lib/source-trees.mjs';
+import { notInABinary } from './lib/in-no-agent.mjs';
 
 const STAMP = 'citadel-workspace-client-ts/pkg/.wasm-source-tree';
 const AGENT = 'citadel-internal-service';
@@ -51,7 +52,7 @@ let actual;
 try {
   // One hash per tree, in the order the file lists, so adding a tree changes the stamp exactly as
   // editing one does.
-  actual = sourceTreeIds(ROOT, AGENT, listedPaths(LIST)).join(' ');
+  actual = sourceTreeIds(ROOT, AGENT, listedPaths(LIST), notInABinary(ROOT)).join(' ');
 } catch (error) {
   console.error(`FAIL: cannot hash the WASM client's source trees (scripts/wasm-source-trees.txt): ${error.message}.`);
   console.error('A check that cannot find its subject must not report success.');

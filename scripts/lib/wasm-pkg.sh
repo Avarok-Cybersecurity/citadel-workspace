@@ -61,7 +61,7 @@ provide_wasm_pkg() {
 # scripts/agent-source-trees.txt. The staleness gates read the same files, so writer and checker
 # cannot disagree about what counts as source.
 source_stamp() {
-    local list="$1" out="" path hash
+    local list="$1" path
     while IFS= read -r path; do
         # The build reads the working tree; the stamp names HEAD. Refuse to name a
         # HEAD the working tree does not match, or a dirty build gets a clean stamp.
@@ -69,11 +69,10 @@ source_stamp() {
             echo "ERROR: $path has uncommitted changes (from citadel-internal-service); commit them before stamping" >&2
             return 1
         fi
-        hash=$(git -C "$INTERNAL_SERVICE_ROOT" rev-parse "HEAD:./$path" 2>/dev/null) || return 1
-        out="${out:+$out }$hash"
     done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list")
-    [ -n "$out" ] || { echo "ERROR: $list names nothing" >&2; return 1; }
-    printf '%s\n' "$out"
+    # The ids the staleness gates compute, by the same code: each tree less what reaches no binary
+    # (scripts/lib/in-no-agent.mjs). With nothing uncommitted, as checked above, they are HEAD's.
+    node "$WORKSPACE_ROOT/scripts/lib/source-tree-ids.mjs" "$list"
 }
 
 # Stamp the TRACKED copy, the one check-wasm-matches-its-source reads. Two
