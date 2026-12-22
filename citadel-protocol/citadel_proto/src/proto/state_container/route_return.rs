@@ -7,7 +7,7 @@
 use super::includes::*;
 use super::virtual_connections::resealer;
 use crate::proto::peer::p2p_path::P2pRoute;
-use crate::proto::peer::route_move;
+use crate::proto::peer::route_move::{self, MoveRefused};
 use crate::proto::state_container::live_standby::StandbyDatagrams;
 
 /// A proven direct route held unused beside the relayed one, with its parked datagram channel,
@@ -18,7 +18,56 @@ pub(crate) struct ReturnCandidate {
     datagrams: Option<StandbyDatagrams>,
 }
 
+/// Why [`StateContainerInner::swap_route`] did not move a connection. The route offered was stopped.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SwapRefused {
+    /// The connection, or its endpoint, is gone.
+    Gone,
+    /// The connection is no longer on the route the swap started from.
+    RouteChanged,
+}
+
 impl<R: Ratchet> StateContainerInner<R> {
+    /// The one route swap: puts `onto` in place of `peer_cid`'s route `from` and returns the route
+    /// it left, for the caller to stop or keep. The left route's datagram channel ends here, so
+    /// the agent reads it as ended at once; the new route's channel is loaded by its caller. The
+    /// outbound sender follows the new route.
+    pub(crate) fn swap_route(
+        &mut self,
+        peer_cid: u64,
+        onto: DirectP2PRemote,
+        from: u64,
+    ) -> Result<DirectP2PRemote, SwapRefused> {
+        let time_tracker = self.time_tracker;
+        let Some(endpoint) = self
+            .active_virtual_connections
+            .get_mut(&peer_cid)
+            .and_then(|vconn| vconn.endpoint_container.as_mut())
+        else {
+            route_move::stop(onto);
+            return Err(SwapRefused::Gone);
+        };
+        let reseal = resealer(endpoint.ratchet_manager.get_ratchet(None), time_tracker);
+        let left = route_move::move_onto(
+            &mut endpoint.direct_p2p_remote,
+            onto,
+            from,
+            peer_cid,
+            &mut endpoint.link_journal.lock(),
+            reseal,
+        )
+        .map_err(|MoveRefused::RouteChanged| SwapRefused::RouteChanged)?;
+        self.remove_udp_channel(peer_cid);
+        if let Some(vconn) = self.active_virtual_connections.get_mut(&peer_cid) {
+            vconn.sender = vconn
+                .endpoint_container
+                .as_ref()
+                .and_then(|endpoint| endpoint.direct_p2p_remote.as_ref())
+                .map(|remote| (None, remote.p2p_primary_stream.clone()));
+        }
+        Ok(left)
+    }
+
     /// Moves `peer_cid`'s connection from route `from` onto `onto`, on `on`, and stops the route
     /// it left. The left route's datagrams go with it. `false`, with `onto` stopped, when the
     /// connection is gone or its route is no longer `from`.
@@ -29,36 +78,12 @@ impl<R: Ratchet> StateContainerInner<R> {
         from: u64,
         on: P2pRoute,
     ) -> bool {
-        let time_tracker = self.time_tracker;
-        self.remove_udp_channel(peer_cid);
-        let Some(endpoint) = self
-            .active_virtual_connections
-            .get_mut(&peer_cid)
-            .and_then(|vconn| vconn.endpoint_container.as_mut())
-        else {
-            route_move::stop(onto);
-            return false;
-        };
-        let reseal = resealer(endpoint.ratchet_manager.get_ratchet(None), time_tracker);
-        let moved = route_move::move_onto(
-            &mut endpoint.direct_p2p_remote,
-            onto,
-            from,
-            peer_cid,
-            &mut endpoint.link_journal.lock(),
-            reseal,
-        );
-        let Ok(left) = moved else {
+        let Ok(left) = self.swap_route(peer_cid, onto, from) else {
             return false;
         };
         route_move::stop(left);
-        let primary = endpoint
-            .direct_p2p_remote
-            .as_ref()
-            .map(|remote| (None, remote.p2p_primary_stream.clone()));
-        endpoint.p2p_path.set(on);
-        if let Some(vconn) = self.active_virtual_connections.get_mut(&peer_cid) {
-            vconn.sender = primary;
+        if let Ok(endpoint) = self.get_endpoint_container_mut(peer_cid) {
+            endpoint.p2p_path.set(on);
         }
         true
     }

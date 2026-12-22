@@ -10,7 +10,6 @@
 //! sent arrives, and the peer, losing the same route, promotes its own end.
 
 use super::includes::*;
-use super::virtual_connections::resealer;
 use crate::proto::link::p2p::standby::Promoted;
 use crate::proto::peer::route_move;
 
@@ -58,7 +57,6 @@ impl<R: Ratchet> StateContainerInner<R> {
         peer_cid: u64,
         route_id: u64,
     ) -> Option<Promoted> {
-        let time_tracker = self.time_tracker;
         let vconn = self.active_virtual_connections.get_mut(&peer_cid)?;
         if !vconn.is_active.load(Ordering::SeqCst) {
             return None;
@@ -84,25 +82,9 @@ impl<R: Ratchet> StateContainerInner<R> {
             route_move::stop(standby);
             return None;
         };
-        if let Some(udp) = endpoint.to_unordered_local_channel.take() {
-            let _ = udp.stopper_tx.send(());
-        }
-        let reseal = resealer(endpoint.ratchet_manager.get_ratchet(None), time_tracker);
-        let lost = route_move::move_onto(
-            &mut endpoint.direct_p2p_remote,
-            standby,
-            route_id,
-            peer_cid,
-            &mut endpoint.link_journal.lock(),
-            reseal,
-        )
-        .ok()?;
         // Its handler is already on its way out: this is that handler.
+        let lost = self.swap_route(peer_cid, standby, route_id).ok()?;
         drop(lost);
-        vconn.sender = endpoint
-            .direct_p2p_remote
-            .as_ref()
-            .map(|remote| (None, remote.p2p_primary_stream.clone()));
         cell.set_attached(revival.route, revival.quality.clone());
         log::warn!(target: "citadel", "Route to peer {peer_cid} lost; promoted its warm {:?} standby in its place", revival.leg());
         Some(Promoted { revival, cell })
