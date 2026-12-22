@@ -21,7 +21,7 @@ export interface OpenIntent {
 export interface CallTransport {
   /** Ask the service to open a media session with this peer; `intent` says for which call, and
    *  whether this window takes the session from another window that holds it. */
-  openSession(peerCid: bigint, intent?: OpenIntent): Promise<void>;
+  openSession(peerCid: bigint, intent: OpenIntent): Promise<void>;
   /** Release the media session. The peer connection itself stays up. */
   closeSession(peerCid: bigint): Promise<void>;
   /** Put one encoded frame on the wire, saying whether this peer's link loses some. Fire-and-forget. */
