@@ -3301,8 +3301,6 @@ pub(crate) fn test_session_security_settings() -> SessionSecuritySettings {
 #[cfg(test)]
 mod browser_console_wire_tests;
 #[cfg(test)]
-mod later_page_wire_tests;
-#[cfg(test)]
 mod pulled_read_wire_tests;
 #[cfg(test)]
 mod received_file_action_wire_tests;

@@ -48,7 +48,6 @@ export async function handleInboundSignal(
   m.peerSeen(from);
 
   switch (signal.kind) {
-    case 'CallAnswered': return standDownIfAnsweredElsewhere(m, from, signal);
     case 'CallAccept': {
       if (!(await acceptIsTheCalls(m, from, signal))) return;
       m.codecs.recordCaps(from, signal.codecs);
@@ -78,6 +77,7 @@ export async function handleInboundSignal(
       return;
 
     case 'CallMediaState':
+      if (signal.answered_by !== undefined && (await standDownIfAnsweredElsewhere(m, from, signal.call_id, signal.answered_by))) return;
       m.codecs.recordSendCodec(from, signal.video_send_codec);
       m.apply({ type: 'peer-media-changed', cid: from, media: signal.media });
       return;

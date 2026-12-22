@@ -82,15 +82,22 @@ export type CallSignalPayload =
    *  one account can tell their answers apart (lib/call/identity/answering-window.ts). Absent
    *  from a peer that predates it. */
   | { kind: 'CallAccept'; call_id: string; codecs: CallCodecCapabilities; media: CallMediaKinds; video_send_codec?: string | null; window?: string }
-  /** The caller's word on which window answered: every other window of that account stands down. */
-  | { kind: 'CallAnswered'; call_id: string; window: string }
   | { kind: 'CallDecline'; call_id: string; reason: CallDeclineReason }
   | { kind: 'CallEnd'; call_id: string; reason: CallEndReason }
   /** Mic/camera/screen toggled, so the far side can show the right tile state
    * instead of inferring it from a stream that simply stopped arriving.
    * Also carries a renegotiated send codec: the caller only learns the callee's
    * decode list from the accept, so its invite-time codec choice may change. */
-  | { kind: 'CallMediaState'; call_id: string; media: CallMediaKinds; video_send_codec?: string | null }
+  | {
+      kind: 'CallMediaState';
+      call_id: string;
+      media: CallMediaKinds;
+      video_send_codec?: string | null;
+      /** From the caller: the window of the recipient's account whose answer it took. Every other
+       *  window of that account stands down (lib/call/identity/answering-window.ts). It rides this
+       *  signal, which a page that predates it reads as the caller's media unchanged. */
+      answered_by?: string;
+    }
   /**
    * A point drawn on the shared screen.
    *

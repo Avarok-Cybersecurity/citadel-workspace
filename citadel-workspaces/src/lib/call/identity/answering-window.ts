@@ -10,8 +10,10 @@
  * with one media session between them.
  *
  * So an accept names the window it comes from, the caller takes the first and tells the
- * account which it took (`CallAnswered`), and every other window of that account stands down.
- * It travels by the peer, so it reaches a window nothing else of ours can reach.
+ * account which it took (`answered_by`, on a `CallMediaState`: a signal every page already
+ * reads, so one that predates this takes it as the caller's media unchanged), and every other
+ * window of that account stands down. It travels by the peer, so it reaches a window nothing
+ * else of ours can reach.
  */
 import { eventEmitter } from '@/lib/event-emitter';
 import type { CallSignalPayload } from '@/types/p2p-commands';
@@ -22,7 +24,6 @@ import { callIdentity, type CallIdentity } from './call-identity';
 import { CALL_ANSWERED_ELSEWHERE } from './identity-events';
 
 type Accept = Extract<CallSignalPayload, { kind: 'CallAccept' }>;
-type Answered = Extract<CallSignalPayload, { kind: 'CallAnswered' }>;
 
 /**
  * The caller's side. Whether this accept is the one the call goes on with: the first from that
@@ -39,8 +40,12 @@ export async function acceptIsTheCalls(
   if (standing === 'same') return true;
   // Said on the first answer and again on every other: the windows still ringing must hear it
   // once, and a window that answered second must hear it at all.
-  const window: string = identity.answeredBy(accept.call_id, from) ?? accept.window;
-  await m.transport.sendSignal(from, { kind: 'CallAnswered', call_id: accept.call_id, window }).catch(() => undefined);
+  const state: CallState | null = m.getState();
+  const answeredBy: string = identity.answeredBy(accept.call_id, from) ?? accept.window;
+  if (state !== null) {
+    const word: CallSignalPayload = { kind: 'CallMediaState', call_id: accept.call_id, media: state.selfMedia, answered_by: answeredBy };
+    await m.transport.sendSignal(from, word).catch(() => undefined);
+  }
   if (standing === 'first') return true;
   identity.count('second_answer');
   return false;
@@ -53,23 +58,25 @@ function holdsTheCall(state: CallState): boolean {
 
 /**
  * The callee's side. The caller named the window that answered: if it is not this one, this
- * window's part in the call ends here, with nothing sent. A decline or an end from this window
- * would reach the caller and undo what the person chose in the other.
+ * window's part in the call ends here, with nothing sent, and `true` is returned. A decline or
+ * an end from this window would reach the caller and undo what the person chose in the other.
  */
 export async function standDownIfAnsweredElsewhere(
   m: CallManagerInternals,
   from: bigint,
-  answered: Answered,
+  callId: string,
+  answeredBy: string,
   identity: CallIdentity = callIdentity,
-): Promise<void> {
-  if (answered.window === identity.window) {
-    identity.confirmedHere(answered.call_id);
-    return;
+): Promise<boolean> {
+  if (answeredBy === identity.window) {
+    identity.confirmedHere(callId);
+    return false;
   }
   const state: CallState | null = m.getState();
   // Only the caller can say who answered its call, and only to a window that received it.
-  if (!state || state.caller !== from || !holdsTheCall(state)) return;
+  if (!state || state.caller !== from || !holdsTheCall(state)) return false;
   m.apply({ type: 'ended', reason: 'hangup' });
   await closeIfFinished(m);
-  eventEmitter.emit(CALL_ANSWERED_ELSEWHERE, { callId: answered.call_id });
+  eventEmitter.emit(CALL_ANSWERED_ELSEWHERE, { callId });
+  return true;
 }
