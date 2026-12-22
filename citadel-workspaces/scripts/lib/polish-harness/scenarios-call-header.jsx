@@ -141,8 +141,8 @@ export function sharingContext(peer, username) {
 function HealthDialog() {
   /** @type {import('@/lib/call/call-health').CallHealthReading} */
   const reading = {
-    at: 2000, playback: new Map([[2n, 'playing']]), carrier: { leader: true, session: 1n }, videoCodec: 'av01.0.05M.08', audioRoute: 'track-transforms',
-    snapshot: { micLevel: 0.31, micFormat: { sampleRate: 48000, channels: 1 }, micSilent: false, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [{
+    at: 2000, playback: new Map([[2n, 'playing']]), carrier: { leader: true, session: 1n }, videoCodec: 'av01.0.05M.08', audioRoute: 'track-transforms', microphone: null,
+    snapshot: { micLevel: 0.31, micPeak: 0.42, micFormat: { sampleRate: 48000, channels: 1 }, micSilent: false, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [{
       peer: 2n, sent: { audio: 50, video: 30 }, received: { audio: 50, video: 30 }, decodedAudio: 50, soundSilent: false, audioDecodeErrors: 0, lastAudioDecodeError: null,
       theyReceive: { audio: 0, video: 30 }, theySend: { audio: 50, video: 30 }, theirPlayback: 'playing',
     }] },

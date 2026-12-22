@@ -176,8 +176,8 @@ export class CallSession {
       onTrackEnded: (track) => this.handleTrackEnded(track), acquire: acquireMicrophone });
   }
 
-  /** The device the microphone is captured from, or null with no microphone. */
-  microphoneId(): string | null { return this.localStream?.getAudioTracks()[0]?.getSettings().deviceId ?? null; }
+  /** The microphone's track, or null with no microphone; for the health readout. */
+  microphoneTrack(): MediaStreamTrack | null { return this.localStream?.getAudioTracks()[0] ?? null; }
 
   /** A fresh audio encoder from the next block: part of "Fix audio". */
   restartAudio(): void { this.sender.restartAudio(); }

@@ -2,7 +2,7 @@
  * The browser's side of a call's health (lib/call/call-health.ts): this tab's sound elements and
  * audio graph, whether it holds the agent socket, and which route the microphone takes.
  */
-import { CallHealth } from '@/lib/call/call-health';
+import { CallHealth, type MicTrackState } from '@/lib/call/call-health';
 import type { CallSession } from '@/lib/call/call-session';
 import { trackProcessor } from '@/lib/call/track-transforms';
 import { instanceManager } from '@/lib/multi-instance';
@@ -21,6 +21,12 @@ export function createCallHealth(session: () => CallSession | null, selfCid: big
       const current: CallSession | null = session();
       return current === null ? null : current.switchMicrophone(deviceId);
     },
-    microphoneId: () => session()?.microphoneId() ?? null,
+    microphone: (): MicTrackState | null => {
+      const track: MediaStreamTrack | null = session()?.microphoneTrack() ?? null;
+      if (track === null) return null;
+      const settings: MediaTrackSettings = track.getSettings();
+      return { deviceId: settings.deviceId ?? null, enabled: track.enabled, muted: track.muted, readyState: track.readyState,
+        channelCount: settings.channelCount ?? null, echoCancellation: typeof settings.echoCancellation === 'boolean' ? settings.echoCancellation : null };
+    },
   });
 }

@@ -14,6 +14,10 @@ import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 const BLOCK_MS: number = 20;
 /** A live microphone in a quiet room, after noise suppression: about -60 dBFS. */
 const ROOM: number = 0.001;
+/** Measured in Chromium 159: a working microphone after noise suppression has a median block RMS of 4.4e-4. Ten times quieter: */
+const SUPPRESSED_ROOM_LOW: number = 0.000044;
+/** Measured: the median block RMS of a stereo device whose channels cancel when summed. */
+const PHASE_CANCELLED: number = 8e-7;
 const SPEECH: number = 0.08;
 const ZERO: number = 0;
 
@@ -56,6 +60,14 @@ describe('a silent microphone', () => {
     expect(silent(feed(START, ROOM, 60_000))).toBe(false);
   });
 
+  it('is not silent for a quiet room after noise suppression, an order of magnitude below its median', () => {
+    expect(silent(feed(START, SUPPRESSED_ROOM_LOW, 60_000))).toBe(false);
+  });
+
+  it('is silent for a phase-cancelled stereo device: almost, but not exactly, zero', () => {
+    expect(silent(feed(START, PHASE_CANCELLED, CALL_SILENCE_RULE.sustainedMs + BLOCK_MS))).toBe(true);
+  });
+
   it('is not silent while this app has muted it, however long', () => {
     expect(silent(feed(START, ZERO, 60_000, true))).toBe(false);
   });
@@ -87,7 +99,7 @@ describe('the call health readout', () => {
   const BOB: bigint = 9n;
   const at = (stats: CallMediaStats, ms: number, peerMuted: boolean = false): HealthHint[] => {
     const reading: CallHealthReading = { at: ms, snapshot: stats.snapshot(ms), playback: new Map([[BOB, 'playing']]),
-      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms' };
+      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null };
     return healthHints(reading, (): string => 'bob', { peerMuted: (): boolean => peerMuted });
   };
   const FORMAT = { sampleRate: 48_000, channels: 1 };
@@ -123,11 +135,11 @@ describe('the call health readout', () => {
     expect(at(stats, seconds(stats, silentUntil, 1_000, SPEECH, false, SPEECH))).toEqual([]);
   });
 
-  it('tells the listener that a connected peer\'s microphone is silent, unless they muted', () => {
+  it('tells the listener that a connected peer\'s sound arrives silent, unless they muted', () => {
     const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     const hints: HealthHint[] = at(stats, seconds(stats, 0, 8_000, SPEECH, false, ZERO));
-    expect(ids(hints)).toEqual([`their-mic-silent:${BOB}`]);
-    expect(hints[0].text).toContain("bob is connected, but we can't hear their microphone");
+    expect(ids(hints)).toEqual([`their-sound-silent:${BOB}`]);
+    expect(hints[0].text).toContain("bob's sound arrives here, but it is silent");
     const muted: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     expect(at(muted, seconds(muted, 0, 8_000, SPEECH, false, ZERO), true)).toEqual([]);
   });
@@ -136,10 +148,23 @@ describe('the call health readout', () => {
     const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     const now: number = seconds(stats, 0, 8_000, ZERO, false, ZERO);
     const text: string = diagnosticsText({ at: now, snapshot: stats.snapshot(now), playback: new Map([[BOB, 'playing']]),
-      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms' }, { peerMuted: (): boolean => false }, 'Chrome 159');
-    expect(text).toContain('level 0.000 (silent)');
+      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null }, { peerMuted: (): boolean => false }, 'Chrome 159');
+    expect(text).toContain('level 0.0e+0, 1 s peak 0.0e+0 (silent)');
     expect(text).toContain(`  - ${SILENT_MICROPHONE_TEXT}`);
-    expect(text).toContain("peer 1 is connected, but we can't hear their microphone");
+    expect(text).toContain("peer 1's sound arrives here, but it is silent");
     expect(text).not.toContain('bob');
+  });
+});
+
+describe('the diagnostics on the microphone track', () => {
+  it('say which of the three digital silences it is, and never the device id', () => {
+    const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
+    stats.microphone(0, { sampleRate: 48_000, channels: 2 }, 20, false);
+    const text: string = diagnosticsText({ at: 1000, snapshot: stats.snapshot(1000), playback: new Map(), carrier: { leader: true, session: 1n },
+      videoCodec: null, audioRoute: 'track-transforms',
+      microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: true, readyState: 'live', channelCount: 2, echoCancellation: true } },
+    { peerMuted: (): boolean => false }, 'Chrome 159');
+    expect(text).toContain('Microphone track: live, enabled, muted by the browser or system, 2 ch, echo cancellation on');
+    expect(text).not.toContain('a1b2c3-device-id');
   });
 });

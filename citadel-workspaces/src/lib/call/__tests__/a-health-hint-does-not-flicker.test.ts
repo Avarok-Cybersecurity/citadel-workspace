@@ -31,7 +31,7 @@ class Call {
     }
     this.stats.peerReported(BOB, { sent: { audio: this.theySent, video: 0 }, received: { audio: 0, video: 0 }, playback: 'playing' }, this.at);
     const reading: CallHealthReading = { at: this.at, snapshot: this.stats.snapshot(this.at), playback: new Map([[BOB, 'playing']]),
-      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms' };
+      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null };
     this.steady = nextSteadyHints(this.steady, healthHints(reading, (): string => 'bob', NOBODY_MUTED), HINT_HYSTERESIS);
     return this.steady.shown;
   }

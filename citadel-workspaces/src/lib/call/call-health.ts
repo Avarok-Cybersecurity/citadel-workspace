@@ -31,8 +31,23 @@ export interface CallHealthDeps {
   audioRoute: () => 'track-transforms' | 'worklet';
   /** Take sound from another input device mid-call (lib/call/microphone-switch); '' is the default. */
   switchMicrophone: (deviceId: string) => Promise<CaptureFailure | null>;
-  /** The input device the call takes sound from, or null with no microphone. */
-  microphoneId: () => string | null;
+  /** The microphone's track as the browser describes it, or null with no microphone. */
+  microphone: () => MicTrackState | null;
+}
+
+/**
+ * What the browser says about the microphone's track. Packets of digital silence flow at full rate
+ * from a track this app disabled, a track the browser or system muted, and a stereo device whose
+ * channels cancel in the browser's processing; these fields tell the three apart.
+ */
+export interface MicTrackState {
+  /** Opaque; used to mark the device in use, never copied into the diagnostics. */
+  deviceId: string | null;
+  enabled: boolean;
+  muted: boolean;
+  readyState: MediaStreamTrackState;
+  channelCount: number | null;
+  echoCancellation: boolean | null;
 }
 
 export interface CallHealthReading {
@@ -43,6 +58,7 @@ export interface CallHealthReading {
   carrier: MediaCarrier;
   videoCodec: string | null;
   audioRoute: 'track-transforms' | 'worklet';
+  microphone: MicTrackState | null;
 }
 
 export class CallHealth {
@@ -82,13 +98,14 @@ export class CallHealth {
       carrier: this.deps.carrier(),
       videoCodec: this.deps.videoCodec(),
       audioRoute: this.deps.audioRoute(),
+      microphone: this.deps.microphone(),
     };
   }
 
   /** For a microphone that delivers silence: another input device, without leaving the call. */
   chooseMicrophone(deviceId: string): Promise<CaptureFailure | null> { return this.deps.switchMicrophone(deviceId); }
 
-  microphoneId(): string | null { return this.deps.microphoneId(); }
+  microphoneId(): string | null { return this.deps.microphone()?.deviceId ?? null; }
 
   /** Everything this end can do for its sound: play what arrives, and a fresh encoder for what leaves. */
   async fixAudio(): Promise<void> {

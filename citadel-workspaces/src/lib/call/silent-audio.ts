@@ -22,12 +22,15 @@ export interface SilenceRule {
 /**
  * The rule for a call's sound.
  *
- * -80 dBFS: a live microphone's own noise, after the browser's noise suppression and gain, sits
- * tens of decibels above it, while a muted or absent one delivers exact zeros. Six seconds: long
- * past any pause between sentences, short enough to say so while the person is still wondering.
+ * 1e-5 (-100 dBFS), from measurement in Chromium 159 with the call's own constraints: a working
+ * microphone in a quiet room, after noise suppression, reads a median block RMS of 4.4e-4 -- below
+ * 5e-4 in 294 blocks of 301 -- so any threshold near there would call everyone who is not talking
+ * silent. Dead capture reads orders lower: a phase-cancelled stereo device 8e-7, a disabled track
+ * exactly 0. Six seconds: long past any pause between sentences, short enough to say so while the
+ * person is still wondering.
  */
 export const CALL_SILENCE_RULE: SilenceRule = {
-  silentBelowRms: 0.0001,
+  silentBelowRms: 0.00001,
   sustainedMs: 6_000,
   staleAfterMs: 2_000,
 };

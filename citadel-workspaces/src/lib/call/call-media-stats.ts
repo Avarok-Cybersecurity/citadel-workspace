@@ -49,8 +49,10 @@ export interface PeerHealth {
 }
 
 export interface HealthSnapshot {
-  /** RMS of the last microphone block, 0..1. */
+  /** RMS of the last microphone block, 0..1: one block, so a pause between words reads near zero. */
   micLevel: number;
+  /** The loudest microphone block since the previous snapshot (a second, for the readout). */
+  micPeak: number;
   micFormat: MicFormat | null;
   /** Whether the microphone has delivered silence for the rule's window while this app had it on. */
   micSilent: boolean;
@@ -91,6 +93,7 @@ export class CallMediaStats {
   private micLevel: number = 0;
   private micFormat: MicFormat | null = null;
   private micSilence: SilenceWatch = NO_SILENCE_WATCHED;
+  private micPeak: number = 0;
   private readonly decodedSilence: Map<bigint, SilenceWatch> = new Map<bigint, SilenceWatch>();
   private audioEncodeErrors: number = 0;
   private lastAudioEncodeError: string | null = null;
@@ -123,6 +126,7 @@ export class CallMediaStats {
   /** One microphone block; `appMuted` when this app's mute made it silent. */
   microphone(level: number, format: MicFormat, at: number, appMuted: boolean): void {
     this.micLevel = level;
+    this.micPeak = Math.max(this.micPeak, level);
     this.micFormat = format;
     this.micSilence = observeLevel(this.micSilence, level, at, appMuted, this.silence);
   }
@@ -156,8 +160,11 @@ export class CallMediaStats {
 
   snapshot(now: number): HealthSnapshot {
     const peers: Set<bigint> = new Set<bigint>([...this.sentTo.keys(), ...this.receivedFrom.keys(), ...this.reports.keys()]);
+    const micPeak: number = this.micPeak;
+    this.micPeak = 0;
     return {
       micLevel: this.micLevel,
+      micPeak,
       micFormat: this.micFormat,
       micSilent: isSustainedSilence(this.micSilence, now, this.silence),
       audioEncodeErrors: this.audioEncodeErrors,

@@ -58,7 +58,8 @@ function inboundHint(p: PeerHealth, name: string, localPlayback: PlaybackState |
     return { id: `we-receive-none:${p.peer}`, peer: p.peer, remedy: null, text: `${name}'s app sends sound, but none of it reaches this device.` };
   }
   if (p.soundSilent && !muted && (p.decodedAudio ?? 0) >= FLOWING) {
-    return { id: `their-mic-silent:${p.peer}`, peer: p.peer, remedy: null, text: `${name} is connected, but we can't hear their microphone: no sound is coming from it.` };
+    // Says what is measured here, not where it went wrong: their capture and the path between are both suspects.
+    return { id: `their-sound-silent:${p.peer}`, peer: p.peer, remedy: null, text: `${name}'s sound arrives here, but it is silent. If they are talking, copy the diagnostics from Details.` };
   }
   return null;
 }
