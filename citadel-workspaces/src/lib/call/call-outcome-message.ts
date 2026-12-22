@@ -1,4 +1,5 @@
 import type { CallState } from './call-state';
+import { wireMismatchMessage } from './media-wire-mismatch';
 import type { CallParticipant } from '@/lib/call/call-state';
 
 /**
@@ -28,6 +29,9 @@ export function callOutcomeMessage(reason: string | null, peerName: string): str
       return `${peerName} has no working microphone or camera.`;
     case 'unsupported':
       return `${peerName}'s browser cannot take calls.`;
+    case 'peer-needs-update':
+    case 'self-needs-update':
+      return wireMismatchMessage(reason, peerName);
     case 'unanswered':
       return `${peerName} did not answer.`;
     case 'timeout':

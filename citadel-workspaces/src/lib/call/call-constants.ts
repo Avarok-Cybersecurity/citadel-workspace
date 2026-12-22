@@ -1,7 +1,11 @@
 /** Constants shared by the call manager and its extracted collaborators. */
 
-/** Bumped when the frame wire format changes. */
-export const MEDIA_WIRE_VERSION: number = 1;
+/**
+ * Bumped when the frame wire format changes: citadel_media's `WIRE_VERSION`, which the agent
+ * speaks. 2 put the sender's epoch in every fragment. Exchanged in the invite; a mismatch is
+ * declined and said (media-wire-mismatch.ts), never a call whose frames cannot be read.
+ */
+export const MEDIA_WIRE_VERSION: number = 2;
 
 /** How long an unanswered call rings before giving up. */
 export const RING_TIMEOUT_MS: number = 45_000;

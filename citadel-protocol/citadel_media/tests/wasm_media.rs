@@ -7,6 +7,9 @@ use citadel_media::{
 };
 use wasm_bindgen_test::wasm_bindgen_test;
 
+/// Any epoch: one sender, one run.
+const EPOCH: u16 = 7;
+
 // Test-only config (PCND: production callers construct explicitly).
 const CFG: MediaConfig = MediaConfig {
     max_fragment_payload: 100,
@@ -30,7 +33,7 @@ impl Lcg {
 
 #[wasm_bindgen_test]
 fn packetize_shuffle_reassemble_jitter() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut datagrams = Vec::new();
     for seq in 0..10u32 {
         let payload = Bytes::from(vec![seq as u8; 250]);

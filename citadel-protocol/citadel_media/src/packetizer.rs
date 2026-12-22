@@ -27,6 +27,7 @@ impl FragmentOut {
 /// Iterator over the fragments of one frame. Slices the source `Bytes` without copying.
 #[derive(Debug, Clone)]
 pub struct Fragments {
+    epoch: u16,
     frame: FrameHeader,
     payload: Bytes,
     max_fragment_payload: usize,
@@ -56,6 +57,7 @@ impl Iterator for Fragments {
         let start = index as usize * self.max_fragment_payload;
         let end = (start + self.max_fragment_payload).min(self.payload.len());
         let header = FragmentHeader {
+            epoch: self.epoch,
             frame: self.frame,
             total_len: self.payload.len() as u32,
             frag_index: index,
@@ -78,20 +80,28 @@ impl ExactSizeIterator for Fragments {}
 /// The sequence every track of a new [`Packetizer`] starts at.
 pub const FIRST_SEQUENCE: u32 = 0;
 
-/// Splits frames into wire fragments, assigning a wrapping per-track sequence number.
+/// Splits frames into wire fragments, assigning a wrapping per-track sequence number. One
+/// packetizer is one epoch of its sender: its sequences count within it.
 #[derive(Debug)]
 pub struct Packetizer {
     config: MediaConfig,
+    epoch: u16,
     next_sequence: [u32; 256],
 }
 
 impl Packetizer {
-    pub fn new(config: MediaConfig) -> Result<Self, MediaError> {
+    /// `epoch`: this run of the sender, newer than any run before it (`crate::epoch`).
+    pub fn new(config: MediaConfig, epoch: u16) -> Result<Self, MediaError> {
         config.validate()?;
         Ok(Self {
             config,
+            epoch,
             next_sequence: [FIRST_SEQUENCE; 256],
         })
+    }
+
+    pub const fn epoch(&self) -> u16 {
+        self.epoch
     }
 
     pub const fn config(&self) -> &MediaConfig {
@@ -130,6 +140,7 @@ impl Packetizer {
         let sequence = *slot;
         *slot = slot.wrapping_add(1);
         Ok(Fragments {
+            epoch: self.epoch,
             frame: FrameHeader {
                 track,
                 kind,

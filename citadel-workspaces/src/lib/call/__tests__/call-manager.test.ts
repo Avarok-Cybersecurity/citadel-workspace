@@ -17,7 +17,7 @@ import type { CallState } from '../call-state';
 import type { CallParticipant } from '@/lib/call/call-state';
 import { DIRECT_CALL } from '../call-state';
 import type { WireFrame } from '@/lib/call/frame-codec';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from './no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const VIDEO: CallMediaKinds = { audio: true, video: true, screen: false };
@@ -62,7 +62,7 @@ function harness(): Harness {
   const timers: Array<Timer> = [];
   let clock: number = 0;
   const manager: CallManager = new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport: transport as unknown as CallTransport,
     selfCid: 1n,
     capabilities: CAPS,

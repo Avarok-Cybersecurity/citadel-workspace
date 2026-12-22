@@ -11,6 +11,7 @@ import type { CallEvent, CallState } from './call-state';
 import type { CallTransport } from './call-transport';
 import type { PeerCodecBook } from './peer-codec-book';
 import type { LinkVerdict } from './congestion';
+import type { IncompatibleInvite } from './media-wire-mismatch';
 import type { PeerMediaReport } from '@/types/call-signals';
 
 /** Media counts both ways with each peer, carried on heartbeats; see call-media-stats.ts. */
@@ -53,6 +54,8 @@ export interface CallManagerOptions {
   health: CallHealthPort;
   /** An invite was declined because a live call holds this tab: say who called (held-call.ts). */
   onDeclinedWhileBusy: (declined: DeclinedInvite) => void;
+  /** An invite in another media wire version was declined: say who called and who must update. */
+  onIncompatibleInvite: (invite: IncompatibleInvite) => void;
 }
 
 export interface CallManagerInternals {
@@ -95,6 +98,8 @@ export interface CallManagerInternals {
   lastSignOfLife(): number;
   /** See CallManagerOptions.onDeclinedWhileBusy. */
   declinedWhileBusy(declined: DeclinedInvite): void;
+  /** See CallManagerOptions.onIncompatibleInvite. */
+  incompatibleInvite(invite: IncompatibleInvite): void;
   /** Names a peer the wire identified only by CID. See CallManagerOptions. */
   resolvePeerName(cid: bigint): string;
 }

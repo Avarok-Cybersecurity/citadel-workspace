@@ -5,7 +5,9 @@
 
 use super::{failed, opened, park_recovered_receive_half};
 use crate::kernel::media::Halves;
-use crate::kernel::media::{MediaLaneTx, MediaOutbound, PeerMediaSession, UdpState, UDP_WAIT};
+use crate::kernel::media::{
+    epoch_of, MediaLaneTx, MediaOutbound, PeerMediaSession, UdpState, UDP_WAIT,
+};
 use crate::kernel::{CitadelWorkspaceService, PeerConnection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::InternalServiceResponse;
@@ -38,7 +40,7 @@ pub(super) fn start_session<R: Ratchet>(
     hold: Option<PathHold>,
     spare: Spare<R>,
 ) -> InternalServiceResponse {
-    match MediaOutbound::new(tx.clone()) {
+    match MediaOutbound::new(tx.clone(), epoch_of(peer.media_generation)) {
         Ok(outbound) => {
             let session =
                 PeerMediaSession::start(outbound, rx, cid, peer_cid, owner, to_client, media_lane);
