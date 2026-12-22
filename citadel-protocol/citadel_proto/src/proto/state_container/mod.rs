@@ -158,7 +158,7 @@ pub(crate) mod inbound_group_bounds;
 mod inbound_transfer;
 #[cfg(not(target_family = "wasm"))]
 mod link_resend;
-mod live_standby;
+pub(crate) mod live_standby;
 mod liveness;
 mod monitoring;
 mod outbound_group_expiry;
@@ -476,6 +476,8 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     /// A route kept open and carrying nothing beside the current one, to replace it when it is
     /// lost: one a move left (`warm_standby`), or a browser pair's relayed route (`live_standby`).
     pub(crate) warm_standby: Option<DirectP2PRemote>,
+    /// A live standby's datagram channel, until the standby is promoted (`live_standby`).
+    pub(crate) standby_datagrams: Option<Box<live_standby::StandbyDatagrams>>,
     /// Shared with the application's `PeerChannel`.
     pub(crate) p2p_path: P2pPathCell,
     /// Messages sent over the direct route and not yet acknowledged, re-sent when that route ends.

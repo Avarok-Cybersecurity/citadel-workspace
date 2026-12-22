@@ -5,7 +5,6 @@ use std::net::SocketAddr;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::{mpsc, oneshot};
 use citadel_types::proto::SessionSecuritySettings;
-use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 
 use super::end::OpenedPath;
 use super::proof::{PeerProof, RouteProof};
@@ -21,11 +20,11 @@ use crate::proto::peer::p2p_conn_handler::{next_route_id, DirectP2PRemote, P2PIn
 use crate::proto::peer::p2p_outcome::StageFailure;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
-use crate::proto::state_container::VirtualConnectionType;
+use crate::proto::state_container::live_standby::StandbyDatagrams;
 use crate::proto::traffic::meter::{RouteMeter, StreamMeter};
 
 /// The address reported for a WebRTC path, whose real ones ICE owns and may change.
-const NO_ADDR: SocketAddr =
+pub(super) const NO_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
 
 pub(super) struct CandidateFacts {
@@ -160,16 +159,23 @@ where
     };
     promote_when_proven(&session, remote, probed, carried_as).await?;
 
-    // A standby's datagrams stay unused: the connection's datagram channel is its route's.
-    if let (Some(datagrams), CarriedAs::Route) = (datagrams, carried_as) {
-        let datagrams =
-            super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
-        let target = VirtualConnectionType::LocalGroupPeer {
-            session_cid,
-            peer_cid,
-        };
-        let addr = TargettedSocketAddr::new_invariant(NO_ADDR);
-        T::spawn_udp_socket_loader(session, target, datagrams, addr, ticket, None);
+    let Some(datagrams) = datagrams else {
+        return Ok(());
+    };
+    let datagrams = super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
+    match carried_as {
+        CarriedAs::Route => {
+            super::datagrams::load(session, session_cid, peer_cid, datagrams, ticket);
+        }
+        // The connection's datagram channel is its route's: a standby's waits for its promotion.
+        CarriedAs::Standby => {
+            let parked = StandbyDatagrams {
+                route_id,
+                datagrams,
+                ticket,
+            };
+            inner_mut_state!(session.state_container).park_standby_datagrams(peer_cid, parked);
+        }
     }
     Ok(())
 }

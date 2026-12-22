@@ -16,6 +16,7 @@ use crate::proto::peer::p2p_conn_handler::DirectP2PRemote;
 use crate::proto::peer::p2p_outcome::StageFailure;
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::session::CitadelSession;
+use crate::proto::state_container::live_standby::StandbyTook;
 
 /// What a proven candidate becomes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,8 +205,12 @@ async fn watch<R: Ratchet, T: PlatformOps>(
             ProbeStep::Demote(reason) => {
                 log::warn!(target: "citadel", "[WebRTC P2P] the data channel to {} stopped delivering ({reason:?}); letting it go", route.peer_cid);
                 let mut state = inner_mut_state!(session.state_container);
-                if !state.standby_took_loss(route.peer_cid, route.route_id) {
+                let took = state.standby_took_loss(route.peer_cid, route.route_id);
+                if matches!(took, StandbyTook::Nothing) {
                     let _ = state.fall_back_to_server_relay(route.peer_cid, route.route_id);
+                } else {
+                    drop(state);
+                    let _ = super::datagrams::after_standby(&session, route.peer_cid, took);
                 }
                 break;
             }

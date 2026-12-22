@@ -1,31 +1,35 @@
 //! Two in-page clients on a direct WebRTC route keep a relayed one warm beside it, and when the
 //! direct route is lost the connection moves onto the relayed one at once: its path goes from
-//! Direct to Turn and never reads ServerRelay, and messages keep flowing both ways.
+//! Direct to Turn and never reads ServerRelay, the standby's datagram channel becomes the
+//! connection's UDP channel, and a call's media streams over it.
 //!
 //! The direct route's loss is the one thing a single headless Chrome cannot cause on the
-//! network, so each client's WebRTC host is the production `PageRtcHost` behind [`CuttableHost`],
-//! a test double at the I/O boundary (`RtcHost` is the port): it closes every channel of its
-//! direct peer connections when told, as a dead network path would end them. Relay-only peer
-//! connections pass straight through.
+//! network, so each client's WebRTC host is the production `PageRtcHost` behind a
+//! [`CuttableHost`](cuttable_host::CuttableHost).
 //!
 //! Requires the `wasm_test_server` and a TURN server on 127.0.0.1:3478 (docker/wasm_p2p.yml), and
 //! `nat-lab`, the build that claims the release the standby opens in (`WEBRTC_STANDBY_SINCE`).
 #![cfg(all(target_family = "wasm", feature = "nat-lab"))]
 
-use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::Duration;
 
-use citadel_io::tokio::sync::{mpsc, Notify};
+use citadel_io::tokio::sync::oneshot;
+use citadel_sdk::media::{MediaEndpoint, MediaTransportKind};
 use citadel_sdk::prefabs::client::peer_connection::PeerConnectionKernel;
 use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
 use citadel_sdk::prelude::*;
-use futures::future::LocalBoxFuture;
-use futures::{FutureExt, StreamExt};
+use citadel_sdk::remote_ext::results::PeerConnectSuccess;
+use futures::FutureExt;
 use uuid::Uuid;
 use wasm_bindgen_test::*;
+
+#[path = "wasm_common/cuttable_host.rs"]
+mod cuttable_host;
+#[path = "wasm_common/media.rs"]
+mod media;
+use cuttable_host::{CuttableHost, Host};
+use media::{index_of, media_config, pcm_frame, receive_pcm, send_pcm, MEDIA_FRAMES};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -36,133 +40,6 @@ const TURN_URL: &str = "turn:127.0.0.1:3478";
 const BOUND: Duration = Duration::from_secs(60);
 /// Test bound: the promotion is immediate, so the path must be Turn this soon after the cut.
 const PROMPTLY: Duration = Duration::from_secs(10);
-
-/// Cuts its direct peer connections when [`Self::cut`] is called.
-struct CuttableHost {
-    cut: Arc<Notify>,
-    done: Arc<AtomicBool>,
-}
-
-impl CuttableHost {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            cut: Arc::new(Notify::new()),
-            done: Arc::new(AtomicBool::new(false)),
-        })
-    }
-
-    fn cut(&self) {
-        self.done.store(true, Ordering::SeqCst);
-        self.cut.notify_waiters();
-    }
-}
-
-/// A host the client owns: its handle on the shared [`CuttableHost`].
-struct Host(Arc<CuttableHost>);
-
-impl RtcHost for Host {
-    fn create_peer(&self, spec: RtcPeerSpec) -> std::io::Result<Box<dyn RtcPeer>> {
-        let inner = PageRtcHost.create_peer(spec)?;
-        Ok(Box::new(CuttablePeer {
-            inner,
-            host: self.0.clone(),
-        }))
-    }
-
-    fn create_relay_only_peer(&self, spec: RtcPeerSpec) -> std::io::Result<Box<dyn RtcPeer>> {
-        PageRtcHost.create_relay_only_peer(spec)
-    }
-}
-
-struct CuttablePeer {
-    inner: Box<dyn RtcPeer>,
-    host: Arc<CuttableHost>,
-}
-
-impl RtcPeer for CuttablePeer {
-    fn create_offer(&self) -> LocalBoxFuture<'_, std::io::Result<SessionDescription>> {
-        self.inner.create_offer()
-    }
-    fn accept_offer(
-        &self,
-        offer: SessionDescription,
-    ) -> LocalBoxFuture<'_, std::io::Result<SessionDescription>> {
-        self.inner.accept_offer(offer)
-    }
-    fn apply_answer(&self, answer: SessionDescription) -> LocalBoxFuture<'_, std::io::Result<()>> {
-        self.inner.apply_answer(answer)
-    }
-    fn route(&self) -> LocalBoxFuture<'_, std::io::Result<RtcRoute>> {
-        self.inner.route()
-    }
-    fn open_channel(
-        &self,
-        kind: RtcChannelKind,
-    ) -> LocalBoxFuture<'_, std::io::Result<RtcChannel>> {
-        let host = self.host.clone();
-        let done = self.host.done.clone();
-        let opening = self.inner.open_channel(kind);
-        async move {
-            let RtcChannel { sender, mut events } = opening.await?;
-            let (tx, rx) = mpsc::unbounded_channel();
-            let closer = sender.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                let cut = host.cut.notified();
-                futures::pin_mut!(cut);
-                if host.done.load(Ordering::SeqCst) {
-                    closer.close();
-                    let _ = tx.send(RtcChannelEvent::Closed);
-                    return;
-                }
-                loop {
-                    futures::select! {
-                        event = events.recv().fuse() => match event {
-                            Some(event) => { let _ = tx.send(event); }
-                            None => return,
-                        },
-                        _ = (&mut cut).fuse() => {
-                            closer.close();
-                            let _ = tx.send(RtcChannelEvent::Closed);
-                            return;
-                        }
-                    }
-                }
-            });
-            Ok(RtcChannel {
-                sender: Rc::new(CutSender {
-                    inner: sender,
-                    done,
-                }),
-                events: rx,
-            })
-        }
-        .boxed_local()
-    }
-}
-
-/// Refuses to send once its connection was cut.
-struct CutSender {
-    inner: Rc<dyn RtcChannelSender>,
-    done: Arc<AtomicBool>,
-}
-
-impl RtcChannelSender for CutSender {
-    fn send(&self, bytes: &[u8]) -> std::io::Result<()> {
-        if self.done.load(Ordering::SeqCst) {
-            return Err(std::io::Error::other("the direct path was cut"));
-        }
-        self.inner.send(bytes)
-    }
-    fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
-        self.inner.poll_ready(cx)
-    }
-    fn backlog(&self) -> Option<(usize, usize)> {
-        self.inner.backlog()
-    }
-    fn close(&self) {
-        self.inner.close()
-    }
-}
 
 fn turn() -> TurnRelayConfig {
     let server =
@@ -208,6 +85,58 @@ async fn moves_onto_the_standby(channel: &PeerChannel<StackedRatchet>) {
     .await
 }
 
+/// One end: waits for its direct route and the relayed standby beside it, cuts the direct route
+/// when it is `cutter`'s end, follows the move onto the standby, and then carries a call over the
+/// standby's datagram channel: `sends` streams the media, the other end receives it.
+async fn one_end(
+    mut conn: PeerConnectSuccess<StackedRatchet>,
+    cutter: Option<Arc<CuttableHost>>,
+    sends: bool,
+) -> Result<(), NetworkError> {
+    let first_udp = conn.udp_channel_rx.take().expect("UDP enabled");
+    let _first_udp = first_udp.await.expect("the direct route's UDP channel");
+    let mut restored = conn.channel.take_restored_udp().expect("restored channels");
+    assert_eq!(conn.channel.ensure_direct().await?, P2pPath::Direct);
+    standby_kept(&conn.channel).await;
+    if let Some(cutter) = cutter {
+        cutter.cut();
+    }
+    moves_onto_the_standby(&conn.channel).await;
+    let udp = within("the standby's UDP channel", PROMPTLY, restored.recv())
+        .await
+        .expect("restored channels open");
+    let (udp_tx, udp_rx) = oneshot::channel();
+    let _ = udp_tx.send(udp);
+    let endpoint = MediaEndpoint::from_channels(conn.channel, Some(udp_rx), media_config()).await?;
+    assert_eq!(
+        endpoint.kind(),
+        MediaTransportKind::Unreliable,
+        "the call's media is not on the standby's datagram channel"
+    );
+    let (mut media_tx, mut media_rx) = endpoint.split();
+    if sends {
+        send_pcm(&mut media_tx).await?;
+        // Long enough for the other end to drain before teardown.
+        citadel_io::time::sleep(Duration::from_millis(1500)).await;
+        return Ok(());
+    }
+    let (frames, missing) = within("the call's media", BOUND, receive_pcm(&mut media_rx)).await;
+    // Datagrams may be lost; most must arrive, and every one that does must be intact.
+    assert!(
+        frames.len() * 2 >= MEDIA_FRAMES,
+        "{} of {MEDIA_FRAMES} frames arrived ({missing} missing)",
+        frames.len()
+    );
+    for frame in &frames {
+        assert_eq!(
+            frame.payload,
+            pcm_frame(index_of(frame)),
+            "a frame byte-exact"
+        );
+    }
+    Ok(())
+}
+
 fn client<K: NetKernel<StackedRatchet> + 'static>(
     host: &Arc<CuttableHost>,
     kernel: K,
@@ -231,7 +160,7 @@ fn client<K: NetKernel<StackedRatchet> + 'static>(
 }
 
 #[wasm_bindgen_test]
-async fn a_lost_direct_route_moves_onto_the_relayed_standby_not_the_server_relay() {
+async fn a_lost_direct_route_moves_onto_the_relayed_standby_and_the_call_follows() {
     std::panic::set_hook(Box::new(|info| {
         web_sys::console::error_1(&format!("TEST PANIC: {info}").into());
     }));
@@ -251,28 +180,18 @@ async fn a_lost_direct_route_moves_onto_the_relayed_standby_not_the_server_relay
     let aggregate = |peer| {
         PeerConnectionSetupAggregator::default()
             .with_peer_custom(peer)
+            .with_udp_mode(UdpMode::Enabled)
             .with_turn_config(turn())
             .ensure_registered()
             .add()
     };
-
     let cutter = host_a.clone();
     let kernel_a = PeerConnectionKernel::new(
         settings(uuid_a),
         aggregate(uuid_b),
         |mut connections, remote| async move {
             let conn = connections.recv().await.unwrap()?;
-            assert_eq!(conn.channel.ensure_direct().await?, P2pPath::Direct);
-            standby_kept(&conn.channel).await;
-            web_sys::console::log_1(&"A: standby kept; cutting the direct path".into());
-            cutter.cut();
-            moves_onto_the_standby(&conn.channel).await;
-            let (mut tx, mut rx) = conn.channel.split();
-            tx.send(b"over the standby".to_vec()).await?;
-            let echoed = within("B's answer", PROMPTLY, rx.next())
-                .await
-                .expect("answer");
-            assert_eq!(echoed.as_ref(), b"answered over the standby");
+            one_end(conn, Some(cutter), true).await?;
             remote.shutdown_kernel().await
         },
     );
@@ -281,16 +200,7 @@ async fn a_lost_direct_route_moves_onto_the_relayed_standby_not_the_server_relay
         aggregate(uuid_a),
         |mut connections, remote| async move {
             let conn = connections.recv().await.unwrap()?;
-            assert_eq!(conn.channel.ensure_direct().await?, P2pPath::Direct);
-            standby_kept(&conn.channel).await;
-            moves_onto_the_standby(&conn.channel).await;
-            let (mut tx, mut rx) = conn.channel.split();
-            let got = within("A's message", PROMPTLY, rx.next())
-                .await
-                .expect("message");
-            assert_eq!(got.as_ref(), b"over the standby");
-            tx.send(b"answered over the standby".to_vec()).await?;
-            citadel_io::time::sleep(Duration::from_millis(1500)).await;
+            one_end(conn, None, false).await?;
             remote.shutdown_kernel().await
         },
     );

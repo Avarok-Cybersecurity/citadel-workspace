@@ -18,3 +18,10 @@ fn only_a_live_standby_replaces_the_current_route() {
     );
     assert!(!live_promotable(Some(7), None, 7), "no standby");
 }
+
+#[test]
+fn only_the_promoted_standbys_channel_is_loaded() {
+    assert!(parked_for(Some(7), 7));
+    assert!(!parked_for(Some(8), 7), "another route's channel");
+    assert!(!parked_for(None, 7), "nothing parked");
+}

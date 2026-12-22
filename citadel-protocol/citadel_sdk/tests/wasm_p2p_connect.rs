@@ -11,14 +11,7 @@
 //! in a single-threaded WASM runtime via `futures::join!`.
 #![cfg(target_family = "wasm")]
 
-use bytes::Bytes;
-use citadel_sdk::citadel_media::config::MediaConfig;
-use citadel_sdk::citadel_media::descriptor::MediaTrackDescriptor;
-use citadel_sdk::citadel_media::frame::{FrameFlags, TrackId, TrackKind};
-use citadel_sdk::media::{
-    MediaEndpoint, MediaEvent, MediaTransportConfig, MediaTransportKind,
-    RECOMMENDED_FRAGMENT_PAYLOAD, RECOMMENDED_UDP_PAYLOAD_BUDGET,
-};
+use citadel_sdk::media::{MediaEndpoint, MediaTransportKind};
 use citadel_sdk::prefabs::client::peer_connection::PeerConnectionKernel;
 use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
 use citadel_sdk::prelude::*;
@@ -28,42 +21,11 @@ use wasm_bindgen_test::*;
 
 wasm_bindgen_test_configure!(run_in_browser);
 
+#[path = "wasm_common/media.rs"]
+mod media;
+use media::{index_of, media_config, pcm_frame, receive_pcm, send_pcm, MEDIA_FRAMES};
+
 const WS_SERVER: &str = "127.0.0.1:25522";
-const MEDIA_FRAMES: usize = 50;
-/// 20 ms of synthetic 48 kHz stereo PCM16 — large enough to fragment at the recommended budget.
-const PCM_FRAME_BYTES: usize = 3840;
-
-fn media_config() -> MediaTransportConfig {
-    let cfg = MediaTransportConfig {
-        media: MediaConfig {
-            max_fragment_payload: RECOMMENDED_FRAGMENT_PAYLOAD,
-            max_frame_bytes: 64 * 1024,
-            max_reorder_window: 1024,
-            jitter_depth_micros: 500_000,
-            max_pending_frames: 256,
-        },
-        send_queue_frames: 256,
-        udp_payload_budget: RECOMMENDED_UDP_PAYLOAD_BUDGET,
-        udp_wait: std::time::Duration::from_secs(10),
-        // Test bound (PCND): generous for a loaded CI runner; an answer comes on receipt
-        negotiation: citadel_sdk::citadel_negotiation::NegotiationPolicy {
-            proposal_deadline: std::time::Duration::from_secs(30),
-            apply_deadline: std::time::Duration::from_secs(30),
-            max_apply_attempts: 1,
-            udp_retire_grace: None,
-        },
-    };
-    cfg.validate().expect("valid media config");
-    cfg
-}
-
-fn pcm_frame(index: usize) -> Bytes {
-    Bytes::from(
-        (0..PCM_FRAME_BYTES)
-            .map(|i| ((i + index) & 0xFF) as u8)
-            .collect::<Vec<u8>>(),
-    )
-}
 
 /// Two WASM clients connect to the native server, then P2P connect through it. With UDP enabled,
 /// each side must also receive a real `UdpChannel` over the unordered DataChannel; A echoes what
@@ -123,24 +85,11 @@ async fn test_wasm_p2p_connect() {
             let endpoint = MediaEndpoint::from_channels(conn.channel, None, media_config()).await?;
             assert_eq!(endpoint.kind(), MediaTransportKind::Reliable);
             let (_media_tx, mut media_rx) = endpoint.split();
-            let mut frames = Vec::new();
-            loop {
-                match media_rx.next_event().await {
-                    MediaEvent::Tracks(_) => {}
-                    MediaEvent::Frame(frame) => frames.push(frame),
-                    MediaEvent::Gap {
-                        missing_from,
-                        missing_to,
-                        ..
-                    } => {
-                        panic!("media loss {missing_from}..={missing_to}")
-                    }
-                    MediaEvent::EndOfStream(_) => break,
-                    MediaEvent::Closed => panic!("media closed early"),
-                }
-            }
+            let (frames, missing) = receive_pcm(&mut media_rx).await;
+            assert_eq!(missing, 0, "media loss on a reliable transport");
             assert_eq!(frames.len(), MEDIA_FRAMES);
             for (i, frame) in frames.iter().enumerate() {
+                assert_eq!(index_of(frame), i, "frame {i} in order");
                 assert_eq!(frame.payload, pcm_frame(i), "frame {i} byte-exact");
             }
             drop((tx, rx));
@@ -197,31 +146,7 @@ async fn test_wasm_p2p_connect() {
             // Media send: stream synthetic PCM frames, then EOS.
             let endpoint = MediaEndpoint::from_channels(conn.channel, None, media_config()).await?;
             let (mut media_tx, _media_rx) = endpoint.split();
-            media_tx
-                .announce(&[MediaTrackDescriptor {
-                    track: TrackId(0),
-                    kind: TrackKind::Audio,
-                    clock_rate: 48_000,
-                    codec: *b"PCM\0",
-                    channels: 2,
-                    width: 0,
-                    height: 0,
-                    name: "audio".into(),
-                }])
-                .await?;
-            for i in 0..MEDIA_FRAMES {
-                let dropped = media_tx
-                    .send_frame(
-                        TrackId(0),
-                        TrackKind::Audio,
-                        (i * 960) as u32,
-                        FrameFlags::KEYFRAME,
-                        pcm_frame(i),
-                    )
-                    .expect("send frame");
-                assert_eq!(dropped, 0);
-            }
-            media_tx.end_of_stream(TrackId(0)).await?;
+            send_pcm(&mut media_tx).await?;
             // Give A time to drain before teardown.
             citadel_io::time::sleep(std::time::Duration::from_millis(1500)).await;
             drop((tx, rx));
