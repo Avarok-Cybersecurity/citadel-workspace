@@ -162,7 +162,7 @@ describe('the diagnostics on the microphone track', () => {
     stats.microphone(0, { sampleRate: 48_000, channels: 2 }, 20, false);
     const text: string = diagnosticsText({ at: 1000, snapshot: stats.snapshot(1000), playback: new Map(), carrier: { leader: true, session: 1n },
       videoCodec: null, audioRoute: 'track-transforms',
-      microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: true, readyState: 'live', channelCount: 2, echoCancellation: true } },
+      microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: true, readyState: 'live', channelCount: 2, echoCancellation: true, autoGainControl: true, noiseSuppression: true, voiceIsolation: null } },
     { peerMuted: (): boolean => false }, 'Chrome 159');
     expect(text).toContain('Microphone track: live, enabled, muted by the browser or system, 2 ch, echo cancellation on');
     expect(text).not.toContain('a1b2c3-device-id');

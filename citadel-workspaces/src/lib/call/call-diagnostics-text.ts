@@ -8,6 +8,7 @@
 import type { CallHealthReading, MicTrackState } from './call-health';
 import { healthHints, type HealthHint, type MuteStates } from './call-health-hints';
 import type { MediaRates, PeerHealth } from './call-media-stats';
+import { processingText } from './mic-processing';
 
 export function shortId(cid: bigint): string {
   return `…${cid.toString().slice(-4)}`;
@@ -31,9 +32,8 @@ export function browserLabel(userAgent: string): string {
 /** The track's state without its device id, which is an identifier and stays out of the report. */
 function trackText(track: MicTrackState | null): string {
   if (track === null) return 'none';
-  const known = (value: boolean | null, yes: string, no: string): string => (value === null ? 'unknown' : value ? yes : no);
   return `${track.readyState}, ${track.enabled ? 'enabled' : 'disabled (muted in the app)'}, ${track.muted ? 'muted by the browser or system' : 'not muted'}, `
-    + `${track.channelCount ?? '?'} ch, echo cancellation ${known(track.echoCancellation, 'on', 'off')}`;
+    + `${track.channelCount ?? '?'} ch, ${processingText(track)}`;
 }
 
 /** The agent's side of the leg: how often its session was opened, the holes it reported, the frames it refused. */

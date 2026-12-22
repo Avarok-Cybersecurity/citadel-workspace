@@ -47,7 +47,17 @@ export interface MicTrackState {
   muted: boolean;
   readyState: MediaStreamTrackState;
   channelCount: number | null;
-  echoCancellation: boolean | null;
+  /** A boolean, or the mode a newer browser names instead (for one, "remote-only"). */
+  echoCancellation: boolean | string | null;
+  /**
+   * The rest of the processing the browser applies before this app sees a sample. Which engine
+   * does it differs by system for one browser version, so these and the platform are what tell a
+   * capture the system's own voice processing silenced from one the browser's did.
+   */
+  autoGainControl: boolean | null;
+  noiseSuppression: boolean | null;
+  /** Null where the browser does not report it, which is most of them. */
+  voiceIsolation: boolean | null;
 }
 
 export interface CallHealthReading {
