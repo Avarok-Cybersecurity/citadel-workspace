@@ -3,9 +3,9 @@
 Owner decision 2026-12-22: move every rustls crypto provider from `ring` to `aws-lc-rs`. rustls
 0.23.48 deprecates ring's provider ("no support for post-quantum algorithms",
 rustls 0.23.49's `crypto::ring`, mod.rs:32). The owner's rule is post-quantum-only crypto: ML-KEM
-and ML-DSA, and no new ECDSA or Ed25519. **Status: assessment and plan only, nothing built.**
-Read from origin/master 92d22b305. The wtransport fork's rev 4370351 is not on master yet: PR #532
-moves it there from 80f9279.
+and ML-DSA, and no new ECDSA or Ed25519. **Status: decided (§5), being built on `feat/aws-lc-rs`.**
+Read from origin/master 92d22b305. The wtransport fork's rev 4370351 reaches master with the
+0.15.36 release (#532 merged into its branch); the fork change below sits on top of it.
 
 ## 1. Where TLS is used today
 
@@ -121,130 +121,93 @@ in the server (the agent already links aws-lc).
   `citadel-workspace-server-kernel/Cargo.toml:80-91`). The plan keeps it that way: the aws-lc features go only in those sections, and a guard (5.4)
   fails if `aws-lc-sys` or `ring` ever appears in a wasm32 tree.
 
-## 4. FIPS (flagged, not decided)
+## 4. FIPS
 
-aws-lc-rs has a FIPS 140-3 module (`aws-lc-fips-sys`); the quinn, fork (`fips`/`aws-lc-rs-fips`),
-rustls and rcgen features exist. It needs CMake and Go on every runner and builds slowly; under
-`fips` rustls drops non-FIPS groups (`mod.rs:56-61`), so X25519 goes and the hybrid's status
-depends on the module version; rcgen's ML-DSA is off under `fips`; musl, Windows and macOS-cross
-need their own spike.
+Decided: no FIPS. (aws-lc-fips-sys needs CMake and Go on every runner, drops X25519 and rcgen's
+ML-DSA; the fork, quinn, rustls and rcgen features exist if that ever changes.)
 
-Decide separately. Nothing in this plan blocks it.
+## 5. Decisions (owner, 2026-12-22) and the plan
 
-## 5. Plan
+| Q | Answer |
+|---|---|
+| Q1 | Pure ML-KEM (MLKEM768/1024) where both ends are ours; hybrid X25519MLKEM768 only where a browser or Cloudflare is the peer. |
+| Q2 | Browser↔agent loopback: hybrid ML-KEM, no classical fallback; a refused browser is told to update. |
+| Q3 | Enforced in this same release, behind the protocol version (coordinator default). |
+| Q4 | ML-DSA-65 for P2P and self-signed certificates, gated on the protocol version (the oldest admitted becomes 0.12.18, §5.1); WebTransport cert-hash certificates stay ECDSA P-256 (spec). |
+| Q5 | ring removed entirely, the STUN HMAC included; the guard forbids ring in every build. |
+| Q6 | WebRTC DTLS out of scope (browser-controlled). Q7: no FIPS. |
 
-### 5.1 Phase A: change the provider, keep compatibility (one PR, one commit of lock moves)
+Phase A and phase B ship together, in **the next agent release after 0.15.36**.
 
-**wtransport fork** (new commit on `avarok/citadel-wtransport-0.7.2` atop 4370351, after #532):
-`default_crypto_provider()` returns the *installed process default* if any, else aws-lc-rs if
-compiled, else ring; default features become `["self-signed", "aws-lc-rs"]` (`ring` stays
-opt-in). Fork test: both features compiled plus aws-lc installed → both builders use it. Offer
-upstream.
+### 5.1 Groups per link: one SSOT, `citadel_wire::pq_tls`
 
-**SDK (`citadel-protocol/`):**
-- `Cargo.toml:211`: wtransport `["aws-lc-rs"]`.
-- `citadel_wire/Cargo.toml`: drop `quinn/default` from `std` (`:27`); quinn becomes `default-features = false, features = ["rustls-aws-lc-rs", "aws-lc-rs", "log", "runtime-tokio", "bloom", "platform-verifier"]` (`:55`, the old default minus ring); rcgen `"aws_lc_rs"` (`:61`); add a native-only `rustls = { workspace = true, features = ["aws_lc_rs", "prefer-post-quantum"] }`
-    to the `cfg(not(target_family = "wasm"))` section. The unconditional `:50` stays provider-free.
-- One SSOT in citadel_wire, `tls_provider()`: the installed default if any, else aws-lc-rs with
-  X25519MLKEM768 first, used by `quic_certs.rs:7,97`, `tls.rs:153` and `quic_identity.rs:103`
-  (replacing the ring fallback; module doc `:12-14` updated).
-- reqwest: `firebase-rtdb` to `rustls-tls-native-roots-no-provider`. The `async_ip` workspace
-  dependency is already provider-free.
-- Dev-dependencies: `citadel_sdk/Cargo.toml:107` rcgen to aws_lc_rs; `:111` ureq to
-  `rustls-no-provider` plus `platform-verifier`, or install the provider in the fixture.
+rustls's server takes the first group in the *client's* list that it supports
+(its server `hs.rs`, lines 645-652), so the client's order decides and a listener's list only admits.
 
-**Agent workspace:** connector tokio-rustls `["aws_lc_rs"]` (`:52`) and wtransport `["self-signed", "aws-lc-rs"]` (`:59`); service reqwest `rustls-tls-webpki-roots-no-provider` (`:123`) and wtransport `aws-lc-rs`
-  (`:135,188`); the five test and example `ring()` helpers become one shared `aws_lc()` helper.
+| Link | Offers / admits | Certificate |
+|---|---|---|
+| Any SDK client dialling out (C2S TLS, QUIC, WT, wss) | `[MLKEM768, X25519MLKEM768]`: pure with our servers; Cloudflare answers HelloRetryRequest → hybrid | as today (CA or pinned) |
+| Native server's TLS and QUIC listeners (only our clients) | `[MLKEM768, MLKEM1024]` | self-signed ML-DSA-65, or the operator's |
+| Native server's WebTransport/wss listeners, web edge, wt-edge (browsers too) | `[MLKEM768, MLKEM1024, X25519MLKEM768]` | the operator's CA certificate |
+| P2P QUIC | `[MLKEM768]` both ends | fresh ML-DSA-65 per attempt |
+| Agent loopback (wss bridge, WebTransport) | `[X25519MLKEM768]` | Let's Encrypt / cert-hash ECDSA |
+| Agent → control plane | `[X25519MLKEM768]` (unchanged) | web PKI |
 
-**Root:**
-- `citadel-workspace-internal-service/Cargo.toml:72` wtransport `aws-lc-rs`.
-- Server kernel:
-  - rustls `["aws_lc_rs", "prefer-post-quantum", "std", "tls12"]` (`:91`), reqwest no-provider (`:88`);
-  - `tls_provider.rs` installs aws-lc-rs with X25519MLKEM768 first and the classical groups after,
-    for older agents.
-- `tls_test_support.rs::ring_only` becomes "classical-only server". It is the same on the wire,
-  without compiling ring, and `agent_tls_tests.rs:75` flips (5.3).
-- `agent_tls.rs:13-16` and operator-dashboard PLAN.md:143-151 lose "the workspace server has ring
-  alone".
+All of these are TLS 1.3 only. The process default that third-party HTTPS uses (the updater's
+GitHub and sigstore reads, Turnstile's siteverify) stays X25519MLKEM768-first with a classical
+fallback: those peers are neither ours nor Cloudflare (Q8).
 
-**Docker:** mirror the server kernel's and agent's lines in both `docker/workspace-server/*.Cargo.docker.toml`.
+The gate is the version gate itself: PATCH 17 → 18 and `OLDEST_PEER_PROTOCOL_VERSION` 0.12.10 →
+0.12.18. A node before 0.12.18 runs ring, whose only groups are X25519, P-256 and P-384
+(ring's `kx.rs` in rustls): it has no post-quantum group at all, so no row above can serve it and a
+per-peer "older suite" would be classical. Every node it meets refuses it: by name where the
+version exchange comes first (P2P's signed key exchange, plain-TCP C2S preconnect), by the TLS
+handshake where TLS does. Testers always upgrade.
 
-**tenant-worker, fuzz, wt-edge:** the lock moves only, plus wt-edge's fork rev. wt-edge keeps its
-explicit `aws_lc_rs::default_provider()`, which wins whatever the fork defaults to.
+### 5.2 Changes
 
-**Lock files, one commit:** Cargo.lock of root, agent, SDK, fuzz, tenant-worker, wt-edge (and
-`citadel-protocol/nat_lab/` if landed; #532 touches it); the fork rev in every `[patch]` incl.
-docker, as #532 did; `cargo update -p citadel-wtransport -p citadel-wtransport-proto` only.
+- **wtransport fork** (branch off 4370351; joins `avarok/citadel-wtransport-0.7.2` once 0.15.36 is
+  on master): `default_crypto_provider()` uses the installed process default, else aws-lc-rs,
+  else ring; default features `["self-signed", "aws-lc-rs"]`.
+- **SDK:** `pq_tls` (groups, providers, the ML-DSA self-signed certificate); every builder in
+  `quic_certs.rs`, `tls.rs`, `quic_transport.rs`, `quic_identity.rs`, `native_webtransport.rs`,
+  `native_wt_connect.rs` takes its provider from it; the insecure verifier's schemes come from the
+  provider; quinn `rustls-aws-lc-rs`, rcgen `aws_lc_rs_unstable`, reqwest/ureq no-provider; the
+  wtransport and rustls features as in §1.
+- **STUN:** `citadel-protocol/vendor/stun` is stun 0.5.1 (MIT/Apache-2.0) with its one ring use,
+  MESSAGE-INTEGRITY's HMAC-SHA1, on aws-lc-rs; `[patch.crates-io]` in every workspace.
+- **Agent, root, server kernel, docker tomls:** the features in §1 swapped; `agent_tls.rs` gets the
+  loopback provider; the server installs aws-lc-rs.
+- **Page:** a browser whose Cloudflare connection did not negotiate ML-KEM (`/cdn-cgi/trace`'s
+  `kex=`) gets the connection dialog's "Update your browser" state instead of "open the agent".
+- **Smoke:** the release smoke's handshake, certificate and Register checks speak through
+  `tools/pq-handshake` (curl, `openssl s_client` and Python's ssl offer no ML-KEM on most
+  runners), and a classical-only handshake must be refused.
 
-### 5.2 Phase B: restrict to ML-KEM (owner-gated, a later release)
+### 5.3 Tests (written first; each with a negative control)
 
-Restrict to ML-KEM groups only: the agent's links to workspace servers (QUIC/TLS/WT C2S), tenant
-DOs, wt-edge and P2P peers (`quic_identity`), and the server's C2S listener. Loopback stays mixed (Q2).
-
-Gate: the census of field versions. Every agent since 0.15.31 offers X25519MLKEM768, and every
-server from phase A does. Self-hosted servers lag, so a server older than phase A would be refused
-by a restricted agent.
-
-### 5.3 Tests (TDD, before the manifest changes)
-
-1. **citadel_wire, in-memory rustls:** `tls_provider()` vs an aws-lc server → X25519MLKEM768;
-   vs a classical-only server → X25519 (compatibility). Control: drop X25519MLKEM768 → red.
-2. **citadel_wire, real quinn P2P handshake** on loopback UDP between two `QuicIdentity`s, each
-   provider's groups wrapped in a recording `SupportedKxGroup` (quinn does not expose the
-   negotiated group): both ends record X25519MLKEM768. Control: a `classical_only()` dialer records X25519.
-3. **Server kernel:** `agent_tls_tests.rs:75` flips from "still reaches today's ring-only server"
-   to "negotiates ML-KEM with the workspace server", built from `tls_provider::install`'s provider.
-4. **Native WebTransport:** a pinned dial (`Tls::Pinned`) against `server_endpoint` records
-   X25519MLKEM768. Today it records X25519, which is the fork bug in section 1.
-5. **Phase B negative controls:** a classical-only client is refused by the restricted server
-   listener (shape of `agent_tls_tests.rs:44`), and the restricted agent refuses a classical-only
-   server. Mutation: put X25519 back in the restricted list → both red.
-6. **Guard new script `check-tls-provider-is-aws-lc.mjs`** (wired into validate.yml):
-   - for each of the 7 workspaces, `cargo tree --locked -e features -i rustls` shows no
-     `rustls feature "ring"` and no `quinn-proto feature "rustls-ring"`;
-   - `crypto::ring` appears in no `.rs` file;
-   - for the wasm32 crates listed in §3, `-i aws-lc-sys` and `-i ring` are empty.
-   - Negative control: re-add `"ring"` to one wtransport line and the check must fail with exit
-     code ≠ 0, checked with `&&` and not through a pipe.
-7. **Existing gates stay green:** release `smoke-agent.sh` (Windows Schannel proves the loopback
-   fallback), the wasm builds (ILM, wasm client, tenant server-wasm), the SDK matrix on three OSes.
-
-### 5.4 Release
-
-- Phase A rides **the next agent release after 0.15.36** (#479 is closing 0.15.36 now). It sits
-  on one integration branch per the mega-PR rule, and the agent and server images ship together.
-- The SDK change goes back to its own repository through `scripts/monorepo-export.mjs`. That is a
-  feature-set change for published-SDK users, so it needs a minor bump (0.16) or a release note.
-- Phase B goes in a later release, after Q1 to Q3.
+1. `pq_tls`: in-memory handshakes per row of §5.1, asserting the agreed group; classical-only and
+   hybrid-only clients refused by the pure listeners; hybrid-only browsers accepted where allowed.
+2. P2P: real quinn handshake between two `QuicIdentity`s records MLKEM768 and an ML-DSA-65 peer
+   certificate; a peer announcing 0.12.17 is refused by name.
+3. Native WebTransport pinned dial records ML-KEM (red before the fork change).
+4. Agent: loopback refuses a classical-only and a NIST-only client; control plane unchanged.
+5. STUN: RFC 5769 known-answer vectors pass on the vendored HMAC.
+6. Guard `check-tls-provider-is-aws-lc.mjs`: `cargo tree -i ring` empty for every native release
+   target in every workspace (a lock can list ring with nothing compiling it: weak `ring?/…`
+   features, cargo#10801), no `crypto::ring` in source, no aws-lc-sys or ring in the wasm32
+   trees; control: re-add one ring feature → non-zero exit.
+7. The page's `kex=` parser and the dialog state; the release smoke's refused classical handshake.
 
 ## 6. Risks and open questions
 
-**Risks**
-- **Feature unification.** Any dependency that turns ring back on puts both providers in the
-  binary, and one implicit `builder()` then panics at start (the server's earlier outage). Every
-  culprit found here is a default: quinn `default`, reqwest `rustls-tls-*`, ureq `rustls`, and the
-  fork's `ring`. The 5.3 guard is the only defence.
-- **Fork drift.** The `default_crypto_provider` change exists only in our fork until upstream
-  takes it.
-- **A larger first flight.** The X25519MLKEM768 key share (1184 B) spreads a QUIC Initial over two
-  datagrams. Hole-punched P2P paths that lose a first flight get slower. Measure with the P2P suite
-  and nat_lab.
-- **Lagging self-hosted servers.** Harmless in phase A, because the classical fallback stays. Phase
-  B cuts these servers off.
-- **Deprecation warnings.** Staying on ring brings rustls 0.23.48+ deprecation warnings, which
-  break `-D warnings` builds at the next rustls bump. This is a reason to move promptly.
-
-**Open questions for the owner**
-- **Q1.** Does hybrid X25519MLKEM768 satisfy "ML-KEM only"? Browsers and Cloudflare offer nothing
-  else. Or must Citadel↔Citadel links (P2P, agent↔server) use pure MLKEM768/MLKEM1024?
-- **Q2.** Should loopback browser links keep a classical fallback for clients without ML-KEM
-  (older Safari, Windows Schannel)? The traffic never leaves the machine, and Citadel's PQ session
-  runs inside.
-- **Q3.** When can the agent refuse classical servers (phase B), given self-hosted servers?
-- **Q4.** Should P2P and self-signed SDK certificates move from ECDSA P-256 to ML-DSA-65? This
-  uses rcgen's `aws_lc_rs_unstable` and must be version-gated, because old peers cannot verify it.
-  WebTransport cert-hash certificates must stay ECDSA by spec.
-- **Q5.** Should ring be removed entirely, including the `stun` crate's HMAC (which means replacing
-  stun), or only as a TLS provider?
-- **Q6.** Is WebRTC DTLS (str0m `openssl-dimpl`, classical ECDHE) in scope?
-- **Q7.** FIPS (§4).
+- **Feature unification** brings ring back through any default (quinn, reqwest, ureq, the fork);
+  the guard is the defence.
+- **Older ends are cut off**: every node before 0.12.18 (C2S over TLS sees a handshake failure,
+  not the named refusal), and browsers without ML-KEM on loopback (Safari before 26, older
+  Firefox for HTTP/3).
+- **Larger first flights**: an ML-KEM key share spreads a QUIC Initial over two datagrams; watch
+  the P2P suite on hole-punched paths.
+- **CI clients**: Playwright's WebKit and any system TLS used against the agent must offer ML-KEM.
+- **Q8 (open):** third-party HTTPS (GitHub releases, sigstore, Turnstile) keeps a classical
+  fallback. Make it PQ-only too?
