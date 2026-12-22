@@ -211,6 +211,10 @@ async fn session_close_recovers_receive_half_and_reports_dead_pump() {
         1,
         2,
         owner,
+        super::Binding {
+            connection: None,
+            generation: 0,
+        },
         client_tx,
         media_lane(8).0,
     );
@@ -249,6 +253,10 @@ async fn a_call_moves_to_a_restored_transport() {
         1,
         2,
         Uuid::new_v4(),
+        super::Binding {
+            connection: None,
+            generation: 0,
+        },
         client_tx,
         lane_tx,
     );

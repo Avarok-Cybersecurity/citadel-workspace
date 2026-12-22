@@ -905,39 +905,27 @@ impl<R: Ratchet> Connection<R> {
                 if remote.is_some() {
                     peer.remote = remote;
                 }
-                // A fresh UDP offer is adopted only between calls: a live call
-                // keeps the transport it is using, and an open mid-await keeps
-                // its `Opening` marker so its commit logic stays single-owner.
-                if peer.media.is_some() {
-                    // A link dialled again under a call: its offer is kept beside the call,
-                    // not dropped. The call stays on the channel it has while that carries
-                    // sound (a crossed dial's second connection may be the one that loses);
-                    // once it does not, the open that follows races this offer.
-                    if let Some(rx) = udp_rx {
-                        drop(peer.udp.offer_beside_call(rx));
-                    }
-                } else if !matches!(peer.udp, UdpState::Opening { .. }) {
-                    if let Some(rx) = udp_rx {
-                        // APPENDED, not assigned. A simultaneous connect makes
-                        // two peer connections and the SDK offers a UDP channel
-                        // once per connection, so the second offer used to
-                        // overwrite the first and drop it -- and when the
-                        // surviving connection was not the one whose offer was
-                        // kept, the receiver never fired and every call to that
-                        // peer failed with "no UDP channel within 5s".
-                        peer.udp.offer(rx);
+                // The offer is kept with the connection that made it, which is the one this
+                // peer is now reached by; offers of the connections it replaced are discarded
+                // (media/tagged_offer.rs). A live call keeps the channel it has and an open
+                // mid-await keeps its marker: the offer waits beside either.
+                if let Some(rx) = udp_rx {
+                    let discarded = peer.udp.offer(peer.instance, rx);
+                    if discarded > 0 {
+                        citadel_sdk::logging::info!(target: "citadel", "[Media] peer {peer_cid} is reached by connection {:?}: {discarded} UDP offer(s) of the connection(s) it replaced discarded", peer.instance);
                     }
                 }
             }
             std::collections::hash_map::Entry::Vacant(entry) => {
+                let instance = sink.connection_id();
                 entry.insert(PeerConnection {
                     device,
-                    instance: sink.connection_id(),
+                    instance,
                     sink: Arc::new(tokio::sync::Mutex::new(sink)),
                     remote,
                     handler_map: HashMap::new(),
                     subscribers: self.subscribers.clone(),
-                    udp: UdpState::from_optional_channel(udp_rx),
+                    udp: UdpState::from_optional_channel(instance, udp_rx),
                     media: None,
                     media_hold: None,
                     media_generation: 0,
@@ -947,19 +935,33 @@ impl<R: Ratchet> Connection<R> {
         }
     }
 
-    /// The SDK restored this peer's UDP channel after a path recovery. A live call moves to
-    /// it; an open mid-await takes it into its race; otherwise it is offered to the peer's next
-    /// open. `false` when the peer is gone, or an open already took one.
-    pub(crate) fn offer_restored_udp(&mut self, peer_cid: u64, channel: UdpChannel<R>) -> bool {
+    /// The SDK restored this peer's UDP channel after a path recovery, on connection `of`. A
+    /// live call moves to it; an open mid-await takes it into its race; otherwise it is offered
+    /// to the peer's next open. `false` when the peer is gone, is reached by another connection
+    /// than `of`, or an open already took one.
+    ///
+    /// The one caller of `MediaSession::rebind_transport`: a live call's channel changes here
+    /// and nowhere else (scripts/check-media-selects-by-id.mjs).
+    pub(crate) fn offer_restored_udp(
+        &mut self,
+        peer_cid: u64,
+        of: media::OfConnection,
+        channel: UdpChannel<R>,
+    ) -> bool {
         let session_cid = self.session_cid();
         let Some(peer) = self.peers.get_mut(&peer_cid) else {
             return false;
         };
-        if let Some(call) = peer.media.as_mut() {
+        // A route change stays inside one connection. A channel restored on a connection the
+        // peer is no longer reached by is that connection's last word, not this call's channel.
+        if !media::belongs(of, peer.instance) {
+            return false;
+        }
+        if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
             let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {
                 UdpState::Lent { spare, .. } => spare,
-                _ => Vec::new(),
+                _ => media::Offers::default(),
             };
             peer.udp = UdpState::Lent {
                 tx: tx.clone(),
@@ -970,14 +972,14 @@ impl<R: Ratchet> Connection<R> {
         }
         // An open waiting for a channel takes this one into its race (`LateOffer`).
         let channel = match &mut peer.udp {
-            UdpState::Opening { late } => return late.deliver(channel).is_ok(),
+            UdpState::Opening { late, .. } => return late.deliver(channel).is_ok(),
             _ => channel,
         };
         let (tx, rx) = tokio::sync::oneshot::channel();
         if tx.send(channel).is_err() {
             return false;
         }
-        peer.udp.offer(rx);
+        peer.udp.offer(of, rx);
         true
     }
 

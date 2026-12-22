@@ -227,6 +227,8 @@ export * from './MailboxSkipped.js';
 export * from './MailboxState.js';
 export * from './MailboxTaken.js';
 export * from './MailboxUnverified.js';
+export * from './MediaBinding.js';
+export * from './MediaCloseReason.js';
 export * from './MediaDelivery.js';
 export * from './MediaFrameNotification.js';
 export * from './MediaFramesDroppedNotification.js';

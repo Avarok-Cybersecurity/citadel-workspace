@@ -70,6 +70,7 @@ mod wt_upgrade;
 // The tests, one module per file.
 mod a_browser_file_is_staged_in_chunks_and_sent;
 mod a_browser_payload_is_removed_when_its_transfer_ends;
+mod a_call_belongs_to_one_window;
 mod a_call_on_a_link_without_udp_still_starts;
 mod a_call_starts_over_the_relay_when_no_direct_path_forms;
 mod a_call_survives_a_lost_direct_path;

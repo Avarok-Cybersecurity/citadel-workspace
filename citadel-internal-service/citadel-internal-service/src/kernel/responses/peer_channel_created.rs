@@ -46,6 +46,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             this.server_connection_map.clone(),
             session_cid,
             peer_cid,
+            channel.connection_id(),
             restored,
         );
     }

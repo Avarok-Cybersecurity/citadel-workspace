@@ -63,6 +63,10 @@ fn session(
         1,
         2,
         Uuid::new_v4(),
+        super::Binding {
+            connection: None,
+            generation: 0,
+        },
         client_tx,
         media_lane(8).0,
     );

@@ -158,6 +158,7 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
     map: Arc<RwLock<HashMap<u64, Connection<R>>>>,
     cid: u64,
     peer_cid: u64,
+    of: crate::kernel::media::OfConnection,
     mut restored: UnboundedReceiver<UdpChannel<R>>,
 ) {
     crate::telemetry::span::spawn_in_span(
@@ -167,9 +168,9 @@ pub(crate) fn adopt_restored_udp<R: Ratchet>(
                 let adopted = map
                     .write()
                     .get_mut(&cid)
-                    .is_some_and(|conn| conn.offer_restored_udp(peer_cid, channel));
+                    .is_some_and(|conn| conn.offer_restored_udp(peer_cid, of, channel));
                 if !adopted {
-                    warn!(target: "citadel", "[PeerPath] {cid}: a restored UDP channel for {peer_cid} was not taken (an open already took one, or the peer is gone)");
+                    warn!(target: "citadel", "[PeerPath] {cid}: a restored UDP channel for {peer_cid} on connection {of:?} was not taken (the peer is reached by another connection or is gone, or an open already took one)");
                 }
             }
         },

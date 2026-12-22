@@ -146,6 +146,7 @@ there is judged as sampled and named.
 | `check-lockfiles-are-complete.mjs` | Every tracked Cargo.lock is complete for its manifests: `cargo metadata --locked` resolves it without wanting to write it. |
 | `check-log-arguments-are-cheap-in-rust.mjs` | Work whose only consumer is a log line must be behind `log_enabled!`. |
 | `check-mac-runner-is-fork-safe.mjs` | No fork's pull request can run on the self-hosted Mac runners. |
+| `check-media-selects-by-id.mjs` | The agent's media code chooses a channel, a session or a window by its identity, in one place each. |
 | `check-message-storage-has-one-owner.mjs` | A room's message keys are built in exactly one module. |
 | `check-modules-match-lockfile.mjs` | The installed node_modules matches package-lock.json, before any gate runs against it. |
 | `check-network-fetches-are-bounded.mjs` | A retry bounds failures. |

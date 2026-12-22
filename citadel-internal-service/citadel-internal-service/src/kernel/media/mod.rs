@@ -21,6 +21,7 @@
 //! resource of the peer connection: sessions borrow them and hand them back,
 //! so the second and every later call on the same connection can still open.
 
+mod binding;
 #[cfg(test)]
 mod delivers_tests;
 pub(crate) mod lane;
@@ -31,14 +32,17 @@ pub(crate) mod pump;
 mod pump_restart_tests;
 mod send_queue;
 mod sender_restart;
+pub(crate) mod tagged_offer;
 #[cfg(test)]
 mod tests;
 mod udp_state;
 
+pub use binding::Binding;
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
-pub use live_offer::{ended, first_live, live_halves, Halves};
+pub use live_offer::{ended, live_halves, Halves};
 pub use outbound::{FragmentSink, MediaOutbound, Outgoing};
 pub use send_queue::Pushed;
+pub use tagged_offer::{belongs, OfConnection, Offers};
 pub use udp_state::{LateOffer, UdpState};
 
 use citadel_internal_service_types::InternalServiceResponse;
@@ -94,6 +98,8 @@ pub struct MediaSession<S> {
     /// uuid means the browser reconnected; the old session can no longer
     /// deliver inbound frames and must be rebuilt, not confirmed.
     owner: Uuid,
+    /// The connection the session's channel is of, and which session this is.
+    binding: Binding,
     shutdown: Option<oneshot::Sender<()>>,
     pump: Option<tokio::task::JoinHandle<Option<S>>>,
     /// Where inbound frames go, kept so the pump can be restarted on a new transport.
@@ -108,12 +114,14 @@ where
     /// Start pumping inbound media. Synchronous by design: with the halves in
     /// hand there is nothing to wait for, so callers can run this under the
     /// connection map lock and rule out open/close races entirely.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         outbound: MediaOutbound,
         udp_rx: S,
         cid: u64,
         peer_cid: u64,
         owner: Uuid,
+        binding: Binding,
         to_client: UnboundedSender<InternalServiceResponse>,
         media_lane: MediaLaneTx,
     ) -> Self {
@@ -126,10 +134,11 @@ where
             to_client.clone(),
             media_lane.clone(),
         ));
-        info!(target: "citadel", "[Media] session open cid={cid} peer_cid={peer_cid}");
+        info!(target: "citadel", "[Media] session open cid={cid} peer_cid={peer_cid} window={owner} binding={binding:?}");
         Self {
             outbound: Arc::new(Mutex::new(outbound)),
             owner,
+            binding,
             shutdown: Some(shutdown_tx),
             pump: Some(pump),
             to_client,
@@ -168,6 +177,10 @@ where
 
     pub fn owner(&self) -> Uuid {
         self.owner
+    }
+
+    pub fn binding(&self) -> Binding {
+        self.binding
     }
 
     /// False once the pump has exited — e.g. its client sender died on a
