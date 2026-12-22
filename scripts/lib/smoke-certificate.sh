@@ -17,7 +17,9 @@
     # run is not refused a month before expiry (run 44941697947) and an expired
     # certificate is refused by both.
     : "${MIN_CERT_DAYS:?MIN_CERT_DAYS is required: 30 for a published build, 0 for a dry run}"
-    CERT_END="$(echo | openssl s_client -connect "127.0.0.1:$PORT" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2 || true)"
+    # Read through PQ_HANDSHAKE: openssl s_client has no ML-KEM on most runners, and the agent
+    # admits nothing else.
+    CERT_END="$("$PQ_HANDSHAKE" cert-pem local.avarok.net "$PORT" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2 || true)"
     if [ -n "$CERT_END" ]; then
       DAYS="$(CERT_END="$CERT_END" python3 -c '
 import os, datetime

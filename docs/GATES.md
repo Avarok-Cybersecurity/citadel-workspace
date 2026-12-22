@@ -197,6 +197,7 @@ there is judged as sampled and named.
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
 | `check-third-party-images-are-pinned.mjs` | A third-party image in a compose file must name a version, not float. |
+| `check-tls-provider-is-aws-lc.mjs` | ring is compiled nowhere, and the browser's wasm carries neither ring nor aws-lc (docs/plans/aws-lc-rs.md). |
 | `check-token-contrast.mjs` | Every semantic foreground must clear WCAG AA on the surface it names. |
 | `check-transfer-cap-parity.mjs` | The inline-upload byte cap is declared in two languages and nothing bound them. |
 | `check-ui-browser-gates-shards.mjs` | Every step of the UI browser gates runs in exactly one of the job's shards. |

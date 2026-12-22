@@ -207,6 +207,17 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/control-request/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The vendored stun (citadel-protocol/vendor/stun: MESSAGE-INTEGRITY on aws-lc-rs, not ring)
+      # keeps upstream's tests, its MESSAGE-INTEGRITY known answers among them; no SDK workspace runs them.
+      - run: cargo test --locked --manifest-path citadel-protocol/vendor/stun/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # tools/pq-handshake: the TLS client scripts/smoke-agent.sh speaks to the agent through.
+      - run: cargo fmt --manifest-path tools/pq-handshake/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path tools/pq-handshake/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path tools/pq-handshake/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo fmt --manifest-path tools/coupon-admin/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --all-targets --manifest-path tools/coupon-admin/Cargo.toml -- -D warnings
@@ -787,6 +798,12 @@ jobs:
       - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
+      - name: ring is compiled nowhere, and the wasm packages carry no aws-lc
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Every TLS connection is post-quantum on aws-lc-rs (docs/plans/aws-lc-rs.md). A default
+        # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
+        # ours naming it; this judges what each lock compiles per release target.
+        run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs

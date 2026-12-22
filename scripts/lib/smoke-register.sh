@@ -31,7 +31,7 @@
     deserialize_failures() { grep -c "Failed to deserialize" "$WORK/agent.log" 2>/dev/null || echo 0; }
 
     before="$(deserialize_failures)"
-    python3 scripts/lib/ws-send.py local.avarok.net "$PORT" http://localhost:5291 \
+    "$PQ_HANDSHAKE" send local.avarok.net "$PORT" http://localhost:5291 \
       "$(envelope '"citadel.example.net:12400"' smoke_hostname 1)" >/dev/null || {
         echo "::error::could not send a Register frame to the packaged agent" >&2
         tail -20 "$WORK/agent.log" >&2; exit 1; }
@@ -52,7 +52,7 @@
     # understands nothing at all. So send one the agent MUST reject, and require
     # the counter to move.
     before="$(deserialize_failures)"
-    python3 scripts/lib/ws-send.py local.avarok.net "$PORT" http://localhost:5291 \
+    "$PQ_HANDSHAKE" send local.avarok.net "$PORT" http://localhost:5291 \
       "$(envelope 12400 smoke_control 2)" >/dev/null || true
     sleep 2
     after="$(deserialize_failures)"

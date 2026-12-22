@@ -1,5 +1,5 @@
 /** What Cloudflare's trace says of this browser's key exchange, and that it is read once. */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, type Mock } from 'vitest';
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { kexOfTrace, probeOnce, type BrowserKex } from '../browser-kex';
 
@@ -26,7 +26,7 @@ describe('the trace', () => {
 describe('the probe', () => {
   it('reads the trace once and records it', async () => {
     const store: ValueStore<BrowserKex> = createValueStore<BrowserKex>('test-kex', 'unknown');
-    const readTrace = vi.fn(async (): Promise<string | null> => trace('kex=X25519'));
+    const readTrace: Mock<() => Promise<string | null>> = vi.fn(async (): Promise<string | null> => trace('kex=X25519'));
     const probe: () => Promise<void> = probeOnce({ readTrace, report: vi.fn() }, store);
     await Promise.all([probe(), probe()]);
     await probe();
@@ -40,7 +40,7 @@ describe('the probe', () => {
     expect(none.get()).toBe('unknown');
 
     const failed: ValueStore<BrowserKex> = createValueStore<BrowserKex>('test-kex-failed', 'unknown');
-    const report = vi.fn();
+    const report: Mock<(what: string, error: unknown) => void> = vi.fn();
     await probeOnce({ readTrace: async (): Promise<string | null> => { throw new Error('offline'); }, report }, failed)();
     expect(failed.get()).toBe('unknown');
     expect(report).toHaveBeenCalledTimes(1);
