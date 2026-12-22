@@ -4009,8 +4009,11 @@ jobs:
     # 2026-10-22 when the mirror ran at ~40 KB/s. Here they have a budget of their own: the
     # build reaches them as the production-dist artifact, so nothing is built twice and they
     # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6.
+    # 28, not 20: the job ran ~15 minutes on master (merge-queue runs, 2026-12-22), and
+    # check:sign-in-keeps-destination adds ~5 (64 page loads, Chromium and WebKit); at 20 the
+    # first run with it was cancelled one step later (run 51133993180).
     needs: production-build
-    timeout-minutes: 20
+    timeout-minutes: 28
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
