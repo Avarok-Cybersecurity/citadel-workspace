@@ -100,7 +100,7 @@ pub async fn answer(
         PushRequest::Key => match wake_verifying_key {
             Some(wake_verifying_key) => WorkspaceProtocolResponse::PushKey {
                 application_server_key: host.application_server_key(),
-                wake_verifying_key: wake_verifying_key.to_string(),
+                wake_verifying_key: Some(wake_verifying_key.to_string()),
             },
             None => unavailable(NO_WAKE_KEY),
         },
