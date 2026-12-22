@@ -600,7 +600,7 @@ jobs:
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
       - name: Place the committed WASM glue the agent client imports
-        # The bundle build below resolves it; production-build gets it from the Docker sync.
+        # The bundle build below resolves it; production-bundle gets it from the Docker sync.
         run: scripts/place-committed-wasm-glue.sh
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
@@ -717,7 +717,7 @@ jobs:
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
       - name: Place the committed WASM glue the agent client imports
-        # The bundle build below resolves it; production-build gets it from the Docker sync.
+        # The bundle build below resolves it; production-bundle gets it from the Docker sync.
         run: scripts/place-committed-wasm-glue.sh
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
@@ -852,7 +852,7 @@ jobs:
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
       - name: Place the committed WASM glue the agent client imports
-        # The bundle build below resolves it; production-build gets it from the Docker sync.
+        # The bundle build below resolves it; production-bundle gets it from the Docker sync.
         run: scripts/place-committed-wasm-glue.sh
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
@@ -2863,7 +2863,7 @@ jobs:
     # (scripts/ci-integration-batch.sh says how, and why that is the state a job of its own gave a
     # spec). It was one job per spec: fifty jobs, each ~12 minutes of setup for ~2 of test (run
     # 47822819124: 742 runner-minutes for 120 of tests), and a single PR filled the org's 20-job pool.
-    name: Integration Tests - batch ${{ matrix.batch }}/4
+    name: Integration Tests - batch ${{ matrix.batch }}/6
     # The integration helpers run docker compose only when a run opts in, and only against the project
     # named here, never one derived from a directory (integration-tests/src/lib/compose-guard.ts): a test
     # runner started anywhere else cannot recreate a developer's stack. The name is the one compose derives
@@ -2888,19 +2888,21 @@ jobs:
     # ~25 jobs instead of 74.
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, integration-stack]
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. A batch is ~40 minutes
-    # of specs and ~8 of setup; this leaves room for two specs that use their whole
+    # runner, and six hours before anyone learns anything. A batch is ~35 minutes
+    # of specs and ~10 of setup; this leaves room for two specs that use their whole
     # 25-minute budget, and it is not a target.
     timeout-minutes: 110
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        # Four batches, balanced on each spec's slowest test step over runs 47822819124,
-        # 47783984291 and 47781425159 plus ~0.75 minutes of stack restart: ~38-41 minutes of specs
-        # per batch, against ~8 of setup. Three batches would be ~53 minutes of specs each, over the
-        # hour; five would save little and add a runner. Every spec in the old one-job-per-spec
-        # matrix is in exactly one batch (scripts/lib/ci-commands.test.mjs and
+        # Six batches, balanced (longest first, onto the lightest batch) on each spec's slowest
+        # time in the batch summaries of merge-queue runs 49511652420, 49436470006 and
+        # 49322543483, restart included: 198 spec-minutes, ~32-35 per batch against ~10 of setup.
+        # Four batches had grown to 45-52 minutes of specs, and the slowest batch ended every run.
+        # The two extra runners start ~35 minutes in, when the tier-1 fan-out has drained to ~17
+        # jobs, so a run still peaks at the 20-job fan-out and not here. Every spec in the old
+        # one-job-per-spec matrix is in exactly one batch (scripts/lib/ci-commands.test.mjs and
         # scripts/compare-ci-commands.mjs hold that), and each line names the specs it runs.
         #
         # Why some specs are here at all, from the matrix this replaced: the tree specs (validator,
@@ -2912,13 +2914,17 @@ jobs:
         # several windows (agent 0.8.6); apps-compute-pool is Compute Pool between two members.
         include:
           - batch: 1
-            tests: test:crud test:file-transfer test:hard-disconnect test:p2p-types test:settings-controls test:directory-actions test:group-extended test:misc test:hierarchy-nav test:tree-permissions test:tree-move test:room-chat test:reconnect-c2s
+            tests: test:hard-disconnect test:file-transfer test:reconnect-p2p-only test:files-extended test:admin-modal test:tree-structure test:permissions test:notifications
           - batch: 2
-            tests: test:prev-sessions test:offline test:permissions test:tree-validator test:tree-cascade test:tree-deep test:tree-custom-types test:directory test:notifications test:peer-group test:native-file-picker test:apps-compute-pool
+            tests: test:apps-compute-pool test:multi-window test:live-doc test:p2p-types test:settings test:directory-actions test:tree-validator test:p2p
           - batch: 3
-            tests: test:p2p test:live-doc test:group test:topbar test:files-extended test:tree-structure test:chat-settings test:settings test:revfs:server test:reconnect-p2p-only test:reconnect-one-c2s test:reconnect-both-c2s test:reconnect-p2p-one-c2s
+            tests: test:peer-group test:offline test:reconnect-c2s test:prev-sessions test:topbar test:mdx-content test:group-extended test:tree-deep
           - batch: 4
-            tests: test:group-multiuser test:admin-modal test:security test:member-mgmt test:mdx-content test:account-mgmt test:file-manager test:workspace-init test:revfs:peer test:office-chat test:reconnect-chat-level test:multi-window
+            tests: test:reconnect-both-c2s test:reconnect-one-c2s test:file-manager test:group test:security test:account-mgmt test:revfs:server test:tree-cascade
+          - batch: 5
+            tests: test:reconnect-chat-level test:room-chat test:native-file-picker test:chat-settings test:member-mgmt test:workspace-init test:settings-controls test:tree-custom-types test:crud
+          - batch: 6
+            tests: test:reconnect-p2p-one-c2s test:office-chat test:revfs:peer test:hierarchy-nav test:misc test:directory test:tree-permissions test:tree-move test:group-multiuser
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -3323,29 +3329,21 @@ jobs:
             citadel-workspaces/integration-tests/playwright-report/
             citadel-workspaces/integration-tests/test-results/
 
-  production-build:
-    name: Production Docker Build
-    # The cheap checks first. Measured: of five recent red runs, two failed ONLY in
-    # 1-3 minute jobs (a lint, a crate-coverage gate) while seventy Docker jobs ran to
-    # completion behind them -- about 1,250 runner-minutes spent proving nothing, in a
-    # pool this repository shares with two others. Costs the green path a few minutes.
-    # The CHEAP gates, all of them.
-    #
-    # This listed only crate-coverage, lint and typecheck, so a red `clippy` or
-    # `fmt` still ran the whole Docker matrix -- 55 jobs, ~1,230 runner-minutes,
-    # for a change that could not merge. That happened three times in one day,
-    # each on a trivial `-D warnings` lint: a needless borrow, a dead-code gate,
-    # an unused import.
-    #
-    # Measured: a full parent run is ~1,281 runner-min and the integration
-    # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
-    # ~25 jobs instead of 74.
+  production-bundle:
+    name: Production bundle - build and its gates
+    # The production bundle, its gates, and the production-dist artifact production-bundle-browser
+    # drives Chromium against. It was the first half of production-build, so the browser gates waited
+    # for that job's ~29-minute image build, which they do not use (.dockerignore drops dist/; each
+    # image builds its own bundle): ~35 minutes in, plus 38 for production-build, plus 14 here, ended
+    # the run after the integration batches. Same steps, same gates; the bundle is still built once,
+    # and the browser gates now start ~10 minutes after it instead of ~38. The setup steps are
+    # production-build's, comments included; the WASM sync makes the glue the bundle embeds, and
+    # production-build keeps its own so the images build from the tree they always did.
+    # The cheap gates first, as production-build: this job starts Docker.
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests]
     if: contains(fromJSON(needs.tier.outputs.groups), 'bundle')
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 26m; this is generous headroom over it, not a target.
-    timeout-minutes: 55
+    # Setup ~4 minutes, the WASM sync ~3, the bundle and its gates ~4.
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -3490,6 +3488,112 @@ jobs:
         # visible before it trips.
         run: npm run check:lighthouse
         working-directory: citadel-workspaces
+      - name: Dump the WASM sync's logs on failure
+        # The sync is the one container this job starts; a red step above is often its output.
+        if: failure()
+        run: docker compose logs sync-wasm-client 2>&1 | tail -200
+
+  production-build:
+    name: Production Docker Build
+    # The cheap checks first. Measured: of five recent red runs, two failed ONLY in
+    # 1-3 minute jobs (a lint, a crate-coverage gate) while seventy Docker jobs ran to
+    # completion behind them -- about 1,250 runner-minutes spent proving nothing, in a
+    # pool this repository shares with two others. Costs the green path a few minutes.
+    # The CHEAP gates, all of them.
+    #
+    # This listed only crate-coverage, lint and typecheck, so a red `clippy` or
+    # `fmt` still ran the whole Docker matrix -- 55 jobs, ~1,230 runner-minutes,
+    # for a change that could not merge. That happened three times in one day,
+    # each on a trivial `-D warnings` lint: a needless borrow, a dead-code gate,
+    # an unused import.
+    #
+    # Measured: a full parent run is ~1,281 runner-min and the integration
+    # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
+    # ~25 jobs instead of 74.
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests]
+    if: contains(fromJSON(needs.tier.outputs.groups), 'bundle')
+    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
+    # runner, and six hours before anyone learns anything. The longest observed
+    # here is 26m; this is generous headroom over it, not a target.
+    timeout-minutes: 55
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      # BEFORE the sync container runs, not after.
+      #
+      # The sync mounts named volumes over three node_modules directories. On a
+      # fresh checkout those directories do not exist, so Docker CREATES each
+      # mount point — as root — inside the bind-mounted source tree. A later
+      # `npm ci` then cannot write into them: EACCES on mkdir .../@types.
+      #
+      # Running the install first means the directories already exist and are
+      # owned by the runner; Docker mounts over them and the host ownership
+      # underneath is untouched. This passed locally either way, because a
+      # developer checkout already has node_modules — the difference only shows
+      # on a clean one.
+      - name: Set up Node for the image smoke and the deploy gates
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
+          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
+          # and this workflow runs it in dozens of jobs per push.
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install workspace dependencies for the gates
+        run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
+      - name: Create the sync's mount points before Docker does
+        # Docker creates a missing bind/volume mount point itself, as ROOT,
+        # inside the source tree. `npm ci` happens to create the node_modules
+        # ones; nothing creates dist/, so the sync_ui_dist volume made the
+        # daemon create a root-owned citadel-workspaces/dist — and the
+        # production build could then not write its own service worker into it:
+        #   EACCES: permission denied, open '.../dist/sw.js'
+        #
+        # Creating them here means they already exist and belong to the runner;
+        # Docker mounts over them and the ownership underneath is untouched.
+        # This cannot be reproduced on macOS, where the daemon does not recreate
+        # missing mount points at all — which is why it took a CI run to see.
+        run: |
+          # EVERY volume-backed path in the sync service, not just the one that
+          # failed. npm ci creates the workspace node_modules today, but npm
+          # hoists — a workspace whose dependencies all hoist to the root gets no
+          # local node_modules, and the daemon would then create that mount
+          # point as root exactly as it did for dist/. Listing them all costs
+          # nothing and closes the class rather than the instance.
+          mkdir -p citadel-workspaces/dist
+          mkdir -p citadel-workspaces/node_modules
+          mkdir -p citadel-internal-service/typescript-client/node_modules
+          mkdir -p citadel-workspace-client-ts/node_modules
+          mkdir -p citadel-workspaces/integration-tests/node_modules
+      - name: Pull base images (retried)
+        # A base-image manifest pull is a network fetch that happens before any
+        # RUN, so the retry gate on RUN fetches cannot see it. A run died on a
+        # 502 from registry-1.docker.io resolving `FROM rust:1.92.0` and took
+        # test:tree-permissions with it -- a red job with no test signal, the
+        # same shape as the failure that gate was written for.
+        run: ./scripts/pull-base-images.sh
+      - name: Generate WASM artifacts (required for UI production build)
+        # The UI production build embeds the wasm-pack generated
+        # `citadel_internal_service_wasm_client.js` (and the matching
+        # .wasm binary). Those artifacts are NOT git-tracked — they
+        # land in citadel-internal-service/typescript-client/ via the
+        # `sync-wasm-client` one-shot container that ships in
+        # docker-compose.yml. Without it, the Vite production build
+        # fails to resolve `../citadel_internal_service_wasm_client.js`
+        # from `dist/InternalServiceWasmClient.js`.
+        # Its own budget so a stall fails the step and the failure dumps run;
+        # a job timeout would cancel and skip them. Observed maximum 7 minutes.
+        timeout-minutes: 20
+        env:
+          WORKSPACE_MASTER_PASSWORD: 'ci-prod-build'
+          INTERNAL_SERVICE_PORT: '12345'
+        run: docker compose up --build --exit-code-from sync-wasm-client sync-wasm-client
 
       - name: Build Production Images (server + internal-service + ui)
         run: |
@@ -4008,8 +4112,9 @@ jobs:
     # ~6 more after a Chromium install from the Azure apt mirror, which took 11.5 minutes on
     # 2026-10-22 when the mirror ran at ~40 KB/s. Here they have a budget of their own: the
     # build reaches them as the production-dist artifact, so nothing is built twice and they
-    # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6.
-    needs: production-build
+    # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6. The build is
+    # production-bundle's now, so these start when the bundle exists, not after the image build.
+    needs: production-bundle
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
@@ -4025,7 +4130,7 @@ jobs:
         run: npm ci
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
-      - name: Take the build production-build made
+      - name: Take the build production-bundle made
         uses: actions/download-artifact@v4
         with:
           name: production-dist
@@ -4244,7 +4349,12 @@ jobs:
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
     name: Agent suite
-    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    # Not behind wasm-rebuild-diff: that ~16-minute rebuild is not a cheap gate, and the suite's
+    # macOS leg (a ~30-49 minute compile, then ~11 of tests) ended at the same minute as the last
+    # integration batch once the batches went to six (run 49602809609: 77.7 vs 75.8). A red
+    # rebuild still fails the run through all-green; this only lets the Mac start at ~8 minutes,
+    # when ~5 jobs are running, instead of in the 20-job fan-out at 16.
+    needs: [tier, fast-gates, clippy, app-sdk]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'agent-suite') }}
     uses: ./.github/workflows/agent.yml
     secrets:
@@ -4295,6 +4405,7 @@ jobs:
       - ui-browser-gates
       - integration-tests
       - playwright-tests
+      - production-bundle
       - production-build
       - production-bundle-browser
       - integration-stack
