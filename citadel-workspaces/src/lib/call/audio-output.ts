@@ -27,12 +27,21 @@ export function canChooseOutput(proto: object | undefined): boolean {
   return proto !== undefined && 'setSinkId' in proto;
 }
 
-/** Outputs as a person reads them: the default first, unnamed devices numbered rather than blank. */
-export function outputsOf(devices: readonly Pick<MediaDeviceInfo, 'kind' | 'deviceId' | 'label'>[]): AudioOutput[] {
+export type DeviceListing = readonly Pick<MediaDeviceInfo, 'kind' | 'deviceId' | 'label'>[];
+
+/**
+ * Devices of `kind` as a person reads them: the system default first (id ''), then each device
+ * once, unnamed ones numbered rather than blank. 'default' is the browser's alias of one of them.
+ */
+export function devicesOf(devices: DeviceListing, kind: MediaDeviceKind, defaultLabel: string, unnamed: string): AudioOutput[] {
   const named: AudioOutput[] = devices
-    .filter((d): boolean => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== '')
-    .map((d, i: number): AudioOutput => ({ id: d.deviceId, label: d.label || `Speaker ${i + 1}` }));
-  return [{ id: '', label: DEFAULT_OUTPUT_LABEL }, ...named];
+    .filter((d): boolean => d.kind === kind && d.deviceId !== 'default' && d.deviceId !== '')
+    .map((d, i: number): AudioOutput => ({ id: d.deviceId, label: d.label || `${unnamed} ${i + 1}` }));
+  return [{ id: '', label: defaultLabel }, ...named];
+}
+
+export function outputsOf(devices: DeviceListing): AudioOutput[] {
+  return devicesOf(devices, 'audiooutput', DEFAULT_OUTPUT_LABEL, 'Speaker');
 }
 
 export async function listOutputs(port: MediaDevicesPort): Promise<AudioOutput[]> {

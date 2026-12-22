@@ -2526,6 +2526,13 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      - name: Silent-microphone notice fits and moves nothing
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:silent-mic
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
       # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
       - name: Device pairing

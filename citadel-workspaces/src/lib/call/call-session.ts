@@ -5,7 +5,7 @@
  * closed) in one place.
  */
 
-import { stopStream } from './media-capture';
+import { stopStream, type CaptureFailure } from './media-capture';
 import type { CallSessionCallbacks } from './call-session-callbacks';
 export type { CallSessionCallbacks };
 import { makeCaptureHost } from './session-capture-host';
@@ -20,19 +20,19 @@ import { CapturePump } from './capture-pump';
 import { ScreenShare } from './screen-share';
 import type { VideoQuality } from './video-quality';
 import { startLocalCapture } from './session-start';
+import { acquireMicrophone, switchMicrophone } from './microphone-switch';
 import type { ConnectionQuality } from '@/components/call/ParticipantTile';
-
+import { createAudioLevelReporter, type AudioLevelReporter } from './session-audio-levels';
 
 /** Decode fallback when a peer never announced its send codec (older client). */
 const LEGACY_DECODE_CODEC: "vp09.00.31.08" = 'vp09.00.31.08';
-
-import { createAudioLevelReporter, type AudioLevelReporter } from './session-audio-levels';
 
 export class CallSession {
   private readonly levels: AudioLevelReporter =
     createAudioLevelReporter(
       (s: boolean): void => this.callbacks.onSpeakingChanged(s),
-      (level, format): void => this.callbacks.stats.microphone(level, format),
+      // A track this app disabled is its mute (use-call-media-toggles): silent by design.
+      (level, format): void => this.callbacks.stats.microphone(level, format, Date.now(), this.localStream?.getAudioTracks()[0]?.enabled === false),
     );
 
   private localStream: MediaStream | null = null;
@@ -54,7 +54,7 @@ export class CallSession {
     this.receivers = new ReceiverPool({
       onStreamsChanged: callbacks.onStreamsChanged,
       onNeedKeyframe: callbacks.onNeedKeyframe,
-      onAudioDecoded: (peer: bigint): void => callbacks.stats.audioDecoded(peer),
+      onAudioDecoded: (peer: bigint, level: number | null): void => callbacks.stats.audioDecoded(peer, level, Date.now()),
       onAudioDecodeError: (peer: bigint, message: string): void => callbacks.stats.audioDecodeFailed(peer, message),
       fallbackCodec: (): "av01.0.05M.08" | "vp09.00.31.08" | "avc1.42E01F" => this.sender.getCodec() ?? LEGACY_DECODE_CODEC,
     });
@@ -169,6 +169,15 @@ export class CallSession {
 
   /** Force the next video frame to be a keyframe, at a peer's request. */
   requestKeyframe(track: number): void { this.sender.requestKeyframe(track); }
+
+  /** Take sound from another microphone without leaving the call; see microphone-switch. */
+  switchMicrophone(deviceId: string): Promise<CaptureFailure | null> {
+    return switchMicrophone(deviceId, { isClosed: () => this.closed, stream: () => this.localStream, pump: () => this.pump,
+      onTrackEnded: (track) => this.handleTrackEnded(track), acquire: acquireMicrophone });
+  }
+
+  /** The microphone's track, or null with no microphone; for the health readout. */
+  microphoneTrack(): MediaStreamTrack | null { return this.localStream?.getAudioTracks()[0] ?? null; }
 
   /** A fresh audio encoder from the next block: part of "Fix audio". */
   restartAudio(): void { this.sender.restartAudio(); }
