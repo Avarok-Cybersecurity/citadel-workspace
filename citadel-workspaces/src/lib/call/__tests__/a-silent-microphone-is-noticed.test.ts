@@ -148,7 +148,7 @@ describe('the call health readout', () => {
     const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
     const now: number = seconds(stats, 0, 8_000, ZERO, false, ZERO);
     const text: string = diagnosticsText({ at: now, snapshot: stats.snapshot(now), playback: new Map([[BOB, 'playing']]),
-      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null }, { peerMuted: (): boolean => false }, 'Chrome 159', (): string[] => []);
+      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null }, { peerMuted: (): boolean => false }, 'Chrome 159');
     expect(text).toContain('level 0.0e+0, 1 s peak 0.0e+0 (silent)');
     expect(text).toContain(`  - ${SILENT_MICROPHONE_TEXT}`);
     expect(text).toContain("peer 1's sound arrives here, but it is silent");
@@ -163,7 +163,7 @@ describe('the diagnostics on the microphone track', () => {
     const text: string = diagnosticsText({ at: 1000, snapshot: stats.snapshot(1000), playback: new Map(), carrier: { leader: true, session: 1n },
       videoCodec: null, audioRoute: 'track-transforms',
       microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: true, readyState: 'live', channelCount: 2, echoCancellation: true } },
-    { peerMuted: (): boolean => false }, 'Chrome 159', (): string[] => []);
+    { peerMuted: (): boolean => false }, 'Chrome 159');
     expect(text).toContain('Microphone track: live, enabled, muted by the browser or system, 2 ch, echo cancellation on');
     expect(text).not.toContain('a1b2c3-device-id');
   });

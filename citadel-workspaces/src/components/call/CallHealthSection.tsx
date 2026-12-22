@@ -10,12 +10,10 @@ import type { CallHealth, CallHealthReading } from '@/lib/call/call-health';
 import { healthHints, type HealthHint, type MuteStates } from '@/lib/call/call-health-hints';
 import { HINT_HYSTERESIS, NO_STEADY_HINTS, nextSteadyHints, type SteadyHints } from '@/lib/call/steady-hints';
 import { browserLabel, diagnosticsText } from '@/lib/call/call-diagnostics-text';
-import { callIdentity } from '@/lib/call/identity/call-identity';
-import { agentWords, identityLines } from '@/lib/call/identity/identity-text';
-import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { useCallHealthReading } from './use-call-health-reading';
 import { CallHealthNotice } from './CallHealthNotice';
 import { CallElsewhereNotice } from './CallElsewhereNotice';
+import { withCallIdentity } from './identity-diagnostics';
 import { CallHealthDialog } from './CallHealthDialog';
 
 /** Fetched when a person asks to choose, not with every call. */
@@ -45,14 +43,15 @@ export function CallHealthSection({ call, live, open, onOpenChange }: CallHealth
   const fix: () => Promise<void> = useCallback(async (): Promise<void> => { await health()?.fixAudio(); }, [health]);
   const diagnostics: () => string = useCallback((): string => {
     const current: CallHealth | null = health();
-    return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, mutes, browserLabel(navigator.userAgent), (peers) => identityLines(callIdentity, agentWords(agentMode.get()), peers));
+    return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, mutes, browserLabel(navigator.userAgent));
   }, [health, reading, mutes]);
   return (
     <>
       {live && <CallElsewhereNotice />}
       {live && <CallHealthNotice hints={steady.shown} onFix={(): void => void fix()} onDetails={(): void => onOpenChange(true)}
         renderChooser={(): JSX.Element => <Suspense fallback={null}><MicrophoneChooser /></Suspense>} />}
-      <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={steady.shown} nameOf={nameOf} onFix={fix} diagnostics={diagnostics} />
+      <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={steady.shown} nameOf={nameOf} onFix={fix}
+        diagnostics={(): string => withCallIdentity(diagnostics(), reading)} />
     </>
   );
 }

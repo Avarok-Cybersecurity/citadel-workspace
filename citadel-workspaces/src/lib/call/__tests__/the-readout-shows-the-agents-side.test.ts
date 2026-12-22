@@ -19,7 +19,7 @@ function textOf(snapshot: HealthSnapshot, at: number): string {
   const reading: CallHealthReading = {
     at, snapshot, playback: new Map(), carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null,
   };
-  return diagnosticsText(reading, { peerMuted: (): boolean => false }, 'Chrome 159', (): string[] => []);
+  return diagnosticsText(reading, { peerMuted: (): boolean => false }, 'Chrome 159');
 }
 
 describe('the agent\'s side of a leg in the readout', () => {
