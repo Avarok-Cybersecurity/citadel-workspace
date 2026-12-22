@@ -18,6 +18,7 @@ import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
 import type { CallHealth } from '@/lib/call/call-health';
 import { announceDeclinedWhileBusy, busyNoticeChoices } from './busy-notice';
+import { loadCallRuntime } from './call-runtime-modules';
 import type { CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
@@ -31,13 +32,7 @@ interface UseCallRuntimeParams {
   setCaptureFailure: Dispatch<SetStateAction<CaptureFailure | null>>;
 }
 
-export function useCallRuntime({
-  selfCid,
-  senderConfig,
-  setCall,
-  setStreamsVersion,
-  setCaptureFailure,
-}: UseCallRuntimeParams): { managerRef: MutableRefObject<CallManager | null>; sessionRef: MutableRefObject<CallSession | null>; healthRef: MutableRefObject<CallHealth | null>; teardown: () => void; ensureManager: () => Promise<CallManager | null>; ensureSession: () => Promise<CallSession>; } {
+export function useCallRuntime({ selfCid, senderConfig, setCall, setStreamsVersion, setCaptureFailure }: UseCallRuntimeParams): { managerRef: MutableRefObject<CallManager | null>; sessionRef: MutableRefObject<CallSession | null>; healthRef: MutableRefObject<CallHealth | null>; teardown: () => void; ensureManager: () => Promise<CallManager | null>; ensureSession: () => Promise<CallSession>; } {
   const managerRef: MutableRefObject<CallManager | null> = useRef<CallManager | null>(null);
   /** In-flight construction, so two callers cannot each build a manager. */
   const managerPromiseRef: MutableRefObject<Promise<CallManager | null> | null> = useRef<Promise<CallManager | null> | null>(null);
@@ -95,7 +90,7 @@ export function useCallRuntime({
     const builtFor: bigint = selfCid;
     managerCidRef.current = builtFor;
     const build: Promise<CallManager | null> = (async (): Promise<CallManager | null> => {
-      const [{ localCapabilities }, { createCallHealth }, { CallManager }] = await Promise.all([import('@/lib/call/codec-support'), import('./call-health-deps'), import('@/lib/call/call-manager')]);
+      const [{ localCapabilities }, { createCallHealth }, { CallManager }] = await loadCallRuntime();
       const capabilities: CallCodecCapabilities = await localCapabilities();
       const callHealth: CallHealth = (healthRef.current ??= createCallHealth(() => sessionRef.current, builtFor));
       const manager: CallManager = new CallManager({
