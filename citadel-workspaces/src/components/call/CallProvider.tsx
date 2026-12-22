@@ -7,6 +7,7 @@ import { adoptPeerCodecs, syncNegotiatedCodecs } from '@/lib/call/codec-sync';
 import type { CallHome, CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import { useCallRuntime } from './use-call-runtime';
+import { loadCallRuntime, useWarmCallRuntime, whenIdle } from './call-runtime-modules';
 import type { CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { useInboundMedia } from './use-inbound-media';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
@@ -77,6 +78,9 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     setStreamsVersion,
     setCaptureFailure,
   });
+
+  // In hand before a call arrives, so that no invite waits for a download (call-runtime-modules.ts).
+  useWarmCallRuntime(selfCid, whenIdle, loadCallRuntime);
 
   // Inbound call control.
   useEffect(() => {
