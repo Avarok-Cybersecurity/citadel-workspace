@@ -88,7 +88,7 @@ describe('Chrome’s local-network permission', () => {
     expect(permissionDialogRequested.get()).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Citadel Agent blocked by Chrome' }));
     expect(permissionDialogRequested.get()).toBe(true);
-    const signals: ProblemSignals = { transport: 'worker', loopback: 'denied', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null };
+    const signals: ProblemSignals = { transport: 'worker', loopback: 'denied', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null, browserKex: 'unknown' };
     expect(resolveConnectionState(signals).kind).toBe('permission-denied');
   });
 });
