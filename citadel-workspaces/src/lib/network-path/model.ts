@@ -9,6 +9,7 @@ import type {
   NodePlatform, NodePresence, PathCategory, PathSelection, PathWarning, RouteHop, SelectionReason, UsageClass, WeightSource,
 } from 'citadel-internal-service-wasm-client';
 import type { WebTransportCapability } from './web-transport';
+import type { NodeReach } from './reach';
 
 export type { WebTransportCapability, WebTransportState } from './web-transport';
 export type {
@@ -48,6 +49,8 @@ export type GraphNode = Pick<NetworkTopologicalNode<LinkWeight>, 'x' | 'y' | 'z'
   webTransport: WebTransportCapability | null;
   /** A peer's current route's figures past each class's floor, as the agent judged them; empty otherwise. */
   breaches: ReadonlyMap<TrafficClass, FloorBreachReport>;
+  /** How it is reached (reach.ts): what its tag says, read by every view of the node. */
+  reach: NodeReach;
 };
 
 export interface GraphEdge {

@@ -119,6 +119,7 @@ impl<R: Ratchet> Sources<R> {
                     .and_then(|o| o.stages.iter().rev().find_map(|s| s.result.err()))
                     .map(|f| format!("{f:?}")),
                 in_call: in_call.contains(peer_cid),
+                webrtc: cell.on_webrtc(),
             })
             .collect();
         drop(usernames);

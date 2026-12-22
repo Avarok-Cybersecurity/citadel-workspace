@@ -1,8 +1,8 @@
 //! A proven WebRTC route's part in volunteer relaying, for a pair whose volunteer slot holds a
 //! link (both ends at `PEER_RELAY_SINCE`): its datagrams are framed as a QUIC route's are, it
 //! becomes the pair's leg while it is the current route, and its probes time it, so the
-//! volunteer's directory sees a measured leg. For any other pair nothing here changes a byte or a
-//! reading: the datagrams pass through untouched and no probe is timed.
+//! volunteer's directory sees a measured leg. For any other pair nothing here changes a byte: the
+//! datagrams pass through untouched. Every pair's current WebRTC route is timed (`timed_cell`).
 
 use std::collections::VecDeque;
 
@@ -105,16 +105,26 @@ impl ProbeTimes {
     }
 }
 
-/// Folds `rtt` into the pair's estimate, if `route_id` is still its route and it holds a link.
+/// Folds `rtt` into the pair's estimate, if `route_id` is still its route.
 pub(super) fn observe_rtt<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     peer_cid: u64,
     route_id: u64,
     rtt: Duration,
 ) {
-    if let Some((Some(_), cell, true)) = pair_of(session, peer_cid, route_id) {
+    if let Some(cell) = timed_cell(pair_of(session, peer_cid, route_id)) {
         let _ = cell.observe_rtt(rtt);
     }
+}
+
+/// The cell a probe's round trip goes to: the pair's, while the probed route is its current one,
+/// with a volunteer link or without. A WebRTC route has no QUIC counters, so its probes are its
+/// only measure. Found live: a browser's healthy direct route read "not measured yet", because
+/// only a pair holding a volunteer link was timed.
+pub(super) fn timed_cell(
+    pair: Option<(Option<VolunteerLink>, P2pPathCell, bool)>,
+) -> Option<P2pPathCell> {
+    pair.and_then(|(_, cell, current)| current.then_some(cell))
 }
 
 #[cfg(test)]

@@ -2,7 +2,18 @@
 
 use citadel_io::time::{Duration, Instant};
 
-use super::ProbeTimes;
+use super::{timed_cell, ProbeTimes};
+use crate::proto::peer::p2p_path::P2pPathCell;
+
+/// A pair with no volunteer link (a browser and a native node, directly) is timed too, while the
+/// probed route is the current one; a route that is not current is not.
+#[test]
+fn a_pair_without_a_volunteer_link_is_timed_on_its_current_route() {
+    let cell = P2pPathCell::server_relayed();
+    assert!(timed_cell(Some((None, cell.clone(), true))).is_some());
+    assert!(timed_cell(Some((None, cell, false))).is_none());
+    assert!(timed_cell(None).is_none());
+}
 
 #[test]
 fn an_answer_is_timed_from_its_own_probe() {

@@ -150,6 +150,7 @@ fn attach<R: Ratchet, T: PlatformOps>(
         .is_some_and(|remote| remote.route_id == route.route_id);
     if is_current {
         endpoint.p2p_path.set(route.path);
+        endpoint.p2p_path.mark_webrtc();
     }
     Ok(())
 }

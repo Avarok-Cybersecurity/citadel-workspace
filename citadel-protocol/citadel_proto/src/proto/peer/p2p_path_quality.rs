@@ -48,6 +48,8 @@ struct RouteState {
     /// The largest datagram the route carries, as its transport last said (it changes with path
     /// MTU discovery); `None` until read, and on a route without datagrams.
     max_datagram: Option<usize>,
+    /// The route is a WebRTC data channel (a browser's direct route), not QUIC.
+    webrtc: bool,
 }
 
 impl Default for PathQuality {
@@ -80,6 +82,7 @@ impl PathQuality {
         state.relay = quality.relay;
         state.estimate = estimate;
         state.max_datagram = None;
+        state.webrtc = false;
         state.epoch = state.epoch.wrapping_add(1);
     }
 
@@ -123,6 +126,17 @@ impl P2pPathCell {
         let mut state = quality.state.lock();
         state.estimate.observe_rtt(now, sample);
         state.estimate.measurement(now).rtt.unwrap_or(sample)
+    }
+
+    /// Whether the current route is a WebRTC data channel rather than QUIC: what the network view
+    /// names its transport. Found live: one was labelled "UDP (hole-punched)".
+    pub fn on_webrtc(&self) -> bool {
+        self.quality().state.lock().webrtc
+    }
+
+    /// Marks the route just attached as a WebRTC data channel; the next attach clears it.
+    pub(crate) fn mark_webrtc(&self) {
+        self.quality().state.lock().webrtc = true;
     }
 
     /// The current route's largest datagram, as its sampler or its WebRTC leg last set it.
@@ -241,5 +255,18 @@ mod tests {
             Duration::from_millis(60)
         );
         assert_eq!(cell.smoothed_rtt(), Some(Duration::from_millis(60)));
+    }
+
+    /// A WebRTC route is named so until the next attach, which may be QUIC.
+    #[test]
+    fn a_webrtc_route_is_named_until_the_route_moves() {
+        let cell = P2pPathCell::server_relayed();
+        cell.set_attached(P2pRoute::Direct, RouteQuality::default());
+        assert!(!cell.on_webrtc(), "a QUIC route is not WebRTC");
+        cell.set_attached(P2pRoute::Direct, RouteQuality::default());
+        cell.mark_webrtc();
+        assert!(cell.on_webrtc());
+        cell.fall_back_to_server_relay();
+        assert!(!cell.on_webrtc());
     }
 }

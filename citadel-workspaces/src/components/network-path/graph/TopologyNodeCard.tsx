@@ -12,7 +12,7 @@ import { Cloud, HeartHandshake, Monitor, Waypoints } from '@/components/network-
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { cn } from '@/lib/utils';
-import { hopName, NAT_COPY, PLATFORM_COPY, WT_STATE_COPY } from '@/lib/network-path/copy';
+import { hopName, PLATFORM_COPY, reachCopy, WT_STATE_COPY, type TagCopy, type TagTone } from '@/lib/network-path/copy';
 import type { GraphNode } from '@/lib/network-path/model';
 
 export interface TopologyNodeData extends Record<string, unknown> {
@@ -41,7 +41,7 @@ const TILE: Record<GraphNode['kind'], string> = {
   transformer: 'bg-gradient-to-br from-primary to-primary-accent text-primary-foreground',
 };
 
-const NAT_TONE: Record<'ok' | 'hard' | 'plain', string> = {
+const NAT_TONE: Record<TagTone, string> = {
   ok: 'text-success-emphasis border-success-emphasis/45',
   hard: 'text-warning-emphasis border-warning-emphasis/50',
   plain: 'text-muted-foreground border-border',
@@ -71,7 +71,7 @@ function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> 
 function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Element {
   const { node: n, onPath, dimmed, chosen, phone } = data;
   const Icon: LucideIcon = iconOf(n);
-  const nat: (typeof NAT_COPY)[GraphNode['nat_behaviour']] = NAT_COPY[n.nat_behaviour];
+  const nat: TagCopy = reachCopy(n);
   const relayRibbon: boolean = n.kind === 'transformer' || n.kind === 'volunteer';
   const title: string = n.kind === 'me' ? `You · ${n.label}` : phone ? hopName(n.kind, n.label) : n.label;
   // A relay's or the server's platform says what its kind already does; a device's says which device.
@@ -102,7 +102,7 @@ function TopologyNodeCardInner({ data }: NodeProps<TopologyFlowNode>): JSX.Eleme
           <HeartHandshake className="h-[11px] w-[11px]" aria-hidden="true" />VOLUNTEER
         </span>
       )}
-      {!(phone && relayRibbon) && <span className={cn(TAG, 'right-[8px] bg-card', NAT_TONE[nat.tone])}>{nat.label}</span>}
+      {!(phone && relayRibbon) && <span data-testid="np-node-reach" title={nat.detail} className={cn(TAG, 'right-[8px] bg-card', NAT_TONE[nat.tone])}>{nat.label}</span>}
       {n.webTransport !== null && <WebTransportBadge wt={n.webTransport} />}
       <span className={cn('grid shrink-0 place-items-center rounded-[9px] transition-opacity duration-300', dimmed && 'opacity-[0.45]', phone ? 'h-[28px] w-[28px]' : 'h-[34px] w-[34px]', TILE[n.kind])}>
         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />

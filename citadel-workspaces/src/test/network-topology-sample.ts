@@ -19,12 +19,14 @@ export const SAMPLE_CIDS: Readonly<{ me: bigint; alex: bigint; sam: bigint; priy
 const P = (x: number, y: number, z: number): Coordinate => ({ x, y, z });
 const S = (p: Coordinate, kind: NodeKind, label: string, nat: NatBehaviour, platform: NodePlatform, region: string | null, operator: NodeOperator | null, cid: bigint | null): Spec =>
   ({ p, kind, label, nat, platform, region, operator, cid });
+// The server and relays carry `unknown` as the agent sends them (topology/nodes.rs: no NAT is
+// measured for a node this device dials at its public address).
 export const SPEC: Readonly<Record<string, Spec>> = {
   me: S(P(80, 340, 0), 'me', 'This Mac', 'cone', 'native_macos', null, null, SAMPLE_CIDS.me),
-  srv: S(P(80, 80, 1), 'workspace_server', 'Workspace server', 'public', 'hosted', 'EU-Central', 'workspace_host', null),
-  txe: S(P(540, 40, 1), 'transformer', 'Avarok relay 1', 'public', 'relay_turn', 'EU-West', 'avarok', null),
-  txu: S(P(660, 640, 1), 'transformer', 'Avarok relay 2', 'public', 'relay_turn', 'US-East', 'avarok', null),
-  turn: S(P(300, 640, 1), 'turn_relay', 'Cloudflare TURN', 'public', 'relay_turn', 'Anycast', 'third_party', null),
+  srv: S(P(80, 80, 1), 'workspace_server', 'Workspace server', 'unknown', 'hosted', 'EU-Central', 'workspace_host', null),
+  txe: S(P(540, 40, 1), 'transformer', 'Avarok relay 1', 'unknown', 'relay_turn', 'EU-West', 'avarok', null),
+  txu: S(P(660, 640, 1), 'transformer', 'Avarok relay 2', 'unknown', 'relay_turn', 'US-East', 'avarok', null),
+  turn: S(P(300, 640, 1), 'turn_relay', 'Cloudflare TURN', 'unknown', 'relay_turn', 'Anycast', 'third_party', null),
   jordan: S(P(500, 470, 1), 'volunteer', 'Jordan (volunteer)', 'cone', 'native_linux', null, null, SAMPLE_CIDS.jordan),
   alex: S(P(900, 200, 2), 'peer', 'Alex', 'cone', 'native_windows', null, null, SAMPLE_CIDS.alex),
   sam: S(P(900, 340, 2), 'peer', 'Sam', 'symmetric', 'browser', null, null, SAMPLE_CIDS.sam),

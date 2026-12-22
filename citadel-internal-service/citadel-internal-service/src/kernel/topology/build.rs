@@ -62,6 +62,8 @@ pub(crate) struct PeerView {
     pub(crate) nat: Option<NatClass>,
     pub(crate) failure: Option<String>,
     pub(crate) in_call: bool,
+    /// The direct route is a WebRTC data channel (a browser's), not hole-punched QUIC.
+    pub(crate) webrtc: bool,
 }
 
 /// Where a peer's route runs: the peer's node and the nodes between.
