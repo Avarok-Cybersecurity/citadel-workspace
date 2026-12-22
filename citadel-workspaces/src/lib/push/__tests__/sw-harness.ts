@@ -3,23 +3,35 @@
  * public/wake-seal/), run in a vm whose global is a fake ServiceWorkerGlobalScope, with Node's
  * WebCrypto and the real wake seal binary.
  *
- * Mocked, and why: the scope's registration, clients and caches (no browser here; the Playwright
- * check in scripts/check-pwa-push.mjs runs the same files in Chromium and WebKit), and IndexedDB
- * (Node has none): an in-memory store with the two calls device-wake-key.js makes, add-if-absent
- * and get, keeping values by reference as structured clone keeps a CryptoKey usable.
+ * Mocked, and why: the scope's registration (its PushManager included), clients and caches (no
+ * browser here; the Playwright check in scripts/check-pwa-push.mjs runs the same files in Chromium
+ * and WebKit), and IndexedDB (Node has none): in-memory stores, one per database name, with the
+ * calls the worker makes (get, add-if-absent, put, delete), keeping values by reference as
+ * structured clone keeps a CryptoKey usable.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { WAKE_KEY_MESSAGE_TYPE } from '../wake-key';
+import { PUSH_LIFECYCLE_DB } from '../lifecycle-store';
 
 export const ORIGIN: string = 'https://work.avarok.net';
 const PUBLIC: string = resolve(__dirname, '../../../../public');
 export const SEAL_BYTES: Uint8Array = readFileSync(resolve(PUBLIC, 'wake-seal/wake_seal.wasm'));
 
 export interface Shown { title: string; options: { body: string; tag: string; renotify: boolean; data: { notice: string | null } } }
-export interface FakeEvent { data?: { text: () => string } | { type: string } | null; notification?: { data: unknown; close: () => void }; ports?: { postMessage: (m: unknown) => void }[]; waitUntil: (p: Promise<unknown>) => void }
+export interface FakeEvent {
+  data?: { text: () => string } | { type: string } | null;
+  notification?: { data: unknown; close: () => void };
+  ports?: { postMessage: (m: unknown) => void }[];
+  /** `pushsubscriptionchange`'s: Firefox gives neither. */
+  oldSubscription?: { options: { applicationServerKey: ArrayBuffer | null } } | null;
+  newSubscription?: unknown;
+  waitUntil: (p: Promise<unknown>) => void;
+}
+/** What `pushManager.subscribe` was asked with. */
+export interface SubscribeOptions { userVisibleOnly: boolean; applicationServerKey: ArrayBuffer | Uint8Array }
 export interface FakeWindow { url: string; posted: unknown[]; focused: number; postMessage: (m: unknown) => void; focus: () => Promise<void> }
 export type Fired = Omit<FakeEvent, 'waitUntil'>;
 export interface StoredRecord { publicKey: Uint8Array; wrapKey: CryptoKey; iv: Uint8Array; wrappedSecret: Uint8Array }
@@ -35,12 +47,15 @@ export interface FakeWorker {
   opened: string[];
   warnings: string[];
   stored: Map<string, unknown>;
+  /** The push lifecycle database (lifecycle-store.ts), which the page writes too. */
+  lifecycle: Map<string, unknown>;
+  subscribed: SubscribeOptions[];
   /** What the page gets for its wake key request. */
   askWakeKey: () => Promise<unknown>;
 }
 
-/** An IndexedDB with one database and one store, enough for device-wake-key.js. */
-function memoryIndexedDB(stored: Map<string, unknown>): unknown {
+/** An IndexedDB with one store per database, enough for device-wake-key.js and push-sw.js. */
+function memoryIndexedDB(databases: Map<string, Map<string, unknown>>): unknown {
   const settle = (r: Record<string, unknown>, run: () => unknown): Record<string, unknown> => {
     queueMicrotask(() => {
       try {
@@ -53,18 +68,23 @@ function memoryIndexedDB(stored: Map<string, unknown>): unknown {
     });
     return r;
   };
-  type Store = { get: (key: string) => unknown; add: (value: unknown, key: string) => unknown };
-  const store: Store = {
+  type Store = { get: (key: string) => unknown; add: (value: unknown, key: string) => unknown; put: (value: unknown, key: string) => unknown; delete: (key: string) => unknown };
+  const storeOver = (stored: Map<string, unknown>): Store => ({
     get: (key: string): unknown => settle({}, () => stored.get(key)),
     add: (value: unknown, key: string): unknown => settle({}, () => {
       if (stored.has(key)) throw Object.assign(new Error('Key already exists'), { name: 'ConstraintError' });
       stored.set(key, value);
       return key;
     }),
-  };
-  const db: { createObjectStore: () => void; transaction: () => unknown } = { createObjectStore: (): void => undefined, transaction: (): unknown => ({ objectStore: (): unknown => store }) };
+    put: (value: unknown, key: string): unknown => settle({}, () => { stored.set(key, value); return key; }),
+    delete: (key: string): unknown => settle({}, () => { stored.delete(key); }),
+  });
   return {
-    open: (): unknown => {
+    open: (name: string): unknown => {
+      const stored: Map<string, unknown> = databases.get(name) ?? new Map();
+      databases.set(name, stored);
+      const store: Store = storeOver(stored);
+      const db: { createObjectStore: () => void; transaction: () => unknown } = { createObjectStore: (): void => undefined, transaction: (): unknown => ({ objectStore: (): unknown => store }) };
       const r: Record<string, unknown> = { result: db };
       queueMicrotask(() => (r.onupgradeneeded as (() => void) | undefined)?.());
       return settle(r, () => db);
@@ -72,22 +92,27 @@ function memoryIndexedDB(stored: Map<string, unknown>): unknown {
   };
 }
 
-export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> = new Map()): FakeWorker {
+export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> = new Map(), lifecycle: Map<string, unknown> = new Map()): FakeWorker {
   const handlers: Map<string, (event: FakeEvent) => void> = new Map();
   const shown: Shown[] = [];
   const opened: string[] = [];
   const warnings: string[] = [];
+  const subscribed: SubscribeOptions[] = [];
+  const databases: Map<string, Map<string, unknown>> = new Map([['citadel-push', stored], [PUSH_LIFECYCLE_DB, lifecycle]]);
   const scope: Record<string, unknown> = {
     btoa: (s: string): string => Buffer.from(s, 'binary').toString('base64'),
     atob: (s: string): string => Buffer.from(s, 'base64').toString('binary'),
     crypto: webcrypto,
     console: { warn: (m: string): void => { warnings.push(m); } },
     location: { origin: ORIGIN },
-    indexedDB: memoryIndexedDB(stored),
+    indexedDB: memoryIndexedDB(databases),
     caches: { match: async (): Promise<unknown> => ({ ok: true, arrayBuffer: async (): Promise<ArrayBuffer> => SEAL_BYTES.slice().buffer }) },
     fetch: async (): Promise<never> => { throw new Error('the worker went to the network for the wake seal'); },
     addEventListener: (type: string, handler: (event: FakeEvent) => void): void => { handlers.set(type, handler); },
-    registration: { showNotification: async (title: string, options: Shown['options']): Promise<void> => { shown.push({ title, options }); } },
+    registration: {
+      showNotification: async (title: string, options: Shown['options']): Promise<void> => { shown.push({ title, options }); },
+      pushManager: { subscribe: async (options: SubscribeOptions): Promise<unknown> => { subscribed.push(options); return { endpoint: 'https://push.example/renewed' }; } },
+    },
     clients: {
       matchAll: async (): Promise<FakeWindow[]> => windows,
       openWindow: async (url: string): Promise<void> => { opened.push(url); },
@@ -112,7 +137,7 @@ export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> 
     await fire('message', { data: { type: WAKE_KEY_MESSAGE_TYPE }, ports: [{ postMessage: (m: unknown): void => { answers.push(m); } }] });
     return answers[0];
   };
-  return { fire, shown, opened, warnings, stored, askWakeKey };
+  return { fire, shown, opened, warnings, stored, lifecycle, subscribed, askWakeKey };
 }
 
 /** The tenant's half: the same loader and binary, in this realm, to seal test notices. */

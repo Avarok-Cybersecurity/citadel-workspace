@@ -9,6 +9,9 @@
  * it (the server stores nothing the account's identity did not vouch for), subscribes, and
  * registers them with the server.
  * `subscribeWithPermission` is the same for onboarding, whose tap already asked (onboarding-seam.ts).
+ *
+ * The browser's one subscription is shared by every account it registered (lifecycle-store.ts):
+ * each registration is recorded, and the browser unsubscribes only when the last one goes.
  */
 import type { PushSupport } from './support';
 import type { PushSubscriptionOutcome } from '@/lib/mobile-onboarding/lane-seams';
@@ -16,6 +19,7 @@ import type { PushAnswer, RegisterPushTarget } from './server-answers';
 import type { PushServerPort } from './push-server-port';
 import { fromBase64url, toBase64url } from './device-id';
 import type { PushDeviceCertificate } from './device-certificate';
+import { inUse, registered, unregistered, type PushLifecycleStore, type PushRegistration } from './lifecycle-store';
 
 /** The browser's subscription, as `PushSubscription` gives it: the request's endpoint, and its keys as bytes. */
 export type BrowserSubscription = Pick<RegisterPushTarget, 'endpoint'> & { [K in 'p256dh' | 'auth']: Uint8Array };
@@ -33,6 +37,8 @@ export interface PushDeviceIO {
   /** This device's ML-KEM-768 wake key's public half, from the service worker (wake-key.ts). */
   wakeKey(): Promise<Uint8Array>;
   server: PushServerPort;
+  /** Which accounts this browser registered, and what the worker needs to renew the subscription. */
+  lifecycle: PushLifecycleStore;
 }
 
 export type PushState =
@@ -73,20 +79,29 @@ export async function subscribeWithPermission(permission: Promise<NotificationPe
   return outcome.status === 'on' ? 'subscribed' : 'unsupported';
 }
 
-/** With permission granted: the wake key first (no subscription is made for a device without one), then subscribe and register. */
-async function registerDevice(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
+/**
+ * With permission granted: the wake key first (no subscription is made for a device without one),
+ * then subscribe and register. Also how a renewed subscription is registered again (lifecycle.ts):
+ * subscribing with the key already in use hands back the subscription the browser holds.
+ */
+export async function registerDevice(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
   const wakeKey: Uint8Array = await io.wakeKey();
   const certified: PushDeviceCertificate = await io.certificate(cid, wakeKey);
-  const subscription: BrowserSubscription = await io.subscribe(fromBase64url(applicationServerKey));
+  const serverKey: Uint8Array = fromBase64url(applicationServerKey);
+  const subscription: BrowserSubscription = await io.subscribe(serverKey);
+  await io.lifecycle.rememberServerKey(serverKey);
   const answer: PushAnswer = await io.server.ask(cid, {
     RegisterPushTarget: {
       device_id: certified.deviceId, endpoint: subscription.endpoint, p256dh: toBase64url(subscription.p256dh), auth: toBase64url(subscription.auth), wake_key: toBase64url(wakeKey),
       device_certificate: certified.certificate,
     },
   });
-  if (answer.kind === 'registered') return { status: 'on', applicationServerKey };
+  if (answer.kind === 'registered') {
+    await io.lifecycle.update(registered(cid, subscription.endpoint));
+    return { status: 'on', applicationServerKey };
+  }
   // The server refused it: a browser subscription nobody will push to is dropped, not kept.
-  await io.unsubscribe();
+  await releaseThisBrowser(cid, io);
   if (answer.kind === 'unavailable') return { status: 'unavailable', reason: answer.reason };
   throw new Error(`RegisterPushTarget was answered with ${answer.kind}`);
 }
@@ -95,5 +110,11 @@ async function registerDevice(cid: bigint, applicationServerKey: string, io: Pus
 export async function disablePush(cid: bigint, io: PushDeviceIO): Promise<void> {
   const answer: PushAnswer = await io.server.ask(cid, { UnregisterPushTarget: { device_id: await io.deviceId(cid) } });
   if (answer.kind !== 'unregistered' && answer.kind !== 'unavailable') throw new Error(`UnregisterPushTarget was answered with ${answer.kind}`);
-  await io.unsubscribe();
+  await releaseThisBrowser(cid, io);
+}
+
+/** `cid` no longer uses this browser's subscription; the browser unsubscribes if nobody else does. */
+export async function releaseThisBrowser(cid: bigint, io: PushDeviceIO): Promise<void> {
+  const left: readonly PushRegistration[] = await io.lifecycle.update(unregistered(cid));
+  if (!inUse(left)) await io.unsubscribe();
 }

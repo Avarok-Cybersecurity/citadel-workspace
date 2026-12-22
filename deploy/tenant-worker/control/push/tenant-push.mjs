@@ -93,6 +93,12 @@ export class TenantPush {
     this.#write(userId, deviceId, null);
   }
 
+  /** Forgets every device's subscription of `userId`, and anything pending for them: the account is no longer a member. */
+  forgetMember(userId) {
+    this.sql.exec("DELETE FROM push_targets WHERE user_id = ?", userId);
+    this.sql.exec("DELETE FROM push_pending WHERE user_id = ?", userId);
+  }
+
   /**
    * An item was deposited in `deviceId`'s mailbox at cursor `upTo` (bigint), expiring at
    * `expiresMs`, from a `conversation` that is "direct" or "group". Resolves to what was done:
@@ -168,7 +174,8 @@ export class TenantPush {
 
   /**
    * What the node's kernel registers members' devices through (server-wasm `push.rs`): the VAPID
-   * public key, or null when this deployment sends no push, and register/unregister by member.
+   * public key, or null when this deployment sends no push, register/unregister by member, and
+   * forgetMember when the kernel removed or banned one.
    */
   host() {
     return {
@@ -179,6 +186,10 @@ export class TenantPush {
         if (refused) return { refused };
         this.unregister(memberId, deviceId);
         return { unregistered: true };
+      },
+      forgetMember: async (memberId) => {
+        this.forgetMember(memberId);
+        return { forgotten: true };
       },
     };
   }

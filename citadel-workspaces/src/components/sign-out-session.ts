@@ -10,7 +10,9 @@
  *     another connection holds, and an orphan's holder is the connection that
  *     opened it, so without this the request was refused every time;
  *  3. stop the WASM client only if this session is the one it is running;
- *  4. tell the service; then invalidate, forget, and reload.
+ *  4. unregister this device's push target from the account's server, while
+ *     the session can still say so (lib/push/lifecycle.ts `signOutPush`);
+ *  5. tell the service; then invalidate, forget, and reload.
  */
 
 import { debugLog } from '@/lib/debug-config';
@@ -21,6 +23,8 @@ export type DisconnectAction = 'disconnect' | 'deregister';
 
 /** What the sequence needs from the world. Injected so it can be tested. */
 export interface SignOutIO {
+  /** This device's push target for `cid`, unregistered. Never rejects (lib/push/browser-lifecycle.ts). */
+  forgetPushTarget: (cid: bigint) => Promise<void>;
   deregister: (cid: bigint) => Promise<void>;
   disconnect: (cid: bigint) => Promise<void>;
   invalidateSessionCache: () => void;
@@ -83,6 +87,7 @@ export async function signOutSession(
     const claimRefusal: string | null = signOutRefusal(claim);
     if (claimRefusal !== null) return { status: 'refused', message: claimRefusal };
 
+    await io.forgetPushTarget(cid);
 
     if (action === 'deregister') await io.deregister(cid);
     else await io.disconnect(cid);

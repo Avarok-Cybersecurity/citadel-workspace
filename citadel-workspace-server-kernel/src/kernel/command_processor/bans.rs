@@ -20,6 +20,7 @@ pub(super) async fn ban<R: Ratchet + Send + Sync + 'static>(
             "Failed to ban member: {e}"
         )));
     }
+    crate::kernel::push_targets::forget_member(kernel.push_targets(), user_id).await;
     crate::kernel::workspace_turn::advise_rotation(kernel).await?;
     let notice = WorkspaceProtocolResponse::MemberBanned {
         user_id: user_id.to_string(),

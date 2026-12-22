@@ -586,6 +586,11 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         Ok(())
     }
 
+    /// Where members' devices register to be woken: the host's, or none.
+    pub(crate) fn push_targets(&self) -> &crate::kernel::push_targets::PushTargetHostHandle {
+        &self.push_targets
+    }
+
     pub fn billing_portal(&self) -> &crate::kernel::billing::BillingPortalHandle {
         &self.billing_portal
     }

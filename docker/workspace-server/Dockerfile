@@ -66,6 +66,8 @@ COPY ./citadel-workspace-internal-service /usr/src/app/citadel-workspace-interna
 # tests/common, which this image leaves out (see that file's header)
 COPY ./docker/workspace-server/citadel-workspace-internal-service.Cargo.docker.toml /usr/src/app/citadel-workspace-internal-service/Cargo.toml
 COPY ./citadel-workspace-types /usr/src/app/citadel-workspace-types
+# The kernel builds its secure-link targets from the UI's destination list (secure_links/target.rs).
+COPY ./citadel-workspaces/src/app-destinations.json ./citadel-workspaces/src/app-route-paths.json /usr/src/app/citadel-workspaces/src/
 COPY ./citadel-support-signature /usr/src/app/citadel-support-signature
 # The agent reads its operator key file through it (src/operator_key.rs); a workspace of its own.
 COPY ./tools/release-sign /usr/src/app/tools/release-sign

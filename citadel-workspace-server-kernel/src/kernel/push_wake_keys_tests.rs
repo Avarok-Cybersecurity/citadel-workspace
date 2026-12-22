@@ -173,6 +173,10 @@ impl PushTargetHost for Targets {
         let _ = self.0.lock().unwrap().remove(&(user.into(), device.into()));
         Ok(())
     }
+    async fn forget_member(&self, user: &str) -> Result<(), PushRefused> {
+        self.0.lock().unwrap().retain(|(u, _)| u != user);
+        Ok(())
+    }
 }
 
 #[tokio::test]

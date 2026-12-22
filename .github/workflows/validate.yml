@@ -4201,6 +4201,15 @@ jobs:
         run: npm run check:signed-out-geometry
         working-directory: citadel-workspaces
 
+      - name: A signed-out visitor keeps where they were going
+        # The six pages behind the workspace loader each send a signed-out visitor away (agent page,
+        # server picker or sign-in) holding that page and its query for after sign-in, and a reload
+        # keeps it; `?return=` keeps a destination and refuses a foreign one. Chromium and WebKit,
+        # 390 and 1280 px, no stack (scripts/check-sign-in-keeps-the-destination.mjs). The sign-in
+        # round trip is integration-tests' sign-in-returns-to-the-page.spec.ts.
+        run: npm run check:sign-in-keeps-destination
+        working-directory: citadel-workspaces
+
       - name: A peer is heard whatever clock stamped their sound
         # In the runner's installed Google Chrome, not Playwright's Chromium: Chrome 159 plays a
         # track generator's audio at its timestamp on the listening page's clock, and the bundled

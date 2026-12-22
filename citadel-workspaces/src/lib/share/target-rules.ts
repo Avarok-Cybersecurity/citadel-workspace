@@ -1,58 +1,29 @@
 /**
- * What a secure link may open: the server's own rule (kernel/secure_links/target.rs), mirrored.
- * Checked before a link is made and again before a resolved one is navigated to, so an open
- * redirect is impossible even if the server ever answered with something else. No imports, so
- * the landing page can carry it.
+ * What a secure link may open: the shareable destinations (app-destinations.json), which the
+ * server's kernel/secure_links/target.rs reads too. Checked before a link is made and again before
+ * a resolved one is navigated to, so an open redirect is impossible even if the server ever
+ * answered with something else. No React, so the landing page can carry it.
  */
+import { isDestination, MAX_DESTINATION_BYTES, pathOf } from '@/lib/destinations/destinations';
+
 export type ShareKind = 'file' | 'folder' | 'node' | 'peer-chat' | 'group-chat' | 'directory';
 
 export const DIRECTORY_PATH: '/directory' = '/directory';
 export const GROUPS_PATH: '/groups/' = '/groups/';
 
 /** The longest target the server accepts, in bytes. */
-export const MAX_TARGET_BYTES: number = 2048;
-const ROUTES: readonly string[] = ['/workspace', '/messages', DIRECTORY_PATH];
-const PRINTABLE_ASCII: RegExp = /^[\x21-\x7e]+$/;
-const GROUP_ID: RegExp = /^[A-Za-z0-9\-_.%]+$/;
-
-function pathOf(target: string): string {
-  const end: number = target.search(/[?#]/);
-  return end === -1 ? target : target.slice(0, end);
-}
+export const MAX_TARGET_BYTES: number = MAX_DESTINATION_BYTES;
 
 function isGroupRoute(path: string): boolean {
-  if (!path.startsWith(GROUPS_PATH)) return false;
-  const id: string = path.slice(GROUPS_PATH.length);
-  return GROUP_ID.test(id) && id !== '.' && id !== '..';
-}
-
-/** At most one `nodeId`, and a non-empty one: as the server reads the query. */
-function nodeIdsAcceptable(target: string): boolean {
-  const start: number = target.indexOf('?');
-  if (start === -1) return true;
-  const query: string = target.slice(start + 1).split('#')[0];
-  const ids: string[] = query.split('&').filter((pair: string) => pair.startsWith('nodeId=')).map((pair: string) => pair.slice('nodeId='.length));
-  if (ids.length > 1) return false;
-  if (ids.length === 0) return true;
-  try {
-    return decodeURIComponent(ids[0].replace(/\+/g, ' ')) !== '';
-  } catch {
-    return false;
-  }
+  return path.startsWith(GROUPS_PATH) && isDestination(path, 'shareable');
 }
 
 /**
- * Whether `target` is a path this app may be sent to: printable ASCII, no backslash, rooted,
- * not protocol-relative, one of the app's routes. Anything else -- `javascript:`, `//host`,
- * another origin -- is refused.
+ * Whether `target` is a path a secure link may send this app to: a shareable destination
+ * (destinations.ts). Anything else -- `javascript:`, `//host`, another origin -- is refused.
  */
 export function validateShareTarget(target: string): boolean {
-  if (target.length === 0 || target.length > MAX_TARGET_BYTES) return false;
-  if (!PRINTABLE_ASCII.test(target) || target.includes('\\')) return false;
-  const path: string = pathOf(target);
-  if (path.startsWith('//') || !path.startsWith('/')) return false;
-  if (!ROUTES.includes(path) && !isGroupRoute(path)) return false;
-  return nodeIdsAcceptable(target);
+  return isDestination(target, 'shareable');
 }
 
 /** What kind of thing a stored link opens, for the Security list. */

@@ -1,8 +1,9 @@
 //! Push targets, kept by the Durable Object (control/push/tenant-push.mjs).
 //!
 //! The object passes `{ key(), register(memberId, deviceId, subscription), unregister(memberId,
-//! deviceId) }`: `key()` is the VAPID public key or null when the deployment sends no push, and
-//! the other two return Promises of `{registered: true}` / `{unregistered: true}` or `{refused}`.
+//! deviceId), forgetMember(memberId) }`: `key()` is the VAPID public key or null when the
+//! deployment sends no push, and the others return Promises of `{registered: true}` /
+//! `{unregistered: true}` / `{forgotten: true}` or `{refused}`.
 //! The VAPID private key and the subscriptions stay in the object; this side only relays.
 
 use crate::host_promise::{parse, HostPromise};
@@ -35,6 +36,9 @@ extern "C" {
         member_id: &str,
         device_id: &str,
     ) -> Result<js_sys::Promise, JsValue>;
+
+    #[wasm_bindgen(method, catch, js_name = forgetMember)]
+    fn forget_member(this: &PushHost, member_id: &str) -> Result<js_sys::Promise, JsValue>;
 }
 
 #[derive(Deserialize)]
@@ -101,6 +105,11 @@ impl PushTargetHost for DurableObjectPush {
 
     async fn unregister(&self, user_id: &str, device_id: &str) -> Result<(), PushRefused> {
         let promise = call(self.host.unregister(user_id, device_id))?;
+        settle(promise).await
+    }
+
+    async fn forget_member(&self, user_id: &str) -> Result<(), PushRefused> {
+        let promise = call(self.host.forget_member(user_id))?;
         settle(promise).await
     }
 }

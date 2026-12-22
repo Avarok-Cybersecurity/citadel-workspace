@@ -41,6 +41,8 @@ function controlled(): Controlled {
     loginFor,
     io: {
       listSessions: () => answered,
+      // Never reached: these cases are about the answer and the deadline alone.
+      agentReached: (): Promise<void> => new Promise<void>(() => undefined),
       signInDeadline: () => deadline,
       switchTo: async (session: Session): Promise<void> => { switched.push(session); },
       endSession: async (): Promise<void> => undefined,

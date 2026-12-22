@@ -9,6 +9,7 @@ import { connectionManager } from '@/lib/connection';
 import { tabIdentity } from '@/lib/tab-identity';
 import type { StoredSession } from '@/types/session-types';
 import { peekPendingRedirect, takePendingRedirect } from './pending-redirect';
+import { takeDestination } from '@/lib/destinations/pending-destination';
 import type { RedirectDeps } from './resolve-pending-redirect';
 
 /** The workspace server this tab's session is on, or null when it is not known. */
@@ -42,15 +43,19 @@ async function hereDeps(navigate: (path: string) => void): Promise<{ resolver: R
 }
 
 /**
- * Open the link this tab arrived with, or go to `fallback` (null: stay).
+ * Open the link this tab arrived with; else go where the visitor was going before sign-in
+ * (destinations/pending-destination.ts); else to `fallback` (null: stay). A secure link wins, and
+ * the kept destination is dropped with it, so it cannot fire on a later load.
  *
  * Every ordinary sign-in has no link, and is answered here: the resolver, its target rules and the
  * secure-links client load only when there is one, so they stay off the landing page's critical
  * path (check-bundle-budget.mjs lists them in DEFERRED_MODULES).
  */
 export async function resolvePendingRedirect(navigate: (path: string) => void, fallback: string | null): Promise<void> {
+  const kept: string | null = takeDestination(browserSessionStorage(), Date.now());
   if (peekPendingRedirect(browserSessionStorage()) === null) {
-    if (fallback !== null) navigate(fallback);
+    const to: string | null = kept ?? fallback;
+    if (to !== null) navigate(to);
     return;
   }
   const { resolver, deps } = await hereDeps(navigate);
