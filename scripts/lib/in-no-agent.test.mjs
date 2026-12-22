@@ -67,6 +67,7 @@ test('what an agent is built from moves its version', () => {
     'citadel-protocol/Cargo.toml',
     'citadel-protocol/citadel_proto/src/lib.rs',
     'citadel-protocol/citadel_user/src/backend/mod.rs',
+    'citadel-protocol/citadel_user/tests/crate_test.rs',
     'citadel-workspace-internal-service/src/main.rs',
     'packaging/windows/agent.wxs',
   ]) assert.ok(isAgentChange(path), path);
@@ -105,6 +106,8 @@ test('the page-only client sources, the E2E page and the integration tests do no
     `${HERE}/citadel-internal-service/tests/wt_upgrade_support/each_once.rs`,
     `${HERE}/ci/Dockerfile.websocket-server`,
     `${HERE}/ci/docker-compose.test.yml`,
+    'citadel-protocol/citadel_user/tests/browser/run.mjs',
+    'citadel-protocol/citadel_user/tests/browser/package.json',
     'citadel-workspaces/src/App.tsx',
     'citadel-docs/crates/cdoc-model/src/lib.rs',
   ]) assert.ok(!isAgentChange(path), path);
@@ -119,7 +122,8 @@ test('the one thing the builds read of the client is where they read it', () => 
 test('no source takes a file out of the excluded tests', () => {
   const ILM_TESTS = `${HERE}/intersession-layer-messaging/tests/`;
   const AGENT_TESTS = `${HERE}/citadel-internal-service/tests/`;
-  const excluded = (file) => file.startsWith(ILM_TESTS)
+  const BROWSER_STORE_DRIVER = 'citadel-protocol/citadel_user/tests/browser/';
+  const excluded = (file) => file.startsWith(ILM_TESTS) || file.startsWith(BROWSER_STORE_DRIVER)
     || (file.startsWith(AGENT_TESTS) && /^[^/]+\.rs$|^[^/]+_support\//.test(file.slice(AGENT_TESTS.length)));
   const takes = git(SCRATCH, `--git-dir=${gitDir}`, 'grep', '-E', String.raw`(include(_str|_bytes)?!\(|#\[path *= *)"[^"]+"`, 'HEAD', '--', '*.rs')
     .split('\n')
