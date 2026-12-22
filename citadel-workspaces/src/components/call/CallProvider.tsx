@@ -80,7 +80,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
 
   // Inbound call control.
   useEffect(() => {
-    const onSignal = ({ peerCid, payload }: { peerCid: bigint; payload: CallSignalPayload }): void => {
+    const onSignal = ({ peerCid, payload, recipientCid }: { peerCid: bigint; payload: CallSignalPayload; recipientCid?: bigint }): void => {
       void (async (): Promise<void> => {
         const manager: CallManager | null = await ensureManager();
         if (!manager) return reportCallSystemUnavailable('inbound');
@@ -88,7 +88,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
         // keys on — but it is not a name. Resolve against the registration
         // roster so the incoming-call card and the participant tile show who is
         // calling rather than a twenty-digit number.
-        await manager.handleSignal(peerCid, rosterPeerName(peerCid), payload);
+        await manager.handleSignal(peerCid, rosterPeerName(peerCid), payload, recipientCid);
         // Signals carry the codec facts; each one is followed by a sync so
         // decoders and our send codec track what peers actually advertised.
         await syncNegotiatedCodecs(manager, sessionRef.current);

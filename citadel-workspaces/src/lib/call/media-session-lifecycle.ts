@@ -12,6 +12,7 @@ import { CONNECT_TIMEOUT_MS } from './call-constants';
 import { isPeerOutdated } from './peer-outdated';
 import { LOST_ON_TAKEOVER } from './lost-on-takeover';
 import { warnLog } from '@/lib/debug-config';
+import { callIdentity } from './identity/call-identity';
 
 /** A delay expressed through the manager's injected timer, so tests own the clock. */
 function pause(m: CallManagerInternals, delayMs: number): Promise<void> {
@@ -21,11 +22,15 @@ function pause(m: CallManagerInternals, delayMs: number): Promise<void> {
 }
 
 /**
+ * `takeOver` is whether this window takes the session from another window of its session that
+ * holds it: so for a first open, which is the person's own act in this window, and not for a
+ * re-open unless its caller says so (identity/call-identity.ts).
+ *
  * `failureReason` is what a failure is reported as: null for the transport's
  * own words, which is right for a first open. A re-open has a cause the
  * transport cannot know -- the connection under the call was replaced.
  */
-export async function openSessionFor(m: CallManagerInternals, cid: bigint, failureReason: string | null): Promise<void> {
+export async function openSessionFor(m: CallManagerInternals, cid: bigint, failureReason: string | null, takeOver: boolean = failureReason === null): Promise<void> {
   if (m.openSessions.has(cid)) return;
 
   // One open per peer at a time.
@@ -43,7 +48,7 @@ export async function openSessionFor(m: CallManagerInternals, cid: bigint, failu
   const inFlight: Promise<void> | undefined = m.openingSessions.get(cid);
   if (inFlight) return inFlight;
 
-  const attempt: Promise<void> = openSessionOnce(m, cid, failureReason);
+  const attempt: Promise<void> = openSessionOnce(m, cid, failureReason, takeOver);
   m.openingSessions.set(cid, attempt);
   try {
     await attempt;
@@ -58,7 +63,7 @@ function stillOpening(m: CallManagerInternals, cid: bigint): boolean {
   return state !== null && state.status !== 'ended' && state.status !== 'failed' && state.participants.has(cid);
 }
 
-async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReason: string | null): Promise<void> {
+async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReason: string | null, takeOver: boolean): Promise<void> {
   const startedAt: number = m.now();
   let attemptsMade: number = 0;
   let longestAttemptMs: number = 0;
@@ -67,7 +72,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
   for (;;) {
     const attemptStartedAt: number = m.now();
     try {
-      await m.transport.openSession(cid);
+      await m.transport.openSession(cid, { takeOver, callId: m.getState()?.callId ?? null });
 
       // The call can end anywhere inside that await -- it is a round trip to
       // the service with a connect budget in tens of seconds, not a narrow
@@ -150,11 +155,11 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
  * does -- the 1:1 call fails with the reason, a group drops that participant --
  * and that peer is told, so neither side sits on a dead media leg.
  */
-export async function reopenAllSessions(m: CallManagerInternals): Promise<void> {
+export async function reopenAllSessions(m: CallManagerInternals, takeOver: boolean): Promise<void> {
   const peers: bigint[] = [...m.openSessions];
   await Promise.all(peers.map(async (cid: bigint): Promise<void> => {
     m.openSessions.delete(cid);
-    await openSessionFor(m, cid, LOST_ON_TAKEOVER);
+    await openSessionFor(m, cid, LOST_ON_TAKEOVER, takeOver);
     const state: CallState | null = m.getState();
     if (m.openSessions.has(cid) || !state) return;
     await m.transport.sendSignal(cid, { kind: 'CallEnd', call_id: state.callId, reason: 'error' }).catch(() => undefined);
@@ -170,6 +175,7 @@ export async function closeSessionFor(m: CallManagerInternals, cid: bigint): Pro
 export async function closeAllSessions(m: CallManagerInternals): Promise<void> {
   const peers: bigint[] = [...m.openSessions];
   m.openSessions.clear();
+  callIdentity.callEnded();
   await Promise.all(peers.map((cid) => m.transport.closeSession(cid).catch(() => undefined)));
 }
 

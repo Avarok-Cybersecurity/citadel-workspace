@@ -67,7 +67,7 @@ describe('the call health readout', () => {
   it('copies a report that names nobody and carries no address', () => {
     const stats: CallMediaStats = new CallMediaStats();
     twoReadings(stats, { audio: 50, video: 30 }, { audio: 50, decoded: 50 });
-    const text: string = diagnosticsText(reading(stats, 1000), 'Chrome');
+    const text: string = diagnosticsText(reading(stats, 1000), 'Chrome', (): string[] => []);
     expect(text).not.toContain(BOB.toString());
     expect(text).not.toContain('bob');
     expect(text).toMatch(/peer 1/);

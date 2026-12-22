@@ -11,7 +11,9 @@ import { sendP2PCommand, sendPlainCommand } from '@/lib/p2p/message-send-operati
 import { CLASS_BY_CALL_SIGNAL } from '@/lib/p2p/delivery-class';
 import { P2PCommandType, type CallSignalPayload, type P2PCommand } from '@/types/p2p-commands';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
-import type { CallTransport } from './call-transport';
+import type { CallTransport, OpenIntent } from './call-transport';
+import { callIdentity, readBinding } from './identity/call-identity';
+import { OWNED_BY_ANOTHER_WINDOW, stamped } from './identity/outgoing-stamp';
 import type { WireFrame } from './frame-codec';
 import { SIGNAL_QUEUE_MAX_WAIT_MS } from './call-constants';
 import { isPeerOutdated } from './peer-outdated';
@@ -63,8 +65,11 @@ export class WebSocketCallTransport implements CallTransport {
 
   constructor(private readonly options: WebSocketCallTransportOptions) {}
 
-  async openSession(peerCid: bigint): Promise<void> {
+  async openSession(peerCid: bigint, intent: OpenIntent): Promise<void> {
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
+    // Recorded before it is sent: only the answer to this tab's own open admits the peer's
+    // frames here (use-inbound-media.ts).
+    callIdentity.issued(requestId);
     debugLog('Call', 'requesting media session', { peerCid: peerCid.toString() });
     const turn: PeerTurnConfig | null = await this.relay();
 
@@ -79,6 +84,8 @@ export class WebSocketCallTransport implements CallTransport {
             request_id: requestId,
             cid: this.options.selfCid,
             peer_cid: peerCid,
+            take_over: intent.takeOver,
+            ...(intent.callId === null ? {} : { call_id: intent.callId }),
           }, turn),
         },
         requestId,
@@ -90,14 +97,17 @@ export class WebSocketCallTransport implements CallTransport {
         operationName: 'MediaOpen',
         matcher: {
           matchSuccess: (message) => {
-            const opened: { request_id?: string; } | undefined = message.MediaSessionOpened as { request_id?: string } | undefined;
-            return opened?.request_id === requestId ? true : undefined;
+            const opened: { request_id?: string; binding?: unknown } | undefined = message.MediaSessionOpened as { request_id?: string; binding?: unknown } | undefined;
+            if (opened?.request_id !== requestId) return undefined;
+            callIdentity.bound(peerCid, readBinding(opened.binding));
+            return true;
           },
           matchFailure: (message) => {
             const failed: { request_id?: string; message?: string; refusal?: string; } | undefined = message.MediaSessionFailed as
               | { request_id?: string; message?: string; refusal?: string }
               | undefined;
             if (failed?.request_id !== requestId) return undefined;
+            if (failed.refusal === OWNED_BY_ANOTHER_WINDOW) callIdentity.count('owned_by_another_window');
             if (isPeerOutdated(failed.refusal) || failed.refusal === PATH_PENDING) return failed.refusal;
             return failed.message ?? 'the media session could not be opened';
           },
@@ -156,7 +166,8 @@ export class WebSocketCallTransport implements CallTransport {
     // frame path cannot afford an await per frame. By the time frames flow the
     // client is initialised, so the synchronous accessor is the correct one.
     // The leader's own call sends here and never relays.
-    deliverRelayedFrame({ cid: this.options.selfCid, peerCid, ...frame, repeat }, true, websocketService.getClient());
+    // This tab's own call, on this tab's own session: there is no other sender to vouch for.
+    deliverRelayedFrame({ cid: this.options.selfCid, peerCid, ...frame, repeat }, true, websocketService.getClient(), (): boolean => true);
   }
 
   async sendSignal(peerCid: bigint, signal: CallSignalPayload): Promise<void> {
@@ -164,7 +175,7 @@ export class WebSocketCallTransport implements CallTransport {
     // senders take the full config but read only getCurrentCid, and even that is
     // skipped when the sender cid is supplied -- as it is here.
     const config: MessageSenderConfig = this.options.senderConfig as MessageSenderConfig;
-    const command: P2PCommand = { type: P2PCommandType.CallSignal, payload: signal };
+    const command: P2PCommand = { type: P2PCommandType.CallSignal, payload: stamped(peerCid, signal) };
     if (CLASS_BY_CALL_SIGNAL[signal.kind] === 'plain') {
       await sendPlainCommand(config, peerCid, command, this.options.selfCid);
       return;

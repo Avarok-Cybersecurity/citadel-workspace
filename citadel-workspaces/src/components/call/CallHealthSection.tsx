@@ -8,6 +8,9 @@ import type { CallState } from '@/lib/call/call-state';
 import type { CallHealth, CallHealthReading } from '@/lib/call/call-health';
 import { healthHints, type HealthHint } from '@/lib/call/call-health-hints';
 import { browserLabel, diagnosticsText } from '@/lib/call/call-diagnostics-text';
+import { callIdentity } from '@/lib/call/identity/call-identity';
+import { agentWords, identityLines } from '@/lib/call/identity/identity-text';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { useCallHealthReading } from './use-call-health-reading';
 import { CallHealthNotice } from './CallHealthNotice';
 import { CallHealthDialog } from './CallHealthDialog';
@@ -27,7 +30,7 @@ export function CallHealthSection({ call, live, open, onOpenChange }: CallHealth
   const fix: () => Promise<void> = useCallback(async (): Promise<void> => { await health()?.fixAudio(); }, [health]);
   const diagnostics: () => string = useCallback((): string => {
     const current: CallHealth | null = health();
-    return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, browserLabel(navigator.userAgent));
+    return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, browserLabel(navigator.userAgent), (peers) => identityLines(callIdentity, agentWords(agentMode.get()), peers));
   }, [health, reading]);
   return (
     <>

@@ -78,7 +78,12 @@ export type CallSignalPayload =
        * Optional for wire compatibility with peers that predate it. */
       video_send_codec?: string | null;
     }
-  | { kind: 'CallAccept'; call_id: string; codecs: CallCodecCapabilities; media: CallMediaKinds; video_send_codec?: string | null }
+  /** `window` names the answering window, so a caller whose invite rang in several windows of
+   *  one account can tell their answers apart (lib/call/identity/answering-window.ts). Absent
+   *  from a peer that predates it. */
+  | { kind: 'CallAccept'; call_id: string; codecs: CallCodecCapabilities; media: CallMediaKinds; video_send_codec?: string | null; window?: string }
+  /** The caller's word on which window answered: every other window of that account stands down. */
+  | { kind: 'CallAnswered'; call_id: string; window: string }
   | { kind: 'CallDecline'; call_id: string; reason: CallDeclineReason }
   | { kind: 'CallEnd'; call_id: string; reason: CallEndReason }
   /** Mic/camera/screen toggled, so the far side can show the right tile state
@@ -127,6 +132,9 @@ export type CallSignalPayload =
       /** This sender's media counts with the recipient, so each end can see both directions;
        *  see lib/call/call-media-stats. Optional for wire compatibility, as `link` is. */
       media?: PeerMediaReport;
+      /** The connection to the recipient the sender's media session is on, as its agent names
+       *  it; both ends of one connection name it the same (identity/binding-agreement.ts). */
+      peer_connection?: string;
     };
 
 /** Frames, by kind; a screen counts as video. */

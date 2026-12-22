@@ -133,12 +133,12 @@ export class CallManager {
   }
 
   /** Handle inbound call control from a peer. */
-  async handleSignal(from: bigint, username: string, signal: CallSignalPayload): Promise<void> {
-    return handleInboundSignal(this.internals(), from, username, signal);
+  async handleSignal(from: bigint, username: string, signal: CallSignalPayload, to?: bigint): Promise<void> {
+    return handleInboundSignal(this.internals(), from, username, signal, to);
   }
 
   /** Another tab took over the browser's connection; see reopenAllSessions. */
-  async reopenMedia(): Promise<void> { return reopenAllSessions(this.internals()); }
+  async reopenMedia(takeOver: boolean): Promise<void> { return reopenAllSessions(this.internals(), takeOver); }
 
   /** Answer the ringing call. */
   async accept(media: CallMediaKinds, videoSendCodec: string | null): Promise<void> {

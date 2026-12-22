@@ -23,6 +23,7 @@
   "call_signals": {
     "CallAccept": "reliable",
     "CallAnnotate": "plain",
+    "CallAnswered": "reliable",
     "CallDecline": "reliable",
     "CallEnd": "reliable",
     "CallHeartbeat": "plain",

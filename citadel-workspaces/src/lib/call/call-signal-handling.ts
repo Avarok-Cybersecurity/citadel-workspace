@@ -18,13 +18,17 @@ import type { CallManagerInternals } from './call-manager-internals';
 import { closeIfFinished, closeSessionFor, openSessionFor } from './media-session-lifecycle';
 import { makeRoomFor } from './held-call';
 import type { CallState } from '@/lib/call/call-state';
+import { acceptIsTheCalls, heardPeerConnection, isNotThisCalls, standDownIfAnsweredElsewhere } from './identity';
 
 export async function handleInboundSignal(
   m: CallManagerInternals,
   from: bigint,
   username: string,
   signal: CallSignalPayload,
+  to?: bigint,
 ): Promise<void> {
+  // Whose signal this is, before anything acts on it (identity/signal-gate.ts).
+  if (isNotThisCalls(m, from, signal, to)) return;
   if (signal.kind === 'CallInvite') {
     return handleInvite(m, from, username, signal);
   }
@@ -44,7 +48,9 @@ export async function handleInboundSignal(
   m.peerSeen(from);
 
   switch (signal.kind) {
+    case 'CallAnswered': return standDownIfAnsweredElsewhere(m, from, signal);
     case 'CallAccept': {
+      if (!(await acceptIsTheCalls(m, from, signal))) return;
       m.codecs.recordCaps(from, signal.codecs);
       m.codecs.recordSendCodec(from, signal.video_send_codec);
       m.apply({ type: 'peer-accepted', cid: from, media: signal.media });
@@ -99,7 +105,7 @@ export async function handleInboundSignal(
       if (signal.link) m.linkReported(from, signal.link);
       // Read, not trusted: an older or a hostile peer may send anything here.
       if (media !== null) m.health.reported(from, media);
-      return;
+      return heardPeerConnection(m, from, signal.peer_connection);
     }
 
     case 'CallKeyframeRequest':

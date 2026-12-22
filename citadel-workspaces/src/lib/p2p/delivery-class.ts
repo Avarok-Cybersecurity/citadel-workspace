@@ -51,6 +51,7 @@ export const CLASS_BY_CALL_SIGNAL: Record<CallSignalPayload['kind'], DeliveryCla
   // Call control: losing "call ended" leaves both sides in a call that is over.
   CallInvite: 'reliable',
   CallAccept: 'reliable',
+  CallAnswered: 'reliable',
   CallDecline: 'reliable',
   CallEnd: 'reliable',
   CallMediaState: 'reliable',

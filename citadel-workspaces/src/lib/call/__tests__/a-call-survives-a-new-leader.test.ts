@@ -71,8 +71,9 @@ describe('a call whose connection another tab took over', () => {
   it('opens every media session again on the new connection', async () => {
     const h: Harness = harness();
     await inCallWith(h, [2n]);
-    await h.settle(h.manager.reopenMedia());
-    expect(h.openSession).toHaveBeenCalledWith(2n);
+    await h.settle(h.manager.reopenMedia(false));
+    // Not a take-over: the connection that held the session is gone, and nothing is taken from a window still there.
+    expect(h.openSession).toHaveBeenCalledWith(2n, { takeOver: false, callId: 'c1' });
     expect(h.manager.getState()?.status).toBe('active');
     expect(h.ends()).toEqual([]);
   });
@@ -81,7 +82,7 @@ describe('a call whose connection another tab took over', () => {
     const h: Harness = harness();
     await inCallWith(h, [2n]);
     h.openSession.mockRejectedValue(new Error('Session unavailable to this connection'));
-    await h.settle(h.manager.reopenMedia());
+    await h.settle(h.manager.reopenMedia(false));
 
     const state: CallState | null = h.manager.getState();
     expect(state?.status).toBe('failed');
@@ -95,7 +96,7 @@ describe('a call whose connection another tab took over', () => {
     h.openSession.mockImplementation(async (cid: bigint): Promise<void> => {
       if (cid === 3n) throw new Error('refused');
     });
-    await h.settle(h.manager.reopenMedia());
+    await h.settle(h.manager.reopenMedia(false));
 
     const state: CallState | null = h.manager.getState();
     expect(state?.status).toBe('active');

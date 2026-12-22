@@ -15,7 +15,8 @@ export function useMediaFollowsTheConnection(selfCid: bigint | null, managerRef:
   useEffect(() => {
     return eventEmitter.on<ClaimedEvent>(SESSION_CLAIMED, (event: ClaimedEvent): void => {
       if (selfCid === null || event.cid !== selfCid) return;
-      void managerRef.current?.reopenMedia();
+      // The connection that held the sessions is gone, so nothing is taken from anyone.
+      void managerRef.current?.reopenMedia(false);
     });
   }, [selfCid, managerRef]);
 }

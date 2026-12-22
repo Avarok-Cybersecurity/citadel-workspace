@@ -91,7 +91,7 @@ describe('the microphone reaches the agent socket', () => {
     expect(sendMediaFrame).not.toHaveBeenCalled();
     // The leader's end of the tab channel puts each relayed frame on its socket.
     for (const [message] of channelSend.mock.calls) {
-      deliverRelayedFrame((message as { payload: unknown }).payload, true, { sendMediaFrame });
+      deliverRelayedFrame((message as { payload: unknown }).payload, true, { sendMediaFrame }, (): boolean => true);
     }
     expectAudioOnTheSocket(3);
   });

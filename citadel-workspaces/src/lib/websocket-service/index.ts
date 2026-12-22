@@ -25,6 +25,7 @@ import { keptHistory, type KeptHistory } from '../agent-conversations/kept-histo
 import { installKeptHistoryRelay } from '../multi-instance/kept-history-relay';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
+import type { InstanceInfo } from '../multi-instance/instance-manager-types';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
 import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
@@ -95,6 +96,8 @@ installMediaFrameRelay({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   isLeader: (): boolean => instanceManager.isLeader,
   sink: () => websocketService.getClient(),
+  sessionOf: (instanceId: string): bigint | null | undefined =>
+    instanceManager.getAllInstances().find((tab: InstanceInfo): boolean => tab.instanceId === instanceId)?.cid,
 });
 
 // What the leader's agent says about its notifier reaches every tab; see notices-heard-relay.ts.

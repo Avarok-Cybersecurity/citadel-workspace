@@ -27,7 +27,12 @@ export function browserLabel(userAgent: string): string {
   return match[0].startsWith('Version') ? `Safari ${match[1]}` : `${match[1] === 'Edg' ? 'Edge' : match[1]} ${match[2]}`;
 }
 
-export function diagnosticsText(reading: CallHealthReading, browser: string): string {
+/** `identity` is the tab's own lines on what the call is attached to (identity/identity-text.ts). */
+export function diagnosticsText(
+  reading: CallHealthReading,
+  browser: string,
+  identity: (peers: ReadonlyArray<{ peer: bigint; label: string }>) => string[],
+): string {
   const { snapshot, carrier } = reading;
   const labels: Map<bigint, string> = new Map(snapshot.peers.map((p: PeerHealth, i: number) => [p.peer, `peer ${i + 1}`]));
   const label = (peer: bigint): string => labels.get(peer) ?? 'peer';
@@ -51,6 +56,7 @@ export function diagnosticsText(reading: CallHealthReading, browser: string): st
       `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
     );
   }
+  lines.push(...identity(snapshot.peers.map((p: PeerHealth): { peer: bigint; label: string } => ({ peer: p.peer, label: label(p.peer) }))));
   const hints: HealthHint[] = healthHints(reading, label);
   lines.push(hints.length === 0 ? 'Hints: none' : 'Hints:', ...hints.map((h: HealthHint): string => `  - ${h.text}`));
   return lines.join('\n');
