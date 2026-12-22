@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction , type MutableRefObject } from 'react';
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { debugLog } from '@/lib/debug-config';
-import { CallManager } from '@/lib/call/call-manager';
+import type { CallManager } from '@/lib/call/call-manager';
 import { WebSocketCallTransport } from '@/lib/call/websocket-call-transport';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
@@ -95,7 +95,7 @@ export function useCallRuntime({
     const builtFor: bigint = selfCid;
     managerCidRef.current = builtFor;
     const build: Promise<CallManager | null> = (async (): Promise<CallManager | null> => {
-      const [{ localCapabilities }, { createCallHealth }] = await Promise.all([import('@/lib/call/codec-support'), import('./call-health-deps')]);
+      const [{ localCapabilities }, { createCallHealth }, { CallManager }] = await Promise.all([import('@/lib/call/codec-support'), import('./call-health-deps'), import('@/lib/call/call-manager')]);
       const capabilities: CallCodecCapabilities = await localCapabilities();
       const callHealth: CallHealth = (healthRef.current ??= createCallHealth(() => sessionRef.current, builtFor));
       const manager: CallManager = new CallManager({
