@@ -27,7 +27,7 @@ futures = "0.3"
 # (scripts/check-cargo-patches-reach-every-workspace.mjs).
 [patch.crates-io]
 quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
 citadel_io = { path = "../citadel_io" }
 citadel_logging = { path = "../citadel_logging" }
