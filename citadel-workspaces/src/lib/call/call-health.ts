@@ -8,6 +8,7 @@
  */
 import { CallMediaStats, type HealthSnapshot, type PlaybackState } from './call-media-stats';
 import { CALL_SILENCE_RULE } from './silent-audio';
+import { deliveryRate, type DeliveryCount, type TrackFrames } from './mic-processing';
 import type { CallHealthPort } from './call-manager-internals';
 import type { CallTransport } from './call-transport';
 import type { CaptureFailure } from './media-capture';
@@ -58,6 +59,11 @@ export interface MicTrackState {
   noiseSuppression: boolean | null;
   /** Null where the browser does not report it, which is most of them. */
   voiceIsolation: boolean | null;
+  /**
+   * The browser's own count of the frames the device produced and the frames it delivered to
+   * this track (MediaStreamTrack.stats); null where the browser has no such count.
+   */
+  frames: TrackFrames | null;
 }
 
 export interface CallHealthReading {
@@ -69,10 +75,14 @@ export interface CallHealthReading {
   videoCodec: string | null;
   audioRoute: 'track-transforms' | 'worklet';
   microphone: MicTrackState | null;
+  /** Frames a second the browser delivered to the microphone's track since the previous reading; null without two counts. */
+  micDelivery: number | null;
 }
 
 export class CallHealth {
   readonly stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
+
+  private lastDelivered: DeliveryCount | null = null;
 
   constructor(private readonly deps: CallHealthDeps) {}
 
@@ -103,6 +113,10 @@ export class CallHealth {
   read(): CallHealthReading {
     const at: number = this.deps.now();
     const snapshot: HealthSnapshot = this.stats.snapshot(at);
+    const microphone: MicTrackState | null = this.deps.microphone();
+    const delivered: DeliveryCount | null = microphone?.frames ? { at, deviceId: microphone.deviceId, delivered: microphone.frames.delivered } : null;
+    const micDelivery: number | null = deliveryRate(this.lastDelivered, delivered);
+    this.lastDelivered = delivered;
     return {
       at,
       snapshot,
@@ -110,7 +124,8 @@ export class CallHealth {
       carrier: this.deps.carrier(),
       videoCodec: this.deps.videoCodec(),
       audioRoute: this.deps.audioRoute(),
-      microphone: this.deps.microphone(),
+      microphone,
+      micDelivery,
     };
   }
 

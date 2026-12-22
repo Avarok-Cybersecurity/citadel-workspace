@@ -32,6 +32,28 @@ const FLOWING: number = 5;
 export const SILENT_MICROPHONE_TEXT: string =
   "We can't hear your microphone. The call is connected, but no sound is coming from it. Try choosing your microphone again; if it stays silent, copy the diagnostics from Details.";
 
+/** The track is gone: unplugged, or taken away for good. The app's own mute never ends a track. */
+export const MICROPHONE_ENDED_TEXT: string =
+  'Your microphone was disconnected, so nobody hears you. Choose a microphone to carry on, then unmute.';
+
+/** The browser's own word (track.muted): the source stopped handing over sound while this app still has it on. */
+export const MICROPHONE_TAKEN_TEXT: string =
+  'Your microphone stopped sending sound: the system or another app took it. Close what else is using it or unmute it in your system, or choose another microphone.';
+
+/** Every sample zero: nothing arrives from the device at all, which a quiet room never looks like. */
+export const NO_SIGNAL_TEXT: string =
+  "No signal is coming from your microphone: not quiet, nothing at all. It may be muted by a switch on it or in your system's settings, or held by another app. Check those, or choose your microphone again.";
+
+/** What is wrong with the microphone itself, most specific first: one hint, since each explains those after it. */
+function microphoneHint(reading: CallHealthReading): HealthHint | null {
+  const { microphone, snapshot } = reading;
+  const hint = (id: string, text: string): HealthHint => ({ id, peer: null, remedy: 'choose-microphone', text });
+  if (microphone?.readyState === 'ended') return hint('mic-ended', MICROPHONE_ENDED_TEXT);
+  if (microphone?.muted === true && microphone.enabled) return hint('mic-taken', MICROPHONE_TAKEN_TEXT);
+  if (snapshot.micNoSignal) return hint('mic-no-signal', NO_SIGNAL_TEXT);
+  return snapshot.micSilent ? hint('mic-silent', SILENT_MICROPHONE_TEXT) : null;
+}
+
 const flowing = (rates: MediaRates | null): boolean => (rates?.audio ?? 0) >= FLOWING;
 const stopped = (rates: MediaRates | null): boolean => rates !== null && rates.audio === 0;
 const silentPlayback = (state: PlaybackState | null | undefined): boolean =>
@@ -67,7 +89,8 @@ function inboundHint(p: PeerHealth, name: string, localPlayback: PlaybackState |
 export function healthHints(reading: CallHealthReading, nameOf: (peer: bigint) => string, mutes: MuteStates): HealthHint[] {
   const { snapshot } = reading;
   const hints: HealthHint[] = [];
-  if (snapshot.micSilent) hints.push({ id: 'mic-silent', peer: null, remedy: 'choose-microphone', text: SILENT_MICROPHONE_TEXT });
+  const microphone: HealthHint | null = microphoneHint(reading);
+  if (microphone !== null) hints.push(microphone);
   const sendingAudio: boolean = snapshot.peers.some((p: PeerHealth): boolean => flowing(p.sent));
   if (snapshot.audioEncodeErrors > 0 && !sendingAudio) {
     hints.push({ id: 'mic-unencoded', peer: null, remedy: 'fix-audio', text: `Your microphone is heard here but cannot be encoded (${snapshot.lastAudioEncodeError ?? 'unknown error'}), so nobody hears you. Press Fix audio.` });

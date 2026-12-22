@@ -54,3 +54,35 @@ export function platformLabel(userAgent: string): string {
   if (/Linux/.test(userAgent)) return 'Linux';
   return 'unknown system';
 }
+
+/** The browser's frame counts for a track: what the device produced, and what reached the track. */
+export interface TrackFrames {
+  delivered: number;
+  total: number;
+}
+
+/**
+ * A track's `stats`, where the browser has it (Chromium does, for audio: deliveredFrames and
+ * totalFrames; checked in 159). Read by field, not assumed: anything else is null.
+ */
+export function framesOf(stats: unknown): TrackFrames | null {
+  if (typeof stats !== 'object' || stats === null) return null;
+  const { deliveredFrames: delivered, totalFrames: total } = stats as { deliveredFrames?: unknown; totalFrames?: unknown };
+  return typeof delivered === 'number' && typeof total === 'number' ? { delivered, total } : null;
+}
+
+export interface DeliveryCount { at: number; deviceId: string | null; delivered: number }
+
+/** Frames a second between two counts of one device's track; null without two, or across a change of device. */
+export function deliveryRate(before: DeliveryCount | null, now: DeliveryCount | null): number | null {
+  if (before === null || now === null || before.deviceId !== now.deviceId) return null;
+  const seconds: number = (now.at - before.at) / 1000;
+  return seconds <= 0 || now.delivered < before.delivered ? null : (now.delivered - before.delivered) / seconds;
+}
+
+/** "delivering 48000 frames/s (12 of 480000 not delivered)", or that the browser keeps no count. */
+export function deliveryText(frames: TrackFrames | null, perSecond: number | null): string {
+  if (frames === null) return 'not counted by this browser';
+  const rate: string = perSecond === null ? 'measuring' : perSecond === 0 ? 'none in the last second' : `${Math.round(perSecond)} frames/s`;
+  return `${rate} (${frames.total - frames.delivered} of ${frames.total} not delivered)`;
+}

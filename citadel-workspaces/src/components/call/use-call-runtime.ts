@@ -228,11 +228,11 @@ export function useCallRuntime({
           kind: 'device-lost',
           message:
             kind === 'audio'
-              ? 'Your microphone was disconnected. Reconnect it and rejoin the call to use it again.'
+              ? 'Your microphone was disconnected. Choose a microphone in the call to carry on, then unmute.'
               : 'Your camera was disconnected. Reconnect it and rejoin the call to use it again.',
-          // Nothing to retry: re-acquiring a device mid-call is not something
-          // this session can do, and offering a retry that cannot work is
-          // worse than saying so.
+          // No Retry on this toast: it would place the call again. The camera
+          // cannot be had back mid-call, and the microphone is chosen again
+          // from the call's own notice (call-health-hints.ts, 'mic-ended').
           retryable: false,
         });
         },

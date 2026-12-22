@@ -108,7 +108,7 @@ export function classifyCaptureError(error: unknown): CaptureFailure {
       return {
         kind: 'device-in-use',
         message:
-          'Your microphone or camera is already in use by another application. Close it and try again.',
+          'Another app is using your microphone or camera, so this call could not have it. Close that app, then try again.',
         retryable: true,
       };
     default:

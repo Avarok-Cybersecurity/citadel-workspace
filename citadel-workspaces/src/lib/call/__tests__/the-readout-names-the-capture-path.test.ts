@@ -41,9 +41,9 @@ describe('the capture path in the readout', () => {
   it('prints them on the microphone track\'s line, without the device id', () => {
     const reading: CallHealthReading = {
       at: 1_000, playback: new Map(), carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms',
-      snapshot: { micLevel: 0, micPeak: 0, micFormat: null, micSilent: false, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [] },
+      snapshot: { micLevel: 0, micPeak: 0, micFormat: null, micSilent: false, micNoSignal: false, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [] },
       microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: false, readyState: 'live', channelCount: 1,
-        ...processingOf({ echoCancellation: true, autoGainControl: true, noiseSuppression: false }) },
+        ...processingOf({ echoCancellation: true, autoGainControl: true, noiseSuppression: false }), frames: null }, micDelivery: null,
     };
     const text: string = diagnosticsText(reading, { peerMuted: (): boolean => false }, 'Chrome 159 on Windows');
     expect(text).toContain('Browser: Chrome 159 on Windows');

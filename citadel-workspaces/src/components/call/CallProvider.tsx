@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { reportCallSystemUnavailable } from './report-call-system-unavailable';
 import { useCallMediaToggles } from './use-call-media-toggles';
 import { CallContext, type CallContextValue } from '@/lib/call/call-context';
@@ -13,6 +13,8 @@ import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import { eventEmitter } from '@/lib/event-emitter';
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { toast } from 'sonner';
+import { retryFor, sayCaptureFailure } from './capture-failure-toast';
+import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { startCall as runStartCall } from './start-call';
 import { useCallInterest } from './use-call-interest';
 import { useCallHoldsReload } from './use-call-holds-reload';
@@ -60,12 +62,6 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
   const [qualities, setQualities] = useState<Map<bigint, ConnectionQuality>>(new Map());
   const [captureFailure, setCaptureFailure] = useState<CaptureFailure | null>(null);
 
-  // Documented as "Shown to the user"; nothing read it. A toast rather than
-  // CallStage, which is not mounted when startCall fails before a call exists.
-  useEffect(() => {
-    if (!captureFailure) return;
-    toast.error(captureFailure.message);
-  }, [captureFailure]);
   useCallInterest(selfCid, call);
   useCallHoldsReload(call);
   const { capability } = useCallCapability({ call });
@@ -119,21 +115,29 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     [teardown, managerRef],
   );
 
+  // A toast rather than CallStage, which is not mounted when startCall fails before a call
+  // exists; with Retry for a call this person placed that captured nothing (capture-failure-toast.ts).
+  const placeAgain: MutableRefObject<(() => Promise<void>) | null> = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (!captureFailure) return;
+    sayCaptureFailure(captureFailure, retryFor(captureFailure, placeAgain.current, sessionRef.current?.getLocalStream() != null), recoveryToast);
+  }, [captureFailure, sessionRef]);
+
   const startCall: (peers: Array<{ cid: bigint; username: string; }>, video: boolean, home: CallHome) => Promise<void> = useCallback(
-    (peers: Array<{ cid: bigint; username: string }>, video: boolean, home: CallHome) =>
+    (peers: Array<{ cid: bigint; username: string }>, video: boolean, home: CallHome) => {
       // See start-call.ts: three busy checks, and which state each asks.
-      runStartCall(
-        { managerRef, ensureManager, ensureSession, teardown, setCaptureFailure, reportCallSystemUnavailable },
-        peers,
-        video,
-        home,
-      ),
+      const place = (): Promise<void> => runStartCall(
+        { managerRef, ensureManager, ensureSession, teardown, setCaptureFailure, reportCallSystemUnavailable }, peers, video, home);
+      placeAgain.current = place;
+      return place();
+    },
     [ensureManager, ensureSession, teardown, managerRef],
   );
 
   const accept: (media: CallMediaKinds) => Promise<void> = useCallback(
     async (media: CallMediaKinds) => {
       setCaptureFailure(null);
+      placeAgain.current = null;
       const manager: CallManager | null = managerRef.current;
       if (!manager) return reportCallSystemUnavailable('accept');
 
