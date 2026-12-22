@@ -84,6 +84,8 @@ export class ScreenPump {
 export class CapturePump {
   private stopped: boolean = false;
   private readonly cleanups: Array<() => void> = [];
+  /** The microphone's half on its own, so another microphone can take its place mid-call. */
+  private audioCleanup: (() => void) | null = null;
 
   constructor(private readonly callbacks: CapturePumpCallbacks) {}
 
@@ -93,36 +95,44 @@ export class CapturePump {
     const videoTrack: MediaStreamTrack = stream.getVideoTracks()[0];
     if (videoTrack) {
       if (Processor) {
-        this.pumpTrack(new Processor({ track: videoTrack }).readable, (frame) =>
+        this.cleanups.push(this.pumpTrack(new Processor({ track: videoTrack }).readable, (frame) =>
           this.callbacks.onVideoFrame(frame as VideoFrame, false),
-        );
+        ));
       } else {
         this.cleanups.push(pumpCameraElement(videoTrack, (frame) => this.callbacks.onVideoFrame(frame, false)));
       }
     }
 
-    const audioTrack: MediaStreamTrack = stream.getAudioTracks()[0];
-    if (audioTrack && Processor) {
-      this.pumpTrack(new Processor({ track: audioTrack }).readable, (data) =>
-        this.callbacks.onAudioData(data as AudioData),
-      );
-    } else if (audioTrack) {
-      this.cleanups.push(pumpMicrophone(audioTrack, this.callbacks.onAudioData));
-    }
+    const audioTrack: MediaStreamTrack | undefined = stream.getAudioTracks()[0];
+    if (audioTrack) this.replaceAudio(audioTrack);
+  }
+
+  /** Pump `track` as the microphone from now on, releasing the one it replaces. */
+  replaceAudio(track: MediaStreamTrack): void {
+    if (this.stopped) return;
+    this.audioCleanup?.();
+    const Processor: TrackProcessorCtor | null = trackProcessor();
+    this.audioCleanup = Processor
+      ? this.pumpTrack(new Processor({ track }).readable, (data) => this.callbacks.onAudioData(data as AudioData))
+      : pumpMicrophone(track, this.callbacks.onAudioData);
   }
 
   private pumpTrack(
     readable: ReadableStream<VideoFrame | AudioData>,
     handle: (chunk: VideoFrame | AudioData) => void,
-  ): void {
+  ): () => void {
     const reader: ReturnType<typeof readable.getReader> = readable.getReader();
-    this.cleanups.push(() => void reader.cancel().catch(() => undefined));
+    let cancelled: boolean = false;
+    const cancel = (): void => {
+      cancelled = true;
+      void reader.cancel().catch(() => undefined);
+    };
 
     const loop = async (): Promise<void> => {
-      while (!this.stopped) {
+      while (!this.stopped && !cancelled) {
         const { done, value } = await reader.read();
         if (done || !value) return;
-        if (this.stopped) {
+        if (this.stopped || cancelled) {
           // Closed rather than handed on: frames are scarce GPU handles, and
           // one delivered after teardown would never be released.
           value.close();
@@ -133,6 +143,7 @@ export class CapturePump {
     };
 
     void loop().catch((error) => debugLog('Call', 'capture pump ended', error));
+    return cancel;
   }
 
   stop(): void {
@@ -140,5 +151,7 @@ export class CapturePump {
     this.stopped = true;
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups.length = 0;
+    this.audioCleanup?.();
+    this.audioCleanup = null;
   }
 }

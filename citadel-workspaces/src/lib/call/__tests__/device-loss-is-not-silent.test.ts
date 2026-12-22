@@ -17,6 +17,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { CallSession } from '../call-session';
 import { CallMediaStats } from '../call-media-stats';
+import { CALL_SILENCE_RULE } from '../silent-audio';
 
 interface FakeTrack {
   kind: string;
@@ -52,7 +53,7 @@ function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged
     onNeedKeyframe: vi.fn(),
     onTrackEnded: vi.fn(),
     onVideoPausedForLink: vi.fn(),
-    stats: new CallMediaStats(),
+    stats: new CallMediaStats(CALL_SILENCE_RULE),
   };
 }
 
