@@ -13,7 +13,6 @@ import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import { eventEmitter } from '@/lib/event-emitter';
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { toast } from 'sonner';
-import { retryFor, sayCaptureFailure } from './capture-failure-toast';
 import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { startCall as runStartCall } from './start-call';
 import { useCallInterest } from './use-call-interest';
@@ -120,7 +119,8 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
   const placeAgain: MutableRefObject<(() => Promise<void>) | null> = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
     if (!captureFailure) return;
-    sayCaptureFailure(captureFailure, retryFor(captureFailure, placeAgain.current, sessionRef.current?.getLocalStream() != null), recoveryToast);
+    const captured: boolean = sessionRef.current?.getLocalStream() != null;
+    void import('./capture-failure-toast').then(({ retryFor, sayCaptureFailure }): void => sayCaptureFailure(captureFailure, retryFor(captureFailure, placeAgain.current, captured), recoveryToast));
   }, [captureFailure, sessionRef]);
 
   const startCall: (peers: Array<{ cid: bigint; username: string; }>, video: boolean, home: CallHome) => Promise<void> = useCallback(
