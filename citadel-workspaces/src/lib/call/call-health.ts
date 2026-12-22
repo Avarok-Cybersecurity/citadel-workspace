@@ -71,6 +71,8 @@ export class CallHealth {
     return {
       reportFor: (cid: bigint) => this.stats.reportFor(cid, this.deps.playbackOf(cid)),
       reported: (cid, report): void => this.stats.peerReported(cid, report, this.deps.now()),
+      sessionOpened: (cid: bigint): void => this.stats.sessionOpened(cid, this.deps.now()),
+      sendRefused: (cid: bigint, message: string): void => this.stats.sendRefused(cid, message),
     };
   }
 

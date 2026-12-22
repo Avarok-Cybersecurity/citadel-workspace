@@ -36,6 +36,15 @@ function trackText(track: MicTrackState | null): string {
     + `${track.channelCount ?? '?'} ch, echo cancellation ${known(track.echoCancellation, 'on', 'off')}`;
 }
 
+/** The agent's side of the leg: how often its session was opened, the holes it reported, the frames it refused. */
+function sessionText(p: PeerHealth, at: number): string {
+  const opened: string = p.lastSessionOpenAt === null
+    ? 'not opened'
+    : `opened ${p.sessionOpens} time${p.sessionOpens === 1 ? '' : 's'}, last ${Math.round((at - p.lastSessionOpenAt) / 1000)} s ago`;
+  const refused: string = p.sendRefusals === 0 ? '0' : `${p.sendRefusals} (last: ${(p.lastSendRefusal ?? '').slice(0, 120)})`;
+  return `media session: ${opened}; gaps reported: ${p.gaps}; frames refused by the agent: ${refused}`;
+}
+
 /** `identity` is the tab's own lines on what the call is attached to (identity/identity-text.ts). */
 export function diagnosticsText(
   reading: CallHealthReading,
@@ -65,6 +74,7 @@ export function diagnosticsText(
       `  we send: ${rates(p.sent)}; they receive: ${rates(p.theyReceive)}; their playback: ${p.theirPlayback ?? 'not reported'}`,
       `  they send: ${rates(p.theySend)}; we receive: ${rates(p.received)}; our playback: ${reading.playback.get(p.peer) ?? 'none'}`,
       `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}${p.soundSilent ? ' (silent)' : ''}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
+      `  ${sessionText(p, reading.at)}`,
     );
   }
   lines.push(...identity(snapshot.peers.map((p: PeerHealth): { peer: bigint; label: string } => ({ peer: p.peer, label: label(p.peer) }))));

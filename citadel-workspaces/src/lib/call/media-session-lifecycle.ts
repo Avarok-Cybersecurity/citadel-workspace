@@ -95,6 +95,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
 
       m.openSessions.add(cid);
       markHeldElsewhere(cid, false);
+      m.health.sessionOpened(cid);
       // The transport resolves only once the service confirmed the session, so
       // this is the moment the peer is genuinely reachable — which is what
       // moves the call to 'active' and starts the duration clock.
@@ -164,14 +165,22 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
 export async function reopenAllSessions(m: CallManagerInternals, takeOver: boolean): Promise<void> {
   // A take-over also opens the sessions another window holds: that is what it is for.
   const peers: bigint[] = [...new Set([...m.openSessions, ...(takeOver ? callIdentity.peersHeldElsewhere() : [])])];
-  await Promise.all(peers.map(async (cid: bigint): Promise<void> => {
-    m.openSessions.delete(cid);
-    await openSessionFor(m, cid, LOST_ON_TAKEOVER, takeOver);
-    const state: CallState | null = m.getState();
-    // A leg another window holds has not failed, and its peer is not told it has.
-    if (m.openSessions.has(cid) || !state || callIdentity.peersHeldElsewhere().includes(cid)) return;
+  await Promise.all(peers.map((cid: bigint): Promise<void> => reopenSession(m, cid, LOST_ON_TAKEOVER, takeOver)));
+}
+
+/**
+ * One session again, for `reason`: the takeover above, or a frame the agent refused
+ * (send-refusal.ts). `takeOver` as for openSessionFor: a re-open takes the session from another
+ * window only when its caller says so.
+ */
+export async function reopenSession(m: CallManagerInternals, cid: bigint, reason: string, takeOver: boolean): Promise<void> {
+  m.openSessions.delete(cid);
+  await openSessionFor(m, cid, reason, takeOver);
+  const state: CallState | null = m.getState();
+  // A leg another window holds has not failed, and its peer is not told it has.
+  if (!m.openSessions.has(cid) && state && !callIdentity.peersHeldElsewhere().includes(cid)) {
     await m.transport.sendSignal(cid, { kind: 'CallEnd', call_id: state.callId, reason: 'error' }).catch(() => undefined);
-  }));
+  }
   await closeIfFinished(m);
 }
 

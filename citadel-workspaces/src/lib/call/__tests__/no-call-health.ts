@@ -11,6 +11,8 @@ import type { CallHealthPort, DeclinedInvite } from '../call-manager-internals';
 export const NO_CALL_HEALTH: CallHealthPort = {
   reportFor: () => ({ sent: { audio: 0, video: 0 }, received: { audio: 0, video: 0 }, playback: 'none' }),
   reported: (): void => undefined,
+  sessionOpened: (): void => undefined,
+  sendRefused: (): void => undefined,
 };
 
 /**

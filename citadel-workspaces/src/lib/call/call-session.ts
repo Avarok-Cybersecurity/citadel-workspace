@@ -198,6 +198,7 @@ export class CallSession {
 
   acceptGap(peerCid: bigint, track: number, isVideo: boolean): void {
     if (this.closed) return;
+    this.callbacks.stats.gapReported(peerCid);
     this.receivers.gap(peerCid, track, isVideo);
   }
 

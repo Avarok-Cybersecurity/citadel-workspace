@@ -19,6 +19,7 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { openSessionFor } from '../media-session-lifecycle';
 import type { CallManagerInternals } from '../call-manager-internals';
+import { NO_CALL_HEALTH } from './no-call-health';
 import type { CallState } from '../call-state';
 
 const PEER: bigint = 5n;
@@ -27,6 +28,8 @@ function internals(openSession: Mock): CallManagerInternals {
   return {
     transport: { openSession, closeSession: vi.fn().mockResolvedValue(undefined) },
     openSessions: new Set<bigint>(),
+    // An opened session is counted for the readout; these tests are not about the count.
+    health: NO_CALL_HEALTH,
     openingSessions: new Map<bigint, Promise<void>>(),
     now: () => 0,
     schedule: (fn: () => void) => { void fn; return () => {}; },

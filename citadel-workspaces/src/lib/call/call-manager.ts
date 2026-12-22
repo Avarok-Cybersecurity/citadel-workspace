@@ -45,6 +45,7 @@ export class CallManager {
   /** Last point admitted per stroke; see annotation-rate.ts. */
   private readonly annotationClock: StrokeClock = newStrokeClock();
   private readonly openingSessions: Map<bigint, Promise<void>> = new Map();
+  private readonly sendReopens: Map<bigint, number> = new Map<bigint, number>();
   /** Codec facts peers told us; consumed by the provider's codec sync. */
   readonly codecs: PeerCodecBook = new PeerCodecBook();
   private readonly deadline: CallDeadline;
@@ -66,9 +67,7 @@ export class CallManager {
     });
   }
 
-  getState(): CallState | null {
-    return this.state;
-  }
+  getState(): CallState | null { return this.state; }
 
   private apply(event: CallEvent): void {
     const next: CallState | null = reduce(this.state, event);
@@ -85,7 +84,7 @@ export class CallManager {
     const o: CallManagerOptions = this.options;
     return {
       transport: o.transport, selfCid: o.selfCid, capabilities: o.capabilities, health: o.health,
-      codecs: this.codecs, openSessions: this.openSessions, openingSessions: this.openingSessions,
+      codecs: this.codecs, openSessions: this.openSessions, openingSessions: this.openingSessions, sendReopens: this.sendReopens,
       now: o.now, schedule: o.schedule, getState: () => this.state,
       apply: (event) => this.apply(event),
       keyframeRequested: (track) => o.onKeyframeRequested(track),
@@ -133,12 +132,12 @@ export class CallManager {
   }
 
   /** Handle inbound call control from a peer. */
-  async handleSignal(from: bigint, username: string, signal: CallSignalPayload, to?: bigint): Promise<void> {
-    return handleInboundSignal(this.internals(), from, username, signal, to);
-  }
+  async handleSignal(from: bigint, username: string, signal: CallSignalPayload, to?: bigint): Promise<void> { return handleInboundSignal(this.internals(), from, username, signal, to); }
 
   /** Another tab took over the browser's connection; see reopenAllSessions. */
   async reopenMedia(takeOver: boolean): Promise<void> { return reopenAllSessions(this.internals(), takeOver); }
+  /** The agent answered MediaSessionFailed about `peer`; see send-refusal.ts for which ones count. */
+  async mediaRefused(peer: bigint, message: string): Promise<void> { return (await import('./send-refusal')).onSendRefused(this.internals(), peer, message); }
 
   /** Answer the ringing call. */
   async accept(media: CallMediaKinds, videoSendCodec: string | null): Promise<void> {

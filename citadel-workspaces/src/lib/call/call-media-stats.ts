@@ -46,6 +46,14 @@ export interface PeerHealth {
   theySend: MediaRates | null;
   /** How the peer's browser plays what it receives from us. */
   theirPlayback: PlaybackState | null;
+  /** Frames the agent refused instead of sending (send-refusal.ts): counted in `sent`, never sent. */
+  sendRefusals: number;
+  lastSendRefusal: string | null;
+  /** Times the agent confirmed a media session with the peer: one, plus each time it was opened again. */
+  sessionOpens: number;
+  lastSessionOpenAt: number | null;
+  /** Gaps the agent reported in the peer's stream since the call began. */
+  gaps: number;
 }
 
 export interface HealthSnapshot {
@@ -97,6 +105,9 @@ export class CallMediaStats {
   private readonly decodedSilence: Map<bigint, SilenceWatch> = new Map<bigint, SilenceWatch>();
   private audioEncodeErrors: number = 0;
   private lastAudioEncodeError: string | null = null;
+  private readonly sendRefusals: Map<bigint, { count: number; last: string }> = new Map();
+  private readonly sessionOpens: Map<bigint, { count: number; lastAt: number }> = new Map();
+  private readonly gaps: Map<bigint, number> = new Map<bigint, number>();
 
   frameSent(peer: bigint, frameKind: number): void {
     const counts: MediaCounts = this.sentTo.get(peer) ?? zero();
@@ -136,6 +147,18 @@ export class CallMediaStats {
     this.lastAudioEncodeError = message;
   }
 
+  sendRefused(peer: bigint, message: string): void {
+    this.sendRefusals.set(peer, { count: (this.sendRefusals.get(peer)?.count ?? 0) + 1, last: message });
+  }
+
+  sessionOpened(peer: bigint, at: number): void {
+    this.sessionOpens.set(peer, { count: (this.sessionOpens.get(peer)?.count ?? 0) + 1, lastAt: at });
+  }
+
+  gapReported(peer: bigint): void {
+    this.gaps.set(peer, (this.gaps.get(peer) ?? 0) + 1);
+  }
+
   /** What we tell `peer` on our next heartbeat: cumulative, so a lost heartbeat costs nothing. */
   reportFor(peer: bigint, playback: PlaybackState): PeerMediaReport {
     return { sent: { ...(this.sentTo.get(peer) ?? zero()) }, received: { ...(this.receivedFrom.get(peer) ?? zero()) }, playback };
@@ -155,11 +178,14 @@ export class CallMediaStats {
     this.decodeErrors.delete(peer);
     this.decodedSilence.delete(peer);
     this.reports.delete(peer);
+    this.sendRefusals.delete(peer);
+    this.sessionOpens.delete(peer);
+    this.gaps.delete(peer);
     for (const key of [...this.lastRead.keys()]) if (key.endsWith(`:${peer}`)) this.lastRead.delete(key);
   }
 
   snapshot(now: number): HealthSnapshot {
-    const peers: Set<bigint> = new Set<bigint>([...this.sentTo.keys(), ...this.receivedFrom.keys(), ...this.reports.keys()]);
+    const peers: Set<bigint> = new Set<bigint>([...this.sentTo.keys(), ...this.receivedFrom.keys(), ...this.reports.keys(), ...this.sessionOpens.keys()]);
     const micPeak: number = this.micPeak;
     this.micPeak = 0;
     return {
@@ -190,6 +216,11 @@ export class CallMediaStats {
       theyReceive: reported((r) => r.received),
       theySend: reported((r) => r.sent),
       theirPlayback: latest?.report.playback ?? null,
+      sendRefusals: this.sendRefusals.get(peer)?.count ?? 0,
+      lastSendRefusal: this.sendRefusals.get(peer)?.last ?? null,
+      sessionOpens: this.sessionOpens.get(peer)?.count ?? 0,
+      lastSessionOpenAt: this.sessionOpens.get(peer)?.lastAt ?? null,
+      gaps: this.gaps.get(peer) ?? 0,
     };
   }
 

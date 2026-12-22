@@ -76,6 +76,27 @@ describe('a call whose media another window holds', () => {
     await h.manager.end('hangup');
   });
 
+  it('is found by a refused frame: one re-open that takes nothing, then the notice, and no more', async () => {
+    // The agent refuses this window's frames because another window holds the session. The
+    // refusal opens the session again (send-refusal.ts); that open is refused by name, and the
+    // call is kept and said to be elsewhere, not failed. Two windows cannot take turns.
+    const h: Harness = await inCall();
+    h.openSession.mockRejectedValue(new Error(OWNED_BY_ANOTHER_WINDOW));
+
+    await h.settle(h.manager.mediaRefused(PEER, 'this call\'s media is open in another window of this session'));
+
+    expect(h.openSession).toHaveBeenCalledTimes(1);
+    expect(h.openSession).toHaveBeenCalledWith(PEER, { takeOver: false, callId: CALL });
+    expect(h.manager.getState()?.status).toBe('active');
+    expect(h.sent('CallEnd')).toEqual([]);
+    expect(callIdentity.peersHeldElsewhere()).toEqual([PEER]);
+
+    // A later refusal about that peer is no longer a refused frame of a session held here.
+    await h.settle(h.manager.mediaRefused(PEER, 'again'));
+    expect(h.openSession).toHaveBeenCalledTimes(1);
+    await h.manager.end('hangup');
+  });
+
   it('is not opened again by a re-open that takes nothing over', async () => {
     const h: Harness = await inCall();
     h.openSession.mockRejectedValueOnce(new Error(OWNED_BY_ANOTHER_WINDOW));
