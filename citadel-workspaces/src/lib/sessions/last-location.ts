@@ -17,16 +17,15 @@
  */
 
 import { debugLog } from '@/lib/debug-config';
+import { isDestination } from '@/lib/destinations/destinations';
 
 function keyFor(cid: bigint | string): string {
   return `session_last_location_${cid.toString()}`;
 }
 
-/** Paths that are somewhere in the app, as opposed to a way into it. */
-const RESTORABLE: RegExp[] = [/^\/workspace\b/, /^\/messages\b/, /^\/files\b/, /^\/directory\b/];
-
+/** Somewhere in the app, as opposed to a way into it: a destination (app-destinations.json). */
 export function isRestorableLocation(path: string): boolean {
-  return RESTORABLE.some((pattern) => pattern.test(path));
+  return isDestination(path, 'any');
 }
 
 export function rememberLocation(cid: bigint | string, path: string): void {

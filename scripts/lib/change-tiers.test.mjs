@@ -8,6 +8,12 @@ test('UI-only changes are the ui tier', () => {
   assert.deepEqual([...tiersFor(['citadel-workspaces/src/App.tsx'], CRATES)], ['ui']);
 });
 
+test('the UI files the kernel builds in are also rust:root', () => {
+  for (const file of ['citadel-workspaces/src/app-destinations.json', 'citadel-workspaces/src/app-route-paths.json']) {
+    assert.deepEqual([...tiersFor([file], CRATES)].sort(), ['rust:root', 'ui'], file);
+  }
+});
+
 test('the client package is both UI input and a parent script target', () => {
   assert.deepEqual([...tiersFor(['citadel-workspace-client-ts/src/index.ts'], CRATES)].sort(), ['parent', 'ui']);
 });

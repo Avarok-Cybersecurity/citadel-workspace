@@ -15,6 +15,13 @@
  * The page asks for the wake key's public half to register with (src/lib/push/push-browser.ts)
  * by posting `{type: WAKE_KEY_MESSAGE}` with a MessagePort; the answer is `{publicKey}` or
  * `{error}` on that port.
+ *
+ * When the push service or the browser replaces the subscription (`pushsubscriptionchange`), the
+ * worker subscribes again with the same server key: the old subscription's, or, where the event
+ * carries none (Firefox), the one the page subscribed with (src/lib/push/lifecycle-idb.ts). It
+ * marks the renewal in that database whatever happened, and posts
+ * `{type: SUBSCRIPTION_CHANGED_MESSAGE}` to every open app window: the page registers the new
+ * subscription with each server (src/lib/push/lifecycle.ts), now or at its next open.
  */
 (function installPushHandlers(scope) {
   'use strict';
@@ -39,6 +46,12 @@
   var WAKE_KEY_MESSAGE = 'citadel-wake-key';
   var WAKE_PATH = '/?wake=push';
   var SEAL_URL = '/wake-seal/wake_seal.wasm';
+  /** src/lib/push/lifecycle-store.ts names these; the worker's test holds them equal. */
+  var SUBSCRIPTION_CHANGED_MESSAGE = 'citadel-push-subscription-changed';
+  var LIFECYCLE_DB = 'citadel-push-lifecycle';
+  var LIFECYCLE_STORE = 'lifecycle';
+  var SERVER_KEY_RECORD = 'server-key';
+  var RESUBSCRIBED_RECORD = 'resubscribed';
 
   var sealing = null;
   /** The wake seal, from the precache (the push may come with no network) or else the network. */
@@ -107,6 +120,45 @@
     }
   }
 
+  function settled(r) {
+    return new Promise(function (resolve, reject) {
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+
+  /** One request on the lifecycle store; the database is made as the page makes it (version 1). */
+  function lifecycle(mode, use) {
+    var opening = scope.indexedDB.open(LIFECYCLE_DB, 1);
+    opening.onupgradeneeded = function () {
+      if (!opening.result.objectStoreNames || !opening.result.objectStoreNames.contains(LIFECYCLE_STORE)) opening.result.createObjectStore(LIFECYCLE_STORE);
+    };
+    return settled(opening).then(function (db) { return settled(use(db.transaction(LIFECYCLE_STORE, mode).objectStore(LIFECYCLE_STORE))); });
+  }
+
+  function renewalKey(event) {
+    var old = event.oldSubscription;
+    var key = old && old.options && old.options.applicationServerKey;
+    if (key) return Promise.resolve(key);
+    return lifecycle('readonly', function (store) { return store.get(SERVER_KEY_RECORD); }).then(function (remembered) {
+      if (!remembered) throw new Error('no server key is known to subscribe with');
+      return remembered;
+    });
+  }
+
+  function renew(event) {
+    if (event.newSubscription) return Promise.resolve(event.newSubscription);
+    return renewalKey(event).then(function (key) {
+      return scope.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    });
+  }
+
+  function tellOpenApps() {
+    return scope.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
+      windows.filter(sameOrigin).forEach(function (app) { app.postMessage({ type: SUBSCRIPTION_CHANGED_MESSAGE }); });
+    });
+  }
+
   function openApp(notice) {
     return scope.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
       var app = windows.filter(sameOrigin)[0];
@@ -130,6 +182,14 @@
     event.notification.close();
     var data = event.notification.data;
     event.waitUntil(openApp(data && typeof data.notice === 'string' ? data.notice : null));
+  });
+
+  scope.addEventListener('pushsubscriptionchange', function (event) {
+    event.waitUntil(renew(event).catch(function (error) {
+      scope.console.warn('[push] the push subscription changed and could not be renewed here; the app subscribes again when it opens: ' + ((error && error.message) || error));
+    }).then(function () {
+      return lifecycle('readwrite', function (store) { return store.put(true, RESUBSCRIBED_RECORD); });
+    }).then(tellOpenApps));
   });
 
   scope.addEventListener('message', function (event) {

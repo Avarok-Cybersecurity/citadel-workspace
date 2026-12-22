@@ -10,6 +10,7 @@ import type { PushRequest } from './server-answers';
 import type { BrowserSubscription, PushDeviceIO } from './subscribe';
 import { browserPushSupport } from './browser-support';
 import { askWorkerForWakeKey } from './wake-key';
+import { indexedDbLifecycle } from './lifecycle-idb';
 
 /** How long a push request waits for the server. */
 const PUSH_REQUEST_TIMEOUT_MS: number = 15_000;
@@ -51,6 +52,7 @@ export const browserPushIO: PushDeviceIO = {
   },
   deviceId: certifiedDeviceId,
   certificate: (cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate> => deviceCertificate(cid, toBase64url(wakeKey)),
+  lifecycle: indexedDbLifecycle((): IDBFactory => indexedDB),
   server: workspacePushServerPort({
     send: (cid: bigint, request: PushRequest): Promise<void> => websocketService.sendWorkspaceRequest(cid, request, null),
     timeoutMs: PUSH_REQUEST_TIMEOUT_MS,

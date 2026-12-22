@@ -30,18 +30,22 @@ vi.mock('@/lib/sessions/claim-session', () => ({
   claimSessionForThisTab: vi.fn(async () => ({ ok: true })),
 }));
 
-function io(overrides: Partial<SignOutIO> = {}): SignOutIO & { forgotten: bigint[]; order: string[] } {
+function io(overrides: Partial<SignOutIO> = {}): SignOutIO & { forgotten: bigint[]; order: string[]; requests: string[] } {
   const forgotten: bigint[] = [];
   const order: string[] = [];
+  // What reached the agent or the server, in order.
+  const requests: string[] = [];
   return {
-    deregister: vi.fn(async (): Promise<void> => {}),
-    disconnect: vi.fn(async (): Promise<void> => {}),
+    forgetPushTarget: vi.fn(async (): Promise<void> => { requests.push('push'); }),
+    deregister: vi.fn(async (): Promise<void> => { requests.push('deregister'); }),
+    disconnect: vi.fn(async (): Promise<void> => { requests.push('disconnect'); }),
     invalidateSessionCache: vi.fn(),
     removeSession: vi.fn(async (): Promise<void> => {}),
     forget: (cid: bigint): void => { forgotten.push(cid); order.push('forget'); },
     reload: vi.fn(async (): Promise<void> => { order.push('reload'); }),
     forgotten,
     order,
+    requests,
     ...overrides,
   };
 }
@@ -118,5 +122,22 @@ describe('the order of the removal and the reload', () => {
     await signOutSession(effects, TARGET, 'deregister', () => {});
 
     expect(effects.order).toEqual(['reload', 'forget']);
+  });
+});
+
+describe('this device\'s push target', () => {
+  it('is unregistered while the session can still say so, before it is disconnected or deregistered', async () => {
+    for (const action of ['disconnect', 'deregister'] as const) {
+      const effects: ReturnType<typeof io> = io();
+      await signOutSession(effects, TARGET, action, () => {});
+      expect(effects.forgetPushTarget).toHaveBeenCalledWith(CID);
+      expect(effects.requests).toEqual(['push', action]);
+    }
+  });
+
+  it('is not asked about for a session with no CID', async () => {
+    const effects: ReturnType<typeof io> = io();
+    await signOutSession(effects, { ...TARGET, cid: undefined }, 'disconnect', () => {});
+    expect(effects.forgetPushTarget).not.toHaveBeenCalled();
   });
 });

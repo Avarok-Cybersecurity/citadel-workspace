@@ -67,6 +67,13 @@ impl PushTargetHost for InMemoryTargets {
         self.0.lock().unwrap().remove(&key);
         Ok(())
     }
+    async fn forget_member(&self, user_id: &str) -> Result<(), PushRefused> {
+        self.0
+            .lock()
+            .unwrap()
+            .retain(|(user, _), _| user != user_id);
+        Ok(())
+    }
 }
 
 /// Every account named here has published its identity, so its devices' wake keys can be

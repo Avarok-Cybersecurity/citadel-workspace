@@ -66,6 +66,10 @@ impl PushTargetHost for RecordingPush {
             .remove(&(user.into(), device.into()));
         Ok(())
     }
+    async fn forget_member(&self, user: &str) -> Result<(), PushRefused> {
+        self.targets.lock().unwrap().retain(|(u, _), _| u != user);
+        Ok(())
+    }
 }
 
 impl RecordingPush {

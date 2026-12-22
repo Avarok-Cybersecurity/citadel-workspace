@@ -45,6 +45,11 @@ export async function runAccountLink(
         ),
       };
     },
+    // Reached means initialised: a failed start resolves waitForReady too, and is no answer.
+    agentReached: async (): Promise<void> => {
+      await connectionManager.waitForReady();
+      if (!connectionManager.initialized) await new Promise<never>(() => undefined);
+    },
     signInDeadline: (): Promise<void> =>
       new Promise((resolve: () => void) => { setTimeout(resolve, TIMEOUT.ACCOUNT_LINK_SIGN_IN_MS); }),
     switchTo: (session: OrphanSessionWithWorkspace) =>

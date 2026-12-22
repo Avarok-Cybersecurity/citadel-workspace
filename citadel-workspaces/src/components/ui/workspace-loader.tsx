@@ -3,7 +3,7 @@ import { useWorkspaceDataTimeout } from './use-workspace-data-timeout';
 import { ConnectionService } from '@/lib/connection-service';
 import { TIMEOUT } from '@/lib/timeout-constants';
 import { useAutoClaimSession } from './use-auto-claim-session';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, type Location } from 'react-router-dom';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { debugLog } from '@/lib/debug-config';
 import { useToast } from '@/hooks/use-toast';
@@ -14,6 +14,8 @@ import { useLeaveEndedSession, type LeaveEndedSession } from '@/components/use-l
 import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
+import { leaveKeepingDestination } from '@/lib/destinations/leave';
+import { browserSessionStorage } from '@/lib/chat/draft-handoff';
 import { loaderView, shouldLeaveForConnect, stillLoading, type LoaderInputs, type LoaderView } from './workspace-loader-state';
 import WorkspaceService from '@/lib/workspace-service';
 import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree';
@@ -37,6 +39,7 @@ interface WorkspaceLoaderProps {
 export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) => {
   const { state } = useWorkspace();
   const navigate: NavigateFunction = useNavigate();
+  const here: Location = useLocation();
   const { toast } = useToast();
   const [hasConnection, setHasConnection] = useState<boolean | null>(null);
   const [loadingTimeout, setLoadingTimeout] = useState(false);
@@ -58,15 +61,20 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     leave(signIn.path, signIn.message).catch((e: unknown): void => debugLog('WorkspaceLoader', 'Leaving failed', e));
   }, [leave]);
 
+  // Every way out to sign-in keeps where this tab was, for the post-sign-in path (destinations/).
+  const leaveForSignIn: (to: string) => void = useCallback((to: string): void => {
+    leaveKeepingDestination(here, to, (path: string): void => { void navigate(path); }, browserSessionStorage(), Date.now());
+  }, [here, navigate]);
+
   // Sign-in for that account, not /connect's server picker: the session is gone and
   // nothing else here can bring it back.
   const onSessionEnded: (username: string, server: string, reason: string) => void = useCallback((username: string, server: string, reason: string): void => {
     const signIn: SignInAfterLoss = signInAfterLoss(username, server, reason, null);
     toast({ title: 'Signed out', description: signIn.message, variant: 'destructive' });
-    void navigate(signIn.path);
-  }, [navigate, toast]);
+    leaveForSignIn(signIn.path);
+  }, [leaveForSignIn, toast]);
   // Where the agent on this computer is started or installed (app-routes.tsx).
-  const onAgentUnreachable: () => void = useCallback((): void => { void navigate('/agent'); }, [navigate]);
+  const onAgentUnreachable: () => void = useCallback((): void => leaveForSignIn('/agent'), [leaveForSignIn]);
 
   // The in-page agent is up without this tab's session: said on the page, with a way to try again.
   const [notBack, setNotBack] = useState(false);
@@ -148,8 +156,8 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   useEffect(() => {
     if (isDevMode || !leaveForConnect) return;
     debugLog('WorkspaceLoader', ' No connection detected after timeout, redirecting to connect');
-    void navigate('/connect');
-  }, [leaveForConnect, navigate, isDevMode]);
+    leaveForSignIn('/connect');
+  }, [leaveForConnect, leaveForSignIn, isDevMode]);
 
   // Loaded: a secure link waiting since sign-in (a reload, an auto-claim) is opened now.
   const view: LoaderView = loaderView(inputs);

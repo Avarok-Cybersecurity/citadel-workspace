@@ -4,10 +4,12 @@
  * link carries nothing a history entry or a log line should not.
  *
  * The landing page reads it before the workspace exists, so it is stashed
- * here and taken by whichever part of the workspace opens that kind of thing
+ * (in sessionStorage, below) and taken by whichever part of the workspace opens that kind of thing
  * (NotificationCenter for conversations, calls and requests; TopBar for the
  * settings), once.
  */
+import { browserSessionStorage, type HandoffStorage } from '@/lib/chat/draft-handoff';
+
 export type LinkTarget =
   | { readonly kind: 'conversation' | 'call'; readonly peerCid: bigint }
   | { readonly kind: 'requests' }
@@ -43,16 +45,70 @@ export function parseLinkTarget(raw: string): LinkTarget | null {
   return { kind: match[1] === 'call' ? 'call' : 'conversation', peerCid };
 }
 
-let pending: LinkTarget | null = null;
-
-export function stashLinkTarget(target: LinkTarget): void {
-  pending = target;
+/** The words `parseLinkTarget` reads: the inverse, so a stored target is parsed again on the way out. */
+export function linkTargetText(target: LinkTarget): string {
+  switch (target.kind) {
+    case 'conversation':
+    case 'call':
+      return `${target.kind}:${target.peerCid.toString()}`;
+    case 'node':
+      return `node:${target.nodeId}`;
+    case 'settings':
+      return 'settings:notifications';
+    case 'requests':
+    case 'sign-in':
+      return target.kind;
+  }
 }
 
-/** The stashed target if it is one of `kinds`; it is gone afterwards. */
+/**
+ * Held in this tab's sessionStorage, not in memory: a sign-in or a claim that reloads the page
+ * between the link and the workspace dropped a target held in a module variable, and the call or
+ * message a notice was for was forgotten (owner report, 2026-12-22). Memory only where storage
+ * refuses. Parsed again when read, so a tampered value opens nothing.
+ */
+const STORAGE_KEY: string = 'citadel.link-target';
+let inMemory: LinkTarget | null = null;
+
+export function stashLinkTarget(target: LinkTarget): void {
+  const storage: HandoffStorage | null = browserSessionStorage();
+  try {
+    if (storage === null) throw new Error('no session storage');
+    storage.setItem(STORAGE_KEY, linkTargetText(target));
+    inMemory = null;
+  } catch {
+    inMemory = target;
+  }
+}
+
+function stored(): LinkTarget | null {
+  if (inMemory !== null) return inMemory;
+  const storage: HandoffStorage | null = browserSessionStorage();
+  try {
+    const raw: string | null = storage?.getItem(STORAGE_KEY) ?? null;
+    return raw === null ? null : parseLinkTarget(raw);
+  } catch {
+    return null;
+  }
+}
+
+function forget(): void {
+  inMemory = null;
+  try {
+    browserSessionStorage()?.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing to forget where storage cannot be reached.
+  }
+}
+
+/** The stashed target if it is one of `kinds`; it is gone afterwards. A malformed one is dropped. */
 export function takeLinkTarget<K extends LinkTarget['kind']>(kinds: readonly K[]): Extract<LinkTarget, { kind: K }> | null {
-  const target: LinkTarget | null = pending;
-  if (!target || !(kinds as readonly string[]).includes(target.kind)) return null;
-  pending = null;
+  const target: LinkTarget | null = stored();
+  if (target === null) {
+    forget();
+    return null;
+  }
+  if (!(kinds as readonly string[]).includes(target.kind)) return null;
+  forget();
   return target as Extract<LinkTarget, { kind: K }>;
 }

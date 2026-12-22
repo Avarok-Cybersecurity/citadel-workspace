@@ -37,6 +37,8 @@ pub trait PushTargetHost: Send + Sync {
     fn application_server_key(&self) -> String;
     async fn register(&self, user_id: &str, sub: &PushSubscriptionIn) -> Result<(), PushRefused>;
     async fn unregister(&self, user_id: &str, device_id: &str) -> Result<(), PushRefused>;
+    /// Forgets every device's target of `user_id`, and anything pending for them.
+    async fn forget_member(&self, user_id: &str) -> Result<(), PushRefused>;
 }
 
 /// The capability as the kernel holds it: absent unless the host passed one.
@@ -44,6 +46,19 @@ pub type PushTargetHostHandle = Option<Arc<dyn PushTargetHost>>;
 
 pub(crate) const NOT_CONFIGURED: &str = "this workspace server does not send push notifications";
 pub(crate) const REFUSED: &str = "push notifications are for members of this workspace";
+
+/// `user_id` is no longer a member (removed or banned): every push target of the account goes, so
+/// none of its devices is woken for this workspace again. A host that could not forget them is
+/// logged, never in the way of the removal: membership is what was asked to change, and it is
+/// also what `push_for` checks, so the account can register nothing new meanwhile.
+pub async fn forget_member(host: &PushTargetHostHandle, user_id: &str) {
+    let Some(host) = host else {
+        return;
+    };
+    if let Err(PushRefused(why)) = host.forget_member(user_id).await {
+        citadel_logging::error!(target: "citadel", "{user_id} is no longer a member but keeps their push targets: {why}");
+    }
+}
 
 /// What a member asked for.
 pub enum PushRequest {

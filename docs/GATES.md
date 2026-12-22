@@ -297,6 +297,7 @@ there is judged as sampled and named.
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |
 | `check-remote-audio-is-heard.mjs` | A peer's sound is heard whatever clock their page stamped it with, measured in Google Chrome. |
 | `check-removed-contacts.mjs` | The removed-contacts dialog at 390px and 375px as well as desktop, light and dark: it fits with long names and many rows, 44px "Send request again" and OK, focus trapped and handed back, axe clean. |
+| `check-sign-in-keeps-the-destination.mjs` | A signed-out visitor sent away from a signed-in page keeps where they were going, in Chromium and WebKit, at 390px and 1280px, against the production bundle with no agent of either kind (scripts/lib/signed-out-world.mjs). |
 | `check-signed-out-geometry.mjs` | The signed-out pages, measured where a first-time visitor meets them (lib/signed-out-world.mjs): a hosted origin, Chrome's local-network permission still to ask, and the in-page agent or none. |
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |
 | `check-specs-search-for-real-copy.mjs` | A spec may not search for words the app does not contain. |
