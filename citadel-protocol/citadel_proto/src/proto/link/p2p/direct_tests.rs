@@ -35,7 +35,7 @@ async fn a_dial_is_answered_while_the_ready_signal_is_still_waiting() {
         citadel_io::time::sleep(SLOW_SIGNAL).await;
         Ok(())
     };
-    let accepted = tokio::spawn(accept_while_signalling(listener, slow_ready));
+    let accepted = tokio::spawn(accept_while_signalling(listener, slow_ready, DIAL_BOUND));
 
     let tls = Arc::new(citadel_wire::quic::insecure::rustls_client_config());
     let dialled = p2p_connect_from_socket(
@@ -74,8 +74,34 @@ async fn a_failed_ready_signal_fails_the_accept() {
             "the relay went away",
         ))
     };
-    let outcome = citadel_io::time::timeout(DIAL_BOUND, accept_while_signalling(listener, failed))
+    let outcome = citadel_io::time::timeout(
+        DIAL_BOUND,
+        accept_while_signalling(listener, failed, DIAL_BOUND),
+    )
         .await
         .expect("a failed signal must not leave the accept waiting for a dial that never comes");
     assert!(outcome.is_err());
+}
+
+/// The listener's bound is the dialler's: once ready, an accept with no dial ends as a failed
+/// handshake within the window, as the dialler's does, not at the end of the whole stage.
+#[tokio::test]
+async fn a_ready_listener_with_no_dial_fails_within_the_handshake_window() {
+    let listening = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
+    let listen_addr = listening.local_addr().expect("listen addr");
+    let (listener, _) = p2p_listener_from_socket(listening, liveness(), listen_addr, &identity())
+        .expect("listener");
+    let window = handshake_window(&liveness());
+    let started = citadel_io::time::Instant::now();
+    let outcome = citadel_io::time::timeout(
+        window * 3,
+        accept_while_signalling(listener, async { Ok(()) }, window),
+    )
+    .await
+    .expect("a ready listener waited past the dialler's handshake window");
+    let Err(err) = outcome else {
+        panic!("no dial came, yet a connection was accepted");
+    };
+    assert_eq!(err.failure, StageFailure::HandshakeFailed);
+    assert!(started.elapsed() >= window);
 }

@@ -4,6 +4,7 @@
 //! listens on the same socket, and `DIRECT_READY` orders the listener before the dial.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use citadel_io::time::Instant;
 use citadel_io::tokio_stream::StreamExt;
@@ -92,7 +93,7 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
             tls,
             &binding.identity,
             liveness,
-            None,
+            Some(handshake_window(&liveness)),
         )
         .await
         .at(StageFailure::HandshakeFailed)?;
@@ -111,7 +112,7 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
         .at(StageFailure::LocalSocket)?;
     log::trace!(target: "citadel", "Non-initiator: listener created (socket reused) on {:?}, signaling ready", local_addr);
     let ready = async { direct_ready.sync().await.at(StageFailure::Signalling) };
-    let stream = accept_while_signalling(listener, ready).await?;
+    let stream = accept_while_signalling(listener, ready, handshake_window(&liveness)).await?;
     binding.confirm(&app, &stream).await?;
     Ok(DirectPath {
         stream,
@@ -121,21 +122,39 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
     })
 }
 
+/// How long either end waits for the QUIC handshake once the listener is ready: the path's idle
+/// timeout. The dialler's handshake is bounded by it; the listener's accept is bounded by the same
+/// value, so a handshake that fails ends both ends' stage together. With only the dialler bounded,
+/// the dialler gave up in seconds and retried while the listener waited out the whole stage, and
+/// each then waited for an attempt the other had already left.
+pub(crate) fn handshake_window(liveness: &PathLiveness) -> Duration {
+    liveness.idle_timeout()
+}
+
 /// Accepts the dialler's connection while `ready` tells it the listener is up.
 ///
 /// Concurrently, not in turn: QUIC answers a handshake only once the listener accepts it, and
 /// the signal (a netbeam sync) returns only after a start delay of half the relay's round trip
 /// plus up to a second. Accepting after it stalled the dialler by that much again; on a slow
 /// relay the upgrade overran a call's wait for its UDP channel. A connection accepted before
-/// the delay ends needs nothing more from the signal, whose ready message is already sent.
+/// the delay ends needs nothing more from the signal, whose ready message is already sent. Once
+/// the signal is sent, a dial must arrive within `window` ([`handshake_window`]).
 pub(crate) async fn accept_while_signalling(
     listener: GenericNetworkListener,
     ready: impl std::future::Future<Output = Result<(), StageError>>,
+    window: Duration,
 ) -> Result<GenericNetworkStream, StageError> {
     let accept = std::pin::pin!(accept_one(listener));
     let ready = std::pin::pin!(ready);
     match futures::future::select(ready, accept).await {
-        futures::future::Either::Left((Ok(()), accept)) => accept.await,
+        futures::future::Either::Left((Ok(()), accept)) => citadel_io::time::timeout(window, accept)
+            .await
+            .unwrap_or_else(|_| {
+                Err(StageError::new(
+                    StageFailure::HandshakeFailed,
+                    "no dial arrived within the handshake window",
+                ))
+            }),
         futures::future::Either::Left((Err(err), _)) => Err(err),
         futures::future::Either::Right((accepted, _)) => accepted,
     }

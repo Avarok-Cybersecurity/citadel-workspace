@@ -59,7 +59,7 @@ impl ForwarderProbe {
             TargettedSocketAddr::new_invariant(none),
         );
         let cell = P2pPathCell::server_relayed();
-        cell.set(P2pRoute::Direct);
+        cell.set_carried(P2pRoute::Direct, true);
         let (link, ends) = VolunteerLink::new();
         let datagrams = leg_for_route(Some(link), &cell, true, 1, UdpSplittableTypes::WebRtc(rtc));
         let (to_hub, from_peer) = mpsc::unbounded_channel();

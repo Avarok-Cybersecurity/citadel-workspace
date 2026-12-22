@@ -29,11 +29,38 @@
 
 use super::includes::*;
 use crate::error::NetworkError;
+use crate::inner_arg::ExpectedInnerTarget;
+use crate::proto::state_container::StateContainerInner;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_processor::primary_group_packet::{
     get_orientation_safe_ratchet, get_resp_target_cid_from_header,
 };
 use citadel_crypt::ratchets::Ratchet;
+
+/// The ratchet that opens a hole-punch packet: a live connection's, never an ended one's.
+///
+/// A punch belongs to one connection. The ratchet kept for an ended connection's in-flight
+/// messages can carry the same version as the next connection's (each starts at 0 and rekeys
+/// once it connects), so a matching version does not say which connection sealed a packet. A
+/// late punch frame of an ended connection, opened with that ratchet while the next connection's
+/// key exchange was in progress, was held for the next connection's puncher and fed to it, and
+/// the two ends then punched different sockets.
+pub(crate) fn live_hole_punch_ratchet<R: Ratchet>(
+    hr_version: u32,
+    state_container: &dyn ExpectedInnerTarget<StateContainerInner<R>>,
+    proxy_cid_info: Option<(u64, u64)>,
+) -> Option<R> {
+    let ended = proxy_cid_info.is_some_and(|(peer_cid, _)| {
+        !state_container
+            .active_virtual_connections
+            .contains_key(&peer_cid)
+    });
+    if ended {
+        log::trace!(target: "citadel", "Dropping a hole-punch packet: no live connection to its sender");
+        return None;
+    }
+    get_orientation_safe_ratchet(hr_version, state_container, proxy_cid_info)
+}
 
 /// This will handle an inbound group packet
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
@@ -54,7 +81,7 @@ pub fn process_hole_punch<R: Ratchet, T: PlatformOps>(
     let (header, payload, _, _) = packet.decompose();
     let mut state_container = inner_mut_state!(session.state_container);
     let hr = return_if_none!(
-        get_orientation_safe_ratchet(hr_version, &state_container, proxy_cid_info),
+        live_hole_punch_ratchet(hr_version, &state_container, proxy_cid_info),
         "Unable to get proper HR"
     );
     let header = header.as_ref();
@@ -92,3 +119,7 @@ pub fn process_hole_punch<R: Ratchet, T: PlatformOps>(
 
     Ok(PrimaryProcessorResult::Void)
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "hole_punch_tests.rs"]
+mod tests;
