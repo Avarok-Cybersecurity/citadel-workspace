@@ -17,8 +17,8 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 citadel_io = { workspace = true }
 reqwest = { workspace = true, features = [
-    "rustls-tls-native-roots",
-    "rustls-tls",
+    "rustls-tls-native-roots-no-provider",
+    "rustls-tls-webpki-roots-no-provider",
     "json",
 ] }
 log = { workspace = true }

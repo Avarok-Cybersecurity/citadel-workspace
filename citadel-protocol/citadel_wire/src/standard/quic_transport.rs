@@ -108,14 +108,13 @@ pub(super) fn load_hole_punch_friendly_quic_transport_config<'a>(
 
 pub const SELF_SIGNED_DOMAIN: &str = "localhost";
 
-/// returns the (cert, priv_key) der bytes
-///
-/// domain is always SELF_SIGNED_DOMAIN (localhost)
+/// A self-signed ML-DSA-65 certificate for [`SELF_SIGNED_DOMAIN`] and its PKCS#8 key, both DER.
+/// Only our ends verify it: a browser's `serverCertificateHashes` needs ECDSA instead.
 pub fn generate_self_signed_cert() -> Result<(Vec<u8>, Vec<u8>), anyhow::Error> {
-    let cert = rcgen::generate_simple_self_signed(vec![SELF_SIGNED_DOMAIN.into()])?;
-    let cert_der = cert.cert.der().as_ref().to_vec();
-    let priv_key_der = cert.signing_key.serialize_der();
-    Ok((cert_der, priv_key_der))
+    crate::pq_tls::self_signed(
+        vec![SELF_SIGNED_DOMAIN.into()],
+        crate::pq_tls::SelfSignedKey::MlDsa65,
+    )
 }
 
 pub(super) fn configure_server_self_signed() -> Result<(quinn::ServerConfig, Vec<u8>), anyhow::Error>

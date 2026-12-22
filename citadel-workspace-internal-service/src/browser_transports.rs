@@ -94,7 +94,7 @@ impl Listeners for SystemListeners {
         origins: OriginPolicy,
         certs: watch::Receiver<ServedCerts>,
     ) -> std::io::Result<WebTransportInterface> {
-        WebTransportInterface::bind(port, origins, certs, crate::agent_tls::provider())
+        WebTransportInterface::bind(port, origins, certs, crate::agent_tls::loopback())
     }
 }
 

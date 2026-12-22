@@ -104,11 +104,11 @@ libc = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 # TURN relay tests: coturn harness (self-signed TLS cert generation, test-only trust).
-rcgen = { workspace = true, features = ["pem", "crypto", "ring"] }
+rcgen = { workspace = true, features = ["pem", "crypto", "aws_lc_rs"] }
 rustls = { workspace = true }
 # Test-fixture download/cache (tests/common/fixtures.rs) and media test hashing. Test-tree only;
 # never reaches production or wasm builds.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 sha256 = { workspace = true }
 # The WebTransport Migrate tests' server identity: a self-signed certificate of the short validity
 # a pinned certificate hash requires.

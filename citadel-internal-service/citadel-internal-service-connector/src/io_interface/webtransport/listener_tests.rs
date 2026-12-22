@@ -211,5 +211,5 @@ async fn a_session_that_never_opens_its_control_stream_is_closed() {
 /// This workspace's one TLS provider (its rustls has the ring feature alone); the shipped agent
 /// passes its own (citadel-workspace-internal-service/src/agent_tls.rs).
 fn ring() -> std::sync::Arc<super::tls::tls_rustls::crypto::CryptoProvider> {
-    std::sync::Arc::new(super::tls::tls_rustls::crypto::ring::default_provider())
+    std::sync::Arc::new(super::tls::tls_rustls::crypto::aws_lc_rs::default_provider())
 }

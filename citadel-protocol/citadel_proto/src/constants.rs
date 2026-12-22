@@ -35,12 +35,10 @@ use lazy_static::lazy_static;
 //
 // The version a node announces in its handshake. A node takes part only with a node at or above
 // `version_gate::OLDEST_PEER_PROTOCOL_VERSION`, and refuses anything else by name. Each
-// `*_SINCE` constant below records the release a feature arrived in. Every one but
-// `MULTI_DEVICE_SESSIONS_SINCE`, `DIRECT_TRANSPORTS_SINCE`, `UNIQUE_LINK_MODE_TOPIC_SINCE`,
-// `QUIC_CERT_BINDING_SINCE`, `SIGNED_KEX_VERSION_SINCE`, `PATH_MOVES_SINCE` and
-// `REATTACH_INTEGRITY_SINCE` is at or below the oldest admitted version, so each always holds for
-// a node this node takes part with. Those seven are above it: their gates have an older-node
-// path, which is how a release keeps working with the one before.
+// `*_SINCE` constant below records the release a feature arrived in. Since 0.12.18
+// (`PQ_TRANSPORT_SINCE`) every one is at or below the oldest admitted version, so each always
+// holds for a node this node takes part with; the older-node paths their gates still have are
+// dead, and go in their own change.
 pub const MAJOR_VERSION: u8 = 0;
 // 9 -> 10: the per-message nonce KDF moved from SHA3-256 to a BLAKE3 keyed-hash PRF.
 // 10 -> 11: the hole-punch coordination stream carries attempt-numbered frames; key-exchange
@@ -84,7 +82,10 @@ pub const MINOR_VERSION: u8 = 12;
 // per-link journal (`P2P_RESUME_SINCE`).
 // 16 -> 17: a server answers which of an account's pairs ended, who ended each and when
 // (`ENDED_PAIRS_SINCE`).
-pub const PATCH_VERSION: u8 = 17;
+// 17 -> 18: every TLS connection is post-quantum only, on aws-lc-rs: pure ML-KEM between our
+// ends, ML-DSA-65 self-signed certificates (`PQ_TRANSPORT_SINCE`). An older node has no
+// post-quantum group, so this is also the oldest admitted version.
+pub const PATCH_VERSION: u8 = 18;
 
 #[path = "constants_since.rs"]
 mod since;

@@ -165,6 +165,13 @@ pub const PATH_LOSS_SHARED_SINCE: (u8, u8, u8) = (0, 12, 4);
 /// answered per member; members resume their kept group state and read what was held for them.
 pub const GROUP_INTEGRITY_SINCE: (u8, u8, u8) = (0, 12, 5);
 
+/// Every TLS connection is post-quantum only, on aws-lc-rs (`citadel_wire::pq_tls`): pure ML-KEM
+/// between our ends, the hybrid X25519MLKEM768 only where a browser or Cloudflare is the other
+/// end, and ML-DSA-65 self-signed certificates. A node before this release runs ring, whose only
+/// groups are classical, so no TLS connection could reach it: this is also
+/// `version_gate::OLDEST_PEER_PROTOCOL_VERSION`.
+pub const PQ_TRANSPORT_SINCE: (u8, u8, u8) = (0, 12, 18);
+
 /// A server answers `PeerSignal::GetEndedPairs`: the pairs an account was in that ended, who
 /// ended each and when. A client asks only a server at this release or later; an older one could
 /// not decode the question and would drop it unanswered, so the reason is left unknown instead.
