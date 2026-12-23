@@ -13,6 +13,8 @@ import { browserLabel, diagnosticsText } from '@/lib/call/call-diagnostics-text'
 import { platformLabel } from '@/lib/call/mic-processing';
 import { useCallHealthReading } from './use-call-health-reading';
 import { CallHealthNotice } from './CallHealthNotice';
+import { CallElsewhereNotice } from './CallElsewhereNotice';
+import { withCallIdentity } from './identity-diagnostics';
 import { CallHealthDialog } from './CallHealthDialog';
 
 /** Fetched when a person asks to choose, not with every call. */
@@ -46,9 +48,11 @@ export function CallHealthSection({ call, live, open, onOpenChange }: CallHealth
   }, [health, reading, mutes]);
   return (
     <>
+      {live && <CallElsewhereNotice />}
       {live && <CallHealthNotice hints={steady.shown} onFix={(): void => void fix()} onDetails={(): void => onOpenChange(true)}
         renderChooser={(): JSX.Element => <Suspense fallback={null}><MicrophoneChooser /></Suspense>} />}
-      <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={steady.shown} nameOf={nameOf} onFix={fix} diagnostics={diagnostics} />
+      <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={steady.shown} nameOf={nameOf} onFix={fix}
+        diagnostics={(): string => withCallIdentity(diagnostics(), reading)} />
     </>
   );
 }

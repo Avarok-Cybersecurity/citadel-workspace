@@ -79,7 +79,8 @@ describe('a call whose frames the agent refuses', () => {
 
     expect(h.sendRefused).toHaveBeenCalledWith(2n, REFUSAL);
     expect(h.openSession).toHaveBeenCalledTimes(1);
-    expect(h.openSession).toHaveBeenCalledWith(2n);
+    // Its own session again: nothing is taken from a window that holds it.
+    expect(h.openSession).toHaveBeenCalledWith(2n, expect.objectContaining({ takeOver: false }));
     expect(h.sessionOpened).toHaveBeenCalledWith(2n);
     expect(h.manager.getState()?.status).toBe('active');
   });
@@ -104,7 +105,7 @@ describe('a call whose frames the agent refuses', () => {
     const h: Harness = harness();
     await inCallWith(h, [2n, 3n]);
     await h.settle(h.manager.mediaRefused(3n, REFUSAL));
-    expect(h.openSession.mock.calls).toEqual([[3n]]);
+    expect(h.openSession.mock.calls.map((call: unknown[]): unknown => call[0])).toEqual([3n]);
   });
 
   it('does not take the failure of an open under way for a refused frame', async () => {

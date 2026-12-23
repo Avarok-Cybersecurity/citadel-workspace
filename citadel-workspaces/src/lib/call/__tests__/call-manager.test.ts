@@ -161,7 +161,7 @@ describe('placing a call', () => {
     await h.manager.start('c1', [{ cid: BOB, username: 'bob' }], VIDEO, DIRECT_CALL, null);
     await h.manager.handleSignal(BOB, 'bob', { kind: 'CallAccept', call_id: 'c1', codecs: CAPS, media: VIDEO });
 
-    expect(h.transport.openSession).toHaveBeenCalledWith(BOB);
+    expect(h.transport.openSession).toHaveBeenCalledWith(BOB, expect.objectContaining({ takeOver: true }));
     // The transport resolves only on service confirmation, so a successful
     // open IS the peer being reachable — the call goes active and the clock
     // starts, instead of sitting at 00:00 forever.
@@ -288,7 +288,7 @@ describe('receiving a group call', () => {
     // But no session yet: Carol has not answered, and a session needs both
     // sides to have accepted.
     expect(h.transport.openSession).toHaveBeenCalledTimes(1);
-    expect(h.transport.openSession).toHaveBeenCalledWith(BOB);
+    expect(h.transport.openSession).toHaveBeenCalledWith(BOB, expect.objectContaining({ takeOver: true }));
   });
 
   it("opens the co-invitee's session when their accept arrives after ours", async () => {
@@ -297,7 +297,7 @@ describe('receiving a group call', () => {
 
     await h.manager.handleSignal(CAROL, 'carol', { kind: 'CallAccept', call_id: 'gc', codecs: CAPS, media: VIDEO, video_send_codec: null });
 
-    expect(h.transport.openSession).toHaveBeenCalledWith(CAROL);
+    expect(h.transport.openSession).toHaveBeenCalledWith(CAROL, expect.objectContaining({ takeOver: true }));
   });
 
   it("opens the co-invitee's session at accept when theirs arrived while we were still ringing", async () => {
@@ -309,8 +309,8 @@ describe('receiving a group call', () => {
 
     await h.manager.accept(VIDEO, null);
 
-    expect(h.transport.openSession).toHaveBeenCalledWith(BOB);
-    expect(h.transport.openSession).toHaveBeenCalledWith(CAROL);
+    expect(h.transport.openSession).toHaveBeenCalledWith(BOB, expect.objectContaining({ takeOver: true }));
+    expect(h.transport.openSession).toHaveBeenCalledWith(CAROL, expect.objectContaining({ takeOver: true }));
   });
 });
 
