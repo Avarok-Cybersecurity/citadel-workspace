@@ -3,4 +3,4 @@
 /**
  * Something the user should know about a selection.
  */
-export type PathWarning = "pinned_path_failing" | "pinned_path_below_floor" | "no_working_alternative";
+export type PathWarning = "pinned_path_failing" | "pinned_path_below_floor" | "no_working_alternative" | "waiting_for_peer";

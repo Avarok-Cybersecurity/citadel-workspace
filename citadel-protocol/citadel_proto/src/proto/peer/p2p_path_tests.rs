@@ -1,0 +1,98 @@
+use super::*;
+
+fn poll_once<F: std::future::Future>(fut: std::pin::Pin<&mut F>) -> Option<F::Output> {
+    let waker = futures::task::noop_waker();
+    let mut cx = std::task::Context::from_waker(&waker);
+    match fut.poll(&mut cx) {
+        std::task::Poll::Ready(out) => Some(out),
+        std::task::Poll::Pending => None,
+    }
+}
+
+#[test]
+fn ensure_direct_waits_for_the_campaign_and_follows_its_outcome() {
+    let cell = P2pPathCell::server_relayed();
+    let guard = CampaignEndGuard::start(cell.clone());
+    let waiting = cell.ensure_direct();
+    futures::pin_mut!(waiting);
+    assert!(
+        poll_once(waiting.as_mut()).is_none(),
+        "relayed + upgrading must wait"
+    );
+    cell.set(P2pRoute::Direct);
+    assert_eq!(
+        poll_once(waiting.as_mut()).unwrap().unwrap(),
+        P2pPath::Direct
+    );
+
+    // Lost while the campaign lives: back on the relay, a retry pending, so a new call waits.
+    cell.fall_back_to_server_relay();
+    assert_eq!(
+        cell.status(),
+        P2pPathStatus {
+            path: P2pPath::ServerRelay,
+            relayed_both: false,
+            upgrading: true,
+            closed: false,
+        }
+    );
+    let retry = cell.ensure_direct();
+    futures::pin_mut!(retry);
+    assert!(poll_once(retry.as_mut()).is_none());
+    // The campaign ends without a route: the waiter gets an error rather than hanging.
+    drop(guard);
+    assert!(poll_once(retry.as_mut()).unwrap().is_err());
+}
+
+#[test]
+fn a_fall_back_with_no_live_campaign_does_not_claim_an_upgrade() {
+    let cell = P2pPathCell::server_relayed();
+    drop(CampaignEndGuard::start(cell.clone()));
+    cell.set(P2pRoute::Direct);
+    cell.fall_back_to_server_relay();
+    assert!(!cell.status().upgrading);
+    let fut = cell.ensure_direct();
+    futures::pin_mut!(fut);
+    assert!(poll_once(fut).unwrap().is_err());
+}
+
+#[test]
+fn closing_the_connection_ends_every_wait() {
+    let cell = P2pPathCell::server_relayed();
+    let _guard = CampaignEndGuard::start(cell.clone());
+    let fut = cell.ensure_direct();
+    futures::pin_mut!(fut);
+    assert!(poll_once(fut.as_mut()).is_none());
+    cell.close();
+    assert!(poll_once(fut.as_mut()).unwrap().is_err());
+    cell.set(P2pRoute::Direct);
+    assert_eq!(
+        cell.get(),
+        P2pPath::ServerRelay,
+        "a closed connection gains no route"
+    );
+}
+
+#[test]
+fn path_cell_round_trips() {
+    let cell = P2pPathCell::server_relayed();
+    let view = cell.clone();
+    assert_eq!(
+        (view.get(), view.relayed_both()),
+        (P2pPath::ServerRelay, false)
+    );
+    for (route, path, both) in [
+        (P2pRoute::Direct, P2pPath::Direct, false),
+        (
+            P2pRoute::Turn {
+                relayed_both: false,
+            },
+            P2pPath::Turn,
+            false,
+        ),
+        (P2pRoute::Turn { relayed_both: true }, P2pPath::Turn, true),
+    ] {
+        cell.set(route);
+        assert_eq!((view.get(), view.relayed_both()), (path, both));
+    }
+}

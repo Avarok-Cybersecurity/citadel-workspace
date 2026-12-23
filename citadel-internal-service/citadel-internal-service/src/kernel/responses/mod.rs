@@ -52,6 +52,7 @@ pub async fn handle_node_result<T: IOInterface + Sync, R: Ratchet>(
 
         NodeResult::PeerPathOutcome(outcome) => path_outcome::handle(this, &outcome),
         NodeResult::LinkHeal(event) => link_heal::handle(this, &event),
+        NodeResult::Volunteer(notice) => crate::kernel::volunteer::apply::report(this, &notice),
 
         evt => {
             citadel_sdk::logging::warn!(target: "citadel", "Unhandled node result: {evt:?}")

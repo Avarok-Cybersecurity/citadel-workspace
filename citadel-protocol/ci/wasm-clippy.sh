@@ -34,6 +34,10 @@ clippy -p citadel_sdk -p citadel_media -p citadel_wire -p netbeam -p async_ip -p
 clippy -p citadel_pqcrypto --no-default-features
 clippy -p citadel_sdk --no-default-features --lib "${sdk_test_args[@]}"
 clippy -p citadel_sdk --no-default-features --features security-key --lib --test wasm_security_key
+# The localhost-testing surfaces the browser runner drives (ci/browser-store-test.sh), which no
+# other line here compiles.
+clippy -p citadel_proto --features localhost-testing --lib
+clippy -p citadel_sdk --no-default-features --features localhost-testing --lib --test wasm_volunteer_forwarder
 clippy -p citadel_media --lib --test wasm_media
 clippy -p citadel_user --no-default-features --features browser-storage --lib --test browser_store --test browser_received_objects --test browser_full_store --test browser_account_store --test browser_account_deletion --test browser_dead_records
 

@@ -25,7 +25,7 @@ import { CONNECT_TIMEOUT_MS } from '../call-constants';
 import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds } from '@/types/p2p-commands';
 import { MEDIA_WIRE_VERSION } from '../call-constants';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from './no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -50,7 +50,7 @@ function harness(): Harness {
     (): Promise<void> => new Promise<void>((): void => {}),
   );
   const manager: CallManager = new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport: {
       openSession,
       closeSession: vi.fn().mockResolvedValue(undefined),

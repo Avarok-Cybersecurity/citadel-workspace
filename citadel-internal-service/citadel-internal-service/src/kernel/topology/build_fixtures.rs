@@ -40,6 +40,7 @@ pub(super) fn peer(peer_cid: u64, current: RankedPath, relay: Option<&str>) -> P
         nat: None,
         failure: (current == RankedPath::ServerRelay).then(|| "Timeout".to_string()),
         in_call: false,
+        webrtc: false,
     }
 }
 
@@ -50,6 +51,7 @@ pub(super) fn graph(peers: Vec<PeerView>) -> Built {
 pub(super) fn graph_with(peers: Vec<PeerView>, standby: Vec<StandbyRelay>) -> Built {
     build(Snapshot {
         policy: Some((PathRanking::OWNER_DEFAULT, PathSwitchConfig::OWNER_DEFAULT)),
+        agent_instance: 7,
         seq: 1,
         timestamp_ms: 0,
         me: MeView {

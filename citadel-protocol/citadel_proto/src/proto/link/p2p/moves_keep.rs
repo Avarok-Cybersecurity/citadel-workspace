@@ -49,8 +49,9 @@ pub(super) fn cut<R: Ratchet, T: PlatformOps>(ctx: &P2pLinkContext<R, T>) {
 
 /// Whether the route a move left is kept warm, carrying nothing: only while a call holds the
 /// connection, and never a drained one. A TURN route is kept when the node keeps its relay for
-/// calls (owner decision 3); a direct route, which costs no relay, always is. A lost route is
-/// then replaced by it at once (`link::p2p::standby`).
+/// calls (owner decision 3); a direct route, which costs no relay, always is; a volunteer's
+/// never, since it holds another member's capacity. A lost route is then replaced by it at once
+/// (`link::p2p::standby`).
 pub(crate) fn keeps_warm(
     from: Leg,
     call_held: bool,
@@ -60,7 +61,7 @@ pub(crate) fn keeps_warm(
     let kind = match from {
         Leg::Turn => keep_relay_for_calls,
         Leg::Direct => true,
-        Leg::ServerRelay => false,
+        Leg::ServerRelay | Leg::PeerRelay => false,
     };
     call_held && !drained && kind
 }
@@ -77,6 +78,38 @@ pub(super) fn keep_warm<R: Ratchet, T: PlatformOps>(
     let kept = inner_mut_state!(session.state_container).keep_warm(ctx.peer_cid, route);
     if kept.is_some() {
         log::info!(target: "citadel", "Keeping the route a move left warm for peer {} until the call ends", ctx.peer_cid);
+    }
+}
+
+/// After both ends moved onto `stage`, stops a warm standby on that same path: the new route
+/// replaced it (a call that left TURN for a volunteer kept TURN warm, then moved back to TURN).
+pub(super) fn drop_standby_on<R: Ratchet, T: PlatformOps>(
+    ctx: &P2pLinkContext<R, T>,
+    stage: citadel_link::PathStage,
+) {
+    if ctx.cell.standby_slot().leg() != stage_path(stage) {
+        return;
+    }
+    let taken = CitadelSession::upgrade_weak(&ctx.session).and_then(|session| {
+        inner_mut_state!(session.state_container).take_warm_standby(ctx.peer_cid)
+    });
+    if let Some(route) = taken {
+        log::info!(target: "citadel", "Releasing the warm standby to peer {}: the move opened a new route on its path", ctx.peer_cid);
+        route_move::stop(route);
+    }
+}
+
+/// The path a sideways move's stage puts the route on.
+pub(crate) fn stage_path(
+    stage: citadel_link::PathStage,
+) -> Option<crate::proto::peer::p2p_path::P2pPath> {
+    use crate::proto::peer::p2p_path::P2pPath;
+    use citadel_link::PathStage;
+    match stage {
+        PathStage::Direct => Some(P2pPath::Direct),
+        PathStage::Turn => Some(P2pPath::Turn),
+        PathStage::PeerRelay => Some(P2pPath::PeerRelay),
+        _ => None,
     }
 }
 

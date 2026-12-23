@@ -28,14 +28,16 @@ impl DatagramCitadelSocket for QuicUdpSocketConnector {
         TargettedSocketAddr::new_invariant(self.sink.sink.remote_address())
     }
 
-    /// Only ever grows (path MTU discovery), so the value at spawn is a safe floor.
+    /// Only ever grows (path MTU discovery), so the value at spawn is a safe floor. A framed
+    /// link's channel byte comes out of it.
     fn max_datagram_len(&self) -> Result<usize, NetworkError> {
-        self.sink.sink.max_datagram_size().ok_or_else(|| {
+        let max = self.sink.sink.max_datagram_size().ok_or_else(|| {
             error!(
                 ErrorCode::UdpDatagramsUnsupported,
                 "QUIC datagrams disabled"
             )
-        })
+        })?;
+        Ok(max - usize::from(self.sink.framed))
     }
 
     /// QUIC keeps its own path alive.
@@ -73,6 +75,7 @@ impl QuicUdpSocketConnector {
                 sink: conn,
                 waiting: None,
                 meter: None,
+                framed: false,
             },
             stream: QuicUdpRecvHalf {
                 receiver,
@@ -95,6 +98,8 @@ pub struct QuicUdpSendHalf {
     /// A datagram the connection had no room for yet.
     waiting: Option<WaitingDatagram>,
     meter: DatagramMeter,
+    /// Every datagram carries the volunteer channel byte (`quic_framed`).
+    framed: bool,
 }
 
 pub struct QuicUdpRecvHalf {
@@ -138,6 +143,10 @@ impl Sink<Bytes> for QuicUdpSendHalf {
     }
 
     fn start_send(mut self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
+        let item = match self.framed {
+            true => framed::on_udp_channel(&item),
+            false => item,
+        };
         let len = item.len();
         if self.sink.datagram_send_buffer_space() >= len {
             self.sink
@@ -175,3 +184,10 @@ impl Stream for QuicUdpRecvHalf {
         next
     }
 }
+
+#[path = "quic_framed.rs"]
+mod framed;
+#[cfg(test)]
+pub(crate) use framed::tests::loopback;
+pub(crate) use framed::LinkDemux;
+pub(super) use framed::UDP_BACKLOG;

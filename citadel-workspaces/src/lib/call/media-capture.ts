@@ -52,17 +52,17 @@ export type CaptureResult =
  * call is unusable — this is the one place where the browser's DSP is doing
  * something we could not reasonably do ourselves.
  */
+export const MICROPHONE_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  sampleRate: AUDIO_SAMPLE_RATE,
+  channelCount: AUDIO_CHANNELS,
+};
+
 function constraintsFor(request: CaptureRequest): MediaStreamConstraints {
   return {
-    audio: request.audio
-      ? {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: AUDIO_SAMPLE_RATE,
-          channelCount: AUDIO_CHANNELS,
-        }
-      : false,
+    audio: request.audio ? MICROPHONE_CONSTRAINTS : false,
     video: request.video
       ? {
           width: { ideal: 1280 },
@@ -108,7 +108,7 @@ export function classifyCaptureError(error: unknown): CaptureFailure {
       return {
         kind: 'device-in-use',
         message:
-          'Your microphone or camera is already in use by another application. Close it and try again.',
+          'Another app is using your microphone or camera, so this call could not have it. Close that app, then try again.',
         retryable: true,
       };
     default:

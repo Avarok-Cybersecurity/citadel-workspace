@@ -247,3 +247,35 @@ async fn the_granted_relays_are_read_from_memory_without_asking() {
     assert!(cache.granted(8).is_empty());
     assert_eq!(link.sent.lock().unwrap().len(), 1, "granted asks nothing");
 }
+
+/// A question nobody answered (the link was down mid-reconnect, or the answer was late) says
+/// nothing about the grant: the relays already held, still unexpired, stay listed and dialled.
+/// Found live: after a reconnect the network view said no relays were listed while all of them
+/// were up, because the silent question had written "no grant" over the one held.
+#[tokio::test(start_paused = true)]
+async fn silence_keeps_the_grant_already_held() {
+    let cache = WorkspaceRelayCache::new(Arc::new(Codec));
+    let link = Link::default();
+    let _ = tokio::join!(
+        cache.member_relays(7, &link, now()),
+        answer_first(&cache, &link, 7, "relays=office")
+    );
+    let refresh = now() + Duration::from_secs(81);
+    let silent = cache.member_relays(7, &link, refresh).await;
+    assert_eq!(
+        link.sent.lock().unwrap().len(),
+        2,
+        "asked again, unanswered"
+    );
+    assert!(silent.grant.is_some(), "the held grant is still given");
+    let labels: Vec<String> = cache
+        .granted(7)
+        .into_iter()
+        .map(|r| r.relay.label)
+        .collect();
+    assert_eq!(labels, ["office"], "and still listed");
+    let expired = cache
+        .member_relays(7, &link, now() + Duration::from_secs(200))
+        .await;
+    assert!(expired.grant.is_none(), "an expired grant is not dialled");
+}

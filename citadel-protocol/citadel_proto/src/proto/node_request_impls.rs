@@ -27,6 +27,9 @@ impl NodeRequest {
             NodeRequest::SetPeerTurnConfig(SetPeerTurnConfig { session_cid, .. }) => {
                 Some(*session_cid)
             }
+            NodeRequest::SetVolunteerRelay(SetVolunteerRelay { session_cid, .. }) => {
+                Some(*session_cid)
+            }
             NodeRequest::SetPeerConnectIntent(SetPeerConnectIntent { session_cid, .. }) => {
                 Some(*session_cid)
             }

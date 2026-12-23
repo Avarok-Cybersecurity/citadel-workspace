@@ -24,6 +24,12 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { isForThisSession, notificationCid } from '@/lib/sessions/notification-ownership';
 import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { isByteArray } from '@/lib/utils/encoding-utils';
+import { callIdentity } from '@/lib/call/identity/call-identity';
+import { MOVED_TO_ANOTHER_WINDOW } from '@/lib/call/identity/outgoing-stamp';
+import { RELAY_REFUSED } from '@/lib/multi-instance/media-frame-relay';
+
+/** Emitted when the agent says this window's media session with a peer went to another window. */
+export const CALL_MEDIA_MOVED: 'call:media-moved' = 'call:media-moved';
 
 /**
  * Cached rather than awaited per frame: `getCurrentCid` is async (its fallback
@@ -35,7 +41,7 @@ import { isByteArray } from '@/lib/utils/encoding-utils';
 const SESSION_CID_POLL_MS: number = 2_000;
 
 /** The wire carries u64 cids as bigint, but some paths deliver strings. */
-function wireCid(value: unknown): bigint | null {
+export function wireCid(value: unknown): bigint | null {
   if (typeof value === 'bigint') return value;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
   if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
@@ -84,10 +90,13 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
       // tab; acting on it is exactly the defect this gate exists to close.
       const addressedTo: bigint | null = notificationCid(message);
 
-      const opened: { peer_cid: bigint } | undefined = message.MediaSessionOpened as
-        | { peer_cid: bigint }
+      const opened: { peer_cid: bigint; request_id?: unknown } | undefined = message.MediaSessionOpened as
+        | { peer_cid: bigint; request_id?: unknown }
         | undefined;
       if (opened) {
+        // Only the answer to an open THIS tab sent admits a peer. Another tab of the account
+        // opening its own call gets an answer with the same cid, and it can arrive here.
+        if (!callIdentity.isOwnOpen(opened.request_id)) return callIdentity.count('foreign_open');
         const session: CallSession | null = sessionRef.current;
         if (!session) return;
         if (!isForThisSession(addressedTo, currentCid)) return;
@@ -98,6 +107,19 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
           admitted = new Set<bigint>();
         }
         admitted.add(peerCid);
+        return;
+      }
+
+      const closed: { peer_cid?: unknown; reason?: unknown } | undefined = message.MediaSessionClosed as
+        | { peer_cid?: unknown; reason?: unknown }
+        | undefined;
+      // Another window of this session took the call: its frames are not this tab's any more.
+      if (closed && closed.reason === MOVED_TO_ANOTHER_WINDOW && isForThisSession(addressedTo, currentCid)) {
+        const peerCid: bigint | null = wireCid(closed.peer_cid);
+        if (peerCid === null) return;
+        admitted.delete(peerCid);
+        callIdentity.bound(peerCid, null);
+        eventEmitter.emit(CALL_MEDIA_MOVED, { peerCid });
         return;
       }
 
@@ -143,8 +165,10 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
       if (dropped && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkFellBehind(dropped.track, Date.now());
     };
     eventEmitter.on('websocket-message', onMessage);
+    const offRelayRefused: () => void = eventEmitter.on(RELAY_REFUSED, (): void => callIdentity.count('relay_refused'));
     return (): void => {
       disposed = true;
+      offRelayRefused();
       window.clearInterval(cidTimer);
       eventEmitter.off('websocket-message', onMessage);
     };

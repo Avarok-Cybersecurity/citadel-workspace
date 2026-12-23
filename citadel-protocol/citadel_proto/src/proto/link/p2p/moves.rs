@@ -1,6 +1,7 @@
-//! Sideways moves of a managed pair's live route between Direct and TURN, both ways
-//! (topology P3b), carried out for the selection driver (`peer::p2p_select_driver`): a failed or
-//! drained path, a sustained floor breach, or a pin.
+//! Sideways moves of a managed pair's live route between Direct and TURN, and between TURN and a
+//! route through a volunteer, both ways (topology P3b, VOLUNTEER-RELAY.md §2.7), carried out for
+//! the selection driver (`peer::p2p_select_driver`): a failed or drained path, a sustained floor
+//! breach, a volunteer measurably better than TURN, or a pin.
 //!
 //! Make-before-break, on both ends together:
 //! 1. Either end's driver asks ([`MoveSlot::ask`]); both ends wait in one `net_select` on
@@ -52,6 +53,9 @@ pub(crate) enum Leg {
     Direct,
     Turn,
     ServerRelay,
+    /// Only ever named between two ends at `PEER_RELAY_SINCE`: no other end is on it or asks
+    /// for it, so an older peer never reads this variant.
+    PeerRelay,
 }
 
 impl Leg {
@@ -60,6 +64,7 @@ impl Leg {
             P2pPath::Direct => Leg::Direct,
             P2pPath::Turn => Leg::Turn,
             P2pPath::ServerRelay => Leg::ServerRelay,
+            P2pPath::PeerRelay => Leg::PeerRelay,
         }
     }
 }
@@ -85,7 +90,10 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<PathStage
     }?;
     match (mine.on, to) {
         (Leg::Turn, Leg::Direct) => Some(PathStage::Direct),
-        (Leg::Direct, Leg::Turn) => Some(PathStage::Turn),
+        (Leg::Direct | Leg::PeerRelay, Leg::Turn) => Some(PathStage::Turn),
+        // The PeerRelay stage takes the route both ends hold through the volunteer, and confirms
+        // over it that each took it (`volunteer_route_take`): both attach it, or neither does.
+        (Leg::Turn, Leg::PeerRelay) => Some(PathStage::PeerRelay),
         _ => None,
     }
 }
@@ -133,6 +141,9 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
                 return;
             };
             settle(&establisher, left, moved, peer_moved, mine.on, &settings);
+            if moved && peer_moved {
+                keep::drop_standby_on(ctx, stage);
+            }
         }
     };
     citadel_io::tokio::select! {
@@ -218,6 +229,7 @@ fn from_path(leg: Leg) -> Option<P2pPath> {
     match leg {
         Leg::Direct => Some(P2pPath::Direct),
         Leg::Turn => Some(P2pPath::Turn),
+        Leg::PeerRelay => Some(P2pPath::PeerRelay),
         Leg::ServerRelay => None,
     }
 }

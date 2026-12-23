@@ -26,6 +26,7 @@ use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::peer::coordination::QUIC_CERT_BINDING;
 use crate::proto::peer::p2p_outcome::{StageError, StageFailure};
 use crate::proto::peer::webrtc_path::proof::{PeerProof, Refused};
+use netbeam::sync::wire::Topic;
 
 /// What one end of one QUIC attempt presents, and what it holds the peer to.
 pub(crate) struct QuicBinding {
@@ -61,12 +62,23 @@ impl QuicBinding {
         app: &NetworkEndpoint,
         stream: &GenericNetworkStream,
     ) -> Result<TransportBinding, StageError> {
+        self.confirm_on(app, QUIC_CERT_BINDING, stream).await
+    }
+
+    /// [`Self::confirm`] on `topic`, for a connection opened alongside a stage's own (a route
+    /// through a volunteer), whose exchange must never cross the stage's.
+    pub(crate) async fn confirm_on(
+        &self,
+        app: &NetworkEndpoint,
+        topic: Topic,
+        stream: &GenericNetworkStream,
+    ) -> Result<TransportBinding, StageError> {
         if self.proof == PeerProof::PredatesCertificates {
             log::warn!(target: "citadel", "P2P QUIC connection is transport-unbound: the peer predates certificate binding, so only the session's encryption protects it");
             return Ok(TransportBinding::Unbound);
         }
         let seen = seen(self.identity.digest(), stream);
-        let topic = app.on(QUIC_CERT_BINDING);
+        let topic = app.on(topic);
         let peer = match timeout(P2P_STAGE_TIMEOUT, topic.sync_exchange_payload(seen)).await {
             Ok(Ok(peer)) => peer,
             Ok(Err(err)) => return Err(StageError::new(StageFailure::Signalling, err.to_string())),

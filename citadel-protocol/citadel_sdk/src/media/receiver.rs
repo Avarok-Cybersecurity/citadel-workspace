@@ -222,6 +222,7 @@ impl MediaReceiver {
                     log::warn!(target: "citadel", "{err}");
                 }
             },
+            ReassembleOutcome::StaleEpoch { .. } => self.stats.fragments_stale_epoch += 1,
             ReassembleOutcome::Rejected(err) => {
                 self.stats.fragments_rejected += 1;
                 log::debug!(target: "citadel", "media fragment rejected: {err}");

@@ -57,18 +57,18 @@ pub struct MediaOutbound {
 
 impl MediaOutbound {
     /// Built before any transport half is committed, so a config rejection
-    /// cannot strand the peer's only UDP channel.
-    pub fn new(sink: impl FragmentSink) -> Result<Self, NetworkError> {
+    /// cannot strand the peer's only UDP channel. `epoch`: the session's (`epoch_of`).
+    pub fn new(sink: impl FragmentSink, epoch: u16) -> Result<Self, NetworkError> {
         let outbox = Arc::new(Outbox {
-            queue: Mutex::new(SendQueue::new()?),
+            queue: Mutex::new(SendQueue::new(epoch)?),
             pushed: Notify::new(),
         });
         let sending = crate::rt::spawn(send_all(outbox.clone(), sink));
         Ok(Self { outbox, sending })
     }
 
-    /// Later fragments go out on `sink`. Sequence numbers carry on, so the
-    /// receiver sees one unbroken stream across the change of transport.
+    /// Later fragments go out on `sink`. The epoch and sequence numbers carry on,
+    /// so the receiver sees one unbroken stream across the change of transport.
     pub fn replace_sink(&mut self, sink: impl FragmentSink) {
         self.sending.abort();
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));

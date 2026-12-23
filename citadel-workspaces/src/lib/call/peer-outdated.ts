@@ -1,7 +1,6 @@
 import type { MediaRefusal } from 'citadel-internal-service-wasm-client';
-import type { PATH_PENDING } from './open-session-retry';
-
-export type PeerOutdated = Exclude<MediaRefusal, typeof PATH_PENDING>;
+/** Named, not "every refusal but pending": a refusal added to the agent is not thereby one of these. */
+export type PeerOutdated = Extract<MediaRefusal, 'PeerAgentOutdated' | 'PeerPageOutdated'>;
 
 /**
  * A peer whose Citadel is too old for the two to call each other, by what must be done about it.

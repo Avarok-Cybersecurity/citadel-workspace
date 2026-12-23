@@ -214,12 +214,10 @@ jobs:
       - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       # The WebTransport edge (deploy/wt-edge): its own workspace, built alone from its directory.
-      # Its tests run a real QUIC edge between a WebTransport client and a WebSocket server.
+      # Linted here; its tests run in wt-edge-tests, on a hosted runner.
       - run: cargo fmt --manifest-path deploy/wt-edge/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --all-targets --manifest-path deploy/wt-edge/Cargo.toml -- -D warnings
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   # The Citadel Apps SDK. citadel-app-sdk-types and citadel-app-abi-inspect are members of the
@@ -440,6 +438,7 @@ jobs:
         run: |
           node --test scripts/lib/assert-pe-subsystem.test.mjs
           node scripts/lib/assert-pe-subsystem.mjs target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe windows
+          node citadel-protocol/ci/wasm-test-surface.mjs --native target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe
       - name: It still prints its version when asked from a terminal
         shell: pwsh
         run: |
@@ -1276,6 +1275,14 @@ jobs:
         # that tab; the only trace was a line saying the send failed.
         run: node scripts/check-session-removals-are-documented.mjs
 
+      - name: Media chooses a channel, a session and a window by identity
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A peer dialled again left two offers of a UDP channel in one list, and
+        # the open took the first to deliver: both ends sent sound and neither
+        # received any. Offers are now raced by connection, in one file, and a
+        # session's owner and channel each change in one function.
+        run: node scripts/check-media-selects-by-id.mjs
+
       - name: Remote checks read the deployment, not a literal
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The wrapper probed `nc -z 127.0.0.1 12349` while the deployed server
@@ -1617,6 +1624,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-ships-without-names.mjs
 
+      - name: The committed WASM ships no test surface
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wasm-ships-no-test-surface.mjs
+
       - name: Every group-chat handler asks an authorization gate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-group-handlers-are-authorized.mjs
@@ -1773,6 +1784,14 @@ jobs:
         # check can be run locally. It was inline bash, which meant it could only
         # be run by copying it — and it was broken three times as a result.
         run: node scripts/check-file-length.mjs
+
+      - name: Call code acts on what is its own call's
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A tab's call shares its account with other tabs and its socket with every
+        # session in the browser. A signal is handed on with its recipient, a media
+        # session's answer admits a peer only in the tab that asked, and a relayed
+        # frame is sent only for a session its sender holds.
+        run: node scripts/check-call-code-asks-whose.mjs
       - name: Test citadel-workspace-client-ts
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # These 13 tests existed and had never run: the package had no `test`
@@ -2196,6 +2215,23 @@ jobs:
         uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/rust-toolchain
       - uses: taiki-e/install-action@nextest
+      # The runner has 16 GB of RAM and 3 GB of swap, and this build needs about that much: seven
+      # crates (the agent's unit tests, test-common, the connector, the types' tests, the WebSocket
+      # service bin and the E2E agent example) each monomorphise the whole generic kernel, at 4-6 GB
+      # of rustc apiece, and when three or four overlap the VM runs out. In 19 probe builds on the
+      # stock runner, sampled every 15 s, RAM plus swap in use peaked at 14-16 GB and four filled
+      # the swap to the last MB. Out of memory, the kernel takes the runner agent with it: "The
+      # runner has received a shutdown signal", exit 143, about 1 run in 4 (5 between 2026-12-20
+      # and 12-22). Debug info is not the cost (debug=0 peaked at 11.7-15.1 GB), nor is the linker,
+      # and CARGO_BUILD_JOBS=3 peaked the same and built 50% slower. With this swap, swap use
+      # peaked at 3.9-4.7 GB of 19, past the stock 3 GB in every run (probe run 51078047545).
+      - name: Add swap for the test build
+        run: |
+          sudo fallocate -l 16G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -m
       - name: Run Cargo Nextest
         # `--features websockets`: the origin-policy and handshake tests are
         # behind `#[cfg(feature = "websockets")]`, which is not a default. Without
@@ -2217,6 +2253,10 @@ jobs:
           # twice on 2026-10-21, once the app crates, the SDK inspector and the agent's app
           # transport joined the workspace).
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          # Nothing restores a target here, so incremental state is written and never read. Off,
+          # with the swap above, the build took 721 s on average against 837 s on master's
+          # settings, three runs of each side by side (probe run 51078047545).
+          CARGO_INCREMENTAL: "0"
 
   rust-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -2486,6 +2526,13 @@ jobs:
         timeout-minutes: 12
         run: npm run check:update-banner
         working-directory: citadel-workspaces
+      # A call whose media another window holds: the notice and "Move it here" on their harness, dark and
+      # light, at 1280 and 390; the words in full, no overflow, a 44px button on a phone, one tap asking once.
+      - name: A call in another window says so, and can be moved here
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-elsewhere
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
@@ -2508,6 +2555,13 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:call-share-chat
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: Silent-microphone notice fits and moves nothing
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:silent-mic
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -3548,6 +3602,10 @@ jobs:
             exit 1
           fi
           echo "Production images built successfully"
+      - name: The production images' binaries hold no test surface
+        run: |
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-server:latest /usr/local/bin/citadel-workspace-server-kernel
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-internal-service:latest /usr/local/bin/citadel-workspace-internal-service
       - name: Smoke Test - /ws proxy security controls
         # The PR GATE for the agent proxy. These assertions used to live only in
         # publish-images.yml, which runs on master pushes - i.e. AFTER the merge decision.
@@ -4239,13 +4297,35 @@ jobs:
           sudo install -D "$RUNNER_TEMP/coturn/bin/turnserver" /opt/coturn/current/bin/turnserver
           sudo install -D deploy/turn/server/turn-watchdog.sh /usr/local/sbin/turn-watchdog
           systemd-analyze verify deploy/turn/server/*.service deploy/turn/server/*.timer
+      - name: The browser tests' macOS coturn is the relays' coturn
+        run: node scripts/check-coturn-pins-agree.mjs
       - name: The scripts
-        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh
       - name: The suite
         working-directory: deploy/turn
         env:
           CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
         run: timeout 10m node --test test/*.test.mjs probe/test/*.test.mjs
+
+  # The WebTransport edge's tests (deploy/wt-edge; linted in `clippy`). They run a real QUIC edge
+  # between a WebTransport client and a WebSocket server, on loopback, with handshake and reply
+  # budgets in seconds.
+  wt-edge-tests:
+    needs: [fast-gates]
+    name: WebTransport edge - tests
+    # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
+    # half a minute; this is headroom, not a target.
+    timeout-minutes: 20
+    # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
+    # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
@@ -4312,6 +4392,7 @@ jobs:
       - integration-stack
       - tenant-worker-tests
       - turn-relay-tests
+      - wt-edge-tests
       - agent-suite
       - ilm-suite
       - sdk-suite

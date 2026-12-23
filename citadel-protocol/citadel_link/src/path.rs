@@ -22,6 +22,9 @@ pub enum PathStage {
     Turn,
     /// P2P: the Citadel server's packet relay, the fallback every pair has while the server is up.
     Relay,
+    /// P2P: the peers' own QUIC connection through a tunnel a volunteer peer forwards. Opened
+    /// ahead of any move and held until one takes it; never a stage of a plan's attempts.
+    PeerRelay,
 }
 
 /// Why a stage did not connect. Paired with its [`PathStage`], which says where.
@@ -112,6 +115,8 @@ pub enum RouteKind {
     Turn { relayed_both: bool },
     /// The Citadel server's packet relay.
     ServerRelay,
+    /// The peers' own QUIC connection through a volunteer peer's tunnel.
+    PeerRelay,
     /// A browser WebRTC data channel; `via_turn` from the selected ICE pair, `None` when the
     /// browser did not say.
     WebRtc { via_turn: Option<bool> },
@@ -131,7 +136,10 @@ impl RouteKind {
     pub fn acknowledges(self) -> bool {
         matches!(
             self,
-            RouteKind::Direct | RouteKind::Turn { .. } | RouteKind::WebRtc { .. }
+            RouteKind::Direct
+                | RouteKind::Turn { .. }
+                | RouteKind::PeerRelay
+                | RouteKind::WebRtc { .. }
         )
     }
 }

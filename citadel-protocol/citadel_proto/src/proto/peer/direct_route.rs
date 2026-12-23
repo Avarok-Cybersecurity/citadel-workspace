@@ -108,6 +108,7 @@ mod tests {
             from_listener,
             route_id: next_route_id(),
             revival: None,
+            webrtc: false,
         };
         (remote, rx, stop_rx)
     }

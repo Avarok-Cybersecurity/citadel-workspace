@@ -58,6 +58,10 @@ const RELAY = { direct: [], volunteer: ['jordan'], owned_relay: ['txe'], cloudfl
  */
 const agentStandIn = {
   follow: () => () => undefined,
+  /** The workspace answers as it did live, three relays, unless the scenario recorded its own lookup. */
+  async askRelays(cid) {
+    if (relayLookups.get(cid) === null) relayLookups.record(cid, { kind: 'given', count: 3, atMs: Date.now() });
+  },
   async send(_cid, command) {
     if (command.kind === 'pin' && (command.category === 'volunteer' || (command.category === 'server_relay' && command.cls === 'media'))) {
       throw new Error(command.category === 'volunteer' ? 'a volunteer path cannot be pinned' : 'call media cannot be pinned to the server relay');

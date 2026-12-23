@@ -25,10 +25,12 @@ import { keptHistory, type KeptHistory } from '../agent-conversations/kept-histo
 import { installKeptHistoryRelay } from '../multi-instance/kept-history-relay';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
+import type { InstanceInfo } from '../multi-instance/instance-manager-types';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
 import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
 import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
+import { agentPresence } from '../mobile-onboarding/agent-presence-store';
 
 // Singleton instance - preserves original API
 export const websocketService: WebSocketServiceCore = new WebSocketServiceCore();
@@ -40,7 +42,9 @@ leaderOutboundHandler.setWebSocketSendFunction((message: Record<string, unknown>
 // The leader's mode is the transport it has ready; followers hear it from the relay below.
 transportReadiness.subscribe((): void => {
   const now: TransportReadiness = transportReadiness.get();
-  if (now.kind === 'ready') agentMode.set(now.mode);
+  if (now.kind !== 'ready') return;
+  agentMode.set(now.mode);
+  agentPresence.observe({ kind: 'ready', mode: now.mode });
 });
 
 // The leader carries every tab's sessions on its one connection; see follower-session-claims.ts.
@@ -95,6 +99,8 @@ installMediaFrameRelay({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   isLeader: (): boolean => instanceManager.isLeader,
   sink: () => websocketService.getClient(),
+  sessionOf: (instanceId: string): bigint | null | undefined =>
+    instanceManager.getAllInstances().find((tab: InstanceInfo): boolean => tab.instanceId === instanceId)?.cid,
 });
 
 // What the leader's agent says about its notifier reaches every tab; see notices-heard-relay.ts.

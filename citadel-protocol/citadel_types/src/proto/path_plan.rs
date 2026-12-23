@@ -58,8 +58,9 @@ pub struct PlannedPath {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EffectivePlan {
     pub paths: Vec<PlannedPath>,
-    /// The member forwarding this pair's traffic on [`PathKind::PeerRelay`]. Always `None`
-    /// until peer relaying exists.
+    /// Always `None`: the server permits [`PathKind::PeerRelay`] for a pair and never picks its
+    /// forwarder, which the client chooses at run time (VOLUNTEER-RELAY.md, decision V5). Kept
+    /// so the plan's wire form is unchanged for peers below `PEER_RELAY_SINCE`.
     pub forwarder: Option<u64>,
 }
 
@@ -86,13 +87,14 @@ impl EffectivePlan {
 pub struct PairFeasibility {
     /// Whether the two peers' NATs admit a hole punch.
     pub direct: bool,
-    /// The member that would forward for the pair, if any.
-    pub forwarder: Option<u64>,
+    /// Whether volunteer relaying is permitted for the pair: both peers declared they can be
+    /// relayed and the version gate holds. False from every server until that ships.
+    pub peer_relay: bool,
 }
 
 /// The plan for a pair: each enabled rule of `policy`, in order up to and including the server
 /// relay, kept only when neither peer refuses it and the pair can use it. Direct needs NATs that
-/// admit a hole punch; PeerRelay needs a forwarder; Turn needs both peers to hold a TURN config.
+/// admit a hole punch; PeerRelay needs the pair to be permitted it; Turn needs both peers to hold a TURN config.
 pub fn effective_plan(
     policy: &PathPolicy,
     a: &PathOffer,
@@ -101,7 +103,7 @@ pub fn effective_plan(
 ) -> EffectivePlan {
     let feasible = |kind: PathKind| match kind {
         PathKind::Direct => pair.direct,
-        PathKind::PeerRelay => pair.forwarder.is_some(),
+        PathKind::PeerRelay => pair.peer_relay,
         PathKind::Turn => a.turn_ready && b.turn_ready,
         PathKind::ServerRelay => true,
     };
@@ -119,8 +121,8 @@ pub fn effective_plan(
             break;
         }
     }
-    let forwarder = pair
-        .forwarder
-        .filter(|_| paths.iter().any(|p| p.kind == PathKind::PeerRelay));
-    EffectivePlan { paths, forwarder }
+    EffectivePlan {
+        paths,
+        forwarder: None,
+    }
 }

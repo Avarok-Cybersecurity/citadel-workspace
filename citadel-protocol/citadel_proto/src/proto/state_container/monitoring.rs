@@ -45,6 +45,7 @@ impl<R: Ratchet> StateContainerInner<R> {
                     let _ = self
                         .network_stats
                         .srtt
+                        .lock()
                         .observe(std::time::Duration::from_nanos(sample));
                 }
                 true
@@ -60,7 +61,12 @@ impl<R: Ratchet> StateContainerInner<R> {
 
     /// The C2S link's smoothed round trip from its keep-alives; `None` until two have arrived.
     pub fn smoothed_rtt(&self) -> Option<std::time::Duration> {
-        self.network_stats.srtt.get()
+        self.network_stats.srtt.lock().get()
+    }
+
+    /// A handle on [`Self::smoothed_rtt`] that follows it.
+    pub(crate) fn c2s_rtt(&self) -> super::SharedRtt {
+        self.network_stats.srtt.clone()
     }
 
     /// Takes the one slot for a scheduled keep-alive reply: false if a reply is already pending.

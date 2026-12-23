@@ -446,11 +446,12 @@ impl<R: Ratchet> StateContainerInner<R> {
 
         let endpoint_container = Some(EndpointChannelContainer {
             direct_p2p_remote: None,
-            #[cfg(not(target_family = "wasm"))]
             warm_standby: None,
+            standby_datagrams: None,
+            return_candidate: None,
             p2p_path,
             link_journal: LinkJournal::shared(self.journal_bound),
-            direct_probe: None,
+            direct_probe: Vec::new(),
             ratchet_manager,
             channel_signal: None,
             to_ordered_local_channel: to_channel,

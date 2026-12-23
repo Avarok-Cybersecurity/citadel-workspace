@@ -9,7 +9,7 @@
  * Ignored files (build outputs) are not source and are left out, as they are from a commit.
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 
@@ -36,7 +36,13 @@ export function sourceTreeIds(root, area, paths, unshipped) {
   try {
     const index = join(scratch, 'index');
     const git = (...args) => execFileSync('git', args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    copyFileSync(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).trim(), index);
+    const real = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).trim();
+    copyFileSync(real, index);
+    // The copy is git's stat cache, which git trusts only for entries older than the index file
+    // itself ("racy git"). A copy made now is newer than all of them, so a same-size edit in the
+    // real index's own second would look clean and move no id. The copy keeps the real one's time.
+    const { atime, mtime } = statSync(real);
+    utimesSync(index, atime, mtime);
     git('add', '--all', '--', ...named);
     if (unshipped.length > 0) git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...unshipped);
     const tree = git('write-tree');

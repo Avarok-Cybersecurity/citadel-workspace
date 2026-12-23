@@ -12,9 +12,10 @@
  * open. Multi-tab is first-class here — the leader/follower architecture assumes
  * it.
  *
- * Asserted on the source, because the handler is registered at module scope in
- * the app's entry point, which cannot be imported in a test without booting the
- * whole application.
+ * What the recovery does (once, and never over a departure under way) is tested
+ * on lib/pwa/chunk-recovery.ts itself. Here, only that the entry point installs it
+ * on the window with a real reload; asserted on the source, because main.tsx
+ * cannot be imported in a test without booting the whole application.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -27,18 +28,19 @@ const main: string = readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8')
   .filter((line) => !line.trim().startsWith('//'))
   .join('\n');
 
-const handler: string = main.slice(main.indexOf("'vite:preloadError'"));
+const wiring: string = main.slice(main.indexOf('installChunkRecovery({'));
 
 describe('a superseded build', () => {
   it('is recovered from, rather than reaching the error boundary', () => {
-    expect(main).toMatch(/addEventListener\(\s*'vite:preloadError'/);
+    expect(main).toMatch(/import \{ installChunkRecovery \} from '@\/lib\/pwa\/chunk-recovery'/);
+    expect(main).toMatch(/installChunkRecovery\(\{/);
   });
 
-  it('reloads, because the new build is already the one installed', () => {
-    expect(handler).toMatch(/location\.reload\(\)/);
+  it('is watched for on the window, where Vite dispatches vite:preloadError', () => {
+    expect(wiring).toMatch(/^installChunkRecovery\(\{\s*target: window,/);
   });
 
-  it('stops the rejection so the boundary does not also fire', () => {
-    expect(handler).toMatch(/preventDefault\(\)/);
+  it('reloads through the app\'s reload path, because the new build is already the one installed', () => {
+    expect(wiring).toMatch(/reload: \(\): void => reloadKeepingDrafts\(browserSessionStorage\(\), \(\): void => window\.location\.reload\(\)\)/);
   });
 });

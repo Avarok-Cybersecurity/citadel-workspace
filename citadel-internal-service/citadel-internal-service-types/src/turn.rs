@@ -85,6 +85,9 @@ pub enum P2pPathReport {
     Turn,
     /// No P2P connection: relayed through the Citadel server, with no datagram channel.
     ServerRelay,
+    /// The peers' own encrypted connection, carried by a workspace member both reach directly;
+    /// the member forwards what it cannot read, and the Citadel server never carries it.
+    PeerRelay,
 }
 
 /// Which TURN relay carries a [`P2pPathReport::Turn`] path, as the app shows it: the `label` and

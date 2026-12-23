@@ -32,7 +32,7 @@ const OPEN: PathOffer = PathOffer {
 };
 const FEASIBLE: PairFeasibility = PairFeasibility {
     direct: true,
-    forwarder: None,
+    peer_relay: false,
 };
 
 fn kinds(plan: &EffectivePlan) -> Vec<PathKind> {
@@ -40,7 +40,7 @@ fn kinds(plan: &EffectivePlan) -> Vec<PathKind> {
 }
 
 #[test]
-fn the_plan_keeps_policy_order_and_drops_peer_relay_without_a_forwarder() {
+fn the_plan_keeps_policy_order_and_drops_peer_relay_unless_permitted() {
     let plan = effective_plan(&policy(owner_rules()), &OPEN, &OPEN, FEASIBLE);
     assert_eq!(
         kinds(&plan),
@@ -110,19 +110,23 @@ fn a_planned_path_carries_its_rule_timeout_and_classes() {
 }
 
 #[test]
-fn a_forwarder_is_planned_only_with_peer_relay() {
+fn peer_relay_is_planned_only_when_permitted_and_never_names_a_forwarder() {
     let pair = PairFeasibility {
         direct: false,
-        forwarder: Some(7),
+        peer_relay: true,
     };
     let plan = effective_plan(&policy(owner_rules()), &OPEN, &OPEN, pair);
-    assert_eq!(plan.forwarder, Some(7));
+    assert_eq!(
+        kinds(&plan),
+        [PathKind::PeerRelay, PathKind::Turn, PathKind::ServerRelay]
+    );
+    assert_eq!(plan.forwarder, None, "the client picks the forwarder (V5)");
     let refuse = PathOffer {
         restrictions: PathRestrictions::denying(&[PathKind::PeerRelay]).unwrap(),
         ..OPEN
     };
-    let plan = effective_plan(&policy(owner_rules()), &refuse, &OPEN, pair);
-    assert_eq!(plan.forwarder, None);
+    let plan = effective_plan(&policy(owner_rules()), &OPEN, &refuse, pair);
+    assert_eq!(kinds(&plan), [PathKind::Turn, PathKind::ServerRelay]);
 }
 
 #[test]

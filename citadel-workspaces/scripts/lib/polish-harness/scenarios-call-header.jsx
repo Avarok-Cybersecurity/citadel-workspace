@@ -11,7 +11,10 @@ import { CallDock } from '@/components/call/CallDock';
 import { OngoingCallBar } from '@/components/call/OngoingCallBar';
 import { CallContext } from '@/lib/call/call-context';
 import { CallHealthDialog } from '@/components/call/CallHealthDialog';
-import { healthHints } from '@/lib/call/call-health-hints';
+import { healthHints, SILENT_MICROPHONE_TEXT } from '@/lib/call/call-health-hints';
+import { CallHealthNotice } from '@/components/call/CallHealthNotice';
+import { MicrophoneList } from '@/components/call/MicrophoneChooser';
+import { useState } from 'react';
 import { DIRECT, ONLINE, PEER, VERIFIED } from './chat-header-states.mjs';
 
 const NOTHING = () => {};
@@ -57,8 +60,8 @@ function Conversation() {
   );
 }
 
-/** @param {{ live: import('@/lib/call/call-state').CallState | null, route?: import('@/types/ice-servers').PeerPathReport, qualities?: Map<bigint, import('@/components/call/ParticipantTile').ConnectionQuality> }} props */
-function DirectChat({ live, route = DIRECT, qualities }) {
+/** @param {{ live: import('@/lib/call/call-state').CallState | null, route?: import('@/types/ice-servers').PeerPathReport, qualities?: Map<bigint, import('@/components/call/ParticipantTile').ConnectionQuality>, below?: import('react').ReactNode }} props */
+function DirectChat({ live, route = DIRECT, qualities, below }) {
   const value = context(live ?? call({ status: 'ended' }), qualities);
   return (
     <MemoryRouter>
@@ -69,6 +72,7 @@ function DirectChat({ live, route = DIRECT, qualities }) {
               isConnected isRegistered paused={false} connectionRoute={route} supervisor={null} identity={{ view: VERIFIED, onAccept: ASYNC_NOTHING }}
               onSettingsClick={NOTHING} onOpenFiles={NOTHING} onShare={NOTHING}
               call={{ canCall: true, capability: { supported: true }, onStartCall: NOTHING }} liveCall={live} />
+            {below}
             {live !== null && <CallDock call={live} />}
             <Conversation />
           </div>
@@ -137,17 +141,44 @@ export function sharingContext(peer, username) {
 function HealthDialog() {
   /** @type {import('@/lib/call/call-health').CallHealthReading} */
   const reading = {
-    at: 2000, playback: new Map([[2n, 'playing']]), carrier: { leader: true, session: 1n }, videoCodec: 'av01.0.05M.08', audioRoute: 'track-transforms',
-    snapshot: { micLevel: 0.31, micFormat: { sampleRate: 48000, channels: 1 }, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [{
-      peer: 2n, sent: { audio: 50, video: 30 }, received: { audio: 50, video: 30 }, decodedAudio: 50, audioDecodeErrors: 0, lastAudioDecodeError: null,
+    at: 2000, playback: new Map([[2n, 'playing']]), carrier: { leader: true, session: 1n }, videoCodec: 'av01.0.05M.08', audioRoute: 'track-transforms', microphone: null, micDelivery: null,
+    snapshot: { micLevel: 0.31, micPeak: 0.42, micFormat: { sampleRate: 48000, channels: 1 }, micSilent: false, micNoSignal: false, audioEncodeErrors: 0, lastAudioEncodeError: null, peers: [{
+      peer: 2n, sent: { audio: 50, video: 30 }, received: { audio: 50, video: 30 }, decodedAudio: 50, soundSilent: false, audioDecodeErrors: 0, lastAudioDecodeError: null,
       theyReceive: { audio: 0, video: 30 }, theySend: { audio: 50, video: 30 }, theirPlayback: 'playing',
+      sendRefusals: 0, lastSendRefusal: null, sessionOpens: 1, lastSessionOpenAt: 1000, gaps: 0,
     }] },
   };
   const nameOf = () => 'alejandro';
-  return <CallHealthDialog open onOpenChange={NOTHING} reading={reading} hints={healthHints(reading, nameOf)} nameOf={nameOf} onFix={ASYNC_NOTHING} diagnostics={() => ''} />;
+  return <CallHealthDialog open onOpenChange={NOTHING} reading={reading} hints={healthHints(reading, nameOf, { peerMuted: () => false })} nameOf={nameOf} onFix={ASYNC_NOTHING} diagnostics={() => ''} />;
+}
+
+/** Devices as a laptop with a headset lists them; the call takes sound from the built-in one. */
+const MICROPHONES = [
+  { id: '', label: 'System default' },
+  { id: 'built-in', label: 'MacBook Pro Microphone (Built-in)' },
+  { id: 'headset', label: 'Jabra Evolve2 65 — a headset with a long product name' },
+];
+
+/**
+ * The owner's case: this end's microphone delivers silence while the call is otherwise healthy. The
+ * real header and notice over the conversation; the list is the app's, given fixed devices since a
+ * harness page has none.
+ */
+function SilentMicrophone() {
+  const [chosen, setChosen] = useState('built-in');
+  /** @type {import('@/lib/call/call-health-hints').HealthHint[]} */
+  const hints = [{ id: 'mic-silent', peer: null, remedy: 'choose-microphone', text: SILENT_MICROPHONE_TEXT }];
+  return (
+    <DirectChat live={call({})} below={
+      <CallHealthNotice hints={hints} onFix={NOTHING} onDetails={NOTHING}
+        renderChooser={() => <MicrophoneList inputs={MICROPHONES} chosen={chosen} onChoose={setChosen} said="" />} />
+    } />
+  );
 }
 
 export const CALL_HEADER_SCENARIOS = {
+  'call-silent-mic': () => <SilentMicrophone />,
+  'call-silent-mic-none': () => <DirectChat live={call({})} below={<CallHealthNotice hints={[]} onFix={NOTHING} onDetails={NOTHING} renderChooser={() => <span />} />} />,
   'call-health-dialog': () => <HealthDialog />,
   'call-header-idle': () => <DirectChat live={null} />,
   'call-header-ringing': () => <DirectChat live={call({ status: 'ringing-out' }, [person(2n, 'alejandro', { status: 'invited' })])} />,

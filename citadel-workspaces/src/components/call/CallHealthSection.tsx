@@ -1,16 +1,24 @@
 /**
  * A live call's health under its header: the notice when a direction fails, and the dialog with
- * every number. One reading feeds both, so they never disagree.
+ * every number. One reading feeds both, and both show the hints that have held (steady-hints.ts),
+ * so they never disagree and never flicker.
  */
-import { useCallback } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type LazyExoticComponent, type MutableRefObject } from 'react';
 import { useCall } from '@/lib/call/call-context';
 import type { CallState } from '@/lib/call/call-state';
 import type { CallHealth, CallHealthReading } from '@/lib/call/call-health';
-import { healthHints, type HealthHint } from '@/lib/call/call-health-hints';
+import { healthHints, type HealthHint, type MuteStates } from '@/lib/call/call-health-hints';
+import { HINT_HYSTERESIS, NO_STEADY_HINTS, nextSteadyHints, type SteadyHints } from '@/lib/call/steady-hints';
 import { browserLabel, diagnosticsText } from '@/lib/call/call-diagnostics-text';
+import { platformLabel } from '@/lib/call/mic-processing';
 import { useCallHealthReading } from './use-call-health-reading';
 import { CallHealthNotice } from './CallHealthNotice';
+import { CallElsewhereNotice } from './CallElsewhereNotice';
+import { withCallIdentity } from './identity-diagnostics';
 import { CallHealthDialog } from './CallHealthDialog';
+
+/** Fetched when a person asks to choose, not with every call. */
+const MicrophoneChooser: LazyExoticComponent<() => JSX.Element> = lazy(() => import('./MicrophoneChooser').then((m) => ({ default: m.MicrophoneChooser })));
 
 export interface CallHealthSectionProps {
   call: CallState;
@@ -23,16 +31,28 @@ export function CallHealthSection({ call, live, open, onOpenChange }: CallHealth
   const { health } = useCall();
   const reading: CallHealthReading | null = useCallHealthReading(live);
   const nameOf: (peer: bigint) => string = useCallback((peer: bigint): string => call.participants.get(peer)?.username ?? 'the other person', [call.participants]);
-  const hints: HealthHint[] = reading === null ? [] : healthHints(reading, nameOf);
+  const mutes: MuteStates = useMemo((): MuteStates => ({ peerMuted: (peer: bigint): boolean => call.participants.get(peer)?.media.audio === false }), [call.participants]);
+  const [steady, setSteady] = useState<SteadyHints>(NO_STEADY_HINTS);
+  // Read at each reading, not a trigger for one: a rename or a mute must not count as a second.
+  const wording: MutableRefObject<{ nameOf: (peer: bigint) => string; mutes: MuteStates }> = useRef({ nameOf, mutes });
+  wording.current = { nameOf, mutes };
+  useEffect(() => {
+    if (reading === null) { setSteady(NO_STEADY_HINTS); return; }
+    const found: HealthHint[] = healthHints(reading, wording.current.nameOf, wording.current.mutes);
+    setSteady((previous: SteadyHints): SteadyHints => nextSteadyHints(previous, found, HINT_HYSTERESIS));
+  }, [reading]);
   const fix: () => Promise<void> = useCallback(async (): Promise<void> => { await health()?.fixAudio(); }, [health]);
   const diagnostics: () => string = useCallback((): string => {
     const current: CallHealth | null = health();
-    return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, browserLabel(navigator.userAgent));
-  }, [health, reading]);
+    return reading === null || current === null ? 'No call health reading yet.' : diagnosticsText(reading, mutes, `${browserLabel(navigator.userAgent)} on ${platformLabel(navigator.userAgent)}`);
+  }, [health, reading, mutes]);
   return (
     <>
-      {live && <CallHealthNotice hints={hints} onFix={(): void => void fix()} onDetails={(): void => onOpenChange(true)} />}
-      <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={hints} nameOf={nameOf} onFix={fix} diagnostics={diagnostics} />
+      {live && <CallElsewhereNotice />}
+      {live && <CallHealthNotice hints={steady.shown} onFix={(): void => void fix()} onDetails={(): void => onOpenChange(true)}
+        renderChooser={(): JSX.Element => <Suspense fallback={null}><MicrophoneChooser /></Suspense>} />}
+      <CallHealthDialog open={open} onOpenChange={onOpenChange} reading={reading} hints={steady.shown} nameOf={nameOf} onFix={fix}
+        diagnostics={(): string => withCallIdentity(diagnostics(), reading)} />
     </>
   );
 }

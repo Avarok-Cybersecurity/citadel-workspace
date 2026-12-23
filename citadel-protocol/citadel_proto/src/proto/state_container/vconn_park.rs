@@ -128,7 +128,9 @@ fn detach_routes<R: Ratchet>(vconn: &mut VirtualConnection<R>) {
     };
     let had_route = endpoint.direct_p2p_remote.take().is_some();
     drop(endpoint.warm_standby.take());
-    drop(endpoint.direct_probe.take());
+    endpoint.standby_datagrams = None;
+    endpoint.return_candidate = None;
+    endpoint.direct_probe.clear();
     drop(endpoint.p2p_disconnect_notifier.take());
     if had_route {
         endpoint.p2p_path.fall_back_to_server_relay();

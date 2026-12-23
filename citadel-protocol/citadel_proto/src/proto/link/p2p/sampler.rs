@@ -10,8 +10,7 @@ use citadel_wire::exports::Connection;
 
 use crate::proto::peer::p2p_path::P2pPathCell;
 
-/// How often a route's counters are read.
-pub(crate) const SAMPLE_EVERY: Duration = Duration::from_secs(2);
+pub(crate) use super::SAMPLE_EVERY;
 
 /// Samples `conn`, the route `cell` has just attached, until either ends.
 pub(crate) fn spawn(cell: P2pPathCell, conn: Connection) {
@@ -26,6 +25,7 @@ pub(crate) fn spawn(cell: P2pPathCell, conn: Connection) {
             if !cell.observe_link(epoch, read) {
                 return;
             }
+            cell.observe_datagram(epoch, conn.max_datagram_size());
         }
     });
 }

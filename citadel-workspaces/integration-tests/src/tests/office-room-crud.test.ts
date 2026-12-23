@@ -38,8 +38,7 @@ import {
   isVisibleWithin,
   pickChildTypeIfAsked,
   openNodeMenu,
-  hierarchyTree,
-  selectRoot,
+  readyToAddAtTopLevel,
   deleteNodeViaUI,
   nodeExistsInUI,
   nodeGoneFromUI,
@@ -106,7 +105,7 @@ async function clickAddOfficeButton(page: Page): Promise<boolean> {
 
   // "+" adds inside the selected node; with the root selected the new node is
   // top-level. An empty workspace has no root row, and add-root-node-button.
-  if ((await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
+  if (!(await readyToAddAtTopLevel(page, 30_000))) {
     console.log('  WARNING: Could not select the workspace root');
     return false;
   }

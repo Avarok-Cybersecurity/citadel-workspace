@@ -26,7 +26,7 @@ import type { CallTransport } from '@/lib/call/call-transport';
 import type { CallHome, CallState } from '@/lib/call/call-state';
 import type { CallMediaKinds } from '@/types/p2p-commands';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from '@/lib/call/__tests__/no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from '@/lib/call/__tests__/no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const BOB: bigint = 2n;
@@ -41,7 +41,7 @@ function manager(): CallManager {
     sendSignal: vi.fn().mockResolvedValue(undefined),
   } as unknown as CallTransport;
   return new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport,
     selfCid: 1n,
     capabilities: { audio: ['opus'], video: [] },

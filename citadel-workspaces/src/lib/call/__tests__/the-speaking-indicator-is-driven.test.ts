@@ -22,6 +22,7 @@ import {
   type SpeakingDetector,
 } from '../speaking-detector';
 import { CallMediaStats } from '../call-media-stats';
+import { CALL_SILENCE_RULE } from '../silent-audio';
 
 const LOUD: number = SPEAKING_ON_RMS + 0.01;
 const QUIET: number = SPEAKING_OFF_RMS - 0.005;
@@ -121,7 +122,7 @@ describe('driving it from real audio', () => {
       onNeedKeyframe: vi.fn(),
       onTrackEnded: vi.fn(),
       onVideoPausedForLink: vi.fn(),
-      stats: new CallMediaStats(),
+      stats: new CallMediaStats(CALL_SILENCE_RULE),
     } as unknown as ConstructorParameters<typeof CallSession>[0]);
 
     session.encodeAudio(audioBlock(LOUD * 2));
@@ -143,7 +144,7 @@ describe('driving it from real audio', () => {
       onNeedKeyframe: vi.fn(),
       onTrackEnded: vi.fn(),
       onVideoPausedForLink: vi.fn(),
-      stats: new CallMediaStats(),
+      stats: new CallMediaStats(CALL_SILENCE_RULE),
     } as unknown as ConstructorParameters<typeof CallSession>[0]);
 
     session.encodeAudio(audioBlock(0));

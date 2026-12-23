@@ -5,6 +5,9 @@
 use super::lane::media_lane;
 use super::pump::pump_inbound;
 use super::{FragmentSink, MediaOutbound, MediaSession, Outgoing, MEDIA_CONFIG};
+
+/// The epoch a test's session runs under, where which one does not matter.
+pub(super) const TEST_EPOCH: u16 = 7;
 use bytes::BytesMut;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::{FrameFlags, Packetizer, TrackId, TrackKind};
@@ -78,7 +81,7 @@ fn frame_datagrams(
 /// Feeds two frames separated by more than the jitter hold-back so the buffer
 /// locks on and releases the first frame.
 async fn feed_two_frames(datagram_tx: &futures_mpsc::UnboundedSender<SecBuffer>) {
-    let mut packetizer = Packetizer::new(MEDIA_CONFIG).expect("packetizer");
+    let mut packetizer = Packetizer::new(MEDIA_CONFIG, TEST_EPOCH).expect("packetizer");
     for datagram in frame_datagrams(&mut packetizer, 0, vec![7u8; 2500]) {
         datagram_tx.unbounded_send(datagram).expect("send datagram");
     }
@@ -204,13 +207,17 @@ async fn session_close_recovers_receive_half_and_reports_dead_pump() {
     let (client_tx, _client_rx) = client_channel();
     let owner = Uuid::new_v4();
 
-    let outbound = MediaOutbound::new(FakeSink(fragment_tx)).expect("outbound");
+    let outbound = MediaOutbound::new(FakeSink(fragment_tx), TEST_EPOCH).expect("outbound");
     let session = MediaSession::start(
         outbound,
         datagram_rx,
         1,
         2,
         owner,
+        super::Binding {
+            connection: None,
+            generation: 0,
+        },
         client_tx,
         media_lane(8).0,
     );
@@ -223,7 +230,7 @@ async fn session_close_recovers_receive_half_and_reports_dead_pump() {
 #[tokio::test]
 async fn outbound_fragments_frames_and_rejects_unknown_flags() {
     let (fragment_tx, mut fragment_rx) = tokio::sync::mpsc::unbounded_channel();
-    let outbound = MediaOutbound::new(FakeSink(fragment_tx)).expect("outbound");
+    let outbound = MediaOutbound::new(FakeSink(fragment_tx), TEST_EPOCH).expect("outbound");
 
     // 2500 bytes at 1000-byte fragments must yield three datagrams.
     outbound.send_frame(outgoing(0, 2500)).expect("send_frame");
@@ -244,11 +251,15 @@ async fn a_call_moves_to_a_restored_transport() {
     let (client_tx, _client_rx) = client_channel();
     let (lane_tx, mut lane_rx) = media_lane(8);
     let mut session = MediaSession::start(
-        MediaOutbound::new(FakeSink(old_tx)).expect("outbound"),
+        MediaOutbound::new(FakeSink(old_tx), TEST_EPOCH).expect("outbound"),
         old_rx,
         1,
         2,
         Uuid::new_v4(),
+        super::Binding {
+            connection: None,
+            generation: 0,
+        },
         client_tx,
         lane_tx,
     );

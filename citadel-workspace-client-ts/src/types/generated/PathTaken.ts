@@ -3,4 +3,4 @@
 /**
  * The path carrying a P2P connection.
  */
-export type PathTaken = "Direct" | "Turn" | "ServerRelay";
+export type PathTaken = "Direct" | "Turn" | "ServerRelay" | "PeerRelay";

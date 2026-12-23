@@ -44,6 +44,8 @@ const DEFERRED_ASSETS = [
   { name: /^calendar-icons-[\w-]+\.js$/, what: "the Calendar's icons (components/calendar/calendar-icons.ts)" },
   // The icons only the network path dialog and Network settings draw (components/network-path/network-path-icons.ts).
   { name: /^network-path-icons-[\w-]+\.js$/, what: "the network path's icons (components/network-path/network-path-icons.ts)" },
+  // The icons only the slideshow draws (components/slideshow/slideshow-icons.ts).
+  { name: /^slideshow-icons-[\w-]+\.js$/, what: "the slideshow's icons (components/slideshow/slideshow-icons.ts)" },
 ];
 
 /**
@@ -57,6 +59,10 @@ const DEFERRED_MODULES = [
   'src/lib/agent-supervisor/status.ts',
   'src/lib/agent-supervisor/wire-up.ts',
   'src/lib/notification-service/interrupt-os.ts',
+  // The new-features modal: its registry, slides and slideshow load after first paint of a signed-in
+  // layout (components/new-features/NewFeaturesInBackground.tsx); its pictures are public/ files.
+  'src/components/new-features/AppNewFeatures.tsx',
+  'src/components/slideshow/SlideshowModal.tsx',
   // Citadel Docs: the page view, the worker and the decoder load when a document opens.
   'src/components/documents/DocsCanvas.tsx',
   'src/lib/cdoc/worker/cdoc.worker.ts',
@@ -78,6 +84,14 @@ const DEFERRED_MODULES = [
   // A failed call's copy loads with the call stage; the landing page's media lifecycle needs only
   // the takeover reason (lib/call/lost-on-takeover.ts).
   'src/lib/call/call-failure-detail.ts',
+  // The call protocol itself: the manager, its signal handling and the media-session lifecycle
+  // load when a call is placed or arrives (components/call/use-call-runtime.ts). CallProvider is
+  // mounted for the whole app, and a static import of the manager there put all of this before
+  // first paint (4.2 KB of the landing path). The transport stays: the leader tab builds one, in
+  // the same turn, to end the call of a tab that is closing (use-call-departure.ts).
+  'src/lib/call/call-manager.ts',
+  'src/lib/call/call-signal-handling.ts',
+  'src/lib/call/media-session-lifecycle.ts',
   // The kill switch loads only when /version.json pulls it (lib/pwa/watch-deployed-version.ts).
   'src/lib/pwa/kill-switch.ts',
   // Console capture for opt-in diagnostic logs: it runs while a workspace is open (TermsGate),

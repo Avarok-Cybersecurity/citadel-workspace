@@ -18,6 +18,7 @@ import { probeWebTransportAgent } from './wt-probe';
 import { inPageConfigOf, pageCandidates } from './page-candidates';
 import { runCandidates, type CandidateAttempt, type TransportCandidate } from './transport-candidates';
 import type { LoopbackProbe } from './transport-choice';
+import { agentPresence } from './agent-presence-store';
 
 type WtEndpoint = Extract<AgentEndpoint, { kind: 'webtransport' }>;
 
@@ -140,6 +141,8 @@ export function pageProbe(endpoints: readonly AgentEndpoint[]): () => Promise<Lo
   return async (): Promise<LoopbackProbe> => {
     const seen: LoopbackProbe = (await runCandidates(candidatesOf(endpoints, 'wait-to-be-asked'), 'loopback')).installed;
     traceConnectionChange('probe', seen);
+    // The watch's answer is what starts a hand-back: the page's presence hears it (agent-presence.ts).
+    agentPresence.observe({ kind: 'dialled', result: seen, atMs: Date.now() });
     return seen;
   };
 }

@@ -1,4 +1,5 @@
 use crate::config::MediaConfig;
+use crate::epoch::{EpochAdmit, EpochLock};
 use crate::error::MediaError;
 use crate::frame::{FrameHeader, MediaFrame};
 use crate::time::MediaInstant;
@@ -16,6 +17,11 @@ pub enum ReassembleOutcome {
     Duplicate,
     /// The datagram was a control message; the TLV body is returned for the caller to demux.
     Control(Bytes),
+    /// A fragment of an older epoch than the sender's current one: dropped unread.
+    StaleEpoch {
+        epoch: u16,
+        current: u16,
+    },
     Rejected(MediaError),
 }
 
@@ -34,6 +40,7 @@ struct Pending {
 #[derive(Debug)]
 pub struct Reassembler {
     config: MediaConfig,
+    epoch: EpochLock,
     pending: Vec<Pending>,
 }
 
@@ -42,8 +49,15 @@ impl Reassembler {
         config.validate()?;
         Ok(Self {
             config,
+            epoch: EpochLock::default(),
             pending: Vec::new(),
         })
+    }
+
+    /// The sender epoch this is locked to: the first it saw, then the newest. A caller that
+    /// buffers frames past this starts over when it moves.
+    pub const fn epoch(&self) -> Option<u16> {
+        self.epoch.current()
     }
 
     pub fn pending_count(&self) -> usize {
@@ -69,6 +83,17 @@ impl Reassembler {
         payload: &[u8],
         now: MediaInstant,
     ) -> ReassembleOutcome {
+        match self.epoch.admit(header.epoch) {
+            EpochAdmit::Current => {}
+            EpochAdmit::Older { current } => {
+                return ReassembleOutcome::StaleEpoch {
+                    epoch: header.epoch,
+                    current,
+                }
+            }
+            // The run they belonged to has ended: none of them can complete.
+            EpochAdmit::Newer { .. } => self.pending.clear(),
+        }
         if let Err(e) = self.validate_fragment(&header, payload) {
             return ReassembleOutcome::Rejected(e);
         }

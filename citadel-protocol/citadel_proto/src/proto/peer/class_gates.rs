@@ -3,7 +3,8 @@
 //! A connection whose server stamped a plan (see `kex_path`) may carry, on each path, only the
 //! classes the plan gives that path: an operator can, for example, keep media off the server
 //! relay. A connection without a stamped plan (its server has no path policy) has every class
-//! open on every path. Pure: no I/O.
+//! open on every path but a volunteer peer's: only a server's stamped plan permits that one
+//! (VOLUNTEER-RELAY.md, V5). Pure: no I/O.
 
 use citadel_types::proto::{EffectivePlan, PathClass, PathClasses, PathKind};
 
@@ -15,14 +16,17 @@ pub struct ClassGates {
     direct: PathClasses,
     turn: PathClasses,
     server_relay: PathClasses,
+    peer_relay: PathClasses,
 }
 
 impl ClassGates {
-    /// Every class on every path: a connection without a stamped plan.
+    /// A connection without a stamped plan: every class on every path but a volunteer peer's,
+    /// which no server permitted.
     pub const OPEN: ClassGates = ClassGates {
         direct: PathClasses::ALL,
         turn: PathClasses::ALL,
         server_relay: PathClasses::ALL,
+        peer_relay: PathClasses::NONE,
     };
 
     /// The gates of a connection executing `plan`. A path the plan does not include carries
@@ -32,6 +36,7 @@ impl ClassGates {
             direct: plan.classes_on(PathKind::Direct),
             turn: plan.classes_on(PathKind::Turn),
             server_relay: plan.classes_on(PathKind::ServerRelay),
+            peer_relay: plan.classes_on(PathKind::PeerRelay),
         }
     }
 
@@ -46,6 +51,7 @@ impl ClassGates {
             P2pPath::Direct => self.direct,
             P2pPath::Turn => self.turn,
             P2pPath::ServerRelay => self.server_relay,
+            P2pPath::PeerRelay => self.peer_relay,
         }
     }
 
@@ -84,6 +90,26 @@ mod tests {
         assert!(!gates.permits(P2pPath::ServerRelay, PathClass::Media));
         assert!(gates.permits(P2pPath::ServerRelay, PathClass::Msg));
         assert_eq!(gates.on(P2pPath::Turn), PathClasses::NONE, "not planned");
+        assert_eq!(
+            gates.on(P2pPath::PeerRelay),
+            PathClasses::NONE,
+            "not planned"
+        );
+    }
+
+    #[test]
+    fn a_stamped_plan_that_permits_a_volunteer_gates_it_by_its_classes() {
+        let msg = PathClasses::of(&[PathClass::Control, PathClass::Msg]);
+        let plan = EffectivePlan {
+            paths: vec![
+                planned(PathKind::Direct, PathClasses::ALL),
+                planned(PathKind::PeerRelay, msg),
+                planned(PathKind::ServerRelay, PathClasses::ALL),
+            ],
+            forwarder: None,
+        };
+        let gates = ClassGates::from_stamped(Some(&plan));
+        assert_eq!(gates.on(P2pPath::PeerRelay), msg);
     }
 
     #[test]
@@ -95,5 +121,11 @@ mod tests {
                 assert!(gates.permits(path, class));
             }
         }
+    }
+
+    #[test]
+    fn without_a_stamped_plan_no_class_rides_a_volunteer() {
+        let gates = ClassGates::from_stamped(None);
+        assert_eq!(gates.on(P2pPath::PeerRelay), PathClasses::NONE);
     }
 }

@@ -28,7 +28,7 @@ function sink(): MediaFrameSink & { sendMediaFrame: Mock } {
 describe('a relayed frame', () => {
   it('leaves the leader once, from the follower\'s session', () => {
     const s: ReturnType<typeof sink> = sink();
-    deliverRelayedFrame(payload, true, s);
+    deliverRelayedFrame(payload, true, s, (): boolean => true);
     expect(s.sendMediaFrame).toHaveBeenCalledTimes(1);
     expect(s.sendMediaFrame).toHaveBeenCalledWith(11n, 22n, 1, 2, 33, 1, new Uint8Array([9, 8, 7]), true);
   });
@@ -37,7 +37,7 @@ describe('a relayed frame', () => {
     // A demoted leader still hearing 'leader' traffic mid-election would
     // otherwise send it a second time from a socket it is giving up.
     const s: ReturnType<typeof sink> = sink();
-    deliverRelayedFrame(payload, false, s);
+    deliverRelayedFrame(payload, false, s, (): boolean => true);
     expect(s.sendMediaFrame).not.toHaveBeenCalled();
   });
 
@@ -58,6 +58,7 @@ describe('the instance channel', () => {
       on: (event: string, handler: (p: unknown) => void): void => { eventEmitter.on(event, handler); },
       isLeader: (): boolean => true,
       sink: (): MediaFrameSink => s,
+      sessionOf: (): undefined => undefined,
     });
 
     const message: ChannelMessage = {

@@ -11,10 +11,8 @@ use citadel_user::account_manager::AccountManager;
 use citadel_user::backend::BackendType;
 use citadel_wire::hypernode_type::NodeType;
 
-pub(crate) async fn state_container(
-    is_server: bool,
-    keep_alive_timeout_ns: i64,
-) -> StateContainer<StackedRatchet> {
+/// A node handle over an in-memory account manager, whose requests nobody reads.
+pub(crate) async fn node_remote() -> NodeRemote<StackedRatchet> {
     let (requests, _) = BoundedSender::new(MAX_OUTGOING_UNPROCESSED_REQUESTS);
     let account_manager = AccountManager::<StackedRatchet, StackedRatchet>::new(
         BackendType::InMemory,
@@ -24,7 +22,7 @@ pub(crate) async fn state_container(
     )
     .await
     .expect("in-memory account manager");
-    let node_remote = NodeRemote::new(
+    NodeRemote::new(
         requests,
         KernelAsyncCallbackHandler {
             inner: Arc::new(Mutex::new(KernelAsyncCallbackHandlerInner {
@@ -36,7 +34,14 @@ pub(crate) async fn state_container(
         crate::proto::misc::local_rebind::LocalRebinder::new(),
         Default::default(),
         Default::default(),
-    );
+    )
+}
+
+pub(crate) async fn state_container(
+    is_server: bool,
+    keep_alive_timeout_ns: i64,
+) -> StateContainer<StackedRatchet> {
+    let node_remote = node_remote().await;
     let (kernel_tx, _) = unbounded();
     let time_tracker = TimeTracker::new();
     StateContainerInner::create(

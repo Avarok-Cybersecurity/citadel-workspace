@@ -8,6 +8,7 @@
  */
 import type { NodeKind, TrafficClassReport } from 'citadel-internal-service-wasm-client';
 import { coordinateKey, type GraphEdge, type GraphNode, type PathChoice, type TopologyGraph, type TrafficClass } from './model';
+import { reachOf } from './reach';
 import { webTransportOf } from './web-transport';
 import type { WireEdge, WireNode, WireSelection, WireTopology } from './wire';
 
@@ -28,7 +29,7 @@ export function wireClassOf(cls: TrafficClass): TrafficClassReport {
   return WIRE_CLASS_OF[cls];
 }
 
-function toNode(n: WireNode): GraphNode {
+function toNode(n: WireNode): Omit<GraphNode, 'reach'> {
   if (!(n.kind in KINDS)) throw new Error(`a kind this version cannot show: ${String(n.kind)}`);
   return {
     id: coordinateKey(n), x: n.x, y: n.y, z: n.z, kind: n.kind, label: n.label, cid: n.cid ?? null,
@@ -53,24 +54,26 @@ function toEdge(id: string, source: string, target: string, e: WireEdge): GraphE
 }
 
 export function toGraph(topology: WireTopology): TopologyGraph {
-  const nodes: Map<string, GraphNode> = new Map();
+  const found: Map<string, Omit<GraphNode, 'reach'>> = new Map();
   const edges: Map<string, GraphEdge> = new Map();
   const all: WireNode[] = [topology.my_node, ...topology.nodes];
   for (const n of all) {
     const id: string = coordinateKey(n);
-    if (!nodes.has(id)) nodes.set(id, toNode(n));
+    if (!found.has(id)) found.set(id, toNode(n));
   }
   for (const n of all) {
     for (const e of [...n.outbound_edges, ...n.inbound_edges]) {
       const source: string = coordinateKey(e.from_point);
       const target: string = coordinateKey(e.to_point);
       const id: string = `${source}|${target}|${e.edge_attributes.transport}`;
-      if (!nodes.has(source) || !nodes.has(target)) throw new Error(`an edge ends outside the snapshot: ${id}`);
+      if (!found.has(source) || !found.has(target)) throw new Error(`an edge ends outside the snapshot: ${id}`);
       if (!edges.has(id)) edges.set(id, toEdge(id, source, target, e));
     }
   }
+  const meId: string = coordinateKey(topology.my_node);
+  const nodes: Map<string, GraphNode> = new Map([...found].map(([id, n]): [string, GraphNode] => [id, { ...n, reach: reachOf(n, meId, edges.values()) }]));
   return {
-    nodes, edges, meId: coordinateKey(topology.my_node), seq: topology.seq,
+    nodes, edges, meId, agentInstance: topology.agent_instance, seq: topology.seq,
     timestamp: Number(topology.timestamp), omittedPeers: topology.omitted_peers,
     policy: topology.policy == null ? null : new Map(topology.policy.classes.map((c) => [CLASS_OF[c.traffic_class], { order: [...c.order], floor: { ...c.floor } }])),
   };

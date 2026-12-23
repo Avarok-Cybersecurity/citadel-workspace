@@ -41,7 +41,7 @@ describe('the Settings page', () => {
   it('lists "You" and then the workspace under its own name, every section by its full name', () => {
     open('/settings/privacy', OWNER);
     const nav: HTMLElement = screen.getByRole('navigation', { name: 'Settings' });
-    expect(names(within(nav).getByRole('group', { name: 'You' }))).toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced']);
+    expect(names(within(nav).getByRole('group', { name: 'You' }))).toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced']);
     expect(names(within(nav).getByRole('group', { name: 'Tidewater Labs' }))).toEqual(['General', 'Members and roles', 'Network', 'Apps', 'Plan and billing']);
     expect(within(nav).queryByText(/Notify|Perms|Connect$/)).toBeNull();
   });

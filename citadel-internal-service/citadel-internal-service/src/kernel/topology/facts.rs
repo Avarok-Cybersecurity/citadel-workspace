@@ -41,6 +41,7 @@ pub(crate) fn current(cell: &P2pPathCell) -> RankedPath {
             P2pPath::Direct => RankedPath::Direct,
             P2pPath::Turn => RankedPath::of_turn_relay(None),
             P2pPath::ServerRelay => RankedPath::ServerRelay,
+            P2pPath::PeerRelay => RankedPath::Volunteer,
         },
     }
 }

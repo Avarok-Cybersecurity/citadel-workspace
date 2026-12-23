@@ -132,6 +132,11 @@ const NETWORK_PATH_ICON_FILES: readonly string[] = lucideIconFiles(
   readFileSync(path.resolve(__dirname, 'src/components/network-path/network-path-icons.ts'), 'utf8'),
   LUCIDE_BARREL,
 );
+/** The icons only the slideshow draws (same mechanism). */
+const SLIDESHOW_ICON_FILES: readonly string[] = lucideIconFiles(
+  readFileSync(path.resolve(__dirname, 'src/components/slideshow/slideshow-icons.ts'), 'utf8'),
+  LUCIDE_BARREL,
+);
 const AGENT_CRATE_MANIFEST: string = path.resolve(__dirname, '../citadel-workspace-internal-service/Cargo.toml');
 
 /**
@@ -431,6 +436,9 @@ export default defineConfig(({ mode }) => {
               }
               if (isLazyIcon(id, NETWORK_PATH_ICON_FILES)) {
                 return 'network-path-icons';
+              }
+              if (isLazyIcon(id, SLIDESHOW_ICON_FILES)) {
+                return 'slideshow-icons';
               }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';

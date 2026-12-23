@@ -211,7 +211,7 @@ export class MessageHandler {
             kind: signal.kind,
             peerCid: peerCid.toString(),
           });
-          eventEmitter.emit('call:signal', { peerCid, payload: signal });
+          eventEmitter.emit('call:signal', { peerCid, payload: signal, recipientCid: recipient_cid });
         } else {
           debugLog('P2PMessageHandler', 'handleP2PCommand: CallSignal payload failed type check', command.payload);
         }

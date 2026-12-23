@@ -11,15 +11,33 @@ use tokio::sync::Notify;
 
 type PinKey = (u64, u64, TrafficClassReport);
 
-#[derive(Default)]
 pub(crate) struct TopologyState {
+    /// This run of the agent, drawn once at start: what a page orders `seq` within.
+    instance: u64,
     seq: AtomicU64,
     pins: Mutex<HashMap<PinKey, PathCategory>>,
     emitters: Mutex<HashMap<u64, Arc<Notify>>>,
 }
 
+impl Default for TopologyState {
+    fn default() -> Self {
+        Self {
+            instance: uuid::Uuid::new_v4().as_u64_pair().0,
+            seq: AtomicU64::default(),
+            pins: Mutex::default(),
+            emitters: Mutex::default(),
+        }
+    }
+}
+
 impl TopologyState {
-    /// The next snapshot's sequence number: increasing across the agent's sessions.
+    /// This run of the agent. A restart counts `seq` from 1 again under a new instance, so a page
+    /// holding the last run's map takes the new run's first one rather than dropping it as older.
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
+    }
+
+    /// The next snapshot's sequence number: increasing across the agent's sessions within this run.
     pub(crate) fn next_seq(&self) -> u64 {
         self.seq.fetch_add(1, Ordering::Relaxed) + 1
     }
@@ -140,5 +158,17 @@ mod tests {
         assert!(!state.emits(1, &wake) && !state.watched(1));
         let (fresh, started) = state.emitter(1);
         assert!(started && !Arc::ptr_eq(&wake, &fresh));
+    }
+
+    /// A restarted agent counts its maps from 1 again, so each run must say which it is: a page
+    /// orders maps by `seq` only within one run (`store.ts` `isNewer`).
+    #[test]
+    fn each_run_names_itself_and_counts_from_one() {
+        let first = TopologyState::default();
+        assert_eq!((first.next_seq(), first.next_seq()), (1, 2));
+        let restarted = TopologyState::default();
+        assert_eq!(restarted.next_seq(), 1);
+        assert_ne!(first.instance(), restarted.instance());
+        assert_eq!(first.instance(), first.instance());
     }
 }

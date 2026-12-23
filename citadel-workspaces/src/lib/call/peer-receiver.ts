@@ -14,13 +14,17 @@ import { pageClockMicros } from './local-audio-clock';
 import { isScreenFrame, isVideoFrame, type WireFrame } from './frame-codec';
 import { CALL_TRACK_SCREEN } from '@/types/p2p-commands';
 import { debugLog } from '@/lib/debug-config';
+import { createLevelMeter, type LevelMeter } from './audio-level';
 
 export interface PeerReceiverOptions {
   videoCodec: string;
   /** Called when only a keyframe can recover the stream. */
   onNeedKeyframe: (track: number) => void;
-  /** Each audio frame decoded, and each decoder failure: what arrived against what can be played. */
-  onAudioDecoded: () => void;
+  /**
+   * Each audio frame decoded, with its level (null where it cannot be measured), and each decoder
+   * failure: what arrived against what can be played, and whether what plays is sound.
+   */
+  onAudioDecoded: (level: number | null) => void;
   onAudioDecodeError: (message: string) => void;
 }
 
@@ -33,6 +37,7 @@ export class PeerReceiver {
   private screen: VideoDecoderHandle | null = null;
   private screenSink: RemoteVideoSink | null = null;
   private closed: boolean = false;
+  private readonly audioLevel: LevelMeter = createLevelMeter('Decoded peer audio');
 
   constructor(private readonly options: PeerReceiverOptions) {}
 
@@ -132,7 +137,7 @@ export class PeerReceiver {
     if (!this.audioSink) this.audioSink = createRemoteAudioSink(pageClockMicros);
     if (!this.audio) {
       this.audio = createAudioDecoder(
-        (data) => { this.options.onAudioDecoded(); this.audioSink?.write(data); },
+        (data) => { this.options.onAudioDecoded(this.audioLevel(data)); this.audioSink?.write(data); },
         (error) => {
           debugLog('Call', 'audio decode error', error);
           this.options.onAudioDecodeError(`${error.name}: ${error.message}`);

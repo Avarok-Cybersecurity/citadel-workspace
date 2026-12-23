@@ -18,6 +18,7 @@ import { wireClassOf } from './graph';
 import type { NetworkPathAgent } from './commands';
 import type { PathCommand } from './selection';
 import { networkPathStore } from './session-network';
+import { callRelayFor } from '@/lib/ice-servers/call-relay';
 
 type Request = Extract<InternalServiceRequest, { GetNetworkTopology: unknown } | { PinPath: unknown } | { UnpinPath: unknown }>;
 type Answer = InternalServiceResponse;
@@ -82,4 +83,13 @@ export async function currentSelections(sessionCid: bigint): Promise<Variant<'Ge
   return answer.selections;
 }
 
-export const networkPathAgent: NetworkPathAgent = { follow, send };
+/**
+ * The relay lookup PeerConnect and calls use, asked from this window: a leader sends it on its own
+ * socket, a follower through its leader, and either records the answer (relay-lookups.ts). The
+ * servers themselves stay in the lookup's memory cache; the dialog reads only what was answered.
+ */
+async function askRelays(sessionCid: bigint): Promise<void> {
+  await callRelayFor(sessionCid);
+}
+
+export const networkPathAgent: NetworkPathAgent = { follow, send, askRelays };

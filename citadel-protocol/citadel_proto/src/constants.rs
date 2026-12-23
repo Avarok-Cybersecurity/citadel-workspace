@@ -84,17 +84,28 @@ pub const MINOR_VERSION: u8 = 12;
 // per-link journal (`P2P_RESUME_SINCE`).
 // 16 -> 17: a server answers which of an account's pairs ended, who ended each and when
 // (`ENDED_PAIRS_SINCE`).
+#[cfg(not(feature = "nat-lab"))]
 pub const PATCH_VERSION: u8 = 17;
+/// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
+#[cfg(feature = "nat-lab")]
+pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
+
+/// What the shipped-artifact scan finds in a NAT-lab build: read whenever the version is.
+#[cfg(feature = "nat-lab")]
+const NAT_LAB_MARKER: &str = "citadel-test-surface:nat-lab-protocol-version";
 
 #[path = "constants_since.rs"]
 mod since;
 pub use since::*;
 
 lazy_static! {
-    pub static ref PROTOCOL_VERSION: u32 =
+    pub static ref PROTOCOL_VERSION: u32 = {
+        #[cfg(feature = "nat-lab")]
+        log::warn!(target: "citadel", "{}", std::hint::black_box(NAT_LAB_MARKER));
         Semver::new(MAJOR_VERSION as _, MINOR_VERSION as _, PATCH_VERSION as _)
             .to_u32()
-            .unwrap();
+            .unwrap()
+    };
 }
 
 /// by default, the UDP is not initialized

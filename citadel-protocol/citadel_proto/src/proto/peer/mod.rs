@@ -41,6 +41,7 @@ pub mod peer_layer;
 
 pub mod byte_stream;
 pub mod channel;
+pub mod connect_stage;
 
 pub mod group_channel;
 pub(crate) mod group_send_window;
@@ -127,11 +128,14 @@ pub mod p2p_path_select;
 pub(crate) mod p2p_plan;
 pub(crate) mod p2p_plan_refresh;
 pub mod p2p_resume_step;
+pub(crate) mod p2p_return;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
 pub(crate) mod p2p_select_paths;
 pub(crate) mod p2p_select_standby;
 pub(crate) mod p2p_standby;
+pub(crate) mod p2p_standby_open;
+pub(crate) mod p2p_volunteer_slot;
 
 /// Per-attempt outcomes of the P2P path campaign (which path won, and why the others did not)
 pub mod p2p_outcome;
@@ -146,7 +150,6 @@ pub(crate) mod link_journal;
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;
 pub(crate) mod pair_role;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod route_move;
 
 pub(crate) mod p2p_ice_plan;
@@ -154,6 +157,8 @@ pub(crate) mod p2p_ice_plan;
 pub mod webrtc_path;
 
 pub(crate) mod p2p_campaign;
+mod p2p_campaign_facts;
+mod p2p_campaign_paths;
 
 pub(crate) mod coordination;
 
@@ -166,8 +171,17 @@ pub(crate) mod p2p_retry;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod quic_binding;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod turn_handshake;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn_p2p;
 #[cfg(not(target_family = "wasm"))]
 mod turn_rendezvous;
+// A browser has no managed pairs: its peers' links are WebRTC, which join the hub with the
+// data plane (VOLUNTEER-RELAY.md §5.1, VR4). Until then nothing on wasm feeds a hub.
+#[cfg_attr(
+    target_family = "wasm",
+    allow(dead_code, reason = "browser links join the hub in VR4")
+)]
+pub(crate) mod volunteer;
 
 pub(crate) mod hole_punch_compat_sink_stream;
