@@ -13,6 +13,7 @@ import type { AgentTransportConfig, InPageAgent } from 'citadel-internal-service
 import type { UnansweredDecision } from '../installed-agent-evidence';
 import type { InPageAgentSource } from '../lane-seams';
 import { AgentRestartingError, InstalledAgentUnreachableError } from '../installed-agent-recovery';
+import { graceUnderTest } from './grace-under-test';
 
 // Resolution only hands the in-page agent's fields through; none of them is called.
 const inPage: InPageAgent = {
@@ -53,6 +54,7 @@ function deps(result: CandidateAttempt, restarting: boolean, unanswered: Unanswe
     candidates: candidatesAnswering(result),
     unanswered: async (): Promise<UnansweredDecision> => unanswered,
     agentRestarting: (): boolean => restarting,
+    grace: graceUnderTest(),
   };
 }
 
@@ -69,8 +71,10 @@ describe('an installed agent restarting for an update this page started', () => 
       .toEqual({ kind: 'loopback-websocket', url: 'ws://127.0.0.1:4433' });
   });
 
-  it('after the restart has ended, a silent known agent gets the menu-bar instruction again', async () => {
-    await expect(resolveAgentTransportConfig(deps('silent', false, 'ask-the-person'))).rejects.toThrow(InstalledAgentUnreachableError);
+  // Not the menu-bar instruction any more (2026-12-22): an agent that stays silent past the grace is
+  // not running, and the browser runs Citadel (the-browser-takes-over-from-a-desktop-agent-that-quit.test.ts).
+  it('after the restart has ended, a silent known agent is waited out for the grace, then the browser runs Citadel', async () => {
+    expect((await resolveAgentTransportConfig(deps('silent', false, 'ask-the-person'))).config.kind).toBe('worker');
   });
 
   it('a permission Chrome has still to ask is not the restart: it is named, for the Allow step', async () => {

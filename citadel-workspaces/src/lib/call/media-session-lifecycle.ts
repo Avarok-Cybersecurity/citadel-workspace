@@ -87,6 +87,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
       }
 
       m.openSessions.add(cid);
+      m.health.sessionOpened(cid);
       // The transport resolves only once the service confirmed the session, so
       // this is the moment the peer is genuinely reachable — which is what
       // moves the call to 'active' and starts the duration clock.
@@ -151,14 +152,17 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
  * and that peer is told, so neither side sits on a dead media leg.
  */
 export async function reopenAllSessions(m: CallManagerInternals): Promise<void> {
-  const peers: bigint[] = [...m.openSessions];
-  await Promise.all(peers.map(async (cid: bigint): Promise<void> => {
-    m.openSessions.delete(cid);
-    await openSessionFor(m, cid, LOST_ON_TAKEOVER);
-    const state: CallState | null = m.getState();
-    if (m.openSessions.has(cid) || !state) return;
+  await Promise.all([...m.openSessions].map((cid: bigint): Promise<void> => reopenSession(m, cid, LOST_ON_TAKEOVER)));
+}
+
+/** One session again, for `reason`: the takeover above, or a frame the agent refused (send-refusal.ts). */
+export async function reopenSession(m: CallManagerInternals, cid: bigint, reason: string): Promise<void> {
+  m.openSessions.delete(cid);
+  await openSessionFor(m, cid, reason);
+  const state: CallState | null = m.getState();
+  if (!m.openSessions.has(cid) && state) {
     await m.transport.sendSignal(cid, { kind: 'CallEnd', call_id: state.callId, reason: 'error' }).catch(() => undefined);
-  }));
+  }
   await closeIfFinished(m);
 }
 

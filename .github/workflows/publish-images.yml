@@ -459,10 +459,41 @@ jobs:
         # that Docker Hub lacks; `sha-` tags are immutable and additive, so a
         # re-run pushes the missing one and converges. The reverse order would
         # leave the same state with no ordering benefit.
+        #
+        # SKOPEO, NOT `docker push`. dockerd's pusher (moby 28, distribution/push_v2.go) follows
+        # every blob upload it commits with a HEAD of that blob, and a 404 there is the bare
+        # `unknown blob` it gives up on at once: `retryOnError` marks ErrBlobUnknown DoNotRetry.
+        # GHCR acknowledges the commit (201) before the blob is readable, now and then, and that
+        # failed internal-service twice on 2026-12-22 (runs 51075165735, 51127826258), on GHCR,
+        # before Docker Hub was reached. skopeo (containers/image) takes the 201 as the answer,
+        # so that HEAD, and the failure with it, is gone. It reads a `docker save` archive, not
+        # `docker-daemon:` -- the runner's skopeo 1.13 asks the daemon for API 1.22, below
+        # Docker 28's minimum -- and copies its config verbatim, so the config digest (the image
+        # ID the smoke test ran) is checked on each registry.
+        #
+        # `--retry-times 3` is a second layer, not the fix: a registry that still refuses (the
+        # manifest, say, while a blob lags) gets at most three more attempts, 1s, 2s and 4s
+        # apart, each logged by skopeo as "Failed, retrying in ... (n/3)", and then fails the leg.
+        # skopeo does not retry an authentication or authorisation refusal at all.
         run: |
           set -euo pipefail
-          docker push "$IMAGE:$SHA_TAG"
-          docker push "$DOCKERHUB_IMAGE:$SHA_TAG"
+          skopeo --version
+          auth="$DOCKER_CONFIG/config.json"
+          tested="$(docker image inspect --format '{{.Id}}' "$IMAGE:$SHA_TAG")"
+          archive="$RUNNER_TEMP/image.tar"
+          docker save -o "$archive" "$IMAGE:$SHA_TAG"
+          push() {
+            local ref="$1" pushed
+            echo "Pushing ${ref} (image ${tested})"
+            skopeo copy --retry-times 3 --dest-authfile "$auth" "docker-archive:${archive}" "docker://${ref}"
+            pushed="$(skopeo inspect --retry-times 3 --authfile "$auth" --raw "docker://${ref}" | jq -r .config.digest)"
+            if [ "$pushed" != "$tested" ]; then
+              echo "::error::${ref} on the registry has config ${pushed}; the smoke-tested image is ${tested}."
+              exit 1
+            fi
+          }
+          push "$IMAGE:$SHA_TAG"
+          push "$DOCKERHUB_IMAGE:$SHA_TAG"
 
   # Starts the Deploy workflow for this commit as soon as it is validated, in parallel with the
   # image publish: deploy.sh reads no image (it deploys the Worker and the UI bundle), so waiting

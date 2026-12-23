@@ -5,7 +5,7 @@
  * place in the local stream and the capture pump, and the old one is stopped. The encoder needs
  * nothing (AudioSend rebuilds itself for a device with another format), and no peer is told
  * anything, because what they receive is still this person's sound. The mute carries over: a
- * person who was muted stays muted on the new device.
+ * person who was muted stays muted on the new device, and so does one whose microphone had ended.
  */
 import { MICROPHONE_CONSTRAINTS, classifyCaptureError, type CaptureFailure } from './media-capture';
 
@@ -46,7 +46,9 @@ export async function switchMicrophone(deviceId: string, host: MicrophoneSwitchH
   }
   // A copy: removing tracks below must not empty the list of tracks to stop.
   const previous: MediaStreamTrack[] = [...stream.getAudioTracks()];
-  next.enabled = previous.every((track: MediaStreamTrack): boolean => track.enabled);
+  // An ended track counts as off: the app announced the microphone off when it ended, and a new
+  // one that came up sending would be heard while the button and every peer said muted.
+  next.enabled = previous.every((track: MediaStreamTrack): boolean => track.enabled && track.readyState === 'live');
   next.addEventListener('ended', (): void => host.onTrackEnded(next));
   for (const track of previous) stream.removeTrack(track);
   stream.addTrack(next);

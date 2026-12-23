@@ -29,6 +29,7 @@ import { installEndedSessionRelease } from '../sessions/release-ended-session';
 import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
 import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
+import { agentPresence } from '../mobile-onboarding/agent-presence-store';
 
 // Singleton instance - preserves original API
 export const websocketService: WebSocketServiceCore = new WebSocketServiceCore();
@@ -40,7 +41,9 @@ leaderOutboundHandler.setWebSocketSendFunction((message: Record<string, unknown>
 // The leader's mode is the transport it has ready; followers hear it from the relay below.
 transportReadiness.subscribe((): void => {
   const now: TransportReadiness = transportReadiness.get();
-  if (now.kind === 'ready') agentMode.set(now.mode);
+  if (now.kind !== 'ready') return;
+  agentMode.set(now.mode);
+  agentPresence.observe({ kind: 'ready', mode: now.mode });
 });
 
 // The leader carries every tab's sessions on its one connection; see follower-session-claims.ts.

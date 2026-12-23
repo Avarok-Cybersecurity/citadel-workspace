@@ -8,6 +8,7 @@
 import type { CallHealthReading, MicTrackState } from './call-health';
 import { healthHints, type HealthHint, type MuteStates } from './call-health-hints';
 import type { MediaRates, PeerHealth } from './call-media-stats';
+import { deliveryText, processingText } from './mic-processing';
 
 export function shortId(cid: bigint): string {
   return `…${cid.toString().slice(-4)}`;
@@ -31,9 +32,17 @@ export function browserLabel(userAgent: string): string {
 /** The track's state without its device id, which is an identifier and stays out of the report. */
 function trackText(track: MicTrackState | null): string {
   if (track === null) return 'none';
-  const known = (value: boolean | null, yes: string, no: string): string => (value === null ? 'unknown' : value ? yes : no);
   return `${track.readyState}, ${track.enabled ? 'enabled' : 'disabled (muted in the app)'}, ${track.muted ? 'muted by the browser or system' : 'not muted'}, `
-    + `${track.channelCount ?? '?'} ch, echo cancellation ${known(track.echoCancellation, 'on', 'off')}`;
+    + `${track.channelCount ?? '?'} ch, ${processingText(track)}`;
+}
+
+/** The agent's side of the leg: how often its session was opened, the holes it reported, the frames it refused. */
+function sessionText(p: PeerHealth, at: number): string {
+  const opened: string = p.lastSessionOpenAt === null
+    ? 'not opened'
+    : `opened ${p.sessionOpens} time${p.sessionOpens === 1 ? '' : 's'}, last ${Math.round((at - p.lastSessionOpenAt) / 1000)} s ago`;
+  const refused: string = p.sendRefusals === 0 ? '0' : `${p.sendRefusals} (last: ${(p.lastSendRefusal ?? '').slice(0, 120)})`;
+  return `media session: ${opened}; gaps reported: ${p.gaps}; frames refused by the agent: ${refused}`;
 }
 
 export function diagnosticsText(reading: CallHealthReading, mutes: MuteStates, browser: string): string {
@@ -42,7 +51,7 @@ export function diagnosticsText(reading: CallHealthReading, mutes: MuteStates, b
   const label = (peer: bigint): string => labels.get(peer) ?? 'peer';
   const mic: string = snapshot.micFormat === null
     ? 'no microphone block yet'
-    : `${snapshot.micFormat.channels} ch @ ${snapshot.micFormat.sampleRate} Hz, level ${snapshot.micLevel.toExponential(1)}, 1 s peak ${snapshot.micPeak.toExponential(1)}${snapshot.micSilent ? ' (silent)' : ''}`;
+    : `${snapshot.micFormat.channels} ch @ ${snapshot.micFormat.sampleRate} Hz, level ${snapshot.micLevel.toExponential(1)}, 1 s peak ${snapshot.micPeak.toExponential(1)}${snapshot.micNoSignal ? ' (no signal: every sample is zero)' : snapshot.micSilent ? ' (silent)' : ''}`;
   const lines: string[] = [
     'Citadel call diagnostics (no addresses, names or messages)',
     `At: ${new Date(reading.at).toISOString()}`,
@@ -50,6 +59,7 @@ export function diagnosticsText(reading: CallHealthReading, mutes: MuteStates, b
     `This tab: ${carrier.leader ? 'holds the agent connection' : 'relays through the leader tab'}; session ${carrier.session === null ? 'unknown' : shortId(carrier.session)}`,
     `Audio route: ${reading.audioRoute}; microphone: ${mic}`,
     `Microphone track: ${trackText(reading.microphone)}`,
+    `Microphone frames from the device: ${reading.microphone === null ? 'none' : deliveryText(reading.microphone.frames, reading.micDelivery)}`,
     `Audio encoder errors: ${snapshot.audioEncodeErrors}${snapshot.lastAudioEncodeError === null ? '' : ` (last: ${snapshot.lastAudioEncodeError})`}`,
     `Video codec: ${reading.videoCodec ?? 'none'}`,
   ];
@@ -59,6 +69,7 @@ export function diagnosticsText(reading: CallHealthReading, mutes: MuteStates, b
       `  we send: ${rates(p.sent)}; they receive: ${rates(p.theyReceive)}; their playback: ${p.theirPlayback ?? 'not reported'}`,
       `  they send: ${rates(p.theySend)}; we receive: ${rates(p.received)}; our playback: ${reading.playback.get(p.peer) ?? 'none'}`,
       `  sound decoded: ${p.decodedAudio === null ? 'measuring' : `${Math.round(p.decodedAudio)}/s`}${p.soundSilent ? ' (silent)' : ''}; decoder errors: ${p.audioDecodeErrors}${p.lastAudioDecodeError ? ` (last: ${p.lastAudioDecodeError})` : ''}`,
+      `  ${sessionText(p, reading.at)}`,
     );
   }
   const hints: HealthHint[] = healthHints(reading, label, mutes);

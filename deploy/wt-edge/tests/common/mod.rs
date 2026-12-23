@@ -13,7 +13,9 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::Message;
-use wtransport::config::{DnsLookupFuture, DnsResolver};
+use wtransport::config::{
+    states::WantsRootStore, ClientConfigBuilder, DnsLookupFuture, DnsResolver,
+};
 use wtransport::endpoint::ConnectOptions;
 use wtransport::{ClientConfig, Endpoint, Identity};
 
@@ -183,14 +185,21 @@ impl DnsResolver for Loopback {
     }
 }
 
+/// A client socket on 127.0.0.1, never the dual-stack `[::]:0` that `with_bind_default` binds.
+/// macOS gives a dual-stack socket a port another socket already holds on 127.0.0.1 (another
+/// test's edge, any process's), and the replies to that port go to the other socket: the
+/// handshake then times out. An IPv4 port is never one that is taken, on either family.
+pub fn loopback_client() -> ClientConfigBuilder<WantsRootStore> {
+    ClientConfig::builder().with_bind_address(SocketAddr::from(([127, 0, 0, 1], 0)))
+}
+
 /// Opens a session to `https://<host>:<port><path>` as a page at `ORIGIN` would.
 pub async fn connect(
     edge: SocketAddr,
     host: &str,
     path: &str,
 ) -> Result<wtransport::Connection, wtransport::error::ConnectingError> {
-    let config = ClientConfig::builder()
-        .with_bind_default()
+    let config = loopback_client()
         .with_no_cert_validation()
         .dns_resolver(Loopback)
         .build();
