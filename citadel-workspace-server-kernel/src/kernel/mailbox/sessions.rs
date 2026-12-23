@@ -1,8 +1,11 @@
 //! One member session's view of the mailbox: the service that answers its frames, and the
 //! queue of frames other sessions forward to it.
 
+use super::catch_up::catch_up;
 use super::verifier::CertifiedKeys;
 use super::{KernelMailbox, MailboxHost};
+use crate::kernel::server_identity::ServerIdentity;
+use citadel_logging::error;
 use citadel_multipath::messenger::Clock;
 use citadel_multipath::path::{Batch, Deposit, DeviceKey};
 use citadel_multipath::server::{
@@ -100,14 +103,21 @@ impl MailboxStore for HostStore {
     }
 }
 
-pub(super) struct HostNotifier(Arc<dyn MailboxHost>);
+pub(super) struct HostNotifier {
+    host: Arc<dyn MailboxHost>,
+    identity: Arc<ServerIdentity>,
+}
 
 impl DepositNotifier for HostNotifier {
     async fn deposited(&self, to: DeviceId, up_to: Cursor, at: Instant, c: Conversation) {
-        self.0.deposited(to, up_to, at, c).await
+        let now = WallClock.now();
+        match catch_up(&*self.host, &self.identity, to, up_to, at, c, now).await {
+            Ok(catch_up) => self.host.deposited(catch_up).await,
+            Err(why) => error!(target: "citadel", "No catch-up for {to:?}'s deposit: {why}"),
+        }
     }
     async fn acked(&self, device: DeviceId, up_to: Cursor) {
-        self.0.acked(device, up_to).await
+        self.host.acked(device, up_to).await
     }
 }
 
@@ -145,7 +155,10 @@ impl SessionMailbox {
                 user_id: user_id.to_string(),
             },
             router: mailbox.sessions.clone(),
-            notifier: HostNotifier(mailbox.host.clone()),
+            notifier: HostNotifier {
+                host: mailbox.host.clone(),
+                identity: mailbox.identity.clone(),
+            },
             clock: WallClock,
             verifier: mailbox.keys.clone(),
             limits: mailbox.limits,

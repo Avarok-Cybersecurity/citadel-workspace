@@ -1,12 +1,10 @@
 /**
  * Web Push message encryption (control/push/ece.mjs) against RFC 8291 Appendix A, the VAPID header
- * (vapid.mjs) by verifying its signature with the public half it names, and the wake notice
- * (notice.mjs) against bytes the multipath crate produced.
+ * (vapid.mjs) by verifying its signature with the public half it names.
  */
 import { describe, expect, it } from "vitest";
 import { encrypt, MAX_PLAINTEXT_BYTES, pointToJwk } from "../control/push/ece.mjs";
 import { parseVapidKey, vapidAuthorization, vapidPublicKey, VAPID_TOKEN_SECONDS } from "../control/push/vapid.mjs";
-import { fetchNotice } from "../control/push/notice.mjs";
 import { fromBase64url, toBase64url, toHex } from "../control/sign-in-code.mjs";
 import rfc from "./fixtures/rfc8291-appendix-a.json";
 
@@ -83,18 +81,5 @@ describe("the VAPID header", () => {
     } catch (e) {
       expect(e.message).not.toContain("SECRETVALUE");
     }
-  });
-});
-
-describe("the wake notice", () => {
-  // Produced by citadel-multipath's own `Notice { Fetch { up_to }, preview: None }.encode()`.
-  const CRATE = { 0n: "018182008100", 7n: "018182008107", 24n: "01818200811818", 1000n: "01818200811903e8", 18446744073709551615n: "01818200811bffffffffffffffff" };
-  it("is the crate's encoding of Fetch { up_to } with no preview", () => {
-    for (const [upTo, hex] of Object.entries(CRATE)) expect(toHex(fetchNotice(BigInt(upTo)))).toBe(hex);
-  });
-  it("refuses a cursor that is not a u64", () => {
-    expect(() => fetchNotice(-1n)).toThrow(/u64/);
-    expect(() => fetchNotice(1n << 64n)).toThrow(/u64/);
-    expect(() => fetchNotice(5)).toThrow(/u64/);
   });
 });

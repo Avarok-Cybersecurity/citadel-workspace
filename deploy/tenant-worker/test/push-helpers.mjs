@@ -31,13 +31,20 @@ export async function browserSubscription(endpoint = `https://fcm.googleapis.com
 
 /** What the device's service worker reads from a push: the browser's P-256 layer off, then the seal opened. */
 export async function deviceOpen(device, body) {
-  const payload = new TextDecoder().decode(await browserDecrypt(device, body));
-  return (await deviceSeal()).open(device.wakeSecret, fromBase64url(payload));
+  return (await deviceSeal()).open(device.wakeSecret, await browserDecrypt(device, body));
 }
 
-/** The same for a signed wake notice, which travels as bytes rather than base64url text. */
-export async function deviceOpenBinary(device, body) {
-  return (await deviceSeal()).open(device.wakeSecret, await browserDecrypt(device, body));
+/**
+ * A stand-in for the kernel's signed MailboxCatchUp for `upTo` (kernel::mailbox::catch_up): the
+ * object never reads it, only stores and seals it, so any bytes of the real length that name the
+ * cursor tell one apart from another. The real signature is checked where it is read, in the
+ * service worker's tests.
+ */
+export function catchUp(upTo) {
+  const notice = new Uint8Array(2_500);
+  notice.set([2, 1, 3]);
+  new DataView(notice.buffer).setBigUint64(3, upTo);
+  return notice;
 }
 
 async function hkdf(salt, ikm, info, bytes) {

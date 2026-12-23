@@ -848,6 +848,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel-wake-notice"
+version = "0.1.0"
+dependencies = [
+ "ml-dsa",
+]
+
+[[package]]
 name = "citadel-workspace-server-kernel"
 version = "0.1.0"
 dependencies = [
@@ -866,6 +873,7 @@ dependencies = [
  "citadel-identity",
  "citadel-ihttp-types",
  "citadel-multipath",
+ "citadel-wake-notice",
  "citadel-workspace-types",
  "citadel_io",
  "citadel_logging",

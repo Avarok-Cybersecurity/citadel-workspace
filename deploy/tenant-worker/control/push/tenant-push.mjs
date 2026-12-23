@@ -10,7 +10,6 @@
  * alarm, as a member of worker.mjs's `purges` (`purgeDue`, `purgeIfDue`).
  */
 import { toBase64url } from "../sign-in-code.mjs";
-import { fetchNotice } from "./notice.mjs";
 import { acked, afterSend, deposited, sendableAt } from "./notifier-policy.mjs";
 import { deviceIdRefusal, parseSubscription } from "./subscription.mjs";
 import { deliverWakeNotices } from "./wake-delivery.mjs";
@@ -21,14 +20,25 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push_targets (user_id TEXT NOT NULL, device_id TEXT NOT NULL, endpoint TEXT NOT NULL,
      p256dh BLOB NOT NULL, auth BLOB NOT NULL, wake_key BLOB NOT NULL, topic TEXT NOT NULL, last_sent_ms INTEGER, PRIMARY KEY (user_id, device_id))`,
   // up_to is a u64: stored as its decimal text, since SQLite's integer is signed and JS numbers are not exact past 2^53.
+  // notice: the kernel's signed MailboxCatchUp for up_to, the only thing the push may carry.
   `CREATE TABLE IF NOT EXISTS push_pending (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL,
-     expires_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, due_ms INTEGER NOT NULL, PRIMARY KEY (user_id, device_id))`,
+     expires_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, due_ms INTEGER NOT NULL, notice BLOB NOT NULL, PRIMARY KEY (user_id, device_id))`,
   "CREATE INDEX IF NOT EXISTS push_pending_due ON push_pending (due_ms)",
   // The highest mailbox cursor told per device (a u64 as decimal text, like up_to): `firstTold`.
   "CREATE TABLE IF NOT EXISTS push_told (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL, PRIMARY KEY (user_id, device_id))",
 ];
 
-const rowToPending = (r) => (r ? { up_to: BigInt(r.up_to), expires_ms: r.expires_ms, attempt: r.attempt, due_ms: r.due_ms } : null);
+const rowToPending = (r) =>
+  r ? { up_to: BigInt(r.up_to), expires_ms: r.expires_ms, attempt: r.attempt, due_ms: r.due_ms, notice: new Uint8Array(r.notice) } : null;
+
+/**
+ * A pending row from before catch-ups were signed holds a bare cursor, which no push may carry any
+ * more: the table goes, and with it pushes that would have been sent unsigned.
+ */
+function dropUnsignedPending(sql) {
+  const columns = [...sql.exec("SELECT name FROM pragma_table_info('push_pending')")].map((c) => c.name);
+  if (columns.length > 0 && !columns.includes("notice")) sql.exec("DROP TABLE push_pending");
+}
 
 export class TenantPush {
   /**
@@ -46,6 +56,7 @@ export class TenantPush {
   }
 
   load() {
+    dropUnsignedPending(this.sql);
     for (const statement of SCHEMA) this.sql.exec(statement);
   }
 
@@ -74,8 +85,8 @@ export class TenantPush {
       return;
     }
     this.sql.exec(
-      "INSERT OR REPLACE INTO push_pending (user_id, device_id, up_to, expires_ms, attempt, due_ms) VALUES (?, ?, ?, ?, ?, ?)",
-      userId, deviceId, pending.up_to.toString(), pending.expires_ms, pending.attempt, pending.due_ms,
+      "INSERT OR REPLACE INTO push_pending (user_id, device_id, up_to, expires_ms, attempt, due_ms, notice) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      userId, deviceId, pending.up_to.toString(), pending.expires_ms, pending.attempt, pending.due_ms, pending.notice,
     );
   }
 
@@ -112,7 +123,8 @@ export class TenantPush {
 
   /**
    * An item was deposited in `deviceId`'s mailbox at cursor `upTo` (bigint), expiring at
-   * `expiresMs`, from a `conversation` that is "direct" or "group". Resolves to what was done:
+   * `expiresMs`, from a `conversation` that is "direct" or "group"; `notice` (bytes) is the
+   * kernel's signed MailboxCatchUp for it, sent as it is. Resolves to what was done:
    * "Scheduled" (sent at once if due), "NoTarget" (the device never subscribed: nothing can wake
    * it), or "GroupNotPushed".
    *
@@ -121,11 +133,11 @@ export class TenantPush {
    * for a direct message, as "direct", so nothing here or at the push service can tell them apart
    * (citadel-multipath server/proto.rs `Conversation`).
    */
-  async deposited({ userId, deviceId, conversation, upTo, expiresMs }) {
+  async deposited({ userId, deviceId, conversation, upTo, expiresMs, notice }) {
     if (conversation === "group") return "GroupNotPushed";
     if (conversation !== "direct") throw new Error(`a deposit's conversation is "direct" or "group", not ${String(conversation)}`);
     if (this.target(userId, deviceId) === null) return "NoTarget";
-    this.#write(userId, deviceId, deposited(this.#pending(userId, deviceId), { upTo, expiresMs, nowMs: this.io.nowMs() }));
+    this.#write(userId, deviceId, deposited(this.#pending(userId, deviceId), { upTo, expiresMs, notice, nowMs: this.io.nowMs() }));
     await this.runDue(this.io.nowMs());
     return "Scheduled";
   }
@@ -170,8 +182,8 @@ export class TenantPush {
     this.sentTo(userId, deviceId, nowMs);
     let outcome;
     try {
-      const payload = await this.seal.wakePayload(target.wake_key, fetchNotice(pending.up_to));
-      // One topic per device: the push service replaces an undelivered fetch notice with the newer one.
+      const payload = await this.seal.wakeBinary(target.wake_key, pending.notice);
+      // One topic per device: the push service replaces an undelivered catch-up with the newer one.
       outcome = await this.notify.notify(target, payload, { urgency: "high", topic: target.topic });
     } catch (e) {
       if (e?.down) return this.#write(userId, deviceId, null);

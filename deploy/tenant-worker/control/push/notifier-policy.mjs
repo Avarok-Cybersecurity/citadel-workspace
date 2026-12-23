@@ -2,9 +2,9 @@
  * The notifier loop's decisions (MultipathMessenger part 3.4), as pure functions of a device's
  * pending row and the clock. No storage, no network: tenant-push.mjs does those.
  *
- * A pending row is `{ up_to: bigint, expires_ms, attempt, due_ms }`: the newest mailbox cursor the
- * device must fetch up to, when the last item it covers expires, how many notices were sent for
- * it, and when the next is due.
+ * A pending row is `{ up_to: bigint, expires_ms, attempt, due_ms, notice }`: the newest mailbox
+ * cursor the device must fetch up to, when the last item it covers expires, how many notices were
+ * sent for it, when the next is due, and the signed catch-up for that cursor (bytes).
  */
 
 /**
@@ -26,14 +26,23 @@ export function pushPolicy({ backoffSeconds, minIntervalSeconds, jitter }) {
 }
 
 /**
- * A deposit for the device. A device with nothing pending gets a notice due now; one already
- * pending (not yet sent, or waiting out a backoff) only has its cursor and expiry raised:
- * coalescing, one push per burst, not per item.
+ * A deposit for the device, with `notice`, its signed catch-up. A device with nothing pending gets a
+ * notice due now; one already pending (not yet sent, or waiting out a backoff) only has its cursor,
+ * its notice and its expiry raised: coalescing, one push per burst, not per item. The notice
+ * always matches the cursor: a higher cursor brings its own.
  */
-export function deposited(pending, { upTo, expiresMs, nowMs }) {
+export function deposited(pending, { upTo, expiresMs, notice, nowMs }) {
   if (typeof upTo !== "bigint") throw new Error("a mailbox cursor is a bigint");
-  if (pending === null) return { up_to: upTo, expires_ms: expiresMs, attempt: 0, due_ms: nowMs };
-  return { ...pending, up_to: upTo > pending.up_to ? upTo : pending.up_to, expires_ms: Math.max(pending.expires_ms, expiresMs) };
+  if (!ArrayBuffer.isView(notice) || notice.byteLength === 0) throw new Error("a deposit carries its signed catch-up");
+  const signed = new Uint8Array(notice.buffer, notice.byteOffset, notice.byteLength).slice();
+  if (pending === null) return { up_to: upTo, expires_ms: expiresMs, attempt: 0, due_ms: nowMs, notice: signed };
+  const raised = upTo > pending.up_to;
+  return {
+    ...pending,
+    up_to: raised ? upTo : pending.up_to,
+    notice: raised ? signed : pending.notice,
+    expires_ms: Math.max(pending.expires_ms, expiresMs),
+  };
 }
 
 /** The device acked its mailbox `upTo`: a notice not yet sent is done if that covers it. */

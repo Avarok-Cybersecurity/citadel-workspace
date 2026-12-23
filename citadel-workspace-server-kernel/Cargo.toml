@@ -72,6 +72,8 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # The portable identity (kernel::server_identity, sign_in::name_policy, identity_binding): names,
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
+# Notice v2, the codec the service worker checks with (citadel-wake-seal shares it).
+citadel-wake-notice = { path = "../citadel-wake-notice" }
 # Wake notices (kernel::wake_notices): each device's notice is signed with the server's ML-DSA-44
 # wake key, the parameter set that fits a Web Push message (wake-notifications-decisions.md). The
 # version citadel-identity uses for ML-DSA-65; pure Rust, wasm32 clean.

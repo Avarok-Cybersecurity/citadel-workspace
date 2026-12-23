@@ -7,8 +7,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { freeTenant, outbound } from "./helpers.mjs";
-import { browserSubscription, deviceOpen } from "./push-helpers.mjs";
-import { fetchNotice } from "../control/push/notice.mjs";
+import { browserSubscription, catchUp, deviceOpen } from "./push-helpers.mjs";
 import { toHex } from "../control/sign-in-code.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -35,7 +34,7 @@ async function member(devices = [PHONE, LAPTOP]) {
 }
 
 const deposited = (object, user, upTo, { deviceId = PHONE, conversation = "direct" } = {}) =>
-  inObject(object, (i) => i.mailbox.deposited({ userId: user, deviceId, conversation, upTo, expiresMs: Date.now() + DAY }));
+  inObject(object, (i) => i.mailbox.deposited({ userId: user, deviceId, conversation, upTo, expiresMs: Date.now() + DAY, notice: catchUp(upTo) }));
 
 describe("a mailbox deposit for a member's device", () => {
   // Control: fan the deposit out to every device the member registered (the pre-R5 rule) -> the
@@ -45,7 +44,7 @@ describe("a mailbox deposit for a member's device", () => {
     expect(await deposited(object, user, 5n)).toBe("Scheduled");
     const sent = pushes(calls);
     expect(sent.map((c) => c.url)).toEqual([subscriptions[PHONE].json.endpoint]);
-    expect(toHex(await deviceOpen(subscriptions[PHONE], sent[0].body))).toBe(toHex(fetchNotice(5n)));
+    expect(toHex(await deviceOpen(subscriptions[PHONE], sent[0].body))).toBe(toHex(catchUp(5n)));
   });
 
   it("coalesces a burst: one push, the newest cursor waiting for the next", async () => {
@@ -91,5 +90,23 @@ describe("a mailbox deposit for a member's device", () => {
     const { object, calls, user } = await member([LAPTOP]);
     expect(await deposited(object, user, 5n)).toBe("NoTarget");
     expect(pushes(calls)).toHaveLength(0);
+  });
+});
+
+// Control: skip `dropUnsignedPending` in tenant-push.mjs `load` -> the old table stays, with
+// cursors and no signed catch-up, and the next send has nothing it may carry.
+describe("a pending table from before catch-ups were signed", () => {
+  it("is dropped on load, so nothing unsigned is ever sent", async () => {
+    const { object } = await freeTenant("mw");
+    const columns = await inObject(object, (i) => {
+      i.push.sql.exec("DROP TABLE push_pending");
+      i.push.sql.exec(`CREATE TABLE push_pending (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL,
+        expires_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, due_ms INTEGER NOT NULL, PRIMARY KEY (user_id, device_id))`);
+      i.push.sql.exec("INSERT INTO push_pending VALUES ('bob', ?, '5', ?, 0, 0)", PHONE, Date.now() + DAY);
+      i.push.load();
+      return [...i.push.sql.exec("SELECT name FROM pragma_table_info('push_pending')")].map((c) => c.name);
+    });
+    expect(columns).toContain("notice");
+    expect(await pending(object, "bob")).toEqual([]);
   });
 });

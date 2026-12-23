@@ -7,6 +7,7 @@
 //! backend (`native`, `kv`), a tenant's Durable Object in its SQLite storage, and the object also wakes a
 //! device whose app is closed. The limits are `[mailbox]` in kernel.toml (`config`), required.
 
+mod catch_up;
 pub mod config;
 mod host;
 pub mod kv;
@@ -17,9 +18,10 @@ pub mod sql;
 pub mod stored;
 pub mod verifier;
 
-pub use host::MailboxHost;
+pub use host::{CatchUp, MailboxHost};
 pub use sessions::SessionMailbox;
 
+use crate::kernel::server_identity::ServerIdentity;
 use citadel_multipath::server::{
     is_server_frame, refuse, tell_watchers, MailboxLimits, Refusal, StoreError,
 };
@@ -34,20 +36,24 @@ pub struct KernelMailbox {
     limits: MailboxLimits,
     sessions: Sessions,
     keys: verifier::CertifiedKeys,
+    identity: Arc<ServerIdentity>,
 }
 
 impl KernelMailbox {
-    /// `keys` decides which published device keys are accepted (`verifier`).
+    /// `keys` decides which published device keys are accepted (`verifier`); `identity` signs
+    /// what wakes a device something was deposited for (`catch_up`).
     pub fn new(
         host: Arc<dyn MailboxHost>,
         limits: MailboxLimits,
         keys: verifier::CertifiedKeys,
+        identity: Arc<ServerIdentity>,
     ) -> Self {
         Self {
             host,
             limits,
             sessions: Sessions::default(),
             keys,
+            identity,
         }
     }
 
@@ -56,11 +62,13 @@ impl KernelMailbox {
         kv: Arc<dyn kv::MailboxKv>,
         limits: MailboxLimits,
         keys: verifier::CertifiedKeys,
+        identity: Arc<ServerIdentity>,
     ) -> Self {
         Self::new(
             Arc::new(native::NativeMailbox::new(kv, limits.quota)),
             limits,
             keys,
+            identity,
         )
     }
 
@@ -99,6 +107,12 @@ pub fn session_device(cid: u64, device: citadel_sdk::prelude::device_cert::Devic
         cid: Cid(cid),
         device,
     }
+}
+
+/// The device as its push registration and its notices name it: the certified device id in 32
+/// lowercase hex (the agent's `device_id_hex`).
+pub fn device_hex(dev: DeviceId) -> String {
+    dev.device.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The frames answering `frame` if it is a server operation, `None` if it is anything else.

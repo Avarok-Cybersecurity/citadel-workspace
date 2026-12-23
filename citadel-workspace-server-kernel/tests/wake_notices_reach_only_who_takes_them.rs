@@ -4,7 +4,9 @@
 //! recipient who does not take notices from the sender, or has no device, is the same
 //! `NotDelivered`; and the limits hold.
 
-use citadel_workspace_server_kernel::kernel::wake_notices::notice::NoticeV2;
+use citadel_workspace_server_kernel::kernel::wake_notices::notice::{
+    notice_kind, Notice, NoticeBody,
+};
 use citadel_workspace_types::roles::GUEST_ROLE_ID;
 use citadel_workspace_types::secure_links::SecureLinksResponse;
 use citadel_workspace_types::wake_notices::{
@@ -60,15 +62,30 @@ async fn each_device_gets_a_notice_signed_for_it_whose_link_opens_for_the_recipi
             .find(|n| n.device_id == device)
             .expect("one per device");
         let notice =
-            NoticeV2::open(&sent.notice, &vk, device, now_ms()).expect("opens on its device");
+            Notice::open(&sent.notice, &vk, device, now_ms()).expect("opens on its device");
+        let NoticeBody::Wake {
+            kind,
+            sender,
+            sender_name,
+            token,
+            ..
+        } = &notice.body
+        else {
+            panic!("a member's notice is a wake: {:?}", notice.body)
+        };
         assert_eq!(
             (
                 notice.account.as_str(),
-                notice.sender.as_str(),
-                notice.sender_name.as_str(),
-                notice.kind
+                sender.as_str(),
+                sender_name.as_str(),
+                *kind
             ),
-            ("bob", "alice", alice.name.as_str(), WakeKind::Call)
+            (
+                "bob",
+                "alice",
+                alice.name.as_str(),
+                notice_kind(WakeKind::Call)
+            )
         );
         assert_eq!(notice.server, "acme.example");
         let other = if device == "b-phone" {
@@ -77,17 +94,17 @@ async fn each_device_gets_a_notice_signed_for_it_whose_link_opens_for_the_recipi
             "b-phone"
         };
         assert!(
-            NoticeV2::open(&sent.notice, &vk, other, now_ms()).is_err(),
+            Notice::open(&sent.notice, &vk, other, now_ms()).is_err(),
             "not on {other}"
         );
         assert_eq!(
-            resolve(&kernel, "bob", &notice.token).await,
+            resolve(&kernel, "bob", token).await,
             SecureLinksResponse::Resolved {
                 target: "/messages".to_string()
             }
         );
         assert_eq!(
-            resolve(&kernel, "carol", &notice.token).await,
+            resolve(&kernel, "carol", token).await,
             SecureLinksResponse::LinkUnavailable
         );
     }

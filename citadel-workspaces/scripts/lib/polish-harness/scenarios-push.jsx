@@ -17,7 +17,7 @@ function memoryLifecycle() {
  * A device whose browser support, server key and registration answer as the scenario says.
  * @param {{ support?: import('@/lib/push/support').PushSupport, key?: import('@/lib/push/server-answers').PushAnswer, register?: 'registered' | 'fails' }} answers
  */
-function device({ support = { kind: 'supported' }, key = { kind: 'key', applicationServerKey: 'BAEC' }, register = 'registered' }) {
+function device({ support = { kind: 'supported' }, key = { kind: 'key', applicationServerKey: 'BAEC', wakeVerifyingKey: null }, register = 'registered' }) {
   let current = null;
   return {
     support: () => support,
@@ -28,6 +28,8 @@ function device({ support = { kind: 'supported' }, key = { kind: 'key', applicat
     deviceId: async () => '0123456789abcdef0123456789abcdef',
     certificate: async () => ({ deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' }),
     wakeKey: async () => new Uint8Array(1184),
+    trust: async () => undefined,
+    forget: async () => undefined,
     lifecycle: memoryLifecycle(),
     server: {
       ask: async (_cid, request) => {

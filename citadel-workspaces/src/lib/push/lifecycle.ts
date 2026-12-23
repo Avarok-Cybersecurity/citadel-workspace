@@ -13,7 +13,7 @@
  *   next open unregisters it (the request needs that account's session).
  */
 import type { PushAnswer } from './server-answers';
-import { disablePush, registerDevice, releaseThisBrowser, type BrowserSubscription, type EnableOutcome, type PushDeviceIO } from './subscribe';
+import { disablePush, registerDevice, releaseThisBrowser, serverPushKey, type BrowserSubscription, type EnableOutcome, type PushDeviceIO } from './subscribe';
 import {
   everyServerToldAgain, inUse, leaving, reconcileStep, recordOf, unchanged,
   type PushRegistration, type ReconcileStep,
@@ -46,7 +46,7 @@ export async function reconcilePush(cid: bigint, io: PushDeviceIO): Promise<Reco
     return { status: 'unavailable', reason: answer.reason };
   }
   if (answer.kind !== 'key') throw new Error(`GetPushKey was answered with ${answer.kind}`);
-  const outcome: EnableOutcome = await registerDevice(cid, answer.applicationServerKey, io);
+  const outcome: EnableOutcome = await registerDevice(cid, serverPushKey(answer), io);
   if (outcome.status === 'on') return { status: 'registered-again' };
   if (outcome.status === 'unavailable') return outcome;
   throw new Error(`registering again was answered with ${outcome.status}`);

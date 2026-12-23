@@ -108,7 +108,13 @@ session to fetch over.
 Rejected. The push would then be protected only by RFC 8291's classical P-256 encryption, and
 the policy is post-quantum only.
 
-## Recommendation
+## Decision (owner, 2026-12-22): D only
+
+- No preview text in any push, on any device: sender and kind only.
+- The agent shows the message text it already holds on desktops (stage 3c).
+- B and A below remain future options; nothing in notice v2 has to change to add B.
+
+## Recommendation (as written before the decision)
 
 1. **v1 (now):** sender and kind only, as built in 3a.
 2. **Next:** B, with the fixed 160-byte slot and the string caps, plus D for agent desktops.

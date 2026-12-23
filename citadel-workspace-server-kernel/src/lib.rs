@@ -1077,6 +1077,8 @@ pub async fn run_server_with_site_verify(
     let server_identity =
         kernel::server_identity::key_file::native_identity(config.identity.as_ref(), issued_at_s)
             .map_err(NetworkError::msg)?;
+    let server_identity = std::sync::Arc::new(server_identity);
+    let mailbox_identity = server_identity.clone();
     let server_id = server_identity.resume_id();
     let mut kernel = workspace_kernel(
         &config,
@@ -1099,7 +1101,7 @@ pub async fn run_server_with_site_verify(
         kernel::apps::storage_entitlement::StorageEntitlement::of(&backend_type_for_node_builder),
         // Counted and logged, never billed: a native server has no plan to bill app usage to.
         std::sync::Arc::new(kernel::apps::usage_meter::CountingMeter::default()),
-        std::sync::Arc::new(server_identity),
+        server_identity,
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
@@ -1118,7 +1120,12 @@ pub async fn run_server_with_site_verify(
     kernel.set_wake_policy(kernel::wake_notices::config::resolve(config.wake.as_ref())?);
     let rows = kernel.domain_operations.backend_tx_manager.clone();
     let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
-    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox, keys));
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(
+        rows,
+        mailbox,
+        keys,
+        mailbox_identity,
+    ));
     spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     builder

@@ -3,14 +3,19 @@
  * workbox `importScripts`), so it is a classic script; it imports the wake seal's loader and
  * this device's wake key (public/wake-seal/).
  *
- * A push carries the server's wake notice and nothing else: no content, no sender. Inside the
- * push service's P-256 layer the notice is sealed to this device's ML-KEM-768 wake key, which
- * only this worker holds; a push that does not open with it (another key, altered, no inner
- * layer at all, or a device whose wake key was lost) hands the page no notice and shows none of
- * its text. It still shows the generic notification: WebKit revokes the subscription of a worker
+ * A push carries one signed notice (v2: a member's wake, or a mailbox catch-up) and nothing else.
+ * Inside the push service's P-256 layer it is sealed, as bytes, to this device's ML-KEM-768 wake
+ * key, which only this worker holds. The page is handed the notice only once it opens with that
+ * key AND a server this browser registered with signed it for one of this browser's devices and
+ * it has not expired (wake-anchors.js). Anything else (another key, altered, unsigned, forged,
+ * another device's, expired) hands the page no notice and shows none of its text. It still shows the generic notification: WebKit revokes the subscription of a worker
  * whose push shows nothing (`userVisibleOnly`), which would end push on iOS for good. Every push
  * shows the same generic notification, one at a time under one tag, which a newer push updates. Clicking it opens or focuses the app and hands the opened notice to the
  * page, which runs the wake path (src/lib/push/wake.ts) and fetches what is waiting.
+ *
+ * The page hands over each server's wake key for the device it registered (`{type:
+ * CitadelWakeAnchors.TRUST_MESSAGE}`, or FORGET_MESSAGE when it unregisters) with a MessagePort;
+ * the answer is `{ok}` or `{error}`.
  *
  * The page asks for the wake key's public half to register with (src/lib/push/push-browser.ts)
  * by posting `{type: WAKE_KEY_MESSAGE}` with a MessagePort; the answer is `{publicKey}` or
@@ -26,7 +31,7 @@
 (function installPushHandlers(scope) {
   'use strict';
 
-  scope.importScripts('/wake-seal/wake-seal.js', '/wake-seal/device-wake-key.js');
+  scope.importScripts('/wake-seal/wake-seal.js', '/wake-seal/device-wake-key.js', '/wake-seal/wake-anchors.js');
 
   var TITLE = 'Citadel Workspaces';
   /** True of every wake: a message or an invitation, which the push does not say (nor may it). */
@@ -74,31 +79,26 @@
     seal: seal,
   });
 
+  var anchors = scope.CitadelWakeAnchors.indexedDbStore(scope.indexedDB);
+
   function toBase64url(bytes) {
     var binary = '';
     for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
     return scope.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
-  function fromBase64url(text) {
-    var binary = scope.atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-    var bytes = new Uint8Array(binary.length);
-    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-  }
-
-  /**
-   * The opened notice as base64url; rejects for a push that is not a wake sealed to this device.
-   * The payload is the sealed notice as base64url text (deploy/tenant-worker/control/push/wake-seal.mjs).
-   */
+  /** The verified notice as base64url; rejects for a push that is not a notice signed for this browser. */
   function openedNotice(data) {
-    var text = data ? data.text() : '';
-    if (!/^[A-Za-z0-9_-]+$/.test(text)) {
-      var bare = new Error('the push carries no sealed wake notice');
-      bare.code = 'not-sealed';
-      return Promise.reject(bare);
-    }
-    return wakeKey.open(fromBase64url(text)).then(toBase64url);
+    var sealed = data ? new Uint8Array(data.arrayBuffer()) : new Uint8Array(0);
+    return Promise.all([wakeKey.open(sealed), seal(), anchors.all()]).then(function (got) {
+      var notice = scope.CitadelWakeAnchors.verify(got[1], got[2], got[0], Date.now());
+      if (notice === null) {
+        var unverified = new Error('the notice is not signed for this browser by a server it registered with');
+        unverified.code = 'unverified';
+        throw unverified;
+      }
+      return toBase64url(notice);
+    });
   }
 
   function showWake(notice) {
@@ -173,7 +173,7 @@
 
   scope.addEventListener('push', function (event) {
     event.waitUntil(openedNotice(event.data).then(showWake, function (error) {
-      scope.console.warn('[push] a push that is not a wake notice sealed to this device; shown without a notice: ' + ((error && (error.code || error.message)) || error));
+      scope.console.warn('[push] a push that is not a notice signed for this device; shown without a notice: ' + ((error && (error.code || error.message)) || error));
       return showWake(null);
     }));
   });
@@ -195,7 +195,10 @@
   scope.addEventListener('message', function (event) {
     var data = event.data;
     var port = event.ports && event.ports[0];
-    if (!data || data.type !== WAKE_KEY_MESSAGE || !port) return;
+    if (!port) return;
+    var anchored = scope.CitadelWakeAnchors.answer(anchors, data);
+    if (anchored !== null) return event.waitUntil(anchored.then(function (reply) { port.postMessage(reply); }));
+    if (!data || data.type !== WAKE_KEY_MESSAGE) return;
     event.waitUntil(wakeKey.publicKey().then(
       function (publicKey) { port.postMessage({ publicKey: publicKey }); },
       function (error) { port.postMessage({ error: String((error && error.message) || error) }); },

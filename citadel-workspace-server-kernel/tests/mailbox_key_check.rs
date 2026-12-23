@@ -12,7 +12,7 @@ use citadel_multipath::server::{Answer, MailboxLimits, Op, Refusal, ServerFrame}
 use citadel_multipath::DeviceId;
 use citadel_workspace_server_kernel::kernel::mailbox::{answer, session_device, KernelMailbox};
 use mailbox_support::identities::{certified, identity, keys, signed_under, Published};
-use mailbox_support::{Recording, QUOTA};
+use mailbox_support::{server_identity, Recording, QUOTA};
 use std::sync::Arc;
 
 /// Test values; a certified key is about 9 KB.
@@ -33,7 +33,12 @@ fn phone() -> DeviceId {
 async fn publishing(key: DeviceKey, publish: impl FnOnce(&Published)) -> Result<Answer, Refusal> {
     let published = Arc::new(Published::default());
     publish(&published);
-    let mailbox = KernelMailbox::new(Arc::new(Recording::new(QUOTA)), LIMITS, keys(&published));
+    let mailbox = KernelMailbox::new(
+        Arc::new(Recording::new(QUOTA)),
+        LIMITS,
+        keys(&published),
+        server_identity(),
+    );
     let session = mailbox.open("alice", phone());
     let frame = ServerFrame::Request {
         id: 1,

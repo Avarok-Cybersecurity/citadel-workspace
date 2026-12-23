@@ -4,7 +4,7 @@
 use super::wake_notices::{answer, refused, Answer};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::wake_links::mint::mint_wake_link;
-use crate::kernel::wake_notices::notice::NoticeV2;
+use crate::kernel::wake_notices::notice::{notice_kind, sign, Notice, NoticeBody};
 use crate::kernel::wake_notices::sender::{DeviceNotice, WakeHostRefused, NOT_CONFIGURED};
 use citadel_logging::error;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -44,21 +44,21 @@ pub(super) async fn deliver<R: Ratchet + Send + Sync + 'static>(
         .ok_or_else(|| NetworkError::msg(format!("{sender} sent a notice and has no account")))?;
     let mut notices = Vec::with_capacity(devices.len());
     for device_id in devices {
-        let notice = NoticeV2 {
-            kind,
+        let notice = Notice {
             issued_at_ms: now,
             expires_at_ms: link.expires_ms,
             server: identity.plan().canonical.as_str().to_string(),
             account: to.to_string(),
             device_id: device_id.clone(),
-            sender: sender.to_string(),
-            sender_name: sender_name.clone(),
-            token: link.token.clone(),
-            text_digest: None,
+            body: NoticeBody::Wake {
+                kind: notice_kind(kind),
+                sender: sender.to_string(),
+                sender_name: sender_name.clone(),
+                token: link.token.clone(),
+                text_digest: None,
+            },
         };
-        let bytes = notice
-            .sign(identity.wake_key())
-            .map_err(NetworkError::msg)?;
+        let bytes = sign(&notice, identity.wake_key()).map_err(NetworkError::msg)?;
         notices.push(DeviceNotice {
             device_id,
             notice: bytes,

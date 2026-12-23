@@ -12,7 +12,7 @@ max_series_per_metric = 100
 [scan]
 roots = [
   "apps", "billing", "citadel-docs", "citadel-internal-service", "citadel-support-signature",
-  "citadel-wake-seal", "citadel-workspace-client-ts", "citadel-workspace-codec",
+  "citadel-wake-notice", "citadel-wake-seal", "citadel-workspace-client-ts", "citadel-workspace-codec",
   "citadel-workspace-executor", "citadel-workspace-internal-service",
   "citadel-workspace-server-kernel", "citadel-workspace-types", "citadel-workspaces", "crates",
   "deploy", "tools",

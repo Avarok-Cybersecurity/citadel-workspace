@@ -163,10 +163,32 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
      and Call; it carries no topic, so it neither replaces nor is replaced by another push; the
      per-device minimum interval holds; a gone subscription is unregistered. The push plaintext
      limit is RFC 8291's 3993 bytes (it was the record size less 17, which ignored the header).
-   - **Next (3c):** `LiveSessionWake` for desktops with the agent, and the mailbox on v2.
-   - **Sender text:** v1 ships without it: a notice carries the sender and the kind (owner,
-     2026-12-22). The options, under the rule that the server never sees the text, are in
-     `wake-notifications-sender-text.md`, with a recommendation.
+   - **Built (3c, part 1: the mailbox on v2):**
+     - Notice v2 has a fourth kind, `MailboxCatchUp { up_to }`, under the same header,
+       signature, device binding and expiry as a member's wake. The codec is one crate,
+       `citadel-wake-notice`, which the server signs with and the wake seal verifies with.
+     - The kernel signs a catch-up at every deposit for an offline device, for that device
+       alone, expiring with the deposit (`kernel::mailbox::catch_up`). The tenant stores the
+       signed bytes with the pending push, coalesces them with the cursor, and sends them as
+       they are. The bare-cursor notice (`notice.mjs`) and the text payload are gone, and
+       pending rows from before are dropped: no unsigned path is left.
+     - The page hands the service worker each server's wake key for the device it registered
+       (`wake-anchor.ts`, `public/wake-seal/wake-anchors.js`). The worker passes the page a
+       notice only once one of those keys signed it for that device and it has not expired.
+       Anything else still shows the generic notification, with no notice.
+   - **Next (3c, part 2):** `LiveSessionWake` for desktops with the agent: the agent raises the
+     wake, shows the message text it holds (sender text: D), and a click opens the wake link.
+   - **Sender text: D only (owner, 2026-12-22).**
+     - A push carries no preview text at all, on every device: the sender and the kind only.
+       The notice's `has_text` byte stays 0; the field is kept so B needs no new format.
+     - On a desktop running the Citadel agent, the agent shows the real message text it already
+       holds (3c). The server never sees it.
+     - The designer (stage 5) offers only sender and type as preview options on phones and
+       browsers, with a note that message text appears only on desktops running the Citadel
+       agent.
+     - B (the sender seals the text with the notice, per device) and A (a second ML-KEM
+       ciphertext, once FIPS 206 is final) stay recorded as future options in
+       `wake-notifications-sender-text.md`.
 4. **Stage 4: service-worker verification and display rules.**
    - The worker opens, verifies, then evaluates the recipient's display rules. The pure core is
      shared by the worker and the designer's preview, so the preview cannot disagree with what
@@ -177,8 +199,10 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
    - Tests: T6 and T9, with an unsigned or tampered notice proven to show only the generic text.
 5. **Stage 5: the notification designer.**
    - Settings → Notifications.
-   - Rule rows per type, with per-sender overrides (show the header, the body or preview, the
-     sender name), plus mute or allow per sender.
+   - Rule rows per type, with per-sender overrides (show the header, the sender name, the
+     type), plus mute or allow per sender. On phones and browsers the preview options are sender
+     and type only, with the note that message text appears only on desktops running the
+     Citadel agent (sender text: D only).
    - A live preview rendered by the same core, on a phone lock screen and a desktop background
      (a toggle), showing the header, body, icon and actions.
    - Light and dark, at 390px and 1280px, in Chromium and WebKit.

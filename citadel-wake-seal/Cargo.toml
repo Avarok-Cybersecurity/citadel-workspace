@@ -25,6 +25,12 @@ crate-type = ["cdylib", "rlib"]
 libcrux-ml-kem = { version = "=0.0.10", default-features = false, features = ["mlkem768"] }
 chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
 sha3 = { version = "0.10.8", default-features = false }
+# Notice v2 (`wake_open_notice`): the codec and ML-DSA-44 check the workspace server signs with.
+citadel-wake-notice = { path = "../citadel-wake-notice" }
+
+[dev-dependencies]
+# Only to sign the notices the tests open.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc"] }
 
 [profile.release]
 opt-level = "z"

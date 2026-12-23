@@ -6,14 +6,16 @@
  * Mocked, and why: the scope's registration (its PushManager included), clients and caches (no
  * browser here; the Playwright check in scripts/check-pwa-push.mjs runs the same files in Chromium
  * and WebKit), and IndexedDB (Node has none): in-memory stores, one per database name, with the
- * calls the worker makes (get, add-if-absent, put, delete), keeping values by reference as
+ * calls the worker makes (get, getAll, getAllKeys, add-if-absent, put, delete), keeping values by reference as
  * structured clone keeps a CryptoKey usable.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
+import { expect } from 'vitest';
 import { WAKE_KEY_MESSAGE_TYPE } from '../wake-key';
+import { WAKE_ANCHOR_MESSAGE_TYPE } from '../wake-anchor';
 import { PUSH_LIFECYCLE_DB } from '../lifecycle-store';
 
 export const ORIGIN: string = 'https://work.avarok.net';
@@ -22,7 +24,7 @@ export const SEAL_BYTES: Uint8Array = readFileSync(resolve(PUBLIC, 'wake-seal/wa
 
 export interface Shown { title: string; options: { body: string; tag: string; renotify: boolean; data: { notice: string | null } } }
 export interface FakeEvent {
-  data?: { text: () => string } | { type: string } | null;
+  data?: { arrayBuffer: () => ArrayBuffer } | { type: string; [field: string]: unknown } | null;
   notification?: { data: unknown; close: () => void };
   ports?: { postMessage: (m: unknown) => void }[];
   /** `pushsubscriptionchange`'s: Firefox gives neither. */
@@ -52,9 +54,13 @@ export interface FakeWorker {
   subscribed: SubscribeOptions[];
   /** What the page gets for its wake key request. */
   askWakeKey: () => Promise<unknown>;
+  /** The page hands over a server's wake key for one of this browser's devices (wake-anchors.js). */
+  trust: (deviceId: string, verifyingKey: Uint8Array) => Promise<unknown>;
+  /** The anchor database. */
+  anchors: Map<string, unknown>;
 }
 
-/** An IndexedDB with one store per database, enough for device-wake-key.js and push-sw.js. */
+/** An IndexedDB with one store per database, enough for device-wake-key.js, wake-anchors.js and push-sw.js. */
 function memoryIndexedDB(databases: Map<string, Map<string, unknown>>): unknown {
   const settle = (r: Record<string, unknown>, run: () => unknown): Record<string, unknown> => {
     queueMicrotask(() => {
@@ -68,9 +74,14 @@ function memoryIndexedDB(databases: Map<string, Map<string, unknown>>): unknown 
     });
     return r;
   };
-  type Store = { get: (key: string) => unknown; add: (value: unknown, key: string) => unknown; put: (value: unknown, key: string) => unknown; delete: (key: string) => unknown };
+  type Store = {
+    get: (key: string) => unknown; getAll: () => unknown; getAllKeys: () => unknown;
+    add: (value: unknown, key: string) => unknown; put: (value: unknown, key: string) => unknown; delete: (key: string) => unknown;
+  };
   const storeOver = (stored: Map<string, unknown>): Store => ({
     get: (key: string): unknown => settle({}, () => stored.get(key)),
+    getAll: (): unknown => settle({}, () => [...stored.values()]),
+    getAllKeys: (): unknown => settle({}, () => [...stored.keys()]),
     add: (value: unknown, key: string): unknown => settle({}, () => {
       if (stored.has(key)) throw Object.assign(new Error('Key already exists'), { name: 'ConstraintError' });
       stored.set(key, value);
@@ -98,11 +109,14 @@ export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> 
   const opened: string[] = [];
   const warnings: string[] = [];
   const subscribed: SubscribeOptions[] = [];
-  const databases: Map<string, Map<string, unknown>> = new Map([['citadel-push', stored], [PUSH_LIFECYCLE_DB, lifecycle]]);
+  const anchors: Map<string, unknown> = new Map();
+  const databases: Map<string, Map<string, unknown>> = new Map([['citadel-push', stored], [PUSH_LIFECYCLE_DB, lifecycle], ['citadel-wake-anchors', anchors]]);
   const scope: Record<string, unknown> = {
     btoa: (s: string): string => Buffer.from(s, 'binary').toString('base64'),
     atob: (s: string): string => Buffer.from(s, 'base64').toString('binary'),
     crypto: webcrypto,
+    TextEncoder,
+    TextDecoder,
     console: { warn: (m: string): void => { warnings.push(m); } },
     location: { origin: ORIGIN },
     indexedDB: memoryIndexedDB(databases),
@@ -137,7 +151,13 @@ export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> 
     await fire('message', { data: { type: WAKE_KEY_MESSAGE_TYPE }, ports: [{ postMessage: (m: unknown): void => { answers.push(m); } }] });
     return answers[0];
   };
-  return { fire, shown, opened, warnings, stored, lifecycle, subscribed, askWakeKey };
+  const trust = async (deviceId: string, verifyingKey: Uint8Array): Promise<unknown> => {
+    const answers: unknown[] = [];
+    const data: { type: string; [field: string]: unknown } = { type: WAKE_ANCHOR_MESSAGE_TYPE, deviceId, verifyingKey };
+    await fire('message', { data, ports: [{ postMessage: (m: unknown): void => { answers.push(m); } }] });
+    return answers[0];
+  };
+  return { fire, shown, opened, warnings, stored, lifecycle, subscribed, askWakeKey, trust, anchors };
 }
 
 /** The tenant's half: the same loader and binary, in this realm, to seal test notices. */
@@ -148,7 +168,28 @@ export async function tenantSeal(): Promise<WakeSeal> {
 }
 
 export const toBase64url = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64url');
-export const textPayload = (text: string): { text: () => string } => ({ text: (): string => text });
+/** A push's data as the worker reads it: bytes. */
+export const payload = (bytes: Uint8Array): { arrayBuffer: () => ArrayBuffer } => ({ arrayBuffer: (): ArrayBuffer => bytes.slice().buffer });
+
+/** Real signed notices (citadel-wake-notice tests/fixture_notices), as bytes. */
+type FixtureName = 'verifyingKey' | 'catchUp' | 'wake' | 'forged' | 'unsigned' | 'otherDevice' | 'expired';
+const FIXTURE: Record<FixtureName | 'deviceId' | 'otherDeviceId', string> = JSON.parse(readFileSync(resolve(__dirname, 'fixtures/signed-notices.json'), 'utf8'));
+export const signed = (name: FixtureName): Uint8Array => Uint8Array.from(Buffer.from(FIXTURE[name], 'hex'));
+export const FIXTURE_DEVICE: string = FIXTURE.deviceId;
+export const FIXTURE_OTHER_DEVICE: string = FIXTURE.otherDeviceId;
+
+/** `sw` made its wake key and trusts the fixture server for the fixture device: what registering does. */
+export async function registered(sw: FakeWorker): Promise<Uint8Array> {
+  const publicKey: Uint8Array = (await sw.askWakeKey() as { publicKey: Uint8Array }).publicKey;
+  expect(await sw.trust(FIXTURE_DEVICE, signed('verifyingKey'))).toEqual({ ok: true });
+  return publicKey;
+}
+
+/** A push as the tenant sends it to `sw`'s device (wake key `publicKey`): `notice` sealed, as bytes. */
+export async function sealedPush(publicKey: Uint8Array, notice: Uint8Array): Promise<{ data: { arrayBuffer: () => ArrayBuffer } }> {
+  const seal: WakeSeal = await tenantSeal();
+  return { data: payload(seal.seal(publicKey, notice, crypto.getRandomValues(new Uint8Array(seal.SEAL_RANDOM_LEN)))) };
+}
 export const appWindow = (url: string): FakeWindow => {
   const w: FakeWindow = { url, posted: [], focused: 0, postMessage: (m: unknown): void => { w.posted.push(m); }, focus: async (): Promise<void> => { w.focused += 1; } };
   return w;

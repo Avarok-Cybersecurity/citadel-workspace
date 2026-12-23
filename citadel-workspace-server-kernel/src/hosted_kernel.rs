@@ -28,6 +28,7 @@ pub(crate) async fn hosted_kernel(
 ) -> Result<AsyncWorkspaceServerKernel<StackedRatchet>, NetworkError> {
     let mailbox_limits = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     let wake_policy = kernel::wake_notices::config::resolve(config.wake.as_ref())?;
+    let mailbox_identity = server_identity.clone();
     let workspace_structure = crate::resolve_workspace_structure(config, None)?;
     let first_connect_admin =
         crate::resolve_first_connect_admin(None, config.allow_first_connect_admin)?;
@@ -57,6 +58,7 @@ pub(crate) async fn hosted_kernel(
         mailbox,
         mailbox_limits,
         keys,
+        mailbox_identity,
     ));
     (telemetry.kernel_ready)(kernel.clone());
     Ok(kernel)

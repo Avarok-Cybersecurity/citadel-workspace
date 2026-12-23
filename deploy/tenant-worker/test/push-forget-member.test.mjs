@@ -6,7 +6,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { freeTenant, outbound } from "./helpers.mjs";
-import { browserSubscription } from "./push-helpers.mjs";
+import { browserSubscription, catchUp } from "./push-helpers.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PHONE = "device-aaaaaaaaaaaa";
@@ -25,7 +25,7 @@ describe("forgetting a member who was removed", () => {
     for (const [user, device] of [[alice, PHONE], [alice, LAPTOP], [bob, PHONE]]) {
       const subscription = await browserSubscription();
       expect(await inObject(object, (i) => i.push.host().register(user, device, subscription.json))).toEqual({ registered: true });
-      await inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: device, conversation: "direct", upTo: 5n, expiresMs: Date.now() + DAY }));
+      await inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: device, conversation: "direct", upTo: 5n, expiresMs: Date.now() + DAY, notice: catchUp(5n) }));
     }
     expect(await rows(object, "push_pending", alice)).toEqual([PHONE, LAPTOP]);
 

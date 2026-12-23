@@ -15,7 +15,8 @@
  */
 import type { PushSupport } from './support';
 import type { PushSubscriptionOutcome } from '@/lib/mobile-onboarding/lane-seams';
-import type { PushAnswer, RegisterPushTarget } from './server-answers';
+import type { PushAnswer, RegisterPushTarget, ServerPushKey } from './server-answers';
+import { wakeVerifyingKey } from './wake-anchor';
 import type { PushServerPort } from './push-server-port';
 import { fromBase64url, toBase64url } from './device-id';
 import type { PushDeviceCertificate } from './device-certificate';
@@ -36,6 +37,10 @@ export interface PushDeviceIO {
   certificate(cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate>;
   /** This device's ML-KEM-768 wake key's public half, from the service worker (wake-key.ts). */
   wakeKey(): Promise<Uint8Array>;
+  /** The service worker trusts notices `verifyingKey` signs for `deviceId` (wake-anchor.ts). */
+  trust(deviceId: string, verifyingKey: Uint8Array): Promise<void>;
+  /** ...and no longer does. */
+  forget(deviceId: string): Promise<void>;
   server: PushServerPort;
   /** Which accounts this browser registered, and what the worker needs to renew the subscription. */
   lifecycle: PushLifecycleStore;
@@ -44,11 +49,11 @@ export interface PushDeviceIO {
 export type PushState =
   | { status: 'blocked'; support: Exclude<PushSupport, { kind: 'supported' }> }
   | { status: 'unavailable'; reason: string }
-  | { status: 'off'; applicationServerKey: string }
-  | { status: 'on'; applicationServerKey: string };
+  | { status: 'off'; pushKey: ServerPushKey }
+  | { status: 'on'; pushKey: ServerPushKey };
 
 export type EnableOutcome =
-  | { status: 'on'; applicationServerKey: string }
+  | { status: 'on'; pushKey: ServerPushKey }
   | { status: 'permission-refused'; permission: NotificationPermission }
   | { status: 'unavailable'; reason: string };
 
@@ -59,14 +64,17 @@ export async function checkPush(cid: bigint, io: PushDeviceIO): Promise<PushStat
   if (answer.kind === 'unavailable') return { status: 'unavailable', reason: answer.reason };
   if (answer.kind !== 'key') throw new Error(`GetPushKey was answered with ${answer.kind}`);
   const subscribed: boolean = (await io.current()) !== null;
-  return { status: subscribed ? 'on' : 'off', applicationServerKey: answer.applicationServerKey };
+  return { status: subscribed ? 'on' : 'off', pushKey: serverPushKey(answer) };
 }
 
-/** From the click. `applicationServerKey` is what `checkPush` found. */
-export async function enablePush(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
+/** The key out of a `key` answer. */
+export const serverPushKey = (answer: ServerPushKey): ServerPushKey => ({ applicationServerKey: answer.applicationServerKey, wakeVerifyingKey: answer.wakeVerifyingKey });
+
+/** From the click. `pushKey` is what `checkPush` found. */
+export async function enablePush(cid: bigint, pushKey: ServerPushKey, io: PushDeviceIO): Promise<EnableOutcome> {
   const permission: NotificationPermission = await io.requestPermission();
   if (permission !== 'granted') return { status: 'permission-refused', permission };
-  return registerDevice(cid, applicationServerKey, io);
+  return registerDevice(cid, pushKey, io);
 }
 
 /** Onboarding's tap asked for `permission` already; the rest is enablePush's. */
@@ -75,7 +83,7 @@ export async function subscribeWithPermission(permission: Promise<NotificationPe
   const answer: PushAnswer = await io.server.ask(cid, 'GetPushKey');
   if (answer.kind === 'unavailable') return 'unsupported';
   if (answer.kind !== 'key') throw new Error(`GetPushKey was answered with ${answer.kind}`);
-  const outcome: EnableOutcome = await registerDevice(cid, answer.applicationServerKey, io);
+  const outcome: EnableOutcome = await registerDevice(cid, serverPushKey(answer), io);
   return outcome.status === 'on' ? 'subscribed' : 'unsupported';
 }
 
@@ -83,11 +91,14 @@ export async function subscribeWithPermission(permission: Promise<NotificationPe
  * With permission granted: the wake key first (no subscription is made for a device without one),
  * then subscribe and register. Also how a renewed subscription is registered again (lifecycle.ts):
  * subscribing with the key already in use hands back the subscription the browser holds.
+ * The worker is handed the server's wake key for this device before the server is told, so no
+ * notice signed for the device arrives before the worker can check it.
  */
-export async function registerDevice(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
+export async function registerDevice(cid: bigint, pushKey: ServerPushKey, io: PushDeviceIO): Promise<EnableOutcome> {
   const wakeKey: Uint8Array = await io.wakeKey();
   const certified: PushDeviceCertificate = await io.certificate(cid, wakeKey);
-  const serverKey: Uint8Array = fromBase64url(applicationServerKey);
+  if (pushKey.wakeVerifyingKey !== null) await io.trust(certified.deviceId, wakeVerifyingKey(pushKey.wakeVerifyingKey));
+  const serverKey: Uint8Array = fromBase64url(pushKey.applicationServerKey);
   const subscription: BrowserSubscription = await io.subscribe(serverKey);
   await io.lifecycle.rememberServerKey(serverKey);
   const answer: PushAnswer = await io.server.ask(cid, {
@@ -98,7 +109,7 @@ export async function registerDevice(cid: bigint, applicationServerKey: string, 
   });
   if (answer.kind === 'registered') {
     await io.lifecycle.update(registered(cid, subscription.endpoint));
-    return { status: 'on', applicationServerKey };
+    return { status: 'on', pushKey };
   }
   // The server refused it: a browser subscription nobody will push to is dropped, not kept.
   await releaseThisBrowser(cid, io);
@@ -108,8 +119,10 @@ export async function registerDevice(cid: bigint, applicationServerKey: string, 
 
 /** Server first: if it cannot be told, the subscription stays, and saying "off" would be untrue. */
 export async function disablePush(cid: bigint, io: PushDeviceIO): Promise<void> {
-  const answer: PushAnswer = await io.server.ask(cid, { UnregisterPushTarget: { device_id: await io.deviceId(cid) } });
+  const deviceId: string = await io.deviceId(cid);
+  const answer: PushAnswer = await io.server.ask(cid, { UnregisterPushTarget: { device_id: deviceId } });
   if (answer.kind !== 'unregistered' && answer.kind !== 'unavailable') throw new Error(`UnregisterPushTarget was answered with ${answer.kind}`);
+  await io.forget(deviceId);
   await releaseThisBrowser(cid, io);
 }
 

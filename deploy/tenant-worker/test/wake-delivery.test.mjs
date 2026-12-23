@@ -9,7 +9,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { freeTenant, outbound } from "./helpers.mjs";
-import { browserDecrypt, browserSubscription, deviceOpenBinary } from "./push-helpers.mjs";
+import { browserDecrypt, browserSubscription, catchUp, deviceOpen } from "./push-helpers.mjs";
 import { toHex } from "../control/sign-in-code.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,11 +47,11 @@ describe("a signed wake notice", () => {
     expect(await send(object, user, "Call", bothNotices)).toEqual({ sent: 2, noTarget: 0, tooSoon: 0, gone: 0, failed: 0 });
     const sent = pushes(calls);
     expect(sent.map((c) => c.url)).toEqual([devices[PHONE].json.endpoint, devices[LAPTOP].json.endpoint]);
-    expect(toHex(await deviceOpenBinary(devices[PHONE], sent[0].body))).toBe(toHex(signed(1)));
-    expect(toHex(await deviceOpenBinary(devices[LAPTOP], sent[1].body))).toBe(toHex(signed(2)));
+    expect(toHex(await deviceOpen(devices[PHONE], sent[0].body))).toBe(toHex(signed(1)));
+    expect(toHex(await deviceOpen(devices[LAPTOP], sent[1].body))).toBe(toHex(signed(2)));
     // Bytes, not base64url: the seal's magic first, which no base64url character is.
     expect((await browserDecrypt(devices[PHONE], sent[0].body))[0]).toBe(0xc5);
-    await expect(deviceOpenBinary({ ...devices[PHONE], wakeSecret: devices[LAPTOP].wakeSecret }, sent[0].body)).rejects.toMatchObject({ code: "rejected" });
+    await expect(deviceOpen({ ...devices[PHONE], wakeSecret: devices[LAPTOP].wakeSecret }, sent[0].body)).rejects.toMatchObject({ code: "rejected" });
   });
 
   for (const [kind, urgency] of [["Basic", "normal"], ["Persistent", "high"], ["Call", "high"]]) {
@@ -71,7 +71,7 @@ describe("a signed wake notice", () => {
 
   it("skips a device pushed to moments ago, and one that never subscribed", async () => {
     const { object, calls, user } = await twoDevices("wd");
-    await inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: PHONE, conversation: "direct", upTo: 5n, expiresMs: Date.now() + DAY }));
+    await inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: PHONE, conversation: "direct", upTo: 5n, expiresMs: Date.now() + DAY, notice: catchUp(5n) }));
     expect(pushes(calls)).toHaveLength(1);
     const notices = [...bothNotices, { deviceId: "device-cccccccccccc", notice: signed(3) }];
     expect(await send(object, user, "Basic", notices)).toEqual({ sent: 1, noTarget: 1, tooSoon: 1, gone: 0, failed: 0 });

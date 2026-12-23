@@ -137,6 +137,9 @@ jobs:
       - name: Cargo Clippy - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy -p citadel-support-signature -- -D warnings
+      - name: Cargo Clippy - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-wake-notice --all-targets -- -D warnings
       # The integration image's kernel (`ci-first-party-root`) is linted like the rest, and a build
       # marked as a deploy is refused it by build.rs. Same check profile as above: only the kernel
       # recompiles.
@@ -760,6 +763,9 @@ jobs:
       - name: Cargo Fmt - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt -p citadel-support-signature --check
+      - name: Cargo Fmt - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-wake-notice --check
       - name: Cargo Fmt - citadel-internal-service workspace
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt --all --check
@@ -2355,6 +2361,12 @@ jobs:
       - name: Cargo Test - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p citadel-support-signature
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Also holds the service worker's signed-notice fixture to what the codec signs today.
+      - name: Cargo Test - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-wake-notice
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
 

@@ -4,9 +4,9 @@
 
 use super::kv::{KvRows, MailboxKv};
 use super::stored::StoredMailbox;
-use super::MailboxHost;
+use super::{CatchUp, MailboxHost};
 use citadel_multipath::path::{Batch, Deposit, DeviceKey};
-use citadel_multipath::server::{Conversation, Expired, Quota, StoreError};
+use citadel_multipath::server::{Expired, Quota, StoreError};
 use citadel_multipath::wire::SealedEnvelope;
 use citadel_multipath::{Cid, Cursor, DeviceId, Instant};
 use std::sync::Arc;
@@ -59,7 +59,11 @@ impl MailboxHost for NativeMailbox {
         self.0.revoke(dev).await
     }
 
-    async fn deposited(&self, _: DeviceId, _: Cursor, _: Instant, _: Conversation) {}
+    async fn user_of(&self, dev: DeviceId) -> Result<Option<String>, StoreError> {
+        self.0.user_of(dev).await
+    }
+
+    async fn deposited(&self, _: CatchUp) {}
 
     async fn acked(&self, _: DeviceId, _: Cursor) {}
 }
