@@ -54,10 +54,13 @@ and is not judged by it (`citadel-workspaces/scripts/lib/polish-harness/stall-at
 re-measurement of an invalid sample, not a retry of a failed assertion. The same transition is measured again
 from fresh tabs until 5 clean samples exist (8 attempts at most), and the stalled sample is attributed against
 them. Main-thread, renderer and GPU-process CPU are each allowed max(2 measured ticks, min(2 sd, gap/4)) over
-their clean mean. Any counter above that blames the page: red, named, never re-measured. None above blames the
-runner: the sample is discarded and printed, pass or fail, and the verdict needs every clean sample to pass the
-unchanged rules. Too few clean samples within the cap is red, and so are discards above 10% of the sweep's
-attributable transitions. Each counter's tick is measured at the start of the run. A counter coarser than
+their clean mean. Any counter above that blames the page, but jank a transition causes recurs and work that
+does not (a GC, a spare renderer: the renderer and GPU counters are every such process's) is not the
+transition's. A second page stall of the transition is red, both named; a lone one is measured 5 more times
+from fresh tabs, red if the page stalls again, else discarded and printed (CI's rate, and what slips: see the
+module). None above blames the runner: the sample is discarded and printed, pass or fail, and the verdict needs
+every clean sample to pass the unchanged rules. Too few clean samples within the cap is red, and so are discards
+above 10% of the sweep's attributable transitions. Each counter's tick is measured at the start of the run. A counter coarser than
 20 ms, or one that does not advance, is left out; without the main thread or the renderer, nothing is
 discarded. WebKit and every CPU-throttled run (CDP counts throttling as CPU time) never discard: a long frame
 there is judged as sampled and named.
