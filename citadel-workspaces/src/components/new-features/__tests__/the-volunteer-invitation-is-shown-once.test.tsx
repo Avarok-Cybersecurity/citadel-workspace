@@ -103,7 +103,13 @@ describe('the volunteer invitation', () => {
   it('dismissed with Esc counts as shown', async () => {
     fakeAgent({ canVolunteer: true, refuse: false });
     const first: ReturnType<typeof render> = page();
-    fireEvent.keyDown(await invitation(), { key: 'Escape' });
+    const dialog: HTMLElement = await invitation();
+    // Esc is heard once the dialog has taken focus: its listener is attached in the same effects as
+    // its focus trap. The dialog opens from a promise outside act, so those effects run after the
+    // commit that put it in the DOM, which is all findByRole waits for; Esc sent in between was lost
+    // (Unit Tests on 9ca0a59bd). A person cannot press a key into a dialog that has not taken focus.
+    await waitFor((): void => expect(dialog.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor((): void => expect(screen.queryByRole('dialog')).toBeNull());
     first.unmount();
     page();
