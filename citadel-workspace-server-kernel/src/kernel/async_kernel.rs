@@ -542,6 +542,10 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         self.mailbox = Some(mailbox);
     }
 
+    pub fn mailbox(&self) -> Option<&crate::kernel::mailbox::KernelMailbox> {
+        self.mailbox.as_ref()
+    }
+
     /// Replaces where push registration reads accounts' published identities (the account store).
     pub fn set_published_identities(
         &mut self,

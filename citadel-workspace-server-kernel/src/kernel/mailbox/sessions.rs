@@ -18,9 +18,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
-/// A live session: which one it is, its forwarding queue, and whose listings it fetched.
+/// A live session: which one it is, whose account it is, its forwarding queue, and whose
+/// listings it fetched.
 struct Live {
     token: u64,
+    user_id: String,
     queue: UnboundedSender<Vec<u8>>,
     watching: HashSet<Cid>,
 }
@@ -40,6 +42,14 @@ impl Sessions {
         // A poisoned map only means a panic elsewhere mid-insert; its entries are still whole.
         let mut live = self.live.lock().unwrap_or_else(|p| p.into_inner());
         f(&mut live)
+    }
+
+    /// Every live session signed in as `user_id`.
+    pub(super) fn of_user(&self, user_id: &str) -> Vec<DeviceId> {
+        self.with(|live| {
+            let theirs = live.iter().filter(|(_, s)| s.user_id == user_id);
+            theirs.map(|(device, _)| *device).collect()
+        })
     }
 }
 
@@ -145,6 +155,7 @@ impl SessionMailbox {
         let token = mailbox.sessions.next.fetch_add(1, Ordering::Relaxed);
         let session = Live {
             token,
+            user_id: user_id.to_string(),
             queue: tx,
             watching: HashSet::new(),
         };

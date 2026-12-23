@@ -1,7 +1,9 @@
 /**
  * Where an account link opens once the account is (`?open=`): what a native
- * notice was about. The target is an id or a fixed word, never content, so a
- * link carries nothing a history entry or a log line should not.
+ * notice was about. The target is an id, a fixed word or a wake link's token,
+ * never content, so a link carries nothing a history entry or a log line
+ * should not. A wake token opens only through its own account's session, as a
+ * pushed notice's does (share/pending-redirect.ts).
  *
  * The landing page reads it before the workspace exists, so it is stashed
  * (in sessionStorage, below) and taken by whichever part of the workspace opens that kind of thing
@@ -21,7 +23,12 @@ export type LinkTarget =
    * again" notice opens once a session's resume credential has run out. Acted on by the link
    * (open-account-link.ts), never stashed: there is nothing in the workspace to open.
    */
-  | { readonly kind: 'sign-in' };
+  | { readonly kind: 'sign-in' }
+  /**
+   * A member's wake, raised by the agent (`wake:<token>`): kept as a wake link for the account
+   * (keep-link-target.ts), never stashed here.
+   */
+  | { readonly kind: 'wake'; readonly token: string };
 
 /** `?open=` for the account's sign-in. */
 export const SIGN_IN_TARGET: string = 'sign-in';
@@ -30,6 +37,8 @@ const U64_MAX: bigint = 18446744073709551615n;
 const PEER_TARGET: RegExp = /^(conversation|call):([1-9][0-9]{0,19})$/;
 /** A node id and nothing else: a v4 uuid or `workspace-root` (the agent checks the same). */
 const NODE_TARGET: RegExp = /^node:([A-Za-z0-9_-]{1,128})$/;
+/** 32 random bytes, base64url without padding, as the server mints a wake link's token. */
+const WAKE_TARGET: RegExp = /^wake:([A-Za-z0-9_-]{43})$/;
 
 /** The target `raw` names, or null for anything else. */
 export function parseLinkTarget(raw: string): LinkTarget | null {
@@ -38,6 +47,8 @@ export function parseLinkTarget(raw: string): LinkTarget | null {
   if (raw === SIGN_IN_TARGET) return { kind: 'sign-in' };
   const node: RegExpExecArray | null = NODE_TARGET.exec(raw);
   if (node) return { kind: 'node', nodeId: node[1] };
+  const wake: RegExpExecArray | null = WAKE_TARGET.exec(raw);
+  if (wake) return { kind: 'wake', token: wake[1] };
   const match: RegExpExecArray | null = PEER_TARGET.exec(raw);
   if (!match) return null;
   const peerCid: bigint = BigInt(match[2]);
@@ -53,6 +64,8 @@ export function linkTargetText(target: LinkTarget): string {
       return `${target.kind}:${target.peerCid.toString()}`;
     case 'node':
       return `node:${target.nodeId}`;
+    case 'wake':
+      return `wake:${target.token}`;
     case 'settings':
       return 'settings:notifications';
     case 'requests':

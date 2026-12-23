@@ -13,7 +13,9 @@
  * validator.
  *
  * The link SELECTS, it never authenticates. It carries a username and, at most,
- * a server address -- nothing secret, and no redirect target. What it may lead
+ * a server address and a target (link-target.ts) -- no password, and no path to
+ * navigate to. A wake target's token opens only through that account's own
+ * session, which this link never signs in. What it may lead
  * to is decided elsewhere: claiming a session this browser's agent already
  * holds, or the sign-in form with the username filled in and the password left
  * for the user.

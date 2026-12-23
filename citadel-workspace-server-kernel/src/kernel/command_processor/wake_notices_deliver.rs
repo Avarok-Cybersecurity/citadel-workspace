@@ -1,9 +1,12 @@
 //! A notice `rules::decide` admitted, delivered: the recipient's devices from the host, one wake
-//! link for all of them, and each device's notice signed for it alone.
+//! link for all of them, and each device's notice signed for it alone. The recipient's live agent
+//! sessions are told the same wake (`wake_notices::live`), when the sender asked through a
+//! connection: the agent names the sender's account to show what it holds from them.
 
 use super::wake_notices::{answer, refused, Answer};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::wake_links::mint::mint_wake_link;
+use crate::kernel::wake_notices::live::{tell, LiveWake};
 use crate::kernel::wake_notices::notice::{notice_kind, sign, Notice, NoticeBody};
 use crate::kernel::wake_notices::sender::{DeviceNotice, WakeHostRefused, NOT_CONFIGURED};
 use citadel_logging::error;
@@ -15,7 +18,7 @@ pub(super) const NOT_SENT_NOW: &str = "The notice could not be sent just now";
 
 pub(super) async fn deliver<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
-    sender: &str,
+    (sender, sender_cid): (&str, Option<u64>),
     to: &str,
     kind: WakeKind,
     target: &str,
@@ -31,7 +34,11 @@ pub(super) async fn deliver<R: Ratchet + Send + Sync + 'static>(
             return refused(NOT_SENT_NOW);
         }
     };
-    if devices.is_empty() {
+    // A send that came through no connection names no account the agent could show text from.
+    let live = sender_cid
+        .zip(kernel.mailbox())
+        .filter(|(_, mailbox)| mailbox.is_live(to));
+    if devices.is_empty() && live.is_none() {
         return answer(WakeNoticesResponse::NotDelivered);
     }
     let link = mint_wake_link(kernel, sender, to, target, now).await?;
@@ -42,6 +49,22 @@ pub(super) async fn deliver<R: Ratchet + Send + Sync + 'static>(
         .await?
         .map(|user| user.name)
         .ok_or_else(|| NetworkError::msg(format!("{sender} sent a notice and has no account")))?;
+    let told = live.map_or(0, |(sender_cid, mailbox)| {
+        let wake = LiveWake {
+            sender_cid,
+            sender_name: &sender_name,
+            kind,
+            token: &link.token,
+            expires_at_ms: link.expires_ms,
+        };
+        tell(mailbox, to, &wake)
+    });
+    if devices.is_empty() {
+        return answer(match told {
+            0 => WakeNoticesResponse::NotDelivered,
+            _ => WakeNoticesResponse::Sent,
+        });
+    }
     let mut notices = Vec::with_capacity(devices.len());
     for device_id in devices {
         let notice = Notice {
@@ -68,7 +91,10 @@ pub(super) async fn deliver<R: Ratchet + Send + Sync + 'static>(
         Ok(()) => answer(WakeNoticesResponse::Sent),
         Err(WakeHostRefused(why)) => {
             error!(target: "citadel", "The host could not deliver a notice to {to}: {why}");
-            refused(NOT_SENT_NOW)
+            match told {
+                0 => refused(NOT_SENT_NOW),
+                _ => answer(WakeNoticesResponse::Sent),
+            }
         }
     }
 }

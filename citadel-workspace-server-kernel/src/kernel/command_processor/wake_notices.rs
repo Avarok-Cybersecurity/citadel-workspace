@@ -37,11 +37,12 @@ pub(super) fn refused(reason: &str) -> Answer {
 pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     actor: &str,
+    requester_cid: Option<u64>,
     request: &WakeNoticesRequest,
 ) -> Answer {
     match request {
         WakeNoticesRequest::Send { to, kind, target } => {
-            send(kernel, actor, to, *kind, target).await
+            send(kernel, (actor, requester_cid), to, *kind, target).await
         }
         WakeNoticesRequest::GetPrefs => answer(WakeNoticesResponse::Prefs {
             prefs: prefs_of(kernel, actor).await?,
@@ -68,9 +69,10 @@ async fn prefs_of<R: Ratchet + Send + Sync + 'static>(
         .unwrap_or_else(owner_default_w7))
 }
 
+/// `actor` is the sender, and `sender_cid` the connection it asked through (none in process).
 async fn send<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
-    actor: &str,
+    (actor, sender_cid): (&str, Option<u64>),
     to: &str,
     kind: WakeKind,
     target: &str,
@@ -127,5 +129,5 @@ async fn send<R: Ratchet + Send + Sync + 'static>(
     if !deliverable {
         return answer(WakeNoticesResponse::NotDelivered);
     }
-    deliver(kernel, actor, to, kind, target, now).await
+    deliver(kernel, (actor, sender_cid), to, kind, target, now).await
 }

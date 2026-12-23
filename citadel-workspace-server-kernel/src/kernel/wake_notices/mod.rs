@@ -5,10 +5,12 @@
 //! - `prefs`: the recipient's rule, and its default.
 //! - `notice`: notice v2, signed per device with `signer`'s ML-DSA-44 wake key.
 //! - `sender`: the host capability that delivers it.
+//! - `live`: the same wake, told to the recipient's live agent sessions.
 //!
 //! The link a notice opens is `kernel::wake_links`'s.
 
 pub mod config;
+pub mod live;
 pub mod notice;
 pub mod prefs;
 pub mod rules;

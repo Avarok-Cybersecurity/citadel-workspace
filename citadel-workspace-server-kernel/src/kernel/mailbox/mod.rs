@@ -23,7 +23,7 @@ pub use sessions::SessionMailbox;
 
 use crate::kernel::server_identity::ServerIdentity;
 use citadel_multipath::server::{
-    is_server_frame, refuse, tell_watchers, MailboxLimits, Refusal, StoreError,
+    is_server_frame, refuse, tell_watchers, MailboxLimits, Refusal, Router, StoreError,
 };
 use citadel_multipath::{Cid, DeviceId};
 use sessions::Sessions;
@@ -96,6 +96,19 @@ impl KernelMailbox {
         }
         tell_watchers(&self.sessions, Cid(cid));
         first
+    }
+
+    /// Whether any session signed in as `user_id` is live.
+    pub fn is_live(&self, user_id: &str) -> bool {
+        !self.sessions.of_user(user_id).is_empty()
+    }
+
+    /// Forward `frame` to every live session signed in as `user_id`; how many took it.
+    pub fn tell_user(&self, user_id: &str, frame: &[u8]) -> usize {
+        let sessions = self.sessions.of_user(user_id).into_iter();
+        sessions
+            .filter(|session| self.sessions.forward(*session, frame.to_vec()))
+            .count()
     }
 }
 

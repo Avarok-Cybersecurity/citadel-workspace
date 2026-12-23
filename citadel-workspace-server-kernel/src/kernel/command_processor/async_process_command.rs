@@ -1543,7 +1543,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
         }
 
         WorkspaceProtocolRequest::WakeNotices(request) => {
-            super::wake_notices::process(kernel, actor_user_id, request).await
+            super::wake_notices::process(kernel, actor_user_id, requester_cid, request).await
         }
 
         WorkspaceProtocolRequest::Apps(request) => {

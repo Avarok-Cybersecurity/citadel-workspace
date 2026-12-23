@@ -176,8 +176,34 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
        (`wake-anchor.ts`, `public/wake-seal/wake-anchors.js`). The worker passes the page a
        notice only once one of those keys signed it for that device and it has not expired.
        Anything else still shows the generic notification, with no notice.
-   - **Next (3c, part 2):** `LiveSessionWake` for desktops with the agent: the agent raises the
-     wake, shows the message text it holds (sender text: D), and a click opens the wake link.
+   - **Built (3c, part 2: `LiveSessionWake`):**
+     - Besides the push, the kernel tells every live session signed in as the recipient
+       (the mailbox's session queues) a `WakeArrived` frame (citadel-multipath `server::wake`,
+       tag 0xC7): the sender's account and name, the kind, the wake link's token and its expiry.
+       It is not signed: the C2S channel already authenticates the server. It carries no content.
+     - Only a send made through a connection is told live, since the frame names the sender's
+       account. A recipient with no push device but a live session is now `Sent`; a muted
+       recipient, or one with neither, is still `NotDelivered`.
+     - That `Sent` reveals nothing new, so it stays (checked 2026-12-22, at the coordinator's
+       request):
+       - Whether an account is signed in is already public to every account on the server.
+         The Citadel server answers any session's peer list (`GetRegisteredPeers`, the agent's
+         `ListAllPeers`) with every local account and its online status
+         (`peer_cmd_packet.rs`, `check_online_status`). A member's Online Status choice only
+         asks other members' clients to hide it (`profile_update.rs`,
+         `SHOWS_ONLINE_STATUS_KEY`).
+       - That the recipient does not mute the sender was already told by `Sent` for any
+         recipient with a push device. `NotDelivered` still covers muted, Nobody, no device
+         and not signed in alike.
+     - The agent keeps the frame from its windows and raises a native notice
+       (`kernel/notices/wake.rs`). Where the account shows previews, the text is the newest unread
+       message it holds from the sender (sender text: D). A Call wake rings through a mute, and an
+       open window of the account shows it instead.
+     - A click opens `?account=&server=&open=wake:<token>`. The page keeps the token as that
+       account's wake link (`onboarding/keep-link-target.ts`, `keepWakeLink`), which resolves only
+       through that account's session. A link with no server keeps nothing, and the account
+       still opens.
+     - An agent from before this release passes the frame to its windows, which ignore it.
    - **Sender text: D only (owner, 2026-12-22).**
      - A push carries no preview text at all, on every device: the sender and the kind only.
        The notice's `has_text` byte stays 0; the field is kept so B needs no new format.

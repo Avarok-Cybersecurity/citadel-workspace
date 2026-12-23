@@ -8,7 +8,8 @@ import { switchToSession, type SwitchCallbacks } from '@/lib/sessions/switch-to-
 import type { SignedOutSignIn } from '@/lib/sessions/sign-in-request';
 import { debugLog } from '@/lib/debug-config';
 import { parseAccountLink, type AccountLink } from '@/lib/onboarding/account-link';
-import { stashLinkTarget } from '@/lib/onboarding/link-target';
+import { keepLinkTarget } from '@/lib/onboarding/keep-link-target';
+import { browserSessionStorage } from '@/lib/chat/draft-handoff';
 import { openAccountLink, type AccountLinkDecision } from '@/lib/onboarding/open-account-link';
 import type { OrphanSessionWithWorkspace } from '@/components/useOrphanSessions';
 import { TIMEOUT } from '@/lib/timeout-constants';
@@ -37,8 +38,7 @@ export async function runAccountLink(
     debugLog('Landing', 'Ignoring a malformed account link');
     return null;
   }
-  // Taken by the workspace once it is open (NotificationCenter, TopBar).
-  if (link.open && link.open.kind !== 'sign-in') stashLinkTarget(link.open);
+  keepLinkTarget(link, browserSessionStorage());
   return openAccountLink<OrphanSessionWithWorkspace>(link, {
     listSessions: async () => {
       await connectionManager.waitForReady();
