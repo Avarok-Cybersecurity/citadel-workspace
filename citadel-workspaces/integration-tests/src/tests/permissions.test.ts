@@ -29,6 +29,7 @@ import {
 import { openSpaceMenu } from '../lib/space-menu.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
+import { skipNewFeaturesWhenShown, skipSlideshow } from '../lib/new-features.js';
 
 // ============================================================================
 // Types
@@ -334,6 +335,7 @@ async function runTest(): Promise<boolean> {
 
   try {
     const page = await context.newPage();
+    await skipNewFeaturesWhenShown(page);
 
     // Setup console capture - exclude verbose permission messages
     setupConsoleCapture(page, 'PermTest', ['error', 'Error', 'ILM']);
@@ -361,6 +363,11 @@ async function runTest(): Promise<boolean> {
 
     // Dismiss any modals that appear after account creation (like Connection Preferences)
     console.log('  Dismissing any initial modals...');
+
+    // The slideshow first, by its own Skip: the generic list below takes its Pause control for a
+    // close button, and an installed handler cannot answer a click aimed inside the slideshow.
+    const newFeatures = page.getByTestId('new-features-modal');
+    if (await newFeatures.isVisible()) await skipSlideshow(newFeatures);
 
     // Try to close Connection Preferences modal by clicking its close button
     // The close button is positioned absolutely in the top-right corner

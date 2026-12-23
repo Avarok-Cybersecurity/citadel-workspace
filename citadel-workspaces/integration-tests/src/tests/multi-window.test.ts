@@ -53,6 +53,7 @@
  */
 import type { Page, WebSocket } from 'playwright';
 import { TestHarness, runTestMain, config, sleep, pollUntil, isVisibleWithin, takeScreenshot, setupConsoleCapture, openConversation, sendMessage, disconnectViaTopBar } from '../lib/index.js';
+import { skipNewFeaturesWhenShown } from '../lib/new-features.js';
 import { openMultiWindowWorld, makePeers, MULTI_WINDOW_CAPTURE, type MultiWindowWorld, type PeersReady } from '../lib/multi-window-setup.js';
 import { everyWindowShowsOnce, landingListsSession, openHereTooWithPassword, pressSessionChip, sealedJoinTokens, showsWorkspaceOf, type SessionPrompt } from '../lib/multi-window.js';
 
@@ -98,6 +99,8 @@ function recordSessionEnds(page: Page): string[] {
 async function openWindow(world: MultiWindowWorld, which: 'a1' | 'a2', label: string): Promise<Page> {
   const page: Page = await (which === 'a1' ? world.a1Context : world.a2Context).newPage();
   setupConsoleCapture(page, label, [...MULTI_WINDOW_CAPTURE]);
+  // Window 2 is another browser: the slideshow's record is per browser, so it is shown there too.
+  await skipNewFeaturesWhenShown(page);
   return page;
 }
 
