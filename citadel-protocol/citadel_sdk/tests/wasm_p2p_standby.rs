@@ -31,7 +31,10 @@ mod cuttable_host;
 #[path = "wasm_common/media.rs"]
 mod media;
 use cuttable_host::{CuttableHost, Host};
+#[path = "wasm_common/path_trace.rs"]
+mod path_trace;
 use media::{index_of, media_config, pcm_frame, receive_pcm, send_pcm, MEDIA_FRAMES};
+use path_trace::{moves_onto, CutClock};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -66,35 +69,17 @@ async fn standby_kept(cell: &P2pPathCell) {
     .await
 }
 
-/// Follows the path until it reads `to`, within `bound`; it must never read ServerRelay.
-async fn moves_onto(cell: &P2pPathCell, to: P2pPath, bound: Duration) {
-    let mut changes = cell.subscribe();
-    within(&format!("the path moved onto {to:?}"), bound, async {
-        loop {
-            let path = changes.borrow_and_update().path;
-            assert_ne!(
-                path,
-                P2pPath::ServerRelay,
-                "the connection fell to the server relay"
-            );
-            if path == to {
-                return;
-            }
-            changes.changed().await.expect("the connection is live");
-        }
-    })
-    .await
-}
-
 /// One end: waits for its direct route and the relayed standby beside it, cuts the direct route
 /// when it is `cutter`'s end, follows the move onto the standby, and then carries a call over the
 /// standby's datagram channel: `sends` streams the media, the other end receives it. Then, the
 /// direct route working again, follows the move back onto it, its datagram channel and a fresh
 /// standby beside it.
 async fn one_end(
+    end: &str,
     mut conn: PeerConnectSuccess<StackedRatchet>,
     cutter: Option<Arc<CuttableHost>>,
     sends: bool,
+    clock: CutClock,
 ) -> Result<(), NetworkError> {
     let first_udp = conn.udp_channel_rx.take().expect("UDP enabled");
     let _first_udp = first_udp.await.expect("the direct route's UDP channel");
@@ -103,9 +88,10 @@ async fn one_end(
     let cell = conn.channel.p2p_path_cell();
     standby_kept(&cell).await;
     if let Some(cutter) = cutter {
+        clock.cut_now();
         cutter.cut();
     }
-    moves_onto(&cell, P2pPath::Turn, PROMPTLY).await;
+    moves_onto(end, &cell, P2pPath::Turn, PROMPTLY, &clock).await;
     let udp = within("the standby's UDP channel", PROMPTLY, restored.recv())
         .await
         .expect("restored channels open");
@@ -123,7 +109,7 @@ async fn one_end(
     } else {
         received_intact(&mut media_rx).await;
     }
-    moves_onto(&cell, P2pPath::Direct, BOUND).await;
+    moves_onto(end, &cell, P2pPath::Direct, BOUND, &clock).await;
     within("the direct route's UDP channel", PROMPTLY, restored.recv())
         .await
         .expect("restored channels open");
@@ -200,12 +186,14 @@ async fn a_lost_direct_route_moves_onto_the_standby_and_back_and_the_call_follow
             .add()
     };
     let cutter = host_a.clone();
+    let clock = CutClock::default();
+    let clock_b = clock.clone();
     let kernel_a = PeerConnectionKernel::new(
         settings(uuid_a),
         aggregate(uuid_b),
         |mut connections, remote| async move {
             let conn = connections.recv().await.unwrap()?;
-            one_end(conn, Some(cutter), true).await?;
+            one_end("A (cuts)", conn, Some(cutter), true, clock).await?;
             remote.shutdown_kernel().await
         },
     );
@@ -214,7 +202,7 @@ async fn a_lost_direct_route_moves_onto_the_standby_and_back_and_the_call_follow
         aggregate(uuid_a),
         |mut connections, remote| async move {
             let conn = connections.recv().await.unwrap()?;
-            one_end(conn, None, false).await?;
+            one_end("B", conn, None, false, clock_b).await?;
             remote.shutdown_kernel().await
         },
     );
