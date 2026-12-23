@@ -53,6 +53,8 @@ export const SUCCESS_RESPONSES: Record<string, readonly string[]> = {
   SecureLinks: ['SecureLinks'],
   // And Apps: apps-operations matches the kind, and the app or install, to the request.
   Apps: ['Apps'],
+  // Whether this account is still to be shown "What's new"; the kernel records it as it answers.
+  ClaimNewFeatures: ['NewFeatures'],
   GetSignInSettings: ['SignInSettings'],
   UpdateSignInSettings: ['SignInSettings'],
   // Plan & billing over the session; a refusal is an Error answer.

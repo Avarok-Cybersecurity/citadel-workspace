@@ -1,12 +1,14 @@
 /**
  * Decides, for the signed-in account, whether the new-features modal is shown, and shows it.
  *
- * In order: it waits for the first-run steps before it (use-first-run-ready.ts); reads which
- * announcements this account has not been shown (shown-store.ts), so an account that has seen them
- * all asks its agent nothing; mounts each unshown feature's Source to learn whether it is due; and,
- * in one window on screen, claims the due ones before drawing them, so no window, reload or second
- * tab shows one twice. featuresStep says where it stands, and the notifications question waits for
- * it. Every failure ends with nothing shown and the step clear, said in the console.
+ * The workspace server decides whether: in order, the host waits for the first-run steps before it
+ * (use-first-run-ready.ts) and for this window to be the one on screen (one-window.ts), then asks
+ * the kernel once (`claim`, ClaimNewFeatures). The kernel answers true to the account's first ask
+ * since the announcement set changed and records it as it answers, so no other window, reload,
+ * browser or device of the account is told true again. Told true, the host mounts each feature's
+ * Source to learn whether it is due and shows the due ones; when none is due, nothing is shown and
+ * the set still counts as seen. featuresStep says where it stands, and the notifications question
+ * waits for it. Every failure ends with nothing shown and the step clear, said in the console.
  */
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Slide, SlideshowExit } from '@/components/slideshow/slide';
@@ -14,9 +16,7 @@ import { useFirstRunReady } from '@/components/first-run/use-first-run-ready';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
 import { featuresStep } from '@/lib/first-run-steps';
 import { announceStep, type AnnounceStep, type FeatureDue } from '@/lib/new-features/announce';
-import { claimShowing, unshown, type FeatureAccount } from '@/lib/new-features/shown-store';
 import { useOneWindow } from '@/lib/one-window';
-import { tenantOf } from '@/lib/sign-in/factors';
 import type { TabIdentity } from '@/lib/tab-identity';
 import type { FeatureAnnouncement, FeatureContext, FeatureReport } from './feature';
 import { NewFeaturesModal } from './NewFeaturesModal';
@@ -24,13 +24,12 @@ import { NewFeaturesModal } from './NewFeaturesModal';
 export interface NewFeaturesHostProps {
   features: readonly FeatureAnnouncement[];
   context: FeatureContext;
-  now: () => number;
+  /** The kernel's `show_update` for this window's account; asking records it (ClaimNewFeatures). */
+  claim: () => Promise<boolean>;
 }
 
 type Reports = ReadonlyMap<string, FeatureReport>;
-
-const accountOf = (me: TabIdentity): FeatureAccount | null =>
-  me.cid !== undefined && me.serverAddress ? { tenant: tenantOf(me.serverAddress), cid: me.cid } : null;
+type Answer = 'unasked' | 'asking' | 'show' | 'done';
 
 const giveWay = (why: string, error?: unknown): void => {
   if (error !== undefined) console.error(`[new-features] ${why}; nothing is announced`, error);
@@ -50,30 +49,22 @@ function Collect({ features, context, reports, children }: { features: readonly 
   );
 }
 
-function Announce({ account, order, reports, now }: { account: FeatureAccount; order: readonly string[]; reports: Reports; now: () => number }): JSX.Element | null {
+function Announce({ order, reports }: { order: readonly string[]; reports: Reports }): JSX.Element | null {
   const dues: Map<string, FeatureDue> = new Map([...reports].map(([id, r]: [string, FeatureReport]): [string, FeatureDue] => [id, r.due]));
   const step: AnnounceStep = announceStep(order, dues);
-  const here: boolean = useOneWindow('citadel-new-features', step.show === 'slides');
   const [shown, setShown] = useState<readonly string[] | null>(null);
   const [open, setOpen] = useState<boolean>(false);
-  const claiming: MutableRefObject<boolean> = useRef<boolean>(false);
-  const mounted: MutableRefObject<boolean> = useRef<boolean>(true);
-  useEffect((): (() => void) => { mounted.current = true; return (): void => { mounted.current = false; }; }, []);
 
-  useEffect((): void => { if (step.show === 'nothing') giveWay('nothing is due'); }, [step.show]);
   useEffect((): void => {
-    if (!here || step.show !== 'slides' || claiming.current) return;
-    // Not cancelled when the window goes to the back: a claim that landed must be drawn.
-    claiming.current = true;
-    claimShowing(account, step.ids, now()).then((taken: string[]): void => {
-      if (!mounted.current) return;
-      setShown(taken);
-      if (taken.length === 0) giveWay('another window showed them');
-      else { setOpen(true); featuresStep.set('showing'); }
-    }, (error: unknown): void => giveWay('the shown record could not be written', error));
-  }, [here, step, account, now]);
+    if (shown !== null) return;
+    if (step.show === 'nothing') giveWay('nothing is due');
+    if (step.show !== 'slides') return;
+    setShown(step.ids);
+    setOpen(true);
+    featuresStep.set('showing');
+  }, [step, shown]);
 
-  if (shown === null || shown.length === 0) return null;
+  if (shown === null) return null;
   const slides: Slide[] = shown.flatMap((id: string): Slide[] => {
     const report: FeatureReport | undefined = reports.get(id);
     return report?.due === 'due' ? [report.slide] : [];
@@ -82,30 +73,34 @@ function Announce({ account, order, reports, now }: { account: FeatureAccount; o
   return <NewFeaturesModal open={open} slides={slides} onClose={close} />;
 }
 
-export function NewFeaturesHost({ features, context, now }: NewFeaturesHostProps): JSX.Element | null {
+export function NewFeaturesHost({ features, context, claim }: NewFeaturesHostProps): JSX.Element | null {
   const ready: boolean = useFirstRunReady();
   const me: TabIdentity | null = useTabIdentity();
-  const account: FeatureAccount | null = me === null ? null : accountOf(me);
-  const tenant: string | null = account?.tenant ?? null;
-  const cid: bigint | null = account?.cid ?? null;
-  const [pending, setPending] = useState<readonly string[] | null>(null);
+  const [answer, setAnswer] = useState<Answer>('unasked');
+  const here: boolean = useOneWindow('citadel-new-features', ready && me !== null && answer !== 'done');
+  const mounted: MutableRefObject<boolean> = useRef<boolean>(true);
+  useEffect((): (() => void) => { mounted.current = true; return (): void => { mounted.current = false; }; }, []);
 
-  useEffect((): (() => void) | undefined => {
-    if (!ready || me === null) return undefined;
-    if (tenant === null || cid === null) { giveWay('this tab has no account to remember them for', new Error('no tenant or CID')); return undefined; }
-    let live: boolean = true;
-    unshown({ tenant, cid }, features.map((f: FeatureAnnouncement): string => f.id)).then((ids: string[]): void => {
-      if (!live) return;
-      setPending(ids);
-      if (ids.length === 0) giveWay('every announcement was shown before');
-    }, (error: unknown): void => { if (live) giveWay('the shown record could not be read', error); });
-    return (): void => { live = false; };
-  }, [ready, me, tenant, cid, features]);
+  useEffect((): void => {
+    if (!here || me === null || answer !== 'unasked') return;
+    if (me.cid === undefined) { setAnswer('done'); giveWay('this tab has no account to ask for', new Error('no CID')); return; }
+    setAnswer('asking');
+    // Not cancelled when the window goes to the back: an answer of true is given only once.
+    claim().then((show: boolean): void => {
+      if (!mounted.current) return;
+      setAnswer(show ? 'show' : 'done');
+      if (!show) giveWay('this account was shown them before');
+    }, (error: unknown): void => {
+      if (mounted.current) setAnswer('done');
+      giveWay('the workspace server could not say whether anything is new', error);
+    });
+  }, [here, me, answer, claim]);
 
-  if (account === null || pending === null || pending.length === 0) return null;
+  if (answer !== 'show') return null;
+  const order: string[] = features.map((f: FeatureAnnouncement): string => f.id);
   return (
-    <Collect features={features.filter((f: FeatureAnnouncement): boolean => pending.includes(f.id))} context={context} reports={new Map()}>
-      {(reports: Reports): JSX.Element => <Announce account={account} order={pending} reports={reports} now={now} />}
+    <Collect features={features} context={context} reports={new Map()}>
+      {(reports: Reports): JSX.Element => <Announce order={order} reports={reports} />}
     </Collect>
   );
 }

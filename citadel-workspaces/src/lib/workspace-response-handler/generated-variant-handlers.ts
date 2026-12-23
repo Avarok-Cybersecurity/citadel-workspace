@@ -183,8 +183,8 @@ export function handleGeneratedVariants(
     return true;
   }
 
-  if (isVariant(response, 'BillingPortal') || isVariant(response, 'UpgradeCheckout')) {
-    // An answer to one request (workspace-service/billing-portal.ts, upgrade-checkout.ts), never
+  if (isVariant(response, 'BillingPortal') || isVariant(response, 'UpgradeCheckout') || isVariant(response, 'NewFeatures')) {
+    // An answer to one request (workspace-service/billing-portal.ts, upgrade-checkout.ts, new-features.ts), never
     // fanned out; its portal_url or checkout_url is redacted from the debug line every response gets.
     eventEmitter.emit('workspace:raw-response', response);
     return true;
