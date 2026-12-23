@@ -129,6 +129,7 @@ const UNSCOPED = new Map([
   ['PushTargetRegistered', "only ever the answer to the requesting member, naming its own device"],
   ['PushTargetUnregistered', "only ever the answer to the requesting member, naming its own device"],
   ['PushUnavailable', 'the answer to the requesting member that it gets no push, and why'],
+  ['NewFeatures', 'only ever the answer to the requesting account; whether it is still to be shown the current What\'s new set'],
   ['SignInSettings', 'only ever the answer to the requesting member (never fanned out); whether sign-in needs a human check is public anyway'],
   ['BillingPortal', 'only ever the answer to the requesting member, after the kernel admits them (never fanned out); its URL is a bearer link to the subscription'],
   ['UpgradeCheckout', 'only ever the answer to the requesting member, after the kernel admits them (never fanned out); its URL is the Checkout that member pays at'],

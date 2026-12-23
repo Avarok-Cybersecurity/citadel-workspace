@@ -67,6 +67,8 @@ pub mod group_chat;
 mod group_chat_tests;
 pub mod ice;
 pub mod messaging_trust;
+/// The "What's new" announcement set's version, shown once per account.
+pub mod new_features;
 /// The metadata keys behind a node's tabs and time zone, and what each may hold.
 pub mod node_tabs;
 /// A request frame's optional id, and the digest its answer is named by.
@@ -420,6 +422,12 @@ pub enum WorkspaceProtocolRequest {
     UnregisterPushTarget {
         device_id: String,
     },
+
+    // ========== What's new ==========
+    /// Whether this account is still to be shown the current "What's new" set
+    /// (`new_features::NEW_FEATURES_VERSION`). Answered `NewFeatures`, and claims it: the account's
+    /// next ask, from any session or device, is answered `show_update: false` until the set changes.
+    ClaimNewFeatures,
 
     // ========== Sign-in ==========
     /// Read this workspace's sign-in settings (`sign_in::SignInSettings`). Any member may read
@@ -879,6 +887,12 @@ pub enum WorkspaceProtocolResponse {
         #[ts(type = "bigint")]
         request_id: u64,
         digest: String,
+    },
+
+    /// The answer to `ClaimNewFeatures`, to the caller alone: `true` only to the first ask of this
+    /// account since the "What's new" set changed.
+    NewFeatures {
+        show_update: bool,
     },
 
     /// This workspace's sign-in settings, as stored now.
