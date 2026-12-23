@@ -10,7 +10,7 @@
  * through the page's real recordOpen, store and hook.
  */
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, act, within } from '@testing-library/react';
+import { render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -124,10 +124,15 @@ describe('Files, and the files opened last under it', () => {
     const path: string = fresh('Q3.docx');
     await opened(ME, DANA, path);
     await userEvent.click(await screen.findByRole('button', { name: "Q3.docx, Dana E's files" }));
-    const where: string = screen.getByTestId('where').textContent ?? '';
-    expect(where.startsWith('/workspace?')).toBe(true);
-    const params: URLSearchParams = new URLSearchParams(where.slice(where.indexOf('?')));
-    expect(params.get('section')).toBe('files');
+    // The row navigates once mayLeaveEditor has answered, which can be after the click resolves:
+    // reading the location at once saw the starting URL on a loaded runner (#542).
+    const params: URLSearchParams = await waitFor((): URLSearchParams => {
+      const where: string = screen.getByTestId('where').textContent ?? '';
+      expect(where.startsWith('/workspace?')).toBe(true);
+      const search: URLSearchParams = new URLSearchParams(where.slice(where.indexOf('?')));
+      expect(search.get('section')).toBe('files');
+      return search;
+    });
     expect(parseFileManagerLocation(params)).toMatchObject({ storage: { kind: 'peer', cid: 4n }, path, recent: false });
   });
 

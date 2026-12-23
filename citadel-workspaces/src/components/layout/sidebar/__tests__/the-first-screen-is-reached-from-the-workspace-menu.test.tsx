@@ -7,7 +7,7 @@
  * live list (the connection manager), the tab's selection (IndexedDB), the toast.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -49,8 +49,8 @@ describe('the workspace menu', () => {
     render(<MemoryRouter initialEntries={['/workspace']}><ConfirmDialogProvider><WorkspaceSwitcher workspaceName="Tidewater Labs" /><Where /></ConfirmDialogProvider></MemoryRouter>);
     await userEvent.click(screen.getByTestId('workspace-switcher'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'All workspaces and accounts' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/');
-    expect(screen.getByTestId('where').textContent).toBe('/');
+    // Guarded navigation lands after the event that asked for it (mayLeaveEditor awaits first): #542.
+    await waitFor((): void => { expect(screen.getByTestId('where').textContent).toBe('/'); });
     expect(cleared.count).toBe(1);
     expect(toasts.map((t) => t.title)).toContain('You are still signed in');
     // No confirmation stands in the way: nothing is lost by leaving.

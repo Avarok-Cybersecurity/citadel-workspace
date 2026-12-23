@@ -9,7 +9,7 @@
  * the stores, the reader and the handler are the real ones.
  */
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -118,7 +118,8 @@ describe('the agent reconnecting to the server', () => {
   it('sends the account to sign-in when the agent gives up', async () => {
     renderApp();
     await wire({ ServerReconnectFailed: { cid: 42n, reason: 'session expired', request_id: null } });
-    expect(screen.getByTestId('where').textContent).toBe('/?account=alice&server=bench.work.avarok.net');
+    // Guarded navigation lands after the event that asked for it (mayLeaveEditor awaits first): #542.
+    await waitFor((): void => { expect(screen.getByTestId('where').textContent).toBe('/?account=alice&server=bench.work.avarok.net'); });
   });
 
   it('ignores another session', async () => {
