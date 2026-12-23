@@ -68,6 +68,9 @@ test('what an agent is built from moves its version', () => {
     'citadel-protocol/citadel_proto/src/lib.rs',
     'citadel-protocol/citadel_user/src/backend/mod.rs',
     'citadel-workspace-internal-service/src/main.rs',
+    // Root crates the native agent compiles (check-wasm-source-lists-are-complete holds the list to cargo).
+    'citadel-workspace-types/src/lib.rs',
+    'citadel-support-signature/src/lib.rs',
     'packaging/windows/agent.wxs',
   ]) assert.ok(isAgentChange(path), path);
 });
