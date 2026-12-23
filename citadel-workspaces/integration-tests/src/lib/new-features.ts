@@ -9,12 +9,15 @@ const LOOK_EVERY_MS: number = 250;
 /**
  * Presses Skip on the slideshow in `modal`. A slideshow that leaves on its own while the press is
  * under way (the test reloaded the page: it is claimed when drawn, so it does not come back) has
- * been answered; one still on screen after a failed press is a failure.
+ * been answered, and so has one whose page closed (the test finished while the handler ran; asking
+ * the closed page threw after the test had passed, failing test:member-mgmt on 0222f9beb); one
+ * still on screen after a failed press is a failure.
  */
 export async function skipSlideshow(modal: Locator): Promise<void> {
   try {
     await modal.getByTestId('slideshow-skip').click({ timeout: SKIP_WITHIN_MS });
   } catch (error: unknown) {
+    if (modal.page().isClosed()) return;
     if (await modal.isVisible()) throw error;
   }
 }

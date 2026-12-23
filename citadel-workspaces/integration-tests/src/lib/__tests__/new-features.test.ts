@@ -10,9 +10,16 @@ import { describe, expect, it } from 'vitest';
 import type { Locator, Page } from 'playwright';
 import { skipSlideshow, visibleAnsweringNewFeatures } from '../new-features.js';
 
-function modal(press: () => Promise<void>, stillShown: boolean): Locator {
+// `pageClosed` defaults to false: every case but one is about a page that stays open.
+function modal(press: () => Promise<void>, stillShown: boolean, pageClosed: boolean = false): Locator {
+  // A closed page answers every question by throwing, as Playwright's does.
+  const closed = (): never => { throw new Error('locator.isVisible: Target page, context or browser has been closed'); };
   const skip = { click: press } as unknown as Locator;
-  return { getByTestId: (): Locator => skip, isVisible: async (): Promise<boolean> => stillShown } as unknown as Locator;
+  return {
+    getByTestId: (): Locator => skip,
+    isVisible: async (): Promise<boolean> => (pageClosed ? closed() : stillShown),
+    page: (): Page => ({ isClosed: (): boolean => pageClosed }) as unknown as Page,
+  } as unknown as Locator;
 }
 
 const fails = (): Promise<void> => Promise.reject(new Error('locator.click: Timeout 10000ms exceeded'));
@@ -26,6 +33,10 @@ describe('skipSlideshow', () => {
 
   it('is done when the slideshow left on its own while Skip was pressed', async () => {
     await expect(skipSlideshow(modal(fails, false))).resolves.toBeUndefined();
+  });
+
+  it('is done when the page closed while Skip was pressed', async () => {
+    await expect(skipSlideshow(modal(fails, false, true))).resolves.toBeUndefined();
   });
 
   it('fails when Skip could not be pressed and the slideshow is still there', async () => {
