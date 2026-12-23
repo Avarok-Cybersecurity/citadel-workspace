@@ -3194,10 +3194,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Two shards, where there were three: each shard pays ~8 minutes of setup (download, load and
-        # start the stack, Chromium) and the suite was ~32 minutes of specs over the three in run
-        # 47822819124 (14.3 in the slowest). Two is ~16 each, a shard under ~25 minutes all told.
-        shard: [1, 2]
+        # Three shards. Each pays ~8 minutes of setup (download, load and start the stack, Chromium).
+        # Two were enough when the suite was ~32 minutes of specs (run 47822819124). By December it was
+        # ~50: master's shard 1/2 ran 26.8-31.9 minutes against its 35-minute global timeout, and two
+        # more specs carried it over (PR #519, interrupted at 35 minutes with 99 passed). Three is
+        # ~17 each.
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -3287,8 +3289,8 @@ jobs:
           df -h
       - name: Run Playwright Tests
         # See Run Integration Tests: a step budget keeps the report upload and the
-        # log dump alive when a shard hangs. Observed maximum 14.3 minutes as a
-        # third of the suite; a half is ~16, so 40 here and 35 for Playwright.
+        # log dump alive when a shard hangs. A third of the suite is ~17 minutes
+        # (December 2026); 40 here and 35 for Playwright leave room for retries.
         #
         # `--global-timeout` (35 min) sits UNDER that budget. When the runner
         # kills the step, Playwright dies before its json reporter's onEnd, so
@@ -3306,7 +3308,7 @@ jobs:
           # silently won.
           WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
           INTERNAL_SERVICE_PORT: '12345'
-        run: npx playwright test --shard=${{ matrix.shard }}/2 --global-timeout=2100000
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=2100000
         working-directory: citadel-workspaces/integration-tests
 
       # `if: always()`, because a retry-pass EXITS ZERO. This step exists for the
