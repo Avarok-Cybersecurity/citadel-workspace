@@ -153,9 +153,10 @@ rustls's server takes the first group in the *client's* list that it supports
 | Agent loopback (wss bridge, WebTransport) | `[X25519MLKEM768]` | Let's Encrypt / cert-hash ECDSA |
 | Agent → control plane | `[X25519MLKEM768]` (unchanged) | web PKI |
 
-All of these are TLS 1.3 only. The process default that third-party HTTPS uses (the updater's
-GitHub and sigstore reads, Turnstile's siteverify) stays X25519MLKEM768-first with a classical
-fallback: those peers are neither ours nor Cloudflare (Q8).
+All of these are TLS 1.3 only. Third-party HTTPS (the updater's GitHub and sigstore reads,
+Turnstile's siteverify, the external-IP lookup) offers X25519MLKEM768 first with a classical
+fallback, through `pq_tls::third_party_client()`: those peers are neither ours nor Cloudflare
+(Q8). No link of ours ever uses that list.
 
 The gate is the version gate itself: PATCH 17 → 18 and `OLDEST_PEER_PROTOCOL_VERSION` 0.12.10 →
 0.12.18. A node before 0.12.18 runs ring, whose only groups are X25519, P-256 and P-384
@@ -209,5 +210,6 @@ handshake where TLS does. Testers always upgrade.
 - **Larger first flights**: an ML-KEM key share spreads a QUIC Initial over two datagrams; watch
   the P2P suite on hole-punched paths.
 - **CI clients**: Playwright's WebKit and any system TLS used against the agent must offer ML-KEM.
-- **Q8 (open):** third-party HTTPS (GitHub releases, sigstore, Turnstile) keeps a classical
-  fallback. Make it PQ-only too?
+- **Q8 (decided 2026-12-23):** the owner's answer is hybrid first, with a classical fallback for
+  third-party HTTPS only (GitHub updates, sigstore, Turnstile, IP lookup). Our own links stay
+  PQ-only as built. `THIRD_PARTY` in `pq_tls.rs` is the only list with classical groups.
