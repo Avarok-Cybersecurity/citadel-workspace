@@ -11,7 +11,7 @@ import type { CallTransport } from '../../call-transport';
 import type { LinkVerdict } from '../../congestion';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { MEDIA_WIRE_VERSION } from '../../call-constants';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from '../../__tests__/no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from '../../__tests__/no-call-health';
 
 export const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 export const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -39,7 +39,7 @@ export function harness(): Harness {
   const timers: Array<() => void> = [];
   const transport: CallTransport = { openSession, closeSession: vi.fn().mockResolvedValue(undefined), sendFrame: vi.fn(), sendSignal };
   const manager: CallManager = new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport, selfCid: ME, capabilities: CAPS, now: () => 0,
     schedule: (fn: () => void) => { timers.push(fn); return (): void => undefined; },
     onStateChanged: () => undefined, resolvePeerName: (cid: bigint) => `peer-${cid}`,

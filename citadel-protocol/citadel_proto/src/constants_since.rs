@@ -146,6 +146,19 @@ pub const SWAP_SINCE: (u8, u8, u8) = (0, 12, 16);
 /// and its pairs keep the pre-v3 behaviour.
 pub const P2P_RESUME_SINCE: (u8, u8, u8) = (0, 12, 16);
 
+/// Volunteer peer relaying (docs/plans/network-topology/VOLUNTEER-RELAY.md): `VolunteerAdvert`,
+/// the tunnel messages, `PathOffer.peer_relay_capable` and `PairFeasibility.peer_relay`. A
+/// volunteer forwards only when requester, volunteer and target are all at or above it, and a
+/// peer below it is never sent any of it. Above this build's own version on purpose: the tenant
+/// policy already enables `PathKind::PeerRelay`, so this gate is the only thing between today and
+/// activation, and it opens only in the release that ships server, agent and SDK together (V13).
+pub const PEER_RELAY_SINCE: (u8, u8, u8) = (0, 12, 18);
+
+/// A WebRTC pair on a direct route keeps a relay-only route warm beside it, which replaces the
+/// direct one at once when it is lost (`state_container::live_standby`). Opens in the release
+/// that opens volunteer relaying, and only with it.
+pub const WEBRTC_STANDBY_SINCE: (u8, u8, u8) = PEER_RELAY_SINCE;
+
 /// P2P pairs exchange their link-manager modes on the coordination endpoint before any path work
 /// (`link::p2p::agree`).
 pub const LINK_MODE_SINCE: (u8, u8, u8) = (0, 12, 4);

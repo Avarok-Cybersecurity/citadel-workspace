@@ -3,7 +3,7 @@
  * given its geometry and how it is drawn now (on the chosen peer's path for this tab, draining
  * after a switch, dimmed beside the path).
  */
-import { CLASS_COPY, KIND_COPY, NAT_COPY } from '@/lib/network-path/copy';
+import { CLASS_COPY, KIND_COPY, reachCopy } from '@/lib/network-path/copy';
 import { CARD, edgeGeometry, placeNodes, type Point, type Size } from '@/lib/network-path/layout';
 import type { GraphNode, TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import type { TopologyFlowEdge } from './TopologyEdgeLine';
@@ -21,7 +21,7 @@ export interface FlowInput {
 }
 
 function nodeLabel(n: GraphNode, onPath: boolean, cls: TrafficClass): string {
-  const parts: string = `${n.label}, ${KIND_COPY[n.kind]}, ${NAT_COPY[n.nat_behaviour].label}`;
+  const parts: string = `${n.label}, ${KIND_COPY[n.kind]}, ${reachCopy(n).label}`;
   const path: string = onPath ? `, on the ${CLASS_COPY[cls].label} path` : '';
   return `${parts}${path}${n.kind === 'peer' ? '. Press Enter to show this peer\'s paths' : ''}`;
 }

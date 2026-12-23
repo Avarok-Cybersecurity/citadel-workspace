@@ -21,7 +21,7 @@ import type { CallTransport } from '../call-transport';
 import type { WireFrame } from '../frame-codec';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { CALL_KIND_AUDIO, CALL_TRACK_AUDIO } from '@/types/p2p-commands';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from './no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -36,7 +36,7 @@ function harness(): Harness {
   const sendFrame: Mock = vi.fn();
   const transport: CallTransport = { openSession, closeSession: vi.fn().mockResolvedValue(undefined), sendFrame, sendSignal };
   const manager: CallManager = new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport, selfCid: 1n, capabilities: CAPS, now: () => 0,
     schedule: () => (): void => undefined,
     onStateChanged: () => undefined, resolvePeerName: (cid: bigint) => `peer-${cid}`, onKeyframeRequested: () => undefined,

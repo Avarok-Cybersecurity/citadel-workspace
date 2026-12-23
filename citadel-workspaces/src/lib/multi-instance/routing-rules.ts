@@ -139,6 +139,10 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   // session's would.
   'NetworkTopologyNotification',
   'PathSelectionNotification',
+  // cid = the volunteering session a tunnel through it opened or closed for. Unsolicited
+  // (request_id null): without cid routing no tab would show "Helping N peers", or another
+  // session's would. The peers inside `between` must never be read as the route.
+  'VolunteerTunnelNotification',
 ]);
 
 /**

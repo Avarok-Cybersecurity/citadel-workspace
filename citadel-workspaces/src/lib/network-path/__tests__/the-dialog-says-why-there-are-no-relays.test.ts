@@ -38,8 +38,8 @@ describe('the dialog says why there are no relays', () => {
       .toBe('Relays unavailable: the workspace refused the request (not a member, 0 s ago)');
   });
 
-  it('never asked', () => {
-    expect(text(NO_RELAYS, null)).toBe('Relays unavailable: none listed, and this window has not asked the workspace for them.');
+  it('not answered yet: the dialog is asking', () => {
+    expect(text(NO_RELAYS, null)).toBe('Relays unavailable: none listed yet. Asking the workspace for this session\'s relays…');
   });
 
   it('given, but the agent lists none', () => {

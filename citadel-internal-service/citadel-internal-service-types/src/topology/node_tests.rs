@@ -26,4 +26,9 @@ fn nat_behaviour_summarises_the_nat_class() {
         NatBehaviour::Symmetric
     );
     assert_eq!(NatBehaviour::of(None), NatBehaviour::Unknown);
+    assert_eq!(
+        of(nat(Ip::Unpredictable, Port::Unpredictable)),
+        NatBehaviour::Unknown,
+        "unidentified is not symmetric"
+    );
 }

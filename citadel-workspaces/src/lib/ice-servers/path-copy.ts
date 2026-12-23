@@ -10,6 +10,7 @@ export const CONNECTION_PATH_COPY: Readonly<Record<P2pPathReport, string>> = {
   direct: 'Direct',
   turn: 'Relayed via a TURN relay',
   server_relay: 'Via workspace server',
+  peer_relay: 'Via a workspace member',
 };
 
 export function connectionPathLabel(path: P2pPathReport | null): string | null {

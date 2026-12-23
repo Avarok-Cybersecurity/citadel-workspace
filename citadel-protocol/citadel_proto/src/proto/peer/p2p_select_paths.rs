@@ -2,7 +2,11 @@
 //! plan's facts fixed at the key exchange, the class of the current path, and the candidates
 //! reachable from it (split from `p2p_select_driver`).
 
-use citadel_types::proto::{PathHealth, PathMeasurement, PathView, RankedPath, TrafficClass};
+use citadel_types::proto::volunteer::{volunteer_view, TunnelRoute};
+use citadel_types::proto::{
+    volunteer_beats_relay, volunteer_beats_turn, PathClasses, PathHealth, PathMeasurement,
+    PathSwitchConfig, PathView, RankedPath, TrafficClass,
+};
 
 use super::p2p_outcome::{PathAttemptOutcome, PathStage};
 use super::p2p_path::{P2pPath, P2pPathStatus};
@@ -41,6 +45,7 @@ pub(crate) fn current_path(
     match status.path {
         P2pPath::Direct => RankedPath::Direct,
         P2pPath::ServerRelay => RankedPath::ServerRelay,
+        P2pPath::PeerRelay => RankedPath::Volunteer,
         P2pPath::Turn => match relay_priority {
             Some(p) => RankedPath::of_turn_relay(Some(p)),
             None => facts.turn.unwrap_or(RankedPath::CloudflareTurn),
@@ -86,6 +91,99 @@ pub(crate) fn reachable(
             Some(turn) => vec![view(turn, health(PathStage::Turn))],
             None => Vec::new(),
         },
-        RankedPath::Volunteer => Vec::new(),
+        // Back to TURN, make-before-break, when the volunteer must be left (§2.7).
+        RankedPath::Volunteer => match facts.turn.filter(|_| movable) {
+            Some(turn) => vec![view(turn, health(PathStage::Turn))],
+            None => Vec::new(),
+        },
+    }
+}
+
+fn is_turn(path: RankedPath) -> bool {
+    matches!(path, RankedPath::OwnedRelay | RankedPath::CloudflareTurn)
+}
+
+/// `others` with the route held through a volunteer, when the server's plan permits `traffic` on
+/// it (`plan`: its classes on PeerRelay): from the server relay, where an upgrade's PeerRelay
+/// stage takes it, and from TURN when the pair carries sideways moves (`movable`), where a move
+/// takes it make-before-break (§2.7). Never from Direct, which no volunteer beats on cost.
+pub(crate) fn with_volunteer(
+    mut others: Vec<PathView>,
+    current: RankedPath,
+    route: Option<&TunnelRoute>,
+    plan: PathClasses,
+    traffic: TrafficClass,
+    movable: bool,
+) -> Vec<PathView> {
+    if current == RankedPath::ServerRelay || (is_turn(current) && movable) {
+        others.extend(route.and_then(|route| volunteer_view(route, plan, traffic)));
+    }
+    others
+}
+
+/// Whether to leave the current path for the held route through a volunteer on its measure alone:
+/// an established move, which does not wait for opportunistic upgrades. Off the server relay
+/// against the relay's lower bound (`volunteer_beats_relay`); off a working TURN route against
+/// that route's own measure (`volunteer_beats_turn`). Never against a pin of the class, and only
+/// for a route that works; `route` is only ever offered from those two paths (`with_volunteer`).
+pub(crate) fn established_volunteer(
+    current: &PathView,
+    pin: Option<RankedPath>,
+    route: Option<&PathView>,
+    c2s_srtt: Option<std::time::Duration>,
+    cfg: &PathSwitchConfig,
+) -> bool {
+    let Some(v) = route.filter(|v| v.health == PathHealth::Working && pin.is_none()) else {
+        return false;
+    };
+    match current.path {
+        RankedPath::ServerRelay => volunteer_beats_relay(&v.measurement, c2s_srtt, cfg),
+        turn if is_turn(turn) => {
+            current.health == PathHealth::Working
+                && volunteer_beats_turn(&v.measurement, &current.measurement, turn, cfg)
+        }
+        _ => false,
+    }
+}
+
+/// The move selection may act on: a move onto the route through a volunteer waits until both
+/// ends want it (`takes_stage`), and meanwhile the connection keeps the path it is on.
+pub(crate) fn agreed_move(wanted: Option<RankedPath>, takes_stage: bool) -> Option<RankedPath> {
+    wanted.filter(|to| *to != RankedPath::Volunteer || takes_stage)
+}
+
+#[cfg(test)]
+#[path = "p2p_select_volunteer_tests.rs"]
+mod volunteer_tests;
+
+#[cfg(test)]
+#[path = "p2p_select_volunteer_turn_tests.rs"]
+mod volunteer_turn_tests;
+
+/// What selection saw of a route through a volunteer, coarsely, for the `citadel::volunteer`
+/// log: logged when it changes, with the measurements of that moment.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct VolunteerTrace {
+    pub(crate) on: RankedPath,
+    pub(crate) movable: bool,
+    pub(crate) held: bool,
+    pub(crate) held_measured: bool,
+    pub(crate) current_measured: bool,
+    pub(crate) wanted: Option<RankedPath>,
+    pub(crate) both_want: bool,
+}
+
+impl VolunteerTrace {
+    /// Logs `self` when it differs from `last`, and remembers it.
+    pub(crate) fn log_change(
+        self,
+        last: &mut Option<Self>,
+        current: &PathMeasurement,
+        held: Option<&PathMeasurement>,
+    ) {
+        if self.held && *last != Some(self) {
+            log::debug!(target: crate::proto::peer::volunteer::LOG_TARGET, "Selection with a held route: {self:?}; on {current:?}, held {held:?}");
+        }
+        *last = Some(self);
     }
 }

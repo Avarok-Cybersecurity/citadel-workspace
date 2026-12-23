@@ -6,6 +6,7 @@ use crate::error::NetworkError;
 use crate::proto::misc::datagram_backlog::DatagramBacklog;
 use crate::proto::outbound_sender::UnboundedSender;
 use crate::proto::packet::{packet_flags, packet_sizes};
+use crate::proto::remote::Ticket;
 use bytes::BytesMut;
 use citadel_io::{error, ErrorCode};
 use citadel_types::crypto::SecurityLevel;
@@ -33,6 +34,10 @@ pub struct OutboundUdpSender {
     dropped: Arc<AtomicU64>,
     backlog: Arc<DatagramBacklog>,
     pub(crate) needs_manual_ka: bool,
+    /// The peer connection this channel belongs to, set when it is made a [`UdpChannel`].
+    ///
+    /// [`UdpChannel`]: crate::proto::peer::channel::UdpChannel
+    pub(crate) connection_id: Option<Ticket>,
 }
 
 impl OutboundUdpSender {
@@ -57,7 +62,17 @@ impl OutboundUdpSender {
             dropped,
             backlog: Arc::default(),
             needs_manual_ka,
+            connection_id: None,
         }
+    }
+
+    /// The P2P connection whose datagrams this sends ([`DisconnectToken::connection_id`]); `None`
+    /// for the C2S channel. A channel of a connection that has since been replaced under the same
+    /// peer CID names the old one.
+    ///
+    /// [`DisconnectToken::connection_id`]: crate::proto::disconnect_tracker::DisconnectToken
+    pub fn connection_id(&self) -> Option<Ticket> {
+        self.connection_id
     }
 
     /// Enqueues one datagram payload. Fails fast if it cannot fit in a datagram at the current

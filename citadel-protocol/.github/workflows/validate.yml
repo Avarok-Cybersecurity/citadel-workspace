@@ -504,10 +504,16 @@ jobs:
           # support chromium on ubuntu26.04-x64"); 24.04 is the newest release it supports.
           - os: ubuntu-24.04
             engines: chromium firefox
+            forwarder: chromium firefox
           # Playwright's Linux WebKit gives a worker no navigator.storage, so no OPFS at all
           # (every OPFS case failed so on ubuntu-24.04); the macOS build is the one Safari ships.
+          # The forwarder's WebRTC test needs ICE candidates, and WebKit on the hosted macOS
+          # runner gathers none of its own (its first offer never completed, run 50690817939), so
+          # this row gives it a TURN server: coturn from the relays' pinned source (ci/coturn-macos.sh).
           - os: macos-latest
             engines: webkit
+            forwarder: webkit
+            turn: true
     name: browser account stores (${{ matrix.engines }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -531,13 +537,26 @@ jobs:
           npm ci
           read -ra engines <<< "$ENGINES"
           npx playwright install --with-deps "${engines[@]}"
+      # Docker is not on the hosted macOS runner, which is why coturn is built here rather than
+      # run from the CI image mirror; this line keeps that a recorded fact, not a belief.
+      - name: A TURN server for a browser that gathers no candidate of its own
+        if: ${{ matrix.turn }}
+        run: |
+          command -v docker || echo "docker: absent on this runner"
+          brew list libevent >/dev/null 2>&1 || brew install libevent
+          ci/coturn-macos.sh "$RUNNER_TEMP/coturn"
+          ci/turn-for-browser-tests.sh "$RUNNER_TEMP/coturn" "$RUNNER_TEMP/turn" >> "$GITHUB_ENV"
       - name: Browser store tests
         env:
           ENGINES: ${{ matrix.engines }}
+          FORWARDER_ENGINES: ${{ matrix.forwarder }}
         # Absolute: the driver resolves Playwright with createRequire, which refuses a relative path.
         run: |
           read -ra engines <<< "$ENGINES"
           ci/browser-store-test.sh "$GITHUB_WORKSPACE/citadel_user/tests/browser/package.json" "${engines[@]}"
+      - name: What the TURN server saw
+        if: ${{ failure() && matrix.turn }}
+        run: tail -100 "$RUNNER_TEMP/turn/turnserver.log" "$RUNNER_TEMP/turn/turnserver.out" || true
       # A crashed page leaves only "Target crashed" in the log: macOS keeps the browser's own report.
       - name: The browser's crash reports
         if: failure() && runner.os == 'macOS'
@@ -815,6 +834,58 @@ jobs:
         timeout-minutes: 30
         run: docker compose -f ./docker/wasm_p2p.yml up --build --abort-on-container-exit --exit-code-from wasm_tests
 
+  # The three-node NAT lab (docker/nat_lab, VOLUNTEER-RELAY.md VR6): A and C behind their own
+  # symmetric NAT routers on separate networks, B public. A call starts on TURN, moves through B,
+  # and returns to TURN when B stops volunteering; the run without a volunteer is the negative
+  # control and must stay on TURN. Timing-sensitive, so a GitHub-hosted runner, never the Mac.
+  nat_lab:
+    name: NAT lab, three nodes
+    needs: [static_gates, clippy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - name: Maximize build space
+        uses: jlumbroso/free-disk-space@v1.3.1
+      - name: Build the lab image (and run the judge's tests)
+        timeout-minutes: 40
+        run: docker build -t localhost/citadel-nat-lab -f docker/nat_lab/Dockerfile .
+      - name: The release scan refuses the lab binary
+        run: |
+          docker create --name nat-lab-binary localhost/citadel-nat-lab
+          docker cp nat-lab-binary:/usr/local/bin/nat_lab "$RUNNER_TEMP/nat_lab"
+          docker rm nat-lab-binary
+          if node ci/wasm-test-surface.mjs --native "$RUNNER_TEMP/nat_lab"; then
+            echo "::error::the release scan passed a nat-lab binary"
+            exit 1
+          fi
+      - name: A call moves through the volunteer and back to TURN
+        id: volunteer
+        timeout-minutes: 15
+        env:
+          LAB_MODE: volunteer
+        run: docker compose -f docker/nat_lab/compose.yml up --abort-on-container-exit --exit-code-from a
+      - name: Lab logs (volunteer)
+        if: ${{ !cancelled() }}
+        env:
+          LAB_MODE: volunteer
+        run: |
+          docker compose -f docker/nat_lab/compose.yml logs --no-color server router_a router_c b c | tail -n 400
+          docker compose -f docker/nat_lab/compose.yml down -v
+      - name: Without a volunteer the call stays on TURN
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        env:
+          LAB_MODE: no-volunteer
+        run: docker compose -f docker/nat_lab/compose.yml up --abort-on-container-exit --exit-code-from a
+      - name: Lab logs (no volunteer)
+        if: ${{ !cancelled() }}
+        env:
+          LAB_MODE: no-volunteer
+        run: |
+          docker compose -f docker/nat_lab/compose.yml logs --no-color server router_a router_c b c | tail -n 400
+          docker compose -f docker/nat_lab/compose.yml down -v
+
   # What a user gets: an empty project per published crate, with no lock file and none of our
   # patches, on the oldest Rust we support and on today's stable. Everything above builds from the
   # committed Cargo.lock, so 0.14.0 could stop compiling for every user with all of it green.
@@ -868,6 +939,7 @@ jobs:
       - citadel_sdk_release
       - coverage
       - docker
+      - nat_lab
       - consumers
     runs-on: ubuntu-latest
     timeout-minutes: 5

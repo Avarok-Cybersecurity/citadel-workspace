@@ -101,6 +101,7 @@ there is judged as sampled and named.
 | `check-committed-bindings-match-the-rust.mjs` | The committed ts-rs bindings must be what the Rust types generate. |
 | `check-compose-up-keeps-the-exit-status.mjs` | A foreground `docker compose up` must fail when the container it runs fails. |
 | `check-connect-in-progress-matches-the-agent.mjs` | The UI's "already connecting" test must match what the agent actually sends. |
+| `check-coturn-pins-agree.mjs` | The coturn the browser tests build on macOS is the coturn the relays run. |
 | `check-crate-coverage.mjs` | Fails if a Cargo workspace member has no cargo-fmt, cargo-clippy or test job. |
 | `check-customer-terms-version-parity.mjs` | The Customer Terms version is declared in the crate (the SSOT, beside the text) and carried by the control-plane Worker, which refuses a creation that accepted any other version. |
 | `check-deploy-order.mjs` | The deploy workflow refuses a site deploy before it releases the agent, never after (scripts/lib/deploy-order.mjs has the rules and their reason). |
@@ -149,6 +150,7 @@ there is judged as sampled and named.
 | `check-lockfiles-are-complete.mjs` | Every tracked Cargo.lock is complete for its manifests: `cargo metadata --locked` resolves it without wanting to write it. |
 | `check-log-arguments-are-cheap-in-rust.mjs` | Work whose only consumer is a log line must be behind `log_enabled!`. |
 | `check-mac-runner-is-fork-safe.mjs` | No fork's pull request can run on the self-hosted Mac runners. |
+| `check-media-selects-by-id.mjs` | The agent's media code chooses a channel, a session or a window by its identity, in one place each. |
 | `check-message-storage-has-one-owner.mjs` | A room's message keys are built in exactly one module. |
 | `check-modules-match-lockfile.mjs` | The installed node_modules matches package-lock.json, before any gate runs against it. |
 | `check-network-fetches-are-bounded.mjs` | A retry bounds failures. |
@@ -210,6 +212,7 @@ there is judged as sampled and named.
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |
 | `check-wasm-matches-its-source.mjs` | The committed WASM binary must have been built from the committed source. |
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |
+| `check-wasm-ships-no-test-surface.mjs` | No shipped WASM binary may hold a test surface. |
 | `check-wasm-ships-without-names.mjs` | The committed WASM binary must not carry the Rust function names in its "name" section. |
 | `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for. |
 | `check-wire-types-match-the-rust.mjs` | Every Rust type marked for export must have a generated TypeScript file, and every generated file must correspond to one. |

@@ -9,6 +9,7 @@
 import { toast } from 'sonner';
 import { eventEmitter } from '@/lib/event-emitter';
 import type { DeclinedInvite } from '@/lib/call/call-manager-internals';
+import { incompatibleInviteMessage, type IncompatibleInvite } from '@/lib/call/media-wire-mismatch';
 
 /** Asks the provider, which owns starting calls, to end this call and call the caller back. */
 export const CALL_SWITCH_REQUESTED: string = 'call:switch-requested';
@@ -44,6 +45,11 @@ export function busyNotice(declined: DeclinedInvite, choices: BusyNoticeChoices)
 /** The choices a tab's call runtime offers: end through its manager, switch through the provider. */
 export function busyNoticeChoices(endCurrent: () => void): BusyNoticeChoices {
   return { endCurrent, switchTo: (declined: DeclinedInvite): void => eventEmitter.emit<DeclinedInvite>(CALL_SWITCH_REQUESTED, declined) };
+}
+
+/** An invite this end declined because the two speak different media wire versions. */
+export function announceIncompatibleInvite(invite: IncompatibleInvite): void {
+  toast(incompatibleInviteMessage(invite));
 }
 
 export function announceDeclinedWhileBusy(declined: DeclinedInvite, choices: BusyNoticeChoices): void {

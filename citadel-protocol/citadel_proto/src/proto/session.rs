@@ -125,6 +125,13 @@ use zerocopy::AsBytes;
 // Defines the primary structure which wraps the inner device
 //define_outer_struct_wrapper!(HdpSession, HdpSessionInner);
 
+/// A session held without keeping it alive ([`CitadelSession::as_weak`]).
+#[cfg(all(feature = "multi-threaded", not(target_arch = "wasm32")))]
+pub(crate) type WeakSession<R, T> = std::sync::Weak<CitadelSessionInner<R, T>>;
+/// A session held without keeping it alive ([`CitadelSession::as_weak`]).
+#[cfg(any(not(feature = "multi-threaded"), target_arch = "wasm32"))]
+pub(crate) type WeakSession<R, T> = std::rc::Weak<CitadelSessionInner<R, T>>;
+
 /// Allows a connection stream to be worked on by a single worker
 #[derive(Clone)]
 pub struct CitadelSession<R: Ratchet, T: PlatformOps> {

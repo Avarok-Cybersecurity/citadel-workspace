@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { skipNewFeaturesWhenShown } from './new-features.js';
 
 /**
  * Wait for the app to finish leaving the registration wizard.
@@ -20,6 +21,7 @@ import type { Page } from 'playwright';
  * that, so this must not throw.
  */
 export async function waitForRegistrationToSettle(page: Page, onRecoveryPhrase?: (words: string[]) => void): Promise<void> {
+  await skipNewFeaturesWhenShown(page);
   const navWait = Date.now();
   const navigated = await walkPostRegistrationSteps(page, onRecoveryPhrase);
   if (!navigated) {

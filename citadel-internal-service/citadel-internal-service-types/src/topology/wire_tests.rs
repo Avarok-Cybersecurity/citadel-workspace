@@ -91,6 +91,7 @@ pub(super) fn sample() -> LiveNetworkTopology<LinkWeight> {
     my_node.outbound_edges.push(edge(me, relay));
     LiveNetworkTopology {
         schema_version: TOPOLOGY_SCHEMA_VERSION,
+        agent_instance: 7,
         seq: 7,
         my_node,
         nodes: vec![node(relay, NodeKind::Transformer, "Avarok relay 1"), peer()],

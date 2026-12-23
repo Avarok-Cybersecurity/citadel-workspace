@@ -130,3 +130,34 @@ fn a_newer_version_is_at_least() {
         MEDIA_TRANSPORT_OFFER_SINCE
     ));
 }
+
+/// Volunteer relaying stays inert until the release that ships all of it (V13). Raising
+/// `PATCH_VERSION` to 18 fails this on purpose: that release must decide, here, that the server,
+/// agent and SDK halves are all in it.
+#[cfg(not(feature = "nat-lab"))]
+#[test]
+fn volunteer_relaying_is_not_yet_active_in_this_build() {
+    assert!(!protocol_version_at_least(
+        Some(*PROTOCOL_VERSION),
+        PEER_RELAY_SINCE
+    ));
+    assert!(protocol_version_at_least(
+        version(0, 12, 18),
+        PEER_RELAY_SINCE
+    ));
+    // 17 shipped without it (ENDED_PAIRS_SINCE), so a 0.12.17 node is never sent a tunnel.
+    assert!(!protocol_version_at_least(
+        version(0, 12, 17),
+        PEER_RELAY_SINCE
+    ));
+}
+
+/// The NAT lab's build is the one build in which volunteer relaying is active.
+#[cfg(feature = "nat-lab")]
+#[test]
+fn the_nat_lab_build_claims_the_volunteer_relaying_version() {
+    assert!(protocol_version_at_least(
+        Some(*PROTOCOL_VERSION),
+        PEER_RELAY_SINCE
+    ));
+}

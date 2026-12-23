@@ -50,6 +50,9 @@ pub trait DatagramCitadelSocket: ContextRequirements {
     fn needs_manual_ka(&self) -> bool;
 }
 
+/// Where a framed route hands the tunnel frames it receives: its pair's volunteer link.
+pub(crate) type TunnelFrames = citadel_io::tokio::sync::mpsc::Sender<Bytes>;
+
 #[cfg(not(target_family = "wasm"))]
 mod native;
 #[cfg(not(target_family = "wasm"))]
@@ -60,9 +63,15 @@ mod raw;
 mod wasm;
 #[cfg(not(target_family = "wasm"))]
 mod webrtc;
+#[cfg(not(target_family = "wasm"))]
+mod webrtc_framed;
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use native::*;
+#[cfg(all(test, not(target_family = "wasm")))]
+pub(crate) use quic::loopback;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use quic::LinkDemux;
 #[cfg(not(target_family = "wasm"))]
 pub use quic::QuicUdpSocketConnector;
 #[cfg(not(target_family = "wasm"))]

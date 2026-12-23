@@ -30,6 +30,9 @@ exclude = [
     # AFL fuzz harness — its own crate with AFL-instrumented build flags + the `afl` runtime; kept out
     # of the main workspace so it never affects normal builds/CI. Built via `cargo make fuzz`.
     "fuzz",
+    # The NAT lab's node: it builds citadel_sdk with `nat-lab`, a test surface. As a member, Cargo
+    # would unify that feature into every workspace build; kept out, only the lab's own build has it.
+    "nat_lab",
 ]
 
 # Aggressive release optimization. `lto = "fat"` + `codegen-units = 1` let the optimizer inline
@@ -240,5 +243,5 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # WebTransport sign-ins. Go back to wtransport once a release of it carries #331's fix; see
 # native_wt_split_settings_tests.rs. Consumers get it from crates.io and need no patch; these two
 # lines are the same code from its source, and can go once the crates are published.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }

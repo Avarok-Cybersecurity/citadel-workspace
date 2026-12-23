@@ -67,6 +67,13 @@ impl<T> RwLockWasm<T> {
     }
 }
 
+/// A mutex usable in a `static`, as `parking_lot::const_mutex` is natively.
+pub const fn const_mutex<T>(t: T) -> MutexWasm<T> {
+    MutexWasm {
+        inner: std::sync::Mutex::new(t),
+    }
+}
+
 impl<T> MutexWasm<T> {
     /// Creates a new Mutex in an unlocked state ready for use.
     pub fn new(t: T) -> Self {

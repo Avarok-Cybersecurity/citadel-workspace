@@ -55,6 +55,8 @@ export async function serveHarness() {
   // The default look's typefaces (lib/theme/material/look-fonts.ts), so text is measured in them. Only these:
   // the rest of public/ stays unserved here, as it always was, so no scenario reaches an asset it did not before.
   cpSync(resolve(APP_ROOT, 'public', 'fonts', 'celestial'), join(outDir, 'fonts', 'celestial'), { recursive: true });
+  // And the new-features pictures, which the slideshow's skeleton and still-frame checks load for real.
+  cpSync(resolve(APP_ROOT, 'public', 'new-features'), join(outDir, 'new-features'), { recursive: true });
   const server = await preview({ root: HERE, configFile: false, logLevel: 'error', build: { outDir }, preview: { port: 0, strictPort: true, host: '127.0.0.1' } });
   return {
     origin: `http://127.0.0.1:${boundPort(server)}`,

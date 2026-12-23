@@ -193,6 +193,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             from_listener: false,
             route_id: crate::proto::peer::p2p_conn_handler::next_route_id(),
             revival: None,
+            webrtc: false,
         };
 
         // C2S connections don't have simultaneous connect races, so pass implcid=0

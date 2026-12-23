@@ -11,6 +11,7 @@ import { TopBar } from "./sidebar/TopBar";
 import { WorkspaceNav } from "./sidebar/WorkspaceNav";
 import { TermsGate } from "@/components/terms/TermsGate";
 import { CalendarInBackground } from "@/components/calendar/background/CalendarInBackground";
+import { NewFeaturesInBackground } from "@/components/new-features/NewFeaturesInBackground";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
 import { OpenMobileSidebarForSetup } from "./open-mobile-sidebar-for-setup";
 import { PageChangeFocusTarget } from "./page-change-focus-target";
@@ -108,6 +109,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         </div>
       </div>
       <TermsGate />
+      <NewFeaturesInBackground />
       <CalendarInBackground />
     </SidebarProvider>
   );

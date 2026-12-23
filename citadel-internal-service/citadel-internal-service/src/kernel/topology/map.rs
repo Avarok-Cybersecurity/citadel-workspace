@@ -62,6 +62,7 @@ pub(crate) fn warning(warning: SelectWarning) -> PathWarning {
         SelectWarning::PinnedPathFailing => PathWarning::PinnedPathFailing,
         SelectWarning::PinnedPathBelowFloor => PathWarning::PinnedPathBelowFloor,
         SelectWarning::NoWorkingAlternative => PathWarning::NoWorkingAlternative,
+        SelectWarning::WaitingForPeer => PathWarning::WaitingForPeer,
     }
 }
 

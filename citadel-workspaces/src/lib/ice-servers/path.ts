@@ -2,7 +2,7 @@
 import type { PeerPathReport } from '@/types/ice-servers';
 import type { P2pPathReport } from 'citadel-workspace-client-ts';
 
-const PATHS: readonly P2pPathReport[] = ['direct', 'turn', 'server_relay'];
+const PATHS: readonly P2pPathReport[] = ['direct', 'turn', 'server_relay', 'peer_relay'];
 
 /** A relay name is for a chip: an empty or longer one is dropped, not shown cut (the agent caps it at 64). */
 function shownName(value: unknown): string | null {
@@ -27,6 +27,7 @@ export function parsePeerPathReport(value: unknown): PeerPathReport | null {
     const label: string | null = shownName(relay?.label);
     if (label !== null) report.relay = { label, region: shownName(relay?.region) };
   }
+  if (path === 'peer_relay' && typeof v.via === 'bigint') report.via = v.via;
   const rtt: unknown = v.rtt_ms;
   if (typeof rtt === 'number' && Number.isInteger(rtt) && rtt >= 0) report.rtt_ms = rtt;
   return report;

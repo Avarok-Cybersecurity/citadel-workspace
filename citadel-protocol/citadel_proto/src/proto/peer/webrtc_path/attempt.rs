@@ -9,11 +9,13 @@ use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use citadel_wire::udp_traversal::webrtc_types::RtcRole;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
+use netbeam::sync::RelativeNodeType;
 
 use super::candidate::{carry_candidate, CandidateFacts};
 use super::end::{EndSpec, OpenedPath, WebRtcEnd};
 use super::gather::no_path_failure;
 use super::proof::PeerProof;
+use super::prover::CarriedAs;
 use super::signalling::Signalling;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::WEBRTC_READY;
@@ -35,9 +37,42 @@ pub(crate) struct WebRtcAttempt<R: Ratchet, T: PlatformOps> {
     pub(crate) udp_mode: UdpMode,
     pub(crate) security: SessionSecuritySettings,
     pub(crate) peer_proof: PeerProof,
+    pub(crate) carried_as: CarriedAs,
 }
 
 impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
+    /// The attempt a hole punch runs over WebRTC: the initiator of the pair offers.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        session: CitadelSession<R, T>,
+        peer_connection_type: PeerConnectionType,
+        ticket: Ticket,
+        app: NetworkEndpoint,
+        peer_cid: u64,
+        node_type: RelativeNodeType,
+        udp_mode: UdpMode,
+        security: SessionSecuritySettings,
+        peer_proof: PeerProof,
+        carried_as: CarriedAs,
+    ) -> Self {
+        let role = match node_type {
+            RelativeNodeType::Initiator => RtcRole::Initiator,
+            RelativeNodeType::Receiver => RtcRole::Responder,
+        };
+        Self {
+            session,
+            peer_connection_type,
+            ticket,
+            app,
+            peer_cid,
+            role,
+            udp_mode,
+            security,
+            peer_proof,
+            carried_as,
+        }
+    }
+
     /// Runs the attempt on the end `open` gives for what the plan allows, and reports it. ICE
     /// punches and relays in one exchange, so it is one stage: the one whose route it made, or on
     /// failure the one it was allowed to make.
@@ -100,6 +135,7 @@ impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
             role,
             security,
             peer_proof,
+            carried_as,
             udp_mode: _,
         } = self;
         let mut signalling =
@@ -138,6 +174,7 @@ impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
             from_listener: role == RtcRole::Responder,
             security,
             peer_proof,
+            carried_as,
         };
         carry_candidate(session, opened, facts).await?;
         Ok(route)

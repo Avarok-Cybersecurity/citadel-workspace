@@ -143,6 +143,7 @@ pub use p2p::{
     p2p_connect_from_socket, p2p_connect_relayed, p2p_listener_from_relay,
     p2p_listener_from_socket, RelayDialerSocket,
 };
+pub(crate) use p2p::{p2p_connect_over_tunnel, p2p_listener_over_tunnel};
 
 #[cfg(test)]
 #[path = "native_connect_tests.rs"]

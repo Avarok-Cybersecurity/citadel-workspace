@@ -29,6 +29,30 @@ fn a_direct_peer_is_one_measured_free_hop() {
     );
 }
 
+/// A browser's direct route is a WebRTC data channel, and its edge says so. Found live: one was
+/// labelled "UDP (hole-punched)", the QUIC route's name.
+#[test]
+fn a_direct_route_is_named_by_what_carries_it() {
+    let quic = peer(7, RankedPath::Direct, None);
+    let webrtc = PeerView {
+        peer_cid: 8,
+        webrtc: true,
+        ..peer(8, RankedPath::Direct, None)
+    };
+    let built = graph(vec![quic, webrtc]);
+    let transport = |cid: u64| {
+        let at = built.routes[&cid].peer;
+        all_edges(&built)
+            .into_iter()
+            .find(|e| e.to_point == at)
+            .unwrap()
+            .edge_attributes
+            .transport
+    };
+    assert_eq!(transport(7), EdgeTransport::QuicHolePunchedUdp);
+    assert_eq!(transport(8), EdgeTransport::WebRtcDataChannel);
+}
+
 #[test]
 fn peers_through_one_relay_share_its_node_and_first_hop() {
     let built = graph(vec![

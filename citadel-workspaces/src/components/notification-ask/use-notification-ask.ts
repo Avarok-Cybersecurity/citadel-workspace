@@ -4,11 +4,10 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useOsPermission, type OsPermissionState } from '@/components/notification/use-os-permission';
-import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { agentCapabilities, noticesHeard, supervision } from '@/lib/agent-conversations/capabilities';
-import { phoneStep, termsStep, type FirstRunStep } from '@/lib/first-run-steps';
+import { featuresStep, type FirstRunStep } from '@/lib/first-run-steps';
+import { useFirstRunReady } from '@/components/first-run/use-first-run-ready';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
-import { detectDeviceProfile, readDeviceSignals } from '@/lib/mobile-onboarding/device-profile';
 import { ASK_CHANNEL, answerAsk, askRecord, startAskRecord } from '@/lib/notification-ask/answer-store';
 import { afterNotNow, type AskRecord } from '@/lib/notification-ask/ask-record';
 import { askStep, type AskFacts, type AskStep } from '@/lib/notification-ask/ask-rule';
@@ -51,14 +50,12 @@ function useAgentNotices(): AskFacts['agent'] {
 }
 
 export function useNotificationAsk(): NotificationAsk {
-  const { state } = useWorkspace();
-  const terms: FirstRunStep = useStore(termsStep);
-  const phone: FirstRunStep = useStore(phoneStep);
+  const earlierClear: boolean = useFirstRunReady();
+  const features: FirstRunStep = useStore(featuresStep);
   const record: AskRecord | null = useStore(askRecord);
   const held: boolean = useStore(heldForTheOs);
   const agent: AskFacts['agent'] = useAgentNotices();
   const { permission, ask }: OsPermissionState = useOsPermission();
-  const [onPhone] = useState<boolean>((): boolean => detectDeviceProfile(readDeviceSignals(navigator)).kind === 'mobile');
   // Refused at the browser's prompt just now: the answer is kept, and how to undo it stays up until it is closed.
   const [refused, setRefused] = useState<boolean>(false);
 
@@ -69,8 +66,7 @@ export function useNotificationAsk(): NotificationAsk {
     now: Date.now,
   }), []);
 
-  const ready: boolean = state.workspace !== undefined && state.workspace !== null && state.currentUser !== undefined
-    && terms === 'clear' && (!onPhone || phone === 'clear');
+  const ready: boolean = earlierClear && features === 'clear';
   const due: AskStep = askStep({ ready, permission, support: browserPushSupport().kind, agent, record, held, now: Date.now() });
   const step: AskStep = refused && permission === 'denied' ? { show: 'blocked', size: 'full' } : due;
   const here: boolean = useOneWindow('citadel-notification-ask', step.show !== 'nothing');

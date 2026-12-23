@@ -189,7 +189,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         // lock, as the give-up records it (reconnect/report.rs).
         this.signed_out.clear(cid);
     }
-
+    crate::kernel::volunteer::apply::on_sign_in(this, cid);
     let response =
         InternalServiceResponse::ConnectSuccess(citadel_internal_service_types::ConnectSuccess {
             cid,

@@ -6,7 +6,7 @@
  * Pure: who is asking is the caller's to say (use-admin-standing for a signed-in person).
  */
 export type SettingsSection =
-  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'security' | 'advanced'
+  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'volunteer' | 'security' | 'advanced'
   | 'general' | 'members' | 'network' | 'apps' | 'billing';
 
 export type SettingsGroup = 'you' | 'workspace';
@@ -23,6 +23,7 @@ export const SECTIONS: readonly SectionInfo[] = [
   { id: 'appearance', group: 'you', label: 'Appearance' },
   { id: 'notifications', group: 'you', label: 'Notifications' },
   { id: 'privacy', group: 'you', label: 'Privacy' },
+  { id: 'volunteer', group: 'you', label: 'Volunteer' },
   { id: 'security', group: 'you', label: 'Sign-in and devices' },
   { id: 'advanced', group: 'you', label: 'Advanced' },
   { id: 'general', group: 'workspace', label: 'General' },
@@ -49,6 +50,8 @@ function shows(section: SettingsSection, standing: SettingsStanding): boolean {
   switch (section) {
     // A profile is an account's; the rest of "You" is kept on the device.
     case 'profile': return standing.signedIn;
+    // Volunteering is an account's choice, kept by the agent for its session.
+    case 'volunteer': return standing.signedIn;
     case 'general': return standing.signedIn && standing.isAdmin && standing.canEditWorkspace;
     case 'members': return standing.signedIn && standing.isAdmin;
     case 'network': return standing.signedIn && standing.managesNetwork;

@@ -1,16 +1,18 @@
 //! Single source of truth for the media datagram byte layout.
 //!
-//! Fragment header (20 bytes, big-endian):
-//! `[0] version=1 | [1] msg_type | [2] track | [3] kind<<4 | flags |
-//!  [4..8] frame_sequence u32 | [8..12] timestamp u32 | [12..16] total_len u32 |
-//!  [16..18] frag_index u16 | [18..20] frag_count u16`
+//! Fragment header (22 bytes, big-endian):
+//! `[0] version=2 | [1] msg_type | [2..4] epoch u16 | [4] track | [5] kind<<4 | flags |
+//!  [6..10] frame_sequence u32 | [10..14] timestamp u32 | [14..18] total_len u32 |
+//!  [18..20] frag_index u16 | [20..22] frag_count u16`
 //!
-//! Control message: `[0] version=1 | [1] msg_type=1 | [2..] TLV body`.
+//! The epoch is the sender's run (`crate::epoch`); the sequence counts within it.
+//!
+//! Control message: `[0] version=2 | [1] msg_type=1 | [2..] TLV body`.
 use crate::error::MediaError;
 use crate::frame::{FrameFlags, FrameHeader, TrackId, TrackKind};
 
-pub const WIRE_VERSION: u8 = 1;
-pub const FRAGMENT_HEADER_LEN: usize = 20;
+pub const WIRE_VERSION: u8 = 2;
+pub const FRAGMENT_HEADER_LEN: usize = 22;
 pub const CONTROL_HEADER_LEN: usize = 2;
 
 pub const MSG_TYPE_FRAGMENT: u8 = 0;
@@ -19,6 +21,8 @@ pub const MSG_TYPE_CONTROL: u8 = 1;
 /// Decoded fragment header; `frame` carries the per-frame metadata.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FragmentHeader {
+    /// The sender's epoch: which run of it this fragment belongs to.
+    pub epoch: u16,
     pub frame: FrameHeader,
     pub total_len: u32,
     pub frag_index: u16,
@@ -30,13 +34,14 @@ impl FragmentHeader {
         let mut out = [0u8; FRAGMENT_HEADER_LEN];
         out[0] = WIRE_VERSION;
         out[1] = MSG_TYPE_FRAGMENT;
-        out[2] = self.frame.track.0;
-        out[3] = (self.frame.kind.as_u8() << 4) | (self.frame.flags.bits() & 0x0F);
-        out[4..8].copy_from_slice(&self.frame.sequence.to_be_bytes());
-        out[8..12].copy_from_slice(&self.frame.timestamp.to_be_bytes());
-        out[12..16].copy_from_slice(&self.total_len.to_be_bytes());
-        out[16..18].copy_from_slice(&self.frag_index.to_be_bytes());
-        out[18..20].copy_from_slice(&self.frag_count.to_be_bytes());
+        out[2..4].copy_from_slice(&self.epoch.to_be_bytes());
+        out[4] = self.frame.track.0;
+        out[5] = (self.frame.kind.as_u8() << 4) | (self.frame.flags.bits() & 0x0F);
+        out[6..10].copy_from_slice(&self.frame.sequence.to_be_bytes());
+        out[10..14].copy_from_slice(&self.frame.timestamp.to_be_bytes());
+        out[14..18].copy_from_slice(&self.total_len.to_be_bytes());
+        out[18..20].copy_from_slice(&self.frag_index.to_be_bytes());
+        out[20..22].copy_from_slice(&self.frag_count.to_be_bytes());
         out
     }
 
@@ -48,10 +53,14 @@ impl FragmentHeader {
                 need: FRAGMENT_HEADER_LEN,
             });
         }
-        let kind = TrackKind::from_u8(bytes[3] >> 4)?;
-        let flags = FrameFlags::from_bits(bytes[3] & 0x0F)?;
-        let frag_index = u16::from_be_bytes([bytes[16], bytes[17]]);
-        let frag_count = u16::from_be_bytes([bytes[18], bytes[19]]);
+        let be16 = |at: usize| u16::from_be_bytes([bytes[at], bytes[at + 1]]);
+        let be32 = |at: usize| {
+            u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        let kind = TrackKind::from_u8(bytes[5] >> 4)?;
+        let flags = FrameFlags::from_bits(bytes[5] & 0x0F)?;
+        let frag_index = be16(18);
+        let frag_count = be16(20);
         if frag_count == 0 {
             return Err(MediaError::FragmentCountZero);
         }
@@ -62,14 +71,15 @@ impl FragmentHeader {
             });
         }
         Ok(Self {
+            epoch: be16(2),
             frame: FrameHeader {
-                track: TrackId(bytes[2]),
+                track: TrackId(bytes[4]),
                 kind,
-                sequence: u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
-                timestamp: u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]),
+                sequence: be32(6),
+                timestamp: be32(10),
                 flags,
             },
-            total_len: u32::from_be_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
+            total_len: be32(14),
             frag_index,
             frag_count,
         })

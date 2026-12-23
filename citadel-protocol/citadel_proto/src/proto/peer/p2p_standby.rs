@@ -13,7 +13,7 @@ use citadel_io::Mutex;
 use citadel_types::proto::{DrainReason, LinkEstimator, PathMeasurement};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayIdentity;
 
-use super::p2p_path::P2pPath;
+use super::p2p_path::{P2pPath, P2pRoute};
 
 /// What decides whether the standby is measured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,16 +37,14 @@ pub(crate) fn probe_wanted(need: ProbeNeed) -> bool {
 
 #[derive(Debug, Default)]
 struct StandbyState {
-    leg: Option<P2pPath>,
+    route: Option<P2pRoute>,
     relay: Option<TurnRelayIdentity>,
     drained: Option<DrainReason>,
     estimate: LinkEstimator,
     /// Bumped whenever the standby changes, so the reader of an earlier one stops.
-    #[cfg(not(target_family = "wasm"))]
     epoch: u64,
     wanted: bool,
     /// How many readings the standby's measurement took, for its cost to be checked.
-    #[cfg(not(target_family = "wasm"))]
     reads: u64,
 }
 
@@ -74,14 +72,13 @@ impl std::fmt::Debug for StandbySlot {
 }
 
 impl StandbySlot {
-    /// A route on `leg`, through `relay` when this end allocated one, is now the standby. Returns
-    /// its epoch. A browser keeps no standby: it has no route of its own to keep.
-    #[cfg(not(target_family = "wasm"))]
-    pub(crate) fn kept(&self, leg: P2pPath, relay: Option<TurnRelayIdentity>) -> u64 {
+    /// `route`, through `relay` when this end allocated one, is now the standby. Returns its
+    /// epoch.
+    pub(crate) fn kept(&self, route: P2pRoute, relay: Option<TurnRelayIdentity>) -> u64 {
         let mut state = self.state.lock();
         let epoch = state.epoch.wrapping_add(1);
         *state = StandbyState {
-            leg: Some(leg),
+            route: Some(route),
             relay,
             epoch,
             ..Default::default()
@@ -90,7 +87,6 @@ impl StandbySlot {
     }
 
     /// The standby is gone (promoted, released, or ended).
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn cleared(&self) {
         let mut state = self.state.lock();
         let epoch = state.epoch.wrapping_add(1);
@@ -103,7 +99,11 @@ impl StandbySlot {
     }
 
     pub(crate) fn leg(&self) -> Option<P2pPath> {
-        self.state.lock().leg
+        self.route().map(P2pRoute::path)
+    }
+
+    pub(crate) fn route(&self) -> Option<P2pRoute> {
+        self.state.lock().route
     }
 
     pub(crate) fn drained(&self) -> Option<DrainReason> {
@@ -113,7 +113,7 @@ impl StandbySlot {
     /// Drains the standby when it rides `relay`; `true` when it did.
     pub(crate) fn drain_if_on(&self, relay: &TurnRelayIdentity, reason: DrainReason) -> bool {
         let mut state = self.state.lock();
-        let on = state.leg.is_some() && state.relay.as_ref() == Some(relay);
+        let on = state.route.is_some() && state.relay.as_ref() == Some(relay);
         if on {
             state.drained = Some(reason);
         }

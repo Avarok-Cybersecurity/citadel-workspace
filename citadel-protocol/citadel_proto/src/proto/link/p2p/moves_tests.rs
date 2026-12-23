@@ -93,3 +93,50 @@ fn the_route_a_move_left_is_kept_warm_only_for_a_call() {
     assert!(!keeps_warm(Direct, true, true, true));
     assert!(!keeps_warm(ServerRelay, true, true, false));
 }
+
+/// A volunteer's route holds another member's capacity: a move never keeps it warm, even for a
+/// call on a node that keeps its relays.
+#[test]
+fn a_volunteer_s_route_is_never_kept_warm() {
+    use super::keep::keeps_warm;
+    assert!(!keeps_warm(Leg::PeerRelay, true, true, false));
+}
+
+#[test]
+fn turn_and_the_volunteer_s_route_move_sideways_both_ways() {
+    use Leg::*;
+    assert_eq!(
+        both(terms(Some(PeerRelay), Turn), terms(None, Turn)),
+        Some(PathStage::PeerRelay)
+    );
+    assert_eq!(
+        both(terms(None, PeerRelay), terms(Some(Turn), PeerRelay)),
+        Some(PathStage::Turn)
+    );
+    // Direct is never left for a volunteer, and a volunteer is left only for TURN.
+    assert_eq!(
+        both(terms(Some(PeerRelay), Direct), terms(None, Direct)),
+        None
+    );
+    assert_eq!(
+        both(terms(Some(Direct), PeerRelay), terms(None, PeerRelay)),
+        None
+    );
+    // One end still on TURN while the other took the volunteer's route: the heal, not a move.
+    assert_eq!(
+        both(terms(Some(PeerRelay), Turn), terms(None, PeerRelay)),
+        None
+    );
+}
+
+#[test]
+fn a_move_s_stage_names_the_path_it_puts_the_route_on() {
+    use crate::proto::peer::p2p_path::P2pPath;
+    assert_eq!(keep::stage_path(PathStage::Turn), Some(P2pPath::Turn));
+    assert_eq!(
+        keep::stage_path(PathStage::PeerRelay),
+        Some(P2pPath::PeerRelay)
+    );
+    assert_eq!(keep::stage_path(PathStage::Direct), Some(P2pPath::Direct));
+    assert_eq!(keep::stage_path(PathStage::Relay), None);
+}

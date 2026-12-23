@@ -55,6 +55,13 @@ pub trait RtcChannelSender {
     fn poll_ready(&self, _cx: &mut Context<'_>) -> Poll<()> {
         Poll::Ready(())
     }
+    /// Bytes the browser holds unsent and the most it should hold, for a volunteer forwarding
+    /// over this channel: it sheds forwarded datagrams before its own traffic would wait
+    /// (VOLUNTEER-RELAY.md §2.4a). `None` from a host that cannot tell; such a channel is never a
+    /// forwarding leg.
+    fn backlog(&self) -> Option<(usize, usize)> {
+        None
+    }
     /// Closes the channel; the remote end sees it close.
     fn close(&self);
 }

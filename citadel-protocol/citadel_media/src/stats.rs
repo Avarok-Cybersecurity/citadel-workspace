@@ -10,6 +10,8 @@ pub struct MediaStats {
     pub frames_completed: u64,
     pub fragments_duplicate: u64,
     pub fragments_rejected: u64,
+    /// Fragments of an ended run of the sender (an older epoch), dropped unread.
+    pub fragments_stale_epoch: u64,
     pub frames_evicted_incomplete: u64,
     pub frames_late: u64,
     pub frames_too_old: u64,
@@ -30,6 +32,7 @@ impl MediaStats {
             frames_completed: 0,
             fragments_duplicate: 0,
             fragments_rejected: 0,
+            fragments_stale_epoch: 0,
             frames_evicted_incomplete: 0,
             frames_late: 0,
             frames_too_old: 0,

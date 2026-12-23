@@ -119,6 +119,7 @@ impl<R: Ratchet> Sources<R> {
                     .and_then(|o| o.stages.iter().rev().find_map(|s| s.result.err()))
                     .map(|f| format!("{f:?}")),
                 in_call: in_call.contains(peer_cid),
+                webrtc: cell.on_webrtc(),
             })
             .collect();
         drop(usernames);
@@ -131,6 +132,7 @@ impl<R: Ratchet> Sources<R> {
         let policy = cells.iter().find_map(|(_, cell)| cell.path_policy());
         let snapshot = Snapshot {
             policy,
+            agent_instance: self.state().instance(),
             seq: self.state().next_seq(),
             timestamp_ms,
             me,

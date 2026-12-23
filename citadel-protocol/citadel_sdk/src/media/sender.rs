@@ -30,6 +30,11 @@ impl std::fmt::Debug for MediaSender {
     }
 }
 
+/// The epoch an endpoint's sender runs under. An endpoint consumes its connection's channels
+/// and is never rebuilt on them, so it is one run for its whole life; a later endpoint is on a
+/// later connection, whose keys its predecessor's datagrams cannot pass.
+pub(crate) const ENDPOINT_EPOCH: u16 = 0;
+
 impl MediaSender {
     pub(crate) fn new(
         kind: MediaTransportKind,
@@ -42,7 +47,7 @@ impl MediaSender {
             kind,
             media,
             control,
-            packetizer: Packetizer::new(config).net()?,
+            packetizer: Packetizer::new(config, ENDPOINT_EPOCH).net()?,
             queue: SendQueue::new(send_queue_frames).net()?,
             scratch: BytesMut::with_capacity(config.max_fragment_payload * 2),
             stats: MediaStats::new(),

@@ -17,7 +17,7 @@ use citadel_proto::prelude::NetworkError;
 pub const RECOMMENDED_UDP_PAYLOAD_BUDGET: usize = 1024;
 
 /// Recommended [`MediaConfig::max_fragment_payload`]:
-/// `RECOMMENDED_UDP_PAYLOAD_BUDGET - FRAGMENT_HEADER_LEN` = 1004, rounded down.
+/// `RECOMMENDED_UDP_PAYLOAD_BUDGET - FRAGMENT_HEADER_LEN` = 1002, rounded down.
 pub const RECOMMENDED_FRAGMENT_PAYLOAD: usize = 1000;
 
 /// Transport tunables for a [`super::MediaEndpoint`]. Every field is mandatory
