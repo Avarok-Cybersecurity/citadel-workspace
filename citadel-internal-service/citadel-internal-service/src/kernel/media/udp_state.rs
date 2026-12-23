@@ -41,11 +41,15 @@ pub enum UdpState<R: Ratchet> {
         arrived: Offers<UdpChannel<R>>,
     },
     /// Split halves parked between calls, ready for the next open with no wait, and the
-    /// connection whose channel they are.
+    /// connection whose channel they are. `spare` holds the offers kept beside the call they
+    /// came back from: they wait beside the halves, and take over if the halves end
+    /// ([`UdpState::without_unusable_halves`]). A hang-up once gave them the halves' place,
+    /// dropping a live channel for an offer that never delivered, so no second call started.
     Idle {
         tx: OutboundUdpSender,
         rx: PeerChannelRecvHalf<R>,
         connection: OfConnection,
+        spare: Offers<UdpChannel<R>>,
     },
     /// The receive half is inside a live session's pump. The send half is
     /// retained here (it is Clone) so the pair can be re-parked on close.
@@ -123,13 +127,41 @@ impl<R: Ratchet> UdpState<R> {
         let held = match self {
             Self::Pending(offers) | Self::Lent { spare: offers, .. } => offers,
             Self::Opening { arrived, .. } => arrived,
-            Self::Idle { .. } | Self::Unavailable => {
+            Self::Idle { .. } => {
+                let Self::Idle { spare, .. } = std::mem::replace(self, Self::Unavailable) else {
+                    unreachable!("matched Idle above")
+                };
+                *self = Self::Pending(spare);
+                let Self::Pending(offers) = self else {
+                    unreachable!("set to Pending above")
+                };
+                offers
+            }
+            Self::Unavailable => {
                 *self = Self::Pending(Offers::one(connection, rx));
                 return 0;
             }
         };
         held.push(connection, rx);
         held.keep_only(connection)
+    }
+
+    /// What an open to a peer reached by `connection` finds: parked halves that cannot carry
+    /// its call (their channel ended while parked, or they are another connection's) give way
+    /// to the offers kept beside them that are `connection`'s, or to no path at all.
+    pub fn without_unusable_halves(self, connection: OfConnection) -> Self {
+        match self {
+            Self::Idle {
+                tx,
+                connection: parked,
+                mut spare,
+                ..
+            } if super::ended(&tx) || !super::belongs(parked, connection) => {
+                spare.keep_only(connection);
+                Self::after_channel_ended(spare)
+            }
+            state => state,
+        }
     }
 
     /// The state once a call's channel has ended: its spare offers to race, or no path at all.
@@ -145,7 +177,9 @@ impl<R: Ratchet> UdpState<R> {
     #[cfg(test)]
     pub fn pending_offers(&self) -> usize {
         match self {
-            Self::Pending(offers) | Self::Lent { spare: offers, .. } => offers.len(),
+            Self::Pending(offers)
+            | Self::Lent { spare: offers, .. }
+            | Self::Idle { spare: offers, .. } => offers.len(),
             Self::Opening { arrived, .. } => arrived.len(),
             _ => 0,
         }

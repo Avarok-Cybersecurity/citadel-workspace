@@ -55,7 +55,12 @@ pub(super) fn start_session<R: Ratchet>(
         // park the halves so the failure is retryable.
         Err(e) => {
             let connection = binding.connection;
-            peer.udp = UdpState::Idle { tx, rx, connection };
+            peer.udp = UdpState::Idle {
+                tx,
+                rx,
+                connection,
+                spare,
+            };
             failed(cid, peer_cid, request_id, e.to_string())
         }
     }

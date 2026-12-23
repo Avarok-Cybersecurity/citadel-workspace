@@ -133,7 +133,9 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                 }
             }
         } else {
-            match std::mem::replace(&mut peer.udp, UdpState::opening()) {
+            match std::mem::replace(&mut peer.udp, UdpState::opening())
+                .without_unusable_halves(connection)
+            {
                 UdpState::Pending(mut offers) => {
                     // A channel the SDK restores while this open waits joins its race: it is
                     // this connection's (`Connection::offer_restored_udp` refuses another's).
@@ -153,21 +155,9 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                     }
                 }
                 // Reopen on parked halves: nothing to wait for, so the whole
-                // open commits under this one lock and cannot race a close.
-                // Parked halves whose channel ended while no call used them (its route was left),
-                // or that are of a connection the peer is no longer reached by, carry nothing:
-                // as a link with no channel, below.
-                UdpState::Idle {
-                    tx,
-                    rx: _unusable,
-                    connection: parked,
-                } if media::ended(&tx) || !media::belongs(parked, connection) => {
-                    peer.udp = UdpState::Unavailable;
-                    OpenPath::Done(Box::new(no_channel(
-                        this, cid, peer_cid, transfer, request_id,
-                    )))
-                }
-                UdpState::Idle { tx, rx, .. } => OpenPath::Done(Box::new(start_session(
+                // open commits under this one lock and cannot race a close. Halves that could
+                // not carry this call were let go above, for their kept offers or for no path.
+                UdpState::Idle { tx, rx, spare, .. } => OpenPath::Done(Box::new(start_session(
                     peer,
                     tx,
                     rx,
@@ -178,7 +168,7 @@ pub async fn handle_open<T: IOInterface + Sync, R: Ratchet>(
                     to_client.clone(),
                     media_lane.clone(),
                     hold,
-                    Offers::default(),
+                    spare,
                     Binding {
                         connection,
                         generation: peer.media_generation,

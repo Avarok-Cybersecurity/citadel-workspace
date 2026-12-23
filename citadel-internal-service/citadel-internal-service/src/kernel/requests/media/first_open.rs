@@ -138,7 +138,12 @@ fn finish_first_open<T: IOInterface + Sync, R: Ratchet>(
             // no session may be installed — but the channel must be preserved
             // for the NEXT call, whichever way the wait ended.
             peer.udp = match outcome {
-                Ok(Some((tx, rx))) => UdpState::Idle { tx, rx, connection },
+                Ok(Some((tx, rx))) => UdpState::Idle {
+                    tx,
+                    rx,
+                    connection,
+                    spare: offers,
+                },
                 Ok(None) => UdpState::Unavailable,
                 Err(_) => UdpState::Pending(offers),
             };

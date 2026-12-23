@@ -119,10 +119,15 @@ pub fn park_recovered_receive_half<T: IOInterface, R: Ratchet>(
             unreachable!("matched Lent above, under the same lock")
         };
         peer.udp = match recovered {
-            // An offer kept beside the call outlives it: a later open on halves that have
-            // ended falls back to it (open.rs).
-            Some(rx) if spare.is_empty() => UdpState::Idle { tx, rx, connection },
-            Some(_rx) => UdpState::Pending(spare),
+            // The halves come back first. An offer kept beside the call waits beside them,
+            // and takes over at the next open only if they have ended meanwhile
+            // (UdpState::without_unusable_halves).
+            Some(rx) => UdpState::Idle {
+                tx,
+                rx,
+                connection,
+                spare,
+            },
             // The pump saw the UDP stream end: the kept offers, or no path left to lend.
             None => UdpState::after_channel_ended(spare),
         };
