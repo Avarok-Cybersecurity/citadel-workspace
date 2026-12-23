@@ -364,18 +364,20 @@ async function runTest(): Promise<boolean> {
     // Dismiss any modals that appear after account creation (like Connection Preferences)
     console.log('  Dismissing any initial modals...');
 
-    // The slideshow first, by its own Skip: the generic list below takes its Pause control for a
-    // close button, and an installed handler cannot answer a click aimed inside the slideshow.
+    // The slideshow first, by its own Skip. The generic list below never aims inside it: it took
+    // its Pause control for a close button, and an installed handler cannot answer a click aimed
+    // inside the slideshow. One that opens later is answered by the handler at the next action.
     const newFeatures = page.getByTestId('new-features-modal');
     if (await newFeatures.isVisible()) await skipSlideshow(newFeatures);
+    const otherDialog = '[role="dialog"]:not([data-testid="new-features-modal"])';
 
     // Try to close Connection Preferences modal by clicking its close button
     // The close button is positioned absolutely in the top-right corner
     const closeSelectors = [
-      '[role="dialog"] button.absolute',          // The close button has absolute positioning
-      '[role="dialog"] button:has(svg)',          // Any button with SVG icon
-      'button[class*="right-4"][class*="top-4"]', // Button with right-4 top-4 classes
-      '[role="dialog"] button >> nth=0',          // First button in dialog
+      `${otherDialog} button.absolute`,                         // The close button has absolute positioning
+      `${otherDialog} button:has(svg)`,                         // Any button with SVG icon
+      `${otherDialog} button[class*="right-4"][class*="top-4"]`, // Button with right-4 top-4 classes
+      `${otherDialog} button >> nth=0`,                         // First button in dialog
     ];
 
     for (const selector of closeSelectors) {
