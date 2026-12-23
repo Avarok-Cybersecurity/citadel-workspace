@@ -1203,6 +1203,7 @@ dependencies = [
  "quinn",
  "rand 0.8.8",
  "rcgen",
+ "reqwest",
  "rstest",
  "rustls",
  "rustls-native-certs",

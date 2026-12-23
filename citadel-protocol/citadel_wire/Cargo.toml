@@ -60,6 +60,8 @@ openssl = { workspace = true }
 rustls-native-certs = { workspace = true }
 # pq_tls::third_party_client: Mozilla's roots for HTTPS to third-party hosts.
 webpki-roots = "1"
+# The external IP lookup's client (standard/external_ip.rs), on pq_tls::third_party_client.
+reqwest = { workspace = true, features = ["rustls-tls-webpki-roots-no-provider"] }
 igd-next = { workspace = true, features = ["aio_tokio"] }
 stun = { workspace = true }
 str0m = { workspace = true, features = ["openssl-dimpl"] }

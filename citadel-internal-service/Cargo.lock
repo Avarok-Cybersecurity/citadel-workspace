@@ -1552,6 +1552,7 @@ dependencies = [
  "openssl",
  "quinn",
  "rcgen",
+ "reqwest",
  "rustls",
  "rustls-native-certs",
  "serde",
