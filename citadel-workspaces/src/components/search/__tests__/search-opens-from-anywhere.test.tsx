@@ -6,7 +6,7 @@
  * MOCKS, and why: the contact list and the device's files, which are the agent's to answer.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { WorkspaceProvider, type WorkspaceState } from '@/contexts/WorkspaceContext';
@@ -61,7 +61,8 @@ describe('search', () => {
     const list: HTMLElement = screen.getByRole('listbox');
     expect(within(list).getByRole('option', { name: /Platform reliability/ })).toHaveAttribute('aria-selected', 'true');
     await userEvent.keyboard('{Enter}');
-    expect(screen.getByTestId('where')).toHaveTextContent('/workspace?nodeId=rel');
+    // Guarded navigation lands after the event that asked for it (mayLeaveEditor awaits first): #542.
+    await waitFor((): void => { expect(screen.getByTestId('where')).toHaveTextContent('/workspace?nodeId=rel'); });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -74,7 +75,8 @@ describe('search', () => {
     expect(options()[1]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', options()[1].id);
     await userEvent.click(screen.getByRole('option', { name: 'Open files' }));
-    expect(screen.getByTestId('where')).toHaveTextContent(/section=files/);
+    // Guarded navigation lands after the event that asked for it (mayLeaveEditor awaits first): #542.
+    await waitFor((): void => { expect(screen.getByTestId('where')).toHaveTextContent(/section=files/); });
   });
 
   it('lists people and files, says so when nothing matches, and never mentions messages it cannot search', async () => {

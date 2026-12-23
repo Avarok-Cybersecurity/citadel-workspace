@@ -8,7 +8,7 @@
  * falling back to that row.
  */
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -75,6 +75,7 @@ describe('creating a group', () => {
     await userEvent.click(screen.getByTestId('create-group-submit'));
 
     expect(createGroup).toHaveBeenCalled();
-    expect(navigated).toContain('/groups/group-77');
+    // Guarded navigation lands after the event that asked for it (mayLeaveEditor awaits first): #542.
+    await waitFor((): void => { expect(navigated).toContain('/groups/group-77'); });
   });
 });
