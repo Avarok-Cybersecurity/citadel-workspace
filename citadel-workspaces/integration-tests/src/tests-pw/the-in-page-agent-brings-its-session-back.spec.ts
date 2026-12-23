@@ -6,11 +6,12 @@
  * final, and every reload landed on /connect with the person still signed in (8 of 8, Chromium and
  * WebKit). After a crash the chat stayed refused until the page was reloaded.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { agentsStarted, crashAgent, signUpBeside, signUpWithInPageAgent, startTlsEdge, type InPageUser, type TlsEdge } from '../lib/in-page-agent.js';
 import { openConversation, sendMessage, verifyMessageReceived, waitForWorkspaceLoaded } from '../lib/index.js';
 import { openChatFromMemberList } from './messaging-trust-helpers.js';
 import { recordRestore, type RestoreRecorder } from '../lib/session-restore-diagnostics.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** Longer than the page's own wait for its session (KEPT_SESSION_RETRY), so a give-up is seen as one. */
 const BACK_WITHIN_MS: number = 40_000;

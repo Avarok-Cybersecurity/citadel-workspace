@@ -13,7 +13,7 @@
  * the layout holds here it holds on anything wider.
  */
 
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import {
   adminCredentials,
   clearBrowserStorage,
@@ -27,6 +27,8 @@ import {
 import { config } from '../lib/config.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 import { openSignInForm, SIGN_IN_ENTRY } from '../lib/sign-in-form.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 const PHONE = { width: 375, height: 667 };
 
@@ -390,7 +392,7 @@ test.describe.serial('Responsive workspace at 375px', () => {
     // layout failure, which is misleading; the scans themselves are fast.
     test.setTimeout(300_000);
 
-    context = await browser.newContext({ viewport: PHONE });
+    context = await openContext(browser, { viewport: PHONE });
     page = await context.newPage();
 
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
@@ -692,7 +694,7 @@ test.describe.serial('Responsive theme editor at 375px', () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
 
-    context = await browser.newContext({ viewport: PHONE });
+    context = await openContext(browser, { viewport: PHONE });
     page = await context.newPage();
 
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });

@@ -10,7 +10,7 @@
  * browser's storage (sessions live in the agent and survive it). Each person then gets a tab of
  * the same context, and switches to their session from the landing page's session chips.
  */
-import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
   closeAnyModals,
   config,
@@ -21,6 +21,7 @@ import {
 } from '../lib/index.js';
 import { createFolder, openFileManagerFromSidebar, openItemMenu } from '../lib/file-manager.js';
 import { openSettings, leaveSettings } from '../lib/settings-page.js';
+import { test } from '../fixtures/answered-test.js';
 
 const STAMP: string = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 const ALICE: string = `pw_link_alice_${STAMP}`;

@@ -26,6 +26,7 @@ import { ADMIN_AVATAR_SELECTOR } from './lib/admin-role.js';
 import { config, isCI, isHeaded } from './lib/config.js';
 import { restartBackendServices } from './lib/service-helpers.js';
 import { chromiumLaunchEnv } from './lib/chromium-env.js';
+import { openContext } from './lib/test-context.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -63,7 +64,7 @@ export default async function globalSetup(): Promise<void> {
   });
 
   try {
-    const page = await browser.newPage();
+    const page = await (await openContext(browser)).newPage();
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await clearBrowserStorage(page);
     await waitForAppReady(page, 60_000);

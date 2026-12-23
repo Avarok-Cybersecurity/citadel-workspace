@@ -21,11 +21,13 @@
  * recovery, and the post-console sign-in's check are the unit tests'
  * (recovering-an-account-past-a-human-check) and the polish harness's (recover-account-check).
  */
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { createAccount, disconnectViaTopBar, waitForAppReady, waitForWorkspaceLoaded } from '../lib/index.js';
 import { signedInAs } from '../lib/signed-in-as.js';
 import { config } from '../lib/config.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 const USERNAME: string = `pw_recover_${Date.now()}`;
 const NEW_PASSWORD: string = 'recovered42';
@@ -39,7 +41,7 @@ let page: Page;
 let phrase: string[] = [];
 
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
-  context = await browser.newContext();
+  context = await openContext(browser);
   page = await context.newPage();
 });
 

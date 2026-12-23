@@ -17,7 +17,7 @@
  * So this emulates touch properly and asserts the control can actually be
  * operated, rather than photographing it.
  */
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
     clearBrowserStorage,
     waitForAppReady,
@@ -31,11 +31,13 @@ import {
     setupConsoleCapture,
 } from '../lib/index.js';
 import { RUN_DIAGNOSTIC_KEYWORDS } from '../lib/composer-diagnostics.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 test('node actions are reachable on a touch device', async ({ browser }) => {
     test.setTimeout(300_000);
 
-    const context = await browser.newContext({
+    const context = await openContext(browser, {
         viewport: { width: 375, height: 667 },
         hasTouch: true,
         isMobile: true,
@@ -136,7 +138,7 @@ test('node actions are reachable on a touch device', async ({ browser }) => {
 test('message actions are reachable on a touch device', async ({ browser }) => {
     test.setTimeout(300_000);
 
-    const context = await browser.newContext({
+    const context = await openContext(browser, {
         viewport: { width: 375, height: 667 },
         hasTouch: true,
         isMobile: true,

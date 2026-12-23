@@ -9,7 +9,7 @@ import type { Page } from 'playwright';
 import { sleep } from './utils.js';
 import { isHiddenWithin, isVisibleWithin } from './utils.js';
 import { nodeAbsentFromWorkspace, openNodeMenu, openSelectedNodeMenu, revealNode, treeRow } from './focused-tree.js';
-import { readyToAddAtTopLevel } from './new-features.js';
+import { readyToAddAtTopLevel } from './top-level.js';
 
 // ============================================================================
 // Types
