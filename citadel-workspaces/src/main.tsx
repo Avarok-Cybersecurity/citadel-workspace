@@ -48,6 +48,7 @@ import { showStorageVersionRecovery } from './storage-version-recovery';
 import { REJECTION_TAG, WINDOW_ERROR_TAG } from './lib/telemetry/window-error-tags';
 import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { watchThisBuild } from '@/lib/pwa/watch-deployed-version';
+import { installChunkRecovery } from '@/lib/pwa/chunk-recovery';
 import { browserSessionStorage, reloadKeepingDrafts, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
 import { captureBootLinks } from '@/lib/boot-links';
 import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
@@ -182,26 +183,12 @@ try {
   void updateSW;
   }, (error: unknown): void => console.error('Service worker registration could not load:', error));
 
-  // Recover a window whose chunks were replaced underneath it.
-  //
-  // `skipWaiting` takes over EVERY client at once, so the moment one window
-  // accepts an update the new precache is active everywhere — and the old
-  // hashed chunks are gone from it and 404 from nginx, which serves only the
-  // current build. Every route in this app is lazy, so any other open window
-  // that then navigates somewhere it had not already visited fails its dynamic
-  // import.
-  //
-  // With nothing listening, that rejection reaches the top-level error boundary
-  // and replaces the whole app — for a user who did nothing but have a second
-  // tab open. Vite fires `vite:preloadError` for exactly this, and a reload is
-  // the correct answer: the new build is already the one installed.
-  //
-  // `preventDefault` stops the unhandled rejection so the boundary does not
-  // also fire while the reload is in flight.
-  window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    console.warn('A chunk went missing, which means this window is running a superseded build. Reloading.');
-    reloadKeepingDrafts(browserSessionStorage(), () => window.location.reload());
+  // Recover a window whose chunks were replaced underneath it, once, and never over a reload or
+  // navigation already under way (lib/pwa/chunk-recovery.ts).
+  installChunkRecovery({
+    target: window,
+    reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+    warn: (message: string): void => console.warn(message),
   });
 
   // And keep checking, whatever the app is doing. PwaUpdatePrompt polls hourly
