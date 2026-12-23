@@ -22,6 +22,11 @@ impl CutClock {
         let _ = self.0.set(Instant::now());
     }
 
+    /// Prints what `end` reached, and when, against the cut.
+    pub fn note(&self, end: &str, what: &str) {
+        console_log!("{end}, {}: {what}", self.since_cut());
+    }
+
     fn since_cut(&self) -> String {
         self.0.get().map_or_else(
             || "before the cut".to_string(),

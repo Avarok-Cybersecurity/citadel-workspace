@@ -16,7 +16,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use citadel_io::tokio::sync::oneshot;
+use citadel_io::tokio::sync::{oneshot, Barrier};
 use citadel_sdk::media::{MediaEndpoint, MediaReceiver, MediaTransportKind};
 use citadel_sdk::prefabs::client::peer_connection::PeerConnectionKernel;
 use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
@@ -80,6 +80,7 @@ async fn one_end(
     cutter: Option<Arc<CuttableHost>>,
     sends: bool,
     clock: CutClock,
+    both_kept: Arc<Barrier>,
 ) -> Result<(), NetworkError> {
     let first_udp = conn.udp_channel_rx.take().expect("UDP enabled");
     let _first_udp = first_udp.await.expect("the direct route's UDP channel");
@@ -87,6 +88,12 @@ async fn one_end(
     assert_eq!(conn.channel.ensure_direct().await?, P2pPath::Direct);
     let cell = conn.channel.p2p_path_cell();
     standby_kept(&cell).await;
+    clock.note(end, "kept its warm standby");
+    // The cut waits for BOTH ends' standbys. It once followed the cutter's own: an end that kept
+    // its standby after the cut lost its route with none to take it, healed onto a new direct
+    // route, and sat on it waiting for a move that could not come (run of 1024e88fe: B kept its
+    // standby 10.5 s after the cut).
+    within("the other end's warm standby", BOUND, both_kept.wait()).await;
     if let Some(cutter) = cutter {
         clock.cut_now();
         cutter.cut();
@@ -188,12 +195,14 @@ async fn a_lost_direct_route_moves_onto_the_standby_and_back_and_the_call_follow
     let cutter = host_a.clone();
     let clock = CutClock::default();
     let clock_b = clock.clone();
+    let both_kept = Arc::new(Barrier::new(2));
+    let both_kept_b = both_kept.clone();
     let kernel_a = PeerConnectionKernel::new(
         settings(uuid_a),
         aggregate(uuid_b),
         |mut connections, remote| async move {
             let conn = connections.recv().await.unwrap()?;
-            one_end("A (cuts)", conn, Some(cutter), true, clock).await?;
+            one_end("A (cuts)", conn, Some(cutter), true, clock, both_kept).await?;
             remote.shutdown_kernel().await
         },
     );
@@ -202,7 +211,7 @@ async fn a_lost_direct_route_moves_onto_the_standby_and_back_and_the_call_follow
         aggregate(uuid_a),
         |mut connections, remote| async move {
             let conn = connections.recv().await.unwrap()?;
-            one_end("B", conn, None, false, clock_b).await?;
+            one_end("B", conn, None, false, clock_b, both_kept_b).await?;
             remote.shutdown_kernel().await
         },
     );
