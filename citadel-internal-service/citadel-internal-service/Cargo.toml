@@ -117,10 +117,13 @@ tokio = { workspace = true, features = ["net", "rt", "macros", "time", "fs", "pr
 # "Test connection" for a workspace's own TURN server (kernel/workspace_relays/probe.rs): one
 # TURN Allocate per URL, which the SDK's prelude does not export. Native only, as TURN sockets are.
 citadel_wire = { workspace = true }
-# The agent's updater (src/updater): the GitHub release check and downloads, over rustls with
-# the ring provider already in the tree and Mozilla's roots (no platform store to differ by host).
+# The agent's updater (src/updater): the GitHub release check and downloads, over
+# the client TLS src/https_client.rs builds (Mozilla's roots: no platform store to differ by host).
 # Native only: an in-page agent is updated by the web deploy that serves it.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
+# src/https_client.rs: every reqwest client's TLS, on citadel_wire::pq_tls::third_party().
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+webpki-roots = "1"
 # GitHub artifact attestations (Sigstore bundles), verified against the embedded production trust
 # root: no TUF fetch, so no network beyond GitHub's.
 sigstore-verify = { version = "0.14", default-features = false }

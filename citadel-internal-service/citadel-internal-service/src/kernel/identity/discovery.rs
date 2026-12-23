@@ -32,7 +32,7 @@ pub struct HttpsWellKnownFetch {
 #[cfg(not(target_arch = "wasm32"))]
 impl HttpsWellKnownFetch {
     pub fn new() -> Result<Self, String> {
-        let client = reqwest::Client::builder()
+        let client = crate::https_client::builder()?
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(
                 citadel_identity::WELL_KNOWN_FETCH_TIMEOUT_S,
