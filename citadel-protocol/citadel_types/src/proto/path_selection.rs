@@ -28,6 +28,9 @@ pub enum SelectWarning {
     PinnedPathFailing,
     PinnedPathBelowFloor,
     NoWorkingAlternative,
+    /// This end wants the route through a volunteer and the peer has not agreed yet: the
+    /// connection stays on its path until it does.
+    WaitingForPeer,
 }
 
 /// The path a class takes, as the user is shown it.

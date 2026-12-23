@@ -20,3 +20,9 @@ pub(crate) fn reuse_until(grant: &Option<WorkspaceRelays>, now: SystemTime) -> S
     let lifetime = grant.expires_at.saturating_sub(now_s);
     now + Duration::from_secs(lifetime * REFRESH_AT_PERCENT / 100)
 }
+
+/// Whether `grant`'s credentials still work at `now`.
+pub(crate) fn unexpired(grant: &WorkspaceRelays, now: SystemTime) -> bool {
+    now.duration_since(UNIX_EPOCH)
+        .is_ok_and(|d| d.as_secs() < grant.expires_at)
+}

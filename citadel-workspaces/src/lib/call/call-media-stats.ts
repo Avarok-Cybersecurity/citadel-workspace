@@ -12,7 +12,7 @@
  */
 import { CALL_KIND_AUDIO } from '@/types/p2p-commands';
 import type { MediaCounts, PeerMediaReport, PlaybackState } from '@/types/call-signals';
-import { NO_SILENCE_WATCHED, isSustainedSilence, observeLevel, type SilenceRule, type SilenceWatch } from './silent-audio';
+import { NO_SILENCE_WATCHED, isNoSignal, isSustainedSilence, observeLevel, type SilenceRule, type SilenceWatch } from './silent-audio';
 
 export type { MediaCounts, PeerMediaReport, PlaybackState };
 
@@ -64,6 +64,8 @@ export interface HealthSnapshot {
   micFormat: MicFormat | null;
   /** Whether the microphone has delivered silence for the rule's window while this app had it on. */
   micSilent: boolean;
+  /** Of that silence, the kind with nothing in it: every sample zero, which no microphone's noise floor is. */
+  micNoSignal: boolean;
   audioEncodeErrors: number;
   lastAudioEncodeError: string | null;
   peers: PeerHealth[];
@@ -193,6 +195,7 @@ export class CallMediaStats {
       micPeak,
       micFormat: this.micFormat,
       micSilent: isSustainedSilence(this.micSilence, now, this.silence),
+      micNoSignal: isNoSignal(this.micSilence, now, this.silence),
       audioEncodeErrors: this.audioEncodeErrors,
       lastAudioEncodeError: this.lastAudioEncodeError,
       peers: [...peers].map((peer: bigint): PeerHealth => this.peerHealth(peer, now)),

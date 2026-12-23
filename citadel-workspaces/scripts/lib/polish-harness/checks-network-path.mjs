@@ -182,4 +182,30 @@ async function networkPathGraphHoldsStillOnALiveFeed({ page, url }) {
 }
 networkPathGraphHoldsStillOnALiveFeed.colourBlind = true;
 
-export const NETWORK_PATH_CHECKS = { networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe, networkPathNamesTheTransportInUse, networkPathGraphHoldsStillOnALiveFeed };
+/**
+ * Found live: the workspace server's card said "NAT unknown" beside a working WebSocket, and the
+ * notice said "this window has not asked the workspace" for relays. The server is a public endpoint
+ * on its card; no card says "NAT unknown"; a call whose agent lists no relay asks the workspace and
+ * says what it answered; and a session with relays shows each, a public endpoint.
+ */
+async function networkPathSaysHowEachNodeIsReached({ page, url }) {
+  await open(page, url, 'network-path-direct-call');
+  const server = page.getByTestId('np-node-workspace_server');
+  assert.equal((await server.getByTestId('np-node-reach').textContent())?.trim(), 'Public endpoint', 'the server card does not say it is a public endpoint');
+  assert.ok(await server.getByTestId('np-node-reach').isVisible(), 'the server card hides how it is reached');
+  assert.equal(await page.getByText('NAT unknown').count(), 0, 'a card still says "NAT unknown"');
+  const relays = page.getByTestId('np-relays');
+  await relays.waitFor();
+  assert.match((await relays.textContent()) ?? '', /^Relays unavailable: the workspace gave 3 relays \d+ s ago, but the agent lists none\.$/, 'the notice does not say what the workspace answered');
+  await open(page, url, 'network-path-relay-ips');
+  for (const kind of ['transformer', 'turn_relay']) {
+    for (const card of await page.getByTestId(`np-node-${kind}`).all()) {
+      const tag = card.getByTestId('np-node-reach');
+      if ((await tag.count()) === 0) continue; // A relay's ribbon takes the tag's place on a phone.
+      assert.equal((await tag.textContent())?.trim(), 'Public endpoint', `a ${kind} card does not say it is a public endpoint`);
+    }
+  }
+  assert.equal(await page.getByTestId('np-relays').count(), 0, 'relays are listed, yet the panel says they are unavailable');
+}
+
+export const NETWORK_PATH_CHECKS = { networkPathSaysHowEachNodeIsReached, networkPathFitsAndNothingCollides, networkPathControlsAre44pxUnderAFinger, networkPathPassesAxe, networkPathNamesTheTransportInUse, networkPathGraphHoldsStillOnALiveFeed };

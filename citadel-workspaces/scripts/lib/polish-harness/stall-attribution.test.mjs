@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attribute, baselineOf, ceilingProblem, judgeTransition, longestGap, MAX_ATTEMPTS, usableCounters } from './stall-attribution.mjs';
+import { attribute, baselineOf, ceilingProblem, CONFIRM, judgeTransition, longestGap, MAX_ATTEMPTS, usableCounters } from './stall-attribution.mjs';
 
 // Frames every 11 ms, optionally with one long gap: the shape motion-sampler.mjs returns (only `t` matters here).
 const frames = (gapAt = -1, gap = 0) => Array.from({ length: 60 }, (_, i) => ({ t: i * 11 + (gapAt >= 0 && i > gapAt ? gap - 11 : 0) }));
@@ -12,11 +12,14 @@ const CLEAN = [[109, 170, 10], [106, 180, 10], [112, 170, 10], [108, 190, 10], [
 const BUSY = c([215, 268, 8]);
 const PAUSED = c([98, 155, 20]); // the GPU read one tick high: the sample the 2 sd rule alone blamed on the page
 const RASTER = c([83, 308, 345]);
+// Master a2ab2c55's red sample: the renderer counter (every renderer process) up, the tab's own main thread not.
+const RENDERER = c([104, 300, 10]);
 const clean = (i) => ({ frames: frames(), counters: c(CLEAN[i % CLEAN.length]) });
 const stall = (counters) => ({ frames: frames(3, 130), counters });
 const feed = (...samples) => { let i = 0; return async () => { if (i >= samples.length) throw new Error('measured too often'); return samples[i++]; }; };
 const smooth = () => [];
 const five = [0, 1, 2, 3, 4].map(clean);
+const confirming = Array.from({ length: CONFIRM }, (_, i) => clean(i + 5));
 
 test('the longest gap and where it starts', () => {
   assert.deepEqual(longestGap(frames(3, 127)), { gap: 127, at: 33 });
@@ -26,15 +29,31 @@ test('a clean first sample is judged once and nothing more is measured', async (
   assert.deepEqual(await judgeTransition(feed(clean(0)), () => ['jump'], RUNNER), { problems: ['jump'], discarded: 0, notes: [] });
 });
 
-test('a page busy loop during the stall is red and never re-measured past its baseline', async () => {
-  const out = await judgeTransition(feed(stall(BUSY), ...five), smooth, RUNNER);
+test('a page busy loop that recurs while confirming is red, both named, and nothing more is measured', async () => {
+  const out = await judgeTransition(feed(stall(BUSY), ...five, clean(5), stall(BUSY)), smooth, RUNNER);
   assert.equal(out.discarded, 0);
-  assert.match(out.problems[0], /did not paint for 130 ms .* while the page worked: main 215/);
+  assert.match(out.problems[0], /did not paint for 130 ms .* while the page worked: main 215.*; the page did not paint for 130 ms .* main 215/);
 });
 
-test('raster work the page caused is red', async () => {
-  const out = await judgeTransition(feed(stall(RASTER), ...five), smooth, RUNNER);
-  assert.match(out.problems[0], /renderer 308.*gpu 345/);
+test('raster work the page caused twice within the baseline attempts is red without confirming', async () => {
+  const out = await judgeTransition(feed(stall(RASTER), clean(0), stall(RASTER), clean(1), clean(2), clean(3), clean(4)), smooth, RUNNER);
+  assert.match(out.problems[0], /renderer 308.*gpu 345.*; .*renderer 308/);
+});
+
+test('a lone page stall that CONFIRM fresh samples do not repeat is discarded, named, and every sample judged', async () => {
+  let judged = 0;
+  const out = await judgeTransition(feed(stall(RENDERER), ...five, ...confirming), () => { judged += 1; return []; }, RUNNER);
+  assert.deepEqual(out.problems, []);
+  assert.equal(out.discarded, 1);
+  assert.equal(judged, 5 + CONFIRM);
+  assert.match(out.notes[0], /^discarded: the page did not paint for 130 ms .* while the page worked: renderer 300 ms .*did not repeat it$/);
+});
+
+test('a runner stall while confirming is discarded too, and uses one of the CONFIRM samples', async () => {
+  const out = await judgeTransition(feed(stall(BUSY), ...five, stall(PAUSED), ...confirming.slice(1)), smooth, RUNNER);
+  assert.deepEqual(out.problems, []);
+  assert.equal(out.discarded, 2);
+  assert.match(out.notes[1], /no counter above its baseline/);
 });
 
 test('a paused renderer is discarded, even with the GPU one 10 ms tick high, and the verdict is the clean samples', async () => {

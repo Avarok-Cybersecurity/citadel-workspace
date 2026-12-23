@@ -10,6 +10,11 @@
 //! `handle_p2p_stream` is now `attach(wrap(..))`, so the campaign (`LinkManagerMode::Legacy`)
 //! and the manager run one implementation of each step.
 
+/// How often a route's measurements are read: its QUIC counters (`sampler`), and the facts a
+/// volunteer pair re-reads from its path cell (`volunteer::pair`).
+pub(crate) const SAMPLE_EVERY: citadel_io::time::Duration =
+    citadel_io::time::Duration::from_secs(2);
+
 pub(crate) mod agree;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod attach;
@@ -51,7 +56,9 @@ pub(crate) mod resume_relayed;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod resume_steps;
 #[cfg(not(target_family = "wasm"))]
-mod sampler;
+pub(crate) mod sampler;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod sampler_tests;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod standby;
 #[cfg(not(target_family = "wasm"))]
@@ -59,5 +66,15 @@ pub(crate) mod start;
 pub(crate) mod stream_end;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_explore;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_route;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_route_keep;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_route_take;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_wants;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod wrap;

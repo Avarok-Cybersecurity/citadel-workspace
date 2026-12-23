@@ -24,6 +24,7 @@ use crate::proto::packet::HeaderObfuscator;
 use crate::proto::peer::p2p_conn_handler::{generic_error, DirectP2PRemote, P2PInboundHandle};
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::p2p_path_quality::RouteQuality;
+use crate::proto::peer::volunteer::link::{Framing, VolunteerLink};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualConnectionType;
@@ -44,6 +45,8 @@ pub(crate) struct RouteFacts {
     pub(crate) relay: citadel_wire::udp_traversal::turn_relay::RelayChoice,
     /// Whether that allocation is going away (`RelayedPath::renewal`).
     pub(crate) renewal: Option<super::turn::Renewal>,
+    /// The pair's volunteer link, when its datagrams are framed (both ends at the gate).
+    pub(crate) volunteer: Option<VolunteerLink>,
 }
 
 /// A wrapped P2P stream, ready to be attached. Dropping it closes the stream.
@@ -96,7 +99,14 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         .ok_or_else(|| generic_error("P2P Stream did not have QUIC connection loaded"))?;
     let handshake_rtt = quic_conn.rtt();
     let measured_conn = quic_conn.clone();
-    let udp_conn = QuicUdpSocketConnector::new(quic_conn, local_bind_addr);
+    let framing = facts
+        .volunteer
+        .clone()
+        .map(|link| Framing::start(&quic_conn, link));
+    let udp_conn = match &framing {
+        Some(framing) => framing.connector(quic_conn, local_bind_addr),
+        None => QuicUdpSocketConnector::new(quic_conn, local_bind_addr),
+    };
 
     log::trace!(target: "citadel", "[P2P-stream {}] New stream from {:?}", from_listener.if_true("listener").if_false("client"), remote_peer);
     let (sink, stream) = misc::safe_split_stream(p2p_stream);
@@ -144,6 +154,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         local_bind_addr,
         route_meter.clone(),
         handshake_rtt,
+        framing,
     )));
     Ok(WrappedP2pStream {
         session,
@@ -174,6 +185,7 @@ fn revival(
     local_addr: std::net::SocketAddr,
     meter: RouteMeter,
     handshake_rtt: std::time::Duration,
+    framing: Option<Framing>,
 ) -> RouteRevival {
     RouteRevival {
         route: facts.path,
@@ -184,6 +196,7 @@ fn revival(
         quic,
         local_addr,
         meter,
+        framing,
         udp: (facts.udp_mode == UdpMode::Enabled).then_some(UdpRevival {
             v_conn: facts.v_conn,
             addr: facts.hole_punched_addr,

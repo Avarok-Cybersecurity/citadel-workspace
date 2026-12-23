@@ -22,12 +22,12 @@ use crate::proto::peer::kex_path::{self, KexPath};
 use crate::proto::peer::p2p_campaign;
 use crate::proto::peer::p2p_path::CampaignEndGuard;
 use crate::proto::peer::p2p_plan::execution_plan;
-#[cfg(not(target_family = "wasm"))]
-use crate::proto::peer::p2p_plan::P2pPlan;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 #[cfg(not(target_family = "wasm"))]
 use crate::proto::peer::webrtc_path::transports::DirectTransports;
+#[cfg(not(target_family = "wasm"))]
+use crate::proto::peer::{p2p_plan::P2pPlan, volunteer::pair::takes_part};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::OutgoingPeerConnectionAttempt;
@@ -134,7 +134,8 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
         .cell()
         .set_gates(ClassGates::from_stamped(stamped.as_ref()));
     #[cfg(not(target_family = "wasm"))]
-    let plan = execution_plan(stamped.as_ref(), needs_turn, turn.clone());
+    let plan = execution_plan(stamped.as_ref(), needs_turn, turn.clone())
+        .with_peer_relay(stamped.as_ref(), takes_part(peer_protocol_version));
     #[cfg(target_family = "wasm")]
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn);
     crate::proto::peer::p2p_select_driver::spawn(
@@ -142,6 +143,7 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
         ranking,
         session.session_manager.path_switch_config(),
         crate::proto::peer::p2p_select_driver::SelectFacts::of(&plan),
+        inner_state!(session.state_container).c2s_rtt(),
     );
     #[cfg(not(target_family = "wasm"))]
     let managed = managed.map(|pending| pending.with_plan(plan.clone(), needs_turn, turn));
@@ -214,6 +216,7 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
         plan: P2pPlan {
             steps: Vec::new(),
             turn_configured: false,
+            peer_relay: None,
         },
         direct_impossible: false,
         sync_time,

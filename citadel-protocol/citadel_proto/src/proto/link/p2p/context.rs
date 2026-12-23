@@ -16,12 +16,9 @@ use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::remote::Ticket;
-use crate::proto::session::{CitadelSession, CitadelSessionInner};
+use crate::proto::session::CitadelSession;
 
-#[cfg(all(feature = "multi-threaded", not(target_arch = "wasm32")))]
-pub(crate) type WeakSession<R, T> = std::sync::Weak<CitadelSessionInner<R, T>>;
-#[cfg(any(not(feature = "multi-threaded"), target_arch = "wasm32"))]
-pub(crate) type WeakSession<R, T> = std::rc::Weak<CitadelSessionInner<R, T>>;
+pub(crate) use crate::proto::session::WeakSession;
 
 /// One pair's facts. Every field is fixed for the pair's connection (PCND: no defaults).
 pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
@@ -49,6 +46,11 @@ pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
     pub(crate) sync_time: Instant,
     /// The connection's path cell: a P2P stage running shows on it as `upgrading`.
     pub(crate) cell: P2pPathCell,
+    /// The pair's volunteer link, when both ends are at `PEER_RELAY_SINCE`: its routes frame
+    /// their datagrams.
+    pub(crate) volunteer: Option<crate::proto::peer::volunteer::link::VolunteerLink>,
+    /// The route through a volunteer held for the PeerRelay stage, if any.
+    pub(crate) volunteer_route: super::volunteer_route::HeldVolunteerRoute,
 }
 
 /// The node's TLS client config, which a P2P QUIC dial presents.

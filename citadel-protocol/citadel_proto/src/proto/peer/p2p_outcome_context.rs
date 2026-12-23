@@ -62,6 +62,7 @@ impl OutcomeContext {
         let (path, relayed_both) = match report.route {
             Some(P2pRoute::Direct) => (P2pPath::Direct, false),
             Some(P2pRoute::Turn { relayed_both }) => (P2pPath::Turn, relayed_both),
+            Some(P2pRoute::PeerRelay) => (P2pPath::PeerRelay, false),
             None => (P2pPath::ServerRelay, false),
         };
         let peer_outdated = self.peer_predates_transports && took_no_part(&stages);

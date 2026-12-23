@@ -47,13 +47,12 @@ impl super::platform_ops::PlatformOps for WasmIO {
         session_security_settings: citadel_types::proto::SessionSecuritySettings,
         plan: crate::proto::peer::p2p_plan::P2pPlan,
         transport: crate::proto::peer::webrtc_path::transports::PathTransport,
+        carried_as: crate::proto::peer::webrtc_path::CarriedAs,
     ) -> impl std::future::Future<Output = crate::proto::peer::p2p_outcome::AttemptReport>
            + crate::macros::ContextRequirements {
         use crate::proto::peer::p2p_outcome::AttemptReport;
         use crate::proto::peer::webrtc_path::attempt::WebRtcAttempt;
         use crate::proto::peer::webrtc_path::transports::PathTransport;
-        use citadel_wire::udp_traversal::webrtc_types::RtcRole;
-        use netbeam::sync::RelativeNodeType;
 
         SendFuture(async move {
             // ICE finds the path and rides its own signalling.
@@ -69,20 +68,18 @@ impl super::platform_ops::PlatformOps for WasmIO {
             // nobody (the relay stays). The node's configuration says which.
             let host = session.client_config.rtc_host.clone();
             let servers = session.clone();
-            let attempt = WebRtcAttempt {
+            let attempt = WebRtcAttempt::new(
                 session,
                 peer_connection_type,
                 ticket,
                 app,
                 peer_cid,
-                role: match node_type {
-                    RelativeNodeType::Initiator => RtcRole::Initiator,
-                    RelativeNodeType::Receiver => RtcRole::Responder,
-                },
+                node_type,
                 udp_mode,
-                security: session_security_settings,
+                session_security_settings,
                 peer_proof,
-            };
+                carried_as,
+            );
             attempt
                 .run(&plan, wall_clock(), |spec, ice| async move {
                     HostedEnd::open(
@@ -103,6 +100,7 @@ impl super::platform_ops::PlatformOps for WasmIO {
         udp_conn: super::udp_internal_interface::UdpSplittableTypes,
         addr: citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr,
         ticket: crate::proto::remote::Ticket,
+        route_id: Option<u64>,
         tcp_conn_awaiter: Option<citadel_io::tokio::sync::oneshot::Receiver<()>>,
     ) {
         super::udp_session_loader::spawn(
@@ -111,6 +109,7 @@ impl super::platform_ops::PlatformOps for WasmIO {
             udp_conn,
             addr,
             ticket,
+            route_id,
             tcp_conn_awaiter,
         );
     }

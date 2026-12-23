@@ -130,6 +130,16 @@ pub struct SetPeerTurnConfig {
     pub config: Option<citadel_wire::udp_traversal::turn_relay::TurnRelayConfig>,
 }
 
+/// Gives session `session_cid` its volunteer-relaying settings, at runtime: whether it forwards
+/// for its peers, whether it lets volunteers carry it, and RelayOnly. Until a session has them it
+/// takes no part. `trusted_node` answers whether a peer belongs to a trusted node, for a
+/// `RelayScope::TrustedNode` scope; without it that scope admits nobody.
+pub struct SetVolunteerRelay {
+    pub session_cid: u64,
+    pub settings: citadel_types::proto::volunteer::NodeSettings,
+    pub trusted_node: Option<crate::proto::peer::volunteer::facts::TrustedNodeCheck>,
+}
+
 /// Says what the next P2P connection between `session_cid` and `peer_cid` is being made for, so
 /// its first path attempt runs that class's agreed stage order: a connection made for a call
 /// ([`TrafficClass::Unreliable`]) tries media's order (relay-first by the owner's ranking) from
@@ -213,6 +223,7 @@ pub enum NodeRequest {
     DisconnectFromHypernode(DisconnectFromHypernode),
     /// Sets the TURN relay configuration for the next P2P attempt with a peer
     SetPeerTurnConfig(SetPeerTurnConfig),
+    SetVolunteerRelay(SetVolunteerRelay),
     /// Says what the next P2P connection with a peer is for
     SetPeerConnectIntent(SetPeerConnectIntent),
     /// Probes the server's liveness now, outside the keep-alive schedule

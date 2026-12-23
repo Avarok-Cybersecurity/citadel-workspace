@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::media::tests::TEST_EPOCH;
 
 const AUDIO: u8 = 0;
 const VIDEO: u8 = 1;
@@ -53,7 +54,7 @@ fn drain(queue: &mut SendQueue, now: Instant) -> Vec<(u8, u32)> {
 #[test]
 fn audio_overtakes_a_video_frame_that_is_half_sent() {
     let now = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     queue.push(now, video(true)).unwrap();
     queue.next(now, Room::Open).unwrap();
     queue.push(now, audio()).unwrap();
@@ -63,7 +64,7 @@ fn audio_overtakes_a_video_frame_that_is_half_sent() {
 #[test]
 fn a_link_that_falls_behind_gets_a_keyframe_next_and_no_gap() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     assert_eq!(queue.push(start, video(true)).unwrap(), Pushed::Queued);
     queue.next(start, Room::Open).unwrap();
     assert_eq!(queue.push(start, video(false)).unwrap(), Pushed::Queued);
@@ -81,7 +82,7 @@ fn a_link_that_falls_behind_gets_a_keyframe_next_and_no_gap() {
 #[test]
 fn a_window_that_cannot_be_told_has_its_receiver_see_the_gap() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     let old = |keyframe| Frame {
         resumes: false,
         ..video(keyframe)
@@ -96,7 +97,7 @@ fn a_window_that_cannot_be_told_has_its_receiver_see_the_gap() {
 #[test]
 fn audio_that_waited_too_long_is_not_sent() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     queue.push(start, audio()).unwrap();
     let late = start + AUDIO_PATIENCE + ms(1);
     queue.push(late, audio()).unwrap();
@@ -106,7 +107,7 @@ fn audio_that_waited_too_long_is_not_sent() {
 #[test]
 fn copies_follow_a_little_later_and_give_way_to_new_frames() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     let twice = || Frame {
         repeat: true,
         ..audio()
@@ -127,7 +128,7 @@ fn copies_follow_a_little_later_and_give_way_to_new_frames() {
 #[test]
 fn a_copy_of_audio_goes_before_video() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     queue
         .push(
             start,
@@ -146,7 +147,7 @@ fn a_copy_of_audio_goes_before_video() {
 #[test]
 fn video_is_never_sent_twice() {
     let now = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     queue
         .push(
             now,
@@ -165,7 +166,7 @@ fn video_is_never_sent_twice() {
 
 #[test]
 fn a_frame_past_the_limit_is_refused() {
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     let huge = frame(TrackKind::Video, true, MEDIA_CONFIG.max_frame_bytes + 1);
     assert!(queue.push(Instant::now(), huge).is_err());
 }
@@ -173,7 +174,7 @@ fn a_frame_past_the_limit_is_refused() {
 #[test]
 fn audio_dropped_as_late_is_said_once_with_the_next_audio() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     queue.push(start, audio()).unwrap();
     let late = start + AUDIO_PATIENCE + ms(1);
     assert_eq!(queue.next(late, Room::WasFull).unwrap(), Next::Empty);
@@ -184,7 +185,7 @@ fn audio_dropped_as_late_is_said_once_with_the_next_audio() {
 #[test]
 fn on_a_full_link_a_copy_waits_behind_video() {
     let start = Instant::now();
-    let mut queue = SendQueue::new().unwrap();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     let twice = Frame {
         repeat: true,
         ..audio()

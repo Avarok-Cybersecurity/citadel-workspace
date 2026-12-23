@@ -6,10 +6,14 @@
 # msg_id=... waiting for the gap beneath it" -- is debug, below docker-compose.yml's `ism=info`.
 # The Playwright job adds this file to COMPOSE_FILE after `scripts/ci-stack.sh load`; nothing
 # else reads it, so no developer stack and no deployment changes level.
+#
+# Peer connects too: a stall after the server routed a connect (run 50700761940) left no record of
+# which stage stopped. Each stage is an info line on `citadel::peer_connect` (connect_stage.rs);
+# its detail is debug on the same target, raised here alone.
 services:
   server:
     environment:
-      - RUST_LOG=citadel=info,ism=debug,citadel_crypt=warn
+      - RUST_LOG=citadel=info,citadel::peer_connect=debug,ism=debug,citadel_crypt=warn
   internal-service:
     environment:
-      - RUST_LOG=citadel=info,ism=debug,citadel_crypt=warn
+      - RUST_LOG=citadel=info,citadel::peer_connect=debug,ism=debug,citadel_crypt=warn

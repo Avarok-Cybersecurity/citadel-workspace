@@ -249,7 +249,7 @@ jobs:
         if: ${{ !cancelled() && steps.sdk_wbg.outcome == 'success' }}
         with:
           tool: wasm-bindgen@${{ steps.sdk_wbg.outputs.version }}
-      - name: The browser file stores, in Chromium
+      - name: The browser file stores and volunteer forwarder, in Chromium
         if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
         working-directory: citadel-protocol
         # The SDK pins its own toolchain (its rust-toolchain.toml), which rustup installs here without
@@ -261,7 +261,7 @@ jobs:
         # covered by the E2E above (files-webkit and the handover cases keep files in IndexedDB).
         run: |
           rustup target add wasm32-unknown-unknown
-          ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium
+          FORWARDER_ENGINES=chromium ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@v4

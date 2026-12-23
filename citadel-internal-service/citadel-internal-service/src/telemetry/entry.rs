@@ -5,6 +5,8 @@
 
 use citadel_sdk::prelude::{NatClass, P2pPath, PathAttemptOutcome};
 
+use super::volunteer_relay::VolunteerRelayReport;
+
 /// WARN and ERROR lines are captured, and metrics (`TelemetryEntry::metric`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TelemetryLevel {
@@ -17,6 +19,8 @@ pub enum TelemetryLevel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TelemetryMetric {
     PathReport(PathReport),
+    /// How one of the session's attempts through a volunteer ended.
+    VolunteerRelay(VolunteerRelayReport),
 }
 
 impl TelemetryMetric {
@@ -26,6 +30,7 @@ impl TelemetryMetric {
         const PER_STAGE: usize = 64;
         match self {
             TelemetryMetric::PathReport(report) => FIXED + PER_STAGE * report.stages.len(),
+            TelemetryMetric::VolunteerRelay(_) => FIXED,
         }
     }
 }

@@ -28,6 +28,7 @@ import type { ReceivedFileActionKind } from "./ReceivedFileActionKind";
 import type { SignInManagementOp } from "./SignInManagementOp";
 import type { StepUp } from "./StepUp";
 import type { TrafficClassReport } from "./TrafficClassReport";
+import type { VolunteerSettings } from "./VolunteerSettings";
 
 export type InternalServiceRequest = { "Connect": { request_id: string, username: string, 
 /**
@@ -134,7 +135,18 @@ resume_lifetime_s?: number | null, } } | { "Message": { request_id: string, mess
  * key exchange by an hour at most, so a call long after it would otherwise look for a
  * path with none; these replace them for the path attempts the call waits on.
  */
-turn?: PeerTurnConfig | null, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
+turn?: PeerTurnConfig | null, 
+/**
+ * Take the session from another window of this session that holds it. Sent by the
+ * window in which the person placed or answered the call; without it, an open that
+ * finds the session held by another window still attached is refused
+ * (`MediaRefusal::OwnedByAnotherWindow`).
+ */
+take_over: boolean, 
+/**
+ * The call this session is for, as the windows name it. Logged, never interpreted.
+ */
+call_id?: string | null, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
 /**
  * Which stream within the call: audio, main video, or thumbnail video.
  */
@@ -218,7 +230,7 @@ max_msgs_per_s: number, } } | { "GroupLeave": { cid: bigint, group_key: MessageG
  * The card for a link in `content`, from this account's own `FetchLinkPreview`. One
  * outside `LinkPreview::is_within_limits` is left out, and the message still goes.
  */
-link_preview?: LinkPreview | null, security_level: SecurityLevel, } } | { "ConversationResend": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationEdit": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, contents: string, } } | { "ConversationDelete": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationReact": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, emoji: string, active: boolean, } } | { "ConversationMarkRead": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationRecord": { request_id: string, cid: bigint, peer_cid: bigint, message: ConversationMessage, } } | { "ConversationPatch": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, patch: MessagePatch, } } | { "ConversationClear": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationList": { request_id: string, cid: bigint, } } | { "ConversationPage": { request_id: string, cid: bigint, peer_cid: bigint, page: number | null, } } | { "SetAccountPreferences": { request_id: string, cid: bigint, preferences: AccountPreferences, } } | { "GetAccountPreferences": { request_id: string, cid: bigint, } } | { "NoticeSubscribe": { request_id: string, token: string, } } | { "NoticeSetMuted": { request_id: string, token: string, cid: bigint, muted: boolean, } } | { "UpdateGetStatus": { request_id: string, } } | { "UpdateCheckNow": { request_id: string, } } | { "UpdateApply": { request_id: string, } } | { "UpdateSetSettings": { request_id: string, auto_install: boolean, } } | { "AppsGetAgentSettings": { request_id: string, cid: bigint, } } | { "AppsSetAgentSettings": { request_id: string, cid: bigint, private_network: boolean, } } | { "AppNoticePost": { request_id: string, cid: bigint, notice: AppNotice, } } | { "AppRemindersSync": { request_id: string, cid: bigint, app_id: string, reminders: Array<AppNotice>, } } | { "UpdateInstallResult": { request_id: string, token: string, version: string, error: string | null, } } | { "SendReliable": { request_id: string, cid: bigint, peer_cid: bigint, message: Uint8Array, security_level: SecurityLevel, 
+link_preview?: LinkPreview | null, security_level: SecurityLevel, } } | { "ConversationResend": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationEdit": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, contents: string, } } | { "ConversationDelete": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationReact": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, emoji: string, active: boolean, } } | { "ConversationMarkRead": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationRecord": { request_id: string, cid: bigint, peer_cid: bigint, message: ConversationMessage, } } | { "ConversationPatch": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, patch: MessagePatch, } } | { "ConversationClear": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationList": { request_id: string, cid: bigint, } } | { "ConversationPage": { request_id: string, cid: bigint, peer_cid: bigint, page: number | null, } } | { "SetAccountPreferences": { request_id: string, cid: bigint, preferences: AccountPreferences, } } | { "GetAccountPreferences": { request_id: string, cid: bigint, } } | { "NoticeSubscribe": { request_id: string, token: string, } } | { "NoticeSetMuted": { request_id: string, token: string, cid: bigint, muted: boolean, } } | { "UpdateGetStatus": { request_id: string, } } | { "UpdateCheckNow": { request_id: string, } } | { "UpdateApply": { request_id: string, } } | { "UpdateSetSettings": { request_id: string, auto_install: boolean, } } | { "AppsGetAgentSettings": { request_id: string, cid: bigint, } } | { "AppsSetAgentSettings": { request_id: string, cid: bigint, private_network: boolean, } } | { "GetVolunteerSettings": { request_id: string, cid: bigint, } } | { "SetVolunteerSettings": { request_id: string, cid: bigint, settings: VolunteerSettings, } } | { "AppNoticePost": { request_id: string, cid: bigint, notice: AppNotice, } } | { "AppRemindersSync": { request_id: string, cid: bigint, app_id: string, reminders: Array<AppNotice>, } } | { "UpdateInstallResult": { request_id: string, token: string, version: string, error: string | null, } } | { "SendReliable": { request_id: string, cid: bigint, peer_cid: bigint, message: Uint8Array, security_level: SecurityLevel, 
 /**
  * "json", "text", "yjs-update", "opaque", "cbor-command", or none.
  */

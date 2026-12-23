@@ -17,7 +17,7 @@ import { DIRECT_CALL, type CallState } from '../call-state';
 import { LOST_ON_TAKEOVER } from '../lost-on-takeover';
 import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from './no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -36,7 +36,7 @@ function harness(): Harness {
   const timers: Array<() => void> = [];
   const transport: CallTransport = { openSession, closeSession: vi.fn().mockResolvedValue(undefined), sendFrame: vi.fn(), sendSignal };
   const manager: CallManager = new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport, selfCid: 1n, capabilities: CAPS, now: () => 0,
     schedule: (fn) => { timers.push(fn); return (): void => undefined; },
     onStateChanged: () => undefined, resolvePeerName: (cid: bigint) => `peer-${cid}`, onKeyframeRequested: () => undefined,
@@ -71,8 +71,9 @@ describe('a call whose connection another tab took over', () => {
   it('opens every media session again on the new connection', async () => {
     const h: Harness = harness();
     await inCallWith(h, [2n]);
-    await h.settle(h.manager.reopenMedia());
-    expect(h.openSession).toHaveBeenCalledWith(2n);
+    await h.settle(h.manager.reopenMedia(false));
+    // Not a take-over: the connection that held the session is gone, and nothing is taken from a window still there.
+    expect(h.openSession).toHaveBeenCalledWith(2n, { takeOver: false, callId: 'c1' });
     expect(h.manager.getState()?.status).toBe('active');
     expect(h.ends()).toEqual([]);
   });
@@ -81,7 +82,7 @@ describe('a call whose connection another tab took over', () => {
     const h: Harness = harness();
     await inCallWith(h, [2n]);
     h.openSession.mockRejectedValue(new Error('Session unavailable to this connection'));
-    await h.settle(h.manager.reopenMedia());
+    await h.settle(h.manager.reopenMedia(false));
 
     const state: CallState | null = h.manager.getState();
     expect(state?.status).toBe('failed');
@@ -95,7 +96,7 @@ describe('a call whose connection another tab took over', () => {
     h.openSession.mockImplementation(async (cid: bigint): Promise<void> => {
       if (cid === 3n) throw new Error('refused');
     });
-    await h.settle(h.manager.reopenMedia());
+    await h.settle(h.manager.reopenMedia(false));
 
     const state: CallState | null = h.manager.getState();
     expect(state?.status).toBe('active');

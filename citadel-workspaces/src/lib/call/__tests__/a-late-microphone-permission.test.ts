@@ -21,7 +21,7 @@ import type { CallTransport } from '../call-transport';
 import type { WireFrame } from '../frame-codec';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { CALL_KIND_AUDIO, CALL_TRACK_AUDIO } from '@/types/p2p-commands';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from './no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -36,7 +36,7 @@ function harness(): Harness {
   const sendFrame: Mock = vi.fn();
   const transport: CallTransport = { openSession, closeSession: vi.fn().mockResolvedValue(undefined), sendFrame, sendSignal };
   const manager: CallManager = new CallManager({
-    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport, selfCid: 1n, capabilities: CAPS, now: () => 0,
     schedule: () => (): void => undefined,
     onStateChanged: () => undefined, resolvePeerName: (cid: bigint) => `peer-${cid}`, onKeyframeRequested: () => undefined,
@@ -75,7 +75,7 @@ describe('a caller who leaves the microphone prompt open', () => {
     expect(h.openSession).not.toHaveBeenCalled();
 
     await h.manager.handleSignal(PEER, 'bob', accept);
-    expect(h.openSession).toHaveBeenCalledWith(PEER);
+    expect(h.openSession).toHaveBeenCalledWith(PEER, expect.objectContaining({ takeOver: true }));
     h.manager.sendFrame(FRAME);
     expect(h.sendFrame).toHaveBeenCalledTimes(1);
   });
@@ -96,7 +96,7 @@ describe('a callee who leaves the microphone prompt open', () => {
     allow();
     await answering;
     expect(h.kinds()).toContain('CallAccept');
-    expect(h.openSession).toHaveBeenCalledWith(PEER);
+    expect(h.openSession).toHaveBeenCalledWith(PEER, expect.objectContaining({ takeOver: true }));
     expect(h.manager.getState()?.status).toBe('active');
     h.manager.sendFrame(FRAME);
     expect(h.sendFrame).toHaveBeenCalledTimes(1);

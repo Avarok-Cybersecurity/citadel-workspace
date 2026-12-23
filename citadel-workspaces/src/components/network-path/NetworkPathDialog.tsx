@@ -11,11 +11,12 @@ import { useReturnFocus, type ReturnFocus } from '@/components/ui/return-focus';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useMotionTier } from '@/hooks/use-motion-tier';
 import { cn } from '@/lib/utils';
+import { warnLog } from '@/lib/debug-config';
 import type { NetworkPathAgent } from '@/lib/network-path/commands';
 import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import { panelView, peerNodeId, selectablePeers, type PanelView } from '@/lib/network-path/selection';
 import { useRelayLookup, useSessionNetwork } from '@/lib/network-path/session-network';
-import { relayAvailability } from '@/lib/network-path/relay-availability';
+import { listsRelays, relayAvailability } from '@/lib/network-path/relay-availability';
 import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
 import type { SessionNetwork } from '@/lib/network-path/store';
 import { TopologyCanvas } from './graph/TopologyCanvas';
@@ -46,6 +47,20 @@ function usePeerChoice(network: SessionNetwork, peerCid: bigint, open: boolean):
   return [valid ?? own ?? selectablePeers(graph)[0]?.id ?? null, setChosen];
 }
 
+/**
+ * While the dialog is open and the agent lists no relay, asks the workspace once for this session's
+ * relays, so the notice states its answer. Found live: "this window has not asked the workspace"
+ * in every window that had not itself opened the connection (a follower tab, a phone, the agent's
+ * own redial), because only PeerConnect and calls ever asked.
+ */
+function useAskForMissingRelays(agent: NetworkPathAgent | null, sessionCid: bigint | null, graph: TopologyGraph | null): void {
+  const missing: boolean = graph !== null && !listsRelays(graph);
+  useEffect((): void => {
+    if (agent === null || sessionCid === null || !missing) return;
+    agent.askRelays(sessionCid).catch((error: unknown): void => { warnLog('NetworkPath', 'the relay lookup could not be asked; the notice says why', error); });
+  }, [agent, sessionCid, missing]);
+}
+
 function NoMap(): JSX.Element {
   return (
     <div className="grid place-items-center gap-[6px] p-[28px] text-center" data-testid="np-no-map">
@@ -71,6 +86,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
   const focus: ReturnFocus = useReturnFocus(undefined);
   const notice: string | null = usePathNotice(graph, choices, peerId);
   const lookup: RelayLookup | null = useRelayLookup(sessionCid);
+  useAskForMissingRelays(open ? agent : null, sessionCid, graph);
   const view: PanelView | null = graph === null || peerId === null ? null : panelView(graph, choices, peerId, cls);
 
   return (

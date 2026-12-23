@@ -82,21 +82,25 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
     }
     .map_err(|err| generic_error(err.into_string()))?;
 
-    if let Some(endpoint) = state_container
+    let endpoint = state_container
         .active_virtual_connections
         .get(&peer_cid)
-        .and_then(|vconn| vconn.endpoint_container.as_ref())
-    {
-        let is_current = endpoint
-            .direct_p2p_remote
-            .as_ref()
-            .is_some_and(|remote| remote.route_id == route_id);
+        .and_then(|vconn| vconn.endpoint_container.as_ref());
+    // A route the tie-breaker refused is not the connection's: it gets no path, no measurement
+    // and no datagram channel.
+    let is_current = endpoint
+        .and_then(|endpoint| endpoint.direct_p2p_remote.as_ref())
+        .is_some_and(|remote| remote.route_id == route_id);
+    if let Some(endpoint) = endpoint {
         if is_current {
             let quality = crate::proto::peer::p2p_path_quality::RouteQuality {
                 relay: facts.relay.clone(),
                 rtt: Some(handshake_rtt),
             };
             endpoint.p2p_path.set_attached(facts.path, quality);
+            if let Some(link) = &facts.volunteer {
+                link.live(quic_conn.clone());
+            }
             super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn);
             if let (Some(renewal), Some(relay)) = (facts.renewal.clone(), facts.relay.relay.clone())
             {
@@ -105,13 +109,14 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         }
     }
 
-    if facts.udp_mode == UdpMode::Enabled {
+    if is_current && facts.udp_mode == UdpMode::Enabled {
         T::spawn_udp_socket_loader(
             sess.clone(),
             facts.v_conn,
             UdpSplittableTypes::Quic(udp_conn.metered(route_meter)),
             facts.hole_punched_addr,
             facts.ticket,
+            Some(route_id),
             None,
         );
     }

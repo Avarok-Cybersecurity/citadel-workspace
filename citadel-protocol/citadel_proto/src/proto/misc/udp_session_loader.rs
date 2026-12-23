@@ -20,12 +20,24 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 
+/// Whether a peer loader built for the route `built_for` may give its channel to a connection
+/// whose current route is `current`: only while that route is still the connection's. A loader
+/// for a route the connection never took (a duplicate the tie-breaker refused) or has left (one a
+/// move or a new connection replaced) would otherwise fulfil the live connection's offer, and its
+/// channel would be stamped with that connection's id.
+pub(crate) fn may_load(built_for: u64, current: Option<u64>) -> bool {
+    current == Some(built_for)
+}
+
+/// `route_id`: the peer route the channel is carried by, which must still be its connection's
+/// current route when the channel is handed over (`may_load`); `None` for the C2S channel.
 pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
     this: CitadelSession<R, T>,
     v_target: VirtualTargetType,
     udp_conn: UdpSplittableTypes,
     addr: TargettedSocketAddr,
     ticket: Ticket,
+    route_id: Option<u64>,
     tcp_conn_awaiter: Option<citadel_io::tokio::sync::oneshot::Receiver<()>>,
 ) {
     let this_weak = this.as_weak();
@@ -109,6 +121,18 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                     peer_cid: target_cid,
                 } => {
                     let mut state_container = inner_mut_state!(sess.state_container);
+                    let built_for =
+                        route_id.ok_or_else(|| error!(ErrorCode::UdpInvalidVirtualTarget))?;
+                    let current = state_container
+                        .active_virtual_connections
+                        .get(&target_cid)
+                        .and_then(|vconn| vconn.endpoint_container.as_ref())
+                        .and_then(|endpoint| endpoint.direct_p2p_remote.as_ref())
+                        .map(|remote| remote.route_id);
+                    if !may_load(built_for, current) {
+                        log::info!(target: "citadel", "The UDP channel of route {built_for} to peer {target_cid} is not loaded: the connection is on {current:?}");
+                        return Ok(());
+                    }
                     if let Some(channel) = state_container
                         .insert_udp_channel(target_cid, v_target, ticket, udp_sender, stopper_tx)
                     {
@@ -172,3 +196,7 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
 
     spawn!(wrapped_task);
 }
+
+#[cfg(test)]
+#[path = "udp_session_loader_tests.rs"]
+mod tests;

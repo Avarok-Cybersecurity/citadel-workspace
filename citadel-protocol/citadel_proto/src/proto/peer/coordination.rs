@@ -49,6 +49,12 @@ pub(crate) const P2P_RESUME_OFFER: Topic = Topic::new(0x5032_000D);
 /// A new route of a pair that resumes by proof joins its link by one resume (`link::p2p::resume`).
 #[cfg(not(target_family = "wasm"))]
 pub(crate) const P2P_PATH_RESUME: Topic = Topic::new(0x5032_000E);
+/// Both ends of a WebRTC pair on a direct route say whether they want a warm standby beside it
+/// (`peer::p2p_standby_open`).
+pub(crate) const WEBRTC_STANDBY: Topic = Topic::new(0x5032_0013);
+/// The end of a WebRTC pair that leads it asks whether both are on the relayed route that
+/// replaced a lost direct one, and each says whether it moved back (`peer::p2p_return`).
+pub(crate) const WEBRTC_RETURN: Topic = Topic::new(0x5032_0014);
 /// [`LINK_MODE`] as a node before protocol 0.12.12 sends it: on [`PATH_LOST`]'s id, which it
 /// shared by mistake. Kept only to meet such a node.
 const LINK_MODE_SHARED_WITH_PATH_LOST: Topic = Topic::new(0x5032_0005);

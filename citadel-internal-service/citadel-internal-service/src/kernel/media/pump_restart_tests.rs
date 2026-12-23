@@ -3,9 +3,13 @@
 //! zero again while this pump's jitter buffer still expects the old sequence. Every new frame is
 //! then "too old" and dropped, silently, for as long as the call had already run: one side of the
 //! call goes deaf and blind to the other with nothing in any log above debug.
+//!
+//! A new session runs under a newer epoch, which re-locks exactly (`pump_epoch_tests`). This is
+//! the backstop for a run whose epoch is the same as the last one's, as one 2^16 sessions later.
 
 use super::lane::media_lane;
 use super::pump::pump_inbound;
+use super::tests::TEST_EPOCH;
 use super::MEDIA_CONFIG;
 use bytes::BytesMut;
 use citadel_internal_service_types::InternalServiceResponse;
@@ -18,7 +22,7 @@ use std::time::Duration;
 const FRAMES_BEFORE_RESTART: u8 = 100;
 const RESTARTED: u8 = 0xEE;
 
-fn send(
+pub(super) fn send(
     tx: &futures_mpsc::UnboundedSender<SecBuffer>,
     packetizer: &mut Packetizer,
     track: u8,
@@ -57,14 +61,14 @@ async fn a_sender_that_restarts_its_sequences_is_heard_again() {
         lane_tx,
     ));
 
-    let mut before = Packetizer::new(MEDIA_CONFIG).expect("packetizer");
+    let mut before = Packetizer::new(MEDIA_CONFIG, TEST_EPOCH).expect("packetizer");
     for i in 0..FRAMES_BEFORE_RESTART {
         send(&datagram_tx, &mut before, 0, TrackKind::Audio, i);
         send(&datagram_tx, &mut before, 1, TrackKind::Video, i);
         citadel_io::time::sleep(Duration::from_millis(2)).await;
     }
     // The rebuilt session: a new packetizer, numbering from zero again.
-    let mut after = Packetizer::new(MEDIA_CONFIG).expect("packetizer");
+    let mut after = Packetizer::new(MEDIA_CONFIG, TEST_EPOCH).expect("packetizer");
     for _ in 0..30 {
         send(&datagram_tx, &mut after, 0, TrackKind::Audio, RESTARTED);
         send(&datagram_tx, &mut after, 1, TrackKind::Video, RESTARTED);

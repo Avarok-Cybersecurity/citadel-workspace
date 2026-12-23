@@ -16,11 +16,21 @@
  */
 
 import type { WireFrame } from '@/lib/call/frame-codec';
+import { eventEmitter } from '@/lib/event-emitter';
 
 export const MEDIA_FRAME_OUT: 'media-frame-out' = 'media-frame-out';
+/** Emitted when a relayed frame is refused. Said, not counted here: this module loads with the
+ *  landing page, and the call code that keeps the count does not (use-inbound-media.ts). */
+export const RELAY_REFUSED: 'call:relay-refused' = 'call:relay-refused';
 
 /** A frame and who sends it: `cid` is the follower's own session, never the leader's. */
 export type RelayedFrame = WireFrame & { cid: bigint; peerCid: bigint; repeat: boolean };
+
+/** A 'media-frame-out' channel message as the dispatcher hands it on: its payload, and the tab it came from. */
+export interface RelayedFromTab {
+  sender: string;
+  payload: unknown;
+}
 
 /** The leader's socket, as far as a relayed frame needs it. */
 export interface MediaFrameSink {
@@ -77,10 +87,18 @@ export function readRelayedFrame(payload: unknown): RelayedFrame | null {
  * two tabs sending the same frame is exactly the duplicated stream this
  * exists to avoid.
  */
-export function deliverRelayedFrame(payload: unknown, isLeader: boolean, sink: MediaFrameSink | null): void {
+export function deliverRelayedFrame(
+  payload: unknown,
+  isLeader: boolean,
+  sink: MediaFrameSink | null,
+  senderHolds: (cid: bigint) => boolean,
+): void {
   if (!isLeader || !sink) return;
   const frame: RelayedFrame | null = readRelayedFrame(payload);
   if (!frame) return;
+  // A frame is put on the socket only for a session its sender holds: this socket serves every
+  // session in the browser, and the frame names the one it goes out as.
+  if (!senderHolds(frame.cid)) return void eventEmitter.emit(RELAY_REFUSED, {});
   try {
     sink.sendMediaFrame(frame.cid, frame.peerCid, frame.track, frame.kind, frame.timestamp, frame.flags, frame.payload, frame.repeat);
   } catch {
@@ -93,11 +111,27 @@ export interface MediaFrameRelayDeps {
   isLeader: () => boolean;
   /** This tab's socket client; null in a follower, or before the socket opens. */
   sink: () => MediaFrameSink | null;
+  /** The session the leader's registry has tab `instanceId` holding: null for a tab holding
+   *  none, undefined for a tab it does not know. */
+  sessionOf: (instanceId: string) => bigint | null | undefined;
+}
+
+/**
+ * Whether a tab the registry has as holding `known` may send a frame as session `cid`.
+ *
+ * Refused only on a contradiction: the registry has the tab holding ANOTHER session. A tab it
+ * does not know yet, or has with no session yet, is not refused: the registry trails a tab that
+ * has just signed in or a leader that has just been elected, and a call's sound must not wait
+ * for it.
+ */
+export function mayRelayAs(known: bigint | null | undefined, cid: bigint): boolean {
+  return known === null || known === undefined || known === cid;
 }
 
 /** The leader's end: a 'media-frame-out' channel message, put on this tab's socket. */
 export function installMediaFrameRelay(deps: MediaFrameRelayDeps): void {
-  deps.on(MEDIA_FRAME_OUT, (payload: unknown): void => {
-    deliverRelayedFrame(payload, deps.isLeader(), deps.sink());
+  deps.on(MEDIA_FRAME_OUT, (relayed: unknown): void => {
+    const { sender, payload } = relayed as RelayedFromTab;
+    deliverRelayedFrame(payload, deps.isLeader(), deps.sink(), (cid: bigint): boolean => mayRelayAs(deps.sessionOf(sender), cid));
   });
 }

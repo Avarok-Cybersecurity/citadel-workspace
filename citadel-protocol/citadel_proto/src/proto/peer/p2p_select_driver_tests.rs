@@ -38,6 +38,15 @@ fn a_turn_route_is_ours_or_third_party_by_the_relay_it_is_on() {
 }
 
 #[test]
+fn a_route_through_a_volunteer_is_the_volunteer_class() {
+    let peer_relay = on(P2pPath::PeerRelay, false);
+    assert_eq!(
+        current_path(peer_relay, Some(0), BOTH),
+        RankedPath::Volunteer
+    );
+}
+
+#[test]
 fn off_the_server_relay_the_plan_s_paths_are_offered_with_what_the_last_attempt_said() {
     let offered = reachable(ServerRelay, TrafficClass::Reliable, BOTH, None, false);
     assert_eq!(
@@ -166,3 +175,22 @@ fn call_step(
 
 #[path = "p2p_select_driver_moves_tests.rs"]
 mod moves;
+
+#[test]
+fn moves_rest_for_min_stay_unless_a_volunteer_is_winding_down() {
+    use citadel_types::proto::DrainReason;
+    let cfg = PathSwitchConfig::OWNER_DEFAULT;
+    let soon = Some(cfg.min_stay - Duration::from_millis(1));
+    assert!(super::may_act(None, PathHealth::Working, &cfg));
+    assert!(super::may_act(
+        Some(cfg.min_stay),
+        PathHealth::Working,
+        &cfg
+    ));
+    assert!(!super::may_act(soon, PathHealth::Working, &cfg));
+    assert!(!super::may_act(soon, PathHealth::Failed, &cfg));
+    let relay_ending = PathHealth::Draining(DrainReason::RelayShuttingDown);
+    assert!(!super::may_act(soon, relay_ending, &cfg));
+    let withdrawing = PathHealth::Draining(DrainReason::VolunteerWithdrawing);
+    assert!(super::may_act(soon, withdrawing, &cfg));
+}

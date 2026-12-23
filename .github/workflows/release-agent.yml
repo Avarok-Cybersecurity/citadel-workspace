@@ -206,6 +206,12 @@ jobs:
           (cd "$staging" && 7z a -tzip "$OLDPWD/${{ matrix.asset }}" .)
           sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
 
+      # A test-only build (the NAT lab's nat-lab, localhost-testing) holds a citadel-test-surface:
+      # marker; the agent people download must hold none (citadel-protocol/ci/wasm-test-surface.mjs).
+      - name: The shipped agent holds no test surface
+        shell: bash
+        run: node citadel-protocol/ci/wasm-test-surface.mjs --native "target/${{ matrix.target }}/release/citadel-workspace-internal-service${{ runner.os == 'Windows' && '.exe' || '' }}"
+
       # Windows was excluded here while the smoke test only understood tar.gz,
       # which meant the Windows archive shipped WITHOUT the one check that
       # proves a downloaded agent runs — on the platform where "it built" and

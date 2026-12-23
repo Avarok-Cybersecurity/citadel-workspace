@@ -27,7 +27,12 @@ pub struct Coordinate {
 pub struct LiveNetworkTopology<W> {
     /// [`super::TOPOLOGY_SCHEMA_VERSION`].
     pub schema_version: u16,
-    /// Monotonic per session: a snapshot with a `seq` at or below the last one seen is older.
+    /// Which run of the agent wrote this snapshot: drawn at random each time the agent starts.
+    /// `seq` orders snapshots of one run only, since a restarted agent counts from 1 again.
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub agent_instance: u64,
+    /// Monotonic within one `agent_instance`: a snapshot of the same run with a `seq` at or below
+    /// the last one seen is older.
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub seq: u64,
     pub my_node: NetworkTopologicalNode<W>,

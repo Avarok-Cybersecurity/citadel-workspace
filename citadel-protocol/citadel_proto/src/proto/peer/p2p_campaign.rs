@@ -30,33 +30,24 @@
 //! `PeerChannel::ensure_direct` follows. Every attempt's outcome (see `p2p_outcome`) is published
 //! there too, and sent to the kernel.
 
+use crate::proto::peer::connect_stage::{self, ConnectStage};
 use crate::proto::peer::coordination::COORDINATION_WIRE;
+use crate::proto::peer::volunteer::beside_campaign::BesideCampaign;
+use crate::proto::peer::volunteer::pair::takes_part;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
-use citadel_io::tokio::sync::oneshot;
-use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::RelativeNodeType;
 
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::NodeResult;
-use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
 use crate::proto::peer::p2p_outcome::{
     OutcomeContext, PathAttemptOutcome, PeerPathOutcome, StageFailure,
 };
-use crate::proto::peer::p2p_path::CampaignEndGuard;
-use crate::proto::peer::p2p_plan::P2pPlan;
-use crate::proto::peer::p2p_rearm;
-use crate::proto::peer::p2p_release;
-use crate::proto::peer::p2p_retry::{wait_for_shared_fall_back, Retry, RetryEnd, Schedule};
-use crate::proto::peer::peer_crypt::PeerNatInfo;
-use crate::proto::peer::peer_layer::PeerConnectionType;
-use crate::proto::peer::webrtc_path::transports::{self, DirectTransports, PathTransport};
-use crate::proto::remote::Ticket;
-use crate::proto::session::CitadelSession;
+use crate::proto::peer::webrtc_path::transports;
 
 /// How long the initiator waits for the receiver's registration greeting before releasing its
 /// channel anyway (the receiver never registered: it lost a dual-connect race). The channel then
@@ -72,33 +63,7 @@ pub(crate) const STABLE_ROUTE: Duration = Duration::from_secs(300);
 /// How long a retry waits for the peer to meet it on the coordination endpoint.
 pub(crate) const RENDEZVOUS_TIMEOUT: Duration = citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 
-pub(crate) struct Campaign<R: Ratchet, T: PlatformOps> {
-    pub(crate) session: CitadelSession<R, T>,
-    pub(crate) peer_connection_type: PeerConnectionType,
-    pub(crate) ticket: Ticket,
-    pub(crate) peer_nat_info: PeerNatInfo,
-    pub(crate) channel_signal: NodeResult<R>,
-    pub(crate) hole_punch_compat_stream: ReliableOrderedCompatStream<R>,
-    pub(crate) endpoint_ratchet: R,
-    pub(crate) peer_cid: u64,
-    pub(crate) sync_instant: Instant,
-    pub(crate) node_type: RelativeNodeType,
-    pub(crate) udp_mode: UdpMode,
-    pub(crate) session_security_settings: SessionSecuritySettings,
-    /// Fires (by being dropped) when the connection attempt this campaign belongs to is
-    /// superseded or the session shuts down.
-    pub(crate) cancel_rx: oneshot::Receiver<()>,
-    pub(crate) plan: P2pPlan,
-    /// Whether both NATs are unpredictable (no hole punch can work), as the plan was made from.
-    pub(crate) direct_impossible: bool,
-    pub(crate) guard: CampaignEndGuard,
-    /// What this node can open a direct path on, and the version its peer speaks.
-    pub(crate) transports: DirectTransports,
-    pub(crate) peer_protocol_version: Option<u32>,
-    /// The pair's manager, on a `Managed` node (WIRE-A: used only if the peer is Managed too).
-    #[cfg(not(target_family = "wasm"))]
-    pub(crate) managed: Option<crate::proto::link::p2p::start::ManagedPair<R, T>>,
-}
+pub(crate) use super::p2p_campaign_facts::Campaign;
 
 /// Starts the campaign on its own task: the inbound packet processor that forged the connection
 /// must not wait on NAT traversal.
@@ -144,6 +109,13 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         !transports::can_choose(peer_protocol_version),
     );
     let session_cid = session.session_cid.get();
+    let hubs = session.session_manager.volunteer_hubs();
+    let volunteer = BesideCampaign::of(
+        &hubs,
+        session_cid,
+        peer_protocol_version,
+        takes_part(peer_protocol_version),
+    );
     let weak_session = session.as_weak();
     let kernel_tx = session.kernel_tx.clone();
     drop(session);
@@ -161,12 +133,18 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             outcome,
         });
         if kernel_tx.unbounded_send(event).is_err() {
-            log::trace!(target: "citadel", "Kernel gone before a path outcome for peer {peer_cid} could be delivered");
+            log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "Kernel gone before a path outcome for peer {peer_cid} could be delivered");
         }
     };
 
+    let stage = |reached: ConnectStage| {
+        if let Some(this_cid) = session_cid {
+            connect_stage::reached(this_cid, peer_cid, reached);
+        }
+    };
     let body = async {
         let release = |signal: NodeResult<R>| {
+            stage(ConnectStage::ChannelReleased);
             if kernel_tx.unbounded_send(signal).is_err() {
                 log::warn!(target: "citadel", "Kernel gone before the channel to peer {peer_cid} could be delivered");
             }
@@ -187,8 +165,12 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
             }
         };
         let app = match app {
-            Ok(Ok(app)) => app,
+            Ok(Ok(app)) => {
+                stage(ConnectStage::CoordinationRegistered);
+                app
+            }
             Ok(Err(err)) => {
+                stage(ConnectStage::CoordinationFailed);
                 log::warn!(target: "citadel", "Coordination endpoint for peer {peer_cid} failed to register ({err}); staying on the server relay");
                 publish(outcomes.unmet(
                     next_attempt(),
@@ -198,135 +180,44 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
                 return;
             }
             Err(_) => {
+                stage(ConnectStage::CoordinationFailed);
                 log::warn!(target: "citadel", "Coordination endpoint for peer {peer_cid} did not register within {REGISTER_TIMEOUT:?}; staying on the server relay");
                 publish(outcomes.unmet(next_attempt(), StageFailure::Timeout, started.elapsed()));
                 return;
             }
         };
-        #[cfg(not(target_family = "wasm"))]
-        let handed_over =
-            crate::proto::link::p2p::start::hand_over(managed, &app, peer_protocol_version).await;
-        // A browser node has no P2P manager: it takes part in the exchange as Legacy (WIRE-A), so
-        // a native peer is never left waiting on the topic.
-        #[cfg(target_family = "wasm")]
-        let handed_over =
-            crate::proto::link::p2p::agree::agree_mode(&app, false, peer_protocol_version).await;
-        if handed_over {
-            return;
-        }
-        let transport = transports::agree(&app, transports, peer_protocol_version).await;
-        let Some(transport) = transport else {
-            publish(outcomes.unmet(next_attempt(), StageFailure::Signalling, started.elapsed()));
-            return;
-        };
-        if let PathTransport::WebRtc {
-            files_on_relay: true,
-            ..
-        } = transport
-        {
-            cell.keep_files_on_relay();
-        }
-        if plan.is_server_only() {
-            log::warn!(target: "citadel", "The P2P connection to {peer_cid} has no path to try (the NATs are incompatible and no TURN config was supplied, or the server's path policy allows none): staying server-relayed");
-            let none = crate::proto::peer::p2p_outcome::AttemptReport::nothing_attached(vec![]);
-            publish(outcomes.outcome(next_attempt(), started.elapsed(), none));
-            return;
-        }
-
-        let plan = std::sync::Mutex::new(plan);
-        let attempt = |sync_instant: Instant, udp_mode: UdpMode, coordinating_since: Instant| {
-            let session = CitadelSession::upgrade_weak(&weak_session);
-            let app = app.clone();
-            let plan = super::p2p_plan_refresh::current_plan(&plan, session.as_ref(), peer_cid);
-            let peer_nat_info = peer_nat_info.clone();
-            let endpoint_ratchet = endpoint_ratchet.clone();
-            let (number, publish, outcomes) = (next_attempt(), &publish, &outcomes);
-            async move {
-                let Some(session) = session else {
-                    return false;
-                };
-                let coordination = coordinating_since.elapsed();
-                let report = T::p2p_hole_punch(
-                    session,
-                    peer_connection_type,
-                    ticket,
-                    peer_nat_info,
-                    app,
-                    endpoint_ratchet,
-                    peer_cid,
-                    sync_instant,
-                    node_type,
-                    udp_mode,
-                    session_security_settings,
-                    plan,
-                    transport,
-                )
-                .await;
-                let attached = report.route.is_some();
-                publish(outcomes.outcome(number, coordination, report));
-                attached
-            }
-        };
-
-        let slot = cell.rearm();
-        let retry = Retry {
-            cell: &cell,
-            app: &app,
-            slot,
-            udp_mode,
+        super::p2p_campaign_paths::carry(super::p2p_campaign_paths::Registered {
+            app,
+            #[cfg(not(target_family = "wasm"))]
+            managed,
+            peer_protocol_version,
+            volunteer,
+            cell: cell.clone(),
             peer_cid,
-        };
-        let mut attached = attempt(sync_instant, udp_mode, started).await;
-        let mut schedule = Schedule::fresh(true);
-        loop {
-            if attached {
-                let attached_at = Instant::now();
-                let cut = || {
-                    if let Some(session) = CitadelSession::upgrade_weak(&weak_session) {
-                        let mut state_container = inner_mut_state!(session.state_container);
-                        let _ = state_container.cut_direct_route(peer_cid);
-                    }
-                };
-                let fell_back = citadel_io::tokio::select! {
-                    fell_back = wait_for_shared_fall_back(&cell, &app, &cut) => fell_back,
-                    never = p2p_release::release_when_due(&cell, &cut) => match never {},
-                };
-                if !fell_back {
-                    return;
-                }
-                if attached_at.elapsed() >= STABLE_ROUTE {
-                    schedule = Schedule::fresh(true);
-                }
-                schedule.wait_first = true;
-                // Released: no retry on either side (the peer agrees to the smaller budget).
-                if cell.release_slot().take() {
-                    schedule.budget = 0;
-                }
-            } else {
-                // Out of attempts: stay on the relay and wait to be re-armed.
-                cell.stop_upgrading();
-                if !p2p_rearm::park(&app, slot).await {
-                    return;
-                }
-                log::info!(target: "citadel", "P2P campaign for peer {peer_cid} re-armed");
-                schedule = Schedule::fresh(false);
-            }
-            match retry.run(&mut schedule, &attempt).await {
-                RetryEnd::Attached => attached = true,
-                RetryEnd::Exhausted => attached = false,
-                RetryEnd::Unmet { failure, elapsed } => {
-                    publish(outcomes.unmet(next_attempt(), failure, elapsed));
-                    return;
-                }
-                RetryEnd::Ended => return,
-            }
-        }
+            session_cid,
+            transports,
+            publish: &publish,
+            next_attempt: &next_attempt,
+            outcomes,
+            started,
+            plan,
+            weak_session,
+            peer_connection_type,
+            ticket,
+            peer_nat_info,
+            endpoint_ratchet,
+            sync_instant,
+            node_type,
+            udp_mode,
+            session_security_settings,
+        })
+        .await;
     };
 
     citadel_io::tokio::select! {
         _ = body => {}
         _ = cancel_rx => {
-            log::trace!(target: "citadel", "P2P campaign for peer {peer_cid} cancelled");
+            log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "P2P campaign for peer {peer_cid} cancelled");
         }
     }
     drop(guard);

@@ -17,7 +17,7 @@ import { WebSocketCallTransport } from '@/lib/call/websocket-call-transport';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallSession } from '@/lib/call/call-session';
 import type { CallHealth } from '@/lib/call/call-health';
-import { announceDeclinedWhileBusy, busyNoticeChoices } from './busy-notice';
+import { announceDeclinedWhileBusy, announceIncompatibleInvite, busyNoticeChoices } from './busy-notice';
 import { loadCallRuntime } from './call-runtime-modules';
 import type { CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
@@ -95,7 +95,7 @@ export function useCallRuntime({ selfCid, senderConfig, setCall, setStreamsVersi
       const callHealth: CallHealth = (healthRef.current ??= createCallHealth(() => sessionRef.current, builtFor));
       const manager: CallManager = new CallManager({
         transport: callHealth.counting(new WebSocketCallTransport({ selfCid, senderConfig, relayFor: callRelayFor })),
-        health: callHealth.port(), onDeclinedWhileBusy: (declined): void => announceDeclinedWhileBusy(declined, busyNoticeChoices((): void => void managerRef.current?.end('hangup'))),
+        health: callHealth.port(), onDeclinedWhileBusy: (declined): void => announceDeclinedWhileBusy(declined, busyNoticeChoices((): void => void managerRef.current?.end('hangup'))), onIncompatibleInvite: announceIncompatibleInvite,
         selfCid,
         capabilities,
         now: () => Date.now(),
@@ -223,11 +223,11 @@ export function useCallRuntime({ selfCid, senderConfig, setCall, setStreamsVersi
           kind: 'device-lost',
           message:
             kind === 'audio'
-              ? 'Your microphone was disconnected. Reconnect it and rejoin the call to use it again.'
+              ? 'Your microphone was disconnected. Choose a microphone in the call to carry on, then unmute.'
               : 'Your camera was disconnected. Reconnect it and rejoin the call to use it again.',
-          // Nothing to retry: re-acquiring a device mid-call is not something
-          // this session can do, and offering a retry that cannot work is
-          // worse than saying so.
+          // No Retry on this toast: it would place the call again. The camera
+          // cannot be had back mid-call, and the microphone is chosen again
+          // from the call's own notice (call-health-hints.ts, 'mic-ended').
           retryable: false,
         });
         },

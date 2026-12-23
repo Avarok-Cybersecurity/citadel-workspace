@@ -39,6 +39,12 @@ impl SenderRestart {
     }
 }
 
+/// Whether the sender started a new run: the reassembler's epoch lock moved off one it held.
+/// Exact where the too-old streak is a guess, so it starts the buffer over at once.
+pub(crate) fn epoch_moved(before: Option<u16>, after: Option<u16>) -> bool {
+    before.is_some() && after != before
+}
+
 /// Starts the buffer over for a restarted sender. Every track that was playing is reported as a
 /// gap first: the sender restarted all of them, and a video decoder needs a keyframe to resume.
 pub(crate) fn start_over(

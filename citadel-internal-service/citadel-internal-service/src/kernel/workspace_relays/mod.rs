@@ -25,7 +25,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::SystemTime;
-pub(crate) use timing::reuse_until;
+pub(crate) use timing::{reuse_until, unexpired};
 pub use timing::{ANSWER_TIMEOUT, REFUSAL_REMEMBERED};
 use tokio::sync::oneshot;
 
@@ -115,25 +115,33 @@ impl WorkspaceRelayCache {
         if let Some(entry) = self.state.lock().entries.get(&cid) {
             if now < entry.until {
                 return MemberRelays {
-                    grant: entry.grant.clone(),
+                    grant: entry.grant.clone().filter(|g| unexpired(g, now)),
                     withdrawn: Vec::new(),
                 };
             }
         }
         let question = self.register(cid);
         let frame = self.codec.member_relays_query(question.0);
-        let (grant, answered) = match self.ask(cid, link, question, frame).await {
-            Ok(RelaySignal::Answer { grant, .. }) => (grant, true),
-            Ok(RelaySignal::Unrelated) | Err(_) => (None, false),
+        let answer = match self.ask(cid, link, question, frame).await {
+            Ok(RelaySignal::Answer { grant, .. }) => Some(grant),
+            Ok(RelaySignal::Unrelated) | Err(_) => None,
         };
-        let until = reuse_until(&grant, now);
-        let previous = self.state.lock().entries.insert(
+        let answered = answer.is_some();
+        let mut state = self.state.lock();
+        // Only an answer replaces the grant: silence (a link down mid-reconnect, a late answer)
+        // keeps the one held, which is still dialled while unexpired and still listed.
+        let held = || state.entries.get(&cid).and_then(|e| e.grant.clone());
+        let kept = answer.unwrap_or_else(held);
+        let until = reuse_until(&if answered { kept.clone() } else { None }, now);
+        let previous = state.entries.insert(
             cid,
             Entry {
-                grant: grant.clone(),
+                grant: kept.clone(),
                 until,
             },
         );
+        drop(state);
+        let grant = kept.filter(|g| answered || unexpired(g, now));
         let servers =
             |g: &Option<WorkspaceRelays>| g.as_ref().map_or(Vec::new(), |g| g.ice_servers.clone());
         let withdrawn = match previous {

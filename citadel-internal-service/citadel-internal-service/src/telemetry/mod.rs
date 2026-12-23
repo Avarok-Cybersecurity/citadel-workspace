@@ -17,6 +17,7 @@ pub mod redact;
 pub mod span;
 pub mod turn_ledger;
 pub mod uplink;
+pub mod volunteer_relay;
 
 pub use browser::BrowserLimits;
 pub use collector::TelemetryCollector;
@@ -25,6 +26,7 @@ pub use entry::{PathReport, StageReport, TelemetryEntry, TelemetryLevel, Telemet
 pub use layer::TelemetryLayer;
 pub use redact::{KnownValue, RedactionKind};
 pub use uplink::{ServerSignal, SessionLink, TelemetryCodec, TelemetryUplink};
+pub use volunteer_relay::{VolunteerRelayOutcome, VolunteerRelayReport};
 
 #[cfg(test)]
 mod metric_fixture;

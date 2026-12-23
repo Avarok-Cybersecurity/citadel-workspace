@@ -71,6 +71,12 @@ describe('reading the report off the wire', () => {
   it('reads an older agent that sends none of it', () => {
     expect(parsePeerPathReport({ path: 'turn', upgrading: true })).toEqual({ path: 'turn', upgrading: true });
   });
+
+  it("reads a member's relay as its own path, never a TURN relay or the server", () => {
+    const report: PeerPathReport | null = parsePeerPathReport({ path: 'peer_relay', upgrading: false, relay: ours.relay });
+    expect(report).toEqual({ path: 'peer_relay', upgrading: false });
+    expect(chatPathLabel(report, null)?.tooltip).toBe(CONNECTION_PATH_COPY.peer_relay);
+  });
 });
 
 describe('relay names on the way to the agent', () => {

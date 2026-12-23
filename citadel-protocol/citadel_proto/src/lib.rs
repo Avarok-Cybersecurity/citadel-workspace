@@ -605,6 +605,7 @@ pub mod prelude {
         wasm_stream::{WasmStream, WasmWebSocketStream},
         wasm_stream_wt::WasmWebTransportStream,
     };
+    pub use crate::proto::peer::connect_stage::{self, ConnectStage};
     pub use crate::proto::peer::direct_probe::{DirectPathPolicy, PRODUCTION_DIRECT_PATH_POLICY};
     pub use crate::proto::peer::webrtc_path::gather::NoIceCandidates;
     pub use crate::proto::peer::webrtc_path::transports::DirectTransports;
@@ -705,7 +706,14 @@ pub mod prelude {
 
     pub use crate::proto::node_request::*;
     pub use crate::proto::node_result::*;
+    pub use crate::proto::peer::volunteer::driver::VolunteerReport;
+    pub use crate::proto::peer::volunteer::facts::TrustedNodeCheck;
+    /// A browser volunteer forwarder driven from outside, for tests only; it never ships.
+    #[cfg(all(feature = "localhost-testing", target_family = "wasm"))]
+    pub use crate::proto::peer::volunteer::forwarder_probe::{ForwarderProbe, ProbePeer};
     pub use crate::proto::remote::*;
+    /// Volunteer relaying's settings and events, for an application that offers Volunteer Mode.
+    pub use citadel_types::proto::volunteer as volunteer_relay;
 
     pub use crate::auth::AuthenticationRequest;
     pub use crate::proto::misc::primary_frame::MAX_PRIMARY_FRAME_LEN;

@@ -158,6 +158,7 @@ pub(crate) mod inbound_group_bounds;
 mod inbound_transfer;
 #[cfg(not(target_family = "wasm"))]
 mod link_resend;
+pub(crate) mod live_standby;
 mod liveness;
 mod monitoring;
 mod outbound_group_expiry;
@@ -168,6 +169,7 @@ pub(crate) mod relay_route;
 mod revfs_open;
 #[cfg(not(target_family = "wasm"))]
 mod route_move;
+pub(crate) mod route_return;
 mod stale_token;
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) mod test_support;
@@ -472,17 +474,22 @@ impl<R: Ratchet> VirtualConnection<R> {
 
 pub struct EndpointChannelContainer<R: Ratchet> {
     pub(crate) direct_p2p_remote: Option<DirectP2PRemote>,
-    /// A route a move left, kept open and carrying nothing while a call holds the connection
-    /// (`warm_standby`).
-    #[cfg(not(target_family = "wasm"))]
+    /// A route kept open and carrying nothing beside the current one, to replace it when it is
+    /// lost: one a move left (`warm_standby`), or a browser pair's relayed route (`live_standby`).
     pub(crate) warm_standby: Option<DirectP2PRemote>,
+    /// A live standby's datagram channel, until the standby is promoted (`live_standby`).
+    pub(crate) standby_datagrams: Option<Box<live_standby::StandbyDatagrams>>,
+    /// A proven direct route held beside the relayed one until the pair agrees to move back onto
+    /// it (`route_return`).
+    pub(crate) return_candidate: Option<Box<route_return::ReturnCandidate>>,
     /// Shared with the application's `PeerChannel`.
     pub(crate) p2p_path: P2pPathCell,
     /// Messages sent over the direct route and not yet acknowledged, re-sent when that route ends.
     pub(crate) link_journal: SharedJournal,
-    /// The direct route under probe (a candidate not yet carrying traffic, or the promoted
-    /// route), where probes are answered and answers delivered. See `peer::direct_probe`.
-    pub(crate) direct_probe: Option<crate::proto::peer::direct_probe_link::DirectProbeLink>,
+    /// The direct routes under probe (a candidate not yet carrying traffic, the promoted route,
+    /// and a standby), where probes are answered and answers delivered. See
+    /// `peer::direct_probe`.
+    pub(crate) direct_probe: Vec<crate::proto::peer::direct_probe_link::DirectProbeLink>,
     pub(crate) ratchet_manager: ProtocolRatchetManager<R>,
     pub(crate) channel_signal: Option<NodeResult<R>>,
     to_ordered_local_channel:
@@ -592,8 +599,12 @@ pub(super) struct NetworkStats {
     pub(super) jitter_ns: Option<i64>,
     pub(super) rtt_ns: Option<i64>,
     /// The C2S link's round trip, smoothed over every keep-alive measurement.
-    pub(super) srtt: citadel_types::proto::SmoothedRtt,
+    pub(super) srtt: SharedRtt,
 }
+
+/// The C2S round trip, shared with the selection of each peer connection, which measures the
+/// server relay's lower bound from it (`volunteer_beats_relay`).
+pub(crate) type SharedRtt = std::sync::Arc<citadel_io::Mutex<citadel_types::proto::SmoothedRtt>>;
 
 pub(crate) struct OutboundTransmitterContainer<R: Ratchet> {
     pub(crate) burst_transmitter: ObjectTransmitter<R>,

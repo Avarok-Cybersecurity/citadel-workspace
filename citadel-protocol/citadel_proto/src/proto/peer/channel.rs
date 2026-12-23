@@ -571,6 +571,14 @@ impl<R: Ratchet> Debug for ReceiverType<R> {
     }
 }
 
+impl<R: Ratchet> PeerChannelRecvHalf<R> {
+    /// The P2P connection this half receives for ([`PeerChannel::connection_id`]); `None` for a
+    /// C2S channel.
+    pub fn connection_id(&self) -> Option<Ticket> {
+        self.disconnect_token.map(|token| token.connection_id)
+    }
+}
+
 impl<R: Ratchet> Debug for PeerChannelRecvHalf<R> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "PeerChannel Rx {:?}", self.vconn_type)
@@ -657,7 +665,7 @@ pub struct UdpChannel<R: Ratchet> {
 impl<R: Ratchet> UdpChannel<R> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        send_half: OutboundUdpSender,
+        mut send_half: OutboundUdpSender,
         rx: UnboundedReceiver<SecBuffer>,
         target_cid: u64,
         vconn_type: VirtualConnectionType,
@@ -667,6 +675,7 @@ impl<R: Ratchet> UdpChannel<R> {
         disconnect_token: Option<DisconnectToken>,
         current: Arc<AtomicBool>,
     ) -> Self {
+        send_half.connection_id = disconnect_token.map(|token| token.connection_id);
         Self {
             send_half,
             recv_half: PeerChannelRecvHalf {
@@ -683,6 +692,12 @@ impl<R: Ratchet> UdpChannel<R> {
 
     pub fn split(self) -> (OutboundUdpSender, PeerChannelRecvHalf<R>) {
         (self.send_half, self.recv_half)
+    }
+
+    /// The P2P connection this channel belongs to ([`PeerChannel::connection_id`]); `None` for the
+    /// C2S channel. Both halves say the same.
+    pub fn connection_id(&self) -> Option<Ticket> {
+        self.recv_half.connection_id()
     }
 
     #[cfg(feature = "webrtc")]
@@ -791,3 +806,7 @@ mod rtc_impl {
 #[cfg(test)]
 #[path = "channel_drop_signal_tests.rs"]
 mod drop_signal_tests;
+
+#[cfg(test)]
+#[path = "udp_channel_identity_tests.rs"]
+mod udp_channel_identity_tests;

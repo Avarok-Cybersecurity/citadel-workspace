@@ -32,6 +32,9 @@ exclude = [
     "fuzz",
     # Vendored crates reached through `[patch.crates-io]` below, not members.
     "vendor",
+    # The NAT lab's node: it builds citadel_sdk with `nat-lab`, a test surface. As a member, Cargo
+    # would unify that feature into every workspace build; kept out, only the lab's own build has it.
+    "nat_lab",
 ]
 
 # Aggressive release optimization. `lto = "fat"` + `codegen-units = 1` let the optimizer inline

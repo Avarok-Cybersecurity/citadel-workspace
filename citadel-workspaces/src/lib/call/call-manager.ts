@@ -91,7 +91,7 @@ export class CallManager {
       observedLink: (cid) => o.observedLink?.(cid),
       linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link)),
       peerSeen: (cid) => this.liveness.peerSeen(cid), lastSignOfLife: () => this.liveness.signOfLife(),
-      resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (declined) => o.onDeclinedWhileBusy(declined),
+      resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (declined) => o.onDeclinedWhileBusy(declined), incompatibleInvite: (invite) => o.onIncompatibleInvite(invite),
     };
   }
 
@@ -132,10 +132,10 @@ export class CallManager {
   }
 
   /** Handle inbound call control from a peer. */
-  async handleSignal(from: bigint, username: string, signal: CallSignalPayload): Promise<void> { return handleInboundSignal(this.internals(), from, username, signal); }
+  async handleSignal(from: bigint, username: string, signal: CallSignalPayload, to?: bigint): Promise<void> { return handleInboundSignal(this.internals(), from, username, signal, to); }
 
   /** Another tab took over the browser's connection; see reopenAllSessions. */
-  async reopenMedia(): Promise<void> { return reopenAllSessions(this.internals()); }
+  async reopenMedia(takeOver: boolean): Promise<void> { return reopenAllSessions(this.internals(), takeOver); }
   /** The agent answered MediaSessionFailed about `peer`; see send-refusal.ts for which ones count. */
   async mediaRefused(peer: bigint, message: string): Promise<void> { return (await import('./send-refusal')).onSendRefused(this.internals(), peer, message); }
 

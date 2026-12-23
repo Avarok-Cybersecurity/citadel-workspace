@@ -9,22 +9,23 @@
  */
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ChatPathKind, ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
-import { Activity, RotateCw, Route, Unplug, Zap } from 'lucide-react';
+import { Activity, HeartHandshake, RotateCw, Route, Unplug, Zap } from 'lucide-react';
 
 const ICON: Readonly<Record<ChatPathKind, typeof Zap>> = { direct: Zap, relayed: Route, reconnecting: RotateCw, measuring: Activity, idle: Unplug };
 
 export function PathWords({ label }: { label: ChatPathLabel }): JSX.Element {
-  const Icon: typeof Zap = ICON[label.kind];
+  const Icon: typeof Zap = label.volunteer === true ? HeartHandshake : ICON[label.kind];
   return (
-    <span className={`inline-flex items-center gap-[5px] ${label.kind === 'reconnecting' ? 'text-warning-emphasis' : 'text-muted-foreground'}`}
-      data-testid="chat-connection-path" data-direct={label.kind === 'direct'} data-kind={label.kind}>
-      <Icon className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
-      {label.text}
+    <span className={`inline-flex min-w-0 items-center gap-[5px] ${label.kind === 'reconnecting' ? 'text-warning-emphasis' : 'text-muted-foreground'}`}
+      data-testid="chat-connection-path" data-direct={label.kind === 'direct'} data-kind={label.kind} data-volunteer={label.volunteer === true}>
+      <Icon className={`h-[13px] w-[13px] shrink-0 ${label.volunteer === true ? 'text-success-emphasis' : ''}`} aria-hidden="true" />
+      <span className="min-w-0 truncate">{label.text}</span>
     </span>
   );
 }
 
-const CHIP: string = 'inline-flex items-center rounded-full border px-[7px] py-[1px] hover:border-primary-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+// Capped so a long volunteer's name truncates rather than pushing the status line's other items along; the tooltip says it whole.
+const CHIP: string = 'inline-flex min-w-0 max-w-[240px] items-center rounded-full border px-[7px] py-[1px] hover:border-primary-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /**
  * With `onOpenPath`, the label is the chip that opens the network path dialog (dashed while

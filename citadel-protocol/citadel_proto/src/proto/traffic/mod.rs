@@ -56,6 +56,7 @@ pub(crate) struct PathBytes {
     direct: ByteCounter,
     turn: ByteCounter,
     server_relay: ByteCounter,
+    peer_relay: ByteCounter,
     /// Messages and files that crossed a P2P route, counted for its idle rule (`p2p_release`).
     uses: AtomicU64,
 }
@@ -66,6 +67,7 @@ impl PathBytes {
             P2pPath::Direct => &self.direct,
             P2pPath::Turn => &self.turn,
             P2pPath::ServerRelay => &self.server_relay,
+            P2pPath::PeerRelay => &self.peer_relay,
         }
     }
 
@@ -82,6 +84,7 @@ impl PathBytes {
             direct: self.direct.read(),
             turn: self.turn.read(),
             server_relay: self.server_relay.read(),
+            peer_relay: self.peer_relay.read(),
         }
     }
 }
@@ -95,6 +98,8 @@ pub struct PathBytesSnapshot {
     pub turn: ByteCount,
     /// Through the Citadel server.
     pub server_relay: ByteCount,
+    /// Over the peers' own QUIC connection through a volunteer peer's tunnel.
+    pub peer_relay: ByteCount,
 }
 
 impl PathBytesSnapshot {
@@ -103,6 +108,7 @@ impl PathBytesSnapshot {
             P2pPath::Direct => self.direct,
             P2pPath::Turn => self.turn,
             P2pPath::ServerRelay => self.server_relay,
+            P2pPath::PeerRelay => self.peer_relay,
         }
     }
 }
@@ -112,6 +118,7 @@ impl PathBytesSnapshot {
 pub(crate) enum TrafficClass {
     Direct,
     Turn,
+    PeerRelay,
     RelayedP2p,
     ClientServer,
     GroupBroadcast,
@@ -125,6 +132,7 @@ pub struct NodeTraffic(Arc<NodeTrafficInner>);
 struct NodeTrafficInner {
     direct: ByteCounter,
     turn: ByteCounter,
+    peer_relay: ByteCounter,
     relayed_p2p: ByteCounter,
     client_server: ByteCounter,
     group_broadcast: ByteCounter,
@@ -136,6 +144,7 @@ impl NodeTraffic {
         match class {
             TrafficClass::Direct => &inner.direct,
             TrafficClass::Turn => &inner.turn,
+            TrafficClass::PeerRelay => &inner.peer_relay,
             TrafficClass::RelayedP2p => &inner.relayed_p2p,
             TrafficClass::ClientServer => &inner.client_server,
             TrafficClass::GroupBroadcast => &inner.group_broadcast,
@@ -148,6 +157,7 @@ impl NodeTraffic {
         NodeTrafficSnapshot {
             direct: inner.direct.read(),
             turn: inner.turn.read(),
+            peer_relay: inner.peer_relay.read(),
             relayed_p2p: inner.relayed_p2p.read(),
             client_server: inner.client_server.read(),
             group_broadcast: inner.group_broadcast.read(),
@@ -162,6 +172,9 @@ pub struct NodeTrafficSnapshot {
     pub direct: ByteCount,
     /// This node's P2P traffic through TURN relays.
     pub turn: ByteCount,
+    /// This node's own P2P traffic through volunteer peers' tunnels (not what it forwards as a
+    /// volunteer, which is no Citadel packet of its own).
+    pub peer_relay: ByteCount,
     /// P2P packets crossing the Citadel server: on a client, its own P2P traffic relayed by the
     /// server; on the server, the packets it relays between peers (received from the sender,
     /// sent to the target).
@@ -180,6 +193,7 @@ impl NodeTrafficSnapshot {
             P2pPath::Direct => self.direct,
             P2pPath::Turn => self.turn,
             P2pPath::ServerRelay => self.relayed_p2p,
+            P2pPath::PeerRelay => self.peer_relay,
         }
     }
 }

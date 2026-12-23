@@ -16,7 +16,7 @@ import { DIRECT_CALL, type CallState } from '../call-state';
 import { LOST_MEDIA_SESSION, SEND_REOPEN_GAP_MS } from '../send-refusal';
 import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
-import { NO_BUSY_NOTICE, NO_CALL_HEALTH } from './no-call-health';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -41,7 +41,7 @@ function harness(): Harness {
   const timers: Array<() => void> = [];
   const transport: CallTransport = { openSession, closeSession: vi.fn().mockResolvedValue(undefined), sendFrame: vi.fn(), sendSignal };
   const manager: CallManager = new CallManager({
-    health: { ...NO_CALL_HEALTH, sendRefused, sessionOpened }, onDeclinedWhileBusy: NO_BUSY_NOTICE,
+    health: { ...NO_CALL_HEALTH, sendRefused, sessionOpened }, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport, selfCid: 1n, capabilities: CAPS, now: () => clock.now,
     schedule: (fn) => { timers.push(fn); return (): void => undefined; },
     onStateChanged: () => undefined, resolvePeerName: (cid: bigint) => `peer-${cid}`, onKeyframeRequested: () => undefined,
@@ -79,7 +79,8 @@ describe('a call whose frames the agent refuses', () => {
 
     expect(h.sendRefused).toHaveBeenCalledWith(2n, REFUSAL);
     expect(h.openSession).toHaveBeenCalledTimes(1);
-    expect(h.openSession).toHaveBeenCalledWith(2n);
+    // Its own session again: nothing is taken from a window that holds it.
+    expect(h.openSession).toHaveBeenCalledWith(2n, expect.objectContaining({ takeOver: false }));
     expect(h.sessionOpened).toHaveBeenCalledWith(2n);
     expect(h.manager.getState()?.status).toBe('active');
   });
@@ -104,7 +105,7 @@ describe('a call whose frames the agent refuses', () => {
     const h: Harness = harness();
     await inCallWith(h, [2n, 3n]);
     await h.settle(h.manager.mediaRefused(3n, REFUSAL));
-    expect(h.openSession.mock.calls).toEqual([[3n]]);
+    expect(h.openSession.mock.calls.map((call: unknown[]): unknown => call[0])).toEqual([3n]);
   });
 
   it('does not take the failure of an open under way for a refused frame', async () => {

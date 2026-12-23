@@ -2,10 +2,13 @@
 
 use bytes::Bytes;
 use citadel_media::{
-    FrameFlags, JitterBuffer, MediaConfig, MediaInstant, Packetizer, PopResult, ReassembleOutcome,
-    Reassembler, TrackId, TrackKind,
+    FragmentHeader, FrameFlags, JitterBuffer, MediaConfig, MediaInstant, Packetizer, PopResult,
+    ReassembleOutcome, Reassembler, TrackId, TrackKind,
 };
 use wasm_bindgen_test::wasm_bindgen_test;
+
+/// Any epoch: one sender, one run.
+const EPOCH: u16 = 7;
 
 // Test-only config (PCND: production callers construct explicitly).
 const CFG: MediaConfig = MediaConfig {
@@ -30,7 +33,7 @@ impl Lcg {
 
 #[wasm_bindgen_test]
 fn packetize_shuffle_reassemble_jitter() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut datagrams = Vec::new();
     for seq in 0..10u32 {
         let payload = Bytes::from(vec![seq as u8; 250]);
@@ -55,7 +58,14 @@ fn packetize_shuffle_reassemble_jitter() {
         datagrams.swap(i, j);
     }
     // Drop every fragment of frame 4 so the jitter buffer must skip a gap.
-    datagrams.retain(|d| d[7] != 4);
+    // The wire's own decoder names the frame: a byte offset went stale when the header grew.
+    datagrams.retain(|d| {
+        FragmentHeader::decode(d)
+            .expect("a fragment")
+            .frame
+            .sequence
+            != 4
+    });
 
     let mut r = Reassembler::new(CFG).unwrap();
     let mut j = JitterBuffer::new(CFG).unwrap();

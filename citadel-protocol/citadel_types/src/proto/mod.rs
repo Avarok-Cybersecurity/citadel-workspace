@@ -39,6 +39,8 @@ pub mod timing;
 mod transfer_failure;
 mod turn_preference;
 pub use ended_pair::{EndedBy, EndedPair, EndedPairRetention, Retained};
+pub mod volunteer;
+mod volunteer_rule;
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};
 pub use group_end::{GroupEndReason, GroupStateSource};
 pub use group_limits::{GroupMessageLimits, GroupMessageLimitsError, GroupMessageRefusal};
@@ -70,6 +72,7 @@ pub use smoothed_rtt::SmoothedRtt;
 pub use stage_order::{StageOrder, StageOrders};
 pub use transfer_failure::TransferFailure;
 pub use turn_preference::TurnPreference;
+pub use volunteer_rule::{relay_floor, volunteer_beats_relay, volunteer_beats_turn};
 
 #[derive(Copy, Clone, Serialize, Deserialize, Debug)]
 #[cfg_attr(feature = "typescript", derive(TS))]

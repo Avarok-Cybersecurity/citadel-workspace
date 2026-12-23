@@ -99,7 +99,7 @@ describe('the call health readout', () => {
   const BOB: bigint = 9n;
   const at = (stats: CallMediaStats, ms: number, peerMuted: boolean = false): HealthHint[] => {
     const reading: CallHealthReading = { at: ms, snapshot: stats.snapshot(ms), playback: new Map([[BOB, 'playing']]),
-      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null };
+      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null, micDelivery: null };
     return healthHints(reading, (): string => 'bob', { peerMuted: (): boolean => peerMuted });
   };
   const FORMAT: MicFormat = { sampleRate: 48_000, channels: 1 };
@@ -115,10 +115,12 @@ describe('the call health readout', () => {
     return from + ms;
   }
   const ids = (hints: HealthHint[]): string[] => hints.map((h: HealthHint): string => h.id);
+  /** Silent with a signal behind it (a stereo device cancelled in the browser's processing): exact zeros are "no signal", said apart (we-do-not-have-the-microphone.test.ts). */
+  const LOST: number = 8e-7;
 
   it('tells the speaker their microphone is silent, with the way to choose another', () => {
     const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
-    const now: number = seconds(stats, 0, 8_000, ZERO, false, SPEECH);
+    const now: number = seconds(stats, 0, 8_000, LOST, false, SPEECH);
     const hints: HealthHint[] = at(stats, now);
     expect(hints).toEqual([{ id: 'mic-silent', peer: null, remedy: 'choose-microphone', text: SILENT_MICROPHONE_TEXT }]);
   });
@@ -130,7 +132,7 @@ describe('the call health readout', () => {
 
   it('clears when sound returns', () => {
     const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
-    const silentUntil: number = seconds(stats, 0, 8_000, ZERO, false, SPEECH);
+    const silentUntil: number = seconds(stats, 0, 8_000, LOST, false, SPEECH);
     expect(ids(at(stats, silentUntil))).toEqual(['mic-silent']);
     expect(at(stats, seconds(stats, silentUntil, 1_000, SPEECH, false, SPEECH))).toEqual([]);
   });
@@ -146,10 +148,10 @@ describe('the call health readout', () => {
 
   it('copies the silence into the diagnostics, by role and not by name', () => {
     const stats: CallMediaStats = new CallMediaStats(CALL_SILENCE_RULE);
-    const now: number = seconds(stats, 0, 8_000, ZERO, false, ZERO);
+    const now: number = seconds(stats, 0, 8_000, LOST, false, ZERO);
     const text: string = diagnosticsText({ at: now, snapshot: stats.snapshot(now), playback: new Map([[BOB, 'playing']]),
-      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null }, { peerMuted: (): boolean => false }, 'Chrome 159');
-    expect(text).toContain('level 0.0e+0, 1 s peak 0.0e+0 (silent)');
+      carrier: { leader: true, session: 1n }, videoCodec: null, audioRoute: 'track-transforms', microphone: null, micDelivery: null }, { peerMuted: (): boolean => false }, 'Chrome 159');
+    expect(text).toContain('level 8.0e-7, 1 s peak 8.0e-7 (silent)');
     expect(text).toContain(`  - ${SILENT_MICROPHONE_TEXT}`);
     expect(text).toContain("peer 1's sound arrives here, but it is silent");
     expect(text).not.toContain('bob');
@@ -162,7 +164,7 @@ describe('the diagnostics on the microphone track', () => {
     stats.microphone(0, { sampleRate: 48_000, channels: 2 }, 20, false);
     const text: string = diagnosticsText({ at: 1000, snapshot: stats.snapshot(1000), playback: new Map(), carrier: { leader: true, session: 1n },
       videoCodec: null, audioRoute: 'track-transforms',
-      microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: true, readyState: 'live', channelCount: 2, echoCancellation: true } },
+      microphone: { deviceId: 'a1b2c3-device-id', enabled: true, muted: true, readyState: 'live', channelCount: 2, echoCancellation: true, autoGainControl: true, noiseSuppression: true, voiceIsolation: null, frames: null }, micDelivery: null },
     { peerMuted: (): boolean => false }, 'Chrome 159');
     expect(text).toContain('Microphone track: live, enabled, muted by the browser or system, 2 ch, echo cancellation on');
     expect(text).not.toContain('a1b2c3-device-id');

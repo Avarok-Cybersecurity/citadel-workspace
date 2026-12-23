@@ -36,6 +36,29 @@ export interface ChatPathLabel {
   /** Why it reads as it does; null when the label says it all. */
   tooltip: string | null;
   kind: ChatPathKind;
+  /** A workspace member volunteers this relayed path: shown with the green heart. */
+  volunteer?: true;
+}
+
+export const VOLUNTEER_PATH_COPY: Readonly<{ chip: (name: string) => string; anyone: string; why: (name: string) => string; whyAnyone: string }> = {
+  chip: (name: string): string => `Via ${name} (volunteer)`,
+  anyone: 'Via a volunteer',
+  why: (name: string): string => `${name} is volunteering their connection. Your messages are end-to-end encrypted. ${name} forwards them without being able to read them, but can see that you're connected.`,
+  whyAnyone: "A workspace member is volunteering their connection. Your messages are end-to-end encrypted. They forward them without being able to read them, but can see that you're connected.",
+};
+
+/**
+ * A relayed label for a path a workspace member volunteers, naming them by `nameOf` (the roster):
+ * "Via Sam (volunteer)", explained. Any other label is returned as it was, and so is what a
+ * supervising agent says, which comes first.
+ */
+export function withVolunteer(label: ChatPathLabel, route: PeerPathReport | null, nameOf: (cid: bigint) => string): ChatPathLabel {
+  if (label.kind !== 'relayed' || route?.path !== 'peer_relay' || route.upgrading) return label;
+  const via: bigint | null = route.via ?? null;
+  const name: string | null = via === null ? null : nameOf(via);
+  return name === null
+    ? { text: VOLUNTEER_PATH_COPY.anyone, tooltip: VOLUNTEER_PATH_COPY.whyAnyone, kind: 'relayed', volunteer: true }
+    : { text: VOLUNTEER_PATH_COPY.chip(name), tooltip: VOLUNTEER_PATH_COPY.why(name), kind: 'relayed', volunteer: true };
 }
 
 const RECONNECTING: ChatPathLabel = { text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, kind: 'reconnecting' };

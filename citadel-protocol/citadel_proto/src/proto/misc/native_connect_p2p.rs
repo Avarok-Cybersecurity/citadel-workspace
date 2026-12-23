@@ -135,3 +135,49 @@ pub async fn p2p_connect_relayed(
     )
     .await
 }
+
+/// Create a QUIC listener presenting `identity` over a tunnel through a volunteer, at the
+/// tunnel's `mtu` (the pair's lower CID listens).
+pub(crate) fn p2p_listener_over_tunnel(
+    socket: citadel_wire::udp_traversal::peer_relay::PeerRelaySocket,
+    identity: &QuicIdentity,
+    mtu: u16,
+) -> io::Result<GenericNetworkListener> {
+    let path = citadel_wire::quic::QuicPath::PeerRelayed { mtu };
+    let node = QuicServer::new_self_signed_over(Arc::new(socket), identity, path)
+        .map_err(generic_error)?;
+    crate::proto::misc::native_bind::create_listener(
+        ServerMode::P2P(NativeP2PConfig::self_signed()),
+        None,
+        Some(node),
+        citadel_wire::udp_traversal::peer_relay::PEER_RELAY_LOCAL_ADDR,
+    )
+    .map(|(listener, _)| listener)
+}
+
+/// Dial the peer's end of a tunnel through a volunteer, presenting `identity` (the pair's
+/// higher CID dials).
+pub(crate) async fn p2p_connect_over_tunnel(
+    socket: citadel_wire::udp_traversal::peer_relay::PeerRelaySocket,
+    identity: &QuicIdentity,
+    mtu: u16,
+    timeout: Duration,
+) -> io::Result<GenericNetworkStream> {
+    use citadel_wire::udp_traversal::peer_relay::PEER_RELAY_REMOTE_ADDR as REMOTE;
+    let node = QuicClient::new_peer_relayed_over(Arc::new(socket), identity, mtu)
+        .map_err(generic_error)?;
+    let (conn, sink, stream) = citadel_io::time::timeout(
+        timeout,
+        node.endpoint
+            .connect_biconn_with(REMOTE, SELF_SIGNED_DOMAIN, None),
+    )
+    .await?
+    .map_err(generic_error)?;
+    Ok(GenericNetworkStream::P2P(
+        sink,
+        stream,
+        node.endpoint,
+        Some(conn),
+        REMOTE,
+    ))
+}

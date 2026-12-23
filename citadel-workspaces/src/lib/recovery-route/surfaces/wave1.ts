@@ -6,6 +6,10 @@ import type { DeclaredPlan } from '../route';
 export const WAVE1_SURFACES = {
   /** A call that failed: call again, instead of a title and a detail with nothing to press. */
   'call.failed': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry' }, alternatives: [] },
+  /** A call this person placed captured nothing and a second try can: place it again (capture-failure-toast.ts). */
+  'call.capture-failed': { cause: 'environment', presentation: 'toast', primary: { kind: 'retry' }, alternatives: [] },
+  /** A microphone or camera that could not be had where placing the call again is no answer: said, with what to do in its words. */
+  'call.capture-not-had': { cause: 'environment', presentation: 'toast', primary: { kind: 'acknowledge', why: 'informational' }, alternatives: [] },
   /** The calling runtime did not load: the toast said "Reload the page" with no reload. */
   'call.system-unavailable': { cause: 'ours', presentation: 'toast', primary: { kind: 'reload' }, alternatives: [] },
   /** A peer has not offered remote storage: ask them, rather than a button that only toasted. */

@@ -7,7 +7,7 @@
 //! a later call; `None` means the stream itself ended and the path is gone.
 
 use super::lane::{MediaLaneTx, PushOutcome};
-use super::sender_restart::{start_over, SenderRestart};
+use super::sender_restart::{epoch_moved, start_over, SenderRestart};
 use super::MEDIA_CONFIG;
 use citadel_internal_service_types::{
     InternalServiceResponse, MediaFrameNotification, MediaGapNotification,
@@ -71,6 +71,7 @@ where
     // Jitter-buffer drops need the same treatment as lane evictions: counted,
     // and loud once they mean the call is dead rather than merely lossy.
     let mut jitter_drops: u64 = 0;
+    let mut stale_epoch: u64 = 0;
     let mut frames_delivered: u64 = 0;
     let mut warned_no_media = false;
 
@@ -90,7 +91,13 @@ where
         };
         let now = MediaInstant::from_micros(origin.elapsed().as_micros() as u64);
 
-        match reassembler.push(datagram.as_ref(), now) {
+        let locked = reassembler.epoch();
+        let outcome = reassembler.push(datagram.as_ref(), now);
+        if epoch_moved(locked, reassembler.epoch()) {
+            info!(target: "citadel", "[Media] peer's sender began a new epoch {:?}; re-locking cid={cid} peer_cid={peer_cid}", reassembler.epoch());
+            start_over(&mut jitter, cid, peer_cid, &to_client);
+        }
+        match outcome {
             ReassembleOutcome::Complete(frame) => {
                 // The result used to be discarded. Late, TooOld and Duplicate all
                 // mean the frame was thrown away, so a link whose reorder or
@@ -127,6 +134,11 @@ where
                         }
                     }
                 }
+            }
+            ReassembleOutcome::StaleEpoch { epoch, current } => {
+                stale_epoch += 1;
+                debug!(target: "citadel", "[Media] dropped a fragment of ended epoch {epoch} (now {current}) cid={cid} peer_cid={peer_cid} stale={stale_epoch}");
+                continue;
             }
             ReassembleOutcome::Rejected(e) => {
                 // Logged once per datagram would be a flood under attack; this is

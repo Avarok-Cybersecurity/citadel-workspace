@@ -11,7 +11,13 @@ export type LiveNetworkTopology<W> = {
  */
 schema_version: number, 
 /**
- * Monotonic per session: a snapshot with a `seq` at or below the last one seen is older.
+ * Which run of the agent wrote this snapshot: drawn at random each time the agent starts.
+ * `seq` orders snapshots of one run only, since a restarted agent counts from 1 again.
+ */
+agent_instance: bigint, 
+/**
+ * Monotonic within one `agent_instance`: a snapshot of the same run with a `seq` at or below
+ * the last one seen is older.
  */
 seq: bigint, my_node: NetworkTopologicalNode<W>, 
 /**

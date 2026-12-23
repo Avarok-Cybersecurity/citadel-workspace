@@ -26,6 +26,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::udp_internal_interface::{QuicUdpSocketConnector, UdpSplittableTypes};
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell, P2pRoute};
 use crate::proto::peer::p2p_path_quality::RouteQuality;
+use crate::proto::peer::volunteer::link::Framing;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualConnectionType;
@@ -42,6 +43,8 @@ pub(crate) struct RouteRevival {
     pub(crate) quic: Connection,
     pub(crate) local_addr: SocketAddr,
     pub(crate) meter: RouteMeter,
+    /// The route's volunteer framing, when its pair frames its datagrams.
+    pub(crate) framing: Option<Framing>,
     /// The datagram channel's facts, when the connection carries one.
     pub(crate) udp: Option<UdpRevival>,
 }
@@ -55,10 +58,7 @@ pub(crate) struct UdpRevival {
 
 impl RouteRevival {
     pub(crate) fn leg(&self) -> P2pPath {
-        match self.route {
-            P2pRoute::Direct => P2pPath::Direct,
-            P2pRoute::Turn { .. } => P2pPath::Turn,
-        }
+        self.route.path()
     }
 
     /// Whether the route's QUIC connection is still open.
@@ -70,6 +70,8 @@ impl RouteRevival {
 /// A standby that has just replaced the connection's lost route, for the caller (which holds
 /// the session) to restart.
 pub(crate) struct Promoted {
+    /// The promoted route's id: its datagram channel is loaded for it.
+    pub(crate) route_id: u64,
     pub(crate) revival: Box<RouteRevival>,
     pub(crate) cell: P2pPathCell,
 }
@@ -78,22 +80,32 @@ impl Promoted {
     /// Starts the promoted route's measurement and, when the connection carries one, its
     /// datagram channel: the call follows it.
     pub(crate) fn revive<R: Ratchet, T: PlatformOps>(self, session: &CitadelSession<R, T>) {
+        let route_id = self.route_id;
         let RouteRevival {
             quic,
             local_addr,
             meter,
             udp,
+            framing,
             ..
         } = *self.revival;
         super::sampler::spawn(self.cell, quic.clone());
+        if let Some(framing) = &framing {
+            framing.link.live(quic.clone());
+        }
         if let Some(udp) = udp {
-            let conn = QuicUdpSocketConnector::new(quic, local_addr).metered(meter);
+            let conn = match &framing {
+                Some(framing) => framing.connector(quic, local_addr),
+                None => QuicUdpSocketConnector::new(quic, local_addr),
+            }
+            .metered(meter);
             T::spawn_udp_socket_loader(
                 session.clone(),
                 udp.v_conn,
                 UdpSplittableTypes::Quic(conn),
                 udp.addr,
                 udp.ticket,
+                Some(route_id),
                 None,
             );
         }

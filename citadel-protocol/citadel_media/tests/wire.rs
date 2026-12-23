@@ -9,6 +9,7 @@ use rstest::rstest;
 
 fn header() -> FragmentHeader {
     FragmentHeader {
+        epoch: 0xA1B2,
         frame: FrameHeader {
             track: TrackId(7),
             kind: TrackKind::Video,
@@ -23,18 +24,21 @@ fn header() -> FragmentHeader {
 }
 
 #[test]
-fn layout_is_big_endian_and_20_bytes() {
+fn layout_is_big_endian_and_22_bytes_with_the_epoch_after_the_type() {
     let bytes = header().encode();
     assert_eq!(bytes.len(), FRAGMENT_HEADER_LEN);
+    assert_eq!(FRAGMENT_HEADER_LEN, 22);
     assert_eq!(bytes[0], WIRE_VERSION);
+    assert_eq!(WIRE_VERSION, 2);
     assert_eq!(bytes[1], MSG_TYPE_FRAGMENT);
-    assert_eq!(bytes[2], 7);
-    assert_eq!(bytes[3], 0x13);
-    assert_eq!(&bytes[4..8], &[0xDE, 0xAD, 0xBE, 0xEF]);
-    assert_eq!(&bytes[8..12], &[1, 2, 3, 4]);
-    assert_eq!(&bytes[12..16], &70_000u32.to_be_bytes());
-    assert_eq!(&bytes[16..18], &[0, 3]);
-    assert_eq!(&bytes[18..20], &[0, 64]);
+    assert_eq!(&bytes[2..4], &[0xA1, 0xB2]);
+    assert_eq!(bytes[4], 7);
+    assert_eq!(bytes[5], 0x13);
+    assert_eq!(&bytes[6..10], &[0xDE, 0xAD, 0xBE, 0xEF]);
+    assert_eq!(&bytes[10..14], &[1, 2, 3, 4]);
+    assert_eq!(&bytes[14..18], &70_000u32.to_be_bytes());
+    assert_eq!(&bytes[18..20], &[0, 3]);
+    assert_eq!(&bytes[20..22], &[0, 64]);
 }
 
 #[test]
@@ -65,13 +69,15 @@ fn mutated(f: impl FnOnce(&mut [u8; FRAGMENT_HEADER_LEN])) -> Vec<u8> {
 
 #[rstest]
 #[case::empty(vec![], MediaError::HeaderTooShort { len: 0, need: 2 })]
-#[case::short(vec![WIRE_VERSION, MSG_TYPE_FRAGMENT, 0], MediaError::HeaderTooShort { len: 3, need: 20 })]
-#[case::version(mutated(|h| h[0] = 2), MediaError::UnsupportedVersion(2))]
+#[case::short(vec![WIRE_VERSION, MSG_TYPE_FRAGMENT, 0], MediaError::HeaderTooShort { len: 3, need: 22 })]
+// A sender from before the epoch: its datagrams are refused, never misread.
+#[case::version_one(mutated(|h| h[0] = 1), MediaError::UnsupportedVersion(1))]
+#[case::version(mutated(|h| h[0] = 3), MediaError::UnsupportedVersion(3))]
 #[case::msg_type(mutated(|h| h[1] = 9), MediaError::UnknownMessageType(9))]
-#[case::kind(mutated(|h| h[3] = 0x20), MediaError::UnknownTrackKind(2))]
-#[case::flags(mutated(|h| h[3] = 0x18), MediaError::ReservedFlags(8))]
-#[case::count_zero(mutated(|h| { h[18] = 0; h[19] = 0; }), MediaError::FragmentCountZero)]
-#[case::index_oob(mutated(|h| { h[16] = 0; h[17] = 64; }), MediaError::FragmentIndexOutOfRange { index: 64, count: 64 })]
+#[case::kind(mutated(|h| h[5] = 0x20), MediaError::UnknownTrackKind(2))]
+#[case::flags(mutated(|h| h[5] = 0x18), MediaError::ReservedFlags(8))]
+#[case::count_zero(mutated(|h| { h[20] = 0; h[21] = 0; }), MediaError::FragmentCountZero)]
+#[case::index_oob(mutated(|h| { h[18] = 0; h[19] = 64; }), MediaError::FragmentIndexOutOfRange { index: 64, count: 64 })]
 fn negative_cases(#[case] datagram: Vec<u8>, #[case] expected: MediaError) {
     assert_eq!(wire::parse(&datagram).unwrap_err(), expected);
 }

@@ -153,6 +153,7 @@ pub fn path_report(path: P2pPath) -> P2pPathReport {
         P2pPath::Direct => P2pPathReport::Direct,
         P2pPath::Turn => P2pPathReport::Turn,
         P2pPath::ServerRelay => P2pPathReport::ServerRelay,
+        P2pPath::PeerRelay => P2pPathReport::PeerRelay,
     }
 }
 

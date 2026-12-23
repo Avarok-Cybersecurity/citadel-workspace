@@ -3,6 +3,7 @@
 //! confirmed it on the pump alone kept it that way.
 
 use super::lane::media_lane;
+use super::tests::TEST_EPOCH;
 use super::{FragmentSink, MediaOutbound, MediaSession, Outgoing};
 use bytes::BytesMut;
 use citadel_sdk::citadel_media::TrackKind;
@@ -63,6 +64,10 @@ fn session(
         1,
         2,
         Uuid::new_v4(),
+        super::Binding {
+            connection: None,
+            generation: 0,
+        },
         client_tx,
         media_lane(8).0,
     );
@@ -80,7 +85,7 @@ async fn until(mut done: impl FnMut() -> bool) {
 
 #[tokio::test]
 async fn a_session_whose_sender_ended_cannot_deliver_though_it_still_hears() {
-    let outbound = MediaOutbound::new(EndedSink).expect("outbound");
+    let outbound = MediaOutbound::new(EndedSink, TEST_EPOCH).expect("outbound");
     let (session, _keep_inbound_open) = session(outbound);
     session
         .outbound()
@@ -96,7 +101,7 @@ async fn a_session_whose_sender_ended_cannot_deliver_though_it_still_hears() {
 #[tokio::test]
 async fn a_session_with_both_halves_running_can_deliver() {
     let (fragment_tx, _fragment_rx) = tokio::sync::mpsc::unbounded_channel();
-    let outbound = MediaOutbound::new(LiveSink(fragment_tx)).expect("outbound");
+    let outbound = MediaOutbound::new(LiveSink(fragment_tx), TEST_EPOCH).expect("outbound");
     let (session, _keep_inbound_open) = session(outbound);
     session
         .outbound()

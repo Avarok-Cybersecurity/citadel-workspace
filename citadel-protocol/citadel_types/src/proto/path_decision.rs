@@ -87,7 +87,7 @@ pub fn should_switch(
         .map(|c| &c.path)
         .collect();
     if let Some(reason) = needed(current, floor, cfg) {
-        return match best(&usable, traffic, floor, ranking, cfg) {
+        return match best(&usable, &[], traffic, floor, ranking, cfg) {
             Some(to) => Decision::Switch {
                 to: to.class,
                 reason,
@@ -104,7 +104,15 @@ pub fn should_switch(
         .filter(|c| !breaches(&c.quality, floor) && clears_margins(held, &c.quality, cfg))
         .filter(|c| ranking.last_resort(traffic) != Some(c.class))
         .collect();
-    match best(&better, traffic, floor, ranking, cfg) {
+    // The path in use still works, so it is a rival a volunteer must beat (`volunteer_rule`).
+    match best(
+        &better,
+        &[&current.state.path],
+        traffic,
+        floor,
+        ranking,
+        cfg,
+    ) {
         Some(to) => Decision::Switch {
             to: to.class,
             reason: SwitchReason::Upgrade,
@@ -133,19 +141,24 @@ fn breaches(q: &MeasuredQuality, floor: &QualityFloor) -> bool {
     floor.breached_by(q)
 }
 
-/// The best of `candidates`: those meeting the floor first, then by [`rank`].
+/// The best of `candidates`: those meeting the floor first, then by [`rank`]. A volunteer path
+/// is a candidate only when measured best (`volunteer_rule`) against the other candidates and
+/// every working path in `rivals` that is not one.
 fn best<'a>(
     candidates: &[&'a Candidate],
+    rivals: &[&Candidate],
     traffic: TrafficClass,
     floor: &QualityFloor,
     ranking: &PathRanking,
     cfg: &PathSwitchConfig,
 ) -> Option<&'a Candidate> {
-    candidates.iter().copied().min_by(|a, b| {
-        breaches(&a.quality, floor)
-            .cmp(&breaches(&b.quality, floor))
-            .then_with(|| rank(a, b, traffic, ranking, cfg))
-    })
+    super::volunteer_rule::admissible(candidates, rivals, cfg)
+        .into_iter()
+        .min_by(|a, b| {
+            breaches(&a.quality, floor)
+                .cmp(&breaches(&b.quality, floor))
+                .then_with(|| rank(a, b, traffic, ranking, cfg))
+        })
 }
 
 #[cfg(test)]

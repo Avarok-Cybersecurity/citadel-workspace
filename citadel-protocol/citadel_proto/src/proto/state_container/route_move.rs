@@ -2,8 +2,7 @@
 //! the state container: the outbound sender and the disconnect notifier follow the new route.
 
 use super::includes::*;
-use super::virtual_connections::resealer;
-use crate::proto::peer::route_move::{self, MoveRefused};
+use super::route_return::SwapRefused;
 use citadel_io::{error, ErrorCode};
 
 impl<R: Ratchet> StateContainerInner<R> {
@@ -19,33 +18,18 @@ impl<R: Ratchet> StateContainerInner<R> {
             citadel_io::tokio::sync::oneshot::Sender<P2PDisconnectSignal>,
         >,
     ) -> Result<DirectP2PRemote, NetworkError> {
-        let time_tracker = self.time_tracker;
-        let vconn = self
-            .active_virtual_connections
-            .get_mut(&peer_cid)
-            .ok_or_else(|| error!(ErrorCode::StateVconnUpgradeFailed))?;
-        let Some(endpoint) = vconn.endpoint_container.as_mut() else {
-            route_move::stop(provisional);
-            return Err(error!(ErrorCode::StateVconnUpgradeFailed));
-        };
-        let reseal = resealer(endpoint.ratchet_manager.get_ratchet(None), time_tracker);
-        let old = route_move::move_onto(
-            &mut endpoint.direct_p2p_remote,
-            provisional,
-            from_route,
-            peer_cid,
-            &mut endpoint.link_journal.lock(),
-            reseal,
-        )
-        .map_err(|MoveRefused::RouteChanged| {
-            NetworkError::msg("the connection left the route the move started from")
-        })?;
-        vconn.sender = endpoint
-            .direct_p2p_remote
-            .as_ref()
-            .map(|remote| (None, remote.p2p_primary_stream.clone()));
+        let old = self
+            .swap_route(peer_cid, provisional, from_route)
+            .map_err(|refused| match refused {
+                SwapRefused::Gone => error!(ErrorCode::StateVconnUpgradeFailed),
+                SwapRefused::RouteChanged => {
+                    NetworkError::msg("the connection left the route the move started from")
+                }
+            })?;
         if let Some(notifier) = p2p_disconnect_notifier {
-            endpoint.p2p_disconnect_notifier = Some(notifier);
+            if let Ok(endpoint) = self.get_endpoint_container_mut(peer_cid) {
+                endpoint.p2p_disconnect_notifier = Some(notifier);
+            }
         }
         Ok(old)
     }

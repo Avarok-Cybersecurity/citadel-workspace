@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakeNotificationApi, type FakeNotificationApi } from '@/lib/notification-service/__tests__/fake-notification-api';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
-import { phoneStep, termsStep } from '@/lib/first-run-steps';
+import { featuresStep, phoneStep, termsStep } from '@/lib/first-run-steps';
 import { heldForTheOs } from '@/lib/notification-service/os-permission';
 import { askRecord, ASK_RECORD_KEY } from '@/lib/notification-ask/answer-store';
 import { useNotificationAsk, type NotificationAsk } from '../use-notification-ask';
@@ -32,7 +32,7 @@ const IPHONE: string = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) A
 
 beforeEach((): void => {
   disk.clear();
-  act((): void => { askRecord.set(null); termsStep.set('clear'); phoneStep.set('clear'); agentMode.set('worker'); heldForTheOs.set(false); });
+  act((): void => { askRecord.set(null); termsStep.set('clear'); phoneStep.set('clear'); featuresStep.set('clear'); agentMode.set('worker'); heldForTheOs.set(false); });
 });
 afterEach((): void => { vi.unstubAllGlobals(); vi.restoreAllMocks(); act((): void => agentMode.set('undecided')); });
 
@@ -74,6 +74,18 @@ describe('the question', () => {
     await waitFor((): void => expect(askRecord.get()).not.toBeNull());
     expect(screen.queryByTestId('notification-ask')).toBeNull();
     act((): void => termsStep.set('clear'));
+    expect(await screen.findByTestId('notification-ask')).toBeTruthy();
+  });
+
+  it('waits while the new-features modal is deciding or showing', async () => {
+    installFakeNotificationApi('default');
+    act((): void => featuresStep.set('checking'));
+    render(<Question />);
+    await waitFor((): void => expect(askRecord.get()).not.toBeNull());
+    expect(screen.queryByTestId('notification-ask')).toBeNull();
+    act((): void => featuresStep.set('showing'));
+    expect(screen.queryByTestId('notification-ask')).toBeNull();
+    act((): void => featuresStep.set('clear'));
     expect(await screen.findByTestId('notification-ask')).toBeTruthy();
   });
 

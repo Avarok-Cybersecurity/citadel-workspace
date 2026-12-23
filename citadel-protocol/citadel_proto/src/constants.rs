@@ -84,18 +84,31 @@ pub const MINOR_VERSION: u8 = 12;
 // (`ENDED_PAIRS_SINCE`).
 // 17 -> 18: every TLS connection is post-quantum only, on aws-lc-rs: pure ML-KEM between our
 // ends, ML-DSA-65 self-signed certificates (`PQ_TRANSPORT_SINCE`). An older node has no
-// post-quantum group, so this is also the oldest admitted version.
+// post-quantum group, so this is also the oldest admitted version. 18 is also the version that
+// opens volunteer relaying and WebRTC standby (`PEER_RELAY_SINCE`, `WEBRTC_STANDBY_SINCE`), which
+// 0.15.36 shipped behind it.
+#[cfg(not(feature = "nat-lab"))]
 pub const PATCH_VERSION: u8 = 18;
+/// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
+#[cfg(feature = "nat-lab")]
+pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
+
+/// What the shipped-artifact scan finds in a NAT-lab build: read whenever the version is.
+#[cfg(feature = "nat-lab")]
+const NAT_LAB_MARKER: &str = "citadel-test-surface:nat-lab-protocol-version";
 
 #[path = "constants_since.rs"]
 mod since;
 pub use since::*;
 
 lazy_static! {
-    pub static ref PROTOCOL_VERSION: u32 =
+    pub static ref PROTOCOL_VERSION: u32 = {
+        #[cfg(feature = "nat-lab")]
+        log::warn!(target: "citadel", "{}", std::hint::black_box(NAT_LAB_MARKER));
         Semver::new(MAJOR_VERSION as _, MINOR_VERSION as _, PATCH_VERSION as _)
             .to_u32()
-            .unwrap();
+            .unwrap()
+    };
 }
 
 /// by default, the UDP is not initialized

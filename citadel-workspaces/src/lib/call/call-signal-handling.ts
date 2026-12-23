@@ -13,18 +13,23 @@ import { readPeerMediaReport, type CallMediaKinds, type PeerMediaReport } from '
 import { eventEmitter } from '@/lib/event-emitter';
 import { glareWinner } from './call-state';
 import { callHomeFor } from './room-names';
-import { MEDIA_WIRE_VERSION } from './call-constants';
+import { declineOutcome } from './media-wire-mismatch';
+import { declinedAsIncompatible } from './incompatible-invite';
 import type { CallManagerInternals } from './call-manager-internals';
 import { closeIfFinished, closeSessionFor, openSessionFor } from './media-session-lifecycle';
 import { makeRoomFor } from './held-call';
 import type { CallState } from '@/lib/call/call-state';
+import { acceptIsTheCalls, heardPeerConnection, isNotThisCalls, standDownIfAnsweredElsewhere } from './identity';
 
 export async function handleInboundSignal(
   m: CallManagerInternals,
   from: bigint,
   username: string,
   signal: CallSignalPayload,
+  to?: bigint,
 ): Promise<void> {
+  // Whose signal this is, before anything acts on it (identity/signal-gate.ts).
+  if (isNotThisCalls(m, from, signal, to)) return;
   if (signal.kind === 'CallInvite') {
     return handleInvite(m, from, username, signal);
   }
@@ -45,6 +50,7 @@ export async function handleInboundSignal(
 
   switch (signal.kind) {
     case 'CallAccept': {
+      if (!(await acceptIsTheCalls(m, from, signal))) return;
       m.codecs.recordCaps(from, signal.codecs);
       m.codecs.recordSendCodec(from, signal.video_send_codec);
       m.apply({ type: 'peer-accepted', cid: from, media: signal.media });
@@ -61,7 +67,7 @@ export async function handleInboundSignal(
     }
 
     case 'CallDecline':
-      m.apply({ type: 'peer-declined', cid: from, reason: signal.reason });
+      m.apply({ type: 'peer-declined', cid: from, reason: declineOutcome(signal.reason, signal.media_wire_version) });
       await closeIfFinished(m);
       return;
 
@@ -72,6 +78,7 @@ export async function handleInboundSignal(
       return;
 
     case 'CallMediaState':
+      if (signal.answered_by !== undefined && (await standDownIfAnsweredElsewhere(m, from, signal.call_id, signal.answered_by))) return;
       m.codecs.recordSendCodec(from, signal.video_send_codec);
       m.apply({ type: 'peer-media-changed', cid: from, media: signal.media });
       return;
@@ -99,7 +106,7 @@ export async function handleInboundSignal(
       if (signal.link) m.linkReported(from, signal.link);
       // Read, not trusted: an older or a hostile peer may send anything here.
       if (media !== null) m.health.reported(from, media);
-      return;
+      return heardPeerConnection(m, from, signal.peer_connection);
     }
 
     case 'CallKeyframeRequest':
@@ -157,16 +164,7 @@ async function handleInvite(
   const current: CallState | null = m.getState();
   if (current && current.callId === signal.call_id) return;
 
-  if (signal.media_wire_version !== MEDIA_WIRE_VERSION) {
-    // Declining is the honest answer. Accepting would mean decoding a frame
-    // format we do not know, which looks like a broken camera to both sides.
-    await m.transport.sendSignal(from, {
-      kind: 'CallDecline',
-      call_id: signal.call_id,
-      reason: 'unsupported',
-    });
-    return;
-  }
+  if (await declinedAsIncompatible(m, from, username, signal)) return;
 
   // Glare: both sides dialled at once. Both compute the same winner locally,
   // so exactly one call survives without another round trip.
