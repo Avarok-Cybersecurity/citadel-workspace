@@ -55,12 +55,14 @@ release-sign = { path = "../tools/release-sign" }
 citadel-internal-service-types = { path = "../citadel-internal-service/citadel-internal-service-types" }
 async-trait = { workspace = true }
 getrandom = "0.3"
-# The agent's ONE TLS crypto backend (agent_tls.rs): aws-lc-rs, installed as the process default at
-# start, with the hybrid post-quantum X25519MLKEM768. The operator HTTPS client is handed a
-# PQ-only config from it explicitly (reqwest without a provider of its own).
+# The agent's ONE TLS crypto backend (agent_tls.rs): aws-lc-rs. The browser loopback and the
+# control plane take X25519MLKEM768 alone (citadel_wire::pq_tls); the process default, which
+# third-party HTTPS uses, prefers it (reqwest without a provider of its own).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-no-provider"] }
+# agent_tls.rs: the groups of every TLS link the agent serves or dials (citadel_wire::pq_tls).
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
 
 [dev-dependencies]
 citadel-internal-service-test-common = { path = "../citadel-internal-service/citadel-internal-service/tests/common" }
@@ -69,14 +71,12 @@ uuid = { workspace = true }
 tempfile = "3.10.1"
 # hosted_pages_reach_the_agent_over_webtransport.rs: the page's side of the transport, with the
 # browsers' rules for a pinned certificate.
-wtransport = { version = "0.7.2", default-features = false, features = ["ring"] }
+wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-rs"] }
 tokio = { workspace = true, features = ["full"] }
 # The TLS tests (tls_test_support.rs): a certificate made per test, and a control plane on loopback.
-rcgen = "0.14"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "crypto", "aws_lc_rs"] }
 tokio-rustls = { version = "0.26", default-features = false }
-# agent_tls_tests.rs: identity pinning (citadel_wire's QuicIdentity) over a real QUIC handshake.
-citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
-quinn = { version = "0.11.5", default-features = false, features = ["rustls", "runtime-tokio"] }
+quinn = { version = "0.11.5", default-features = false, features = ["rustls-aws-lc-rs", "runtime-tokio"] }
 
 # The Windows tray icon and its supporting Win32 calls (src/windows_shell). Windows only: the
 # Mac has its own menu-bar app (apps/macos-agent) and Linux has a launcher, so neither links these.

@@ -50,7 +50,10 @@ pub fn artifact_client() -> Result<reqwest::Client, String> {
             Err(why) => attempt.error(format!("{why:?}")),
         }
     });
+    let tls = citadel_wire::pq_tls::third_party_client()
+        .map_err(|e| format!("the artifact client's TLS: {e}"))?;
     reqwest::Client::builder()
+        .use_preconfigured_tls(tls)
         .timeout(Duration::from_millis(FETCH_TIMEOUT_MS))
         .redirect(redirects)
         .https_only(true)

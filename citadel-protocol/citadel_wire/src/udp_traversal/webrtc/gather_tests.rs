@@ -13,9 +13,7 @@ fn refused_relay() -> RelaySource {
     let url = format!("turn:127.0.0.1:{port}?transport=udp");
     RelaySource {
         servers: vec![TurnServerCredential::new(&url, "user", "secret", None).unwrap()],
-        tls: Arc::new(crate::quic::secure::client_config(
-            rustls::RootCertStore::empty(),
-        )),
+        tls: Arc::new(crate::quic::secure::client_config(rustls::RootCertStore::empty()).unwrap()),
     }
 }
 

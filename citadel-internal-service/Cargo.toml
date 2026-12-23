@@ -135,8 +135,13 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # connection closed with H3_EXCESSIVE_LOAD (263) or H3_FRAME_UNEXPECTED (261). Linux CI failed
 # WebTransport sign-ins on it. The SDK carries the regression test
 # (native_wt_split_settings_tests.rs) and the same patch; drop both once a wtransport release has it.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+# The fork's b96d48c also makes wtransport's own TLS configs use the provider the process
+# installed (aws-lc-rs, ML-KEM) instead of ring whenever ring was compiled.
+# stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
+# (citadel-protocol/vendor/stun/Cargo.toml says why).
+stun = { path = "../citadel-protocol/vendor/stun" }
 # The messaging layer names these two by version, for its own repository; here they are the folder.
 citadel_io = { path = "../citadel-protocol/citadel_io" }
 citadel_logging = { path = "../citadel-protocol/citadel_logging" }

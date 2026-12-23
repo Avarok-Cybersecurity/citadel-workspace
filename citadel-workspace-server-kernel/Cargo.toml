@@ -85,10 +85,12 @@ citadel_sdk = { workspace = true, features = ["sql"] }
 zeroize = "1"
 # Turnstile's siteverify (kernel::sign_in::native::siteverify): rustls with Mozilla's roots, as the
 # agent's updater has it.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
-# The process TLS provider (src/tls_provider.rs): ring, named so a sibling's aws-lc-rs cannot
-# leave rustls without a default.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
+# The process TLS provider (src/tls_provider.rs): aws-lc-rs, the only provider any build here
+# compiles (no ring: docs/plans/aws-lc-rs.md).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# The process default's groups (src/tls_provider.rs): citadel_wire::pq_tls, as every link's.
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
 
 # wasm32: a server hosted by a JS runtime (a Workers Durable Object). No sqlx, no signals, no
 # threads; tokio contributes only its runtime-free sync primitives and macros, and every spawn,

@@ -1,31 +1,27 @@
-//! The native server's ONE TLS crypto backend: ring, installed as the process default by `main`
-//! before any TLS is used.
+//! The native server's ONE TLS crypto backend: aws-lc-rs, installed as the process default by
+//! `main` before any TLS is used (docs/plans/aws-lc-rs.md).
 //!
-//! rustls picks a process default by itself only when exactly one of its providers is compiled
-//! in. The server image builds its binary in a workspace whose members' normal dependencies are
-//! unified into it (docker/workspace-server/citadel-workspace-internal-service.Cargo.docker.toml
-//! says why), and the agent enables aws-lc-rs for its post-quantum control plane. With both
-//! compiled in, every `ServerConfig::builder()` panicked and the server never started. Naming the
-//! provider here makes the server's choice its own, whatever a sibling crate links.
+//! The server's own listeners name their providers inside the SDK (`citadel_wire::pq_tls`), so
+//! the process default serves only HTTPS to third-party hosts (Turnstile's siteverify):
+//! `pq_tls::third_party`, the hybrid post-quantum group first. Installing it also keeps
+//! `ServerConfig::builder()` from panicking, as it did when two providers were compiled in and
+//! rustls could not choose one.
 
-use rustls::crypto::{ring, CryptoProvider};
+use rustls::crypto::CryptoProvider;
+use std::sync::Arc;
 
-/// Installs ring as the process default. Idempotent; fails if a different provider was installed
-/// first, since then something chose for the server.
+/// Installs `pq_tls::third_party` as the process default. Idempotent; fails if a different
+/// provider was installed first, since then something chose for the server.
 pub fn install() -> Result<(), String> {
-    let ours = ring::default_provider();
-    let want = groups(&ours);
-    match CryptoProvider::install_default(ours) {
+    let ours = citadel_wire::pq_tls::third_party();
+    let want = citadel_wire::pq_tls::group_names(&ours);
+    match CryptoProvider::install_default(Arc::unwrap_or_clone(ours)) {
         Ok(()) => Ok(()),
         Err(_) => match CryptoProvider::get_default() {
-            Some(installed) if groups(installed) == want => Ok(()),
+            Some(installed) if citadel_wire::pq_tls::group_names(installed) == want => Ok(()),
             _ => {
                 Err("a different TLS crypto provider was installed before the server's own".into())
             }
         },
     }
-}
-
-fn groups(provider: &CryptoProvider) -> Vec<rustls::NamedGroup> {
-    provider.kx_groups.iter().map(|g| g.name()).collect()
 }

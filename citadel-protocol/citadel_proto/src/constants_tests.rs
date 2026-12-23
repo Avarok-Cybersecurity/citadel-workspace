@@ -131,13 +131,13 @@ fn a_newer_version_is_at_least() {
     ));
 }
 
-/// Volunteer relaying stays inert until the release that ships all of it (V13). Raising
-/// `PATCH_VERSION` to 18 fails this on purpose: that release must decide, here, that the server,
-/// agent and SDK halves are all in it.
-#[cfg(not(feature = "nat-lab"))]
+/// Volunteer relaying and WebRTC standby are active from 0.12.18, the release that ships all of
+/// it (V13): server, agent and SDK halves (the relay agent's completeness check, 2026-12-23). The
+/// NAT lab's build claims the same version, so this holds in both. A 0.12.17 node is never sent a
+/// tunnel, and the gate cannot drift upward unnoticed.
 #[test]
-fn volunteer_relaying_is_not_yet_active_in_this_build() {
-    assert!(!protocol_version_at_least(
+fn volunteer_relaying_is_active_in_this_build() {
+    assert!(protocol_version_at_least(
         Some(*PROTOCOL_VERSION),
         PEER_RELAY_SINCE
     ));
@@ -150,14 +150,6 @@ fn volunteer_relaying_is_not_yet_active_in_this_build() {
         version(0, 12, 17),
         PEER_RELAY_SINCE
     ));
-}
-
-/// The NAT lab's build is the one build in which volunteer relaying is active.
-#[cfg(feature = "nat-lab")]
-#[test]
-fn the_nat_lab_build_claims_the_volunteer_relaying_version() {
-    assert!(protocol_version_at_least(
-        Some(*PROTOCOL_VERSION),
-        PEER_RELAY_SINCE
-    ));
+    assert_eq!(PEER_RELAY_SINCE, (0, 12, 18));
+    assert_eq!(WEBRTC_STANDBY_SINCE, PEER_RELAY_SINCE);
 }

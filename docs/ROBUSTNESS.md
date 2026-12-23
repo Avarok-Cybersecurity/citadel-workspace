@@ -8942,8 +8942,10 @@ hostname — and requires the agent to PARSE it. Not to succeed: registering
 against a server that is not there fails many ways, and only the parse is the
 claim.
 
-`scripts/lib/ws-send.py` exists because `curl` can perform the upgrade but
-cannot send a frame, and the frame is the entire point.
+A small client sends it (first a Python script, since `curl` can perform the
+upgrade but cannot send a frame, and the frame is the entire point; since the
+agent's loopback admits post-quantum key exchange alone, `tools/pq-handshake`,
+as Python's TLS offers no ML-KEM on most runners).
 
 **The control is inside the check.** Every assertion above is that a counter did
 NOT move, and a counter that cannot move proves nothing — if the frame never

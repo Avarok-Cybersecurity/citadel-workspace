@@ -24,5 +24,11 @@ async-trait = { workspace = true }
 auto_impl = { workspace = true }
 reqwest = { workspace = true }
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# build_shared_client refuses, rather than panic, when no process-default provider is installed.
+rustls = { workspace = true, features = ["std"] }
+
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+# The tests' process default (tests/*.rs): their lookups are plain HTTP, so any provider will do.
+rustls = { workspace = true, features = ["std", "aws_lc_rs"] }
 tokio = { workspace = true, features = ["test-util", "macros", "rt", "net", "io-util"] }

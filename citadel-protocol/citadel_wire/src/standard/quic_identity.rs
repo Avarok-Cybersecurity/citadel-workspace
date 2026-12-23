@@ -9,9 +9,8 @@
 //! ([`Fingerprints`](crate::udp_traversal::webrtc_types::Fingerprints)), and a connection whose
 //! two ends see different certificates has something between them.
 //!
-//! The certificates' keys are ECDSA P-256, as before: rustls on the `ring` provider has no
-//! post-quantum signature scheme. They authenticate nothing on their own; the binding does, under
-//! the session's post-quantum keys.
+//! The certificates' keys are ML-DSA-65 and both ends agree pure ML-KEM-768 (`pq_tls::P2P`). They
+//! authenticate nothing on their own; the binding does, under the session's post-quantum keys.
 
 use std::sync::Arc;
 
@@ -93,14 +92,8 @@ pub fn peer_certificate_digest(conn: &Connection) -> Option<[u8; 32]> {
     chain.first().map(|cert| certificate_digest(cert))
 }
 
-/// The TLS provider the process installed at start, else ring. The agent installs its one
-/// post-quantum provider before any TLS use (citadel-workspace-internal-service/src/agent_tls.rs),
-/// so the identities it pins negotiate X25519MLKEM768 with any end that offers it; a process that
-/// installs none (the server kernel) keeps ring, as this always used.
 fn provider() -> Arc<CryptoProvider> {
-    CryptoProvider::get_default()
-        .cloned()
-        .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()))
+    crate::pq_tls::p2p()
 }
 
 /// Accepts any certificate whose holder signs the handshake with its key. Who the certificate

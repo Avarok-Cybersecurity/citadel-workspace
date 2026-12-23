@@ -266,6 +266,17 @@ pub fn get_default_client() -> Result<reqwest::Client, IpRetrieveError> {
 }
 
 fn build_shared_client() -> Result<reqwest::Client, String> {
+    // reqwest's rustls has no provider of its own here (citadel_wire turns it on without one), so
+    // building a client with no process default installed would panic: refuse instead. citadel_wire
+    // hands its lookups a client on `pq_tls::third_party_client` and never comes here.
+    #[cfg(not(target_family = "wasm"))]
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        return Err(
+            "no process-default rustls CryptoProvider is installed: pass a client, or \
+                    install one first"
+                .to_string(),
+        );
+    }
     let builder = reqwest::Client::builder();
     // The shared client outlives any one runtime, and a pooled connection belongs to the
     // runtime that opened it, so no connection is kept idle for a later lookup to reuse.
@@ -288,6 +299,18 @@ pub type IpRetrieveError = citadel_io::NetworkError;
 mod tests {
     use super::parse_ip_response;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    /// Nothing in these tests installs a process default, so a client would panic in reqwest
+    /// wherever its rustls is compiled in: the shared one is refused, by name, instead.
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn the_shared_client_is_refused_without_a_process_default_provider() {
+        let refused = super::build_shared_client().unwrap_err();
+        assert!(
+            refused.contains("no process-default rustls CryptoProvider"),
+            "{refused}"
+        );
+    }
 
     #[test]
     fn parses_bare_ipv4() {

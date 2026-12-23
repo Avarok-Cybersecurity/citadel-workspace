@@ -28,3 +28,5 @@
 ../citadel-protocol/citadel_user
 ../citadel-protocol/citadel_wire
 ../citadel-protocol/netbeam
+# stun with MESSAGE-INTEGRITY on aws-lc-rs, patched over crates.io's in every workspace.
+../citadel-protocol/vendor/stun

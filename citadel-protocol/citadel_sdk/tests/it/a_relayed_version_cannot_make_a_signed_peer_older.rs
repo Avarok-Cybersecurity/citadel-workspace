@@ -1,8 +1,11 @@
 #![cfg(not(target_family = "wasm"))]
 //! The protocol version a key-exchange stage announces travels beside the stage, where the server
 //! relaying it could rewrite it; every gate a pair runs reads it, the QUIC certificate binding
-//! among them. A signed stage covers its sender's version, so a server that makes a current peer
-//! look older is refused, and the pair never runs on the older peer's terms.
+//! among them. A signed stage covers its sender's version, so a server that relays any other version
+//! is refused, and the pair never runs on terms its peer did not sign. Since the oldest admitted
+//! version is the current one (`OLDEST_PEER_PROTOCOL_VERSION`, the post-quantum transport), a
+//! relayed older version is refused by that floor first; the rewrite here is to the next patch,
+//! which the floor admits, so it is the signature that refuses it.
 //!
 //! Over a real server, with real ML-DSA-65 keys; the rewrite is the server's own relay, through a
 //! test hook. Ordering is by barriers and events, never by sleeps.
@@ -20,13 +23,21 @@ mod tests {
     use citadel_sdk::test_common::{
         localhost_max_security_level, server_test_node, wait_for_peers, TestBarrier,
     };
+    use embedded_semver::prelude::*;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    /// The release before the one whose stages are signed with their version.
-    const OLDER: (u8, u8, u8) = (0, 12, 12);
+    /// A version the floor admits that is not this node's: the next patch of this release.
+    fn relayed() -> (u8, u8, u8) {
+        let current = Semver::from_u32(*PROTOCOL_VERSION).expect("this node's version");
+        (
+            current.major as u8,
+            current.minor as u8,
+            current.patch as u8 + 1,
+        )
+    }
 
-    /// Which stage the server rewrites to `OLDER`, if any. The dialler (`a_…`) sends Stage0 and
+    /// Which stage the server rewrites to `relayed()`, if any. The dialler (`a_…`) sends Stage0 and
     /// Stage2, and reads Stage1.
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Rewrite {
@@ -70,7 +81,7 @@ mod tests {
         let is_a = me.starts_with("a_");
         if let Some((stage, dialler_reads)) = rewrite.read() {
             if dialler_reads == is_a {
-                rewrite_relayed_kex_version(conn.cid, stage, OLDER);
+                rewrite_relayed_kex_version(conn.cid, stage, relayed());
             }
         }
         let dial = || {
@@ -155,17 +166,17 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-    async fn a_dialler_relayed_as_older_is_refused_by_the_dialled_end() {
+    async fn a_dialler_relayed_as_another_version_is_refused_by_the_dialled_end() {
         assert_eq!(run(Rewrite::Stage0).await, [None, None]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-    async fn a_dialled_end_relayed_as_older_is_refused_by_the_dialler() {
+    async fn a_dialled_end_relayed_as_another_version_is_refused_by_the_dialler() {
         assert_eq!(run(Rewrite::Stage1).await, [None, None]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-    async fn the_unsigned_last_stage_cannot_make_the_dialler_older() {
+    async fn the_unsigned_last_stage_cannot_change_the_dialler_version() {
         let current = Some(*PROTOCOL_VERSION);
         assert_eq!(run(Rewrite::Stage2).await, [current, current]);
     }

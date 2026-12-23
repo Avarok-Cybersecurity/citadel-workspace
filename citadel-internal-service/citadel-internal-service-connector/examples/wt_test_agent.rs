@@ -48,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     tokio::spawn(driver.run());
-    let mut iface = WebTransportInterface::bind(port, OriginPolicy::parse(origin)?, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::ring::default_provider()))?;
+    let mut iface = WebTransportInterface::bind(port, OriginPolicy::parse(origin)?, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::aws_lc_rs::default_provider()))?;
     while let Some((mut sink, mut stream)) = iface.next_connection().await {
         tokio::spawn(async move {
             while let Some(Ok(payload)) = stream.next().await {
