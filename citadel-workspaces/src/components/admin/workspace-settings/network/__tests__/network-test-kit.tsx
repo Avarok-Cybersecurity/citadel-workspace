@@ -11,5 +11,5 @@ export const RELAYS: CitadelRelayView[] = [
 
 /** The section with Avarok relay 1 measured at 31.4 ms; a null port is a tab whose session is not known yet. */
 export function showNetwork(api: FakeTurnServers | null): void {
-  render(<NetworkSettings relays={RELAYS} rtts={new Map([['Avarok relay 1', 31.4]])} api={api} />);
+  render(<NetworkSettings relays={RELAYS} rtts={new Map([['Avarok relay 1', 31.4]])} whyNone={null} api={api} />);
 }
