@@ -17,14 +17,18 @@ mod tests {
     use citadel_sdk::prelude::*;
     use citadel_sdk::remote_ext::results::PeerConnectSuccess;
     use citadel_sdk::test_common::{localhost_link_policy, server_info, wait_for_peers};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
 
-    const BIG: usize = 3 * 1024 * 1024 + 7;
+    /// Large enough that the transfers last long enough to count arrivals in: 3 MB, the size the
+    /// Playwright spec sent, crossed localhost in ~33 ms, about five messages.
+    const BIG: usize = 32 * 1024 * 1024 + 7;
     const SMALL: usize = 40_001;
     /// Bounds a hang; nothing here asserts a latency.
     const STEP: Duration = Duration::from_secs(60);
+    /// How often the transfers look whether messages are flowing before they start.
+    const LOOK: Duration = Duration::from_millis(5);
 
     fn managed() -> LinkManagerMode {
         let clock = Arc::new(RuntimeClock::new());
@@ -86,6 +90,7 @@ mod tests {
                 let remote = conn.remote.clone();
                 let (mut tx, mut rx) = conn.channel.split();
                 let done = AtomicBool::new(false);
+                let seen = AtomicU32::new(0);
                 let sending = async {
                     let mut seq = 0;
                     while !done.load(Ordering::SeqCst) {
@@ -95,21 +100,43 @@ mod tests {
                     }
                     tx.send(end(seq)).await.unwrap();
                 };
+                // A stall is the receiver getting nothing while the files are in flight. Counted
+                // from when messages are flowing, so the measure does not depend on how many a
+                // loaded runner manages to send (run 51421240015 sent 67 in its window).
                 let transfers = async {
+                    let flowing = async {
+                        while seen.load(Ordering::SeqCst) == 0 {
+                            tokio::time::sleep(LOOK).await;
+                        }
+                    };
+                    let flowing = tokio::time::timeout(STEP, flowing).await;
+                    flowing.unwrap_or_else(|_| panic!("peer {me}: no message arrived at all"));
+                    let before = seen.load(Ordering::SeqCst);
+                    let started = std::time::Instant::now();
                     files(&remote, offers).await;
+                    let during = seen.load(Ordering::SeqCst) - before;
+                    let took = started.elapsed();
+                    println!(
+                        "peer {me}: {during} messages arrived during the transfers ({took:?})"
+                    );
+                    assert!(
+                        during > 0,
+                        "peer {me}: no message arrived during the transfers ({took:?})"
+                    );
                     wait_for_peers().await;
                     // Messages go on after the files, as the agents' did.
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     done.store(true, Ordering::SeqCst);
                 };
                 let receiving = async {
-                    let received = tokio::time::timeout(STEP * 2, receive_in_order(&mut rx, me));
+                    let received = receive_in_order_counted(&mut rx, me, &seen);
+                    let received = tokio::time::timeout(STEP * 2, received);
                     received
                         .await
                         .unwrap_or_else(|_| panic!("peer {me}: messages stalled"))
                 };
                 let (_, _, received) = tokio::join!(sending, transfers, receiving);
-                assert!(received > 100, "peer {me} received {received}");
+                println!("peer {me}: {received} messages in all");
                 wait_for_peers().await;
                 drop((tx, rx));
             })
