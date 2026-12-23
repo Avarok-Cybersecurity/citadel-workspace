@@ -1,12 +1,15 @@
 /**
- * The invitation to volunteer, end to end in the page: after the terms, a member whose agent can
- * forward and who is not volunteering is shown it once; its switch turns on the one Volunteer Mode
- * the agent holds; and it is never shown to that account again, by a reload or another window.
- * Nobody else is asked, and an account that has seen it asks its agent nothing.
+ * The invitation to volunteer, end to end in the page: after the terms, and only when the workspace
+ * server says the account is still to be shown the current set, a member whose agent can forward
+ * and who is not volunteering is shown it; its switch turns on the one Volunteer Mode the agent
+ * holds. The server says so once per account (kernel/new_features.rs, tested there), so a reload or
+ * another window is told no and shows nothing, and an account told no asks its agent nothing.
  *
- * Doubled only at I/O seams: the agent's socket (fake-volunteer-agent.ts, which runs the real
- * request and response code), IndexedDB (the structured-clone Map double: jsdom has none), and the
- * tab's selection and saved session, which are IndexedDB reads behind useTabIdentity.
+ * Doubled only at I/O seams: the workspace server's ClaimNewFeatures (`kernel`, a per-account
+ * ledger with the kernel's rule: true once per version), the agent's socket
+ * (fake-volunteer-agent.ts, which runs the real request and response code), IndexedDB (the
+ * structured-clone Map double: jsdom has none), and the tab's selection and saved session, which
+ * are IndexedDB reads behind useTabIdentity.
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -28,13 +31,30 @@ import { NewFeaturesHost } from '../NewFeaturesHost';
 import { FEATURE_ANNOUNCEMENTS } from '../registry';
 
 const OPEN_WORKSPACE: WorkspaceState = { workspace: { id: 'w' }, currentUser: { id: 'u' } } as unknown as WorkspaceState;
-const NOW: number = Date.UTC(2026, 11, 21, 9, 30);
 const VOLUNTEERING: VolunteerSettings = { ...UNCHOSEN, mode: { ...UNCHOSEN.mode, enabled: true } };
 
-function page(): ReturnType<typeof render> {
+/** The workspace server's answers for this test's one account: true to its first ask, then false. */
+interface Kernel { claim: () => Promise<boolean>; asks: () => number }
+function kernel(answers: { fails?: boolean } = {}): Kernel {
+  let shown: boolean = false;
+  let asks: number = 0;
+  return {
+    asks: (): number => asks,
+    claim: async (): Promise<boolean> => {
+      asks += 1;
+      if (answers.fails) throw new Error('the workspace server is unreachable');
+      const show: boolean = !shown;
+      shown = true;
+      return show;
+    },
+  };
+}
+let server: Kernel = kernel();
+
+function page(claim: () => Promise<boolean> = server.claim): ReturnType<typeof render> {
   return render(
     <WorkspaceContext.Provider value={{ state: OPEN_WORKSPACE }}>
-      <NewFeaturesHost features={FEATURE_ANNOUNCEMENTS} context={{ resolveCid: signedIn }} now={(): number => NOW} />
+      <NewFeaturesHost features={FEATURE_ANNOUNCEMENTS} context={{ resolveCid: signedIn }} claim={claim} />
     </WorkspaceContext.Provider>,
   );
 }
@@ -43,6 +63,7 @@ const invitation = (): Promise<HTMLElement> => screen.findByRole('dialog', { nam
 
 beforeEach(() => {
   h.records.clear();
+  server = kernel();
   act((): void => { termsStep.set('clear'); phoneStep.set('clear'); featuresStep.set('checking'); });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -87,7 +108,6 @@ describe('the volunteer invitation', () => {
     fakeAgent({ canVolunteer: true, refuse: false });
     const first: ReturnType<typeof render> = page();
     await invitation();
-    expect([...h.records.values()]).toEqual([{ shownAt: NOW }]);
     fireEvent.click(screen.getByTestId('slideshow-skip'));
     await waitFor((): void => expect(screen.queryByRole('dialog')).toBeNull());
     first.unmount();
@@ -96,6 +116,27 @@ describe('the volunteer invitation', () => {
     act((): void => featuresStep.set('checking'));
     page();
     await waitFor((): void => expect(featuresStep.get()).toBe('clear'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(reads(asked)).toBe(0);
+    expect(server.asks()).toBe(2);
+  });
+
+  it('a reload while it is on screen does not show it again', async () => {
+    fakeAgent({ canVolunteer: true, refuse: false });
+    const first: ReturnType<typeof render> = page();
+    await invitation();
+    first.unmount();
+    act((): void => featuresStep.set('checking'));
+    page();
+    await waitFor((): void => expect(featuresStep.get()).toBe('clear'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('is shown only when the server says so, whatever this browser holds', async () => {
+    const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false });
+    page(async (): Promise<boolean> => false);
+    await waitFor((): void => expect(featuresStep.get()).toBe('clear'));
+    expect(h.records.size).toBe(0);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(reads(asked)).toBe(0);
   });
@@ -115,39 +156,43 @@ describe('the volunteer invitation', () => {
     fakeAgent({ canVolunteer: true, refuse: false });
     page();
     page();
-    await waitFor((): void => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+    await invitation();
+    await waitFor((): void => expect(server.asks()).toBe(2));
+    // Both windows have their answer; give the one told no every chance to draw anyway.
+    await act(async (): Promise<void> => { await new Promise((r: (v: unknown) => void): void => { setTimeout(r, 50); }); });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
-  it('is not shown to a member already volunteering, nor where the agent cannot forward; and is kept for later', async () => {
+  it('is not shown to a member already volunteering, nor where the agent cannot forward; the set still counts as seen', async () => {
     for (const agent of [{ canVolunteer: true, refuse: false, holds: VOLUNTEERING }, { canVolunteer: false, refuse: false }]) {
+      server = kernel();
       const asked: Asked = fakeAgent(agent);
       act((): void => featuresStep.set('checking'));
       const shown: ReturnType<typeof render> = page();
       await waitFor((): void => expect(featuresStep.get()).toBe('clear'));
       expect(reads(asked)).toBe(1);
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(h.records.size).toBe(0);
+      expect(server.asks()).toBe(1);
       shown.unmount();
     }
   });
 
-  it('waits for the terms, and asks the agent nothing before', async () => {
+  it('waits for the terms, and asks neither the server nor the agent before', async () => {
     const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false });
     act((): void => termsStep.set('showing'));
     page();
     await act(async (): Promise<void> => { await new Promise((r: (v: unknown) => void): void => { setTimeout(r, 20); }); });
+    expect(server.asks()).toBe(0);
     expect(reads(asked)).toBe(0);
     expect(screen.queryByRole('dialog')).toBeNull();
     act((): void => termsStep.set('clear'));
     await invitation();
   });
 
-  it('shows nothing, and clears the step, when the shown record cannot be read', async () => {
-    const storage: typeof import('@/lib/storage-utils') = await import('@/lib/storage-utils');
-    vi.spyOn(storage, 'dbGet').mockRejectedValue(new Error('IndexedDB blocked'));
+  it('shows nothing, and clears the step, when the server cannot say', async () => {
     const errors: MockInstance = vi.spyOn(console, 'error').mockImplementation((): void => undefined);
     const asked: Asked = fakeAgent({ canVolunteer: true, refuse: false });
-    page();
+    page(kernel({ fails: true }).claim);
     await waitFor((): void => expect(featuresStep.get()).toBe('clear'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(reads(asked)).toBe(0);

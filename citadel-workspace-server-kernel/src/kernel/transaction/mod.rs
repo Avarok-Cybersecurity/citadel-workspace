@@ -38,6 +38,7 @@ mod earlier_role_table_tests;
 mod group_message_pages;
 pub(crate) mod level_names;
 mod mailbox_kv;
+mod new_features_store;
 pub(crate) mod oauth_store;
 mod records;
 mod roles_store;

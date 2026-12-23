@@ -1,6 +1,6 @@
 /**
  * The skip handler gives up on a slideshow only when it has gone. In run 51229872307 a test
- * reloaded the page while Skip was being pressed; the slideshow, claimed when drawn, never came
+ * reloaded the page while Skip was being pressed; the slideshow, shown once per account, never came
  * back, and the press waited out its timeout and failed the test.
  *
  * Fake modal: Playwright's Locator cannot exist under vitest, and what is under test is only

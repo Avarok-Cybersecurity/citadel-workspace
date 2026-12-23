@@ -21,6 +21,7 @@ pub mod push_pairing_test_utils;
 pub mod roles_fixture;
 pub mod secure_links_test_utils;
 pub mod sign_in_client;
+pub mod sqlite_restart_test_utils;
 pub mod telemetry_test_utils;
 pub mod trust_test_utils;
 pub mod workspace_test_utils;

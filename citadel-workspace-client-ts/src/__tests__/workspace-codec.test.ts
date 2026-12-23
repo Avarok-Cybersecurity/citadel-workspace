@@ -117,3 +117,13 @@ void test('the push requests go out, and their answers come back, through the co
     Response: { PushUnavailable: { reason: 'r' } },
   });
 });
+
+void test('What\'s new is claimed, and answered with a required show_update', () => {
+  assert.equal(text(encodeWorkspacePayload({ Request: 'ClaimNewFeatures' })), '{"Request":"ClaimNewFeatures"}');
+  for (const show_update of [true, false]) {
+    assert.deepEqual(decodeWorkspacePayload(json(`{"Response":{"NewFeatures":{"show_update":${show_update}}}}`)), {
+      Response: { NewFeatures: { show_update } },
+    });
+  }
+  assert.throws(() => decodeWorkspacePayload(json('{"Response":{"NewFeatures":{}}}')), /not a workspace payload/);
+});

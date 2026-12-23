@@ -21,6 +21,7 @@ import * as nodes from './node-operations';
 import * as nodeTabs from './node-tabs-operations';
 import { createAppPage, createDocument, type NewAppPage, type NewDocument } from './document-operations';
 import * as signIn from './sign-in-settings';
+import { claimNewFeatures } from './new-features';
 import { openBillingPortal } from './billing-portal';
 import { updateWorkspaceProfile, type WorkspaceProfileChange } from './workspace-profile';
 import { recordCrumb } from '@/lib/bug-report/breadcrumbs';
@@ -124,6 +125,7 @@ export class WorkspaceService implements ProtocolSender {
   public getTreeSchema(): Promise<void> { return nodes.getTreeSchema(this); }
   public getServerCapabilities(): Promise<void> { return nodes.getServerCapabilities(this); }
   public getSignInSettings(): Promise<SignInSettings> { return signIn.getSignInSettings(this); }
+  public claimNewFeatures(): Promise<boolean> { return claimNewFeatures(this); }
   public updateSignInSettings(settings: SignInSettings): Promise<SignInSettings> { return signIn.updateSignInSettings(this, settings); }
   public openBillingPortal(): Promise<BillingPortalAnswer> { return openBillingPortal(this); }
   /** Loaded with the call: only Settings' "Upgrade plan" sends it, so the landing page never downloads it. */

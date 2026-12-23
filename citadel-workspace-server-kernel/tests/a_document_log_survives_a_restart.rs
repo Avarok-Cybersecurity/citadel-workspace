@@ -3,13 +3,10 @@
 //!
 //! Every other kernel test runs on the in-memory test store, which a second kernel cannot see,
 //! so none of them could tell a log kept in the backend from one kept in a field. This one runs
-//! the kernel on a real node over the SQLite backend production uses
-//! (`docker-compose.production.yml`), stops it, and starts a second kernel on the same file.
+//! the kernel over SQLite, stops it, and starts a second on the same file
+//! (common/sqlite_restart_test_utils.rs).
 
-use citadel_internal_service_test_common::node_settings::TestNode;
-use citadel_sdk::prelude::*;
 use citadel_workspace_server_kernel::handlers::domain::node_ops::AsyncNodeOperations;
-use citadel_workspace_server_kernel::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user_and_cid;
 use citadel_workspace_server_kernel::kernel::documents::DocumentsRelay;
 use citadel_workspace_server_kernel::WORKSPACE_ROOT_ID;
@@ -20,61 +17,16 @@ use common::documents_test_utils::{
     documents, pulled, replayed, shipped_documents_config, Replica,
 };
 use common::roles_fixture::{with_role, ADMIN_ROLE_ID};
-use std::time::Duration;
+use common::sqlite_restart_test_utils::{self, stop, Kernel};
 
-type Kernel = AsyncWorkspaceServerKernel<StackedRatchet>;
 const AUTHOR: &str = "author";
 
-/// A kernel serving on a fresh port over the SQLite file at `db`, once it has initialised.
 async fn boot(db: &std::path::Path) -> (Kernel, tokio::task::JoinHandle<()>) {
-    let mut kernel = Kernel::with_workspace_master_password("restart-test-password")
-        .await
-        .expect("kernel");
-    kernel.set_documents_relay(DocumentsRelay::new(shipped_documents_config()).expect("limits"));
-    let handle = kernel.clone();
-
-    let addr = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("free port");
-    let mut builder = DefaultNodeBuilder::default();
-    builder
-        .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
-        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
-        .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
-        .with_node_type(NodeType::server(addr).expect("server node type"))
-        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
-        .with_server_limits(
-            citadel_workspace_server_kernel::server_limits::production_server_limits(),
-        )
-        .with_backend(BackendType::sql(format!(
-            "sqlite://{}?mode=rwc",
-            db.display()
-        )))
-        .as_test_node();
-    let node = builder.build(kernel).expect("server node");
-    let task = tokio::spawn(async move {
-        let _ = node.await;
-    });
-
-    for _ in 0..200 {
-        let backend = &handle.domain_operations.backend_tx_manager;
-        if !backend.is_test_mode()
-            && matches!(backend.get_workspace(WORKSPACE_ROOT_ID).await, Ok(Some(_)))
-        {
-            return (handle, task);
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("the kernel never initialised its backend");
-}
-
-async fn stop(kernel: Kernel, task: tokio::task::JoinHandle<()>) {
-    let remote = kernel.node_remote.read().clone().expect("a running node");
-    remote.shutdown().await.expect("shutdown");
-    tokio::time::timeout(Duration::from_secs(30), task)
-        .await
-        .expect("the node did not stop")
-        .expect("node task");
+    sqlite_restart_test_utils::boot(db, |kernel| {
+        kernel
+            .set_documents_relay(DocumentsRelay::new(shipped_documents_config()).expect("limits"));
+    })
+    .await
 }
 
 async fn ask(kernel: &Kernel, request: DocumentsRequest) -> DocumentsResponse {
