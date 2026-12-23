@@ -12,11 +12,13 @@ import { WorkspaceContext } from '@/contexts/WorkspaceContext';
 import { featuresStep, phoneStep, termsStep } from '@/lib/first-run-steps';
 import { VOLUNTEER_FEATURE_ID } from '@/lib/new-features/volunteer-invite';
 import { setSelectedUser } from '@/lib/tab-context';
+import { workspaceState } from './workspace-state';
 
 const ACCOUNT = { username: 'alice', cid: 4242n, tenant: 'bench.work.avarok.net' };
 const LEDGER = `harness-whats-new-shown/${ACCOUNT.cid.toString()}`;
-const OPEN_WORKSPACE = { state: { workspace: { id: 'w', name: 'Bench' }, currentUser: { id: 'alice' } } };
+const OPEN_WORKSPACE = { state: workspaceState({ currentUser: { id: 'alice', username: 'alice', name: 'Alice' }, workspace: { id: 'w', name: 'Bench', metadata: new Uint8Array() } }) };
 const limits = { network: { bandwidth_kbps: { total: 5_000, per_peer: 2_000 }, tunnels: { total: 4, per_peer: 3 } } };
+/** @type {import('citadel-internal-service-wasm-client').VolunteerSettings} */
 const OFF = { mode: { enabled: false, limits, help_with_calls: false }, relay_use: 'workspace' };
 
 /** The kernel's rule, kept where a reload finds it. */
