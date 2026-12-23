@@ -263,6 +263,7 @@ dependencies = [
  "citadel_io",
  "futures",
  "reqwest",
+ "rustls",
  "serde",
 ]
 
