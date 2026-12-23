@@ -9,11 +9,17 @@
 
 use std::io;
 use std::net::SocketAddr;
+use std::ops::RangeInclusive;
 
 use citadel_io::tokio::net::{TcpListener, UdpSocket};
+use citadel_io::Rng;
 
-/// How many ports a server draws, for a `:0` bind, looking for one free in both protocols.
+/// How many ports a server draws from the allocators, for a `:0` bind, looking for one free in both.
 const SERVER_PORT_DRAWS: usize = 8;
+/// How many ports it then names itself, chosen at random, before it reports that none was free.
+pub(crate) const SERVER_RANDOM_DRAWS: usize = 32;
+/// Where those are chosen: the IANA dynamic range, which Windows allocates from and reserves in.
+const DYNAMIC_PORTS: RangeInclusive<u16> = 49152..=65535;
 
 /// Whether a bind failed because of the port alone, so that another port cures it: held by
 /// another socket (AddrInUse), or held exclusively or reserved for this protocol (PermissionDenied,
@@ -29,10 +35,16 @@ pub(crate) fn twin_unavailable(err: &io::Error) -> bool {
 /// For `:0` the caller asked for any port, so a port the twin cannot take is given up and another
 /// drawn, alternating which protocol's allocator draws: each allocator skips its own protocol's
 /// reservations, so drawing from both means a range reserved for one cannot hold every draw.
+///
+/// It can when both allocators sit in ranges the other protocol has reserved: they hand ports out
+/// in sequence, a range is ~100 ports wide, and a few draws cannot walk out of it (merge-queue run
+/// 51283949099, every draw WSAEACCES under parallel load). So `pick_port` then names ports itself,
+/// which jump out of any range, a bounded number of times before the refusal is reported.
 pub(crate) fn draw_pair<T, U>(
     addr: SocketAddr,
     bind_tcp: impl Fn(SocketAddr) -> io::Result<(T, SocketAddr)>,
     bind_udp: impl Fn(SocketAddr) -> io::Result<(U, SocketAddr)>,
+    mut pick_port: impl FnMut() -> u16,
 ) -> io::Result<(T, U)> {
     let draws = if addr.port() == 0 {
         SERVER_PORT_DRAWS
@@ -57,7 +69,29 @@ pub(crate) fn draw_pair<T, U>(
             Err(err) => return Err(err),
         }
     }
-    Err(last.expect("at least one draw"))
+    let last = last.expect("at least one draw");
+    if addr.port() != 0 {
+        return Err(last);
+    }
+    let mut last = last;
+    for _ in 0..SERVER_RANDOM_DRAWS {
+        let at = SocketAddr::new(addr.ip(), pick_port());
+        match bind_tcp(at).and_then(|(tcp, at)| bind_udp(at).map(|(udp, _)| (tcp, udp))) {
+            Ok(pair) => return Ok(pair),
+            Err(err) if twin_unavailable(&err) => last = err,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(io::Error::new(
+        last.kind(),
+        format!(
+            "no port on {} is free in both TCP and UDP after {draws} allocator and \
+             {SERVER_RANDOM_DRAWS} random draws (last: {last}); on Windows, the ports reserved for \
+             each protocol are listed by `netsh int ipv4 show excludedportrange protocol=udp` \
+             (and protocol=tcp)",
+            addr.ip()
+        ),
+    ))
 }
 
 /// The client's QUIC socket: on its TCP signalling socket's address when UDP can take that port,
@@ -103,6 +137,7 @@ pub fn server_socket_pair(addr: SocketAddr) -> io::Result<(TcpListener, UdpSocke
             let bound = udp.local_addr()?;
             Ok((udp, bound))
         },
+        || citadel_io::thread_rng().gen_range(DYNAMIC_PORTS),
     )
 }
 
