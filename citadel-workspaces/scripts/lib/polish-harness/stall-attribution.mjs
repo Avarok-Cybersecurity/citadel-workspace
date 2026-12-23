@@ -10,7 +10,16 @@
  *   - none above: the page did no extra work while nothing painted, so the runner stalled it (descheduled,
  *     starved). The sample is INVALID: it is discarded, printed, and the verdict comes from the clean samples.
  *   - any above: the page itself was busy (script, layout, raster, compositing) while nothing painted -- jank a
- *     member would see. Red, named, never measured again.
+ *     member would see, IF the transition causes it. A transition's code does the same work every time it runs,
+ *     so jank it causes recurs; work that does not (a renderer GC, a spare renderer starting -- the renderer and
+ *     GPU counters are every such process's) is not this transition's. A second page stall among the attempts
+ *     is red, named. A lone one is measured CONFIRM more times from fresh tabs: a page stall among them is red,
+ *     both named; none, and the lone stall is discarded, printed, and counts against the sweep's CEILING.
+ *     The rates behind CONFIRM, from the 1280px and 390px sweeps of 163 CI runs (2026-12-16 to 12-23, about
+ *     2930 first samples): 2 page stalls, on different transitions, neither repeated in its 5 baseline samples
+ *     (master a2ab2c55 failed on one; its merge-queue run, the same tree, was green). A second sporadic one in
+ *     BASELINE_CLEAN + CONFIRM samples is then about 10 x 7e-4, under 1%; jank in a quarter of a transition's
+ *     samples slips one run with (3/4)^10, about 6%, and in half of them with 0.1%.
  *
  * This is the re-measurement of an invalid sample, not a retry of a failed assertion: no sample with a long
  * frame is ever judged passing, every clean sample must pass the unchanged motion rules, the cap reached
@@ -23,6 +32,8 @@ export const FLOOR_MS = 50;
 export const BASELINE_CLEAN = 5;
 export const MAX_ATTEMPTS = 8;
 export const CEILING = 0.1;
+/** A lone stall blamed on the page is measured this many more times before it is called the page's. */
+export const CONFIRM = 5;
 /** A counter whose step is coarser than this cannot see a stall the size of FLOOR_MS. */
 export const MAX_TICK_MS = 20;
 export const COUNTERS = ['main', 'renderer', 'gpu'];
@@ -106,17 +117,25 @@ export async function judgeTransition(measure, judge, attribution) {
     return { problems: [`stalled in ${held.length} of ${held.length + clean.length} attempts: ${held.map(stallWords).join('; ')}`], discarded: 0, notes: [] };
   }
   const base = baselineOf(clean.map((s) => s.counters), attribution.counters);
-  const notes = [];
-  for (const h of held) {
-    const who = attribute(h, base, attribution.ticks);
-    if (who.by === 'page') return { problems: [`${stallWords(h)} while the page worked: ${who.over.join(', ')}`], discarded: 0, notes };
-    notes.push(`discarded: ${stallWords(h)}; no counter above its baseline (${attribution.counters.map((c) => `${c} ${Math.round(h[c])}/${Math.round(base[c].mean)}`).join(', ')})`);
+  const judged = held.map((h) => ({ h, who: attribute(h, base, attribution.ticks) }));
+  const byPage = () => judged.filter((v) => v.who.by === 'page');
+  for (let more = 0; more < CONFIRM && byPage().length === 1; more++) {
+    const s = await measure();
+    const g = longestGap(s.frames);
+    if (g.gap < FLOOR_MS) clean.push(s);
+    else { const h = { ...s.counters, ...g }; judged.push({ h, who: attribute(h, base, attribution.ticks) }); }
   }
-  return { problems: clean.flatMap((s) => judge(s.frames)), discarded: held.length, notes };
+  if (byPage().length >= 2) return { problems: [byPage().map(pageWords).join('; ')], discarded: 0, notes: [] };
+  const notes = judged.map((v) => (v.who.by === 'page'
+    ? `discarded: ${pageWords(v)}, and ${CONFIRM} more fresh samples of this transition did not repeat it`
+    : `discarded: ${stallWords(v.h)}; no counter above its baseline (${attribution.counters.map((c) => `${c} ${Math.round(v.h[c])}/${Math.round(base[c].mean)}`).join(', ')})`));
+  return { problems: clean.flatMap((s) => judge(s.frames)), discarded: judged.length, notes };
 }
+
+const pageWords = ({ h, who }) => `${stallWords(h)} while the page worked: ${who.over.join(', ')}`;
 
 /** The sweep-wide ceiling: red when discarded samples exceed CEILING of the transitions sampled. */
 export function ceilingProblem(discarded, transitions) {
   return transitions > 0 && discarded / transitions > CEILING
-    ? [`${discarded} of ${transitions} transitions stalled outside the page (ceiling ${CEILING * 100}%)`] : [];
+    ? [`${discarded} of ${transitions} transitions had a stall discarded as not theirs (ceiling ${CEILING * 100}%)`] : [];
 }
