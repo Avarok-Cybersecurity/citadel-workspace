@@ -77,7 +77,7 @@ export function SettingsWorld({ as, route, children }) {
   const state = workspaceState({
     nodes: SETTINGS_NODES, members: Object.fromEntries(SETTINGS_PEOPLE.map((p) => [p.id, p])),
     currentUser: { id: me.id, username: me.username, name: me.displayName, roleId: me.roleId, email: `${me.username}@tidewater.example`, title: me.title },
-    workspace: { id: 'w', name: 'Tidewater Labs', description: 'Tools for coastal research teams.', metadata: new Uint8Array() }, treeSchema: SCHEMA,
+    workspace: { id: 'w', name: 'Tidewater Labs', description: 'Tools for coastal research teams.', metadata: new Uint8Array(), acceptedDomains: [] }, treeSchema: SCHEMA,
   });
   return (
     <MemoryRouter initialEntries={[route]}>

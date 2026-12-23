@@ -21,7 +21,7 @@ let session: CurrentConnectionInfo | null = null;
 
 function WithWorkspace({ name, children }: { name: string; children: JSX.Element }): JSX.Element {
   const base: WorkspaceState = useWorkspace().state;
-  const state: WorkspaceState = { ...base, workspace: { id: 'w', name } };
+  const state: WorkspaceState = { ...base, workspace: { id: 'w', name, acceptedDomains: [] } };
   return <WorkspaceContext.Provider value={{ state }}>{children}</WorkspaceContext.Provider>;
 }
 

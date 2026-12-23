@@ -80,7 +80,7 @@ function Changes() {
     });
   }, []);
   if (ready === null) return <p>Loading the calendar</p>;
-  const state = workspaceState({ nodes: TREE, workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array() } });
+  const state = workspaceState({ nodes: TREE, workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array(), acceptedDomains: [] } });
   return (
     <WorkspaceContext.Provider value={{ state }}>
       <main className="mx-auto max-w-6xl">
