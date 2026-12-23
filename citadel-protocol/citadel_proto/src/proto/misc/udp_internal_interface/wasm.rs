@@ -7,6 +7,7 @@ use crate::proto::peer::webrtc_path::end::DATAGRAM_LEN;
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::sync::mpsc::UnboundedReceiver;
 use citadel_io::NetworkError;
+use citadel_types::proto::volunteer::frame::on_udp_channel;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use futures::{Sink, Stream};
 use std::net::SocketAddr;
@@ -77,6 +78,7 @@ impl WebRtcDataChannelConnector {
         Self {
             sink: DataChannelSink {
                 sender: channel.sender.clone(),
+                framed: false,
             },
             stream: DataChannelStream {
                 events: channel.events,
@@ -107,7 +109,7 @@ impl DatagramCitadelSocket for WebRtcDataChannelConnector {
     }
 
     fn max_datagram_len(&self) -> Result<usize, NetworkError> {
-        Ok(DATAGRAM_LEN)
+        Ok(DATAGRAM_LEN - usize::from(self.sink.framed))
     }
 
     /// ICE keeps its own path alive.
@@ -118,6 +120,8 @@ impl DatagramCitadelSocket for WebRtcDataChannelConnector {
 
 pub struct DataChannelSink {
     sender: Rc<dyn RtcChannelSender>,
+    /// Each datagram sent carries the UDP channel byte (`wasm_framed`); off below the gate.
+    framed: bool,
 }
 
 // SAFETY: WASM is single-threaded.
@@ -148,9 +152,11 @@ impl Sink<Bytes> for DataChannelSink {
     }
 
     fn start_send(self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
-        self.sender
-            .send(&item)
-            .map_err(|e| NetworkError::generic(e.to_string()))
+        let sent = match self.framed {
+            true => self.sender.send(&on_udp_channel(&item)),
+            false => self.sender.send(&item),
+        };
+        sent.map_err(|e| NetworkError::generic(e.to_string()))
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
@@ -191,3 +197,6 @@ impl Stream for DataChannelStream {
         }
     }
 }
+
+#[path = "wasm_framed.rs"]
+mod framed;

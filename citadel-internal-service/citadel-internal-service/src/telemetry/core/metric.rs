@@ -49,6 +49,9 @@ fn summary(metric: &TelemetryMetric) -> String {
             "path attempt {}: {} plan, attached {:?}",
             report.attempt, report.plan, report.path
         ),
+        TelemetryMetric::VolunteerRelay(report) => {
+            format!("volunteer attempt: {:?}", report.outcome)
+        }
     }
 }
 

@@ -3,4 +3,4 @@
 /**
  * Why no media session with a peer can open yet.
  */
-export type MediaRefusal = "PathPending" | "PeerAgentOutdated" | "PeerPageOutdated";
+export type MediaRefusal = "PathPending" | "PeerAgentOutdated" | "PeerPageOutdated" | "OwnedByAnotherWindow";

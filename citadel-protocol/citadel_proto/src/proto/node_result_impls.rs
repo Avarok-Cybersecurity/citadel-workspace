@@ -171,7 +171,8 @@ impl<R: Ratchet> NodeResult<R> {
             | NodeResult::PeerPathOutcome(_)
             | NodeResult::LinkHeal(_)
             | NodeResult::DevicesRevoked(_)
-            | NodeResult::ResumeTheftSuspected(_) => None,
+            | NodeResult::ResumeTheftSuspected(_)
+            | NodeResult::Volunteer(_) => None,
             NodeResult::ReKeyResult(ReKeyResult {
                 ticket,
                 session_cid,

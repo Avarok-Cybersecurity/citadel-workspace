@@ -59,7 +59,7 @@ export async function closeAnyModals(page: Page, maxAttempts = 5): Promise<void>
         const cs = getComputedStyle(el);
         const geometry = `${Math.round(r.width)}x${Math.round(r.height)}@${Math.round(r.x)},${Math.round(r.y)} opacity=${cs.opacity} z=${cs.zIndex}`;
         return `<${el.tagName.toLowerCase()} ${id}> "${(el.textContent ?? '').trim().slice(0, 60)}" [${geometry}]`;
-      })
+      }, undefined, { timeout: 2_000 }) // An overlay that closed since isVisible() is waited for forever without one.
       .catch(() => '<gone>');
     console.log(`  closeAnyModals: Modal detected (attempt ${i + 1}/${maxAttempts}): ${what}`);
 
@@ -82,7 +82,7 @@ export async function closeAnyModals(page: Page, maxAttempts = 5): Promise<void>
 
     if (await cancelBtn.isVisible().catch(() => false)) {
       const label = await cancelBtn
-        .evaluate((el) => `${el.getAttribute('aria-label') ?? ''} "${(el.textContent ?? '').trim().slice(0, 40)}"`)
+        .evaluate((el) => `${el.getAttribute('aria-label') ?? ''} "${(el.textContent ?? '').trim().slice(0, 40)}"`, undefined, { timeout: 2_000 })
         .catch(() => '<gone>');
       console.log(`  closeAnyModals: Clicking Cancel/Close button: ${label}`);
       // The click may LOSE ITS TARGET, and that is a success, not a failure.

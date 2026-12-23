@@ -9,6 +9,7 @@
 pub mod config;
 pub mod demux;
 pub mod descriptor;
+pub mod epoch;
 pub mod error;
 pub mod frame;
 pub mod jitter;
@@ -21,6 +22,7 @@ pub mod wire;
 
 pub use config::MediaConfig;
 pub use descriptor::{ControlMessage, MediaTrackDescriptor};
+pub use epoch::{EpochAdmit, EpochLock};
 pub use error::{DemuxError, MediaError};
 pub use frame::{FrameFlags, FrameHeader, MediaFrame, TrackId, TrackKind};
 pub use jitter::{JitterBuffer, PopResult, PushResult};

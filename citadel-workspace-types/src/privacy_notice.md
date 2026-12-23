@@ -1,6 +1,6 @@
 # Citadel Workspace Privacy Notice
 
-**Effective December 12, 2026**
+**Effective December 23, 2026**
 
 This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avarok", "we", "us"), collects, uses, and shares personal information in connection with Citadel Workspace, including the web application, the Citadel Agent software, hosted workspace servers, and our websites (the "Service").
 
@@ -22,6 +22,8 @@ This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avaro
 **Bug reports (only when you send one).** If you send us a report from the app, such as with "Report a Bug", we receive the text you write together with the app version, the agent version, your browser and operating system, the size of your window, and the kind of page you were on. We do not store links, email addresses, file names, long numbers, or anything that looks like a key: they are removed from your text, or the report is refused. A report you send from an error message also includes the address of your workspace, redacted technical details of the error that you can review and remove before sending, and your username only if you ask us to contact you. Bug reports go to Avarok and are not shown to your workspace's Admins. To limit abuse we keep a keyed code derived from your IP address for up to two hours; we do not store the address itself with the report.
 
 **Connection information.** Whether or not diagnostic logs are on, the workspace server learns which members connect to each other, when, how much data passes, and which kind of connection is used, including for requests that apps you allowed exchange directly with other members' copies of the same app (not their content). We use this to route and meter connections.
+
+**Volunteer relaying.** You can choose to let your device carry encrypted traffic between two other members of your workspace when they cannot reach each other directly. Relaying is off until you turn it on, and you can set limits on how much you carry or turn it off at any time. Your device forwards only end-to-end encrypted data: it cannot read the messages, files or calls it carries, and it does not store them. While you relay, the two members you connect learn that your device carried their connection, and your device learns which two members it connected, how long the tunnel stayed open and how much data passed through it. In a browser, relaying stops while the tab is in the background. If you have turned on diagnostics, your device also reports whether each attempt to reach someone through a volunteer succeeded, naming the volunteer's account, as it already does for direct and relayed connections. It never reports the contents. By default, your own connections may also be carried through other members' volunteer relays when a direct connection isn't possible; their contents stay end-to-end encrypted, and you can choose "Never" under Connect through volunteers in Settings → Privacy.
 
 **Workspace creation and billing.** When you create a workspace, we collect the workspace name and address you choose, your plan, and the contact email you provide. Payments are handled by our payment processor, Stripe. We receive your billing contact details and the status of your subscription and payments, **not your full card number**.
 

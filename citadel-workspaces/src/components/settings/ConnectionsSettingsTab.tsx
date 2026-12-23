@@ -8,6 +8,8 @@ import { p2pRegistrationService } from '@/lib/p2p-registration-service';
 import { Loader2 } from 'lucide-react';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { SETTING_ROW } from './setting-row';
+import { PeerRelayConsentSection } from './PeerRelayConsentSection';
+import { getCurrentCid } from '@/lib/p2p/current-cid';
 
 export function ConnectionsSettingsTab(): JSX.Element {
   const { toast } = useToast();
@@ -81,6 +83,7 @@ export function ConnectionsSettingsTab(): JSX.Element {
           />
         </div>
       </div>
+      <PeerRelayConsentSection resolveCid={getCurrentCid} />
     </div>
   );
 }

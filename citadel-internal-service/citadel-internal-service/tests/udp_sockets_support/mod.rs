@@ -8,6 +8,30 @@ use std::mem::{size_of, zeroed};
 use std::net::{SocketAddr, UdpSocket};
 use std::os::fd::AsRawFd;
 
+/// How nextest says it runs every test in a process of its own. The killers below act on every
+/// UDP socket in the process, so they are only safe where the process holds one test: under plain
+/// `cargo test` the binary's tests are threads of one process, and a kill reaches the sockets of
+/// whichever test is mid-handshake beside it (#525's aborts).
+const ONE_TEST_PER_PROCESS: &str = "process-per-test";
+
+/// Whether a process whose nextest execution mode is `mode` holds only the running test.
+pub fn holds_only_this_test(mode: Option<&str>) -> Result<(), String> {
+    match mode {
+        Some(ONE_TEST_PER_PROCESS) => Ok(()),
+        other => Err(format!(
+            "this test kills UDP sockets process-wide, so it runs only in a process of its own \
+             (`cargo nextest run`); NEXTEST_EXECUTION_MODE is {other:?}"
+        )),
+    }
+}
+
+fn assert_only_this_test() {
+    let mode = std::env::var("NEXTEST_EXECUTION_MODE").ok();
+    if let Err(refusal) = holds_only_this_test(mode.as_deref()) {
+        panic!("{refusal}");
+    }
+}
+
 fn max_fd() -> i32 {
     // SAFETY: getrlimit writes only into the struct it is given.
     unsafe {
@@ -66,6 +90,7 @@ pub fn bound() -> HashSet<SocketAddr> {
 
 /// Kills every UDP socket not in `keep`; returns how many.
 pub fn kill_all_except(keep: &HashSet<SocketAddr>) -> usize {
+    assert_only_this_test();
     let mut killed = 0;
     for fd in 0..max_fd() {
         let Some(addr) = udp_local_addr(fd) else {
@@ -83,4 +108,19 @@ pub fn kill_all_except(keep: &HashSet<SocketAddr>) -> usize {
         killed += 1;
     }
     killed
+}
+
+#[cfg(test)]
+mod process_guard_tests {
+    use super::holds_only_this_test;
+
+    #[test]
+    fn a_socket_kill_runs_only_in_a_process_of_its_own() {
+        assert_eq!(holds_only_this_test(Some("process-per-test")), Ok(()));
+        assert!(
+            holds_only_this_test(None).is_err(),
+            "plain cargo test shares the process"
+        );
+        assert!(holds_only_this_test(Some("process-per-test-group")).is_err());
+    }
 }

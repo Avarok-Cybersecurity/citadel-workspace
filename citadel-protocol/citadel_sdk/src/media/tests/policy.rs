@@ -188,7 +188,10 @@ fn config_validation_negatives() {
         bad_media.validate().unwrap_err().code(),
         ErrorCode::MediaConfigInvalid
     );
-    assert_eq!(CFG.max_datagram_len(), RECOMMENDED_FRAGMENT_PAYLOAD + 20);
+    assert_eq!(
+        CFG.max_datagram_len(),
+        RECOMMENDED_FRAGMENT_PAYLOAD + citadel_media::FRAGMENT_HEADER_LEN
+    );
 }
 
 #[test]

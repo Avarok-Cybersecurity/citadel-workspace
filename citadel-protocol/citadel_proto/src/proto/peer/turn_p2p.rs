@@ -40,7 +40,7 @@ use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::subscription::Subscribable;
 use serde::{Deserialize, Serialize};
 
-use crate::proto::link::p2p::direct::accept_one;
+use super::turn_handshake::RELAYED_HANDSHAKE_WINDOW;
 pub(crate) use crate::proto::link::p2p::turn::RelayedPath;
 use crate::proto::misc::native_connect::{
     p2p_connect_relayed, p2p_listener_from_relay, RelayDialerSocket,
@@ -190,7 +190,7 @@ pub(crate) async fn open_relayed_path(
             .await
             .at(Signalling)?;
         log::info!(target: "citadel", "[TURN] listening on relayed {relayed} for dialer {dialer} ({route:?})");
-        let stream = accept_one(listener).await?;
+        let stream = super::turn_handshake::accept_relayed(listener).await?;
         Ok(RelayedPath {
             stream,
             addr: hole_punched_like(dialer),
@@ -262,7 +262,8 @@ pub(crate) async fn open_relayed_path(
             RelaySignal::ListenerReady => {}
             other => return Err(unexpected("ListenerReady", other)).at(Signalling),
         }
-        let p2p_stream = p2p_connect_relayed(dialer_socket, relayed, tls, identity, None)
+        let window = Some(RELAYED_HANDSHAKE_WINDOW);
+        let p2p_stream = p2p_connect_relayed(dialer_socket, relayed, tls, identity, window)
             .await
             .at(HandshakeFailed)?;
         let route = P2pRoute::Turn { relayed_both };

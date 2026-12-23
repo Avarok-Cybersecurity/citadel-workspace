@@ -59,3 +59,43 @@ fn only_the_probe_commands_are_probes() {
         crate::proto::packet::packet_flags::cmd::aux::udp::HOLE_PUNCH
     ));
 }
+
+/// A link on the route whose ends see `local` and `remote`.
+fn link(route_id: u64, local: [u8; 32], remote: [u8; 32]) -> DirectProbeLink {
+    use citadel_wire::udp_traversal::webrtc_types::Fingerprints;
+    let (stream, _) = crate::proto::outbound_sender::budgeted_primary_channel(1_000, None);
+    let (answers, _) = citadel_io::tokio::sync::mpsc::unbounded_channel();
+    DirectProbeLink {
+        route_id,
+        stream,
+        answers,
+        security_level: LEVEL,
+        proof: RouteProof {
+            peer: crate::proto::peer::webrtc_path::proof::PeerProof::Certificates,
+            certificates: Fingerprints { local, remote },
+        },
+    }
+}
+
+#[test]
+fn a_probe_is_taken_by_the_route_it_crossed_and_by_no_other() {
+    let (direct, relayed) = ([0xd1; 32], [0x7e; 32]);
+    let links = [link(1, direct, [0xd2; 32]), link(2, relayed, [0x7f; 32])];
+    let from_peer = |local: [u8; 32], remote: [u8; 32], nonce| {
+        let mut payload = u64::to_be_bytes(nonce).to_vec();
+        payload.extend(local);
+        payload.extend(remote);
+        payload
+    };
+    let over_relay = from_peer([0x7f; 32], relayed, 9);
+    let (taken, nonce) = crossed(&links, |proof| proof.probe(&over_relay)).unwrap();
+    assert_eq!((taken.route_id, nonce), (2, 9));
+    let over_direct = from_peer([0xd2; 32], direct, 4);
+    let (taken, _) = crossed(&links, |proof| proof.answer(&over_direct)).unwrap();
+    assert_eq!(taken.route_id, 1);
+    let elsewhere = from_peer([0x55; 32], direct, 4);
+    assert_eq!(
+        crossed(&links, |proof| proof.probe(&elsewhere)).err(),
+        Some(Refused::CertificatesDiffer)
+    );
+}

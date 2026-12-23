@@ -149,6 +149,34 @@ fn peer_relay_is_never_executed() {
     assert!(execution_plan(Some(&plan), false, None).is_server_only());
 }
 
+#[test]
+fn only_a_pair_at_the_gate_whose_server_stamped_peer_relay_gets_its_stage_timeout() {
+    let with = stamped(vec![
+        planned(PathKind::Direct, 5),
+        planned(PathKind::PeerRelay, 8),
+        planned(PathKind::ServerRelay, 30),
+    ]);
+    let without = stamped(vec![
+        planned(PathKind::Direct, 5),
+        planned(PathKind::ServerRelay, 30),
+    ]);
+    let peer_relay = |plan: Option<&EffectivePlan>, takes_part| {
+        execution_plan(plan, false, None)
+            .with_peer_relay(plan, takes_part)
+            .peer_relay
+    };
+    assert_eq!(peer_relay(Some(&with), true), Some(Duration::from_secs(8)));
+    assert_eq!(peer_relay(Some(&with), false), None, "below the gate");
+    assert_eq!(peer_relay(Some(&without), true), None, "not permitted");
+    assert_eq!(peer_relay(None, true), None, "no server permitted it");
+    let steps = execution_plan(Some(&with), false, None).with_peer_relay(Some(&with), true);
+    assert_eq!(
+        shape(&steps),
+        [(D, Duration::from_secs(5))],
+        "the campaign's steps are untouched"
+    );
+}
+
 fn relay(expires_in: Option<u64>) -> TurnRelayConfig {
     let at = expires_in.map(|s| std::time::UNIX_EPOCH + Duration::from_secs(1_000 + s));
     let server = citadel_wire::udp_traversal::turn_relay::TurnServerCredential::new(

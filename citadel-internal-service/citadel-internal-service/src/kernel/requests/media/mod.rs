@@ -8,26 +8,31 @@
 //! it, and an open that awaited must see its captured value unchanged before it
 //! may install a session.
 
+mod close;
 mod commit;
+mod first_open;
+mod moved;
 mod open;
+pub(crate) mod ownership;
 mod path_gate;
 mod redial;
 mod relay;
 pub(crate) mod renegotiate;
 pub(crate) mod wake;
 
+pub use close::{handle_close, park_recovered_receive_half};
 pub use open::handle_open;
 
-use crate::kernel::media::{self, Outgoing, PeerMediaSession, Pushed, UdpState};
+use crate::kernel::media::{self, Binding, Outgoing, Pushed};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, MediaFramesDroppedNotification, MediaRefusal,
-    MediaSessionClosed, MediaSessionFailed, MediaSessionOpened,
+    MediaSessionFailed, MediaSessionOpened,
 };
-use citadel_sdk::logging::info;
-use citadel_sdk::prelude::{PeerChannelRecvHalf, Ratchet};
+use citadel_sdk::prelude::Ratchet;
+use ownership::{send_authorised, OWNED_BY_ANOTHER_WINDOW};
 use uuid::Uuid;
 
 pub(crate) fn failed(
@@ -55,12 +60,29 @@ fn refused(
     })
 }
 
-pub(crate) fn opened(cid: u64, peer_cid: u64, request_id: Uuid) -> InternalServiceResponse {
+/// The refusal of a request about a session another window of this session holds.
+fn owned_elsewhere(cid: u64, peer_cid: u64, request_id: Uuid) -> InternalServiceResponse {
+    refused(
+        cid,
+        peer_cid,
+        request_id,
+        OWNED_BY_ANOTHER_WINDOW.to_string(),
+        Some(MediaRefusal::OwnedByAnotherWindow),
+    )
+}
+
+pub(crate) fn opened(
+    cid: u64,
+    peer_cid: u64,
+    request_id: Uuid,
+    binding: Binding,
+) -> InternalServiceResponse {
     InternalServiceResponse::MediaSessionOpened(MediaSessionOpened {
         cid,
         peer_cid,
         unreliable: true,
         max_frame_bytes: media::MAX_FRAME_BYTES,
+        binding: Some(binding.wire()),
         request_id: Some(request_id),
     })
 }
@@ -105,14 +127,7 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
         Some((owner, outbound)) if send_authorised(Some(owner), uuid) => outbound,
         Some(_) => {
             return Some(HandledRequestResult {
-                response: failed(
-                    cid,
-                    peer_cid,
-                    request_id,
-                    "this media session belongs to another connection; open your own before \
-                     sending frames"
-                        .to_string(),
-                ),
+                response: owned_elsewhere(cid, peer_cid, request_id),
                 uuid,
             });
         }
@@ -160,129 +175,6 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
     }
 }
 
-pub async fn handle_close<T: IOInterface, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    uuid: Uuid,
-    request: InternalServiceRequest,
-) -> Option<HandledRequestResult> {
-    let InternalServiceRequest::MediaClose {
-        request_id,
-        cid,
-        peer_cid,
-    } = request
-    else {
-        unreachable!("Should never happen if programmed properly")
-    };
-
-    enum Close<R: Ratchet> {
-        /// Nothing here belongs to this connection, so nothing may be disturbed.
-        NotYours,
-        Took(Option<Box<PeerMediaSession<R>>>),
-    }
-
-    let outcome = {
-        let mut map = this.server_connection_map.write();
-        match map
-            .get_mut(&cid)
-            .and_then(|conn| conn.peers.get_mut(&peer_cid))
-        {
-            None => Close::Took(None),
-            Some(peer) => {
-                let authorised = close_authorised(
-                    peer.media.as_ref().map(|session| session.owner()),
-                    peer.media_pending_owner,
-                    uuid,
-                );
-
-                if authorised {
-                    // Bumped even when no session exists yet: an open may be
-                    // mid-await, and without this it would install a session
-                    // into a call the client just ended (a zombie pump
-                    // streaming frames forever). The open compares generations
-                    // before committing.
-                    peer.media_generation += 1;
-                    peer.media_pending_owner = None;
-                    peer.media_hold = None;
-                    Close::Took(peer.media.take())
-                } else {
-                    Close::NotYours
-                }
-            }
-        }
-    };
-
-    let Close::Took(session) = outcome else {
-        return Some(HandledRequestResult {
-            response: failed(
-                cid,
-                peer_cid,
-                request_id,
-                "this media session belongs to another connection".to_string(),
-            ),
-            uuid,
-        });
-    };
-
-    if let Some(session) = session {
-        // The peer connection itself stays up — ending a call must not end the
-        // conversation. The recovered receive half is re-parked so the NEXT
-        // call on this connection can open (the SDK offers the channel once).
-        let recovered = session.close().await;
-        park_recovered_receive_half(this, cid, peer_cid, recovered);
-    }
-
-    info!(target: "citadel", "[Media] session closed cid={cid} peer_cid={peer_cid}");
-    Some(HandledRequestResult {
-        response: InternalServiceResponse::MediaSessionClosed(MediaSessionClosed {
-            cid,
-            peer_cid,
-            request_id: Some(request_id),
-        }),
-        uuid,
-    })
-}
-
-/// Re-parks the receive half recovered from a closed session next to the send
-/// half retained in `UdpState::Lent`, restoring `Idle` for the next call.
-pub(crate) fn park_recovered_receive_half<T: IOInterface, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    cid: u64,
-    peer_cid: u64,
-    recovered: Option<PeerChannelRecvHalf<R>>,
-) {
-    let mut map = this.server_connection_map.write();
-    // Peer gone: dropping the half tears down a UDP path nobody can use anyway.
-    let Some(peer) = map
-        .get_mut(&cid)
-        .and_then(|conn| conn.peers.get_mut(&peer_cid))
-    else {
-        return;
-    };
-    if let UdpState::Lent { tx } = &peer.udp {
-        peer.udp = match recovered {
-            Some(rx) => UdpState::Idle { tx: tx.clone(), rx },
-            // The pump saw the UDP stream end; there is no path left to lend.
-            None => UdpState::Unavailable,
-        };
-    }
-    // Any other state means a fresh handshake replaced the transport while the
-    // session was closing; the recovered half belongs to the old path and is
-    // correctly dropped here.
-}
-
-/// Whether `requester` may push frames into an established media session.
-///
-/// Split out for the same reason as `close_authorised`, and it had the same
-/// gap: reaching this through the real handler means a service, a peer
-/// connection and a live UDP path, so nothing tested it and removing the
-/// comparison would have gone unnoticed. What it prevents is a stale
-/// connection -- one whose uuid was replaced by a reconnect, or a second tab
-/// that never opened a call -- injecting audio and video frames into somebody
-/// else's live call on the same peer pair.
-pub(crate) fn send_authorised(session_owner: Option<Uuid>, requester: Uuid) -> bool {
-    session_owner == Some(requester)
-}
-
 /// Whether an open that has finished awaiting its channel may still install a
 /// session.
 ///
@@ -302,51 +194,9 @@ pub(crate) fn open_may_commit(
     generation_at_open == generation_now && !already_installed
 }
 
-/// Whether `requester` may tear down whatever media state a peer currently has.
-///
-/// Split out from `handle_close` because the interesting cases are all about
-/// which uuid holds the session, and reaching them through the real handler
-/// would mean constructing a whole service, a peer connection and a live UDP
-/// path to assert one boolean.
-///
-/// An established session names its owner outright. With no session yet, the
-/// only thing a close can affect is an open still awaiting its channel, so that
-/// open's owner decides. With neither, there is nothing to cancel and the
-/// generation bump is a no-op, so it costs nothing to allow.
-pub(crate) fn close_authorised(
-    session_owner: Option<Uuid>,
-    pending_owner: Option<Uuid>,
-    requester: Uuid,
-) -> bool {
-    match (session_owner, pending_owner) {
-        (Some(owner), _) => owner == requester,
-        (None, Some(pending)) => pending == requester,
-        (None, None) => true,
-    }
-}
-
 #[cfg(test)]
-mod authorisation_tests {
-    use super::{close_authorised, open_may_commit, send_authorised};
-    use uuid::Uuid;
-
-    /// The reconnect case, on the SEND path. A connection whose uuid was
-    /// replaced must not be able to push frames into the call its replacement
-    /// opened -- that is audio and video injected into somebody's live call.
-    #[test]
-    fn a_stale_connection_cannot_send_into_the_call_that_replaced_it() {
-        let dead = Uuid::new_v4();
-        let live = Uuid::new_v4();
-
-        assert!(!send_authorised(Some(live), dead));
-        assert!(send_authorised(Some(live), live));
-    }
-
-    /// A second tab that never opened a call has no session to send into.
-    #[test]
-    fn sending_needs_a_session_at_all() {
-        assert!(!send_authorised(None, Uuid::new_v4()));
-    }
+mod commit_tests {
+    use super::open_may_commit;
 
     /// A close during the open's await bumps the generation precisely so the
     /// open cannot commit. Without the comparison the pump starts decoding
@@ -362,52 +212,5 @@ mod authorisation_tests {
     #[test]
     fn an_open_does_not_replace_a_session_that_already_committed() {
         assert!(!open_may_commit(7, 7, true));
-    }
-
-    /// The case the reconnect bug turns on: the client's uuid is replaced, the
-    /// new connection opens a call, and a `MediaClose` from the dead connection
-    /// finally arrives. It must not end a call it does not own.
-    #[test]
-    fn a_stale_connection_cannot_close_the_new_owners_session() {
-        let old_owner = Uuid::new_v4();
-        let new_owner = Uuid::new_v4();
-
-        assert!(!close_authorised(Some(new_owner), None, old_owner));
-        assert!(close_authorised(Some(new_owner), None, new_owner));
-    }
-
-    /// Same race, one step earlier: the new owner's open is still awaiting its
-    /// UDP channel, so there is no session yet -- only the pending claim stands
-    /// between a stale close and a cancelled call.
-    #[test]
-    fn a_stale_connection_cannot_cancel_the_new_owners_pending_open() {
-        let old_owner = Uuid::new_v4();
-        let new_owner = Uuid::new_v4();
-
-        assert!(!close_authorised(None, Some(new_owner), old_owner));
-        assert!(close_authorised(None, Some(new_owner), new_owner));
-    }
-
-    /// A live session outranks a stale claim: the claim is cleared on commit,
-    /// but if one were ever left behind it must not grant authority over a
-    /// session that names someone else.
-    #[test]
-    fn the_established_session_owner_wins_over_a_leftover_claim() {
-        let owner = Uuid::new_v4();
-        let stale_claim = Uuid::new_v4();
-
-        assert!(!close_authorised(
-            Some(owner),
-            Some(stale_claim),
-            stale_claim
-        ));
-        assert!(close_authorised(Some(owner), Some(stale_claim), owner));
-    }
-
-    /// Closing when nothing is open stays a harmless no-op rather than an
-    /// error, so an idempotent hang-up from any connection still succeeds.
-    #[test]
-    fn closing_nothing_is_allowed() {
-        assert!(close_authorised(None, None, Uuid::new_v4()));
     }
 }

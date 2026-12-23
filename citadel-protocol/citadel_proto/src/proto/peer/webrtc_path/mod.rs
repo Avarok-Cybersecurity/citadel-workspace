@@ -9,9 +9,12 @@
 
 pub(crate) mod attempt;
 mod candidate;
+pub(crate) mod datagrams;
 pub(crate) mod end;
 pub mod gather;
 pub(crate) mod proof;
 mod prover;
+pub(crate) use prover::CarriedAs;
 mod signalling;
 pub mod transports;
+pub(crate) mod volunteer_leg;

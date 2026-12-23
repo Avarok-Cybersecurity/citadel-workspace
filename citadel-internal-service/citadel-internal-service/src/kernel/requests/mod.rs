@@ -59,6 +59,7 @@ mod update;
 #[cfg(target_arch = "wasm32")]
 #[path = "update_in_page.rs"]
 mod update;
+mod volunteer;
 pub(crate) use agent_own::{answer_local_db, send_message};
 
 mod connection_management;
@@ -501,6 +502,10 @@ where
         InternalServiceRequest::AppsGetAgentSettings { .. }
         | InternalServiceRequest::AppsSetAgentSettings { .. } => {
             apps_settings::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::GetVolunteerSettings { .. }
+        | InternalServiceRequest::SetVolunteerSettings { .. } => {
+            volunteer::handle(this, uuid, command).await
         }
         InternalServiceRequest::AppNoticePost { .. }
         | InternalServiceRequest::AppRemindersSync { .. } => {
@@ -1315,6 +1320,14 @@ fn refusal_response(
             request_id: Some(*request_id),
             message: message.to_string(),
         }),
+        InternalServiceRequest::GetVolunteerSettings { request_id, cid }
+        | InternalServiceRequest::SetVolunteerSettings {
+            request_id, cid, ..
+        } => InternalServiceResponse::VolunteerSettingsFailure(VolunteerSettingsFailure {
+            cid: *cid,
+            request_id: Some(*request_id),
+            message: message.to_string(),
+        }),
         InternalServiceRequest::AppNoticePost {
             request_id, cid, ..
         }
@@ -1415,6 +1428,9 @@ pub(crate) fn requires_owned_session(command: &InternalServiceRequest) -> bool {
             // A member's own grants on this agent (kernel/apps/settings.rs).
             | InternalServiceRequest::AppsGetAgentSettings { .. }
             | InternalServiceRequest::AppsSetAgentSettings { .. }
+            // Its Volunteer Mode and consent on this agent (kernel/volunteer).
+            | InternalServiceRequest::GetVolunteerSettings { .. }
+            | InternalServiceRequest::SetVolunteerSettings { .. }
             // An account's reminders: only its own windows set them (kernel/reminders).
             | InternalServiceRequest::AppNoticePost { .. }
             | InternalServiceRequest::AppRemindersSync { .. }

@@ -25,6 +25,8 @@ pub async fn open_call(window: &mut Window, peer_cid: u64) -> Result<(), Box<dyn
             cid: window.cid,
             peer_cid,
             turn: None,
+            take_over: false,
+            call_id: None,
         };
         common::send(&mut window.sink, open).await?;
         let opened = expect(&mut window.stream, |r| match r {

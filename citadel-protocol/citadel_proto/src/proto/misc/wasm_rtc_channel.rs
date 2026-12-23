@@ -47,6 +47,10 @@ impl RtcChannelSender for DataChannelSender {
         Poll::Pending
     }
 
+    fn backlog(&self) -> Option<(usize, usize)> {
+        Some((self.dc.buffered_amount() as usize, MAX_BUFFERED as usize))
+    }
+
     fn close(&self) {
         self.dc.close();
     }

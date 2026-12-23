@@ -4,6 +4,7 @@ use crate::proto::outbound_sender::{
 };
 use crate::proto::peer::link_journal::tests::{first_bytes, message, tag};
 use crate::proto::peer::p2p_conn_handler::next_route_id;
+use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
 use citadel_io::tokio::sync::oneshot;
 
 fn route(
@@ -21,6 +22,7 @@ fn route(
         from_listener,
         route_id: next_route_id(),
         revival: None,
+        webrtc: false,
     };
     (remote, rx, stop_rx)
 }
@@ -80,4 +82,24 @@ fn a_move_from_a_route_the_connection_has_left_is_refused() {
     let (new, _rx, mut new_stop) = route(false);
     assert!(move_onto(&mut empty, new, current_id, 9, &mut journal, tag).is_err());
     assert!(new_stop.try_recv().is_ok() && empty.is_none());
+}
+
+/// A move names the route it lands on by what carries it, from the route itself: onto a WebRTC
+/// data channel it reads WebRTC, and back onto QUIC it does not.
+#[test]
+fn a_move_names_the_route_it_lands_on_by_what_carries_it() {
+    let cell = P2pPathCell::server_relayed();
+    let mut journal = LinkJournal::new(None);
+    let (quic, _quic_rx, _quic_stop) = route(true);
+    let mut slot = Some(quic);
+    let (mut rtc, _rtc_rx, _rtc_stop) = route(false);
+    rtc.webrtc = true;
+    let from = slot.as_ref().unwrap().route_id;
+    let left = move_onto(&mut slot, rtc, from, 9, &mut journal, tag).expect("moved");
+    publish(&cell, &slot, P2pRoute::Direct);
+    assert!(cell.on_webrtc(), "onto the data channel");
+    let from = slot.as_ref().unwrap().route_id;
+    let _rtc = move_onto(&mut slot, left, from, 9, &mut journal, tag).expect("moved back");
+    publish(&cell, &slot, P2pRoute::Direct);
+    assert!(!cell.on_webrtc(), "back onto QUIC");
 }

@@ -30,4 +30,8 @@ relay?: RelayReport | null,
 /**
  * The path's smoothed round-trip time in milliseconds, when one was measured.
  */
-rtt_ms?: number | null, };
+rtt_ms?: number | null, 
+/**
+ * On a `peer_relay` path, the workspace member (by CID) forwarding it; the app names them.
+ */
+via?: bigint | null, };

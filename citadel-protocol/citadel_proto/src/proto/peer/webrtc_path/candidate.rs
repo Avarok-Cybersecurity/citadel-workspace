@@ -5,11 +5,10 @@ use std::net::SocketAddr;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::{mpsc, oneshot};
 use citadel_types::proto::SessionSecuritySettings;
-use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 
 use super::end::OpenedPath;
 use super::proof::{PeerProof, RouteProof};
-use super::prover::{promote_when_proven, ProbedRoute};
+use super::prover::{promote_when_proven, CarriedAs, ProbedRoute};
 use crate::proto::link::p2p::stream_end::{carry_stream, CarriedStream};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::safe_split_stream;
@@ -21,11 +20,11 @@ use crate::proto::peer::p2p_conn_handler::{next_route_id, DirectP2PRemote, P2PIn
 use crate::proto::peer::p2p_outcome::StageFailure;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
-use crate::proto::state_container::VirtualConnectionType;
+use crate::proto::state_container::live_standby::StandbyDatagrams;
 use crate::proto::traffic::meter::{RouteMeter, StreamMeter};
 
 /// The address reported for a WebRTC path, whose real ones ICE owns and may change.
-const NO_ADDR: SocketAddr =
+pub(super) const NO_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
 
 pub(super) struct CandidateFacts {
@@ -35,6 +34,7 @@ pub(super) struct CandidateFacts {
     pub(super) from_listener: bool,
     pub(super) security: SessionSecuritySettings,
     pub(super) peer_proof: PeerProof,
+    pub(super) carried_as: CarriedAs,
 }
 
 /// Starts carrying `opened` as a candidate and makes it the connection's route once it is proven;
@@ -62,6 +62,7 @@ where
         from_listener,
         security,
         peer_proof,
+        carried_as,
     } = facts;
     let session_cid = session.session_cid.get().ok_or(StageFailure::SessionGone)?;
     let (sink, source) = safe_split_stream(stream);
@@ -75,6 +76,7 @@ where
         from_listener,
         route_id,
         revival: None,
+        webrtc: true,
     };
     let proof = RouteProof {
         peer: peer_proof,
@@ -93,7 +95,7 @@ where
             .endpoint_container
             .as_mut()
             .ok_or(StageFailure::SessionGone)?;
-        endpoint.direct_probe = Some(DirectProbeLink {
+        endpoint.direct_probe.push(DirectProbeLink {
             route_id,
             stream: primary_tx.clone(),
             answers: answers_tx,
@@ -156,15 +158,26 @@ where
         answers,
         ended,
     };
-    promote_when_proven(&session, remote, probed).await?;
+    promote_when_proven(&session, remote, probed, carried_as).await?;
 
-    if let Some(datagrams) = datagrams {
-        let target = VirtualConnectionType::LocalGroupPeer {
-            session_cid,
-            peer_cid,
-        };
-        let addr = TargettedSocketAddr::new_invariant(NO_ADDR);
-        T::spawn_udp_socket_loader(session, target, datagrams, addr, ticket, None);
+    let Some(datagrams) = datagrams else {
+        return Ok(());
+    };
+    let datagrams = super::volunteer_leg::framed_for_pair(&session, peer_cid, route_id, datagrams);
+    match carried_as {
+        CarriedAs::Route => {
+            super::datagrams::load(session, session_cid, peer_cid, route_id, datagrams, ticket);
+        }
+        // The connection's datagram channel is its route's: a standby's waits for its promotion.
+        CarriedAs::Standby => {
+            let parked = StandbyDatagrams::new(route_id, datagrams, ticket);
+            inner_mut_state!(session.state_container).park_standby_datagrams(peer_cid, parked);
+        }
+        // A held candidate's channel waits for the pair to move onto it.
+        CarriedAs::Return => {
+            let parked = StandbyDatagrams::new(route_id, datagrams, ticket);
+            inner_mut_state!(session.state_container).park_return_datagrams(peer_cid, parked);
+        }
     }
     Ok(())
 }

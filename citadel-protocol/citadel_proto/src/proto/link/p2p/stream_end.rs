@@ -11,8 +11,10 @@ use citadel_io::ErrorCode;
 use crate::error::NetworkError;
 use crate::macros::ContextRequirements;
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::peer::webrtc_path::datagrams;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
+use crate::proto::state_container::live_standby::StandbyTook;
 use crate::proto::state_container::RouteEnd;
 
 pub(crate) struct CarriedStream<R: Ratchet, T: PlatformOps, W, Rd> {
@@ -74,12 +76,15 @@ where
 
         let mut state_container = inner_mut_state!(sess.state_container);
         // A warm standby that ends is only forgotten; a lost route with a warm standby is
-        // replaced by it at once (`link::p2p::standby`).
+        // replaced by it at once (`live_standby`, `link::p2p::standby`).
+        let took = state_container.standby_took_loss(peer_cid, route_id);
+        if !matches!(took, StandbyTook::Nothing) {
+            drop(state_container);
+            let _ = datagrams::after_standby(&sess, peer_cid, took);
+            return res;
+        }
         #[cfg(not(target_family = "wasm"))]
         {
-            if state_container.forget_standby(peer_cid, route_id) {
-                return res;
-            }
             if let Some(promoted) = state_container.promote_warm_standby(peer_cid, route_id) {
                 drop(state_container);
                 promoted.revive(&sess);

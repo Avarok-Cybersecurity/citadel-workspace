@@ -62,10 +62,19 @@ async fn a_server_asked_for_any_port_gets_one_free_in_both() {
     }
 }
 
+/// A port source for draws that must end before the random ones.
+fn never_picked() -> u16 {
+    panic!("a random port was drawn before the allocators' draws were spent")
+}
+
+#[path = "native_twin_ports_ranges_tests.rs"]
+mod both_allocators_in_reserved_runs;
+
 /// What GitHub's Windows runners do: the TCP allocator hands out ports in sequence, and a run of
 /// them is reserved for UDP (WSAEACCES). Every draw TCP makes lands in the run.
 mod a_reserved_run {
     use super::super::{beside_signalling, draw_pair};
+    use super::never_picked;
     use std::cell::Cell;
     use std::io;
     use std::net::SocketAddr;
@@ -105,7 +114,8 @@ mod a_reserved_run {
     #[test]
     fn a_server_asked_for_any_port_finds_one_free_in_both() {
         let (tcp, udp) = binders();
-        let (tcp, udp) = draw_pair(any(), tcp, udp).expect("no pair outside the reserved run");
+        let (tcp, udp) =
+            draw_pair(any(), tcp, udp, never_picked).expect("no pair outside the reserved run");
         assert_eq!(tcp, udp);
         assert!(!RESERVED_FOR_UDP.contains(&udp));
     }
@@ -114,7 +124,8 @@ mod a_reserved_run {
     fn a_server_asked_for_a_reserved_port_reports_it() {
         let (tcp, udp) = binders();
         let reserved = SocketAddr::new(any().ip(), RESERVED_FOR_UDP.start);
-        let err = draw_pair(reserved, tcp, udp).expect_err("bound a reserved UDP port");
+        let err =
+            draw_pair(reserved, tcp, udp, never_picked).expect_err("bound a reserved UDP port");
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
     }
 
@@ -138,7 +149,8 @@ mod a_reserved_run {
             }
             udp(at)
         };
-        let (tcp, udp) = draw_pair(any(), tcp, udp).expect("an any-port refusal ended the draws");
+        let (tcp, udp) =
+            draw_pair(any(), tcp, udp, never_picked).expect("an any-port refusal ended the draws");
         assert_eq!(tcp, udp);
         assert!(!RESERVED_FOR_UDP.contains(&udp));
     }
@@ -152,7 +164,8 @@ mod a_reserved_run {
             tried.set(tried.get() + 1);
             Ok((1, SocketAddr::new(at.ip(), 1)))
         };
-        let err = draw_pair(any(), tcp, unreachable).expect_err("bound an unreachable address");
+        let err = draw_pair(any(), tcp, unreachable, never_picked)
+            .expect_err("bound an unreachable address");
         assert_eq!(err.kind(), io::ErrorKind::AddrNotAvailable);
         assert_eq!(tried.get(), 1);
     }

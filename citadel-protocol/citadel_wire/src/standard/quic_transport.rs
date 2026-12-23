@@ -7,7 +7,7 @@ use super::*;
 const QUIC_DATAGRAM_RECV_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 /// Small: what waits here can no longer be overtaken or left out, so the rest waits where it can
 /// (`udp_outbound_sender`, and the sender itself, which `OutboundUdpSender::room` paces).
-const QUIC_DATAGRAM_SEND_BUFFER_BYTES: usize = 4 * 1024;
+pub const QUIC_DATAGRAM_SEND_BUFFER_BYTES: usize = 4 * 1024;
 
 /// Initial QUIC MTU (UDP payload bytes) on a direct, hole-punched path.
 pub const DIRECT_INITIAL_MTU: u16 = 1280;
@@ -25,6 +25,19 @@ pub enum QuicPath {
     Direct,
     /// Through a TURN relay: fixed [`RELAYED_QUIC_MTU`], no path-MTU discovery.
     Relayed,
+    /// Through a volunteer peer: a fixed MTU computed from the volunteer's two links at tunnel
+    /// setup (`citadel_types::proto::volunteer::frame::inner_mtu`), no path-MTU discovery.
+    PeerRelayed { mtu: u16 },
+}
+
+/// Returns `cfg` with the transport tuned for a path through a volunteer, at `mtu`.
+pub fn peer_relayed_client_config(mut cfg: ClientConfig, mtu: u16) -> ClientConfig {
+    load_hole_punch_friendly_quic_transport_config(
+        Either::Right(&mut cfg),
+        QuicPath::PeerRelayed { mtu },
+        None,
+    );
+    cfg
 }
 
 /// Returns `cfg` with the transport tuned for a relayed path. Both ends of a relayed connection
@@ -86,6 +99,10 @@ pub(super) fn load_hole_punch_friendly_quic_transport_config<'a>(
         }
         QuicPath::Relayed => {
             transport_cfg.initial_mtu(RELAYED_QUIC_MTU);
+            transport_cfg.mtu_discovery_config(None);
+        }
+        QuicPath::PeerRelayed { mtu } => {
+            transport_cfg.initial_mtu(mtu);
             transport_cfg.mtu_discovery_config(None);
         }
     }

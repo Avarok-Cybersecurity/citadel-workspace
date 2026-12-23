@@ -12,7 +12,7 @@ import { CallManager, MEDIA_WIRE_VERSION } from '../call-manager';
 import { CALL_HEARTBEAT_TIMEOUT_MS } from '../call-constants';
 import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
-import { NO_CALL_HEALTH } from './no-call-health';
+import { NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 import type { DeclinedInvite } from '../call-manager-internals';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
@@ -50,6 +50,7 @@ function world(): World {
     onKeyframeRequested: (): void => undefined,
     resolvePeerName: (cid: bigint): string => `peer-${cid}`,
     onDeclinedWhileBusy: (declined: DeclinedInvite): void => { busyNotices.push(declined); },
+    onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
   });
   return {
     manager, sendSignal, closeSession, busyNotices,

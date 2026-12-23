@@ -438,6 +438,7 @@ jobs:
         run: |
           node --test scripts/lib/assert-pe-subsystem.test.mjs
           node scripts/lib/assert-pe-subsystem.mjs target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe windows
+          node citadel-protocol/ci/wasm-test-surface.mjs --native target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe
       - name: It still prints its version when asked from a terminal
         shell: pwsh
         run: |
@@ -1274,6 +1275,14 @@ jobs:
         # that tab; the only trace was a line saying the send failed.
         run: node scripts/check-session-removals-are-documented.mjs
 
+      - name: Media chooses a channel, a session and a window by identity
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A peer dialled again left two offers of a UDP channel in one list, and
+        # the open took the first to deliver: both ends sent sound and neither
+        # received any. Offers are now raced by connection, in one file, and a
+        # session's owner and channel each change in one function.
+        run: node scripts/check-media-selects-by-id.mjs
+
       - name: Remote checks read the deployment, not a literal
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The wrapper probed `nc -z 127.0.0.1 12349` while the deployed server
@@ -1614,6 +1623,10 @@ jobs:
       - name: The committed WASM ships without its name section
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-ships-without-names.mjs
+
+      - name: The committed WASM ships no test surface
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wasm-ships-no-test-surface.mjs
 
       - name: Every group-chat handler asks an authorization gate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -3589,6 +3602,10 @@ jobs:
             exit 1
           fi
           echo "Production images built successfully"
+      - name: The production images' binaries hold no test surface
+        run: |
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-server:latest /usr/local/bin/citadel-workspace-server-kernel
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-internal-service:latest /usr/local/bin/citadel-workspace-internal-service
       - name: Smoke Test - /ws proxy security controls
         # The PR GATE for the agent proxy. These assertions used to live only in
         # publish-images.yml, which runs on master pushes - i.e. AFTER the merge decision.
@@ -4268,8 +4285,10 @@ jobs:
           sudo install -D "$RUNNER_TEMP/coturn/bin/turnserver" /opt/coturn/current/bin/turnserver
           sudo install -D deploy/turn/server/turn-watchdog.sh /usr/local/sbin/turn-watchdog
           systemd-analyze verify deploy/turn/server/*.service deploy/turn/server/*.timer
+      - name: The browser tests' macOS coturn is the relays' coturn
+        run: node scripts/check-coturn-pins-agree.mjs
       - name: The scripts
-        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh
       - name: The suite
         working-directory: deploy/turn
         env:

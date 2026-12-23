@@ -44,6 +44,7 @@ fn named_relay() -> RouteFacts {
             region: Some("US East".into()),
         }),
         rtt_ms: Some(48),
+        via: Some(11),
     }
 }
 
@@ -55,6 +56,19 @@ fn a_turn_path_reports_relayed_both_its_relay_and_its_round_trip() {
     assert_eq!(n.relay, named_relay().relay);
     assert_eq!(n.rtt_ms, Some(48));
     assert!(!turn_notification(false, named_relay()).relayed_both);
+}
+
+/// The volunteer is named on a PeerRelay path only, where the app shows "Via Sam (volunteer)".
+#[test]
+fn the_volunteer_is_named_only_on_a_peer_relay_path() {
+    let named = |path| match notification(7, 9, status(path, false, false), named_relay()) {
+        Some(InternalServiceResponse::PeerPathChangedNotification(n)) => n.via,
+        other => panic!("expected a PeerPathChangedNotification, got {other:?}"),
+    };
+    assert_eq!(named(P2pPath::PeerRelay), Some(11));
+    for path in [P2pPath::Direct, P2pPath::Turn, P2pPath::ServerRelay] {
+        assert_eq!(named(path), None, "{path:?}");
+    }
 }
 
 #[test]

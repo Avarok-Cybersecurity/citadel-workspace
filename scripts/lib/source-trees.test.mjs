@@ -1,6 +1,6 @@
 /** lib/source-trees.mjs over a real repository: one byte anywhere under a named path moves its id. */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -46,6 +46,22 @@ test('one byte changed in a nested source moves its own id and the area\'s, stag
   assert.equal(git(root, 'diff', '--cached', '--name-only'), '', 'the real index is untouched');
   git(root, 'add', '.');
   assert.deepEqual(ids(root), edited);
+});
+
+test('an edit in the index\'s own second, keeping size and time, still moves the id', () => {
+  // Racy git, made certain: the stat cache matches the edited file in everything git compares,
+  // so only the rule "an entry as new as its index is checked by content" can see the edit.
+  const root = repo();
+  git(root, 'config', 'core.trustctime', 'false');
+  const file = join(root, 'agent', 'ilm', 'src', 'lib.rs');
+  const second = Math.floor(Date.now() / 1000) - 5;
+  utimesSync(file, second, second);
+  git(root, 'update-index', '--refresh');
+  const before = ids(root);
+  put(file, 'j\n');
+  utimesSync(file, second, second);
+  utimesSync(git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index'), second, second);
+  assert.notEqual(ids(root)[2], before[2]);
 });
 
 test('an added source counts, an ignored build output does not', () => {

@@ -12,12 +12,45 @@
 //! that woke it was asked for media (`PathControl::upgrade_for`), or, for the first, when the
 //! connection was made for a call (`peer::connect_intent`).
 
-use citadel_link::{PathPlan, PathStage, StageFailure};
+use citadel_link::{PathPlan, PathStage, StageFailure, TimedStage};
+use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 use citadel_types::proto::{StageOrder, StageOrders, TrafficClass};
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_path::P2pPathCell;
+use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
+
+/// The campaign's plan as the core names it, the server relay last: it carries the pair whenever
+/// no route does, so its stage opens at once. A pair that may use a volunteer tries the route it
+/// holds through one just before the relay (`volunteer_stage` keeps that stage only when wanted).
+pub(crate) fn link_plan(plan: &P2pPlan, direct_impossible: bool) -> PathPlan {
+    let timed = |stage, timeout| TimedStage { stage, timeout };
+    let mut stages: Vec<_> = plan
+        .steps
+        .iter()
+        .map(|step| match step.step {
+            PlanStep::Direct => timed(PathStage::Direct, step.timeout),
+            PlanStep::Turn(_) => timed(PathStage::Turn, step.timeout),
+        })
+        .collect();
+    stages.extend(plan.peer_relay.map(|t| timed(PathStage::PeerRelay, t)));
+    stages.push(timed(PathStage::Relay, P2P_STAGE_TIMEOUT));
+    PathPlan {
+        stages,
+        turn_configured: plan.turn_configured,
+        direct_impossible,
+    }
+}
+
+/// `plan` with its PeerRelay stage only while this end's selection wants the route it holds
+/// through a volunteer. Every other attempt is exactly the attempt it was before volunteers.
+pub(crate) fn volunteer_stage(mut plan: PathPlan, wanted: bool) -> PathPlan {
+    if !wanted {
+        plan.stages.retain(|s| s.stage != PathStage::PeerRelay);
+    }
+    plan
+}
 
 /// `plan` with its P2P stages in `order`; every other stage (the server relay) keeps its place
 /// after them.
@@ -61,6 +94,7 @@ pub(crate) async fn rendezvous(
     first: bool,
 ) -> Result<PathPlan, StageFailure> {
     let orders = cell.stage_orders();
+    let plan = &volunteer_stage(plan.clone(), cell.volunteer_slot().takes_stage());
     let app = app.on(RETRY_RENDEZVOUS);
     let media = match orders {
         None if first => return Ok(plan.clone()),

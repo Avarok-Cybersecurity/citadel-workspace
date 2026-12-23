@@ -13,6 +13,9 @@ pub const CFG: MediaConfig = MediaConfig {
     max_pending_frames: 4,
 };
 
+/// The epoch a test's sender runs under, where which one does not matter.
+pub const EPOCH: u16 = 7;
+
 pub const T0: MediaInstant = MediaInstant::from_micros(1_000_000);
 
 pub fn at(offset_micros: u64) -> MediaInstant {

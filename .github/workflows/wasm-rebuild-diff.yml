@@ -45,6 +45,8 @@ jobs:
         run: bash scripts/install-wasm-toolchain.sh
       - name: Rebuild the committed pkg
         run: bash scripts/regenerate-committed-pkg.sh
+      - name: The rebuilt WASM holds no test surface
+        run: node scripts/check-wasm-ships-no-test-surface.mjs
       - name: Nothing changed
         if: inputs.upload == ''
         run: |

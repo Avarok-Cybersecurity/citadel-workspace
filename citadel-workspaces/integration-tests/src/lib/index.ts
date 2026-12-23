@@ -205,6 +205,7 @@ export {
 } from './tree-helpers.js';
 // The focused hierarchy sidebar: reaching a node by clicking down its path.
 export { hierarchyTree, treeRow, workspaceMenu, rowNodeId, revealNode, revealPeekToggle, selectRoot, openNodeMenu } from './focused-tree.js';
+export { readyToAddAtTopLevel } from './new-features.js';
 export type {
   NodeEntityType,
   DomainNode,

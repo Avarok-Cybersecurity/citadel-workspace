@@ -57,6 +57,28 @@ impl QuicClient {
     }
 }
 
+impl QuicClient {
+    /// A dialer over a tunnel through a volunteer, presenting `identity`, at the tunnel's `mtu`.
+    pub fn new_peer_relayed_over(
+        socket: Arc<dyn AsyncUdpSocket>,
+        identity: &QuicIdentity,
+        mtu: u16,
+    ) -> Result<QuicNode, anyhow::Error> {
+        let cfg = peer_relayed_client_config(identity.client_config()?, mtu);
+        let mut endpoint = Endpoint::new_with_abstract_socket(
+            EndpointConfig::default(),
+            None,
+            socket,
+            Arc::new(TokioRuntime),
+        )?;
+        endpoint.set_default_client_config(cfg);
+        Ok(QuicNode {
+            endpoint,
+            tls_domain_opt: None,
+        })
+    }
+}
+
 impl QuicServer {
     pub fn create(
         socket: UdpSocket,
@@ -93,12 +115,18 @@ impl QuicServer {
         socket: Arc<dyn AsyncUdpSocket>,
         identity: &QuicIdentity,
     ) -> Result<QuicNode, anyhow::Error> {
+        Self::new_self_signed_over(socket, identity, QuicPath::Relayed)
+    }
+
+    /// A listener over an abstract socket presenting `identity`, with the transport tuned for
+    /// `path` (a relayed one: a TURN allocation, or a tunnel through a volunteer).
+    pub fn new_self_signed_over(
+        socket: Arc<dyn AsyncUdpSocket>,
+        identity: &QuicIdentity,
+        path: QuicPath,
+    ) -> Result<QuicNode, anyhow::Error> {
         let mut server_cfg = identity.server_config()?;
-        load_hole_punch_friendly_quic_transport_config(
-            Either::Left(&mut server_cfg),
-            QuicPath::Relayed,
-            None,
-        );
+        load_hole_punch_friendly_quic_transport_config(Either::Left(&mut server_cfg), path, None);
         let endpoint = Endpoint::new_with_abstract_socket(
             EndpointConfig::default(),
             Some(server_cfg),

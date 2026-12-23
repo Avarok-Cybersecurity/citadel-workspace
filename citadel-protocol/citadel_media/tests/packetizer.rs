@@ -4,10 +4,10 @@ use bytes::Bytes;
 use citadel_media::{
     FrameFlags, MediaError, Packetizer, TrackId, TrackKind, WireMessage, FRAGMENT_HEADER_LEN,
 };
-use common::{payload, CFG};
+use common::{payload, CFG, EPOCH};
 
 fn packetizer() -> Packetizer {
-    Packetizer::new(CFG).unwrap()
+    Packetizer::new(CFG, EPOCH).unwrap()
 }
 
 fn fragments(p: &mut Packetizer, len: usize) -> Vec<citadel_media::FragmentOut> {
@@ -159,7 +159,7 @@ fn invalid_config_rejected() {
         ..CFG
     };
     assert!(matches!(
-        Packetizer::new(bad),
+        Packetizer::new(bad, EPOCH),
         Err(MediaError::InvalidConfig(_))
     ));
 }

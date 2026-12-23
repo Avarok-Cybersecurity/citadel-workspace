@@ -15,6 +15,9 @@ import { PermissionsSettingsTab } from '../PermissionsSettingsTab';
 import { PrivacySettingsTab } from '../PrivacySettingsTab';
 import { ProfileSettings } from '../ProfileSettings';
 import { SecuritySettingsTab } from '../SecuritySettingsTab';
+import { VolunteerPage } from '../volunteer/VolunteerPage';
+import { getCurrentCid } from '@/lib/p2p/current-cid';
+import { VOLUNTEER_PAGE_COPY } from '@/lib/volunteer/copy';
 
 export interface PanelProps {
   /** False on the first screen: rows that ask the workspace's server are left out. */
@@ -51,6 +54,7 @@ export function SectionPanel({ section, signedIn }: PanelProps & { section: Sett
     case 'appearance': return <AppearanceSettingsTab />;
     case 'notifications': return <NotificationsPanel />;
     case 'privacy': return <PrivacyPanel signedIn={signedIn} />;
+    case 'volunteer': return <VolunteerPage resolveCid={getCurrentCid} />;
     case 'security': return <SecuritySettingsTab />;
     case 'advanced': return <AdvancedPanel />;
     case 'general': return <General />;
@@ -68,6 +72,7 @@ export function sectionSummary(section: SettingsSection, workspaceName: string):
     case 'appearance': return 'How Citadel looks on this device. What you read and write is never see-through.';
     case 'notifications': return 'What may tell you something, and how.';
     case 'privacy': return 'What other people can see about you, and who may connect with you.';
+    case 'volunteer': return VOLUNTEER_PAGE_COPY.summary;
     case 'security': return 'How you sign in, the devices you sign in on, and what this device keeps.';
     case 'advanced': return 'For this device: updates to the local agent, and internals.';
     case 'general': return `The name, icon and rules of ${workspaceName}. Every member sees the name and icon.`;

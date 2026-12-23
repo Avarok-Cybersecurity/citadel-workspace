@@ -59,9 +59,38 @@ pub(crate) struct P2pPlan {
     /// Whether this peer held a TURN config when the plan was made, for reporting why a plan
     /// without a Turn step does not try one.
     pub(crate) turn_configured: bool,
+    /// How long the PeerRelay stage may take, when the pair may use a volunteer
+    /// ([`P2pPlan::with_peer_relay`]); `None` for every other pair.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(dead_code, reason = "a browser's pairs run no manager")
+    )]
+    pub(crate) peer_relay: Option<Duration>,
 }
 
 impl P2pPlan {
+    /// This plan with the stamped PeerRelay path's timeout when the pair takes part in volunteer
+    /// relaying (both ends at `PEER_RELAY_SINCE`) and its server permits the path. A pair below
+    /// the gate, or whose server stamped no PeerRelay path, keeps exactly the plan it had.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(dead_code, reason = "a browser's pairs run no manager")
+    )]
+    pub(crate) fn with_peer_relay(
+        mut self,
+        stamped: Option<&EffectivePlan>,
+        takes_part: bool,
+    ) -> Self {
+        self.peer_relay = stamped
+            .filter(|_| takes_part)
+            .and_then(|plan| {
+                plan.upgrades()
+                    .find(|path| path.kind == PathKind::PeerRelay)
+            })
+            .map(|path| path.attempt_timeout);
+        self
+    }
+
     pub(crate) fn is_server_only(&self) -> bool {
         self.steps.is_empty()
     }
@@ -137,6 +166,7 @@ pub(crate) fn plan_p2p(direct_impossible: bool, turn: Option<TurnRelayConfig>) -
     P2pPlan {
         steps,
         turn_configured,
+        peer_relay: None,
     }
 }
 
@@ -144,8 +174,8 @@ pub(crate) fn plan_p2p(direct_impossible: bool, turn: Option<TurnRelayConfig>) -
 /// with its own timeout, when the server stamped one; otherwise [`plan_p2p`]. A stamped Turn
 /// step needs this peer's TURN config, and is skipped without one. A `RelayOnly` config refuses a
 /// stamped Direct step: the plan comes from the server, and only this peer's own config says what
-/// it reveals. PeerRelay is never planned without a forwarder, and no forwarder exists yet, so it
-/// is skipped too.
+/// it reveals. PeerRelay is no campaign step: the link's manager runs it as a stage
+/// ([`P2pPlan::with_peer_relay`]).
 pub(crate) fn execution_plan(
     stamped: Option<&EffectivePlan>,
     direct_impossible: bool,
@@ -171,6 +201,7 @@ pub(crate) fn execution_plan(
     P2pPlan {
         steps,
         turn_configured: turn.is_some(),
+        peer_relay: None,
     }
 }
 

@@ -7,8 +7,7 @@ use std::sync::Arc;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
 use citadel_link::{
-    ConnectionId, LinkConfig, LinkCore, LinkKind, LinkSettings, NatClass, PathPlan, PathStage,
-    PeerCaps, TimedStage,
+    ConnectionId, LinkConfig, LinkCore, LinkKind, LinkSettings, NatClass, PeerCaps,
 };
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
@@ -25,14 +24,15 @@ use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPathCell;
-use crate::proto::peer::p2p_plan::{P2pPlan, PlanStep};
+use crate::proto::peer::p2p_plan::P2pPlan;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
+use crate::proto::peer::volunteer::link::VolunteerLink;
+use crate::proto::peer::volunteer::pair as volunteer;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::peer::webrtc_path::transports::quic_proof;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
-use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 
 /// One pair's facts, for the manager.
 pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
@@ -58,35 +58,15 @@ pub(crate) struct ManagedPair<R: Ratchet, T: PlatformOps> {
     pub(crate) relay_keepalive_until_call_end: bool,
 }
 
-/// The campaign's plan as the core names it, the server relay last: it carries the pair whenever
-/// no route does, so its stage opens at once.
-pub(crate) fn link_plan(plan: &P2pPlan, direct_impossible: bool) -> PathPlan {
-    let mut stages: Vec<_> = plan
-        .steps
-        .iter()
-        .map(|step| TimedStage {
-            stage: match step.step {
-                PlanStep::Direct => PathStage::Direct,
-                PlanStep::Turn(_) => PathStage::Turn,
-            },
-            timeout: step.timeout,
-        })
-        .collect();
-    stages.push(TimedStage {
-        stage: PathStage::Relay,
-        timeout: P2P_STAGE_TIMEOUT,
-    });
-    PathPlan {
-        stages,
-        turn_configured: plan.turn_configured,
-        direct_impossible,
-    }
-}
-
 impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
     /// Runs the pair's manager on the registered endpoint until the connection ends. `quic_proof`
     /// is what the peer can prove of its QUIC connections' certificates.
-    pub(crate) async fn run(self, app: NetworkEndpoint, quic_proof: PeerProof) {
+    pub(crate) async fn run(
+        self,
+        app: NetworkEndpoint,
+        quic_proof: PeerProof,
+        peer_protocol_version: Option<u32>,
+    ) {
         let local_cid = self.peer_connection_type.get_original_session_cid();
         let peer_cid = self.peer_connection_type.get_original_target_cid();
         let peer_nat = self.peer_nat_info.peer_nat.class();
@@ -121,8 +101,11 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
                 return;
             }
         };
-        let Some(kernel_tx) =
-            CitadelSession::upgrade_weak(&self.session).map(|session| session.kernel_tx.clone())
+        let Some((kernel_tx, volunteer_hubs)) =
+            CitadelSession::upgrade_weak(&self.session).map(|session| {
+                let hubs = session.session_manager.volunteer_hubs();
+                (session.kernel_tx.clone(), hubs.subscribe(local_cid))
+            })
         else {
             log::trace!(target: "citadel", "P2P link to {peer_cid}: the session ended before its manager started");
             return;
@@ -134,9 +117,19 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             connection_id: Ticket(self.connection.0),
             peer_nat,
         };
-        let plan = link_plan(&self.plan, self.direct_impossible);
+        let plan = super::order::link_plan(&self.plan, self.direct_impossible);
         let ports = P2pPorts::new(app.clone(), plan, peer_cid, self.rebinder, sink);
         let (offer_app, latest) = (app.clone(), self.endpoint_ratchet.version());
+        let volunteer_app = app.clone();
+        let volunteer_cell = self.cell.clone();
+        let (volunteer_link, link_ends) = match volunteer::takes_part(peer_protocol_version) {
+            true => {
+                let (link, ends) = VolunteerLink::new();
+                *self.cell.volunteer_slot().link.lock() = Some(link.clone());
+                (Some(link), Some(ends))
+            }
+            false => (None, None),
+        };
         let ctx = P2pLinkContext {
             session: self.session,
             session_cid: self.session_cid,
@@ -155,12 +148,15 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             turn: self.turn,
             sync_time: self.sync_time,
             cell: self.cell.clone(),
+            volunteer: volunteer_link,
+            volunteer_route: super::volunteer_route::HeldVolunteerRoute::empty(),
         };
         let clock = self.links.clock().clone();
         let establisher = P2pEstablisher {
             ctx: Arc::new(ctx),
             clock: clock.clone(),
         };
+        let route_ctx = establisher.ctx.clone();
         let channel = P2pChannel::held_by_the_kernel();
         // Moves run only on a pair that agreed a stage order: both ends then take part.
         let moves = self.cell.stage_orders().map(|_| MoveSettings {
@@ -182,6 +178,24 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             self.cell.clone(),
             moves,
         );
+        let volunteer = async {
+            if let Some(ends) = link_ends {
+                let (app, hubs, cell) = (&volunteer_app, volunteer_hubs, volunteer_cell);
+                let keep = super::volunteer_route_keep::run(route_ctx, hubs.clone());
+                let serve =
+                    volunteer::serve(app, hubs, peer_cid, peer_protocol_version, cell, ends);
+                futures::join!(serve, keep);
+            }
+        };
+        // The pair's volunteer part lives no longer than its manager.
+        let managed = async move {
+            futures::pin_mut!(managed, volunteer);
+            if let futures::future::Either::Right(((), managed)) =
+                futures::future::select(managed, volunteer).await
+            {
+                managed.await;
+            }
+        };
         let ((), ()) = futures::join!(offers, managed);
     }
 }
@@ -196,8 +210,12 @@ pub(crate) async fn hand_over<R: Ratchet, T: PlatformOps>(
     let agreed = super::agree::agree_mode(app, managed.is_some(), peer_protocol_version).await;
     match (agreed, managed) {
         (true, Some(pair)) => {
-            pair.run(app.clone(), quic_proof(peer_protocol_version))
-                .await;
+            pair.run(
+                app.clone(),
+                quic_proof(peer_protocol_version),
+                peer_protocol_version,
+            )
+            .await;
             true
         }
         _ => false,

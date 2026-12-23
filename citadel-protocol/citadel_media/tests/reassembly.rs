@@ -4,7 +4,7 @@ use citadel_media::{
     FragmentOut, FrameFlags, MediaError, Packetizer, ReassembleOutcome, Reassembler, TrackId,
     TrackKind, FRAGMENT_HEADER_LEN,
 };
-use common::{at, payload, Lcg, CFG, T0};
+use common::{at, payload, Lcg, CFG, EPOCH, T0};
 
 fn datagram(f: &FragmentOut) -> Vec<u8> {
     let mut d = f.header.to_vec();
@@ -31,7 +31,7 @@ fn feed_all(r: &mut Reassembler, datagrams: &[Vec<u8>]) -> Vec<ReassembleOutcome
 
 #[test]
 fn in_order_completes_on_last_fragment() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut r = Reassembler::new(CFG).unwrap();
     let src = payload(350);
     let d = frags(&mut p, 1, 350);
@@ -61,7 +61,7 @@ fn in_order_completes_on_last_fragment() {
 
 #[test]
 fn reverse_and_shuffled_order_complete() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let src = payload(999);
     let mut d = frags(&mut p, 0, 999);
     d.reverse();
@@ -78,7 +78,7 @@ fn reverse_and_shuffled_order_complete() {
 
 #[test]
 fn duplicate_fragment_is_reported() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut r = Reassembler::new(CFG).unwrap();
     let d = frags(&mut p, 0, 250);
     assert!(matches!(
@@ -91,7 +91,7 @@ fn duplicate_fragment_is_reported() {
 
 #[test]
 fn loss_then_evict_stale() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut r = Reassembler::new(CFG).unwrap();
     let d = frags(&mut p, 0, 250);
     r.push(&d[0], T0);
@@ -104,7 +104,7 @@ fn loss_then_evict_stale() {
 
 #[test]
 fn pending_cap_evicts_oldest() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut r = Reassembler::new(CFG).unwrap();
     let partials: Vec<_> = (0..=CFG.max_pending_frames)
         .map(|_| frags(&mut p, 0, 250))
@@ -123,10 +123,13 @@ fn pending_cap_evicts_oldest() {
 #[test]
 fn rejects_oversized_total_len_before_allocating() {
     let mut r = Reassembler::new(CFG).unwrap();
-    let mut p = Packetizer::new(citadel_media::MediaConfig {
-        max_frame_bytes: CFG.max_frame_bytes * 2,
-        ..CFG
-    })
+    let mut p = Packetizer::new(
+        citadel_media::MediaConfig {
+            max_frame_bytes: CFG.max_frame_bytes * 2,
+            ..CFG
+        },
+        EPOCH,
+    )
     .unwrap();
     let d = frags(&mut p, 0, CFG.max_frame_bytes + 1);
     assert_eq!(
@@ -141,11 +144,11 @@ fn rejects_oversized_total_len_before_allocating() {
 
 #[test]
 fn header_consistency_checks() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut r = Reassembler::new(CFG).unwrap();
     let d = frags(&mut p, 0, 250);
     let mut bad_count = d[0].clone();
-    bad_count[19] = 2;
+    bad_count[21] = 2;
     assert_eq!(
         r.push(&bad_count, T0),
         ReassembleOutcome::Rejected(MediaError::TotalLenMismatch {
@@ -164,7 +167,7 @@ fn header_consistency_checks() {
     );
     r.push(&d[0], T0);
     let mut other_ts = d[1].clone();
-    other_ts[11] ^= 1;
+    other_ts[13] ^= 1;
     assert_eq!(
         r.push(&other_ts, T0),
         ReassembleOutcome::Rejected(MediaError::FrameHeaderMismatch)
@@ -187,7 +190,7 @@ fn control_messages_are_surfaced() {
 
 #[test]
 fn shuffled_multi_frame_with_loss_completes_survivors() {
-    let mut p = Packetizer::new(CFG).unwrap();
+    let mut p = Packetizer::new(CFG, EPOCH).unwrap();
     let mut all = Vec::new();
     for _ in 0..20 {
         all.extend(frags(&mut p, 0, 450));

@@ -6,11 +6,13 @@
 //! - off the server relay, by re-arming the campaign (`PathControl::upgrade`), which then runs
 //!   the plan both peers were stamped with;
 //! - off TURN to the server relay, by releasing the route (`PathControl::release`);
-//! - sideways between Direct and TURN, both ways, make-before-break (`link::p2p::moves`), on a
-//!   managed pair that agreed a stage order at its key exchange (P3b). Media never moves onto
-//!   the server relay.
+//! - sideways between Direct and TURN, and between TURN and a volunteer, both ways,
+//!   make-before-break (`link::p2p::moves`), on a managed pair that agreed a stage order at its
+//!   key exchange (P3b). Media never moves onto the server relay.
 //!
 //! The third runs only where both ends speak it; a pair with an older end keeps the first two.
+//! A route held through a volunteer is offered off the server relay, where the upgrade's PeerRelay
+//! stage takes it (`link::p2p::order::volunteer_stage`), and off TURN, where a sideways move does.
 //! A lost route is replaced by its warm standby (`link::p2p::standby`), else by the relay.
 //! The class that governs the connection's one route is media while a call holds it
 //! (`PathControl::hold`), messaging otherwise.
@@ -18,15 +20,20 @@
 use std::time::Duration;
 
 use citadel_io::time::Instant;
+use citadel_types::proto::volunteer::bypasses_dwell;
 use citadel_types::proto::{
     PathHealth, PathMeasurement, PathRanking, PathSelector, PathSwitchConfig, PathView, RankedPath,
-    TrafficClass,
+    SelectWarning, TrafficClass,
 };
 
 use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
-pub(crate) use super::p2p_select_paths::{current_path, reachable, SelectFacts};
+pub(crate) use super::p2p_select_paths::{
+    agreed_move, current_path, established_volunteer, reachable, with_volunteer, SelectFacts,
+    VolunteerTrace,
+};
 use super::p2p_select_standby::{observe_standby, with_standby};
+use crate::proto::state_container::SharedRtt;
 
 /// How often the selectors look at the connection when nothing has changed.
 pub(crate) const TICK: Duration = Duration::from_secs(2);
@@ -46,12 +53,27 @@ pub(crate) fn move_for(status: P2pPathStatus, to: RankedPath, movable: bool) -> 
     let turn = matches!(to, RankedPath::OwnedRelay | RankedPath::CloudflareTurn);
     match (status.path, to) {
         (P2pPath::Turn, RankedPath::Direct) if movable => Some(Move::Sideways(P2pPath::Direct)),
-        (P2pPath::Direct, _) if turn && movable => Some(Move::Sideways(P2pPath::Turn)),
+        (P2pPath::Turn, RankedPath::Volunteer) if movable => {
+            Some(Move::Sideways(P2pPath::PeerRelay))
+        }
+        (P2pPath::Direct | P2pPath::PeerRelay, _) if turn && movable => {
+            Some(Move::Sideways(P2pPath::Turn))
+        }
         (P2pPath::Turn, RankedPath::ServerRelay) => Some(Move::Release),
         (P2pPath::ServerRelay, RankedPath::ServerRelay) => None,
         (P2pPath::ServerRelay, _) if !status.upgrading => Some(Move::Upgrade),
         _ => None,
     }
+}
+
+/// Whether a move may be made now: the last one has rested for `min_stay`, or the path in use
+/// cannot be waited on (a volunteer winding down takes its tunnel with it).
+pub(crate) fn may_act(
+    since_last: Option<Duration>,
+    current: PathHealth,
+    cfg: &PathSwitchConfig,
+) -> bool {
+    since_last.is_none_or(|d| d >= cfg.min_stay) || bypasses_dwell(current)
 }
 
 /// Starts the selection of `cell`'s connection; it ends with the connection.
@@ -60,12 +82,19 @@ pub(crate) fn spawn(
     ranking: PathRanking,
     cfg: PathSwitchConfig,
     facts: SelectFacts,
+    c2s: SharedRtt,
 ) {
     cell.select_slot().set_policy(ranking.clone(), cfg.clone());
-    spawn!(drive(cell, ranking, cfg, facts));
+    spawn!(drive(cell, ranking, cfg, facts, c2s));
 }
 
-async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, facts: SelectFacts) {
+async fn drive(
+    cell: P2pPathCell,
+    ranking: PathRanking,
+    cfg: PathSwitchConfig,
+    facts: SelectFacts,
+    c2s: SharedRtt,
+) {
     let started = Instant::now();
     let control = PathControl::new(cell.clone());
     let mut selectors = [
@@ -74,6 +103,7 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
     ];
     let mut paths = cell.subscribe();
     let mut acted: Option<Instant> = None;
+    let mut traced = None;
     loop {
         let status = *paths.borrow_and_update();
         if status.closed {
@@ -99,9 +129,12 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
         };
         let last = cell.last_outcome();
         let standby = observe_standby(&cell, governing, &current, &cfg);
+        let volunteer = cell.volunteer_slot().route();
+        let peer_relay = cell.class_gates().on(P2pPath::PeerRelay);
         let now = started.elapsed();
         let mut published = cell.selections();
         let mut wanted = None;
+        let waiting = cell.volunteer_slot().waiting_for_peer();
         for selector in &mut selectors {
             let traffic = selector.traffic();
             let pin = match traffic {
@@ -115,14 +148,45 @@ async fn drive(cell: P2pPathCell, ranking: PathRanking, cfg: PathSwitchConfig, f
             }
             let others = reachable(current.path, traffic, facts, last.as_ref(), movable);
             let others = with_standby(others, standby);
+            let others = with_volunteer(
+                others,
+                current.path,
+                volunteer.as_ref(),
+                peer_relay,
+                traffic,
+                movable,
+            );
             let step = selector.step(now, &current, &others, &ranking, &cfg);
-            published.set(traffic, step.selection);
+            let mut selection = step.selection;
             if traffic == governing {
                 wanted = step.move_to;
+                let route = others.iter().find(|v| v.path == RankedPath::Volunteer);
+                let srtt = c2s.lock().get();
+                if wanted.is_none() && established_volunteer(&current, pin, route, srtt, &cfg) {
+                    wanted = Some(RankedPath::Volunteer);
+                }
+                if waiting {
+                    selection.warning = Some(SelectWarning::WaitingForPeer);
+                }
             }
+            published.set(traffic, selection);
         }
         cell.select_slot().publish(published);
-        let rested = acted.is_none_or(|at| at.elapsed() >= cfg.min_stay);
+        let held = cell.volunteer_slot().route().map(|r| r.measurement);
+        let trace = VolunteerTrace {
+            on: current.path,
+            movable,
+            held: held.is_some(),
+            held_measured: held.is_some_and(|m| m.rtt.is_some()),
+            current_measured: current.measurement.rtt.is_some(),
+            wanted,
+            both_want: cell.volunteer_slot().takes_stage(),
+        };
+        trace.log_change(&mut traced, &current.measurement, held.as_ref());
+        let volunteer = cell.volunteer_slot();
+        volunteer.want(wanted == Some(RankedPath::Volunteer));
+        let wanted = agreed_move(wanted, volunteer.takes_stage());
+        let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
         if let Some(action) = wanted
             .and_then(|to| move_for(status, to, movable))
             .filter(|_| rested)

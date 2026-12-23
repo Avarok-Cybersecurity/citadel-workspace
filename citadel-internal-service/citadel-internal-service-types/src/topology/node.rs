@@ -141,7 +141,8 @@ pub enum NatBehaviour {
 }
 
 impl NatBehaviour {
-    /// The summary of `nat` (DESIGN.md §2.3); `Unknown` when nothing is known.
+    /// The summary of `nat` (DESIGN.md §2.3); `Unknown` when nothing is known, and for the class
+    /// the SDK gives a NAT it could not identify (unpredictable in both), which is no measurement.
     pub fn of(nat: Option<&NodeNatClass>) -> Self {
         use NodeIpTranslation as Ip;
         use NodePortTranslation as Port;
@@ -149,6 +150,8 @@ impl NatBehaviour {
             return Self::Unknown;
         };
         match (nat.ip_translation, nat.port_translation) {
+            // The SDK's class of a NAT nothing measured (a browser, a failed identification).
+            (Ip::Unpredictable, Port::Unpredictable) => Self::Unknown,
             (Ip::Identity, Port::Identity) => Self::Public,
             (Ip::Unpredictable, _) => Self::Symmetric,
             (_, Port::Unpredictable | Port::DeltaIndependentOffset) => Self::Symmetric,

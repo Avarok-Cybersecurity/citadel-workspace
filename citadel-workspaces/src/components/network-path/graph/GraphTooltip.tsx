@@ -8,7 +8,7 @@ import { Lock, ShieldCheck } from 'lucide-react';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { countryName } from '@/lib/country/country-flag';
-import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, throughput, TRANSPORT_COPY, USAGE_COPY, WT_STATE_COPY } from '@/lib/network-path/copy';
+import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, reachCopy, throughput, TRANSPORT_COPY, USAGE_COPY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
 
 export type TipTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string };
@@ -22,13 +22,13 @@ const figure = (v: string | null): string => v ?? 'not measured';
 
 function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JSX.Element {
   const links: GraphEdge[] = [...graph.edges.values()].filter((e: GraphEdge): boolean => e.source === node.id || e.target === node.id);
-  const nat: (typeof NAT_COPY)[GraphNode['nat_behaviour']] = NAT_COPY[node.nat_behaviour];
+  const nat: TagCopy = reachCopy(node);
   return (
     <>
       <b className="mb-[4px] block text-[13px]">{node.label}</b>
       <div className={KV}>
         <span>Kind</span><span>{KIND_COPY[node.kind]}</span>
-        <span>NAT</span><span>{nat.label}</span>
+        <span>{node.reach.kind === 'public_endpoint' ? 'Reached' : 'NAT'}</span><span data-testid="np-tip-reach">{nat.label}</span>
         {node.platform !== null && <><span>Platform</span><span>{PLATFORM_COPY[node.platform]}</span></>}
         {node.region !== null && <><span>Region</span><span>{node.region}</span></>}
         {countryName(node.country) !== null && (

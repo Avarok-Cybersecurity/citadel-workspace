@@ -11,7 +11,7 @@
 
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::packet::packet_flags::cmd::aux::path_probe;
-use crate::proto::peer::webrtc_path::proof::RouteProof;
+use crate::proto::peer::webrtc_path::proof::{Refused, RouteProof};
 use crate::proto::state_container::StateContainerInner;
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
@@ -57,13 +57,30 @@ pub(crate) fn is_probe(cmd_aux: u8) -> bool {
     matches!(cmd_aux, path_probe::PROBE | path_probe::PROBE_ACK)
 }
 
-fn link_and_ratchet<R: Ratchet>(
+fn links_and_ratchet<R: Ratchet>(
     state: &StateContainerInner<R>,
     peer_cid: u64,
-) -> Option<(&DirectProbeLink, R)> {
+) -> Option<(&[DirectProbeLink], R)> {
     let vconn = state.active_virtual_connections.get(&peer_cid)?;
-    let link = vconn.endpoint_container.as_ref()?.direct_probe.as_ref()?;
-    Some((link, vconn.get_endpoint_ratchet(None)?))
+    let links = &vconn.endpoint_container.as_ref()?.direct_probe;
+    Some((links.as_slice(), vconn.get_endpoint_ratchet(None)?))
+}
+
+/// The link whose proof `read` accepts, with what it read: a probe or an answer names the
+/// certificates of the route it crossed, so only that route's link accepts it. The last refusal
+/// when none does.
+fn crossed<T>(
+    links: &[DirectProbeLink],
+    read: impl Fn(&RouteProof) -> Result<T, Refused>,
+) -> Result<(&DirectProbeLink, T), Refused> {
+    let mut refused = Refused::Malformed;
+    for link in links {
+        match read(&link.proof) {
+            Ok(value) => return Ok((link, value)),
+            Err(why) => refused = why,
+        }
+    }
+    Err(refused)
 }
 
 /// Sends the probe `nonce` over the direct route `route_id` to `peer_cid`. False when that route
@@ -74,12 +91,12 @@ pub(crate) fn send_probe<R: Ratchet>(
     route_id: u64,
     nonce: u64,
 ) -> bool {
-    let Some((link, ratchet)) = link_and_ratchet(state, peer_cid) else {
+    let Some((links, ratchet)) = links_and_ratchet(state, peer_cid) else {
         return false;
     };
-    if link.route_id != route_id {
+    let Some(link) = links.iter().find(|link| link.route_id == route_id) else {
         return false;
-    }
+    };
     seal(
         &ratchet,
         false,
@@ -90,26 +107,30 @@ pub(crate) fn send_probe<R: Ratchet>(
     .is_some_and(|packet| link.stream.unbounded_send(packet).is_ok())
 }
 
-/// A validated probe or answer from `peer_cid`: a probe is answered over this node's direct
-/// route to the peer; an answer is handed to that route's prober. Without a direct route under
-/// probe there is nothing to answer with, or for; the packet is dropped.
+/// A validated probe or answer from `peer_cid`: a probe is answered over the direct route it
+/// crossed; an answer is handed to that route's prober. Without a direct route under probe there
+/// is nothing to answer with, or for; the packet is dropped.
 pub(crate) fn on_packet<R: Ratchet>(
     state: &StateContainerInner<R>,
     peer_cid: u64,
     cmd_aux: u8,
     payload: &[u8],
 ) {
-    let Some((link, ratchet)) = link_and_ratchet(state, peer_cid) else {
+    let Some((links, ratchet)) = links_and_ratchet(state, peer_cid) else {
         log::trace!(target: "citadel", "Dropping a direct-route probe from {peer_cid}: no direct route under probe");
         return;
     };
+    if links.is_empty() {
+        log::trace!(target: "citadel", "Dropping a direct-route probe from {peer_cid}: no direct route under probe");
+        return;
+    }
     let is_answer = cmd_aux == path_probe::PROBE_ACK;
     let read = match is_answer {
-        true => link.proof.answer(payload),
-        false => link.proof.probe(payload),
+        true => crossed(links, |proof| proof.answer(payload)),
+        false => crossed(links, |proof| proof.probe(payload)),
     };
-    let nonce = match read {
-        Ok(nonce) => nonce,
+    let (link, nonce) = match read {
+        Ok(read) => read,
         Err(refused) => {
             log::warn!(target: "citadel", "Refusing a direct-route probe from {peer_cid} ({refused:?}); the route will not carry traffic");
             return;
@@ -132,13 +153,9 @@ pub(crate) fn forget<R: Ratchet>(state: &mut StateContainerInner<R>, peer_cid: u
         .get_mut(&peer_cid)
         .and_then(|vconn| vconn.endpoint_container.as_mut());
     if let Some(endpoint) = endpoint {
-        if endpoint
+        endpoint
             .direct_probe
-            .as_ref()
-            .is_some_and(|link| link.route_id == route_id)
-        {
-            endpoint.direct_probe = None;
-        }
+            .retain(|link| link.route_id != route_id);
     }
 }
 

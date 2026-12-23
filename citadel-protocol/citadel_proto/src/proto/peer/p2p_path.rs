@@ -20,6 +20,9 @@ pub enum P2pPath {
     /// No P2P connection: the reliable channel is relayed through the Citadel server and no UDP
     /// channel exists.
     ServerRelay,
+    /// The peers' own QUIC connection, carried in a volunteer peer's datagrams: the volunteer
+    /// forwards sealed packets it cannot read, and never the Citadel server.
+    PeerRelay,
 }
 
 /// How an established P2P connection is carried; recorded into a [`P2pPathCell`].
@@ -31,6 +34,15 @@ pub(crate) enum P2pRoute {
     Turn {
         relayed_both: bool,
     },
+    /// Through a volunteer peer's tunnel; which volunteer, the pair's volunteer slot holds.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(
+            dead_code,
+            reason = "a browser holds no route through a volunteer until its links join (VR4)"
+        )
+    )]
+    PeerRelay,
 }
 
 /// A snapshot of a virtual connection's path and of its background upgrade campaign.
@@ -92,6 +104,8 @@ struct PathShared {
     moves: super::p2p_move_slot::MoveSlot,
     /// The warm standby route, if one is kept (`p2p_standby`).
     standby: super::p2p_standby::StandbySlot,
+    /// A route through a volunteer, held for a move (`p2p_volunteer_slot`).
+    volunteer: super::p2p_volunteer_slot::VolunteerSlot,
     /// Whether the connection waits for its peer to resume it (`p2p_park_slot`).
     park: super::p2p_park_slot::ParkSlot,
 }
@@ -119,6 +133,7 @@ impl P2pPathCell {
             select: Default::default(),
             moves: Default::default(),
             standby: Default::default(),
+            volunteer: Default::default(),
             park: Default::default(),
         }))
     }
@@ -137,6 +152,10 @@ impl P2pPathCell {
 
     pub(crate) fn standby_slot(&self) -> &super::p2p_standby::StandbySlot {
         &self.0.standby
+    }
+
+    pub(crate) fn volunteer_slot(&self) -> &super::p2p_volunteer_slot::VolunteerSlot {
+        &self.0.volunteer
     }
 
     pub(crate) fn park_slot(&self) -> &super::p2p_park_slot::ParkSlot {
@@ -183,176 +202,6 @@ impl P2pPathCell {
         self.0.outcomes.subscribe()
     }
 
-    /// The bytes this connection has sent and received on each path so far, across every route
-    /// it has had. Monotonic.
-    pub fn bytes(&self) -> PathBytesSnapshot {
-        self.0.bytes.snapshot()
-    }
-
-    /// Which classes of traffic each path of this connection may carry.
-    pub fn class_gates(&self) -> super::class_gates::ClassGates {
-        *self.0.gates.borrow()
-    }
-
-    /// The path `class` takes right now.
-    pub fn path_of(&self, class: citadel_types::proto::PathClass) -> P2pPath {
-        let on_relay = class == citadel_types::proto::PathClass::File
-            && self.0.files_on_relay.load(Ordering::SeqCst);
-        match on_relay {
-            true => P2pPath::ServerRelay,
-            false => self.get(),
-        }
-    }
-
-    pub(crate) fn keep_files_on_relay(&self) {
-        self.0.files_on_relay.store(true, Ordering::SeqCst);
-    }
-
-    /// Whether the path `class` takes right now may carry it.
-    pub fn permits(&self, class: citadel_types::proto::PathClass) -> bool {
-        self.class_gates().permits(self.path_of(class), class)
-    }
-
-    /// `Ok` when the current path may carry `class`, else the typed refusal.
-    pub fn check(&self, class: citadel_types::proto::PathClass) -> Result<(), NetworkError> {
-        let path = self.path_of(class);
-        if self.class_gates().permits(path, class) {
-            Ok(())
-        } else {
-            Err(error!(
-                ErrorCode::PathClassDenied,
-                format!("{class:?}"),
-                format!("{path:?}")
-            ))
-        }
-    }
-
-    pub(crate) fn set_gates(&self, gates: super::class_gates::ClassGates) {
-        let _ = self.0.gates.send_replace(gates);
-    }
-
-    pub(crate) fn byte_counters(&self) -> &Arc<PathBytes> {
-        &self.0.bytes
-    }
-
-    pub(crate) fn record_outcome(&self, outcome: PathAttemptOutcome) {
-        self.0.outcomes.send_replace(Some(outcome));
-    }
-
-    /// Resolves `Ok` with the path once traffic runs over a P2P connection (hole-punched
-    /// [`P2pPath::Direct`], or [`P2pPath::Turn`] when a TURN config was supplied), and `Err` once
-    /// the background campaign has ended without one: every attempt failed, the NATs are
-    /// incompatible and no TURN config was supplied, or the connection closed. It has no timeout
-    /// of its own; it follows the campaign. After a P2P path is lost the connection falls back to
-    /// the server relay and a bounded retry is scheduled, so a new call waits for that retry.
-    pub fn ensure_direct(
-        &self,
-    ) -> impl std::future::Future<Output = Result<P2pPath, NetworkError>> + Send + 'static {
-        let mut rx = self.subscribe();
-        async move {
-            loop {
-                let status = *rx.borrow_and_update();
-                if status.is_p2p() {
-                    return Ok(status.path);
-                }
-                if status.closed {
-                    return Err(error!(
-                        ErrorCode::P2pDirectPathUnavailable,
-                        "the connection closed"
-                    ));
-                }
-                if !status.upgrading {
-                    return Err(error!(
-                        ErrorCode::P2pDirectPathUnavailable,
-                        "the background P2P campaign ended without one"
-                    ));
-                }
-                if rx.changed().await.is_err() {
-                    return Err(error!(
-                        ErrorCode::P2pDirectPathUnavailable,
-                        "the connection closed"
-                    ));
-                }
-            }
-        }
-    }
-
-    pub(crate) fn set(&self, route: P2pRoute) {
-        self.set_attached(route, super::p2p_path_quality::RouteQuality::UNKNOWN);
-    }
-
-    /// [`Self::set`], with what is known of the new route. Recorded before the change is
-    /// published, so a reader woken by it sees the new route's relay and round trip.
-    pub(crate) fn set_attached(
-        &self,
-        route: P2pRoute,
-        quality: super::p2p_path_quality::RouteQuality,
-    ) {
-        self.0.quality.attach(quality);
-        let (path, relayed_both) = match route {
-            P2pRoute::Direct => (P2pPath::Direct, false),
-            P2pRoute::Turn { relayed_both } => (P2pPath::Turn, relayed_both),
-        };
-        self.publish(|_, status| {
-            if !status.closed {
-                status.path = path;
-                status.relayed_both = relayed_both;
-                status.upgrading = false;
-            }
-        });
-    }
-
-    /// The P2P connection was lost: traffic is back on the server relay, and the campaign (if it
-    /// is still alive) decides whether to try again.
-    pub(crate) fn fall_back_to_server_relay(&self) {
-        self.0
-            .quality
-            .attach(super::p2p_path_quality::RouteQuality::UNKNOWN);
-        self.publish(|shared, status| {
-            status.path = P2pPath::ServerRelay;
-            status.relayed_both = false;
-            status.upgrading = shared.campaign_alive.load(Ordering::Acquire) && !status.closed;
-        });
-    }
-
-    /// The campaign gave up upgrading (its retry budget is spent) but may still be alive.
-    pub(crate) fn stop_upgrading(&self) {
-        self.publish(|_, status| status.upgrading = false);
-    }
-
-    /// The campaign is about to retry after a fall-back.
-    pub(crate) fn resume_upgrading(&self) {
-        self.publish(|shared, status| {
-            status.upgrading = shared.campaign_alive.load(Ordering::Acquire) && !status.closed;
-        });
-    }
-
-    /// The virtual connection is gone: no path, and nothing will upgrade it.
-    pub(crate) fn close(&self) {
-        self.publish(|_, status| {
-            status.closed = true;
-            status.path = P2pPath::ServerRelay;
-            status.relayed_both = false;
-            status.upgrading = false;
-        });
-    }
-
-    pub(crate) fn is_closed(&self) -> bool {
-        self.0.status.borrow().closed
-    }
-
-    pub(crate) fn campaign_alive(&self) -> bool {
-        self.0.campaign_alive.load(Ordering::Acquire)
-    }
-
-    pub(crate) fn rearm(&self) -> &super::p2p_rearm::RearmSlot {
-        &self.0.rearm
-    }
-
-    pub(crate) fn release_slot(&self) -> &Arc<super::p2p_release::ReleaseSlot> {
-        &self.0.release
-    }
-
     fn publish(&self, change: impl FnOnce(&PathShared, &mut P2pPathStatus)) {
         let shared = &*self.0;
         shared.status.send_if_modified(|status| {
@@ -391,104 +240,9 @@ impl Drop for CampaignEndGuard {
     }
 }
 
+#[path = "p2p_path_route.rs"]
+mod route;
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn poll_once<F: std::future::Future>(fut: std::pin::Pin<&mut F>) -> Option<F::Output> {
-        let waker = futures::task::noop_waker();
-        let mut cx = std::task::Context::from_waker(&waker);
-        match fut.poll(&mut cx) {
-            std::task::Poll::Ready(out) => Some(out),
-            std::task::Poll::Pending => None,
-        }
-    }
-
-    #[test]
-    fn ensure_direct_waits_for_the_campaign_and_follows_its_outcome() {
-        let cell = P2pPathCell::server_relayed();
-        let guard = CampaignEndGuard::start(cell.clone());
-        let waiting = cell.ensure_direct();
-        futures::pin_mut!(waiting);
-        assert!(
-            poll_once(waiting.as_mut()).is_none(),
-            "relayed + upgrading must wait"
-        );
-        cell.set(P2pRoute::Direct);
-        assert_eq!(
-            poll_once(waiting.as_mut()).unwrap().unwrap(),
-            P2pPath::Direct
-        );
-
-        // Lost while the campaign lives: back on the relay, a retry pending, so a new call waits.
-        cell.fall_back_to_server_relay();
-        assert_eq!(
-            cell.status(),
-            P2pPathStatus {
-                path: P2pPath::ServerRelay,
-                relayed_both: false,
-                upgrading: true,
-                closed: false,
-            }
-        );
-        let retry = cell.ensure_direct();
-        futures::pin_mut!(retry);
-        assert!(poll_once(retry.as_mut()).is_none());
-        // The campaign ends without a route: the waiter gets an error rather than hanging.
-        drop(guard);
-        assert!(poll_once(retry.as_mut()).unwrap().is_err());
-    }
-
-    #[test]
-    fn a_fall_back_with_no_live_campaign_does_not_claim_an_upgrade() {
-        let cell = P2pPathCell::server_relayed();
-        drop(CampaignEndGuard::start(cell.clone()));
-        cell.set(P2pRoute::Direct);
-        cell.fall_back_to_server_relay();
-        assert!(!cell.status().upgrading);
-        let fut = cell.ensure_direct();
-        futures::pin_mut!(fut);
-        assert!(poll_once(fut).unwrap().is_err());
-    }
-
-    #[test]
-    fn closing_the_connection_ends_every_wait() {
-        let cell = P2pPathCell::server_relayed();
-        let _guard = CampaignEndGuard::start(cell.clone());
-        let fut = cell.ensure_direct();
-        futures::pin_mut!(fut);
-        assert!(poll_once(fut.as_mut()).is_none());
-        cell.close();
-        assert!(poll_once(fut.as_mut()).unwrap().is_err());
-        cell.set(P2pRoute::Direct);
-        assert_eq!(
-            cell.get(),
-            P2pPath::ServerRelay,
-            "a closed connection gains no route"
-        );
-    }
-
-    #[test]
-    fn path_cell_round_trips() {
-        let cell = P2pPathCell::server_relayed();
-        let view = cell.clone();
-        assert_eq!(
-            (view.get(), view.relayed_both()),
-            (P2pPath::ServerRelay, false)
-        );
-        for (route, path, both) in [
-            (P2pRoute::Direct, P2pPath::Direct, false),
-            (
-                P2pRoute::Turn {
-                    relayed_both: false,
-                },
-                P2pPath::Turn,
-                false,
-            ),
-            (P2pRoute::Turn { relayed_both: true }, P2pPath::Turn, true),
-        ] {
-            cell.set(route);
-            assert_eq!((view.get(), view.relayed_both()), (path, both));
-        }
-    }
-}
+#[path = "p2p_path_tests.rs"]
+mod tests;

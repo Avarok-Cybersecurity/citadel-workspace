@@ -80,9 +80,9 @@ pub struct SendQueue {
 }
 
 impl SendQueue {
-    pub fn new() -> Result<Self, NetworkError> {
+    pub fn new(epoch: u16) -> Result<Self, NetworkError> {
         Ok(Self {
-            packetizer: Packetizer::new(MEDIA_CONFIG)
+            packetizer: Packetizer::new(MEDIA_CONFIG, epoch)
                 .map_err(|e| NetworkError::msg(format!("invalid media config: {e:?}")))?,
             audio: VecDeque::new(),
             video: VecDeque::new(),

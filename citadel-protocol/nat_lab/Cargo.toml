@@ -1,0 +1,33 @@
+[package]
+name = "citadel-nat-lab"
+description = "One node of the three-node NAT lab (docker/nat_lab); a test build that never ships"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Its own crate, outside citadel_sdk (so editing it moves none of the WASM source stamps) and
+# outside the workspace (so its `nat-lab` is never unified into a workspace build).
+[[bin]]
+name = "nat_lab"
+path = "src/main.rs"
+
+[dependencies]
+# nat-lab makes the protocol claim the volunteer-relaying version; the release scan refuses any
+# binary built with it (ci/wasm-test-surface.mjs --native).
+citadel_sdk = { path = "../citadel_sdk", features = ["nat-lab"] }
+citadel_io = { path = "../citadel_io" }
+citadel_logging = { path = "../citadel_logging" }
+citadel_user = { path = "../citadel_user" }
+futures = "0.3"
+
+# A [patch] applies only in the workspace that declares it, and this crate is its own: the root's
+# patches, so the lab links the QUIC and WebTransport production runs
+# (scripts/check-cargo-patches-reach-every-workspace.mjs).
+[patch.crates-io]
+quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel_io = { path = "../citadel_io" }
+citadel_logging = { path = "../citadel_logging" }

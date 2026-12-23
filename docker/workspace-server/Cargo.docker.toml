@@ -99,8 +99,8 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # wtransport 0.7.2 plus the upstream fixes for BiagioFesta/wtransport#331 and #327: the server
 # misread a client SETTINGS frame split around the CONNECT stream and closed with
 # H3_EXCESSIVE_LOAD. Why, and when to drop it: the root Cargo.toml.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
 # The messaging layer names these two by version, for its own repository; here they are the folder.
 citadel_io = { path = "./citadel-protocol/citadel_io" }
 citadel_logging = { path = "./citadel-protocol/citadel_logging" }

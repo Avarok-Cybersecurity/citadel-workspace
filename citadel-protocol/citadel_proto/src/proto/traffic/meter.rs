@@ -23,14 +23,15 @@ pub(crate) struct RouteMeter {
 
 impl RouteMeter {
     pub(crate) fn new(connection: Arc<PathBytes>, node: NodeTraffic, route: P2pRoute) -> Self {
-        let (path, class) = match route {
-            P2pRoute::Direct => (P2pPath::Direct, TrafficClass::Direct),
-            P2pRoute::Turn { .. } => (P2pPath::Turn, TrafficClass::Turn),
+        let class = match route {
+            P2pRoute::Direct => TrafficClass::Direct,
+            P2pRoute::Turn { .. } => TrafficClass::Turn,
+            P2pRoute::PeerRelay => TrafficClass::PeerRelay,
         };
         Self {
             connection,
             node,
-            path,
+            path: route.path(),
             class,
         }
     }

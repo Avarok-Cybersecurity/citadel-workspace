@@ -163,6 +163,18 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
                     }
                 }
 
+                NodeRequest::SetVolunteerRelay(crate::proto::node_request::SetVolunteerRelay {
+                    session_cid,
+                    settings,
+                    trusted_node,
+                }) => {
+                    if let Err(err) =
+                        session_manager.set_volunteer_relay(session_cid, settings, trusted_node)
+                    {
+                        send_error(&to_kernel_tx, ticket_id, request_cid, err)?;
+                    }
+                }
+
                 NodeRequest::SetPeerConnectIntent(
                     crate::proto::node_request::SetPeerConnectIntent {
                         session_cid,
