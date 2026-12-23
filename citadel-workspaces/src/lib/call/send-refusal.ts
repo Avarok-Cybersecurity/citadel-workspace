@@ -36,5 +36,7 @@ export async function onSendRefused(m: CallManagerInternals, peer: bigint, messa
   const last: number | undefined = m.sendReopens.get(peer);
   if (last !== undefined && now - last < SEND_REOPEN_GAP_MS) return;
   m.sendReopens.set(peer, now);
-  await reopenSession(m, peer, LOST_MEDIA_SESSION);
+  // Its own session, opened again: nothing is taken from a window that holds it. If one does,
+  // the open is refused by name and the call says where it is (identity/held-elsewhere.ts).
+  await reopenSession(m, peer, LOST_MEDIA_SESSION, false);
 }

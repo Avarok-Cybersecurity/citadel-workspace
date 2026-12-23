@@ -63,20 +63,20 @@ afterEach((): void => { warn.mockRestore(); });
 describe('a media open', () => {
   it("carries the session's current relay servers", async () => {
     const asked: bigint[] = [];
-    await transport(async (cid: bigint): Promise<PeerTurnConfig> => { asked.push(cid); return RELAY; }).openSession(7n);
+    await transport(async (cid: bigint): Promise<PeerTurnConfig> => { asked.push(cid); return RELAY; }).openSession(7n, { takeOver: true, callId: null });
 
     expect(asked).toEqual([1n]);
     expect(wire.sent[0].MediaOpen.turn).toBe(RELAY);
   });
 
   it('leaves the field off when the session has no relay', async () => {
-    await transport(async (): Promise<null> => null).openSession(7n);
+    await transport(async (): Promise<null> => null).openSession(7n, { takeOver: true, callId: null });
 
     expect('turn' in wire.sent[0].MediaOpen).toBe(false);
   });
 
   it('still opens, without a relay, and says so, when the relay cannot be had', async () => {
-    await transport(async (): Promise<never> => { throw new Error('the workspace did not answer'); }).openSession(7n);
+    await transport(async (): Promise<never> => { throw new Error('the workspace did not answer'); }).openSession(7n, { takeOver: true, callId: null });
 
     expect('turn' in wire.sent[0].MediaOpen).toBe(false);
     expect(warn).toHaveBeenCalledWith('[Call]', 'opening without relay servers:', 'the workspace did not answer');
@@ -87,7 +87,7 @@ describe('a media open', () => {
       MediaSessionFailed: { cid: 1n, peer_cid: 7n, message: 'still looking', refusal: 'PathPending', request_id: requestId },
     });
 
-    await expect(transport(async (): Promise<null> => null).openSession(7n)).rejects.toThrow('PathPending');
+    await expect(transport(async (): Promise<null> => null).openSession(7n, { takeOver: true, callId: null })).rejects.toThrow('PathPending');
 
     expect(warn).not.toHaveBeenCalled();
   });

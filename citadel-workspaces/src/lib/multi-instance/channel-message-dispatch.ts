@@ -42,7 +42,7 @@ export function dispatchChannelMessage(
 ): void {
   // Per frame, so ahead of the per-message log below; see media-frame-relay.ts.
   if (message.type === MEDIA_FRAME_OUT) {
-    eventEmitter.emit(MEDIA_FRAME_OUT, message.payload);
+    eventEmitter.emit(MEDIA_FRAME_OUT, { sender: message.senderInstanceId, payload: message.payload });
     return;
   }
   if (message.type !== 'leader-heartbeat') {

@@ -1771,6 +1771,14 @@ jobs:
         # check can be run locally. It was inline bash, which meant it could only
         # be run by copying it — and it was broken three times as a result.
         run: node scripts/check-file-length.mjs
+
+      - name: Call code acts on what is its own call's
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A tab's call shares its account with other tabs and its socket with every
+        # session in the browser. A signal is handed on with its recipient, a media
+        # session's answer admits a peer only in the tab that asked, and a relayed
+        # frame is sent only for a session its sender holds.
+        run: node scripts/check-call-code-asks-whose.mjs
       - name: Test citadel-workspace-client-ts
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # These 13 tests existed and had never run: the package had no `test`
@@ -2504,6 +2512,13 @@ jobs:
         if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:update-banner
+        working-directory: citadel-workspaces
+      # A call whose media another window holds: the notice and "Move it here" on their harness, dark and
+      # light, at 1280 and 390; the words in full, no overflow, a 44px button on a phone, one tap asking once.
+      - name: A call in another window says so, and can be moved here
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-elsewhere
         working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry

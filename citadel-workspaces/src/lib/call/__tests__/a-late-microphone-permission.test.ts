@@ -75,7 +75,7 @@ describe('a caller who leaves the microphone prompt open', () => {
     expect(h.openSession).not.toHaveBeenCalled();
 
     await h.manager.handleSignal(PEER, 'bob', accept);
-    expect(h.openSession).toHaveBeenCalledWith(PEER);
+    expect(h.openSession).toHaveBeenCalledWith(PEER, expect.objectContaining({ takeOver: true }));
     h.manager.sendFrame(FRAME);
     expect(h.sendFrame).toHaveBeenCalledTimes(1);
   });
@@ -96,7 +96,7 @@ describe('a callee who leaves the microphone prompt open', () => {
     allow();
     await answering;
     expect(h.kinds()).toContain('CallAccept');
-    expect(h.openSession).toHaveBeenCalledWith(PEER);
+    expect(h.openSession).toHaveBeenCalledWith(PEER, expect.objectContaining({ takeOver: true }));
     expect(h.manager.getState()?.status).toBe('active');
     h.manager.sendFrame(FRAME);
     expect(h.sendFrame).toHaveBeenCalledTimes(1);

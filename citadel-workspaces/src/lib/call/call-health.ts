@@ -10,7 +10,7 @@ import { CallMediaStats, type HealthSnapshot, type PlaybackState } from './call-
 import { CALL_SILENCE_RULE } from './silent-audio';
 import { deliveryRate, type DeliveryCount, type TrackFrames } from './mic-processing';
 import type { CallHealthPort } from './call-manager-internals';
-import type { CallTransport } from './call-transport';
+import type { CallTransport, OpenIntent } from './call-transport';
 import type { CaptureFailure } from './media-capture';
 
 /** Which tab puts this call's frames on the agent's socket. */
@@ -99,7 +99,7 @@ export class CallHealth {
   /** `transport`, counting every frame it is handed for each peer. */
   counting(transport: CallTransport): CallTransport {
     return {
-      openSession: (peer: bigint) => transport.openSession(peer),
+      openSession: (peer: bigint, intent: OpenIntent) => transport.openSession(peer, intent),
       closeSession: (peer: bigint) => transport.closeSession(peer),
       sendSignal: (peer, signal) => transport.sendSignal(peer, signal),
       sendFrame: (peer, frame, repeat): void => {
