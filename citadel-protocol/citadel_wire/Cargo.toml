@@ -58,6 +58,8 @@ quinn = { workspace = true, features = ["rustls-aws-lc-rs", "aws-lc-rs", "log", 
 rustls = { workspace = true, features = ["aws_lc_rs", "std", "logging"] }
 openssl = { workspace = true }
 rustls-native-certs = { workspace = true }
+# pq_tls::third_party_client: Mozilla's roots for HTTPS to third-party hosts.
+webpki-roots = "1"
 igd-next = { workspace = true, features = ["aio_tokio"] }
 stun = { workspace = true }
 str0m = { workspace = true, features = ["openssl-dimpl"] }

@@ -151,6 +151,14 @@ fn third_party_https_prefers_the_hybrid() {
     assert_eq!(group_names(&third_party()), THIRD_PARTY);
 }
 
+/// What every HTTPS client to a third party is built on: the third-party groups, whatever process
+/// default is or is not installed.
+#[test]
+fn a_third_party_client_carries_its_own_groups() {
+    let client = third_party_client().unwrap();
+    assert_eq!(group_names(client.crypto_provider()), THIRD_PARTY);
+}
+
 #[test]
 fn no_list_of_ours_holds_a_classical_group() {
     let lists = [OUTBOUND, OURS_LISTENER, SHARED_LISTENER, HYBRID_ONLY, P2P];

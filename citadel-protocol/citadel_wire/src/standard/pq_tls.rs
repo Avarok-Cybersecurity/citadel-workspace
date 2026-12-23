@@ -100,6 +100,19 @@ pub fn third_party() -> Arc<CryptoProvider> {
     provider(THIRD_PARTY)
 }
 
+/// An HTTPS client config for third-party hosts: [`third_party`]'s groups and Mozilla's roots
+/// (no platform store to differ by host). Every reqwest or ureq client to such a host is built on
+/// it, so none depends on a process default having been installed.
+pub fn third_party_client() -> Result<rustls::ClientConfig, rustls::Error> {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    Ok(rustls::ClientConfig::builder_with_provider(third_party())
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
+}
+
 /// The provider both ends of a P2P QUIC connection use.
 pub fn p2p() -> Arc<CryptoProvider> {
     provider(P2P)

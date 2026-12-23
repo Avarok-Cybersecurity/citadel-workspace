@@ -1269,6 +1269,7 @@ dependencies = [
  "stun",
  "tokio-rustls",
  "uuid",
+ "webpki-roots",
  "windows-sys 0.59.0",
 ]
 

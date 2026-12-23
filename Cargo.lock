@@ -988,7 +988,6 @@ dependencies = [
  "reqwest",
  "rfd",
  "rust-argon2",
- "rustls",
  "semver",
  "serde",
  "serde_json",
@@ -1005,7 +1004,6 @@ dependencies = [
  "wasmtimer 0.4.6",
  "wayland-backend",
  "web-time",
- "webpki-roots",
  "windows-sys 0.61.2",
  "zeroize",
 ]
@@ -1647,6 +1645,7 @@ dependencies = [
  "tokio-rustls",
  "tracing",
  "uuid",
+ "webpki-roots",
  "windows-sys 0.59.0",
 ]
 
