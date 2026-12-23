@@ -13,6 +13,8 @@ interface CitadelRelaysCardProps {
   relays: readonly CitadelRelayView[] | undefined;
   /** Round trip from this device by relay label; a relay not in it is not measured yet. */
   rtts: ReadonlyMap<string, number>;
+  /** Why the session's last relay lookup gave none (lib/network-path/relay-availability.ts), or null when none is recorded. */
+  whyNone: string | null;
 }
 
 function Health({ label, rtt }: { label: string; rtt: number | undefined }): JSX.Element {
@@ -25,7 +27,7 @@ function Health({ label, rtt }: { label: string; rtt: number | undefined }): JSX
   );
 }
 
-export function CitadelRelaysCard({ relays, rtts }: CitadelRelaysCardProps): JSX.Element {
+export function CitadelRelaysCard({ relays, rtts, whyNone }: CitadelRelaysCardProps): JSX.Element {
   return (
     <section className={CARD} aria-labelledby="network-citadel-relays" data-testid="network-citadel-relays">
       <div className={CARD_HEAD}>
@@ -34,7 +36,10 @@ export function CitadelRelaysCard({ relays, rtts }: CitadelRelaysCardProps): JSX
       </div>
       {relays === undefined && <p className={cn(ROW, MUTED)} role="status">Reading this workspace's relays…</p>}
       {relays !== undefined && relays.length === 0 && (
-        <p className={cn(ROW, MUTED)}>This workspace's server offers no relays right now. Members connect directly or through the workspace server.</p>
+        <p className={cn(ROW, MUTED)}>
+          This workspace's server offers no relays right now. Members connect directly or through the workspace server.
+          {whyNone !== null && <span className="block" data-testid="network-citadel-relays-why">Why: {whyNone}.</span>}
+        </p>
       )}
       {relays?.map((relay: CitadelRelayView, i: number): JSX.Element => (
         <div key={`${relay.label}-${i}`} className={ROW} data-testid="network-citadel-relay">

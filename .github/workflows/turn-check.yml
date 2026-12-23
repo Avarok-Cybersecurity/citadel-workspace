@@ -42,7 +42,8 @@ jobs:
       - name: Is any relay in use
         id: pool
         run: |
-          if grep -qx 'TURN_POOL = "\[\]"' deploy/tenant-worker/wrangler.toml; then echo "used=no"; else echo "used=yes"; fi >> "$GITHUB_OUTPUT"
+          # Production's TURN_POOL only: staging's "[]" once skipped every probe (deploy/turn/pool-in-use.mjs).
+          node deploy/turn/pool-in-use.mjs deploy/tenant-worker/wrangler.toml >> "$GITHUB_OUTPUT"
       - name: Relay through every server
         if: steps.pool.outputs.used == 'yes'
         env:
@@ -80,7 +81,8 @@ jobs:
           TURN_SECRET_TURN1: ${{ secrets.TURN_SECRET_TURN1 }}
           TURN_SECRET_TURN2: ${{ secrets.TURN_SECRET_TURN2 }}
         run: |
-          if grep -qx 'TURN_POOL = "\[\]"' deploy/tenant-worker/wrangler.toml; then exit 0; fi
+          used="$(node deploy/turn/pool-in-use.mjs deploy/tenant-worker/wrangler.toml)"
+          if [ "$used" = "used=no" ]; then exit 0; fi
           timeout 5m node deploy/turn/probe/cli.mjs closed
       - name: Open the alert
         if: failure()
