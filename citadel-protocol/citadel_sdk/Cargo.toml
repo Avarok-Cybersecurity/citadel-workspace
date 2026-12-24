@@ -29,6 +29,9 @@ lock-profiling = ["citadel_proto/lock-profiling"]
 sql = ["citadel_proto/sql"]
 redis = ["citadel_proto/redis"]
 webrtc = ["citadel_proto/webrtc"]
+# VPN (docs/plans/vpn/09-build-flag.md): `citadel_sdk::vpn` and the pure `citadel_vpn` core.
+# Off: the VPN vocabulary only (the tag, the roles in Hello, a relay that drops VPN traffic).
+vpn = ["citadel_proto/vpn", "dep:citadel_vpn"]
 # Linux-only io_uring inbound UDP backend (no-op on other targets); see citadel_proto's feature.
 io-uring = ["citadel_proto/io-uring"]
 
@@ -84,6 +87,7 @@ mimalloc = { version = "0.1", default-features = false, optional = true }
 anyhow = { workspace = true }
 bytes = { workspace = true }
 citadel_types = { workspace = true }
+citadel_vpn = { workspace = true, optional = true }
 citadel_wire = { workspace = true }
 citadel_media = { workspace = true }
 

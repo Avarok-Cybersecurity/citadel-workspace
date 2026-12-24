@@ -1,0 +1,87 @@
+//! The tunnel's live state, as Settings → VPN shows it (docs/plans/vpn/10-ui-ux.md §10.4), and
+//! why a VPN request failed.
+
+use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
+
+/// Why the tunnel stopped by itself.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VpnStopReason {
+    /// The server is no longer offered by its workspace, or its role went `off`.
+    NoLongerOffered,
+    /// This network blocks the kind of connection the VPN needs.
+    NoDatagramPath,
+    /// The path cannot carry a packet in four fragments.
+    PathTooNarrow,
+    /// The server refused: not for this account.
+    NotForYou,
+}
+
+/// One pill, one sentence, one action.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VpnState {
+    Off,
+    /// The helper waits for the person's approval in the system's settings.
+    WaitingForPermission,
+    Connecting,
+    Connected,
+    /// The connection heals; traffic waits.
+    Reconnecting {
+        attempt: u32,
+        next_try_ms: u64,
+    },
+    /// The server in use stopped; trying the next.
+    ChangingServer {
+        next: u64,
+    },
+    /// Internet is blocked until the VPN reconnects (the kill switch).
+    Blocked,
+    /// VPN and blocking are paused until this Unix time in milliseconds.
+    Paused {
+        until_ms: u64,
+    },
+    Stopped(VpnStopReason),
+    /// Over the server's limit.
+    Limited,
+    /// The network needs a sign-in page first.
+    NetworkNeedsSignIn,
+    /// The granted addresses overlap the local network; nothing was changed. Continue or cancel.
+    AddressOverlap,
+}
+
+/// The tunnel now.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct VpnStatus {
+    pub state: VpnState,
+    /// The server in use.
+    pub server: Option<u64>,
+    /// The relay in use, when the route has one.
+    pub relay: Option<u64>,
+    /// Round trip to the first hop, when measured. Never a guess.
+    pub rtt_ms: Option<u32>,
+    pub sent_bps: u64,
+    pub received_bps: u64,
+    /// The resolvers the server granted.
+    pub resolvers: Vec<IpAddr>,
+}
+
+/// Why `GetVpnSettings` or `SetVpnSettings` failed.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VpnFailureReason {
+    /// This agent was built without VPN.
+    NotBuilt,
+    NoDevice,
+    NeedsHelper,
+    /// The chosen server is not offered to this account.
+    NotOffered,
+    /// A person chosen without this account's consent to them, or a workspace without its.
+    NoConsent,
+    /// A network in `OnlyNetworks` is not `addr/prefix` with the host bits zero.
+    BadNetwork,
+    /// The updated terms are not accepted.
+    TermsNotAccepted,
+    /// On through another account on this agent.
+    OnElsewhere {
+        cid: u64,
+    },
+}

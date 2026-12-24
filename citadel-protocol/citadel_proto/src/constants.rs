@@ -97,6 +97,11 @@ pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
 #[cfg(feature = "nat-lab")]
 const NAT_LAB_MARKER: &str = "citadel-test-surface:nat-lab-protocol-version";
 
+/// What the release scan finds in a build with the `vpn` feature, and must not find in one
+/// without (docs/plans/vpn/09-build-flag.md §9.4): read whenever the version is.
+#[cfg(feature = "vpn")]
+pub const VPN_MARKER: &str = "citadel-vpn-surface:compiled-in";
+
 #[path = "constants_since.rs"]
 mod since;
 pub use since::*;
@@ -105,6 +110,8 @@ lazy_static! {
     pub static ref PROTOCOL_VERSION: u32 = {
         #[cfg(feature = "nat-lab")]
         log::warn!(target: "citadel", "{}", std::hint::black_box(NAT_LAB_MARKER));
+        #[cfg(feature = "vpn")]
+        let _ = std::hint::black_box(VPN_MARKER);
         Semver::new(MAJOR_VERSION as _, MINOR_VERSION as _, PATCH_VERSION as _)
             .to_u32()
             .unwrap()

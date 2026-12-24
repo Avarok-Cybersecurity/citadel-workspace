@@ -648,6 +648,7 @@ pub mod prelude {
     pub use crate::proto::peer::kex_path::KexPath;
     /// The SDK adapters of the in-session negotiation layer (`citadel_negotiation`).
     pub use crate::proto::peer::negotiation;
+    pub use crate::proto::peer::negotiation::hello_update::HelloUpdateError;
     pub use crate::proto::peer::negotiation::lane::{LanePort, NegotiationLane, SettingLane};
     pub use crate::proto::peer::negotiation::reason::DisconnectReason;
     pub use crate::proto::peer::p2p_outcome::{
@@ -662,6 +663,8 @@ pub mod prelude {
     pub use crate::proto::peer::peer_layer::{
         MailboxTransfer, PeerConnectionType, PeerSignal, PEER_MAILBOX_MAP,
     };
+    #[cfg(feature = "vpn")]
+    pub use crate::proto::peer::vpn_datagrams::{VpnDatagrams, VpnSender};
     pub use crate::proto::remote::Ticket;
     pub use crate::proto::server_probe::{ServerProbeOutcome, ServerProbeResult};
     pub use crate::proto::session_ledger::SessionFootprint;
@@ -724,11 +727,13 @@ pub mod prelude {
     pub use crate::proto::server_limits::{GroupMailLimits, LegacyRegistration, ServerLimits};
     pub use crate::proto::session::ServerOnlySessionInitSettings;
     pub use crate::proto::session::TurnServerConfig;
+    pub use crate::proto::vpn_relay::ServerVpnRelay;
     pub use citadel_crypt::scramble::streaming_crypt_scrambler::ObjectSource;
     pub use citadel_types::crypto::EncryptionAlgorithm;
     pub use citadel_types::crypto::KemAlgorithm;
     pub use citadel_types::crypto::SecurityLevel;
     pub use citadel_types::crypto::SigAlgorithm;
+    pub use citadel_types::proto::vpn::{VpnDrop, VpnDrops};
     pub use citadel_types::proto::GroupType;
     pub use citadel_types::proto::MemberState;
     pub use citadel_types::proto::MessageGroupOptions;

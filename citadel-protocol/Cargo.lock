@@ -1059,6 +1059,7 @@ dependencies = [
  "citadel_proto",
  "citadel_types",
  "citadel_user",
+ "citadel_vpn",
  "citadel_wire",
  "dirs2",
  "embed-doc-image",
@@ -1179,6 +1180,21 @@ dependencies = [
  "wasm-bindgen-test",
  "web-sys",
  "zeroize",
+]
+
+[[package]]
+name = "citadel_vpn"
+version = "0.15.1"
+dependencies = [
+ "bincode",
+ "bytes",
+ "citadel_types",
+ "futures-core",
+ "futures-sink",
+ "proptest",
+ "serde",
+ "sha3",
+ "wasm-bindgen-test",
 ]
 
 [[package]]

@@ -175,6 +175,8 @@ pub(crate) mod packet_flags {
                 pub(crate) const STREAM: u8 = 0;
                 pub(crate) const KEEP_ALIVE: u8 = 1;
                 pub(crate) const HOLE_PUNCH: u8 = 2;
+                /// A VPN frame (vocabulary: a build without the `vpn` feature handles none).
+                pub(crate) const VPN: u8 = citadel_types::proto::vpn::UDP_CMD_AUX_VPN;
             }
 
             /// Under `primary::HOLE_PUNCH`: a direct route's probe and its answer, each an

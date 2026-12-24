@@ -123,6 +123,7 @@ mod udp_routing_tests;
 pub(crate) mod validation;
 /// Which adjacent nodes this node takes part with
 pub mod version_gate;
+pub mod vpn_relay;
 
 /// The primary stream a response about a file goes back on
 pub(crate) fn get_file_primary_stream<R: Ratchet, T: PlatformOps>(
