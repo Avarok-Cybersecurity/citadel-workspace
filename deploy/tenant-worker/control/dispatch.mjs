@@ -40,6 +40,7 @@ import { md5, openLink } from "./turn/link.mjs";
 import { oauthRoute, serveOAuth } from "./tenant-oauth.mjs";
 import { receiveTurnUsage, TurnUsageStore } from "./turn/usage.mjs";
 import { receiveEdgeStatus, WtEdgeHealthStore } from "./wt/status.mjs";
+import { receiveWtPairUsage, WtPairUsageStore } from "./wt/pair-usage.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
 const API_BODY_LIMIT = 4096;
@@ -68,6 +69,7 @@ export function ioFor(env) {
     turnHealth: new TurnHealthStore(env.CONTROL_DB),
     turnUsage: new TurnUsageStore(env.CONTROL_DB),
     wtEdgeHealth: new WtEdgeHealthStore(env.CONTROL_DB),
+    wtPairUsage: new WtPairUsageStore(env.CONTROL_DB),
     turnLinks: { open: openLink, md5 },
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };
@@ -209,6 +211,7 @@ async function api(io, cfg, request, url, turn) {
     if (method === "POST" && parts.length === 1 && parts[0] === "bug-reports") return await receiveBugReport(io, cfg, request);
     if (method === "POST" && parts.length === 1 && parts[0] === "turn-usage") return await receiveTurnUsage(io, turn, request);
     if (method === "POST" && parts.length === 1 && parts[0] === "wt-edge-status") return await receiveEdgeStatus(io, cfg.edgeSecrets, request);
+    if (method === "POST" && parts.length === 1 && parts[0] === "wt-pair-usage") return await receiveWtPairUsage(io, cfg.edgeSecrets, request);
     const support = supportRoute(method, parts);
     if (support !== null) return await serveSupport(io, cfg, request, support);
     const admin = couponAdminRoute(method, parts);

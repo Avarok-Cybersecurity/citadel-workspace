@@ -62,6 +62,8 @@ test("the edge's inventory fields are refused when they could misroute it", () =
     [(i) => (i.wt_upstream = "wss://work.avarok.net/{org}/"), /wt_upstream/],
     [(i) => (i.wt_upstream = "wss://{org}.{org}.avarok.net/"), /wt_upstream/],
     [(i) => (i.wt_status_url = "http://work.avarok.net/api/wt-edge-status"), /wt_status_url/],
+    [(i) => (i.wt_pair_usage_url = "http://work.avarok.net/api/wt-pair-usage"), /wt_pair_usage_url/],
+    [(i) => delete i.wt_pair_usage_url, /wt_pair_usage_url/],
     [(i) => (i.servers[0].webtransport = "yes"), /webtransport is true or false/],
     [(i) => delete i.servers[1].webtransport, /webtransport is true or false/],
   ]) {
@@ -91,4 +93,23 @@ test("the relay's coturn leaves UDP on its TLS port to the edge", async () => {
       await coturn.stop();
     }
   }
+});
+
+test("the previous secret is the edge's one optional setting, given only by its drop-in", () => {
+  const files = render(withWt(true), "turn1");
+  const source = readdirSync(new URL("../../wt-edge/src/", import.meta.url))
+    .map((f) => readFileSync(new URL(`../../wt-edge/src/${f}`, import.meta.url), "utf8"))
+    .join("\n");
+  const optional = [...source.matchAll(/\bvar\("(EDGE_[A-Z_]+)"\)/g)].map((m) => m[1]);
+  assert.deepEqual(optional, ["EDGE_PREVIOUS_SECRET_FILE"]);
+  const dropIn = files["wt-edge-previous-secret.conf"];
+  assert.match(dropIn, /^\[Service\]$/m);
+  assert.match(dropIn, /^LoadCredential=edge-secret-previous:\/etc\/wt-edge\/secret\.previous$/m);
+  assert.match(dropIn, /^Environment=EDGE_PREVIOUS_SECRET_FILE=%d\/edge-secret-previous$/m);
+  assert.doesNotMatch(files["wt-edge.service"], /PREVIOUS|previous/, "the unit itself never names it: absent is the usual case");
+  assert.equal(render(withWt(false), "turn1")["wt-edge-previous-secret.conf"], undefined);
+});
+
+test("the relay is told where to post its pairs' usage", () => {
+  assert.match(render(withWt(true), "turn1")["wt-ops.env"], /^WT_PAIR_USAGE_URL=https:\/\/work\.avarok\.net\/api\/wt-pair-usage$/m);
 });

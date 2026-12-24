@@ -9,6 +9,7 @@ pub mod metrics;
 pub mod pair_metrics;
 pub mod pair_pump;
 pub mod pair_token;
+pub mod pair_usage;
 pub mod pairs;
 pub mod probe;
 pub mod pump;
@@ -70,12 +71,21 @@ pub async fn bind(
             settings.limits.max_pair_sessions,
             settings.limits.max_pair_sessions,
         ),
-        pair_keys: vec![pair_token::key(&settings.edge_secret)],
+        pair_keys: std::iter::once(&settings.edge_secret)
+            .chain(settings.previous_edge_secret.as_ref())
+            .map(|secret| pair_token::key(secret))
+            .collect(),
         edge_id: settings.edge_id,
         next_side: std::sync::atomic::AtomicU64::new(0),
         limits: settings.limits,
         metrics: metrics::Metrics::default(),
         pair_metrics: pair_metrics::PairMetrics::default(),
+        pair_usage: pair_usage::PairUsage::new(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_secs(),
+        ),
     });
     Ok(Bound {
         edge: Edge::new(endpoint, shared.clone(), setup),

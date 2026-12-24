@@ -10,6 +10,9 @@ import { wtHost } from "./wt-host.mjs";
 export const WT_PATHS = {
   binary: "/usr/local/bin/citadel-wt-edge",
   secret: "/etc/wt-edge/secret",
+  // Present only while the secret is being replaced (README.md "A new secret"); install-wt.sh
+  // installs the drop-in below while it exists and removes it once it is gone.
+  previousSecret: "/etc/wt-edge/secret.previous",
   tls: "/etc/wt-edge/tls",
 };
 
@@ -20,7 +23,9 @@ export function readWtInventory(inventory) {
   if (!/^wss:\/\/[^\s/]*\{org\}[^\s/]*\/$/.test(upstream) || upstream.split("{org}").length !== 2) {
     throw new Error("inventory: wt_upstream is a wss:// URL naming {org} once in its host, ending in /");
   }
-  if (!/^https:\/\/[^\s]+$/.test(inventory.wt_status_url ?? "")) throw new Error("inventory: wt_status_url is an https URL");
+  for (const field of ["wt_status_url", "wt_pair_usage_url"]) {
+    if (!/^https:\/\/[^\s]+$/.test(inventory[field] ?? "")) throw new Error(`inventory: ${field} is an https URL`);
+  }
   for (const s of inventory.servers) {
     if (typeof s.webtransport !== "boolean") throw new Error(`inventory: ${s.id}: webtransport is true or false`);
   }
@@ -52,11 +57,12 @@ EDGE_DATAGRAM_SEND_BUFFER_BYTES=${WT.datagramSendBufferBytes}
 RUST_LOG=info
 `;
 
-/** /etc/wt-edge/ops.env: what wt-edge-ops.py's heartbeat and certificate fetch are told. */
+/** /etc/wt-edge/ops.env: what wt-edge-ops.py's heartbeat, pair usage report and certificate fetch are told. */
 export const opsEnv = (server, inventory) => `# Rendered by deploy/turn/render.mjs for ${server.id}.
 WT_SERVER_ID=${server.id}
 WT_HOST=${wtHost(inventory, server.id)}
 WT_STATUS_URL=${inventory.wt_status_url}
+WT_PAIR_USAGE_URL=${inventory.wt_pair_usage_url}
 WT_STATUS_LOCAL=http://127.0.0.1:${WT.statusPort}
 WT_TLS_DIR=${WT_PATHS.tls}
 WT_CERT_URL=https://raw.githubusercontent.com/Avarok-Cybersecurity/citadel-workspace/master/deploy/turn/wt-certs/${server.id}.crt.pem
@@ -116,9 +122,20 @@ SystemCallFilter=~@privileged
 WantedBy=multi-user.target
 `;
 
+/**
+ * The unit's drop-in during a rotation: the previous secret as a second credential, so pairing
+ * tokens the Worker minted under it stay good until they expire (deploy/wt-edge settings.rs).
+ */
+export const previousSecretDropIn = () => `# Rendered by deploy/turn/render.mjs. Installed only while ${WT_PATHS.previousSecret} exists.
+[Service]
+LoadCredential=edge-secret-previous:${WT_PATHS.previousSecret}
+Environment=EDGE_PREVIOUS_SECRET_FILE=%d/edge-secret-previous
+`;
+
 /** The files a WebTransport relay adds, by the name render.mjs writes them under. */
 export const wtFiles = (server, inventory) => ({
   "wt-edge.env": edgeEnv(server, inventory),
   "wt-ops.env": opsEnv(server, inventory),
   "wt-edge.service": edgeUnit(),
+  "wt-edge-previous-secret.conf": previousSecretDropIn(),
 });

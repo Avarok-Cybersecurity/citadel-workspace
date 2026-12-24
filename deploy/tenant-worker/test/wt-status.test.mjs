@@ -24,7 +24,21 @@ const row = async (id) => (await store.readings()).find((r) => r.server_id === i
 describe("a heartbeat", () => {
   it("signed by its relay is kept", async () => {
     expect((await post(beat())).status).toBe(200);
-    expect(await row("edgea")).toEqual({ server_id: "edgea", active: 12, max: 1000, ready: 1, reported_at: NOW });
+    expect(await row("edgea")).toEqual({ server_id: "edgea", active: 12, max: 1000, ready: 1, reported_at: NOW, pair_active: null, pair_max: null });
+  });
+
+  it("keeps how full the pair pool is, when the relay says", async () => {
+    expect((await post(beat({ at: NOW + 1, pair_active: 7, pair_max: 400 }))).status).toBe(200);
+    expect(await row("edgea")).toMatchObject({ active: 12, pair_active: 7, pair_max: 400 });
+    // A relay from before the pair pool says nothing of it: kept as unknown, never as empty.
+    expect((await post(beat({ at: NOW + 2 }))).status).toBe(200);
+    expect(await row("edgea")).toMatchObject({ pair_active: null, pair_max: null });
+  });
+
+  it("naming only half the pair pool, or not as counts, is refused", async () => {
+    for (const extra of [{ pair_active: 1 }, { pair_max: 400 }, { pair_active: -1, pair_max: 400 }, { pair_active: 1, pair_max: "400" }]) {
+      expect((await post(beat({ at: NOW + 3, ...extra }))).status).toBe(400);
+    }
   });
 
   it("is refused, with one answer, from an unknown relay or under another relay's secret", async () => {

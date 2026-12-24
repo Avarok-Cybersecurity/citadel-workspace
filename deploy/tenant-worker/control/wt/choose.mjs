@@ -39,3 +39,30 @@ export async function chooseWebTransportRoute({ servers, turnReadings, edgeReadi
   const [chosen] = await orderFor(eligible.filter((s) => loadDecile(beats.get(s.id)) === least), key);
   return chosen;
 }
+
+/** Whether a heartbeat says its edge's pair pool can seat one more pair's two sides now. */
+function pairRoom(beat) {
+  return Number.isInteger(beat.pair_max) && beat.pair_max > 0 && Number.isInteger(beat.pair_active) && beat.pair_active < beat.pair_max * HEADROOM;
+}
+
+/**
+ * The server a datagram pair is given, or null. `named`: the relay the opener was given, for the
+ * other seat or a renewal: that relay or none, if it still runs the edge and beats; its pair pool
+ * is not checked, since the pair holds its place there already. Otherwise the open edge with the
+ * most room in its pair pool, as `chooseWebTransportRoute` picks among loads.
+ */
+export async function choosePairRelay({ servers, turnReadings, edgeReadings, nowS, key, named }) {
+  const turn = freshReadings(turnReadings, nowS);
+  const beats = new Map(edgeReadings.map((r) => [r.server_id, r]));
+  const beating = (s) => {
+    const beat = beats.get(s.id);
+    return s.webtransport === true && s.hasSecret === true && !knownFailing(turn, s.id) && beat !== undefined && Math.abs(nowS - beat.reported_at) <= EDGE_FRESH_SECONDS && beat.ready === 1;
+  };
+  if (named !== null) return servers.find((s) => s.id === named && beating(s)) ?? null;
+  const eligible = servers.filter((s) => beating(s) && pairRoom(beats.get(s.id)));
+  if (eligible.length === 0) return null;
+  const decile = (s) => loadDecile({ active: beats.get(s.id).pair_active, max: beats.get(s.id).pair_max });
+  const least = Math.min(...eligible.map(decile));
+  const [chosen] = await orderFor(eligible.filter((s) => decile(s) === least), key);
+  return chosen;
+}

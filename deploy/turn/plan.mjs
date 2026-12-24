@@ -28,6 +28,7 @@ export const EFFECTS = {
   "wt-edge.env": "the WebTransport edge (re)starts",
   "wt-ops.env": "the edge's heartbeat and certificate timers are told their settings",
   "wt-edge.service": "the WebTransport edge (re)starts",
+  "wt-edge-previous-secret.conf": "while /etc/wt-edge/secret.previous exists, the edge (re)starts accepting pairing tokens under it",
 };
 
 /** `[{name, status, diff}]` for every name in either set: added, removed, changed or same. */

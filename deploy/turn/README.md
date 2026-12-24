@@ -180,6 +180,23 @@ An hour after that workflow has passed, every old credential has expired:
     ssh ubuntu@<address> 'sudo rm /etc/turn/secret.previous'
     ./setup.sh <id> relay
 
+The edge's secret (`/etc/wt-edge/secret`) is replaced the same way. While
+`/etc/wt-edge/secret.previous` exists, `setup.sh` installs a drop-in that loads it as the edge's
+second key (`EDGE_PREVIOUS_SECRET_FILE`), so datagram-pair tokens the Worker minted before it holds
+the new secret still connect; once the file is gone, the next `setup.sh` removes the drop-in. Only
+pair tokens take the previous secret: the heartbeat and the forwarded client address use the new one
+at once, so they are refused until `turn-secrets.yml` has given the Worker the new secret.
+
+    ssh ubuntu@<address> 'sudo sh -c "umask 077; cp /etc/wt-edge/secret /etc/wt-edge/secret.previous; openssl rand -hex 32 > /etc/wt-edge/secret"'
+    ./setup.sh <id> relay
+    ./share-secret.sh <id> --edge && gh workflow run turn-secrets.yml
+
+Once that workflow has passed and a pair token's lifetime (`WT.pairTokenSeconds` in `limits.mjs`)
+has gone by, no token under the old secret is left:
+
+    ssh ubuntu@<address> 'sudo rm /etc/wt-edge/secret.previous'
+    ./setup.sh <id> relay
+
 ## A new coturn
 
 We build our own, because Ubuntu's is version 4.6.1, years behind on security fixes. The daily check
@@ -226,9 +243,14 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   certificate; `wt-cert.timer` installs it daily if it is for this key and name, from a public
   authority, and later than the one in place, then reloads the edge without dropping a session.
   Until then a placeholder lets it start, and the Worker sends nobody to it.
-- **Heartbeat:** `wt-status.timer` posts the edge's load and readiness every minute to `wt_status_url`,
-  signed with the edge secret. A server not heard from, not ready, nearly full, or failing its TURN
-  check is not chosen.
+- **Heartbeat:** `wt-status.timer` posts the edge's load, its pair pool's and its readiness every
+  minute to `wt_status_url`, signed with the edge secret. A server not heard from, not ready, nearly
+  full, or failing its TURN check is not chosen; one whose pair pool is nearly full is not chosen to
+  open a pair.
+- **Pair usage:** the same timer then posts the bytes the edge's datagram pairs relayed since its
+  last report, by workspace tag, to `wt_pair_usage_url`. The Worker counts them against the
+  workspace's relay allowance (`wt_pair_bytes`). A report is written down before it is sent and kept
+  until accepted; what the edge counted after the last report is lost if the edge restarts first.
 - **Check before changing:** `node plan.mjs <id> --inventory <copy with webtransport on>` here, then
   `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
 - **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
