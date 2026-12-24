@@ -20,7 +20,10 @@
       "declares": [
         "citadel-identity"
       ],
-      "vpnOnly": [],
+      "vpnOnly": [
+        "citadel-vpn-helper",
+        "citadel-vpn-helper-client"
+      ],
       "requireWhenOn": [],
       "forbidAlways": []
     },
