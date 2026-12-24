@@ -23,7 +23,9 @@ export function readWtInventory(inventory) {
   if (!/^wss:\/\/[^\s/]*\{org\}[^\s/]*\/$/.test(upstream) || upstream.split("{org}").length !== 2) {
     throw new Error("inventory: wt_upstream is a wss:// URL naming {org} once in its host, ending in /");
   }
-  if (!/^https:\/\/[^\s]+$/.test(inventory.wt_status_url ?? "")) throw new Error("inventory: wt_status_url is an https URL");
+  for (const field of ["wt_status_url", "wt_pair_usage_url"]) {
+    if (!/^https:\/\/[^\s]+$/.test(inventory[field] ?? "")) throw new Error(`inventory: ${field} is an https URL`);
+  }
   for (const s of inventory.servers) {
     if (typeof s.webtransport !== "boolean") throw new Error(`inventory: ${s.id}: webtransport is true or false`);
   }
@@ -55,11 +57,12 @@ EDGE_DATAGRAM_SEND_BUFFER_BYTES=${WT.datagramSendBufferBytes}
 RUST_LOG=info
 `;
 
-/** /etc/wt-edge/ops.env: what wt-edge-ops.py's heartbeat and certificate fetch are told. */
+/** /etc/wt-edge/ops.env: what wt-edge-ops.py's heartbeat, pair usage report and certificate fetch are told. */
 export const opsEnv = (server, inventory) => `# Rendered by deploy/turn/render.mjs for ${server.id}.
 WT_SERVER_ID=${server.id}
 WT_HOST=${wtHost(inventory, server.id)}
 WT_STATUS_URL=${inventory.wt_status_url}
+WT_PAIR_USAGE_URL=${inventory.wt_pair_usage_url}
 WT_STATUS_LOCAL=http://127.0.0.1:${WT.statusPort}
 WT_TLS_DIR=${WT_PATHS.tls}
 WT_CERT_URL=https://raw.githubusercontent.com/Avarok-Cybersecurity/citadel-workspace/master/deploy/turn/wt-certs/${server.id}.crt.pem

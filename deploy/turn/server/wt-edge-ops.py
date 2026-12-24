@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The WebTransport edge's two timers on a relay (README.md "WebTransport edge").
 
-    wt-edge-ops.py status    every minute: the edge's load and readiness, signed, to WT_STATUS_URL
+    wt-edge-ops.py status    every minute: the edge's load and readiness, signed, to WT_STATUS_URL;
+                             then the bytes its datagram pairs relayed since the last report, by
+                             workspace tag, to WT_PAIR_USAGE_URL (the relay allowance's meter)
+    wt-edge-ops.py growth    {"last", "now"} on stdin: the growth a report carries, for the tests
     wt-edge-ops.py cert      daily: the certificate CI issued for this server's key, if newer
     wt-edge-ops.py check <certificate> <key> <host> <ca-file> [<installed>]
                              whether a certificate may be installed (exit 0) or why not (exit 1)
@@ -25,8 +28,12 @@ import urllib.error
 import urllib.request
 
 DAY = 86400
+# The control plane takes no older report (deploy/tenant-worker control/wt/pair-usage.mjs).
+KEPT_SECONDS = 14 * DAY
 # What the Worker reads a heartbeat as (deploy/tenant-worker): the signature's domain.
 STATUS_DOMAIN = b"citadel-wt-edge-status\n"
+PAIR_USAGE_DOMAIN = b"citadel-wt-pair-usage\n"
+SIGNATURE_HEADER = "x-citadel-wt-edge-signature"
 
 
 def openssl(*args, data=None):
@@ -82,22 +89,58 @@ def status():
         load = json.loads(local("/load"))
     except (OSError, ValueError) as e:
         print(f"the edge does not answer on its status port: {e}", file=sys.stderr)
-        healthy, load = False, {"active": 0, "max": 0}
+        healthy, load = False, {"active": 0, "max": 0, "pair_active": 0, "pair_max": 0}
     report = {
         "server": env["WT_SERVER_ID"],
         "at": int(time.time()),
         "active": int(load["active"]),
         "max": int(load["max"]),
+        "pair_active": int(load["pair_active"]),
+        "pair_max": int(load["pair_max"]),
         "ready": healthy and ready(pathlib.Path(env["WT_TLS_DIR"]), env["WT_HOST"], env["WT_CA_FILE"]),
     }
-    body = json.dumps(report, separators=(",", ":")).encode()
-    signature = hmac.new(secret, STATUS_DOMAIN + body, hashlib.sha256).hexdigest()
-    headers = {"content-type": "application/json", "user-agent": "citadel-wt-edge-status", "x-citadel-wt-edge-signature": signature}
-    request = urllib.request.Request(env["WT_STATUS_URL"], data=body, headers=headers, method="POST")
-    with urllib.request.urlopen(request, timeout=20) as answer:
+    post(env["WT_STATUS_URL"], json.dumps(report, separators=(",", ":")).encode(), STATUS_DOMAIN, secret)
+    print(f"reported active={report['active']} max={report['max']} pairs={report['pair_active']}/{report['pair_max']} ready={report['ready']}")
+    if healthy:
+        pair_usage(pathlib.Path(env["STATE_DIRECTORY"]), env["WT_SERVER_ID"], env["WT_PAIR_USAGE_URL"], secret)
+
+
+def post(url, body, domain, secret):
+    signature = hmac.new(secret, domain + body, hashlib.sha256).hexdigest()
+    headers = {"content-type": "application/json", "user-agent": "citadel-wt-edge-status", SIGNATURE_HEADER: signature}
+    with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers, method="POST"), timeout=20) as answer:
         if answer.status != 200:
-            raise RuntimeError(f"{env['WT_STATUS_URL']} answered {answer.status}")
-    print(f"reported active={report['active']} max={report['max']} ready={report['ready']}")
+            raise RuntimeError(f"{url} answered {answer.status}")
+
+
+def growth(last, now):
+    """What `now` (the edge's /pair-usage) adds to `last`, the totals last written down, by tag.
+    A different `started` is an edge that ran again from zero: all of `now` is new."""
+    if last is None or last["started"] != now["started"]:
+        return {tag: n for tag, n in now["tags"].items() if n > 0}
+    return {tag: n - last["tags"].get(tag, 0) for tag, n in now["tags"].items() if n > last["tags"].get(tag, 0)}
+
+
+def pair_usage(state, server, url, secret):
+    """Writes down what pairs relayed since the last report, then sends every report not yet
+    accepted, oldest first. One accepted twice counts once there (same server, time and tag)."""
+    seen = state / "pair-usage.json"
+    now = json.loads(local("/pair-usage"))
+    added = growth(json.loads(seen.read_text()) if seen.exists() else None, now)
+    if added:
+        at = int(time.time())
+        pending = state / f"{at}.report.new"
+        pending.write_text(json.dumps({"server": server, "at": at, "tags": added}, separators=(",", ":")))
+        pending.rename(state / f"{at}.report")
+    written = state / "pair-usage.json.new"
+    written.write_text(json.dumps(now))
+    written.replace(seen)
+    for report in sorted(state.glob("*.report")):
+        if int(report.stem.split(".")[0]) < time.time() - KEPT_SECONDS:
+            print(f"dropped the pair usage of {report.stem}: too old to be taken", file=sys.stderr)
+        else:
+            post(url, report.read_bytes(), PAIR_USAGE_DOMAIN, secret)
+        report.unlink()
 
 
 def cert():
@@ -134,6 +177,9 @@ def main():
             status()
         case ["cert"]:
             cert()
+        case ["growth"]:
+            given = json.load(sys.stdin)
+            print(json.dumps(growth(given["last"], given["now"]), sort_keys=True))
         case ["check", certificate, key, host, ca_file, *installed] if len(installed) <= 1:
             why = refusal(certificate, key, host, ca_file, *installed)
             print(why or "acceptable")

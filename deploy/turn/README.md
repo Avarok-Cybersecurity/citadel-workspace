@@ -243,9 +243,14 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   certificate; `wt-cert.timer` installs it daily if it is for this key and name, from a public
   authority, and later than the one in place, then reloads the edge without dropping a session.
   Until then a placeholder lets it start, and the Worker sends nobody to it.
-- **Heartbeat:** `wt-status.timer` posts the edge's load and readiness every minute to `wt_status_url`,
-  signed with the edge secret. A server not heard from, not ready, nearly full, or failing its TURN
-  check is not chosen.
+- **Heartbeat:** `wt-status.timer` posts the edge's load, its pair pool's and its readiness every
+  minute to `wt_status_url`, signed with the edge secret. A server not heard from, not ready, nearly
+  full, or failing its TURN check is not chosen; one whose pair pool is nearly full is not chosen to
+  open a pair.
+- **Pair usage:** the same timer then posts the bytes the edge's datagram pairs relayed since its
+  last report, by workspace tag, to `wt_pair_usage_url`. The Worker counts them against the
+  workspace's relay allowance (`wt_pair_bytes`). A report is written down before it is sent and kept
+  until accepted; what the edge counted after the last report is lost if the edge restarts first.
 - **Check before changing:** `node plan.mjs <id> --inventory <copy with webtransport on>` here, then
   `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
 - **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
