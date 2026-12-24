@@ -1,9 +1,10 @@
-//! Native `UdpSplittableTypes`: QUIC datagrams, a raw hole-punched socket, or a WebRTC channel,
-//! each a [`DatagramCitadelSocket`], and the enum one too.
+//! Native `UdpSplittableTypes`: QUIC datagrams, a raw hole-punched socket, a WebRTC channel or a
+//! WebTransport session's datagrams, each a [`DatagramCitadelSocket`], and the enum one too.
 
 use super::quic::QuicUdpSocketConnector;
 use super::raw::RawUdpSocketConnector;
 use super::webrtc::RtcDatagrams;
+use super::webtransport::WtDatagrams;
 use super::{DatagramCitadelSocket, UdpSink, UdpStream};
 use crate::functional::PairMap;
 use citadel_io::NetworkError;
@@ -17,6 +18,7 @@ pub enum UdpSplittableTypes {
     Quic(QuicUdpSocketConnector),
     Raw(RawUdpSocketConnector),
     WebRtc(RtcDatagrams),
+    WebTransport(WtDatagrams),
 }
 
 /// Runs `$body` with `$socket` bound to whichever transport `$this` holds.
@@ -26,6 +28,7 @@ macro_rules! each {
             UdpSplittableTypes::Quic($socket) => $body,
             UdpSplittableTypes::Raw($socket) => $body,
             UdpSplittableTypes::WebRtc($socket) => $body,
+            UdpSplittableTypes::WebTransport($socket) => $body,
         }
     };
 }

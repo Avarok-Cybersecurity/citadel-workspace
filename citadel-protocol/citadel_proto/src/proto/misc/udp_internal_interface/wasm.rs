@@ -19,6 +19,17 @@ use std::task::{Context, Poll};
 // trait and a crate-private type cannot leak through a public interface (E0446).
 pub enum UdpSplittableTypes {
     WebRtc(WebRtcDataChannelConnector),
+    WebTransport(super::wasm_wt::WasmWtDatagrams),
+}
+
+/// Runs `$body` with `$socket` bound to whichever transport `$this` holds.
+macro_rules! each {
+    ($this:expr, $socket:ident => $body:expr) => {
+        match $this {
+            UdpSplittableTypes::WebRtc($socket) => $body,
+            UdpSplittableTypes::WebTransport($socket) => $body,
+        }
+    };
 }
 
 impl DatagramCitadelSocket for UdpSplittableTypes {
@@ -26,29 +37,26 @@ impl DatagramCitadelSocket for UdpSplittableTypes {
     type Receiver = Box<dyn UdpStream>;
 
     fn into_split(self) -> (Self::Sender, Self::Receiver) {
-        let Self::WebRtc(dc) = self;
-        let (sink, stream) = dc.into_split();
-        (Box::new(sink), Box::new(stream))
+        each!(self, socket => {
+            let (sink, stream) = socket.into_split();
+            (Box::new(sink) as _, Box::new(stream) as _)
+        })
     }
 
     fn local_addr(&self) -> std::io::Result<SocketAddr> {
-        let Self::WebRtc(dc) = self;
-        dc.local_addr()
+        each!(self, socket => socket.local_addr())
     }
 
     fn peer_addr(&self) -> TargettedSocketAddr {
-        let Self::WebRtc(dc) = self;
-        dc.peer_addr()
+        each!(self, socket => socket.peer_addr())
     }
 
     fn max_datagram_len(&self) -> Result<usize, NetworkError> {
-        let Self::WebRtc(dc) = self;
-        dc.max_datagram_len()
+        each!(self, socket => socket.max_datagram_len())
     }
 
     fn needs_manual_ka(&self) -> bool {
-        let Self::WebRtc(dc) = self;
-        dc.needs_manual_ka()
+        each!(self, socket => socket.needs_manual_ka())
     }
 }
 

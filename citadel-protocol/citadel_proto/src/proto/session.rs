@@ -61,6 +61,7 @@ use crate::proto::misc;
 use crate::proto::misc::dual_cell::DualCell;
 use crate::proto::misc::dual_late_init::DualLateInit;
 use crate::proto::misc::dual_rwlock::DualRwLock;
+use crate::proto::misc::udp_internal_interface::SessionDatagrams;
 use crate::proto::session_inbound_frame::{handle_frame, InboundContext, InboundFrame};
 use crate::proto::session_resume::HeldSessionResume;
 use crate::proto::session_send::{reject_pending_message, send_ratchet_message};
@@ -316,6 +317,9 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     pub(super) queue_handle: DualLateInit<SessionQueueWorkerHandle<R>>,
     pub(super) peer_only_connect_protocol: DualRwLock<Option<ConnectProtocol>>,
     pub(super) primary_stream_quic_conn: DualRwLock<Option<Connection>>,
+    /// The datagrams of the WebTransport session the current stream runs on, if it has them
+    /// (`packet_processor::preconnect_datagrams`).
+    pub(super) primary_stream_datagrams: DualRwLock<Option<SessionDatagrams>>,
     pub(super) local_nat_type: NatType,
     pub(super) adjacent_nat_type: DualLateInit<Option<NatType>>,
     pub(super) connect_mode: DualRwLock<Option<ConnectMode>>,
@@ -642,6 +646,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             hypernode_peer_layer,
             connect_mode: DualRwLock::from(connect_mode),
             primary_stream_quic_conn: DualRwLock::from(None),
+            primary_stream_datagrams: DualRwLock::from(None),
             local_nat_type,
             adjacent_nat_type: DualLateInit::default(),
             do_static_hr_refresh_atexit: true.into(),
