@@ -78,6 +78,21 @@ A client asks for "everything" or "the networks you serve". The grant says which
 | IPv6 on its uplink | IPv6 through the tunnel, translated at the exit |
 | IPv4 only | its IPv6 traffic is captured on the client and refused at once, so nothing leaks and nothing waits |
 
+**Forwarding is checked, never assumed.** IPv4 forwarding is switched on for the gateway device and
+the uplink only. IPv6 is different: Linux forwards it only when the host-wide switch is on, or,
+on newer kernels, a per-interface one.
+
+- An exit configured with an IPv6 prefix on a host that will not forward IPv6 for those two
+  interfaces **refuses to start**, naming the setting. It never runs as a quietly IPv4-only exit.
+- The helper does not turn the host-wide switch on. That makes the machine an IPv6 router on every
+  interface, and stops router advertisements being accepted where the uplink relies on them, which
+  can cost the operator their own IPv6. Where the per-interface switch exists the helper uses it;
+  otherwise the operator sets the host-wide one deliberately, and the error says how.
+- The exit's rules judge only traffic to or from its own device. Every other forward is left to
+  the host's own rules; a machine running containers forwards already.
+- The switches are checked again while running. If someone turns them off, `exec` ends with that
+  reason instead of dropping in silence.
+
 ## 7.6 Egress policy
 
 One policy per exit. All of it is rendered into the rule file.
@@ -132,7 +147,9 @@ which a person does today. This is new, small, and also what the pre-deploy proo
 
 **Privilege.** The exit's helper applies an exit `Plan`: the gateway device, forwarding switched
 on for that device, the rendered table. It is journalled and restored exactly like a client's.
-The process that holds keys does not hold root.
+The process that holds keys does not hold root, or any capability. The gateway device is a
+persistent one the helper creates for the exit's user and deletes on stop
+([05](05-os-packets.md), section 5.3).
 
 ## 7.9 What an exit does not do
 

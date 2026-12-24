@@ -21,7 +21,7 @@ request, 564, behind the `vpn` feature.
 
 | Proof | Answers | Days |
 |---|---|---|
-| A tun-rs device on Linux and macOS, driven by both profiles, with the conformance suite | does the crate behave as its documentation says on our targets; the toolchain floor | 2 |
+| A tun-rs device on Linux and macOS, driven by both profiles, with the conformance suite; and an unprivileged process opening a persistent device by name with offload on | does the crate behave as its documentation says on our targets; can an exit have offload without a capability; the toolchain floor | 2 |
 | 1280-byte packets through the datagram channel, client-server and peer, direct and through a volunteer | the real budget, the share that fragments, the throughput ceiling; fixes the targets of [05](05-os-packets.md) | 2 |
 | A launch daemon registered with `SMAppService`, passing a utun descriptor to an unprivileged process, in a notarised build | decision 5 is buildable as recommended | 2 |
 
