@@ -99,7 +99,18 @@ The recommendation was a follow-up track after phase 1. **The owner decided othe
 11): this goes first.** WebTransport datagrams replace the current path for unreliable traffic,
 on by default once the measurements pass, with the current path as the fallback.
 
-## 15.5 Measured since, and the shape of the edge relay
+## 15.5 The order for a client-server connection (owner decision)
+
+`C2S_DATAGRAM_ORDER = [LinkQuic, LinkWebTransport, HolePunch]`, and the owner decided on
+2026-12-24 that it is kept.
+
+A client-server connection looking for a datagram channel tries, in this order: the datagrams of
+its own link when that link is QUIC; the datagrams of its own link when that link is WebTransport;
+and last a separate UDP hole punch. The first two cost nothing extra, because the connection is
+already there. WebTransport datagrams replace the reliable-stream fallback and the relay case;
+they do not displace a QUIC link's own datagrams.
+
+## 15.6 Measured since, and the shape of the edge relay
 
 The measurement section 15.3 asks for was run on 2026-12-24 by the lane building the edge relay.
 Its figures, as that lane reported them and not re-run here:
