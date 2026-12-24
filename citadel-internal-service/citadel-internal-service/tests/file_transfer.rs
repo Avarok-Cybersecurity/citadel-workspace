@@ -195,7 +195,7 @@ mod tests {
             )
             .await?;
 
-        let (peer_one, peer_two) = peer_return_handle_vec.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peer_return_handle_vec.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -445,7 +445,7 @@ mod tests {
             )
             .await?;
 
-        let (peer_one, peer_two) = peer_return_handle_vec.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peer_return_handle_vec.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (_to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -671,7 +671,7 @@ mod tests {
             None,
         )
         .await?;
-        let (peer_one, peer_two) = peers.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peers.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (_to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -742,7 +742,7 @@ mod tests {
             None,
         )
         .await?;
-        let (peer_one, peer_two) = peers.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peers.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (_to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -809,7 +809,7 @@ mod tests {
             None,
         )
         .await?;
-        let (peer_one, peer_two) = peers.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peers.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -959,7 +959,7 @@ mod tests {
             None,
         )
         .await?;
-        let (peer_one, peer_two) = peers.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peers.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (_to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -1036,7 +1036,7 @@ mod tests {
             )
             .await?;
 
-        let (peer_one, peer_two) = peer_return_handle_vec.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peer_return_handle_vec.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (_to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
@@ -1319,7 +1319,7 @@ mod tests {
         // is the acceptor. All requests below are issued from B → A
         // so the `peer_conn.remote == None` branch is the one being
         // exercised.
-        let (peer_one, peer_two) = peer_return_handle_vec.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peer_return_handle_vec.split_at_mut(1_usize);
         let (_to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (to_service_b, from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
