@@ -190,7 +190,7 @@ Three rules that keep those honest:
 | An unlimited value in the relay limit type | the owner's default for VPN relaying |
 | The pure crate and the `read` and `exec` functions | the feature itself |
 | Linux `Serve`: gateway device plus a rendered firewall ruleset | the exit |
-| Four agent messages and one greeting field | the switch and its settings; live status; and one request for what is neither: pause and resume, continue despite an overlap, prepare the helper |
+| Four agent messages and one greeting field | the switch and its settings; live status; and one request for what is neither: pause and resume, continue despite an overlap, prepare the helper, give or withdraw a consent |
 | Workspace policy: which nodes to advertise; the signature over the list | admin control |
 | An egress scope on the agent's own sockets, and cached addresses for its own servers | otherwise the tunnel's carrier would be routed into the tunnel |
 | The client-server datagram channel restored after a heal | the direct-to-server path must survive a network change |

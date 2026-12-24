@@ -81,6 +81,7 @@ already uses.
 |---|---|
 | The switch, Turn VPN off, Cancel, Try again | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
 | Pause for 5 minutes, Resume now, Continue (past an overlap), Allow…, Open System Settings, Update | one "act" request with a small set of actions. The page cannot open system settings or install anything; the agent does, and on macOS it asks the menu-bar app |
+| Agreeing to a workspace's servers or to a person, withdrawing that, and dismissing "new server" | the same request. The agent records it; the page reads the result in the view |
 | Choose another | nothing: it moves focus to the server select |
 
 Times follow the convention the reconnect row already uses: a retry is a delay from when the notice
@@ -122,7 +123,8 @@ accept a dialog that will not appear.
 
 ## 10.7 Consent
 
-Three small dialogs, each shown once per subject and stored on the device. Text in
+Three small dialogs, each shown once per subject. The agent records the answer on the device; the
+page learns from the view whether one is due, and does not find out by trying. Text in
 [03](03-roles-and-capabilities.md), section 3.7.
 
 1. First use of a workspace's servers.
