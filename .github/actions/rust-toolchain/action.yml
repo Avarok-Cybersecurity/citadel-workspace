@@ -9,7 +9,7 @@ description: >-
 # in run 38056778313 it was about 12 of the 19 minutes before the first Docker job could start.
 #
 # Everything else it does that applies to these jobs is kept, in its order: the macOS
-# OPENSSL_ROOT_DIR and dtolnay/rust-toolchain@stable, and on Windows LLVM 13 for bindgen (the
+# OPENSSL_ROOT_DIR and dtolnay/rust-toolchain (stable there; a pinned version here), and on Windows LLVM 13 for bindgen (the
 # agent's and ILM's suites). Its two Windows "Set ..." steps wrote to a file literally named
 # `$env:GITHUB_ENV`, so neither variable ever reached a later step, and they are not here. Its second, non-recursive
 # `actions/checkout@v2` re-checked-out the commit the job's own checkout had just produced.
@@ -26,4 +26,14 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: echo "OPENSSL_ROOT_DIR=/usr/local/opt/openssl@1.1" >> "$GITHUB_ENV"
-    - uses: dtolnay/rust-toolchain@stable
+    # An explicit version, not `@stable`. Floating stable broke every PR at once when Rust 1.101
+    # shipped (2026-12-24): its new clippy lint `unnecessary_as_slice` failed code already on
+    # master, in a job that had passed hours before. The crates that need a particular compiler pin
+    # it in their rust-toolchain.toml, which overrides this default. Everything else, the root and
+    # agent workspaces included, is linted and tested on this version. Moving to a newer Rust is
+    # then a PR that changes this line and fixes what the new lints find. Pinning the toolchain
+    # this way installs only its minimal profile, so clippy and rustfmt are named.
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: 1.101.0
+        components: clippy, rustfmt
