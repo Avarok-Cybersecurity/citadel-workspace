@@ -13,7 +13,9 @@
  * validator.
  *
  * The link SELECTS, it never authenticates. It carries a username and, at most,
- * a server address -- nothing secret, and no redirect target. What it may lead
+ * a server address and a target (link-target.ts) -- no password, and no path to
+ * navigate to. A wake target's token opens only through that account's own
+ * session, which this link never signs in. What it may lead
  * to is decided elsewhere: claiming a session this browser's agent already
  * holds, or the sign-in form with the username filled in and the password left
  * for the user.
@@ -21,7 +23,7 @@
  * Anything that is not exactly one of those shapes is refused whole rather than
  * partly honoured: a link with an extra parameter is not a link we understand.
  */
-import { validateUsername } from '@/lib/credential-rules';
+import { isLinkableUsername } from '@/lib/credential-rules';
 import { isWorkspaceServerShape } from '@/lib/default-workspace-server';
 import { parseLinkTarget, SIGN_IN_TARGET, type LinkTarget } from './link-target';
 
@@ -45,13 +47,6 @@ const MAX_LINK_LENGTH: number = 512;
 /** A DNS name is at most 253 characters; `:65535` adds six. */
 const MAX_SERVER_LENGTH: number = 259;
 
-/**
- * Whitespace, control and format characters (bidi overrides, zero-width
- * joiners). The registration rule refuses only the ASCII space; these would
- * let a link render one username while naming another.
- */
-const INVISIBLE_OR_CONTROL: RegExp = /[\s\p{Cc}\p{Cf}]/u;
-
 function keysOf(params: URLSearchParams): string[] {
   return Array.from(params.keys());
 }
@@ -67,7 +62,7 @@ function parseAccountParams(params: URLSearchParams): AccountLink | null {
   if (!allowed) return null;
 
   const username: string = params.get('account') ?? '';
-  if (validateUsername(username) !== null || INVISIBLE_OR_CONTROL.test(username)) return null;
+  if (!isLinkableUsername(username)) return null;
 
   const raw: string | null = params.get('open');
   const open: LinkTarget | null = raw === null ? null : parseLinkTarget(raw);

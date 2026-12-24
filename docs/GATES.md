@@ -203,6 +203,7 @@ there is judged as sampled and named.
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
 | `check-third-party-images-are-pinned.mjs` | A third-party image in a compose file must name a version, not float. |
+| `check-tls-provider-is-aws-lc.mjs` | ring is compiled nowhere, and the browser's wasm carries neither ring nor aws-lc (docs/plans/aws-lc-rs.md). |
 | `check-token-contrast.mjs` | Every semantic foreground must clear WCAG AA on the surface it names. |
 | `check-transfer-cap-parity.mjs` | The inline-upload byte cap is declared in two languages and nothing bound them. |
 | `check-ui-browser-gates-shards.mjs` | Every step of the UI browser gates runs in exactly one of the job's shards. |
@@ -214,7 +215,7 @@ there is judged as sampled and named.
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |
 | `check-wasm-ships-no-test-surface.mjs` | No shipped WASM binary may hold a test surface. |
 | `check-wasm-ships-without-names.mjs` | The committed WASM binary must not carry the Rust function names in its "name" section. |
-| `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for. |
+| `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for, and the release check's AGENT_INPUTS every crate the downloadable agent compiles. |
 | `check-wire-types-match-the-rust.mjs` | Every Rust type marked for export must have a generated TypeScript file, and every generated file must correspond to one. |
 | `check-workflow-graph.mjs` | The workflow graph holds together: required checks exist, release steps have PR twins, and no workflow dispatches another blind. |
 | `check-workflow-npm-scripts-exist.mjs` | Every `npm run X` in the workflow must name a script that exists where it runs. |
@@ -305,6 +306,7 @@ there is judged as sampled and named.
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |
 | `check-remote-audio-is-heard.mjs` | A peer's sound is heard whatever clock their page stamped it with, measured in Google Chrome. |
 | `check-removed-contacts.mjs` | The removed-contacts dialog at 390px and 375px as well as desktop, light and dark: it fits with long names and many rows, 44px "Send request again" and OK, focus trapped and handed back, axe clean. |
+| `check-sign-in-keeps-the-destination.mjs` | A signed-out visitor sent away from a signed-in page keeps where they were going, in Chromium and WebKit, at 390px and 1280px, against the production bundle with no agent of either kind (scripts/lib/signed-out-world.mjs). |
 | `check-signed-out-geometry.mjs` | The signed-out pages, measured where a first-time visitor meets them (lib/signed-out-world.mjs): a hosted origin, Chrome's local-network permission still to ask, and the in-page agent or none. |
 | `check-silent-mic.mjs` | The silent-microphone notice and its microphone list fit, are opaque and move nothing, on a desktop and on a 390x844 phone, light and dark (checks-silent-mic). |
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |

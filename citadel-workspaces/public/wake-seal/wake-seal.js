@@ -5,12 +5,17 @@
  * (deploy/tenant-worker/control/push/wake-seal.mjs). It defines `globalThis.CitadelWakeSeal`.
  *
  * `CitadelWakeSeal.instantiate(moduleOrBytes)` resolves to `{ keypair, checkPublicKey, seal,
- * open }`. The module imports nothing; every random byte comes from the caller.
+ * open, openNotice }`. The module imports nothing; every random byte comes from the caller.
  */
 (function defineWakeSeal(scope) {
   'use strict';
 
-  var FAILURES = { '-1': 'bad-public-key', '-2': 'bad-secret-key', '-3': 'not-sealed', '-4': 'rejected', '-5': 'buffer-too-small' };
+  var FAILURES = {
+    '-1': 'bad-public-key', '-2': 'bad-secret-key', '-3': 'not-sealed', '-4': 'rejected', '-5': 'buffer-too-small',
+    '-6': 'malformed', '-7': 'unknown-version', '-8': 'bad-signature', '-9': 'other-device', '-10': 'expired',
+  };
+  /** Room for the JSON of any notice: its strings are capped at 255 bytes each, escaped at most six-fold. */
+  var NOTICE_JSON_CAP = 16384;
 
   function WakeSealError(code) {
     var error = new Error('wake seal: ' + code);
@@ -100,6 +105,21 @@
           return e.wake_open(i[0][0], i[0][1], i[1][0], i[1][1], o[0][0], o[0][1]);
         });
         return done.read(0, done.result);
+      },
+      /**
+       * What a signed notice (v2) says, once `verifyingKey` (the server's wake key) is proven to
+       * have signed it for `deviceId` and it is live at `nowMs`: `{ kind, issuedAtMs, expiresAtMs,
+       * server, account, deviceId, ... }`, every number a decimal string. Throws a WakeSealError
+       * (`bad-signature`, `other-device`, `expired`, `malformed`, `unknown-version`) otherwise.
+       */
+      openNotice: function (verifyingKey, notice, deviceId, nowMs) {
+        if (typeof deviceId !== 'string') throw new Error('wake seal: a device id is text');
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new Error('wake seal: the time is whole milliseconds');
+        var device = new TextEncoder().encode(deviceId);
+        var done = call([asBytes(verifyingKey, 'a verifying key'), asBytes(notice, 'a notice'), device], [NOTICE_JSON_CAP], function (i, o) {
+          return e.wake_open_notice(i[0][0], i[0][1], i[1][0], i[1][1], i[2][0], i[2][1], nowMs, o[0][0], o[0][1]);
+        });
+        return JSON.parse(new TextDecoder().decode(done.read(0, done.result)));
       },
     });
   }

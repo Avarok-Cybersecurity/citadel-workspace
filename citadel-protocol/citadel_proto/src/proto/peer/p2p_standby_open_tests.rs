@@ -52,10 +52,18 @@ fn only_a_webrtc_pair_whose_ends_are_both_at_the_gate_exchanges() {
     );
 }
 
-#[cfg(not(feature = "nat-lab"))]
+/// From 0.12.18, the release that opens volunteer relaying, a WebRTC pair of this release keeps a
+/// standby with its peer; an older or silent peer, or a QUIC pair, does not.
 #[test]
-fn no_pair_keeps_a_webrtc_standby_before_the_release_that_opens_volunteer_relaying() {
-    assert!(!exchanges(&WEBRTC, at(usize::from(WEBRTC_STANDBY_SINCE.2))));
+fn a_webrtc_pair_of_this_release_keeps_a_standby() {
+    let gate = usize::from(WEBRTC_STANDBY_SINCE.2);
+    assert!(exchanges(&WEBRTC, at(gate)));
+    assert!(!exchanges(&WEBRTC, at(gate - 1)), "the peer is older");
+    assert!(!exchanges(&WEBRTC, None), "the peer said nothing");
+    let quic = PathTransport::Quic {
+        proof: PeerProof::Certificates,
+    };
+    assert!(!exchanges(&quic, at(gate)), "a QUIC pair has moves");
 }
 
 #[test]

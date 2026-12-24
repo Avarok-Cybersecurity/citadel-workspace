@@ -17,10 +17,13 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 citadel_io = { workspace = true }
 reqwest = { workspace = true, features = [
-    "rustls-tls-native-roots",
-    "rustls-tls",
+    "rustls-tls-native-roots-no-provider",
+    "rustls-tls-webpki-roots-no-provider",
     "json",
 ] }
+# reqwest has no TLS provider of its own here: build_client refuses to run without the process
+# default (citadel_wire::pq_tls::third_party, which the agent and the server install).
+rustls = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 

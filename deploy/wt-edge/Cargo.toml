@@ -37,5 +37,5 @@ strip = true
 # only the workspace that declares it.
 [patch.crates-io]
 quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }

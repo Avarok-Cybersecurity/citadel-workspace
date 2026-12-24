@@ -7,10 +7,12 @@ use crate::kernel::apps::net::grants::GrantCache;
 use crate::kernel::identity::challenge::ChallengeWaiters;
 use crate::kernel::ilm::IlmRegistry;
 use crate::kernel::multipath::ServerFrameRoutes;
+use crate::kernel::notices::wake::LiveWakes;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::workspace_relays::WorkspaceRelayCache;
 use crate::kernel::CitadelWorkspaceService;
 use crate::telemetry::TelemetryUplink;
+use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{InternalServiceResponse, MessageNotification};
 use citadel_sdk::prelude::{PeerChannelRecvHalf, Ratchet};
 use futures::StreamExt;
@@ -24,7 +26,8 @@ use uuid::Uuid;
 /// `server_frames` every server-operation frame, for the session's multipath server path
 /// (kernel/multipath/c2s_demux.rs); `ilm` the server's listing notices (kernel/ilm/listing_notice.rs);
 /// `relays` every answer carrying the workspace's TURN credentials (kernel/workspace_relays);
-/// `web_transport` every WebTransport route answer (kernel/web_transport).
+/// `web_transport` every WebTransport route answer (kernel/web_transport); `wakes` the server's
+/// wake notices (kernel/notices/wake.rs).
 pub(crate) struct Readers {
     telemetry: Option<Arc<TelemetryUplink>>,
     grants: Option<Arc<GrantCache>>,
@@ -34,6 +37,7 @@ pub(crate) struct Readers {
     relays: Option<Arc<WorkspaceRelayCache>>,
     citadel: Option<Arc<crate::kernel::citadel_relays::CitadelRelays>>,
     web_transport: Option<Arc<crate::kernel::web_transport::WebTransportStandby>>,
+    wakes: Option<Arc<dyn LiveWakes>>,
 }
 
 impl Readers {
@@ -56,6 +60,10 @@ impl Readers {
                 .as_ref()
                 .is_none_or(|w| w.on_server_frame(cid, frame))
             && self.ilm.on_server_frame(cid, frame)
+            && self
+                .wakes
+                .as_ref()
+                .is_none_or(|w| w.on_server_frame(cid, frame))
             && self.server_frames.on_server_frame(cid, frame)
     }
 }
@@ -72,7 +80,7 @@ impl Readers {
     }
 }
 
-impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     pub(crate) fn c2s_readers(&self) -> Readers {
         Readers {
             telemetry: self.telemetry.clone(),
@@ -83,6 +91,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             relays: self.workspace_relays.clone(),
             citadel: self.citadel_relays.clone(),
             web_transport: self.web_transport.clone(),
+            wakes: Some(Arc::new(self.clone())),
         }
     }
 }
@@ -143,6 +152,7 @@ mod tests {
             relays: None,
             citadel: None,
             web_transport: None,
+            wakes: None,
         };
         let frame = [SERVER_FRAME_TAG, 1, 2];
         assert!(!readers.pass_on(9, &frame));
@@ -156,6 +166,43 @@ mod tests {
             "kept from the windows"
         );
         assert!(path.try_recv().is_err(), "and from the server path");
+    }
+
+    /// A wake goes to the notice plane, not to the windows; other frames pass it.
+    #[test]
+    fn the_reader_hands_wakes_to_the_notices_and_keeps_them_from_the_windows() {
+        struct Heard(parking_lot::Mutex<Vec<u64>>);
+        impl LiveWakes for Heard {
+            fn on_server_frame(&self, cid: u64, frame: &[u8]) -> bool {
+                let wake = citadel_multipath::server::WakeArrived::decode(frame);
+                wake.is_none() || {
+                    self.0.lock().push(cid);
+                    false
+                }
+            }
+        }
+        let heard = Arc::new(Heard(parking_lot::Mutex::new(Vec::new())));
+        let readers = Readers {
+            telemetry: None,
+            grants: None,
+            challenges: None,
+            server_frames: Arc::new(ServerFrameRoutes::new(4)),
+            ilm: Arc::new(IlmRegistry::new(crate::kernel::ilm::AGENT_PACING)),
+            relays: None,
+            citadel: None,
+            web_transport: None,
+            wakes: Some(heard.clone()),
+        };
+        let wake = citadel_multipath::server::WakeArrived {
+            sender: citadel_multipath::Cid(4),
+            sender_name: "Bob".into(),
+            style: citadel_multipath::server::WakeStyle::Basic,
+            token: "t".repeat(43),
+            expires_at_ms: 1,
+        };
+        assert!(!readers.pass_on(9, &wake.encode()), "kept from the windows");
+        assert!(readers.pass_on(9, b"{\"workspace\":1}"));
+        assert_eq!(*heard.0.lock(), vec![9]);
     }
 
     /// Answers carrying the workspace's TURN credentials never reach a window.
@@ -192,6 +239,7 @@ mod tests {
             relays: Some(Arc::new(WorkspaceRelayCache::new(Arc::new(Codec)))),
             citadel: None,
             web_transport: None,
+            wakes: None,
         };
         assert!(!readers.pass_on(9, b"relays"));
         assert!(readers.pass_on(9, b"{\"workspace\":1}"));

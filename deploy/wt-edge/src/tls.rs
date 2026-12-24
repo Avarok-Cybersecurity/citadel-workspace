@@ -55,10 +55,36 @@ impl Reloader {
     }
 }
 
-/// The QUIC server: the edge's certificate, TLS 1.3 with the WebTransport ALPN, the aws-lc-rs
-/// provider (X25519MLKEM768 offered first, plan D3), and keep-alives so a quiet session's QUIC
-/// path stays open as long as the relay's own idle cap allows. An IPv6 address is bound dual
-/// stack, so `[::]:443` takes IPv4 clients too.
+/// What the edge's listener admits: post-quantum only, the hybrid for browsers among them. The
+/// SDK's `citadel_wire::pq_tls::SHARED_LISTENER`, which this workspace does not compile; a
+/// classical-only client is refused (docs/plans/aws-lc-rs.md).
+pub const LISTENER_GROUPS: [rustls::NamedGroup; 3] = [
+    rustls::NamedGroup::MLKEM768,
+    rustls::NamedGroup::MLKEM1024,
+    rustls::NamedGroup::X25519MLKEM768,
+];
+
+/// aws-lc-rs with exactly `groups`, each one of its post-quantum groups.
+pub fn post_quantum(groups: &[rustls::NamedGroup]) -> Arc<rustls::crypto::CryptoProvider> {
+    use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
+    let all = [
+        kx_group::MLKEM768,
+        kx_group::MLKEM1024,
+        kx_group::X25519MLKEM768,
+    ];
+    Arc::new(rustls::crypto::CryptoProvider {
+        kx_groups: groups
+            .iter()
+            .filter_map(|name| all.iter().find(|g| g.name() == *name).copied())
+            .collect(),
+        ..default_provider()
+    })
+}
+
+/// The QUIC server: the edge's certificate, TLS 1.3 with the WebTransport ALPN, the post-quantum
+/// groups of [`LISTENER_GROUPS`], and keep-alives so a quiet session's QUIC path stays open as
+/// long as the relay's own idle cap allows. An IPv6 address is bound dual stack, so `[::]:443`
+/// takes IPv4 clients too.
 pub fn server_config(
     bind: SocketAddr,
     cert_pem: &str,
@@ -76,8 +102,7 @@ pub fn server_config(
     }
     let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
         .map_err(|e| format!("the edge's key: {e}"))?;
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut tls = rustls::ServerConfig::builder_with_provider(provider)
+    let mut tls = rustls::ServerConfig::builder_with_provider(post_quantum(&LISTENER_GROUPS))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| e.to_string())?
         .with_no_client_auth()

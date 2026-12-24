@@ -33,7 +33,7 @@ impl GitHub {
                 Err(why) => attempt.error(why),
             }
         });
-        let client = Client::builder()
+        let client = crate::https_client::builder()?
             .https_only(true)
             .redirect(policy)
             .connect_timeout(CONNECT_TIMEOUT)

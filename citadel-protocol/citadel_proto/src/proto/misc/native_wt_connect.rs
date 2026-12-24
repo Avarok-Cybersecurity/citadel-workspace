@@ -3,6 +3,7 @@
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::pin::Pin;
+use std::sync::Arc;
 
 use wtransport::config::{DnsLookupFuture, DnsResolver, Ipv6DualStackConfig};
 use wtransport::stream::BiStream;
@@ -101,6 +102,23 @@ enum Tls<'a> {
     Pinned(&'a [[u8; 32]]),
 }
 
+/// A client of ours (`pq_tls::OUTBOUND`) accepting a certificate whose SHA-256 is in `hashes`.
+fn pinned(hashes: &[[u8; 32]]) -> wtransport::tls::rustls::ClientConfig {
+    use wtransport::tls::client::ServerHashVerification;
+    let mut tls = wtransport::tls::rustls::ClientConfig::builder_with_provider(
+        citadel_wire::pq_tls::outbound(),
+    )
+    .with_protocol_versions(&[&wtransport::tls::rustls::version::TLS13])
+    .expect("aws-lc-rs supports TLS 1.3")
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(ServerHashVerification::new(
+        hashes.iter().map(|h| Sha256Digest::new(*h)),
+    )))
+    .with_no_client_auth();
+    tls.alpn_protocols = vec![wtransport::tls::WEBTRANSPORT_ALPN.to_vec()];
+    tls
+}
+
 async fn dial(
     endpoint: &citadel_io::WebTransportEndpoint,
     tls: Tls<'_>,
@@ -131,9 +149,7 @@ async fn dial(
             tls.alpn_protocols = vec![b"h3".to_vec()];
             builder.with_custom_tls(tls)
         }
-        Tls::Pinned(hashes) => {
-            builder.with_server_certificate_hashes(hashes.iter().map(|h| Sha256Digest::new(*h)))
-        }
+        Tls::Pinned(hashes) => builder.with_custom_tls(pinned(hashes)),
     };
     let config = builder
         .keep_alive_interval(Some(timings.keep_alive))

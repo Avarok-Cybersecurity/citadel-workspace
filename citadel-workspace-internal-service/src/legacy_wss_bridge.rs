@@ -26,6 +26,6 @@ pub(crate) fn bridge() -> std::io::Result<LegacyWssBridge> {
         BUILTIN_TLS_CERT,
         BUILTIN_TLS_KEY,
         BRIDGE_TLS_NAME,
-        crate::agent_tls::provider(),
+        crate::agent_tls::loopback(),
     )
 }

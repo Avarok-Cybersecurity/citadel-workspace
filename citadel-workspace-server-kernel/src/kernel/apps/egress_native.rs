@@ -56,7 +56,10 @@ impl EgressFetcher for NativeEgressFetcher {
         max_body: u64,
         timeout_ms: u64,
     ) -> Result<EgressAnswer, EgressFailure> {
+        let tls = citadel_wire::pq_tls::third_party_client()
+            .map_err(|why| EgressFailure::Network(why.to_string()))?;
         let client = reqwest::Client::builder()
+            .use_preconfigured_tls(tls)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .https_only(true)

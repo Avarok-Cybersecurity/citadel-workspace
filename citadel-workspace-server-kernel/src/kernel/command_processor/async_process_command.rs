@@ -499,6 +499,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             {
                 Ok(_) => {
                     if domain_id == crate::WORKSPACE_ROOT_ID {
+                        // Out of the workspace, so never woken by it: an office or room removal
+                        // leaves the account a member, and its targets with it.
+                        crate::kernel::push_targets::forget_member(kernel.push_targets(), user_id)
+                            .await;
                         crate::kernel::workspace_turn::advise_rotation(kernel).await?;
                     }
                     Ok(WorkspaceProtocolResponse::Success(
@@ -1536,6 +1540,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
 
         WorkspaceProtocolRequest::SecureLinks(request) => {
             super::secure_links::process(kernel, actor_user_id, request).await
+        }
+
+        WorkspaceProtocolRequest::WakeNotices(request) => {
+            super::wake_notices::process(kernel, actor_user_id, requester_cid, request).await
         }
 
         WorkspaceProtocolRequest::Apps(request) => {

@@ -18,7 +18,7 @@ use citadel_workspace_server_kernel::kernel::mailbox::{
     answer, session_device, KernelMailbox, SessionMailbox,
 };
 use mailbox_support::identities::{certified, identity, keys, Published};
-use mailbox_support::{Recording, QUOTA};
+use mailbox_support::{server_identity, Recording, QUOTA};
 use std::sync::Arc;
 
 /// Test values; a certified key is about 9 KB.
@@ -46,7 +46,12 @@ async fn alices_devices_come_with_the_list_that_revokes_her_phone() {
     let published = Arc::new(Published::default());
     published.publish(ALICE, 1, Vec::new());
     published.publish(BOB, 1, Vec::new());
-    let mailbox = KernelMailbox::new(Arc::new(Recording::new(QUOTA)), LIMITS, keys(&published));
+    let mailbox = KernelMailbox::new(
+        Arc::new(Recording::new(QUOTA)),
+        LIMITS,
+        keys(&published),
+        server_identity(),
+    );
     let phone = mailbox.open("alice", session_device(ALICE, PHONE));
     let key: DeviceKey = certified(session_device(ALICE, PHONE));
     assert_eq!(

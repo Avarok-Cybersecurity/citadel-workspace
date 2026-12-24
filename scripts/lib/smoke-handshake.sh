@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Sourced by scripts/smoke-agent.sh once the agent listens on PORT: a WebSocket handshake
-# over TLS, accepted from the allowed origin and refused from a foreign one.
+# over TLS, accepted from the allowed origin and refused from a foreign one, and refused to a
+# browser without post-quantum key exchange. Spoken through PQ_HANDSHAKE (smoke-agent.sh).
     # Listening is not speaking. agent-v0.1.0 listened, and was the raw-TCP kernel binary:
     # a browser's WebSocket handshake got the connection closed. So: a real handshake, with
     # the allowed Origin, must be answered 101 -- and one with a foreign Origin must be
@@ -18,13 +19,11 @@
     # opening ws:// -- got ERR_SSL_PROTOCOL_ERROR from every visitor. `--insecure`
     # here would pass over an expired or wrong-name certificate and leave the same
     # failure to be discovered by users.
-    handshake() { # <origin> -> first response line
-      curl -s -i --max-time 5 -H "Connection: Upgrade" -H "Upgrade: websocket" \
-        -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-        -H "Origin: $1" "https://local.avarok.net:$PORT/" 2>/dev/null | head -n1 | tr -d '\r' || true
-      # `|| true`: a closed connection makes curl exit non-zero, and under pipefail + set -e
-      # that killed this script before the assertion below could name the failure. The
-      # empty result IS the finding; the case statement reports it.
+    #
+    # Not curl: the agent admits the browser's post-quantum key exchange alone
+    # (docs/plans/aws-lc-rs.md), and curl offers none on most runners.
+    handshake() { # <origin> [--classical] -> first response line, or "refused: <why>"
+      "$PQ_HANDSHAKE" status local.avarok.net "$PORT" "$@"
     }
     got="$(handshake http://localhost:5291)"
     case "$got" in
@@ -36,4 +35,11 @@
     case "$got" in
       *" 403 "*) echo "  handshake from a foreign origin refused: $got" ;;
       *) echo "::error::the agent accepted (or did not refuse with 403) a handshake from a foreign origin: '${got:-<connection closed>}'. The Origin allowlist is not in this binary." >&2; exit 1 ;;
+    esac
+    # No classical fallback: a browser without ML-KEM is told to update (the page's connection
+    # dialog), and never reaches the agent over a classical key exchange.
+    got="$(handshake http://localhost:5291 --classical)"
+    case "$got" in
+      "refused: "*) echo "  a classical-only handshake refused: $got" ;;
+      *) echo "::error::the agent completed a handshake with a client offering no post-quantum key exchange: '$got'. Its loopback must admit X25519MLKEM768 alone." >&2; exit 1 ;;
     esac

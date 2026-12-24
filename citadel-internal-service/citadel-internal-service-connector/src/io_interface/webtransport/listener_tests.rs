@@ -208,8 +208,30 @@ async fn a_session_that_never_opens_its_control_stream_is_closed() {
     assert!(!kernel.is_finished(), "and it never reached the kernel");
 }
 
+/// A closed endpoint ends the accept loop: wtransport's own accept panics on one, and a runtime
+/// shutting down closes it while the loop can still be polled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_accept_loop_ends_when_its_endpoint_closes() {
+    let (iface, certs) = listener(StoredCert::mint(now()).unwrap());
+    let endpoint = iface.endpoint.clone().unwrap();
+    let (tx, _rx) = unbounded_channel();
+    let accepting = tokio::spawn(accept_loop(
+        endpoint.clone(),
+        iface.port(),
+        iface.origins.clone(),
+        certs.subscribe(),
+        tx,
+    ));
+    endpoint.close(0u32.into(), b"closed");
+    let ended = tokio::time::timeout(Duration::from_secs(5), accepting).await;
+    assert!(
+        matches!(ended, Ok(Ok(()))),
+        "the loop did not end: {ended:?}"
+    );
+}
+
 /// This workspace's one TLS provider (its rustls has the ring feature alone); the shipped agent
 /// passes its own (citadel-workspace-internal-service/src/agent_tls.rs).
 fn ring() -> std::sync::Arc<super::tls::tls_rustls::crypto::CryptoProvider> {
-    std::sync::Arc::new(super::tls::tls_rustls::crypto::ring::default_provider())
+    std::sync::Arc::new(super::tls::tls_rustls::crypto::aws_lc_rs::default_provider())
 }

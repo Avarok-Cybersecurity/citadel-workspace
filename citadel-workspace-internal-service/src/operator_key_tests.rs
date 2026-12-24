@@ -148,13 +148,13 @@ mod key_files {
 /// reqwest client `reads_for` builds: only the trusted roots differ (a certificate made here, not
 /// the web PKI's).
 ///
-/// Control: make agent_tls.rs's `post_quantum_only` offer `kx_group::X25519` → the first sees
-/// X25519, and the classical control plane is sent the read.
+/// Control: add `NamedGroup::X25519` to citadel_wire's `pq_tls::HYBRID_ONLY` → the classical
+/// control plane is sent the read.
 mod over_tls {
     use super::*;
     use crate::agent_tls::post_quantum_client;
     use crate::tls_test_support::{
-        certificate, classical_only, post_quantum_capable, ring_only, server, NAME,
+        certificate, classical_only, nist_only, post_quantum_capable, server, NAME,
     };
     use rustls::crypto::CryptoProvider;
     use rustls::{NamedGroup, RootCertStore};
@@ -213,7 +213,7 @@ mod over_tls {
 
     #[tokio::test]
     async fn a_control_plane_without_ml_kem_is_never_sent_the_read() {
-        for provider in [classical_only(), ring_only()] {
+        for provider in [classical_only(), nist_only()] {
             let (port, roots, served) = control_plane(provider).await;
             let refused = reads(port, roots).read(OperatorRead::FetchNew).await;
             assert!(

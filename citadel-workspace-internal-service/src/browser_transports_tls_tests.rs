@@ -1,10 +1,10 @@
-//! Startup as `main` runs it: the agent's provider installed first (agent_tls.rs), then the
-//! browser transports bound by the same `bind` run.rs calls. Both listeners then complete a
-//! handshake with a client that offers X25519MLKEM768 alone, so both serve the agent's one
-//! provider; before it, the legacy bridge asked rustls for a default it could not choose and
-//! panicked, and WebTransport used ring, which has no ML-KEM.
+//! Startup as `main` runs it: the process default installed first (agent_tls.rs), then the
+//! browser transports bound by the same `bind` run.rs calls. Both listeners serve the loopback's
+//! provider: a client offering X25519MLKEM768 alone completes a handshake, one without ML-KEM
+//! does not.
 //!
-//! Control: drop `kx_group::X25519MLKEM768` from agent_tls.rs's `provider` → both handshakes fail.
+//! Control: make agent_tls.rs's `loopback` return `pq_tls::ours_listener()` → the first test's
+//! handshakes fail.
 
 use super::*;
 use crate::tls_test_support::post_quantum_only_accepting_any;
@@ -71,4 +71,63 @@ async fn at_startup_both_browser_transports_serve_the_agents_post_quantum_provid
         .connect(options)
         .await
         .expect("WebTransport admits a PQ-only page");
+}
+
+/// A browser without ML-KEM is refused by both loopback listeners: there is no classical
+/// fallback (the page tells its user to update the browser instead).
+///
+/// Control: add `NamedGroup::X25519` to citadel_wire's `pq_tls::HYBRID_ONLY` → both complete.
+#[tokio::test]
+async fn a_browser_without_ml_kem_is_refused_by_both_browser_transports() {
+    use crate::tls_test_support::{accepting_any, classical_only, nist_only};
+    crate::agent_tls::install().unwrap();
+    let port = common::get_free_port();
+    let origins = OriginPolicy::parse(HOSTED).unwrap();
+    let bind_at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let transports = bind(
+        &SystemListeners,
+        bind_at,
+        false,
+        origins,
+        &BackendType::InMemory,
+    )
+    .await
+    .expect("the browser transports start");
+    if let Some(driver) = transports.driver {
+        drop(tokio::spawn(driver.run()));
+    }
+    let mut io = transports.io;
+    drop(tokio::spawn(async move {
+        while io.next_connection().await.is_some() {}
+    }));
+
+    for (what, provider) in [("classical", classical_only()), ("NIST", nist_only())] {
+        let connector =
+            tokio_rustls::TlsConnector::from(Arc::new(accepting_any(provider.clone(), None)));
+        let tcp = tokio::net::TcpStream::connect(bind_at).await.unwrap();
+        let name = ServerName::try_from("local.avarok.net").unwrap();
+        let refused = connector.connect(name, tcp).await;
+        assert!(refused.is_err(), "the bridge admitted a {what} client");
+
+        let config = wtransport::ClientConfig::builder()
+            .with_bind_default()
+            .with_custom_tls(accepting_any(
+                provider,
+                Some(wtransport::tls::WEBTRANSPORT_ALPN),
+            ))
+            .max_idle_timeout(Some(std::time::Duration::from_secs(3)))
+            .unwrap()
+            .build();
+        let endpoint = wtransport::Endpoint::client(config).unwrap();
+        let options = ConnectOptions::builder(format!("https://127.0.0.1:{port}{SESSION_PATH}"))
+            .add_header("origin", HOSTED)
+            .build();
+        let refused = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            endpoint.connect(options),
+        )
+        .await
+        .expect("the refusal arrives");
+        assert!(refused.is_err(), "WebTransport admitted a {what} client");
+    }
 }

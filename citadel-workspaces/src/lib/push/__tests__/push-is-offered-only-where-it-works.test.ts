@@ -52,7 +52,7 @@ describe('the device id', () => {
 
 describe('the server\'s answers', () => {
   it('are read from their variants, and anything else is not an answer', () => {
-    expect(readPushAnswer({ PushKey: { application_server_key: 'BAbc_-' } })).toEqual({ kind: 'key', applicationServerKey: 'BAbc_-' });
+    expect(readPushAnswer({ PushKey: { application_server_key: 'BAbc_-' } })).toEqual({ kind: 'key', applicationServerKey: 'BAbc_-', wakeVerifyingKey: null });
     expect(readPushAnswer({ PushTargetRegistered: { device_id: 'd' } })).toEqual({ kind: 'registered', deviceId: 'd' });
     expect(readPushAnswer({ PushTargetUnregistered: { device_id: 'd' } })).toEqual({ kind: 'unregistered', deviceId: 'd' });
     expect(readPushAnswer({ PushUnavailable: { reason: 'no key' } })).toEqual({ kind: 'unavailable', reason: 'no key' });

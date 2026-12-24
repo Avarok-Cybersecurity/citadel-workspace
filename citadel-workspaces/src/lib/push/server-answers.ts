@@ -9,8 +9,14 @@ export type PushRequest = Extract<WorkspaceProtocolRequest, 'GetPushKey' | { Reg
 /** `RegisterPushTarget`'s fields. */
 export type RegisterPushTarget = Extract<WorkspaceProtocolRequest, { RegisterPushTarget: unknown }>['RegisterPushTarget'];
 
+/** What a server pushes with: its VAPID key, and the wake key it signs notices with (null: an older server, whose pushes carry no signed notice). */
+export interface ServerPushKey {
+  applicationServerKey: string;
+  wakeVerifyingKey: string | null;
+}
+
 export type PushAnswer =
-  | { kind: 'key'; applicationServerKey: string }
+  | ({ kind: 'key' } & ServerPushKey)
   | { kind: 'registered'; deviceId: string }
   | { kind: 'unregistered'; deviceId: string }
   | { kind: 'unavailable'; reason: string };
@@ -28,8 +34,13 @@ const text = (record: Record<string, unknown> | null, field: string): string | n
 
 /** A push answer, or null when `response` is some other workspace response. */
 export function readPushAnswer(response: unknown): PushAnswer | null {
-  const key: string | null = text(variant(response, 'PushKey'), 'application_server_key');
-  if (key !== null) return BASE64URL.test(key) ? { kind: 'key', applicationServerKey: key } : null;
+  const pushKey: Record<string, unknown> | null = variant(response, 'PushKey');
+  const key: string | null = text(pushKey, 'application_server_key');
+  if (key !== null) {
+    const wake: string | null = text(pushKey, 'wake_verifying_key');
+    if (!BASE64URL.test(key) || (wake !== null && !BASE64URL.test(wake))) return null;
+    return { kind: 'key', applicationServerKey: key, wakeVerifyingKey: wake };
+  }
   const registered: string | null = text(variant(response, 'PushTargetRegistered'), 'device_id');
   if (registered !== null) return { kind: 'registered', deviceId: registered };
   const unregistered: string | null = text(variant(response, 'PushTargetUnregistered'), 'device_id');

@@ -8,6 +8,7 @@ import { PushNotificationsSection } from '../PushNotificationsSection';
 import type { BrowserSubscription, PushDeviceIO } from '@/lib/push/subscribe';
 import type { PushAnswer, PushRequest } from '@/lib/push/server-answers';
 import type { PushSupport } from '@/lib/push/support';
+import { memoryLifecycle } from '@/lib/push/__tests__/push-device-fake';
 
 const SUB: BrowserSubscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: Uint8Array.of(4), auth: Uint8Array.of(1) };
 
@@ -27,9 +28,12 @@ function fakeIO(support: PushSupport, opts: { permission?: NotificationPermissio
     deviceId: async (): Promise<string> => '0123456789abcdef0123456789abcdef',
     certificate: async (): Promise<{ deviceId: string; certificate: string }> => ({ deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' }),
     wakeKey: async (): Promise<Uint8Array> => new Uint8Array(1184).fill(7),
+    trust: async (): Promise<void> => undefined,
+    forget: async (): Promise<void> => undefined,
+    lifecycle: memoryLifecycle(),
     server: {
       ask: async (_cid: bigint, r: PushRequest): Promise<PushAnswer> => {
-        if (r === 'GetPushKey') return opts.key ?? { kind: 'key', applicationServerKey: 'BAEC' };
+        if (r === 'GetPushKey') return opts.key ?? { kind: 'key', applicationServerKey: 'BAEC', wakeVerifyingKey: null };
         if ('RegisterPushTarget' in r) {
           log.push('register');
           if (registerFailures > 0) { registerFailures -= 1; throw new Error('push request: no answer within 15000ms'); }

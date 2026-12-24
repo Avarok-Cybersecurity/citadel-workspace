@@ -42,6 +42,11 @@ pub fn tls_config(
     Ok(tls)
 }
 
+/// Where the listener binds: `port` on 127.0.0.1, never another address.
+pub fn loopback(port: u16) -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::LOCALHOST, port))
+}
+
 /// The endpoint config: loopback `port`, `certs`' certificate on `provider`, and the session bounds.
 pub fn server_config(
     port: u16,
@@ -51,7 +56,7 @@ pub fn server_config(
     max_idle: Duration,
 ) -> io::Result<ServerConfig> {
     ServerConfig::builder()
-        .with_bind_address(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+        .with_bind_address(loopback(port))
         .with_custom_tls(tls_config(certs, provider)?)
         .keep_alive_interval(Some(keep_alive))
         .max_idle_timeout(Some(max_idle))

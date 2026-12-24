@@ -25,6 +25,7 @@ mod telemetry;
 mod traffic;
 mod turn;
 mod usage;
+mod wake;
 
 use citadel_crypt::argon::argon_container::ArgonSettings;
 use citadel_sdk::prelude::{
@@ -33,6 +34,7 @@ use citadel_sdk::prelude::{
 };
 use citadel_workspace_server_kernel::config::ServerConfig;
 use citadel_workspace_server_kernel::kernel::mailbox::config as mailbox_config;
+use citadel_workspace_server_kernel::kernel::push_targets::HostedPush;
 use citadel_workspace_server_kernel::kernel::sign_in::HostedSignIn;
 use citadel_workspace_server_kernel::kernel::telemetry::HostedTelemetry;
 use citadel_workspace_server_kernel::network::HostedNetwork;
@@ -114,7 +116,7 @@ impl TenantServer {
     /// is called with a description of how the node ended, which for a server that should run
     /// until eviction is always a failure. `identity` is the tenant's server identity, built
     /// from this same `config_toml` and the object's key seed (see `identity`). `push` keeps
-    /// members' devices' push subscriptions (see `push`). `mailbox` is told when an item waits
+    /// members' devices' push subscriptions and delivers wake notices to them (see `push`, `wake`). `mailbox` is told when an item waits
     /// for a device with no live session, and when a device acks (see `mailbox`).
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(constructor)]
@@ -174,7 +176,11 @@ impl TenantServer {
             settings: Some(host.settings),
         };
         let billing_portal = Some(host.billing_portal);
-        let push_targets = push::targets(push);
+        let push = HostedPush {
+            // The same host object: it keeps the subscriptions the notices go to.
+            wake: wake::sender(wasm_bindgen::JsCast::unchecked_into(JsValue::clone(&push))),
+            targets: push::targets(push),
+        };
         let kernel = telemetry::KernelSlot::default();
         let slot = kernel.clone();
         let telemetry = HostedTelemetry {
@@ -205,7 +211,7 @@ impl TenantServer {
                 network,
                 server_identity,
                 billing_portal,
-                push_targets,
+                push,
                 mailbox,
             )
             .await;

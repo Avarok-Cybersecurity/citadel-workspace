@@ -19,6 +19,9 @@ export const UI = 'citadel-workspaces';
 export const AGENT = 'citadel-internal-service';
 export const CLIENT_TS = 'citadel-workspace-client-ts';
 
+/** UI files the workspace server kernel builds in (secure_links/target.rs `include_str!`). */
+export const UI_FILES_THE_KERNEL_READS = ['citadel-workspaces/src/app-destinations.json', 'citadel-workspaces/src/app-route-paths.json'];
+
 const RUST_FILE = /(\.rs|(^|\/)Cargo\.(toml|lock)|(^|\/)rust-toolchain(\.toml)?)$/;
 
 /** The tiers a set of changed paths touches. */
@@ -31,6 +34,7 @@ export function tiersFor(paths, rootCrateDirs) {
     else tiers.add('parent');
     // The client package is UI input AND a parent script target (its tests run in the lint job).
     if (path.startsWith(`${CLIENT_TS}/`)) tiers.add('parent');
+    if (UI_FILES_THE_KERNEL_READS.includes(path)) tiers.add('rust:root');
   }
   return tiers;
 }

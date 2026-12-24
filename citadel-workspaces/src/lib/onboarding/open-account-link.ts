@@ -26,10 +26,14 @@ export type AccountLinkDecision<T extends LinkableSession> =
 export interface AccountLinkIO<T extends LinkableSession> {
   /** `ok: false` when the agent never answered -- not the same as "none". */
   listSessions: () => Promise<{ ok: boolean; sessions: readonly T[] }>;
+  /** Resolves once the page has reached the agent; a reached agent's answer is waited for. */
+  agentReached: () => Promise<void>;
   /**
-   * Resolves when sign-in must open without waiting any longer for `listSessions`. The agent
-   * can be unreachable for as long as a permission prompt stays unanswered (Brave's "Access
-   * other apps and services on this device"), and the link used to wait on it for ever.
+   * Resolves when sign-in must open without waiting any longer for an agent the page has not
+   * reached. It can be unreachable for as long as a permission prompt stays unanswered (Brave's
+   * "Access other apps and services on this device"), and the link used to wait on it for ever.
+   * It never applies once the agent is reached: a slow answer from a reached agent opened
+   * sign-in for an account that was signed in (owner report, 2026-12-22).
    */
   signInDeadline: () => Promise<void>;
   switchTo: (session: T) => Promise<void>;
@@ -60,7 +64,8 @@ export function decideAccountLink<T extends LinkableSession>(
 }
 
 /**
- * Sign-in opens with the link's username as soon as the deadline passes without an answer.
+ * Sign-in opens with the link's username as soon as the deadline passes with the agent neither
+ * reached nor answering.
  * A late answer that shows the account live still switches to it; otherwise the sign-in
  * already open is the outcome, and it is not opened twice.
  */
@@ -70,13 +75,14 @@ export async function openAccountLink<T extends LinkableSession>(
 ): Promise<AccountLinkDecision<T>> {
   type Answer = { ok: boolean; sessions: readonly T[] };
   const answered: Promise<Answer> = io.listSessions();
-  const first: Answer | 'deadline' = await Promise.race([
+  const first: Answer | 'reached' | 'deadline' = await Promise.race([
     answered,
+    io.agentReached().then((): 'reached' => 'reached'),
     io.signInDeadline().then((): 'deadline' => 'deadline'),
   ]);
   const signedInEarly: boolean = first === 'deadline';
   if (signedInEarly) io.login(link.username, link.server ?? null);
-  const { ok, sessions }: Answer = first === 'deadline' ? await answered : first;
+  const { ok, sessions }: Answer = first === 'deadline' || first === 'reached' ? await answered : first;
   const decision: AccountLinkDecision<T> = decideAccountLink(link, ok ? sessions : []);
   // A link for the sign-in itself (the "sign in again" notice): the live session is signed
   // out first, so the form signs the account in afresh instead of being skipped for it.

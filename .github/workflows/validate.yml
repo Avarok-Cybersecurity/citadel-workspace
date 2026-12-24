@@ -137,6 +137,9 @@ jobs:
       - name: Cargo Clippy - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy -p citadel-support-signature -- -D warnings
+      - name: Cargo Clippy - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-wake-notice --all-targets -- -D warnings
       # The integration image's kernel (`ci-first-party-root`) is linted like the rest, and a build
       # marked as a deploy is refused it by build.rs. Same check profile as above: only the kernel
       # recompiles.
@@ -206,6 +209,17 @@ jobs:
       - run: cargo clippy --locked --all-targets --manifest-path tools/control-request/Cargo.toml -- -D warnings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/control-request/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The vendored stun (citadel-protocol/vendor/stun: MESSAGE-INTEGRITY on aws-lc-rs, not ring)
+      # keeps upstream's tests, its MESSAGE-INTEGRITY known answers among them; no SDK workspace runs them.
+      - run: cargo test --locked --manifest-path citadel-protocol/vendor/stun/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # tools/pq-handshake: the TLS client scripts/smoke-agent.sh speaks to the agent through.
+      - run: cargo fmt --manifest-path tools/pq-handshake/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path tools/pq-handshake/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path tools/pq-handshake/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo fmt --manifest-path tools/coupon-admin/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -749,6 +763,9 @@ jobs:
       - name: Cargo Fmt - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt -p citadel-support-signature --check
+      - name: Cargo Fmt - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-wake-notice --check
       - name: Cargo Fmt - citadel-internal-service workspace
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt --all --check
@@ -788,6 +805,12 @@ jobs:
       - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
+      - name: ring is compiled nowhere, and the wasm packages carry no aws-lc
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Every TLS connection is post-quantum on aws-lc-rs (docs/plans/aws-lc-rs.md). A default
+        # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
+        # ours naming it; this judges what each lock compiles per release target.
+        run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
@@ -2347,6 +2370,12 @@ jobs:
         run: cargo test -p citadel-support-signature
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Also holds the service worker's signed-notice fixture to what the codec signs today.
+      - name: Cargo Test - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-wake-notice
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
   unit-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -3201,10 +3230,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Two shards, where there were three: each shard pays ~8 minutes of setup (download, load and
-        # start the stack, Chromium) and the suite was ~32 minutes of specs over the three in run
-        # 47822819124 (14.3 in the slowest). Two is ~16 each, a shard under ~25 minutes all told.
-        shard: [1, 2]
+        # Three shards. Each pays ~8 minutes of setup (download, load and start the stack, Chromium).
+        # Two were enough when the suite was ~32 minutes of specs (run 47822819124). By December it was
+        # ~50: master's shard 1/2 ran 26.8-31.9 minutes against its 35-minute global timeout, and two
+        # more specs carried it over (PR #519, interrupted at 35 minutes with 99 passed). Three is
+        # ~17 each.
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -3294,8 +3325,8 @@ jobs:
           df -h
       - name: Run Playwright Tests
         # See Run Integration Tests: a step budget keeps the report upload and the
-        # log dump alive when a shard hangs. Observed maximum 14.3 minutes as a
-        # third of the suite; a half is ~16, so 40 here and 35 for Playwright.
+        # log dump alive when a shard hangs. A third of the suite is ~17 minutes
+        # (December 2026); 40 here and 35 for Playwright leave room for retries.
         #
         # `--global-timeout` (35 min) sits UNDER that budget. When the runner
         # kills the step, Playwright dies before its json reporter's onEnd, so
@@ -3313,7 +3344,7 @@ jobs:
           # silently won.
           WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
           INTERNAL_SERVICE_PORT: '12345'
-        run: npx playwright test --shard=${{ matrix.shard }}/2 --global-timeout=2100000
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=2100000
         working-directory: citadel-workspaces/integration-tests
 
       # `if: always()`, because a retry-pass EXITS ZERO. This step exists for the
@@ -4074,8 +4105,11 @@ jobs:
     # 2026-10-22 when the mirror ran at ~40 KB/s. Here they have a budget of their own: the
     # build reaches them as the production-dist artifact, so nothing is built twice and they
     # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6.
+    # 28, not 20: the job ran ~15 minutes on master (merge-queue runs, 2026-12-22), and
+    # check:sign-in-keeps-destination adds ~5 (64 page loads, Chromium and WebKit); at 20 the
+    # first run with it was cancelled one step later (run 51133993180).
     needs: production-build
-    timeout-minutes: 20
+    timeout-minutes: 28
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -4187,6 +4221,15 @@ jobs:
         # the card does not shift when the ask is read (CLS), the card fits 1280x800, the
         # headline and footer hold at 768, and touch targets are 44 px (scripts/check-signed-out-geometry.mjs).
         run: npm run check:signed-out-geometry
+        working-directory: citadel-workspaces
+
+      - name: A signed-out visitor keeps where they were going
+        # The six pages behind the workspace loader each send a signed-out visitor away (agent page,
+        # server picker or sign-in) holding that page and its query for after sign-in, and a reload
+        # keeps it; `?continue=` keeps a destination and refuses a foreign one. Chromium and WebKit,
+        # 390 and 1280 px, no stack (scripts/check-sign-in-keeps-the-destination.mjs). The sign-in
+        # round trip is integration-tests' sign-in-returns-to-the-page.spec.ts.
+        run: npm run check:sign-in-keeps-destination
         working-directory: citadel-workspaces
 
       - name: A peer is heard whatever clock stamped their sound

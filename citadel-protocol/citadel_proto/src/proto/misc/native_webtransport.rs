@@ -131,13 +131,14 @@ impl GenericNetworkListener {
     }
 }
 
-/// A server endpoint taking WebTransport sessions as `listen` says.
+/// A server endpoint taking WebTransport sessions as `listen` says. Browsers reach it as well as
+/// our clients, so it admits `pq_tls::SHARED_LISTENER`.
 pub(crate) fn server_endpoint(
     listen: &citadel_io::WebTransportListen,
 ) -> io::Result<ServerEndpoint> {
     let config = wtransport::ServerConfig::builder()
         .with_bind_address(listen.addr)
-        .with_identity(identity(listen)?)
+        .with_custom_tls(tls(listen)?)
         .keep_alive_interval(Some(listen.timings.keep_alive))
         .max_idle_timeout(Some(listen.timings.max_idle))
         .map_err(|err| generic_error(format!("WebTransport idle timeout: {err}")))?
@@ -145,21 +146,24 @@ pub(crate) fn server_endpoint(
     ServerEndpoint::bind(&config, listen.addr)
 }
 
-fn identity(listen: &citadel_io::WebTransportListen) -> io::Result<wtransport::Identity> {
+fn tls(
+    listen: &citadel_io::WebTransportListen,
+) -> io::Result<wtransport::tls::rustls::ServerConfig> {
+    use wtransport::tls::rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+    if listen.certificate_chain_der.is_empty() {
+        return Err(generic_error("a WebTransport listener needs a certificate"));
+    }
     let chain = listen
         .certificate_chain_der
         .iter()
-        .map(|der| wtransport::tls::Certificate::from_der(der.clone()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|err| generic_error(format!("WebTransport certificate: {err}")))?;
-    if chain.is_empty() {
-        return Err(generic_error("a WebTransport listener needs a certificate"));
-    }
-    let key = wtransport::tls::PrivateKey::from_der_pkcs8(listen.private_key_pkcs8_der.clone());
-    Ok(wtransport::Identity::new(
-        wtransport::tls::CertificateChain::new(chain),
-        key,
-    ))
+        .map(|der| CertificateDer::from(der.clone()))
+        .collect();
+    let key = PrivatePkcs8KeyDer::from(listen.private_key_pkcs8_der.clone()).into();
+    let mut tls =
+        citadel_wire::pq_tls::server_config(citadel_wire::pq_tls::shared_listener(), chain, key)
+            .map_err(|err| generic_error(format!("WebTransport certificate: {err}")))?;
+    tls.alpn_protocols = vec![wtransport::tls::WEBTRANSPORT_ALPN.to_vec()];
+    Ok(tls)
 }
 
 async fn accept_session(

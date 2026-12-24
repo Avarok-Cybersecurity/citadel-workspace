@@ -16,7 +16,10 @@ pub struct CloudflareSiteVerify {
 
 impl CloudflareSiteVerify {
     pub fn new() -> Result<Self, String> {
+        let tls = citadel_wire::pq_tls::third_party_client()
+            .map_err(|e| format!("the siteverify client's TLS: {e}"))?;
         reqwest::Client::builder()
+            .use_preconfigured_tls(tls)
             .timeout(SITEVERIFY_TIMEOUT)
             .connect_timeout(SITEVERIFY_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())

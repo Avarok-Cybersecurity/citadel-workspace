@@ -13,9 +13,28 @@ export async function tenantSeal(appRoot) {
   return globalThis.CitadelWakeSeal.instantiate(readFileSync(resolve(appRoot, 'public/wake-seal/wake_seal.wasm')));
 }
 
-/** A push's payload as the tenant sends it: `notice` sealed to `publicKey`, base64url text. */
+/**
+ * Real signed notices (citadel-wake-notice tests/fixture_notices, the fixture the worker's unit
+ * tests read), as bytes: `verifyingKey`, `catchUp`, `wake`, `unsigned`, `forged`, ...; and the
+ * device they are signed for, `deviceId`.
+ */
+export function signedNotices(appRoot) {
+  const hex = JSON.parse(readFileSync(resolve(appRoot, 'src/lib/push/__tests__/fixtures/signed-notices.json'), 'utf8'));
+  return Object.fromEntries(Object.entries(hex).map(([name, value]) => [name, name.endsWith('Id') ? value : Uint8Array.from(Buffer.from(value, 'hex'))]));
+}
+
+/** In the page: the fixture server's wake key handed to the worker for the fixture device, as registering does (wake-anchor.ts). */
+export const trustFixtureServer = (page, notices) => page.evaluate(async ({ deviceId, verifyingKey }) => {
+  const registration = await navigator.serviceWorker.ready;
+  const channel = new MessageChannel();
+  const answer = new Promise((resolve) => { channel.port1.onmessage = (event) => resolve(event.data); });
+  registration.active.postMessage({ type: 'citadel-wake-anchor', deviceId, verifyingKey: Uint8Array.from(verifyingKey) }, [channel.port2]);
+  return answer;
+}, { deviceId: notices.deviceId, verifyingKey: Array.from(notices.verifyingKey) });
+
+/** A push's payload as the tenant sends it: `notice` sealed to `publicKey`, as bytes. */
 export const sealedPayload = (seal, publicKey, notice) =>
-  Buffer.from(seal.seal(publicKey, notice, crypto.getRandomValues(new Uint8Array(seal.SEAL_RANDOM_LEN)))).toString('base64url');
+  seal.seal(publicKey, notice, crypto.getRandomValues(new Uint8Array(seal.SEAL_RANDOM_LEN)));
 
 /** In the page: the wake key's public half, asked of the active worker as push-browser.ts asks (wake-key.ts). */
 export const wakeKeyOf = async (page) => Uint8Array.from(await page.evaluate(async () => {

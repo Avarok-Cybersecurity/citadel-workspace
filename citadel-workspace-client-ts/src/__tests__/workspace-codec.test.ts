@@ -110,8 +110,12 @@ void test('the push requests go out, and their answers come back, through the co
   const { device_certificate: _uncertified, ...noCertificate } = (register.Request as { RegisterPushTarget: Record<string, string> }).RegisterPushTarget;
   assert.throws(() => encodeWorkspacePayload({ Request: { RegisterPushTarget: noCertificate } } as unknown as WorkspaceProtocolPayload), /not a workspace payload/);
   assert.equal(text(encodeWorkspacePayload({ Request: 'GetPushKey' })), '{"Request":"GetPushKey"}');
+  // A server from before wake notices names no wake key; its answer still reads.
   assert.deepEqual(decodeWorkspacePayload(json('{"Response":{"PushKey":{"application_server_key":"BK"}}}')), {
     Response: { PushKey: { application_server_key: 'BK' } },
+  });
+  assert.deepEqual(decodeWorkspacePayload(json('{"Response":{"PushKey":{"application_server_key":"BK","wake_verifying_key":"WK"}}}')), {
+    Response: { PushKey: { application_server_key: 'BK', wake_verifying_key: 'WK' } },
   });
   assert.deepEqual(decodeWorkspacePayload(json('{"Response":{"PushUnavailable":{"reason":"r"}}}')), {
     Response: { PushUnavailable: { reason: 'r' } },
