@@ -4,14 +4,18 @@
  * inventory.json and limits.mjs. Pure; nothing here is secret (the account's password is sent by
  * setup.sh from the operator's environment and never rendered).
  *
- *   node render-vpn-proof.mjs <server-id> <empty-directory> [--inventory <path>]
+ *   node render-vpn-proof.mjs <server-id> <empty-directory> (--workspace-server <host:port> | --removal) [--inventory <path>]
+ *
+ * --workspace-server is the staging workspace the proof signs in to: the operator's, never committed.
+ * --removal renders only what removing the proof reads, so taking it out never waits on that value.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { VPN_PROOF } from "./limits.mjs";
 import { readInventory } from "./render.mjs";
-import { proofServers, readVpnProof } from "./vpn-proof-inventory.mjs";
+import { proofServers, readVpnProof, readWorkspaceServer } from "./vpn-proof-inventory.mjs";
 import { AGENT_TABLE, proofTable, turnRules, V6_GUARD_TABLE, v6ForwardOnlyTunnel } from "./vpn-proof-nft.mjs";
 
 const ETC = "/etc/citadel-vpn-proof";
@@ -150,9 +154,10 @@ BENCH_DEVICE=${VPN_PROOF.bench.device}
 `;
 
 /** Every file the proof gives `id`, by the name setup.sh stages it under. */
-export function renderVpnProof(inventory, id) {
+export function renderVpnProof(inventory, id, workspaceServer) {
+  readWorkspaceServer(workspaceServer);
   const valid = readVpnProof(readInventory(inventory));
-  const { exit, relay, workspaceServer } = proofServers(valid);
+  const { exit, relay } = proofServers(valid);
   const entry = [exit, relay].find((e) => e.id === id);
   if (!entry) throw new Error(`${id} has no vpn_proof role in inventory.json`);
   return {
@@ -165,12 +170,23 @@ export function renderVpnProof(inventory, id) {
   };
 }
 
+/** What removing the proof from `id` reads: its env, nothing that names the workspace. */
+export function removalFiles(inventory, id) {
+  const { exit, relay } = proofServers(readVpnProof(readInventory(inventory)));
+  const entry = [exit, relay].find((e) => e.id === id);
+  if (!entry) throw new Error(`${id} has no vpn_proof role in inventory.json`);
+  return { "vpn-proof.env": installEnv(entry) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [id, out, ...rest] = process.argv.slice(2);
-  if (!id || !out || (rest.length !== 0 && (rest.length !== 2 || rest[0] !== "--inventory"))) {
-    throw new Error("usage: node render-vpn-proof.mjs <server-id> <empty-directory> [--inventory <path>]");
+  const options = { "workspace-server": { type: "string" }, removal: { type: "boolean" }, inventory: { type: "string" } };
+  const { values, positionals } = parseArgs({ options, allowPositionals: true });
+  const [id, out] = positionals;
+  if (!id || !out || positionals.length !== 2 || (values.removal && values["workspace-server"] !== undefined)) {
+    throw new Error("usage: node render-vpn-proof.mjs <server-id> <empty-directory> (--workspace-server <host:port> | --removal) [--inventory <path>]");
   }
-  const file = rest[1] ?? fileURLToPath(new URL("./inventory.json", import.meta.url));
+  const inventory = JSON.parse(readFileSync(values.inventory ?? fileURLToPath(new URL("./inventory.json", import.meta.url)), "utf8"));
+  const files = values.removal ? removalFiles(inventory, id) : renderVpnProof(inventory, id, values["workspace-server"]);
   mkdirSync(out, { recursive: true });
-  for (const [name, text] of Object.entries(renderVpnProof(JSON.parse(readFileSync(file, "utf8")), id))) writeFileSync(join(out, name), text, { flag: "wx" });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(out, name), text, { flag: "wx" });
 }

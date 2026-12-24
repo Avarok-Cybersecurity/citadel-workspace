@@ -303,8 +303,9 @@ Turning it on, one server at a time:
 The pre-deploy proof of the VPN (`docs/plans/vpn/14`): the agent built with `vpn` runs as an exit
 on one relay and as a VPN relay on the other, beside coturn and the edge, for one run, then leaves
 without a trace. Its role, UDP port and the exit's uplink are each server's `vpn_proof` in
-`inventory.json`; `vpn_proof_server` is the staging workspace it signs in to, `vpn_proof_window`
-the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours.
+`inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
+operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
+to render without it. Removing the proof does not need it.
 
 What makes it a guest, each enforced and tested in `test/`:
 

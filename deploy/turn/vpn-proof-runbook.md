@@ -8,11 +8,11 @@ proof a guest on the relays is in README.md, "VPN proof". Nothing here is typed 
 | Needed | From |
 |---|---|
 | `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` (`-f publish=true`) once the agent's `vpn` feature and its `--vpn-startup` file are in |
-| `vpn_proof_server` in `inventory.json` | the staging workspace the three accounts live in |
+| `VPN_PROOF_SERVER=<host>:<port>` in the operator's environment, never committed | the staging workspace the three accounts live in (its details are the operator's, in 0600 files) |
 | The accounts `vpnproof-turn1`, `vpnproof-turn2`, `vpnproof-mac` created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
 | `TURN_SECRET_TURN1`, `TURN_SECRET_TURN2` | the same as for `probe/cli.mjs` |
 | The exit's `uplink` in `inventory.json` right | the dry run refuses when the default route leaves by another device |
-| A third machine with a public IPv4 and IPv6 address, outside both relays, running `probe/udp-echo.py serve <port> <seconds>` on a port above 49152 and `iperf3 -s` | anyone; the proof forwards nothing to the relays' own addresses, so neither relay can be the far end |
+| A third machine with a public IPv4 and IPv6 address, outside both relays, running `probe/udp-echo.py serve <port> <seconds>` on a port above 49152 and `iperf3 -s`; or, until one exists, the public endpoints below, with what they leave unproven written in the record | the owner; the proof forwards nothing to the relays' own addresses, so neither relay can be the far end |
 | The Mac's agent built with `vpn`, signed in as `vpnproof-mac` | the client lanes |
 
 Pick a directory outside the repository for the run's files: they hold addresses. Below, `$RUN`.
@@ -94,6 +94,24 @@ after (`nstat -az TcpRetransSegs` on Linux, `netstat -s -p tcp | grep retransmit
 Added delay: `ping -c 100` to the third machine through the tunnel minus the same without it, median
 and 99th percentile. **Every cell has a baseline**: the same transfer on the same path with the
 tunnel off. The exit's own cap is 300 Mbit/s, so no figure above it is expected here.
+
+## Without a third machine
+
+Public dual-stack endpoints stand in where they can. Each run through the tunnel, from the Mac,
+and once more with the tunnel off as the baseline. What each **cannot** prove goes in the record.
+
+| Instead of | Public stand-in | Proves | Cannot prove |
+|---|---|---|---|
+| 2a, the high-port echo | a STUN binding to a public STUN server on UDP 3478 over both families, below (for example `stun.cloudflare.com`; the tunnel-off baseline shows it answers on both) | the tunnel skips coturn's untracked set: 3478 is in the same set as 49152-65535 and the skip is one rule for all of it, so the `untracked remove` control must make it fail | a destination port **in 49152-65535** itself: no public service listens there. The set's membership is the relay's own rendered rule, checked in CI, not on the wire |
+| 2a, the source-port-50000 exchange | `dig -b 0.0.0.0#50000 @9.9.9.9 example.com` and `dig -b ::#50000 @2620:fe::fe example.com` (the granted resolvers) | the masquerade into the proof's own range: without it the answer returns to port 50000, inside the untracked set, and is lost; the `nat remove` control must make it fail | nothing more than the echo would: this one is a full stand-in |
+| 6, iperf3 through the tunnel | a public iperf3 server that answers on both families (pick one from a current public list on the day; most take one test at a time) | TCP throughput, one stream and eight, both directions, against the same server with the tunnel off | figures near the exit's 300 Mbit/s cap: the server is shared and often slower than that, so a low figure may be the server's. UDP loss rates (`-u`), which most public servers refuse or limit |
+| 6, added delay | `ping -c 100` to the same iperf3 server, or to the resolvers | median and 99th percentile added delay | nothing more: a full stand-in |
+
+The STUN binding, from `deploy/turn` on the Mac (it prints only whether each family answered):
+
+    node --input-type=module -e 'import { resolve, udpPeer } from "./probe/links-node.mjs";
+      for (const family of [4, 6]) { const p = await udpPeer({ family, stun: { ip: await resolve(process.argv[1], family), port: 3478 }, port: 0, timeoutMs: 5000 });
+        console.log(`IPv${family}`, await p.publicAddress().then(() => "answered", (e) => e.message)); p.close(); }' stun.cloudflare.com
 
 ## The record
 

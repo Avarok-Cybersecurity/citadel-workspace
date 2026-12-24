@@ -23,7 +23,7 @@ export const VPN_EFFECTS = {
 };
 
 /** The proof's files as `ref`'s own code rendered them from `ref`'s inventory; none if it had no proof. */
-export function atRevision(ref, id) {
+export function atRevision(ref, id, workspaceServer) {
   const root = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim();
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "citadel-plan-proof-")));
   try {
@@ -33,7 +33,7 @@ export function atRevision(ref, id) {
     const script = join(dir, "deploy/turn/render-vpn-proof.mjs");
     const out = join(dir, "out");
     mkdirSync(out);
-    const r = spawnSync("node", [script, id, out], { encoding: "utf8" });
+    const r = spawnSync("node", [script, id, out, "--workspace-server", workspaceServer], { encoding: "utf8" });
     if (r.status !== 0) return { files: {}, note: `nothing at ${ref} (${(r.stderr.match(/Error: (.*)/) ?? [, "no renderer"])[1]})` };
     return { files: Object.fromEntries(readdirSync(out).map((n) => [n, readFileSync(join(out, n), "utf8")])), note: "" };
   } finally {
@@ -41,11 +41,12 @@ export function atRevision(ref, id) {
   }
 }
 
-export const planVpnProof = (id, { base, inventory }) => formatPlan(id, base, atRevision(base, id), inventory);
+export const planVpnProof = (id, { base, inventory, workspaceServer }) =>
+  formatPlan(id, base, atRevision(base, id, workspaceServer), inventory, workspaceServer);
 
 /** The plan's text from what `base` gave (`{files, note}`) and what `inventory` gives now. */
-export function formatPlan(id, base, before, inventory) {
-  const after = renderVpnProof(inventory, id);
+export function formatPlan(id, base, before, inventory, workspaceServer) {
+  const after = renderVpnProof(inventory, id, workspaceServer);
   const changes = compare(before.files, after);
   const pin = JSON.parse(readFileSync(new URL("./vpn-proof-release.json", import.meta.url), "utf8"));
   const entry = inventory.servers.find((s) => s.id === id).vpn_proof;

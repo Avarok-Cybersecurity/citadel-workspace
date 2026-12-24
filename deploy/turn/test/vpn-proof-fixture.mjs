@@ -6,6 +6,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+/** The staging workspace the tests' proof signs in to: given at run time, never in an inventory. */
+export const WORKSPACE = "proof.staging.example.net:12349";
+
 export const proofInventory = () => ({
   realm: "turn.example.net",
   usage_url: "https://work.example.net/api/turn-usage",
@@ -13,7 +16,6 @@ export const proofInventory = () => ({
   wt_upstream: "wss://{org}.work.example.net/",
   wt_status_url: "https://work.example.net/api/wt-edge-status",
   wt_pair_usage_url: "https://work.example.net/api/wt-pair-usage",
-  vpn_proof_server: "proof.staging.example.net:12349",
   vpn_proof_window: { from: "04:00", to: "06:00" },
   servers: [
     {

@@ -4349,14 +4349,14 @@ jobs:
           sudo nft --check --file "$RUNNER_TEMP/turn1/nftables.conf"
       # The VPN proof's table and tagged accepts (deploy/turn/vpn-proof-nft.mjs), loaded for real on
       # top of the relay's, in a network namespace of their own so the runner's own rules are
-      # untouched. Rendered from the tests' inventory: the committed one names no workspace yet.
+      # untouched. Rendered from the tests' inventory, for a documentation-only workspace address.
       - name: The VPN proof's rules load beside the relay's
         run: |
           set -euo pipefail
           inv="$RUNNER_TEMP/proof-inventory.json"
           node --input-type=module -e 'import { proofInventory } from "./deploy/turn/test/vpn-proof-fixture.mjs"; console.log(JSON.stringify(proofInventory()))' > "$inv"
           sudo useradd --system citadel-vpn-proof
-          for id in turn1 turn2; do node deploy/turn/render-vpn-proof.mjs "$id" "$RUNNER_TEMP/proof-$id" --inventory "$inv"; done
+          for id in turn1 turn2; do node deploy/turn/render-vpn-proof.mjs "$id" "$RUNNER_TEMP/proof-$id" --inventory "$inv" --workspace-server proof.staging.example.net:12349; done
           sudo ip netns add vpn-proof
           sudo ip netns exec vpn-proof nft --file "$RUNNER_TEMP/turn1/nftables.conf"
           for id in turn1 turn2; do

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PORTS, VPN_PROOF, WT } from "../limits.mjs";
-import { ephemeralRange, proofServers, readVpnProof, refusedPorts } from "../vpn-proof-inventory.mjs";
-import { proofInventory } from "./vpn-proof-fixture.mjs";
+import { ephemeralRange, proofServers, readVpnProof, readWorkspaceServer, refusedPorts } from "../vpn-proof-inventory.mjs";
+import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
 
 const withPort = (port, id = "turn1") => {
   const i = proofInventory();
@@ -51,7 +51,7 @@ test("an inventory that could misconfigure the proof is refused, naming the fiel
     [(i) => delete i.servers[0].vpn_proof, /vpn_proof is false or/],
     [(i) => (i.servers[1].vpn_proof = { role: "exit", port: 7601, uplink: "ens3" }), /one exit and one relay/],
     [(i) => (i.servers[1].vpn_proof = false), /one exit and one relay/],
-    [(i) => (i.vpn_proof_server = "proof.example.net"), /vpn_proof_server/],
+    [(i) => (i.vpn_proof_server = "proof.example.net:12349"), /vpn_proof_server is never committed/],
     [(i) => (i.servers[0].vpn_proof.port = 7600.5), /vpn_proof\.port/],
   ]) {
     const i = proofInventory();
@@ -60,15 +60,17 @@ test("an inventory that could misconfigure the proof is refused, naming the fiel
   }
 });
 
-test("no proof anywhere is valid, and an unset server address is refused only when a proof is rendered", () => {
+test("no proof anywhere is valid", () => {
   const i = proofInventory();
   for (const s of i.servers) s.vpn_proof = false;
-  i.vpn_proof_server = "unset";
   assert.doesNotThrow(() => readVpnProof(i));
-  const j = proofInventory();
-  j.vpn_proof_server = "unset";
-  assert.doesNotThrow(() => readVpnProof(j));
-  assert.throws(() => proofServers(readVpnProof(j)), /vpn_proof_server is unset/);
+});
+
+test("the workspace address is the operator's <host>:<port>, and missing is refused", () => {
+  assert.equal(readWorkspaceServer(WORKSPACE), WORKSPACE);
+  for (const bad of [undefined, "", "unset", "proof.example.net", "proof.example.net:70000", "a b:12349"]) {
+    assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/);
+  }
 });
 
 test("the committed inventory is a valid proof inventory", () => {

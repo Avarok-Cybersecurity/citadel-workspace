@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { renderVpnProof } from "../render-vpn-proof.mjs";
-import { fakeProcSys, proofInventory } from "./vpn-proof-fixture.mjs";
+import { fakeProcSys, proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
 import { stubHost } from "./stub-host.mjs";
 
 const made = [];
@@ -24,7 +24,7 @@ function staged(id, { pin = "match", procSys = fakeProcSys(), record } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "vpn-proof-stage-"));
   const state = mkdtempSync(join(tmpdir(), "vpn-proof-state-"));
   made.push(dir, state, procSys);
-  for (const [name, text] of Object.entries(renderVpnProof(proofInventory(), id))) writeFileSync(join(dir, name), text);
+  for (const [name, text] of Object.entries(renderVpnProof(proofInventory(), id, WORKSPACE))) writeFileSync(join(dir, name), text);
   for (const name of ["install-vpn-proof.sh", "vpn-proof-sysctl.sh", "put.sh"]) copyFileSync(new URL(name, SERVER), join(dir, name));
   // Where the host keeps its record and library, moved into a scratch directory; /proc/sys too.
   const env = readFileSync(join(dir, "vpn-proof.env"), "utf8")

@@ -26,7 +26,7 @@
 #
 # <dir> keeps snapshots that hold addresses: it must be outside this repository. Needed in the
 # environment: TURN_SECRET_<ID> for every server (probe/cli.mjs), VPN_PROOF_PASSWORD_<ID> for both
-# proof servers (setup.sh). Nothing else may set a relay up meanwhile; setup.sh refuses it.
+# proof servers and VPN_PROOF_SERVER, the staging workspace (setup.sh). Nothing else may set a relay up meanwhile; setup.sh refuses it.
 set -euo pipefail
 cd "$(dirname "$0")"
 fail() { echo "vpn-proof-run: $*" >&2; exit 1; }

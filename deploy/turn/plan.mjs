@@ -8,7 +8,8 @@
  *
  * --base is the revision the server was last set up from (default origin/master); --inventory
  * renders from another inventory (for example one that turns webtransport on) instead of ours;
- * --vpn-proof plans the VPN proof's verb instead of the relay's (plan-vpn-proof.mjs).
+ * --vpn-proof plans the VPN proof's verb instead of the relay's (plan-vpn-proof.mjs), for the
+ * staging workspace in VPN_PROOF_SERVER.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -81,6 +82,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const flag = (name, fallback) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : fallback);
   if (!id) throw new Error("usage: node plan.mjs <id> [--base <git-ref>] [--inventory <path>] [--vpn-proof]");
   const inventory = JSON.parse(readFileSync(flag("--inventory", new URL("./inventory.json", import.meta.url)), "utf8"));
-  const options = { base: flag("--base", "origin/master"), inventory };
+  const options = { base: flag("--base", "origin/master"), inventory, workspaceServer: process.env.VPN_PROOF_SERVER };
   console.log(rest.includes("--vpn-proof") ? (await import("./plan-vpn-proof.mjs")).planVpnProof(id, options) : plan(id, options));
 }

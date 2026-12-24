@@ -12,7 +12,8 @@
 #   ./setup.sh <id> vpn-proof [--remove] [--dry-run]
 #                                 the pre-deploy VPN proof's guest unit on a server whose entry has a
 #                                 vpn_proof role, or its removal (README.md "VPN proof"); the account's
-#                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown
+#                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown, the
+#                                 staging workspace from VPN_PROOF_SERVER (<host>:<port>)
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
 # A server whose entry says "webtransport": true also gets the edge (README.md "WebTransport edge"),
@@ -30,6 +31,8 @@ for flag in "${@:3}"; do
 done
 [ -z "$DRY_RUN" ] || [ "$2" = relay ] || [ "$2" = wt ] || [ "$2" = vpn-proof ] || fail "--dry-run is for relay, wt and vpn-proof"
 [ -z "$REMOVE" ] || [ "$2" = vpn-proof ] || fail "--remove is for vpn-proof"
+[ "$2" != vpn-proof ] || [ -n "$REMOVE" ] || [ -n "${VPN_PROOF_SERVER:-}" ] \
+  || fail "VPN_PROOF_SERVER is not set to the staging workspace's <host>:<port> (README.md \"VPN proof\")"
 WT="$(node -p 'require("./inventory.json").servers.find((s) => s.id === process.argv[1])?.webtransport === true' "$ID")"
 REPO=Avarok-Cybersecurity/citadel-workspace
 # shellcheck source=login.sh
@@ -71,7 +74,11 @@ fetch_edge() { fetch_pinned wt-edge-release.json citadel-wt-edge; }
 # The VPN proof's files (render-vpn-proof.mjs), its scripts, and for an install its binary and
 # the account's password, which goes to the server through the login and is never printed.
 stage_proof() {
-  node render-vpn-proof.mjs "$ID" "$LOCAL/files"
+  if [ -n "$REMOVE" ]; then
+    node render-vpn-proof.mjs "$ID" "$LOCAL/files" --removal
+  else
+    node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
+  fi
   cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
   if [ -z "$REMOVE" ]; then
     fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent

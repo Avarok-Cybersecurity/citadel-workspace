@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { VPN_PROOF } from "../limits.mjs";
 import { render } from "../render.mjs";
-import { PASSWORD_CREDENTIAL, renderVpnProof, stagingStun, stagingTenantSuffix } from "../render-vpn-proof.mjs";
-import { proofInventory } from "./vpn-proof-fixture.mjs";
+import { PASSWORD_CREDENTIAL, removalFiles, renderVpnProof, stagingStun, stagingTenantSuffix } from "../render-vpn-proof.mjs";
+import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
 
-const exitFiles = () => renderVpnProof(proofInventory(), "turn1");
-const relayFiles = () => renderVpnProof(proofInventory(), "turn2");
+const exitFiles = () => renderVpnProof(proofInventory(), "turn1", WORKSPACE);
+const relayFiles = () => renderVpnProof(proofInventory(), "turn2", WORKSPACE);
 
 test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the two other accounts", () => {
   const t = exitFiles()["vpn-proof.toml"];
@@ -78,8 +78,15 @@ test("the proof changes nothing the relay is given: render.mjs is the same with 
 test("nothing is rendered for a server without a role, or before the workspace server is named", () => {
   const i = proofInventory();
   i.servers.push({ ...i.servers[1], id: "turn3", host: "turn3.example.net", ipv4: "192.0.2.13", ipv6: "2001:db8:5:300::13", upgrade_at: "11:00", reboot_at: "12:00", vpn_proof: false });
-  assert.throws(() => renderVpnProof(i, "turn3"), /no vpn_proof role/);
-  const j = proofInventory();
-  j.vpn_proof_server = "unset";
-  assert.throws(() => renderVpnProof(j, "turn1"), /vpn_proof_server is unset/);
+  assert.throws(() => renderVpnProof(i, "turn3", WORKSPACE), /no vpn_proof role/);
+  assert.throws(() => renderVpnProof(proofInventory(), "turn1", undefined), /VPN_PROOF_SERVER/);
+  assert.throws(() => renderVpnProof(proofInventory(), "turn1", "unset"), /VPN_PROOF_SERVER/);
+});
+
+test("removal renders only the env, the same as the install's, and needs no workspace", () => {
+  for (const id of ["turn1", "turn2"]) {
+    const files = removalFiles(proofInventory(), id);
+    assert.deepEqual(Object.keys(files), ["vpn-proof.env"]);
+    assert.equal(files["vpn-proof.env"], renderVpnProof(proofInventory(), id, WORKSPACE)["vpn-proof.env"]);
+  }
 });

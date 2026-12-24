@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atRevision, formatPlan, VPN_EFFECTS } from "../plan-vpn-proof.mjs";
 import { renderVpnProof } from "../render-vpn-proof.mjs";
-import { proofInventory } from "./vpn-proof-fixture.mjs";
+import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
 
 test("every file the proof gives either role says what changing it does", () => {
   for (const id of ["turn1", "turn2"]) {
-    for (const name of Object.keys(renderVpnProof(proofInventory(), id))) assert.ok(VPN_EFFECTS[name], `${name} has no stated effect`);
+    for (const name of Object.keys(renderVpnProof(proofInventory(), id, WORKSPACE))) assert.ok(VPN_EFFECTS[name], `${name} has no stated effect`);
   }
 });
 
 test("the exit's plan, against a revision without the proof: every file added, the accepts, the switches, the unpinned agent", () => {
-  const p = formatPlan("turn1", "base", { files: {}, note: "nothing at base" }, proofInventory());
+  const p = formatPlan("turn1", "base", { files: {}, note: "nothing at base" }, proofInventory(), WORKSPACE);
   assert.match(p, /^- before: nothing at base$/m);
   for (const name of Object.keys(VPN_EFFECTS)) assert.match(p, new RegExp(`^- added: ${name.replaceAll(".", "\\.")} — `, "m"));
   assert.match(p, /sha256 unpinned: setup\.sh refuses until it is pinned/);
@@ -22,13 +22,13 @@ test("the exit's plan, against a revision without the proof: every file added, t
 });
 
 test("the relay's plan changes no switch", () => {
-  const p = formatPlan("turn2", "base", { files: {}, note: "" }, proofInventory());
+  const p = formatPlan("turn2", "base", { files: {}, note: "" }, proofInventory(), WORKSPACE);
   assert.doesNotMatch(p, /forwarding|accept_ra/);
 });
 
 test("a file the base already gave the same is not listed; the base is rendered by its own code", () => {
-  const files = renderVpnProof(proofInventory(), "turn1");
-  const p = formatPlan("turn1", "base", { files: { ...files, "vpn-proof.toml": "old\n" }, note: "" }, proofInventory());
+  const files = renderVpnProof(proofInventory(), "turn1", WORKSPACE);
+  const p = formatPlan("turn1", "base", { files: { ...files, "vpn-proof.toml": "old\n" }, note: "" }, proofInventory(), WORKSPACE);
   assert.match(p, /^- changed: vpn-proof\.toml/m);
   assert.doesNotMatch(p, /^- (added|changed): vpn-proof\.nft/m);
   const head = atRevision("HEAD", "turn1");
