@@ -65,6 +65,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['AppNewFeatures', 'new-features/NewFeaturesInBackground.tsx imports it, rendered as <Features /> in AppLayout'],
   // A feature's Source: new-features/registry.ts lists it, and NewFeaturesHost.tsx's Collect renders it as <first.Source.
   ['VolunteerInviteSource', 'new-features/registry.ts FEATURE_ANNOUNCEMENTS, rendered by NewFeaturesHost.tsx as <first.Source'],
+  ['VpnAnnounceSource', 'new-features/registry.ts FEATURE_ANNOUNCEMENTS in a build with __VPN__, rendered by NewFeaturesHost.tsx as <first.Source'],
 ]);
 
 const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);

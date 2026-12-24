@@ -26,11 +26,11 @@ function crateVersion(constant: string): number {
   return Number(version?.[1]);
 }
 
-/** Each document's effective date: the terms and the notice changed for volunteer relaying. */
+/** Each document's effective date: the terms and the notice changed for VPN. */
 const EFFECTIVE: Readonly<Record<LegalDocumentId, string>> = {
-  terms: 'December 23, 2026',
+  terms: 'January 14, 2027',
   'customer-terms': 'October 14, 2026',
-  privacy: 'December 23, 2026',
+  privacy: 'January 14, 2027',
   dpa: 'October 14, 2026',
   subprocessors: 'October 14, 2026',
 };

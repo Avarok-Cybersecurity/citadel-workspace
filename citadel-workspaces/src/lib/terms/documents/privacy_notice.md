@@ -1,6 +1,6 @@
 # Citadel Workspace Privacy Notice
 
-**Effective December 23, 2026**
+**Effective January 14, 2027**
 
 This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avarok", "we", "us"), collects, uses, and shares personal information in connection with Citadel Workspace, including the web application, the Citadel Agent software, hosted workspace servers, and our websites (the "Service").
 
@@ -24,6 +24,8 @@ This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avaro
 **Connection information.** Whether or not diagnostic logs are on, the workspace server learns which members connect to each other, when, how much data passes, and which kind of connection is used, including for requests that apps you allowed exchange directly with other members' copies of the same app (not their content). We use this to route and meter connections.
 
 **Volunteer relaying.** You can choose to let your device carry encrypted traffic between two other members of your workspace when they cannot reach each other directly. Relaying is off until you turn it on, and you can set limits on how much you carry or turn it off at any time. Your device forwards only end-to-end encrypted data: it cannot read the messages, files or calls it carries, and it does not store them. While you relay, the two members you connect learn that your device carried their connection, and your device learns which two members it connected, how long the tunnel stayed open and how much data passed through it. In a browser, relaying stops while the tab is in the background. If you have turned on diagnostics, your device also reports whether each attempt to reach someone through a volunteer succeeded, naming the volunteer's account, as it already does for direct and relayed connections. It never reports the contents. By default, your own connections may also be carried through other members' volunteer relays when a direct connection isn't possible; their contents stay end-to-end encrypted, and you can choose "Never" under Connect through volunteers in Settings → Privacy.
+
+**VPN.** If you use a VPN server through the Service, the person or organization that runs it can see which sites and services your traffic goes to, though not the contents of connections that are themselves encrypted, such as websites that use HTTPS. Each server states what it records, which by default is only how much data each member sent and received; an operator may choose to keep connection records for a period it states, and you are shown this before you use the server. Those records are kept by the server's operator, not by Avarok. Avarok does not operate VPN servers and does not see the traffic that passes through them. If you relay VPN traffic as a volunteer, your device learns the same things it learns when relaying other traffic, and cannot read what it carries.
 
 **Workspace creation and billing.** When you create a workspace, we collect the workspace name and address you choose, your plan, and the contact email you provide. Payments are handled by our payment processor, Stripe. We receive your billing contact details and the status of your subscription and payments, **not your full card number**.
 
