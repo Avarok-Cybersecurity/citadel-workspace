@@ -39,7 +39,7 @@ mod tests {
             StackedRatchet,
         >(vec![addr_a, addr_b], None, None, UdpMode::Enabled)
         .await?;
-        let (peer_one, peer_two) = peers.as_mut_slice().split_at_mut(1_usize);
+        let (peer_one, peer_two) = peers.split_at_mut(1_usize);
         let (to_service_a, from_service_a, cid_a) = peer_one.get_mut(0_usize).unwrap();
         let (_to_service_b, _from_service_b, cid_b) = peer_two.get_mut(0_usize).unwrap();
 
