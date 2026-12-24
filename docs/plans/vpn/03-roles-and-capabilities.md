@@ -93,7 +93,9 @@ identity key, and a digest of its offer.
 
 **Authentication.** The list is signed with the workspace server's identity key (ML-DSA-65, the key
 an agent already pins for its server), over: the workspace, a serial number that only rises, the
-issue time, an expiry, and the entries.
+issue time, an expiry, and the entries. Signing and verifying are one more purpose beside that key,
+in the identity crate where every other use of it lives; the pure check below is handed the
+verification and holds no key.
 
 A client accepts a list only if all of these hold. The check is one pure function.
 

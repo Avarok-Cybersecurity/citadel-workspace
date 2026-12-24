@@ -97,3 +97,27 @@ WebTransport reaches.
 
 Recommended: a follow-up track after phase 1, starting with the measurement the edge's notes ask
 for. Decision 11.
+
+## 15.5 Measured since, and the shape of the edge relay
+
+The measurement section 15.3 asks for was run on 2026-12-24 by the lane building the edge relay.
+Its figures, as that lane reported them and not re-run here:
+
+- No early loss with no settle at all: datagrams of 200, 800 and 1,150 bytes, from a native client
+  and from headless Chromium, through both edges; one lost in 2,400.
+- A native session's limit is 1,350 bytes when ready and 1,413 a quarter of a second later.
+- Chromium states a `maxDatagramSize` of 1,024, carries 1,200, and drops 1,250 and above entirely.
+  That is a ceiling, not early loss.
+- Firefox and WebKit are not measured yet.
+
+The relay between two members, as agreed with that lane:
+
+| | |
+|---|---|
+| Addressing | a pairing token at CONNECT. The edge never parses a datagram and stays keyless |
+| Token | minted by the tenant Worker under a key derived from the relay's existing secret; it covers the version, the relay, the pair, the side, an expiry, an opaque workspace tag and the pair's rate ceiling |
+| What is relayed | datagrams only: one in, at most one out, never larger. No partner: dropped |
+| Budget | one fixed constant for this path, end to end. Each session proves it: a full-size keep-alive must be answered by the partner before the path counts as up, so a browser that starts enforcing its stated limit cannot pass small datagrams and silently lose large ones |
+| Limits | its own admission pool; a byte bucket per session and direction that drops rather than delays; explicit settings for pair wait, pair idle and maximum lifetime; renewal by a fresh token for the same side |
+| In the SDK | one more datagram socket. The pair is the peer connection's unreliable channel; it is ranked and gated as our own relay, so VPN-tagged traffic stays off it unless the admin allowed that |
+| Default | off, until the owner turns it on |
