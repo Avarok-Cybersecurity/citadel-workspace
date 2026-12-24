@@ -20,6 +20,11 @@ Names are not among it. A credential's username is an expiry time and two opaque
 every day. Only our Worker can link a tag to a workspace. The relay's log holds the addresses above
 and the tags, and is deleted after 7 days (`server/journald.conf`).
 
+The WebTransport edge's datagram pairs (below) see the same and no more: both members' addresses,
+the size and timing of each datagram, never its content, which is sealed with the two peers' keys.
+A pairing token names the pair by a random id, the workspace by the same daily tag, and no person;
+the edge logs neither the token nor the path that carries it.
+
 ## What is fixed by the protocol, and what is ours
 
 TURN (RFC 8656) signs its requests with HMAC-SHA1 under a password derived with MD5, and the
@@ -228,8 +233,26 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
 - **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
   measures them after a 1 s settle, because early echoes were lost while the edge probed its path MTU,
-  seen on a home Wi-Fi path. If media ever moves to WT datagrams, early-session loss must be
-  re-measured without the settle.
+  seen on a home Wi-Fi path. Re-measured without the settle on 2026-12-24 from a home path, 400
+  datagrams 10 ms apart from the moment the session was ready (in `deploy/wt-edge`: `cargo run
+  --release --example datagram_loss -- <id>.wt.avarok.net <size>`; and the same from headless
+  Chromium): no early loss on either relay. A native client lost one datagram of 4,800 at 200 to
+  1300 bytes, Chromium none of 3,600 at 200 to 1200. A native client's `max_datagram_size` is 1350
+  at ready and 1413 within 300 ms. Chromium reports 1024 throughout, yet carries 1200 bytes and none
+  of 1250. Playwright's WebKit (it has `datagrams.createWritable()`, not `datagrams.writable`)
+  reports 65535, also carries 1200 and none of 1250, and lost 3 of 1,000 at 200 to 1200 bytes, all
+  in the first 200 ms of one 1150-byte run of three. Plan on a fixed 1200, never on what a browser
+  reports. Firefox is not measured yet.
+
+- **Datagram pairs:** a session to `/p/<token>` is one side of a pair of two members' sessions, and
+  each datagram it sends goes, as it came, to the other side's session only: one in, at most one
+  out, never larger, never queued, and never a WebSocket. The tenant Worker mints the token with a
+  key derived from the relay's edge secret (`deploy/wt-edge/src/pair_token.rs`; the vector its
+  minter must match is `deploy/wt-edge/tests/fixtures/pair-token.json`). A datagram over 1200
+  bytes, over the token's rate, too large for the partner, or with no partner is dropped and
+  counted (`edge_pair_datagrams_dropped_total`). A newer session on the same side replaces the old
+  one, which is closed with code `0x5001`; a side alone, idle or past its lifetime closes with
+  `0x5002`, `0x5003` or `0x5004` (`limits.mjs` `WT` has the values and why).
 
 Turning it on, one server at a time:
 

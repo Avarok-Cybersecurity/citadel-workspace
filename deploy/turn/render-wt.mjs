@@ -44,6 +44,11 @@ EDGE_IDLE_TIMEOUT_SECS=${WT.idleSeconds}
 EDGE_UPSTREAM_CONNECT_TIMEOUT_SECS=${WT.upstreamConnectSeconds}
 EDGE_UPSTREAM_PING_SECS=${WT.upstreamPingSeconds}
 EDGE_PROBE_MAX_SECS=${WT.probeMaxSeconds}
+EDGE_MAX_PAIR_SESSIONS=${WT.maxPairSessions}
+EDGE_PAIR_WAIT_SECS=${WT.pairWaitSeconds}
+EDGE_PAIR_IDLE_SECS=${WT.pairIdleSeconds}
+EDGE_PAIR_MAX_LIFETIME_SECS=${WT.pairMaxLifetimeSeconds}
+EDGE_DATAGRAM_SEND_BUFFER_BYTES=${WT.datagramSendBufferBytes}
 RUST_LOG=info
 `;
 

@@ -37,4 +37,16 @@ export const WT = {
   upstreamConnectSeconds: 10,
   upstreamPingSeconds: 30,
   probeMaxSeconds: 30,
+  // Datagram pair sides (/p/): their own pool, below maxSessions so a pair never takes the last
+  // workspace session; 400 sides are 200 pairs. A side waits 30 s alone, closes after 120 s with no
+  // datagram (the peers keep alive well inside that), and lasts an hour at most: the Worker's
+  // grant, renewed in place with a fresh token, as TURN credentials are.
+  maxPairSessions: 400,
+  pairWaitSeconds: 30,
+  pairIdleSeconds: 120,
+  pairMaxLifetimeSeconds: 3600,
+  // Datagrams a session may hold unsent before the oldest are dropped: one video keyframe's
+  // fragments (about 30 of 1200 bytes) and no more, instead of QUIC's 1 MiB, which toward a slow
+  // partner is seconds of stale media.
+  datagramSendBufferBytes: 65_536,
 };
