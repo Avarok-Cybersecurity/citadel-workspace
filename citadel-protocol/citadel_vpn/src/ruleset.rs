@@ -18,7 +18,7 @@ pub enum RulesetError {
     NoPool,
 }
 
-fn device(name: &str) -> Result<&str, RulesetError> {
+pub(crate) fn device(name: &str) -> Result<&str, RulesetError> {
     let ok = (1..=15).contains(&name.len())
         && name
             .bytes()

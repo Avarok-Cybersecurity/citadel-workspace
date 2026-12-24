@@ -1,5 +1,5 @@
-//! An exit's egress (docs/plans/vpn/07-exit.md §7.1): forwarding for the gateway device and its
-//! uplink in both families ([`crate::sysctl`]), and the NAT and egress table citadel_vpn's pure
+//! An exit's egress (docs/plans/vpn/07-exit.md §7.1): per-device forwarding for the gateway device
+//! and its uplink in both families ([`crate::sysctl`]), and the NAT and egress table citadel_vpn's pure
 //! `ruleset` renders. Rendering and the choice of switches stay pure; applying is I/O behind
 //! [`EgressPort`], so the order, the exact restore and the refusals are tested with a fake port,
 //! and the kernel is touched only by [`crate::NftEgress`].
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use citadel_vpn::{ruleset, ExitRules, RulesetError};
 
 use crate::guard::OsGuard;
-use crate::sysctl::{forwarding_plan, Sysctl, V6Probe, Want};
+use crate::sysctl::{forwarding_plan, ForwardingPlan, Sysctl, V6Probe};
 pub use crate::vet::vet_table;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -23,9 +23,8 @@ pub enum Family {
 pub trait EgressPort: Send + 'static {
     /// What the kernel offers for IPv6.
     fn probe_v6(&mut self, device: &str) -> io::Result<V6Probe>;
-    /// Every device's name, for the per-device values a host-wide switch overwrites.
-    fn devices(&mut self) -> io::Result<Vec<String>>;
     fn read(&mut self, sysctl: &Sysctl) -> io::Result<i64>;
+    /// Writes a per-device switch. A host-wide one is refused: that is set-up's.
     fn write(&mut self, sysctl: &Sysctl, value: i64) -> io::Result<()>;
     /// Asks the firewall's own checker to parse `table` without applying it.
     fn check_table(&mut self, table: &str) -> io::Result<()>;
@@ -40,7 +39,7 @@ pub enum EgressError {
     Render(RulesetError),
     /// The text is not exactly one `table inet citadel_vpn` block of the renderer's shape.
     Malformed(&'static str),
-    /// A v6 prefix on a host without IPv6.
+    /// A v6 prefix on a host that will not forward v6 for the exit's devices.
     V6NotForwarded,
     /// A switch this exit set has changed behind it (writing `ip_forward` resets every
     /// per-device value).
@@ -52,8 +51,11 @@ impl std::fmt::Display for EgressError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             EgressError::V6NotForwarded => f.write_str(
-                "the exit has a v6 prefix but this host has no IPv6 to forward it \
-                 (no /proc/sys/net/ipv6): remove the v6 prefix or enable IPv6",
+                "the exit has a v6 prefix but this kernel will not forward v6 for its devices: it \
+                 has no net.ipv6.conf.<device>.force_forwarding, and net.ipv6.conf.all.forwarding \
+                 is 0. Set-up turns all.forwarding on (with accept_ra=2 on an uplink that takes \
+                 router advertisements, and the table that forwards only the tunnel's v6), or \
+                 remove the v6 prefix",
             ),
             other => write!(f, "{other:?}"),
         }
@@ -92,15 +94,15 @@ pub fn apply_table(port: &mut impl EgressPort, table: &str) -> Result<(), Egress
 /// What an exit's egress needs to stay true; checked on the watch tick.
 pub struct EgressWatch<P: EgressPort> {
     port: Arc<Mutex<P>>,
-    wants: Vec<(Sysctl, Want)>,
+    plan: ForwardingPlan,
 }
 
 impl<P: EgressPort> EgressWatch<P> {
     /// Every switch this exit relies on still has the value it set.
     pub fn check(&self) -> Result<(), EgressError> {
         let mut port = self.port.lock().map_err(|_| poisoned())?;
-        for (sysctl, want) in &self.wants {
-            if !want.holds(port.read(sysctl)?) {
+        for sysctl in self.plan.all() {
+            if port.read(sysctl)? != 1 {
                 return Err(EgressError::ForwardingReset(sysctl.clone()));
             }
         }
@@ -108,30 +110,24 @@ impl<P: EgressPort> EgressWatch<P> {
     }
 }
 
-/// Sets each switch the plan wants, recording the value it replaced. Before the host-wide v6
-/// switch, which overwrites every device's own v6 value, each device's value is recorded too.
+/// Turns on each switch the plan sets, recording the value it replaced, after checking that each
+/// one it requires is on.
 fn set_switches<P: EgressPort>(
     p: &mut P,
-    plan: &[(Sysctl, Want)],
+    plan: &ForwardingPlan,
     changed: &mut Vec<(Sysctl, i64)>,
 ) -> Result<(), EgressError> {
-    for (sysctl, want) in plan {
-        let before = p.read(sysctl)?;
-        let Some(value) = want.target(before) else {
-            continue;
-        };
-        if *sysctl == Sysctl::AllForwardingV6 {
-            for device in p.devices()? {
-                let own = Sysctl::Forwarding {
-                    family: Family::V6,
-                    device,
-                };
-                let was = p.read(&own)?;
-                changed.push((own, was));
-            }
+    for sysctl in &plan.require {
+        if p.read(sysctl)? != 1 {
+            return Err(EgressError::V6NotForwarded);
         }
-        p.write(sysctl, value)?;
-        changed.push((sysctl.clone(), before));
+    }
+    for sysctl in &plan.set {
+        let before = p.read(sysctl)?;
+        if before != 1 {
+            p.write(sysctl, 1)?;
+            changed.push((sysctl.clone(), before));
+        }
     }
     Ok(())
 }
@@ -165,8 +161,8 @@ pub fn add_egress<P: EgressPort>(
         p.probe_v6(tun)?
     } else {
         V6Probe {
-            available: false,
             force_forwarding: false,
+            all_forwarding: false,
         }
     };
     let plan = forwarding_plan(rules, tun, uplink, probe)?;
@@ -185,7 +181,7 @@ pub fn add_egress<P: EgressPort>(
     match result {
         Ok(()) => {
             guard.push("exit egress", undo);
-            Ok(EgressWatch { port, wants: plan })
+            Ok(EgressWatch { port, plan })
         }
         Err(e) => {
             if let Err(undo_err) = undo() {

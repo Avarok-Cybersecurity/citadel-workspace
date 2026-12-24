@@ -79,7 +79,6 @@ fn path(sysctl: &Sysctl) -> io::Result<PathBuf> {
         Sysctl::ForceForwardingV6 { device } => {
             format!("{SYS}/ipv6/conf/{}/force_forwarding", checked(device)?)
         }
-        Sysctl::AcceptRa { device } => format!("{SYS}/ipv6/conf/{}/accept_ra", checked(device)?),
     };
     Ok(PathBuf::from(p))
 }
@@ -89,23 +88,12 @@ const SYS: &str = "/proc/sys/net";
 impl EgressPort for NftEgress {
     fn probe_v6(&mut self, device: &str) -> io::Result<V6Probe> {
         let force = format!("{SYS}/ipv6/conf/{}/force_forwarding", checked(device)?);
+        let all =
+            Path::new(&format!("{SYS}/ipv6")).exists() && self.read(&Sysctl::AllForwardingV6)? == 1;
         Ok(V6Probe {
-            available: Path::new(&format!("{SYS}/ipv6")).exists(),
             force_forwarding: Path::new(&force).exists(),
+            all_forwarding: all,
         })
-    }
-
-    fn devices(&mut self) -> io::Result<Vec<String>> {
-        let mut names = Vec::new();
-        for entry in std::fs::read_dir(format!("{SYS}/ipv6/conf"))? {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            // `all` and `default` are not devices; names the rules could not hold are skipped.
-            if name != "all" && name != "default" && check_name(&name, Platform::Linux).is_ok() {
-                names.push(name);
-            }
-        }
-        names.sort();
-        Ok(names)
     }
 
     fn read(&mut self, sysctl: &Sysctl) -> io::Result<i64> {
@@ -117,9 +105,15 @@ impl EgressPort for NftEgress {
             .map_err(|_| io::Error::other(format!("{} reads {:?}", p.display(), value.trim())))
     }
 
-    // @human-review: the host-wide all.forwarding is written only for an IPv6 exit on a kernel
-    // without force_forwarding, after accept_ra=2 on the uplink; every value is restored exactly.
+    // @human-review: per-device switches only. all.forwarding is set-up's (18-ipv6.md): it is
+    // read and required here, and a write to it is refused.
     fn write(&mut self, sysctl: &Sysctl, value: i64) -> io::Result<()> {
+        if !sysctl.per_device() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "a running exit never writes a host-wide switch",
+            ));
+        }
         std::fs::write(path(sysctl)?, format!("{value}\n"))
     }
 

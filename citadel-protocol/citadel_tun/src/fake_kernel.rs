@@ -1,5 +1,5 @@
 //! The fake kernel of the egress tests: it holds values and records writes; it decides nothing,
-//! except the kernel's own rule that writing all.forwarding writes every device's v6 forwarding.
+//! except that a host-wide switch cannot be written, as the real port refuses it.
 
 use crate::egress::*;
 use crate::sysctl::{Sysctl, V6Probe};
@@ -14,23 +14,16 @@ pub(crate) type Values = Arc<Mutex<HashMap<Sysctl, i64>>>;
 pub(crate) struct FakeKernel {
     pub log: Log,
     pub values: Values,
-    pub v6: V6Probe,
-    pub devices: Vec<String>,
+    pub force_forwarding: bool,
     pub fail_install: bool,
 }
 
 impl FakeKernel {
     pub(crate) fn new(log: Log) -> Self {
-        let v6 = V6Probe {
-            available: true,
-            force_forwarding: false,
-        };
-        let devices = ["citun0", "eth0", "lo"].map(String::from).to_vec();
         Self {
             log,
             values: Default::default(),
-            v6,
-            devices,
+            force_forwarding: false,
             fail_install: false,
         }
     }
@@ -44,34 +37,26 @@ pub(crate) fn label(s: &Sysctl) -> String {
         Sysctl::Forwarding { family, device } => format!("{device} {family:?} forwarding"),
         Sysctl::AllForwardingV6 => "all V6 forwarding".into(),
         Sysctl::ForceForwardingV6 { device } => format!("{device} force_forwarding"),
-        Sysctl::AcceptRa { device } => format!("{device} accept_ra"),
     }
 }
 
 impl EgressPort for FakeKernel {
     fn probe_v6(&mut self, _: &str) -> io::Result<V6Probe> {
-        Ok(self.v6)
-    }
-    fn devices(&mut self) -> io::Result<Vec<String>> {
-        Ok(self.devices.clone())
+        let all_forwarding = self.read(&Sysctl::AllForwardingV6)? == 1;
+        Ok(V6Probe {
+            force_forwarding: self.force_forwarding,
+            all_forwarding,
+        })
     }
     fn read(&mut self, s: &Sysctl) -> io::Result<i64> {
         Ok(*self.values.lock().unwrap().get(s).unwrap_or(&0))
     }
     fn write(&mut self, s: &Sysctl, value: i64) -> io::Result<()> {
-        self.note(format!("{}={value}", label(s)));
-        let mut values = self.values.lock().unwrap();
-        // The kernel's own rule: writing all.forwarding writes every device's v6 forwarding.
-        if *s == Sysctl::AllForwardingV6 {
-            for device in &self.devices {
-                let own = Sysctl::Forwarding {
-                    family: Family::V6,
-                    device: device.clone(),
-                };
-                values.insert(own, value);
-            }
+        if !s.per_device() {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "host-wide"));
         }
-        values.insert(s.clone(), value);
+        self.note(format!("{}={value}", label(s)));
+        self.values.lock().unwrap().insert(s.clone(), value);
         Ok(())
     }
     fn check_table(&mut self, _: &str) -> io::Result<()> {

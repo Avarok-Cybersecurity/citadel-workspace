@@ -158,7 +158,7 @@ async fn an_exit_installs_its_table_and_its_guard_takes_everything_back() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs CAP_NET_ADMIN and nft: CI's Linux VPN job runs it under sudo"]
-async fn a_dual_stack_exit_forwards_v6_and_puts_every_switch_back() {
+async fn a_dual_stack_exit_starts_only_where_v6_forwards_and_writes_nothing_host_wide() {
     let mut rules = exit_rules();
     rules.v6_prefix = Some(IpNet::new("fd00:98::".parse().unwrap(), 64).unwrap());
     let config = OsPackets {
@@ -173,37 +173,27 @@ async fn a_dual_stack_exit_forwards_v6_and_puts_every_switch_back() {
         offload: Offload::Off,
     };
     let read = |p: &str| std::fs::read_to_string(format!("/proc/sys/net/ipv6/conf/{p}")).unwrap();
-    let before = (
-        read("all/forwarding"),
-        read("lo/forwarding"),
-        read("lo/accept_ra"),
-    );
-    let (serve, guard, watch) = exit_serve(
+    let forced = Path::new("/proc/sys/net/ipv6/conf/lo/force_forwarding").exists();
+    let before = (read("all/forwarding"), read("lo/forwarding"));
+    let started = exit_serve(
         config,
         "citunx6",
         &rules,
         "lo",
         NftEgress::new(nft()).unwrap(),
-    )
-    .unwrap();
+    );
+    if !forced && before.0.trim() == "0" {
+        // A kernel without force_forwarding, and set-up has not turned all.forwarding on.
+        assert!(
+            started.is_err(),
+            "a v6 exit started where v6 cannot be forwarded"
+        );
+        assert!(gone("citunx6"), "the refused exit left its device behind");
+        return;
+    }
+    let (serve, guard, watch) = started.unwrap();
     watch.check().unwrap();
-    let forced = Path::new("/proc/sys/net/ipv6/conf/citunx6/force_forwarding").exists();
-    let on = if forced {
-        read("citunx6/force_forwarding")
-    } else {
-        read("all/forwarding")
-    };
-    assert_eq!(
-        on.trim(),
-        "1",
-        "v6 forwarding is on (force_forwarding: {forced})"
-    );
     drop(guard);
-    let after = (
-        read("all/forwarding"),
-        read("lo/forwarding"),
-        read("lo/accept_ra"),
-    );
-    assert_eq!(after, before, "the v6 switches were not put back exactly");
+    assert_eq!((read("all/forwarding"), read("lo/forwarding")), before);
     drop(serve);
 }
