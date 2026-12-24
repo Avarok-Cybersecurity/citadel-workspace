@@ -4,7 +4,7 @@
 //! physical network's address, name or resolver. The granted resolvers are allowed: the DNS row
 //! shows them.
 //!
-//! The requests are `InternalServiceRequest::{GetVpnSettings, SetVpnSettings}`; the answers
+//! The requests are `InternalServiceRequest::{GetVpnSettings, SetVpnSettings, VpnAct}`; the answers
 //! `InternalServiceResponse::{VpnSettings, VpnSettingsFailure}`, and `VpnNotification` when the
 //! tunnel changes; the greeting's field is `ServiceConnectionAccepted::vpn`.
 
@@ -15,6 +15,7 @@ use uuid::Uuid;
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
+pub use crate::vpn_act::{VpnAction, VpnFamilies};
 pub use crate::vpn_status::{VpnFailureReason, VpnState, VpnStatus, VpnStopReason};
 
 /// What this agent's VPN support is: the greeting's field. Absent (`None`) means the agent was
@@ -92,20 +93,10 @@ pub enum VpnProfile {
     MaxThroughput,
 }
 
-/// The consents this account gave on this device (03 §3.7): once per workspace, once per person.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[cfg_attr(feature = "typescript", ts(export))]
-pub struct VpnConsents {
-    /// `identity_digest` of each workspace server whose servers this account agreed to use.
-    #[cfg_attr(feature = "typescript", ts(type = "Array<Array<number>>"))]
-    pub workspaces: Vec<[u8; 32]>,
-    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint>"))]
-    pub people: Vec<u64>,
-}
-
-/// Everything this account chose about VPN on this agent. No `Default`: an account that never
-/// chose is given [`VpnSettings::unchosen`] explicitly by the agent.
+/// Everything this account chose about VPN on this agent, saved whole by `SetVpnSettings`. No
+/// `Default`: an account that never chose is given [`VpnSettings::unchosen`] explicitly by the
+/// agent. Consents are not here: the agent writes them, through `VpnAct`, so a stale window
+/// saving its settings cannot erase one (03 §3.7).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -119,7 +110,6 @@ pub struct VpnSettings {
     pub block_when_dropped: bool,
     pub path: VpnPath,
     pub profile: VpnProfile,
-    pub consents: VpnConsents,
 }
 
 impl VpnSettings {
@@ -134,10 +124,6 @@ impl VpnSettings {
             block_when_dropped: true,
             path: VpnPath::Automatic,
             profile: VpnProfile::Balanced,
-            consents: VpnConsents {
-                workspaces: Vec::new(),
-                people: Vec::new(),
-            },
         }
     }
 }
@@ -174,9 +160,16 @@ pub struct VpnOfferedServer {
     pub source: VpnServerSource,
     pub records: VpnRecords,
     pub online: bool,
+    /// A person's row: this account agreed to use this person's server. Always false for a
+    /// workspace row, whose agreement is `VpnView::workspace_agreed`.
+    pub agreed: bool,
+    /// A workspace row: not on the list this account agreed to. Never picked automatically until
+    /// acknowledged (`VpnAction::AcknowledgeNewServer`; 11, threat 3).
+    pub new_since_agreed: bool,
 }
 
-/// What `GetVpnSettings` and `SetVpnSettings` answer, and what `VpnNotification` carries.
+/// What `GetVpnSettings`, `SetVpnSettings` and `VpnAct` answer, and what `VpnNotification`
+/// carries.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -188,9 +181,14 @@ pub struct VpnView {
     pub status: VpnStatus,
     pub support: VpnSupport,
     pub offered: Vec<VpnOfferedServer>,
+    /// This account agreed to use the servers of this session's workspace, as the agent pinned
+    /// its identity.
+    pub workspace_agreed: bool,
+    /// Which address families the tunnel carries, once one is up; `None` when none is.
+    pub families: Option<VpnFamilies>,
 }
 
-/// The failure answer to either request.
+/// The failure answer to any of the three requests.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]

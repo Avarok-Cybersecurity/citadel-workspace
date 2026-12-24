@@ -35,8 +35,9 @@ pub enum VpnState {
     /// The connection heals; traffic waits.
     Reconnecting {
         attempt: u32,
-        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
-        next_try_ms: u64,
+        /// The delay until the next try, from when this was sent (as
+        /// `SupervisorNotification.next_retry_ms`).
+        next_try_ms: u32,
     },
     /// The server in use stopped; trying the next.
     ChangingServer {
@@ -89,6 +90,8 @@ pub struct VpnStatus {
 pub enum VpnFailureReason {
     /// The request named a session this window is not attached to.
     NotYourSession,
+    /// The agent could not read or store the settings; nothing changed.
+    Unavailable,
     /// This agent was built without VPN.
     NotBuilt,
     NoDevice,

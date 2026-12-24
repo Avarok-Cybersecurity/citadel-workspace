@@ -2,6 +2,6 @@
 import type { VpnFailureReason } from "./VpnFailureReason";
 
 /**
- * The failure answer to either request.
+ * The failure answer to any of the three requests.
  */
 export type VpnFailure = { cid: bigint, request_id: string | null, reason: VpnFailureReason, };

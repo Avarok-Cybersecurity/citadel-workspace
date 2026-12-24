@@ -17,7 +17,7 @@ import { settingsPath } from '@/lib/settings/sections';
 import type { TopologyGraph } from '@/lib/network-path/model';
 import { whyBlocked, type Blocked } from '@/lib/vpn/availability';
 import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from '@/lib/vpn/copy';
-import { describeState, serverLabel, type StateLine, type StateTone, type VpnAction } from '@/lib/vpn/state';
+import { describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
 import { relayName } from '@/lib/vpn/path';
 import { SETTING_BLOCK } from '../setting-row';
 import type { VpnHeld } from './use-vpn';
@@ -62,7 +62,7 @@ function BlockedLine({ blocked }: { blocked: Blocked }): JSX.Element {
   );
 }
 
-const ACTION_LABEL: Readonly<Record<VpnAction, string>> = { 'turn-off': ACTION_COPY.turnOff, cancel: ACTION_COPY.cancel, 'choose-another': ACTION_COPY.chooseAnother, 'try-again': ACTION_COPY.tryAgain };
+const ACTION_LABEL: Readonly<Record<StateAction, string>> = { 'turn-off': ACTION_COPY.turnOff, cancel: ACTION_COPY.cancel, 'choose-another': ACTION_COPY.chooseAnother, 'try-again': ACTION_COPY.tryAgain };
 
 export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onEnabled, onChooseAnother }: Props): JSX.Element {
   const { state } = view.status;
@@ -75,7 +75,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onE
   const server: string = serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer;
   // Announced once per state, without the ticking figures.
   const announced: string = line.pill === null ? STATE_COPY.announce(STATE_COPY.off, null) : STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
-  const act = (action: VpnAction): void => {
+  const act = (action: StateAction): void => {
     if (action === 'choose-another') onChooseAnother();
     else onEnabled(action === 'try-again');
   };
@@ -97,7 +97,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onE
       </div>
       {line.actions.length > 0 && (
         <div className="flex flex-wrap gap-[8px]">
-          {line.actions.map((a: VpnAction): JSX.Element => (
+          {line.actions.map((a: StateAction): JSX.Element => (
             <Button key={a} type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" disabled={held.saving} onClick={(): void => act(a)}>{ACTION_LABEL[a]}</Button>
           ))}
         </div>

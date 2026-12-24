@@ -8,14 +8,14 @@
 import type { VpnOfferedServer, VpnState, VpnStatus } from 'citadel-internal-service-wasm-client';
 import { STATE_COPY, STOP_COPY, VPN_COPY } from './copy';
 
-export type VpnAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again';
+export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again';
 export type StateTone = 'neutral' | 'good' | 'warn' | 'bad';
 
 export interface StateLine {
   pill: string | null;
   tone: StateTone;
   sentence: string | null;
-  actions: readonly VpnAction[];
+  actions: readonly StateAction[];
 }
 
 export interface StateContext {
@@ -42,7 +42,7 @@ function clock(totalSeconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const line = (pill: string | null, tone: StateTone, sentence: string | null, actions: readonly VpnAction[] = []): StateLine => ({ pill, tone, sentence, actions });
+const line = (pill: string | null, tone: StateTone, sentence: string | null, actions: readonly StateAction[] = []): StateLine => ({ pill, tone, sentence, actions });
 
 export function describeState(status: VpnStatus, offered: readonly VpnOfferedServer[], ctx: StateContext): StateLine {
   const server: string = serverLabel(offered, status.server) ?? VPN_COPY.aServer;

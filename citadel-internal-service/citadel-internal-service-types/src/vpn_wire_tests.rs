@@ -13,10 +13,6 @@ fn settings() -> VpnSettings {
         block_when_dropped: true,
         path: VpnPath::Automatic,
         profile: VpnProfile::Balanced,
-        consents: VpnConsents {
-            workspaces: vec![[7; 32]],
-            people: vec![42],
-        },
     }
 }
 
@@ -46,7 +42,11 @@ fn the_view_round_trips_as_the_page_reads_it() {
             source: VpnServerSource::Workspace,
             records: VpnRecords::Connections { days: 30 },
             online: true,
+            agreed: false,
+            new_since_agreed: true,
         }],
+        workspace_agreed: true,
+        families: Some(VpnFamilies::Ipv4WithIpv6Blocked),
     };
     let json = serde_json::to_string(&view).unwrap();
     assert_eq!(serde_json::from_str::<VpnView>(&json).unwrap(), view);
@@ -109,4 +109,29 @@ fn the_greeting_says_what_vpn_support_this_agent_has() {
     json.as_object_mut().unwrap().remove("vpn");
     let older: crate::ServiceConnectionAccepted = serde_json::from_value(json).unwrap();
     assert_eq!(older.vpn, None, "an agent that does not say has no VPN");
+}
+
+#[test]
+fn an_action_is_a_session_request_and_round_trips() {
+    for action in [
+        VpnAction::Pause { seconds: 300 },
+        VpnAction::Resume,
+        VpnAction::ContinueDespiteOverlap,
+        VpnAction::PrepareHelper,
+        VpnAction::AgreeWorkspace,
+        VpnAction::WithdrawWorkspace,
+        VpnAction::AgreePerson { cid: 3 },
+        VpnAction::WithdrawPerson { cid: 3 },
+        VpnAction::AcknowledgeNewServer { cid: 5 },
+    ] {
+        let act = crate::InternalServiceRequest::VpnAct {
+            request_id: Uuid::nil(),
+            cid: 1,
+            action,
+        };
+        let json = serde_json::to_string(&act).unwrap();
+        let back: crate::InternalServiceRequest = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.session_cid(), Some(1));
+        assert_eq!(serde_json::to_string(&back).unwrap(), json);
+    }
 }

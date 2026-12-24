@@ -9,8 +9,8 @@ import { connectedView } from './vpn-view-fixtures';
 // The sample network's peers stand in for servers: Alex is reached directly, Priya through Jordan, a volunteer.
 const graph: TopologyGraph = toGraph(sampleTopology(1n, 0));
 const OFFERED: VpnOfferedServer[] = [
-  { cid: SAMPLE_CIDS.alex, label: 'Frankfurt', region: 'Germany', source: 'Workspace', records: 'Counts', online: true },
-  { cid: SAMPLE_CIDS.priya, label: 'Lisbon', region: null, source: 'Workspace', records: 'Counts', online: true },
+  { cid: SAMPLE_CIDS.alex, label: 'Frankfurt', region: 'Germany', source: 'Workspace', records: 'Counts', online: true, agreed: false, new_since_agreed: false },
+  { cid: SAMPLE_CIDS.priya, label: 'Lisbon', region: null, source: 'Workspace', records: 'Counts', online: true, agreed: false, new_since_agreed: false },
 ];
 const status = (over: Partial<VpnStatus>): VpnStatus => ({ ...connectedView().status, ...over });
 

@@ -23,13 +23,13 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
   });
 
   it('Reconnecting counts the attempt and the seconds to the next try, rounded up', () => {
-    expect(line({ Reconnecting: { attempt: 3, next_try_ms: 7_200n } })).toEqual({
+    expect(line({ Reconnecting: { attempt: 3, next_try_ms: 7_200 } })).toEqual({
       pill: 'Reconnecting…', tone: 'warn', sentence: 'Reconnecting (attempt 3, next try in 8s). Internet is paused.', actions: ['turn-off'],
     });
   });
 
   it('the next try counts from when the view arrived, not from each render', () => {
-    const at = (nowMs: number): string | null => line({ Reconnecting: { attempt: 2, next_try_ms: 8_000n } }, { receivedAtMs: 1_000_000, nowMs }).sentence;
+    const at = (nowMs: number): string | null => line({ Reconnecting: { attempt: 2, next_try_ms: 8_000 } }, { receivedAtMs: 1_000_000, nowMs }).sentence;
     expect(at(1_000_000)).toContain('next try in 8s');
     expect(at(1_005_000)).toContain('next try in 3s');
     expect(at(1_020_000)).toContain('next try in 0s');
@@ -68,7 +68,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
 
   it('never says "anonymous", "exit node" or "hop"', () => {
     const states: VpnState[] = ['Off', 'WaitingForPermission', 'Connecting', 'Connected', 'Blocked', 'Limited', 'NetworkNeedsSignIn', 'AddressOverlap',
-      { Reconnecting: { attempt: 1, next_try_ms: 1000n } }, { ChangingServer: { next: LISBON.cid } }, { Paused: { until_ms: 0n } },
+      { Reconnecting: { attempt: 1, next_try_ms: 1000 } }, { ChangingServer: { next: LISBON.cid } }, { Paused: { until_ms: 0n } },
       { Stopped: 'NoLongerOffered' }, { Stopped: 'NoDatagramPath' }, { Stopped: 'PathTooNarrow' }, { Stopped: 'NotForYou' }];
     for (const s of states) expect(JSON.stringify(line(s))).not.toMatch(/anonymous|exit node|\bhop\b/i);
   });

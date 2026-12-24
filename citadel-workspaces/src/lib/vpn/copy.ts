@@ -119,6 +119,7 @@ export function failureSentence(reason: VpnFailureReason, workspace: string): st
     case 'NoConsent': return 'Confirm who will handle your traffic first.';
     case 'BadNetwork': return VPN_COPY.networkInvalid;
     case 'TermsNotAccepted': return BLOCKED_COPY.terms;
+    case 'Unavailable': return 'The VPN cannot start on this computer right now. Try again in a moment.';
   }
 }
 

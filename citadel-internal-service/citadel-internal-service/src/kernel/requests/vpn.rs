@@ -1,4 +1,4 @@
-//! `GetVpnSettings` and `SetVpnSettings`: an account's VPN choices on this agent, for the
+//! `GetVpnSettings`, `SetVpnSettings` and `VpnAct`: an account's VPN on this agent, for the
 //! session's own windows only (the ownership gate in `mod.rs` refuses every other window with
 //! [`not_yours`]). An agent built without the `vpn` feature answers `NotBuilt`.
 
@@ -37,6 +37,9 @@ fn ids(request: &InternalServiceRequest) -> (u64, Uuid) {
     match request {
         InternalServiceRequest::GetVpnSettings { request_id, cid }
         | InternalServiceRequest::SetVpnSettings {
+            request_id, cid, ..
+        }
+        | InternalServiceRequest::VpnAct {
             request_id, cid, ..
         } => (*cid, *request_id),
         _ => unreachable!("dispatched by variant"),
