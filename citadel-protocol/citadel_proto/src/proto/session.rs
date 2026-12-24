@@ -2722,11 +2722,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         );
 
         if let Some((header, _)) = packet.parse() {
-            // Streaming packets, and VPN frames when this build takes them; keep-alives end here.
-            let vpn = cfg!(feature = "vpn") && header.cmd_aux == packet_flags::cmd::aux::udp::VPN;
-            if header.cmd_aux != packet_flags::cmd::aux::udp::STREAM && !vpn {
+            let Some(vpn) = packet_processor::udp_packet::delivered(header.cmd_aux) else {
                 return Ok(());
-            }
+            };
 
             let hr_version = header.entropy_bank_version.get();
             let mut endpoint_cid_info = None;
