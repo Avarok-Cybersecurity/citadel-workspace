@@ -33,7 +33,7 @@ describe('the dialog says why there are no relays', () => {
 
   it('none configured, and a refusal, each with the workspace\'s words', () => {
     expect(text(NO_RELAYS, { kind: 'not_configured', reason: 'no relay configured', atMs: NOW_MS - 180_000 }))
-      .toBe('Relays unavailable: none configured for this workspace (no relay configured, 3 min ago)');
+      .toBe('Relays unavailable: the workspace offers none (no relay configured, 3 min ago)');
     expect(text(NO_RELAYS, { kind: 'refused', reason: 'not a member', atMs: NOW_MS }))
       .toBe('Relays unavailable: the workspace refused the request (not a member, 0 s ago)');
   });

@@ -27,7 +27,7 @@ export function whyNoRelays(lookup: RelayLookup, nowMs: number): string | null {
   const when: string = ago(lookup.atMs, nowMs);
   switch (lookup.kind) {
     case 'given': return lookup.count === 0 ? `the workspace sent an empty relay list (${when})` : null;
-    case 'not_configured': return `none configured for this workspace (${lookup.reason}, ${when})`;
+    case 'not_configured': return `the workspace offers none (${lookup.reason}, ${when})`;
     case 'refused': return `the workspace refused the request (${lookup.reason}, ${when})`;
     case 'unreachable':
       if (lookup.cause === 'timed_out') return `relay list could not be fetched (timed out ${when})`;

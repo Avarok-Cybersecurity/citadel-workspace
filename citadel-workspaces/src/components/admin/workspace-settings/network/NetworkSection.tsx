@@ -6,7 +6,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { connectionManager } from '@/lib/connection/service';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
-import { useRelayRtts } from '@/lib/network-path/session-network';
+import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
+import { whyNoRelays } from '@/lib/network-path/relay-availability';
+import { useRelayLookup, useRelayRtts } from '@/lib/network-path/session-network';
 import { citadelRelayViews, type CitadelRelayView } from '@/lib/turn-servers/citadel-relays';
 import { workspaceTurnServersApi } from '@/lib/turn-servers/turn-servers-wire';
 import type { TurnServersApi } from '@/lib/turn-servers/types';
@@ -44,5 +46,6 @@ function useCitadelRelays(cid: bigint | null): readonly CitadelRelayView[] | und
 export function NetworkSection(): JSX.Element {
   const cid: bigint | null = useSessionCid();
   const api: TurnServersApi | null = useMemo((): TurnServersApi | null => (cid === null ? null : workspaceTurnServersApi(cid)), [cid]);
-  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} api={api} />;
+  const lookup: RelayLookup | null = useRelayLookup(cid);
+  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} />;
 }
