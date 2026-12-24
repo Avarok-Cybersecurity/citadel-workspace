@@ -925,6 +925,42 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: rm -rf "$RUNNER_TEMP/work" && python3 ci/consumer_gate.py packaged --crates target/package --toolchain minimum --target wasm32-unknown-unknown --work "$RUNNER_TEMP/work"
 
+  tun_device:
+    name: TUN device and firewall, as root (Linux)
+    needs: [static_gates, clippy]
+    # GitHub-hosted, never the shared Mac: the device tests need CAP_NET_ADMIN (sudo here) and change
+    # host networking (per-device forwarding and an nft table, each restored), which only an
+    # ephemeral runner may.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - id: ready
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: t1-tun-device
+          cache-on-failure: "false"
+          targets: ""
+          components: ""
+          tools: ""
+      - name: nftables
+        run: command -v nft || sudo apt-get install -y nftables
+      - name: The pure tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --locked -p citadel_tun -p citadel_vpn
+      # Built as the runner user; only the test binary runs as root, so nothing under target/ (or the
+      # cache this job saves) becomes root's.
+      - name: The device tests, run as root (real TUN devices and an nft table, each removed by its guard)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          bin=$(cargo test --locked -p citadel_tun --test device --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "device" and .executable != null) | .executable')
+          test -x "$bin"
+          sudo "$bin" --ignored --test-threads=1
+      - name: The profile bench builds (phase 0 runs it on the relay hosts)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo build --locked -p citadel_tun --example tun_profile_bench
+
   # ------------------------------------------------------------------------------------ result
 
   all_checks:
@@ -941,6 +977,7 @@ jobs:
       - docker
       - nat_lab
       - consumers
+      - tun_device
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -18,6 +18,7 @@ members = [
     "citadel_types",
     "citadel_media",
     "citadel_vpn",
+    "citadel_tun",
     "citadel_negotiation",
     "citadel_phrase",
     "citadel_link",
@@ -99,6 +100,7 @@ citadel_link = { path = "./citadel_link", version = "0.15.1" }
 citadel_kv = { path = "./citadel_kv", default-features = false, version = "0.15.1" }
 citadel_media = { path = "./citadel_media", default-features = false, version = "0.15.1" }
 citadel_vpn = { path = "./citadel_vpn", version = "0.15.1" }
+citadel_tun = { path = "./citadel_tun", version = "0.15.1" }
 citadel_identity_digest = { path = "./citadel_identity_digest", version = "0.15.1" }
 netbeam = { path = "./netbeam", default-features = false, version = "0.15.1" }
 firebase-rtdb = { path = "./firebase-rtdb", default-features = false, version = "0.15.1" }

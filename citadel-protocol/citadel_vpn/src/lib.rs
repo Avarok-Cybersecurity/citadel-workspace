@@ -33,6 +33,7 @@ mod plan_check;
 mod plan_tests;
 pub mod ports;
 pub mod ruleset;
+pub mod ruleset_v6;
 
 pub use accept::{accept_list, usable_entry, EntryRefusal, ListRefusal};
 pub use choose::{choose, Choice};
@@ -51,3 +52,4 @@ pub use plan_build::{plan, ClientChoices, PlanBuildError, SendThrough};
 pub use plan_check::PlanError;
 pub use ports::{Packet, PacketSink, PacketSource, Serve};
 pub use ruleset::{ruleset, RulesetError};
+pub use ruleset_v6::{v6_forward_only_tunnel, V6_GUARD_TABLE};
