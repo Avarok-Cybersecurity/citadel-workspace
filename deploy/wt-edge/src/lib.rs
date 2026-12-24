@@ -6,6 +6,7 @@
 pub mod edge;
 pub mod limits;
 pub mod metrics;
+pub mod pair_token;
 pub mod probe;
 pub mod pump;
 pub mod refusal;
