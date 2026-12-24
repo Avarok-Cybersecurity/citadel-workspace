@@ -17,6 +17,10 @@ mod mem;
 mod read_tests;
 
 pub use citadel_vpn;
+/// The OS end of the read pipeline and a Linux exit's `Serve` (docs/plans/vpn/05-os-packets.md,
+/// 07-exit.md). Native only: a page has no device.
+#[cfg(not(target_family = "wasm"))]
+pub use citadel_tun as os;
 pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
 pub use ended::Ended;
 pub use exec::{exec, ClientStream, ExecPolicy};
