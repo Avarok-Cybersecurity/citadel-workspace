@@ -5,7 +5,7 @@
 //! no window is open; only `GetVolunteerSettings` and `SetVolunteerSettings`, from a window
 //! attached to the session, reach them.
 
-use citadel_types::proto::volunteer::VolunteerLimits;
+use citadel_types::proto::volunteer::{VolunteerLimits, VpnRelayLimits};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -23,6 +23,15 @@ pub struct VolunteerMode {
     pub limits: VolunteerLimits,
     /// Forward call audio and video too, which uses more bandwidth.
     pub help_with_calls: bool,
+    /// Also forward VPN traffic for members of this workspace (docs/plans/vpn/08 §8.2). Only
+    /// while `enabled`. A record from before this field reads as off.
+    #[serde(default)]
+    pub vpn_relay: bool,
+    /// The VPN class's own pair, in all and for any one person; each `Unlimited` or a value,
+    /// never missing (08 §8.4). A record from before this field reads as unlimited, the owner's
+    /// default.
+    #[serde(default)]
+    pub vpn_limits: VpnRelayLimits,
 }
 
 impl VolunteerMode {
@@ -31,6 +40,8 @@ impl VolunteerMode {
         enabled: false,
         limits: VolunteerLimits::DEFAULTS,
         help_with_calls: false,
+        vpn_relay: false,
+        vpn_limits: VpnRelayLimits::UNLIMITED,
     };
 }
 
