@@ -105,10 +105,11 @@ describe("TURN usage", () => {
     for (const bad of [-1, 1.5, Number.NaN, "7", undefined]) expect(() => m.turn(bad)).toThrow(/TURN usage/);
   });
 
-  it("counts against the same relay quota as the object's own bytes", () => {
-    expect(relayBytes({ bytes_in: 40e9, turn_bytes: 22.5e9, app_egress_bytes: 0 })).toBe(62.5e9);
-    expect(overageGb(relayBytes({ bytes_in: 40e9, turn_bytes: 22.5e9, app_egress_bytes: 0 }), 60)).toBe(overageGb(62.5e9, 60));
-    expect(() => relayBytes({ bytes_in: 1 })).toThrow(/turn_bytes/);
+  it("counts against the same relay quota as the bytes the node relayed", () => {
+    const period = { bytes_in: 99e9, relayed_p2p_bytes: 40e9, group_fanout_bytes: 0, app_relay_ihttp_bytes: 0, turn_bytes: 22.5e9, app_egress_bytes: 0 };
+    expect(relayBytes(period)).toBe(62.5e9);
+    expect(overageGb(relayBytes(period), 60)).toBe(overageGb(62.5e9, 60));
+    expect(() => relayBytes({ relayed_p2p_bytes: 1 })).toThrow(/group_fanout_bytes/);
   });
 });
 

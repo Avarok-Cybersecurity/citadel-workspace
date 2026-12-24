@@ -243,13 +243,18 @@ export const production = () => JSON.parse(env.PRODUCTION_CONFIG);
  */
 export const productionEnv = (overrides = {}) => ({ ...env, ...production().vars, ...overrides });
 
-/** `bytes` more inbound on the tenant object's meter, through a connection opened and closed for it. */
+/**
+ * `bytes` more relayed through the tenant's node: inbound on its meter, through a connection opened
+ * and closed for it, and counted by the node as P2P traffic it relayed (server-wasm traffic.rs).
+ */
 export const relay = (slug, bytes) =>
   runInDurableObject(tenantObject(slug), (instance) => {
     const id = `injected-${crypto.randomUUID()}`;
     instance.meter.connect(id, Date.now());
     instance.meter.inbound(id, bytes);
     instance.meter.disconnect(id, Date.now());
+    const last = instance.meter.lastTraffic;
+    instance.meter.traffic({ ...last, relayed_p2p_rx: last.relayed_p2p_rx + bytes });
   });
 
 /** The monitor over these tenants only: the suite's D1 holds every other test's tenants too. */
