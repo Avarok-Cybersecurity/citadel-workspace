@@ -34,7 +34,10 @@ it is the part of this that has decades of use, and it costs us one rendered rul
 is that an exit is a Linux node. Decision 2.
 
 The rules are **rendered by a pure function** from the exit's policy and applied by the same
-privileged helper the client uses, through the same journal. A test renders every policy in the
+privileged helper the client uses, through the same journal. On a host that already runs a
+firewall whose policy is drop, the exit's own table can only restrict further: that firewall has
+to admit the tunnel, and the set-up step says so instead of failing in silence
+([14](14-vps-proof-and-benchmarks.md), section 14.2.1, is the worked case). A test renders every policy in the
 fixture set and has the firewall's own checker parse the result.
 
 ## 7.2 NAT or routed
