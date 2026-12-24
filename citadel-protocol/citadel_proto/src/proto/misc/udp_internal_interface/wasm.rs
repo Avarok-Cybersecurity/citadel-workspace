@@ -20,6 +20,8 @@ use std::task::{Context, Poll};
 pub enum UdpSplittableTypes {
     WebRtc(WebRtcDataChannelConnector),
     WebTransport(super::wasm_wt::WasmWtDatagrams),
+    /// The reliable stream, while a heal has left a C2S channel no datagram transport.
+    Stream(super::stream_carried::StreamCarried),
 }
 
 /// Runs `$body` with `$socket` bound to whichever transport `$this` holds.
@@ -28,6 +30,7 @@ macro_rules! each {
         match $this {
             UdpSplittableTypes::WebRtc($socket) => $body,
             UdpSplittableTypes::WebTransport($socket) => $body,
+            UdpSplittableTypes::Stream($socket) => $body,
         }
     };
 }

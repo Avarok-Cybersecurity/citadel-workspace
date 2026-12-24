@@ -621,6 +621,7 @@ pub mod prelude {
         AbortGuard, LinkManagerMode, ManagedLinks, ManagedLinksError, ResponderId, RuntimeClock,
         ServerId, PRODUCTION_LINK_POLICY,
     };
+    pub use crate::proto::misc::datagram_carriage::DatagramCarrier;
     pub use crate::proto::misc::panic_future::ExplicitPanicFuture;
     #[doc(hidden)]
     pub use crate::proto::misc::safe_split_stream;

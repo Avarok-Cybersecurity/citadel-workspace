@@ -1,14 +1,18 @@
 //! The client-server datagram channel follows its link across a heal.
 //!
-//! A channel carried by the link's own transport (its QUIC connection, or its WebTransport
-//! session's datagrams) dies with that transport. A managed link heals onto a new one, and each
-//! end adopts the new stream (`link::swap_cut::adopt`): there [`offer`] hands the new stream's
-//! datagrams to the running channel, which [`drive`] moves onto them. The application's channel
-//! is the same object before and after; what was queued while no transport carried it is dropped
-//! and counted, as when the link is full.
+//! The application holds one channel for the session's life. Its tasks run on one carrier at a
+//! time, and a heal hands them the next (`c2s_rearm`, at each stream a session adopts):
 //!
-//! A channel on a punched socket is not replanted: the punch is not part of the link.
+//! - a channel that began on the link's own datagrams (its QUIC connection, or its WebTransport
+//!   session's) moves onto the new link's, once proven;
+//! - a channel that began on a punched socket moves onto a fresh punch;
+//! - meanwhile, and whenever neither is to be had, it rides the reliable stream, when both ends
+//!   agreed to that in the pre-connect (`udp_over_stream`); and every later heal tries again, so a
+//!   datagram path that returns is taken back.
+//!
+//! With no carrier at all (the stream not agreed), what is sent is dropped and counted.
 
+use super::datagram_carriage::{DatagramCarriage, DatagramCarrier};
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::{DatagramCitadelSocket, UdpSplittableTypes};
 use super::udp_session_tasks::{listen_udp_port, udp_outbound_sender};
@@ -23,59 +27,56 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// Where a session sends the datagrams of each new stream to its running C2S channel.
-pub(crate) type Replants = mpsc::UnboundedSender<UdpSplittableTypes>;
-
-/// Whether `socket` is the link's own transport, so a heal can replace it.
-pub(crate) fn rides_the_link(socket: &UdpSplittableTypes) -> bool {
-    #[cfg(not(target_family = "wasm"))]
-    return matches!(
-        socket,
-        UdpSplittableTypes::Quic(_) | UdpSplittableTypes::WebTransport(_)
-    );
-    #[cfg(target_family = "wasm")]
-    return matches!(socket, UdpSplittableTypes::WebTransport(_));
+/// How a C2S channel began, which decides what a heal moves it onto.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    Link,
+    Punch,
 }
 
-/// On each stream a session adopts: when its C2S channel rides the link, the new stream's own
-/// datagrams go to it. The first stream finds no channel yet, and offers nothing.
-pub(crate) fn offer<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) {
-    let Some(replants) = inner!(session.c2s_datagram_replants).clone() else {
-        return;
-    };
-    let quic = inner_mut!(session.primary_stream_quic_conn)
-        .take()
-        .and_then(|quic| T::quic_udp_channel(quic, session.local_bind_addr));
-    let socket = quic.or_else(|| {
-        inner_mut!(session.primary_stream_datagrams)
-            .take()
-            .map(UdpSplittableTypes::WebTransport)
-    });
-    match socket {
-        Some(socket) => {
-            log::trace!(target: "citadel", "The healed link carries the C2S datagram channel");
-            let _ = replants.send(socket);
-        }
-        None => {
-            log::warn!(target: "citadel", "The healed link carries no datagrams; the C2S channel waits for one that does")
-        }
+/// Where a session sends its running C2S channel each carrier a heal finds.
+#[derive(Clone)]
+pub(crate) struct Replant {
+    pub(crate) carriers: mpsc::UnboundedSender<UdpSplittableTypes>,
+    pub(crate) origin: Origin,
+}
+
+/// How `socket` began a C2S channel; `None` for a transport no C2S channel starts on.
+pub(crate) fn origin_of(socket: &UdpSplittableTypes) -> Option<Origin> {
+    match carrier_of(socket) {
+        DatagramCarrier::Link => Some(Origin::Link),
+        DatagramCarrier::Punched => Some(Origin::Punch),
+        DatagramCarrier::Stream | DatagramCarrier::Nothing => None,
     }
 }
 
-/// What a C2S channel's tasks keep across the transports that carry it.
+pub(crate) fn carrier_of(socket: &UdpSplittableTypes) -> DatagramCarrier {
+    match socket {
+        #[cfg(not(target_family = "wasm"))]
+        UdpSplittableTypes::Quic(_) => DatagramCarrier::Link,
+        #[cfg(not(target_family = "wasm"))]
+        UdpSplittableTypes::Raw(_) => DatagramCarrier::Punched,
+        UdpSplittableTypes::WebTransport(_) => DatagramCarrier::Link,
+        UdpSplittableTypes::WebRtc(_) => DatagramCarrier::Punched,
+        UdpSplittableTypes::Stream(_) => DatagramCarrier::Stream,
+    }
+}
+
+/// What a C2S channel's tasks keep across the carriers that carry it.
 pub(crate) struct Planted<R: Ratchet, T: PlatformOps> {
     pub(crate) session: WeakSession<R, T>,
     pub(crate) accessor: EndpointCryptoAccessor<R>,
     pub(crate) outbound: UnboundedReceiver<UdpQueueItem>,
     pub(crate) dropped: Arc<AtomicU64>,
     pub(crate) backlog: Arc<DatagramBacklog>,
+    pub(crate) carriage: Arc<DatagramCarriage>,
     pub(crate) stopper: oneshot::Receiver<()>,
-    /// `None`: the channel ends with its first transport, as a punched or peer channel does.
-    pub(crate) replants: Option<mpsc::UnboundedReceiver<UdpSplittableTypes>>,
+    /// `None`: the channel ends with its first transport, as a peer channel does.
+    pub(crate) carriers: Option<mpsc::UnboundedReceiver<UdpSplittableTypes>>,
 }
 
-/// Runs the channel on `socket`, sending to `addr`, then on each transport a heal hands it, until it is stopped,
-/// the application drops it, or (with no replants) its transport ends.
+/// Runs the channel on `socket`, sending to `addr`, then on each carrier a heal hands it, until it is stopped, the
+/// application drops it, or (with no carriers) its transport ends.
 pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
     planted: Planted<R, T>,
     mut socket: UdpSplittableTypes,
@@ -87,8 +88,9 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
         mut outbound,
         dropped,
         backlog,
+        carriage,
         mut stopper,
-        mut replants,
+        mut carriers,
     } = planted;
     loop {
         let session = CitadelSession::upgrade_weak(&session)
@@ -101,43 +103,46 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
         let listener = listen_udp_port(session, ip, local.port(), reader, accessor.clone());
         let (d, b) = (dropped.clone(), backlog.clone());
         let sender = udp_outbound_sender(&mut outbound, addr, writer, accessor.clone(), d, b);
-        let replanted = citadel_io::tokio::select! {
+        let moved = citadel_io::tokio::select! {
             res = listener => res.map(|()| None),
             res = sender => res.map(|()| None),
             _ = &mut stopper => return Ok(()),
-            Some(next) = next_replant(&mut replants) => Ok(Some(next)),
+            Some(next) = next_carrier(&mut carriers) => Ok(Some(next)),
         };
-        let Some(waiting) = replants.as_mut() else {
-            return replanted.map(|_| ());
+        let Some(waiting) = carriers.as_mut() else {
+            return moved.map(|_| ());
         };
-        let next = match replanted {
+        let next = match moved {
             Ok(Some(next)) => next,
-            // The transport ended: wait for the heal, dropping (and counting) what is sent meanwhile.
+            // The carrier ended: wait for the next, dropping (and counting) what is sent meanwhile.
             Ok(None) | Err(_) => {
-                let next = wait(waiting, &mut outbound, &mut stopper, &dropped, &backlog).await;
-                match next {
+                carriage.lost();
+                match wait(waiting, &mut outbound, &mut stopper, &dropped, &backlog).await {
                     Some(next) => next,
                     None => return Ok(()),
                 }
             }
         };
+        let max = next.max_datagram_len()?;
+        carriage.moved(carrier_of(&next), max);
+        log::trace!(target: "citadel", "The C2S datagram channel moves onto {:?}", carriage.carrier());
         addr = next.peer_addr();
         socket = next;
     }
 }
 
-async fn next_replant(
-    replants: &mut Option<mpsc::UnboundedReceiver<UdpSplittableTypes>>,
+async fn next_carrier(
+    carriers: &mut Option<mpsc::UnboundedReceiver<UdpSplittableTypes>>,
 ) -> Option<UdpSplittableTypes> {
-    match replants {
-        Some(replants) => replants.recv().await,
+    match carriers {
+        Some(carriers) => carriers.recv().await,
         None => std::future::pending().await,
     }
 }
 
-/// The next transport, or `None` once the channel is stopped or dropped.
+/// The next carrier, or `None` once the channel is stopped or dropped.
 async fn wait(
-    replants: &mut mpsc::UnboundedReceiver<UdpSplittableTypes>,
+    carriers: &mut mpsc::UnboundedReceiver<UdpSplittableTypes>,
     outbound: &mut UnboundedReceiver<UdpQueueItem>,
     stopper: &mut oneshot::Receiver<()>,
     dropped: &AtomicU64,
@@ -145,7 +150,7 @@ async fn wait(
 ) -> Option<UdpSplittableTypes> {
     loop {
         citadel_io::tokio::select! {
-            next = replants.recv() => return next,
+            next = carriers.recv() => return next,
             _ = &mut *stopper => return None,
             item = outbound.recv() => {
                 item?;

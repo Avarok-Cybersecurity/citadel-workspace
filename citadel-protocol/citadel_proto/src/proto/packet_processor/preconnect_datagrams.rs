@@ -14,10 +14,15 @@
 //!
 //! A node from before ignores the value: an older client never says it back, so its server never
 //! mirrors and punches as before; an older server never offers. No version gate is needed.
+//!
+//! Beside it, both ends say [`STREAM_CARRIAGE`] the same way: the server in its SYN_ACK whenever
+//! the client asked for UDP, the client in its SUCCESS when offered. Agreed, a channel left with
+//! no datagram transport by a heal rides the reliable stream until one returns
+//! (`misc::udp_over_stream`). The values are bits; a client says TCP_ONLY alone.
 
 use crate::proto::misc::udp_internal_interface::BrowserEngine;
 use crate::proto::packet::packet_flags::payload_identifiers::do_preconnect::{
-    TCP_ONLY, TRANSPORT_DATAGRAMS,
+    STREAM_CARRIAGE, TCP_ONLY, TRANSPORT_DATAGRAMS,
 };
 use citadel_types::proto::UdpMode;
 
@@ -89,33 +94,51 @@ pub(crate) fn carried_on_link(link_quic: bool, link_webtransport: bool) -> Optio
     })
 }
 
-/// The server's SYN_ACK `algorithm`: whether it offers its session's datagrams.
+/// The server's SYN_ACK `algorithm`: whether it offers its session's datagrams, and that it
+/// carries channel datagrams over the stream.
 pub(crate) fn offer(udp_mode: UdpMode, server_has_session_datagrams: bool) -> u8 {
-    let wanted = WT_DATAGRAMS_BY_DEFAULT && udp_mode == UdpMode::Enabled;
-    match wanted && server_has_session_datagrams {
+    if udp_mode != UdpMode::Enabled {
+        return 0;
+    }
+    let datagrams = match WT_DATAGRAMS_BY_DEFAULT && server_has_session_datagrams {
         true => TRANSPORT_DATAGRAMS,
         false => 0,
-    }
+    };
+    datagrams | STREAM_CARRIAGE
 }
 
 /// The client: whether the server's SYN_ACK `algorithm` offered its session's datagrams.
 pub(crate) fn offered(syn_ack_algorithm: u8) -> bool {
-    syn_ack_algorithm == TRANSPORT_DATAGRAMS
+    syn_ack_algorithm & TRANSPORT_DATAGRAMS != 0
+}
+
+/// Either end: whether the other end's `algorithm` says it carries channel datagrams over the
+/// stream. Never with TCP_ONLY: a client without a channel needs no carriage.
+pub(crate) fn carries_on_stream(algorithm: u8) -> bool {
+    algorithm != TCP_ONLY && algorithm & STREAM_CARRIAGE != 0
 }
 
 /// The client's SUCCESS `algorithm`: no channel, a channel the session's own datagrams carry,
-/// or any other (a QUIC connection, or a punch still to run).
-pub(crate) fn success(has_udp: bool, on_session_datagrams: bool) -> u8 {
-    match (has_udp, on_session_datagrams) {
-        (false, _) => TCP_ONLY,
-        (true, true) => TRANSPORT_DATAGRAMS,
-        (true, false) => 0,
+/// or any other (a QUIC connection, or a punch still to run); with [`STREAM_CARRIAGE`] when the
+/// server offered it.
+pub(crate) fn success(has_udp: bool, on_session_datagrams: bool, on_stream: bool) -> u8 {
+    if !has_udp {
+        return TCP_ONLY;
     }
+    let datagrams = match on_session_datagrams {
+        true => TRANSPORT_DATAGRAMS,
+        false => 0,
+    };
+    let stream = match on_stream {
+        true => STREAM_CARRIAGE,
+        false => 0,
+    };
+    datagrams | stream
 }
 
 /// The server: whether the client's SUCCESS `algorithm` took the session's datagrams.
 pub(crate) fn taken(success_algorithm: u8) -> bool {
-    success_algorithm == TRANSPORT_DATAGRAMS
+    success_algorithm != TCP_ONLY && success_algorithm & TRANSPORT_DATAGRAMS != 0
 }
 
 #[cfg(test)]
@@ -124,8 +147,11 @@ mod tests {
 
     #[test]
     fn the_server_offers_only_what_its_end_has_and_only_when_asked() {
-        assert_eq!(offer(UdpMode::Enabled, true), TRANSPORT_DATAGRAMS);
-        assert_eq!(offer(UdpMode::Enabled, false), 0);
+        assert_eq!(
+            offer(UdpMode::Enabled, true),
+            TRANSPORT_DATAGRAMS | STREAM_CARRIAGE
+        );
+        assert_eq!(offer(UdpMode::Enabled, false), STREAM_CARRIAGE);
         assert_eq!(offer(UdpMode::Disabled, true), 0);
         assert!(offered(offer(UdpMode::Enabled, true)));
         assert!(!offered(offer(UdpMode::Enabled, false)));
@@ -138,6 +164,28 @@ mod tests {
         assert_eq!(carried_on_link(true, true), Some(LinkQuic));
         assert_eq!(carried_on_link(false, true), Some(LinkWebTransport));
         assert_eq!(carried_on_link(false, false), Some(HolePunch));
+    }
+
+    #[test]
+    fn stream_carriage_is_agreed_only_with_a_channel() {
+        let syn_ack = offer(UdpMode::Enabled, false);
+        assert!(carries_on_stream(syn_ack));
+        assert!(!offered(syn_ack));
+        assert_eq!(
+            offer(UdpMode::Disabled, true),
+            0,
+            "no UDP asked: nothing offered"
+        );
+        assert!(carries_on_stream(success(true, false, true)));
+        assert!(!carries_on_stream(success(true, true, false)));
+        assert!(taken(success(true, true, true)));
+        assert_eq!(
+            success(false, true, true),
+            TCP_ONLY,
+            "TCP_ONLY is said alone"
+        );
+        assert!(!carries_on_stream(TCP_ONLY));
+        assert!(!carries_on_stream(0), "an older node says nothing");
     }
 
     #[test]
@@ -169,13 +217,13 @@ mod tests {
 
     #[test]
     fn the_clients_success_names_what_carries_its_channel() {
-        assert_eq!(success(false, false), TCP_ONLY);
-        assert_eq!(success(false, true), TCP_ONLY);
-        assert_eq!(success(true, true), TRANSPORT_DATAGRAMS);
-        assert_eq!(success(true, false), 0);
-        assert!(taken(success(true, true)));
-        assert!(!taken(success(true, false)));
-        assert!(!taken(success(false, true)));
+        assert_eq!(success(false, false, false), TCP_ONLY);
+        assert_eq!(success(false, true, false), TCP_ONLY);
+        assert_eq!(success(true, true, false), TRANSPORT_DATAGRAMS);
+        assert_eq!(success(true, false, false), 0);
+        assert!(taken(success(true, true, false)));
+        assert!(!taken(success(true, false, true)));
+        assert!(!taken(success(false, true, true)));
     }
 
     #[test]

@@ -1,0 +1,99 @@
+//! What carries a datagram channel now, shared by the channel's tasks and its sender: a channel
+//! that follows its link across heals (`udp_replant`) moves between carriers, and its size limit
+//! moves with it.
+
+use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
+
+/// What a datagram channel's datagrams travel on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramCarrier {
+    /// The link's own datagrams: its QUIC connection, or its WebTransport session's.
+    Link,
+    /// A UDP socket punched beside the link (or, between peers, an ICE or WebRTC path).
+    Punched,
+    /// The reliable stream: ordered and lossless, while no datagram transport carries it.
+    Stream,
+    /// Nothing yet: a heal has taken the last carrier, and what is sent is dropped and counted.
+    Nothing,
+}
+
+impl DatagramCarrier {
+    fn from_u8(value: u8) -> Self {
+        match value {
+            0 => Self::Link,
+            1 => Self::Punched,
+            2 => Self::Stream,
+            _ => Self::Nothing,
+        }
+    }
+
+    fn as_u8(self) -> u8 {
+        match self {
+            Self::Link => 0,
+            Self::Punched => 1,
+            Self::Stream => 2,
+            Self::Nothing => 3,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct DatagramCarriage {
+    carrier: AtomicU8,
+    max_datagram_len: AtomicUsize,
+    moves: AtomicU64,
+}
+
+impl DatagramCarriage {
+    pub(crate) fn new(carrier: DatagramCarrier, max_datagram_len: usize) -> Self {
+        Self {
+            carrier: AtomicU8::new(carrier.as_u8()),
+            max_datagram_len: AtomicUsize::new(max_datagram_len),
+            moves: AtomicU64::new(0),
+        }
+    }
+
+    /// The channel moved onto `carrier`, whose datagrams are at most `max_datagram_len`.
+    pub(crate) fn moved(&self, carrier: DatagramCarrier, max_datagram_len: usize) {
+        self.max_datagram_len
+            .store(max_datagram_len, Ordering::Relaxed);
+        self.carrier.store(carrier.as_u8(), Ordering::Relaxed);
+        self.moves.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The channel lost its carrier; its size limit stays until the next one says otherwise.
+    pub(crate) fn lost(&self) {
+        self.carrier
+            .store(DatagramCarrier::Nothing.as_u8(), Ordering::Relaxed);
+    }
+
+    pub(crate) fn carrier(&self) -> DatagramCarrier {
+        DatagramCarrier::from_u8(self.carrier.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn max_datagram_len(&self) -> usize {
+        self.max_datagram_len.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn moves(&self) -> u64 {
+        self.moves.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_move_changes_the_carrier_and_its_limit_and_is_counted() {
+        let carriage = DatagramCarriage::new(DatagramCarrier::Link, 1200);
+        carriage.lost();
+        assert_eq!(carriage.carrier(), DatagramCarrier::Nothing);
+        assert_eq!(carriage.max_datagram_len(), 1200);
+        assert_eq!(carriage.moves(), 0);
+        carriage.moved(DatagramCarrier::Stream, 65_507);
+        assert_eq!(carriage.carrier(), DatagramCarrier::Stream);
+        assert_eq!(carriage.max_datagram_len(), 65_507);
+        assert_eq!(carriage.moves(), 1);
+    }
+}

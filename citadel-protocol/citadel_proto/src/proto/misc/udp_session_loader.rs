@@ -4,6 +4,7 @@
 //! WASM WebRTC DataChannel alike): registers the `UdpChannel` with the state container, hands it
 //! to the application, and spawns the inbound listener + outbound sealer tasks.
 
+use super::datagram_carriage::DatagramCarriage;
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::{DatagramCitadelSocket, UdpSplittableTypes};
 use super::udp_replant;
@@ -55,6 +56,8 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                 .map_err(|err| NetworkError::generic(err.to_string()))?;
             let needs_manual_ka = udp_conn.needs_manual_ka();
             let max_datagram_len = udp_conn.max_datagram_len()?;
+            let carrier = udp_replant::carrier_of(&udp_conn);
+            let carriage = Arc::new(DatagramCarriage::new(carrier, max_datagram_len));
             let dropped = Arc::new(AtomicU64::new(0));
 
             let (outbound_sender_tx, outbound_sender_rx) = unbounded();
@@ -64,7 +67,7 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                 hole_punched_socket,
                 needs_manual_ka,
                 crate::constants::UDP_STREAM_SECURITY_LEVEL,
-                max_datagram_len,
+                carriage.clone(),
                 dropped.clone(),
             );
             let backlog = udp_sender.backlog();
@@ -82,14 +85,17 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
             let sess = CitadelSession::upgrade_weak(&this_weak)
                 .ok_or_else(|| error!(ErrorCode::UdpHdpSessionGone))?;
 
-            let mut replants = None;
+            let mut carriers = None;
             let accessor = match v_target {
                 VirtualConnectionType::LocalGroupServer { session_cid: _ } => {
-                    if udp_replant::rides_the_link(&udp_conn) {
-                        let (replant_tx, replant_rx) =
-                            citadel_io::tokio::sync::mpsc::unbounded_channel();
-                        *inner_mut!(sess.c2s_datagram_replants) = Some(replant_tx);
-                        replants = Some(replant_rx);
+                    if let Some(origin) = udp_replant::origin_of(&udp_conn) {
+                        let (tx, rx) = citadel_io::tokio::sync::mpsc::unbounded_channel();
+                        let replant = udp_replant::Replant {
+                            carriers: tx,
+                            origin,
+                        };
+                        *inner_mut!(sess.c2s_datagram_replants) = Some(replant);
+                        carriers = Some(rx);
                     }
                     let mut state_container = inner_mut_state!(sess.state_container);
                     state_container.udp_primary_outbound_tx = Some(udp_sender.clone());
@@ -174,8 +180,9 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                 outbound: outbound_sender_rx,
                 dropped,
                 backlog,
+                carriage,
                 stopper: stopper_rx,
-                replants,
+                carriers,
             };
             (planted, udp_conn)
         };

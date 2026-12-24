@@ -182,6 +182,12 @@ pub async fn process_raw_packet<R: Ratchet, T: PlatformOps>(
                 super::file_packet::process_file_packet(session, packet, endpoint_cid_info)
             }
 
+            packet_flags::cmd::primary::UDP => crate::proto::misc::udp_over_stream::receive(
+                session,
+                packet,
+                header_entropy_bank_vers,
+            ),
+
             packet_flags::cmd::primary::HOLE_PUNCH => super::hole_punch::process_hole_punch(
                 session,
                 packet,

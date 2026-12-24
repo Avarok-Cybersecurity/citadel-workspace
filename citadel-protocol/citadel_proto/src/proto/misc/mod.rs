@@ -82,6 +82,8 @@ pub(crate) fn io_error_from_anyhow(
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod accept_loop;
+pub(crate) mod c2s_rearm;
+pub mod datagram_carriage;
 pub(crate) mod early_accept;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod hole_punch_crypt;
@@ -140,6 +142,7 @@ mod stream_conformance;
 mod stream_conformance_tests;
 pub(crate) mod threading;
 pub mod udp_internal_interface;
+pub(crate) mod udp_over_stream;
 pub(crate) mod udp_replant;
 pub(crate) mod udp_restored;
 pub(crate) mod udp_session_loader;
