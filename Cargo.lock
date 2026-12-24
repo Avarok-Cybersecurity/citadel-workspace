@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.37"
+version = "0.15.38"
 dependencies = [
  "async-trait",
  "citadel-internal-service",
