@@ -6,7 +6,7 @@
  * Pure: who is asking is the caller's to say (use-admin-standing for a signed-in person).
  */
 export type SettingsSection =
-  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'volunteer' | 'security' | 'advanced'
+  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'vpn' | 'volunteer' | 'security' | 'advanced'
   | 'general' | 'members' | 'network' | 'apps' | 'billing';
 
 export type SettingsGroup = 'you' | 'workspace';
@@ -18,20 +18,30 @@ export interface SectionInfo {
   readonly label: string;
 }
 
-export const SECTIONS: readonly SectionInfo[] = [
-  { id: 'profile', group: 'you', label: 'Profile' },
-  { id: 'appearance', group: 'you', label: 'Appearance' },
-  { id: 'notifications', group: 'you', label: 'Notifications' },
-  { id: 'privacy', group: 'you', label: 'Privacy' },
-  { id: 'volunteer', group: 'you', label: 'Volunteer' },
-  { id: 'security', group: 'you', label: 'Sign-in and devices' },
-  { id: 'advanced', group: 'you', label: 'Advanced' },
-  { id: 'general', group: 'workspace', label: 'General' },
-  { id: 'members', group: 'workspace', label: 'Members and roles' },
-  { id: 'network', group: 'workspace', label: 'Network' },
-  { id: 'apps', group: 'workspace', label: 'Apps' },
-  { id: 'billing', group: 'workspace', label: 'Plan and billing' },
-];
+/**
+ * Every section a build holds. VPN is there only in a build with the VPN flag
+ * (docs/plans/vpn/09-build-flag.md §9.3): off, it has no route either, since a route is a section
+ * this list holds.
+ */
+export function sectionsBuilt(vpn: boolean): readonly SectionInfo[] {
+  return [
+    { id: 'profile', group: 'you', label: 'Profile' },
+    { id: 'appearance', group: 'you', label: 'Appearance' },
+    { id: 'notifications', group: 'you', label: 'Notifications' },
+    { id: 'privacy', group: 'you', label: 'Privacy' },
+    ...(vpn ? [{ id: 'vpn', group: 'you', label: 'VPN' } as const] : []),
+    { id: 'volunteer', group: 'you', label: 'Volunteer' },
+    { id: 'security', group: 'you', label: 'Sign-in and devices' },
+    { id: 'advanced', group: 'you', label: 'Advanced' },
+    { id: 'general', group: 'workspace', label: 'General' },
+    { id: 'members', group: 'workspace', label: 'Members and roles' },
+    { id: 'network', group: 'workspace', label: 'Network' },
+    { id: 'apps', group: 'workspace', label: 'Apps' },
+    { id: 'billing', group: 'workspace', label: 'Plan and billing' },
+  ];
+}
+
+export const SECTIONS: readonly SectionInfo[] = sectionsBuilt(__VPN__);
 
 export interface SettingsStanding {
   /** A session in this tab; false on the first screen, where only the device's settings apply. */
@@ -44,6 +54,8 @@ export interface SettingsStanding {
   readonly managesNetwork: boolean;
   /** A hosted workspace with a plan to manage. */
   readonly offersBilling: boolean;
+  /** The agent's greeting carries VPN support: one built without VPN gets no VPN section. */
+  readonly agentHasVpn: boolean;
 }
 
 function shows(section: SettingsSection, standing: SettingsStanding): boolean {
@@ -52,6 +64,8 @@ function shows(section: SettingsSection, standing: SettingsStanding): boolean {
     case 'profile': return standing.signedIn;
     // Volunteering is an account's choice, kept by the agent for its session.
     case 'volunteer': return standing.signedIn;
+    // A tunnel is an account's, run by an agent that can: the greeting says so, at run time.
+    case 'vpn': return standing.signedIn && standing.agentHasVpn;
     case 'general': return standing.signedIn && standing.isAdmin && standing.canEditWorkspace;
     case 'members': return standing.signedIn && standing.isAdmin;
     case 'network': return standing.signedIn && standing.managesNetwork;
@@ -62,9 +76,14 @@ function shows(section: SettingsSection, standing: SettingsStanding): boolean {
   }
 }
 
-/** The sections this person sees, in order. */
+/** Of `sections`, the ones this person sees, in order. */
+export function shownFrom(sections: readonly SectionInfo[], standing: SettingsStanding): SectionInfo[] {
+  return sections.filter((section: SectionInfo): boolean => shows(section.id, standing));
+}
+
+/** The sections this person sees in this build, in order. */
 export function shownSections(standing: SettingsStanding): SectionInfo[] {
-  return SECTIONS.filter((section: SectionInfo): boolean => shows(section.id, standing));
+  return shownFrom(SECTIONS, standing);
 }
 
 const SIGNED_IN_BASE: string = '/settings';

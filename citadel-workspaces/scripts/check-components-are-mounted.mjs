@@ -55,6 +55,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['MembersAndRoles', 'settings/page/section-panels.tsx lazy-imports it as Members, rendered as <Members /> by SectionPanel'],
   ['AppsSection', 'settings/page/section-panels.tsx lazy-imports it as Apps, rendered as <Apps /> by SectionPanel'],
   ['BillingSection', 'settings/page/section-panels.tsx lazy-imports it as Billing, rendered as <Billing /> by SectionPanel'],
+  ['VpnSection', 'settings/page/section-panels.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> by SectionPanel'],
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.
   ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],
   ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],

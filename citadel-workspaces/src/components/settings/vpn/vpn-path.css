@@ -1,0 +1,12 @@
+/* The VPN path card's links (VpnPathCard.tsx): line colour follows quality as the graph's lines do
+   (network-path.css); dashes flow only at the Full motion tier, which the card decides. */
+.vpn-link { height: 2px; background: hsl(var(--success-emphasis)); }
+.vpn-link.poor { background: hsl(var(--warning-emphasis)); }
+.vpn-link.failed { background: hsl(var(--destructive)); }
+.vpn-link.candidate { background: none; border-top: 2px dashed hsl(var(--muted-foreground) / 0.5); height: 0; }
+.vpn-link.flowing {
+  background: repeating-linear-gradient(90deg, hsl(var(--success-emphasis)) 0 8px, transparent 8px 14px);
+  background-size: 28px 2px;
+  animation: vpn-flow 1.2s linear infinite;
+}
+@keyframes vpn-flow { to { background-position: 28px 0; } }

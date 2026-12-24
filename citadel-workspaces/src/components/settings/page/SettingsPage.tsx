@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { SECTIONS, settingsPath, shownSections, type SectionInfo, type SettingsSection, type SettingsStanding } from '@/lib/settings/sections';
 import { SettingsNav } from './SettingsNav';
+import { BLOCKED_COPY } from '@/lib/vpn/copy';
 import { SectionPanel, sectionSummary } from './section-panels';
 
 interface SettingsPageProps {
@@ -68,7 +69,7 @@ export function SettingsPage({ section, standing, workspaceName }: SettingsPageP
             </>
           ) : (
             <p className="mt-[4px] text-[14px] text-muted-foreground" data-testid="settings-section-unavailable">
-              {asked === undefined ? 'There is no such section. Choose one from the list.' : standing.signedIn
+              {asked === undefined ? 'There is no such section. Choose one from the list.' : __VPN__ && asked.id === 'vpn' && standing.signedIn ? BLOCKED_COPY.notBuilt : standing.signedIn
                 ? `${asked.label} is for people who administer ${workspaceName}. If that is you, it appears once your permissions have loaded.`
                 : `Sign in to a workspace to change ${asked.label.toLowerCase()}.`}
             </p>

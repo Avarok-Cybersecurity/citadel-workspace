@@ -1,0 +1,108 @@
+/**
+ * The first row (10 §10.2–10.4): "VPN" with its sentence and the switch, a state pill beside the
+ * title, one sentence under it and the actions a request carries. Where the switch cannot be used
+ * it is disabled with one reason and at most one way out. State changes are announced once in a
+ * polite live region; a countdown's ticking is not announced. On a phone the switch stays on the
+ * title line and the sentence wraps under (every target sized in px: the root is 14px).
+ */
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { VpnView } from 'citadel-internal-service-wasm-client';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { RELEASES_PAGE } from '@/lib/agent-download';
+import { settingsPath } from '@/lib/settings/sections';
+import type { TopologyGraph } from '@/lib/network-path/model';
+import { whyBlocked, type Blocked } from '@/lib/vpn/availability';
+import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from '@/lib/vpn/copy';
+import { describeState, serverLabel, type StateLine, type StateTone, type VpnAction } from '@/lib/vpn/state';
+import { relayName } from '@/lib/vpn/path';
+import { SETTING_BLOCK } from '../setting-row';
+import type { VpnHeld } from './use-vpn';
+
+interface Props {
+  view: VpnView;
+  held: VpnHeld;
+  workspace: string;
+  managesNetwork: boolean;
+  graph: TopologyGraph | null;
+  onEnabled: (enabled: boolean) => void;
+  onChooseAnother: () => void;
+}
+
+const TONE: Readonly<Record<StateTone, string>> = {
+  neutral: 'bg-muted text-foreground',
+  good: 'bg-success/10 text-success-emphasis',
+  warn: 'bg-warning/10 text-foreground',
+  bad: 'bg-destructive/10 text-destructive',
+};
+const LINK: string = 'inline-flex min-h-[44px] items-center text-sm font-medium text-foreground underline underline-offset-2 md:min-h-[24px]';
+
+/** Seconds tick only while a countdown is shown. */
+function useNow(ticking: boolean): number {
+  const [now, setNow] = useState<number>(Date.now());
+  useEffect((): (() => void) | undefined => {
+    if (!ticking) return undefined;
+    const timer: ReturnType<typeof setInterval> = setInterval((): void => setNow(Date.now()), 1_000);
+    return (): void => clearInterval(timer);
+  }, [ticking]);
+  return ticking ? now : Date.now();
+}
+
+function BlockedLine({ blocked }: { blocked: Blocked }): JSX.Element {
+  return (
+    <div className="space-y-[2px]" data-testid="vpn-blocked">
+      <p className="text-xs text-muted-foreground">{blocked.sentence}</p>
+      {blocked.more !== null && <p className="text-xs text-muted-foreground">{blocked.more}</p>}
+      {blocked.action === 'get-app' && <a className={LINK} href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">{BLOCKED_COPY.noDeviceAction}</a>}
+      {blocked.action === 'open-network' && <Link className={LINK} to={settingsPath('network', true)}>{BLOCKED_COPY.openNetwork}</Link>}
+    </div>
+  );
+}
+
+const ACTION_LABEL: Readonly<Record<VpnAction, string>> = { 'turn-off': ACTION_COPY.turnOff, cancel: ACTION_COPY.cancel, 'choose-another': ACTION_COPY.chooseAnother, 'try-again': ACTION_COPY.tryAgain };
+
+export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onEnabled, onChooseAnother }: Props): JSX.Element {
+  const { state } = view.status;
+  const counting: boolean = typeof state === 'object' && ('Reconnecting' in state || 'Paused' in state);
+  const nowMs: number = useNow(counting);
+  const line: StateLine = describeState(view.status, view.offered, { workspace, nowMs, receivedAtMs: held.receivedAtMs });
+  const blocked: Blocked | null = whyBlocked({ support: view.support, offeredCount: view.offered.length, workspace, managesNetwork, refusal: held.refusal });
+  const refusal: string | null = held.refusal !== null && blocked === null ? failureSentence(held.refusal, workspace) : null;
+  const on: boolean = view.settings.enabled;
+  const server: string = serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer;
+  // Announced once per state, without the ticking figures.
+  const announced: string = line.pill === null ? STATE_COPY.announce(STATE_COPY.off, null) : STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
+  const act = (action: VpnAction): void => {
+    if (action === 'choose-another') onChooseAnother();
+    else onEnabled(action === 'try-again');
+  };
+  return (
+    <div className={SETTING_BLOCK} data-testid="vpn-switch-row" data-on={on}>
+      <div className="flex items-start justify-between gap-[16px]">
+        <div className="min-w-0 space-y-[4px]">
+          <div className="flex flex-wrap items-center gap-[8px]">
+            <Label htmlFor="vpn-switch" className="cursor-pointer font-medium text-foreground">{VPN_COPY.title}</Label>
+            {line.pill !== null && <span data-testid="vpn-pill" className={cn('rounded-full px-[8px] py-[1px] text-xs font-medium tabular-nums', TONE[line.tone])}>{line.pill}</span>}
+          </div>
+          <p className="text-xs text-muted-foreground">{VPN_COPY.what(server)}</p>
+          {line.sentence !== null && <p className="text-sm text-foreground" data-testid="vpn-sentence">{line.sentence}</p>}
+          {held.pathNote !== null && <p className="text-xs text-muted-foreground" data-testid="vpn-path-note">{relayName(graph, held.pathNote.relay)}</p>}
+          {blocked !== null && <BlockedLine blocked={blocked} />}
+          {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}
+        </div>
+        <Switch id="vpn-switch" checked={on} disabled={blocked !== null || held.saving} onCheckedChange={onEnabled} />
+      </div>
+      {line.actions.length > 0 && (
+        <div className="flex flex-wrap gap-[8px]">
+          {line.actions.map((a: VpnAction): JSX.Element => (
+            <Button key={a} type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" disabled={held.saving} onClick={(): void => act(a)}>{ACTION_LABEL[a]}</Button>
+          ))}
+        </div>
+      )}
+      <p role="status" aria-live="polite" className="sr-only">{announced}</p>
+    </div>
+  );
+}
