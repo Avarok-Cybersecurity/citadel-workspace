@@ -78,6 +78,11 @@ jobs:
         run: node --test deploy/wt-edge/datagram-verdict.test.mjs deploy/wt-edge/datagram-page.test.mjs
       # The root lock's playwright, whose browser builds the install below fetches.
       - run: npm ci --no-audit --no-fund
+      # The install script bounds each attempt with GNU `timeout`, which macOS lacks.
+      - if: runner.os == 'macOS'
+        run: |
+          brew install coreutils
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >>"$GITHUB_PATH"
       - uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
