@@ -62,6 +62,7 @@ pub(super) async fn reattach_once<R: Ratchet, T: PlatformOps>(
         session.remote_peer,
         dial.endpoint.clone(),
         &session.session_manager.local_rebinder(),
+        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
     )
     .await
     .map_err(failed(HealFailure::Unreachable))?;
