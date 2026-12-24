@@ -28,10 +28,19 @@ section users
 getent passwd | cut -d: -f1 | sort
 section links
 ip -o link show | awk -F': ' '{print $2}' | sed 's/@.*//' | sort
+section routes
+ip -o route show table all | sort
+ip -o -6 route show table all | sort
+ip rule show
+ip -6 rule show
+section dns
+cat /etc/resolv.conf
+resolvectl dns 2>/dev/null || true
 section proof-paths
 for path in /etc/citadel-vpn-proof /var/lib/citadel-vpn-proof /var/lib/citadel-vpn-proof-setup \
   /usr/local/lib/citadel-vpn-proof /opt/citadel-vpn-proof /usr/local/bin/citadel-vpn-proof-agent \
-  /etc/systemd/system/citadel-vpn-proof.service; do
+  /etc/systemd/system/citadel-vpn-proof.service /etc/systemd/system/citadel-vpn-proof-helper.service \
+  /usr/local/bin/citadel-vpn-proof-helper /var/lib/citadel-vpn-proof-helper /run/citadel-vpn-proof-helper; do
   if [ -e "$path" ] || [ -L "$path" ]; then echo "$path is still there"; fi
 done
 echo "(end)"

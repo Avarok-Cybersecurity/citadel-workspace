@@ -4356,7 +4356,9 @@ jobs:
           inv="$RUNNER_TEMP/proof-inventory.json"
           node --input-type=module -e 'import { proofInventory } from "./deploy/turn/test/vpn-proof-fixture.mjs"; console.log(JSON.stringify(proofInventory()))' > "$inv"
           sudo useradd --system citadel-vpn-proof
-          for id in turn1 turn2; do node deploy/turn/render-vpn-proof.mjs "$id" "$RUNNER_TEMP/proof-$id" --inventory "$inv" --workspace-server proof.staging.example.net:12349; done
+          node deploy/turn/render-vpn-proof.mjs turn1 "$RUNNER_TEMP/proof-turn1" --inventory "$inv" --workspace-server proof.staging.example.net:12349
+          node deploy/turn/render-vpn-proof.mjs turn2 "$RUNNER_TEMP/proof-turn2" --inventory "$inv" --workspace-server proof.staging.example.net:12349 \
+            --targets "$(node --input-type=module -e 'import { TARGETS } from "./deploy/turn/test/vpn-proof-fixture.mjs"; console.log(TARGETS)')"
           sudo ip netns add vpn-proof
           sudo ip netns exec vpn-proof nft --file "$RUNNER_TEMP/turn1/nftables.conf"
           for id in turn1 turn2; do
@@ -4368,6 +4370,17 @@ jobs:
           [ "$tagged" = 7 ] || { echo "::error::expected 7 tagged accepts in inet turn, found $tagged"; exit 1; }
           sudo ip netns exec vpn-proof nft list table inet citadel_vpn_proof | grep -F 'masquerade to :10000-48999 fully-random'
           sudo ip netns delete vpn-proof
+      # §14.2.1 on the wire, in namespaces: a tunnelled client's UDP to a destination port above
+      # 49152 leaves the exit translated into the proof's range and its answer comes back, in both
+      # families, with coturn's rendered table loaded. Then each fix is taken out in turn and the
+      # same exchange must fail in both families: the tunnel's skip of coturn's notrack, and the
+      # proof's masquerade into its own range (deploy/turn/test/netns/vpn-proof-exit.sh).
+      - name: The VPN proof's exit translates a high-port exchange, and fails with either fix out
+        run: |
+          set -euo pipefail
+          for mode in pass untracked nat; do
+            sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-exit.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$mode"
+          done
       - name: The units are valid
         run: |
           set -euo pipefail

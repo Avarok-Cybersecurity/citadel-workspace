@@ -38,13 +38,14 @@ test("begin refuses outside the window and before both dry runs were looked at",
 test("the watch probes both families, and on any failure removes the proof from both hosts itself", () => {
   assert.match(body("probe"), /for family in "" --ipv6/);
   const watch = arm("watch");
-  for (const check of ["probe >", "cpu_ok", "turn_check_ok"]) assert.ok(watch.includes(check), check);
+  for (const check of ["probe >", "cpu_ok", "turn_check_ok", 'on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh scope"']) assert.ok(watch.includes(check), check);
   assert.match(watch, /touch "\$DIR\/stop"\n\s+teardown\n\s+exit 1/);
 });
 
-test("teardown removes the exit then the relay, compares both with step 0, probes, and fails loudly", () => {
+test("begin installs the exit before the client; teardown removes the client first, compares both with step 0, probes, and fails loudly", () => {
+  assert.match(arm("begin"), /for id in "\$EXIT" "\$CLIENT"; do\n\s+say "step 1: install on \$id"/);
   const t = body("teardown");
-  assert.match(t, /for id in "\$EXIT" "\$RELAY"; do\n\s+say "remove from \$id"\n\s+\.\/setup\.sh "\$id" vpn-proof --remove/);
+  assert.match(t, /for id in "\$CLIENT" "\$EXIT"; do\n\s+say "remove from \$id"\n\s+\.\/setup\.sh "\$id" vpn-proof --remove/);
   assert.match(t, /vpn-proof-snapshot\.mjs compare "\$DIR\/\$id-before\.txt" "\$DIR\/\$id-after\.txt" \|\| failed=1/);
   assert.match(t, /probe \|\| failed=1/);
   assert.match(t, /THE HOSTS ARE NOT AS THEY WERE/);

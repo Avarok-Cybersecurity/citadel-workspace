@@ -42,7 +42,7 @@ const set = (family, list) => `{ type ${family}; flags interval; auto-merge; ele
 const nat = `${VPN_PROOF.natMin}-${VPN_PROOF.natMax}`;
 
 /**
- * The proof's own table. Both roles: the agent's own traffic never reaches an inside address
+ * The proof's own table. Both roles (exit and client): the agent's own traffic never reaches an inside address
  * (loopback aside). The exit also: the tunnel forwards to the uplink and nowhere else, never to
  * an inside address or another relay's services, reaches nothing on the host itself, and is
  * translated into ports coturn's raw chain does not mark untracked.
@@ -93,7 +93,7 @@ export function proofTable(entry, servers) {
 }
 
 /**
- * The accepts in coturn's live table, each tagged. The relay needs its port only. The exit also
+ * The accepts in coturn's live table, each tagged. The client needs its port only. The exit also
  * forwards between its tunnel and the uplink (replies only, inward), and takes the tunnel's
  * packets out of `untracked_in`, whose notrack on UDP ports PORTS.turn and the relay range would
  * otherwise keep them from being translated.

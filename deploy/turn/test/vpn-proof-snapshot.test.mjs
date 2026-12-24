@@ -86,3 +86,11 @@ test("the relay's CPU from two readings of /proc/stat, against the 70% stop line
   assert.throws(() => cpuBusy(a, a), /same instant/);
   assert.throws(() => cpuBusy("nope", b), /not \/proc\/stat/);
 });
+
+test("a route the client's tunnel left, or a changed resolver, is a difference; a router advertisement's expiry is not", () => {
+  const routes = (extra = "", expires = "1799sec") =>
+    `### routes\ndefault via 192.0.2.1 dev ens3 proto static\ndefault via fe80::1 dev ens3 proto ra metric 1024 expires ${expires} hoplimit 64 pref medium\n${extra}### dns\nnameserver 127.0.0.53\n`;
+  assert.deepEqual(diffSnapshots(routes(), routes("", "1234sec")), []);
+  assert.deepEqual(diffSnapshots(routes(), routes("9.9.9.9 dev tun0 scope link\n")), [{ section: "routes", sign: "+", line: "9.9.9.9 dev tun0 scope link" }]);
+  assert.equal(diffSnapshots(routes(), routes().replace("127.0.0.53", "9.9.9.9")).length, 2);
+});

@@ -1,15 +1,15 @@
-/** The VPN proof's rendered files: its start-up file, its unit, and that nothing of the relay's changes. */
+/** The VPN proof's rendered files: its start-up files, its units, and that nothing of the relay's changes. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { VPN_PROOF } from "../limits.mjs";
 import { render } from "../render.mjs";
 import { PASSWORD_CREDENTIAL, removalFiles, renderVpnProof, stagingStun, stagingTenantSuffix } from "../render-vpn-proof.mjs";
-import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
+import { proofInventory, TARGETS, WORKSPACE } from "./vpn-proof-fixture.mjs";
 
-const exitFiles = () => renderVpnProof(proofInventory(), "turn1", WORKSPACE);
-const relayFiles = () => renderVpnProof(proofInventory(), "turn2", WORKSPACE);
+const exitFiles = () => renderVpnProof(proofInventory(), "turn1", { workspaceServer: WORKSPACE });
+const clientFiles = () => renderVpnProof(proofInventory(), "turn2", { workspaceServer: WORKSPACE, targets: TARGETS });
 
-test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the two other accounts", () => {
+test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the client's account its only peer", () => {
   const t = exitFiles()["vpn-proof.toml"];
   for (const line of [
     "version = 1",
@@ -17,7 +17,7 @@ test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the
     'username = "vpnproof-turn1"',
     `password_file = "${PASSWORD_CREDENTIAL}"`,
     "udp_port = 7600",
-    'accept = ["vpnproof-turn2", "vpnproof-mac"]',
+    'accept = ["vpnproof-turn2"]',
     "[exit]",
     `device = "${VPN_PROOF.device}"`,
     'uplink = "ens3"',
@@ -28,20 +28,13 @@ test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the
     "bandwidth_kbps_total = 300000",
     'nft = "/usr/sbin/nft"',
   ]) assert.ok(t.split("\n").includes(line), line);
-  assert.doesNotMatch(t, /\[relay\]/);
+  assert.doesNotMatch(t, /\[relay\]|\[client\]/);
   assert.doesNotMatch(t, /password\s*=/, "the password is a credential, never in the file");
 });
 
-test("the relay's start-up file: Volunteer Mode with VPN relay on, and no exit", () => {
-  const t = relayFiles()["vpn-proof.toml"];
-  assert.match(t, /^\[relay\]\nvpn_relay = true\n$/m);
-  assert.match(t, /^accept = \["vpnproof-turn1", "vpnproof-mac"\]$/m);
-  assert.doesNotMatch(t, /\[exit\]|device|uplink/);
-});
-
 test("the unit runs as its own user under CPU, memory and task ceilings; only the exit administers the network", () => {
-  const [exit, relay] = [exitFiles()["citadel-vpn-proof.service"], relayFiles()["citadel-vpn-proof.service"]];
-  for (const u of [exit, relay]) {
+  const [exit, client] = [exitFiles()["citadel-vpn-proof.service"], clientFiles()["citadel-vpn-proof.service"]];
+  for (const u of [exit, client]) {
     for (const line of [`User=${VPN_PROOF.user}`, `CPUQuota=${VPN_PROOF.cpuQuota}`, `MemoryMax=${VPN_PROOF.memoryMax}`, "MemorySwapMax=0", `TasksMax=${VPN_PROOF.tasksMax}`,
       "NoNewPrivileges=yes", "ProtectSystem=strict", "LoadCredential=password:/etc/citadel-vpn-proof/password"]) {
       assert.ok(u.split("\n").includes(line), line);
@@ -55,22 +48,23 @@ test("the unit runs as its own user under CPU, memory and task ceilings; only th
   }
   assert.match(exit, /^AmbientCapabilities=CAP_NET_ADMIN$/m);
   assert.match(exit, /^CapabilityBoundingSet=CAP_NET_ADMIN$/m);
-  assert.match(relay, /^AmbientCapabilities=$/m);
-  assert.match(relay, /^CapabilityBoundingSet=$/m);
+  assert.match(client, /^AmbientCapabilities=$/m);
+  assert.match(client, /^CapabilityBoundingSet=$/m);
+  assert.match(client, /^PrivateDevices=yes$/m, "the client's device is handed to it by its helper");
 });
 
 test("only the exit gets the IPv6 guard; each role is told its port and, for the exit, its uplink", () => {
   assert.ok(exitFiles()["vpn-proof-v6-guard.nft"].includes('meta nfproto ipv6 iifname != "cvpnproof0" oifname != "cvpnproof0" drop'));
-  assert.equal(relayFiles()["vpn-proof-v6-guard.nft"], undefined);
+  assert.equal(clientFiles()["vpn-proof-v6-guard.nft"], undefined);
   assert.match(exitFiles()["vpn-proof.env"], /^ROLE=exit\nPORT=7600\nDEVICE=cvpnproof0\nUPLINK=ens3$/m);
-  assert.match(relayFiles()["vpn-proof.env"], /^ROLE=relay\nPORT=7600\nDEVICE=cvpnproof0\nUPLINK=$/m);
+  assert.match(clientFiles()["vpn-proof.env"], /^ROLE=client\nPORT=7600\nDEVICE=cvpnproof0\nUPLINK=ens3$/m);
 });
 
 test("the proof changes nothing the relay is given: render.mjs is the same with and without it", () => {
   const without = proofInventory();
   for (const s of without.servers) s.vpn_proof = false;
   for (const id of ["turn1", "turn2"]) assert.deepEqual(render(proofInventory(), id), render(without, id));
-  for (const files of [exitFiles(), relayFiles()]) {
+  for (const files of [exitFiles(), clientFiles()]) {
     for (const name of Object.keys(files)) assert.equal(name in render(proofInventory(), "turn1"), false, name);
   }
 });
@@ -78,15 +72,15 @@ test("the proof changes nothing the relay is given: render.mjs is the same with 
 test("nothing is rendered for a server without a role, or before the workspace server is named", () => {
   const i = proofInventory();
   i.servers.push({ ...i.servers[1], id: "turn3", host: "turn3.example.net", ipv4: "192.0.2.13", ipv6: "2001:db8:5:300::13", upgrade_at: "11:00", reboot_at: "12:00", vpn_proof: false });
-  assert.throws(() => renderVpnProof(i, "turn3", WORKSPACE), /no vpn_proof role/);
-  assert.throws(() => renderVpnProof(proofInventory(), "turn1", undefined), /VPN_PROOF_SERVER/);
-  assert.throws(() => renderVpnProof(proofInventory(), "turn1", "unset"), /VPN_PROOF_SERVER/);
+  assert.throws(() => renderVpnProof(i, "turn3", { workspaceServer: WORKSPACE }), /no vpn_proof role/);
+  assert.throws(() => renderVpnProof(proofInventory(), "turn1", { workspaceServer: undefined }), /VPN_PROOF_SERVER/);
+  assert.throws(() => renderVpnProof(proofInventory(), "turn1", { workspaceServer: "unset" }), /VPN_PROOF_SERVER/);
 });
 
 test("removal renders only the env, the same as the install's, and needs no workspace", () => {
   for (const id of ["turn1", "turn2"]) {
     const files = removalFiles(proofInventory(), id);
     assert.deepEqual(Object.keys(files), ["vpn-proof.env"]);
-    assert.equal(files["vpn-proof.env"], renderVpnProof(proofInventory(), id, WORKSPACE)["vpn-proof.env"]);
+    assert.equal(files["vpn-proof.env"], (id === "turn1" ? exitFiles : clientFiles)()["vpn-proof.env"]);
   }
 });

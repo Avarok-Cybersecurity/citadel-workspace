@@ -1,72 +1,93 @@
 # The VPN proof: the run sheet
 
-The steps of `docs/plans/vpn/14` §14.4 as commands, from `deploy/turn` on the Mac. What makes the
-proof a guest on the relays is in README.md, "VPN proof". Nothing here is typed on a host.
+The steps of `docs/plans/vpn/14` §14.4 as commands, for an exit on turn1 and a client on turn2.
+What makes the proof a guest on the relays is in README.md, "VPN proof".
 
 ## Before the day
 
 | Needed | From |
 |---|---|
-| `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` (`-f publish=true`) once the agent's `vpn` feature and its `--vpn-startup` file are in |
-| `VPN_PROOF_SERVER=<host>:<port>` in the operator's environment, never committed | the staging workspace the three accounts live in (its details are the operator's, in 0600 files) |
-| The accounts `vpnproof-turn1`, `vpnproof-turn2`, `vpnproof-mac` created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
+| `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256`, `helper_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` (`-f publish=true`) once the agent's `vpn` feature, its `--vpn-startup` file with `[client]`, and the helper's `--socket` are in |
+| `VPN_PROOF_SERVER=<host>:<port>` in the operator's environment, never committed | the staging workspace the two accounts live in (its details are the operator's, in 0600 files) |
+| The accounts `vpnproof-turn1` (the exit) and `vpnproof-turn2` (the client) created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
+| `VPN_PROOF_TARGETS=<a>,<b>,...`: the literal addresses of a public dual-stack iperf3 server and a STUN server on UDP 3478, picked on the day; the granted resolvers are always added | the operator. `setup.sh` refuses private, documentation and relay addresses; the client's install refuses any that is turn2's own resolver or an SSH peer of it |
 | `TURN_SECRET_TURN1`, `TURN_SECRET_TURN2` | the same as for `probe/cli.mjs` |
-| The exit's `uplink` in `inventory.json` right | the dry run refuses when the default route leaves by another device |
-| A third machine with a public IPv4 and IPv6 address, outside both relays, running `probe/udp-echo.py serve <port> <seconds>` on a port above 49152 and `iperf3 -s`; or, until one exists, the public endpoints below, with what they leave unproven written in the record | the owner; the proof forwards nothing to the relays' own addresses, so neither relay can be the far end |
-| The Mac's agent built with `vpn`, signed in as `vpnproof-mac` | the client lanes |
+| Both hosts' `uplink` in `inventory.json` right | the dry run refuses when the default route leaves by another device |
+
+There is no third machine (the owner's decision) and no Mac in the run: **the client is turn2**,
+its agent the unprivileged proof user, its tunnel opened by the proof's own helper. The tunnel
+carries host routes to the targets and nothing else: no default route, no DNS change, so coturn,
+the edge, SSH and turn2's own lookups stay on its physical interface. The install checks that
+once the tunnel is up, and the watch checks it every 30 s. Two things move to CI instead, in
+network namespaces: a destination port above 49152 through the exit, each fix shown needed
+(`test/netns/vpn-proof-exit.sh`); and the hop through a VPN relay, with the relay switched off
+(see "What the run cannot show" below).
 
 Pick a directory outside the repository for the run's files: they hold addresses. Below, `$RUN`.
+Commands "on turn2" are typed in a login to turn2 (`ssh` as for `setup.sh`), as root where they
+capture; everything else is from `deploy/turn` on this machine.
 
 **Rules for the whole run.** It starts only inside `vpn_proof_window` (`./vpn-proof-run.sh window`).
 No `setup.sh relay`, `wt` or `reboot` on either host until step 8 is done (`setup.sh` refuses them
 while the proof is installed). The relays are probed on IPv4 and IPv6 before, every 30 s during
-(the watch), and after. Any failed probe, either host's CPU above 70%, or a failing TURN check, and
-the watch removes the proof from both hosts by itself. Keep `npx wrangler tail` running in
-`deploy/tenant-worker` (it reads, it changes nothing): a `[turn] ALARM` line is a stop too, and is
-`./vpn-proof-run.sh end $RUN` at once.
+(the watch), and after. Any failed probe, either host's CPU above 70%, a client route outside its
+targets, or a failing TURN check, and the watch removes the proof from both hosts by itself. Keep
+`npx wrangler tail` running in `deploy/tenant-worker` (it reads, it changes nothing): a
+`[turn] ALARM` line is a stop too, and is `./vpn-proof-run.sh end $RUN` at once.
 
 ## The steps
 
 | Step | Command | Passes when |
 |---|---|---|
-| look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | every file, command and switch in both dry runs is expected; nothing names coturn or the edge |
-| 0, 1 | `./vpn-proof-run.sh begin $RUN` | it snapshotted both hosts, probed both families, installed the relay then the exit, probed again, and started the watch (`$RUN/watch.log`) |
-| 2 | Mac: switch on, direct to turn1 | pages load; `curl -4 https://ifconfig.co` and `curl -6 https://ifconfig.co` answer turn1's addresses; `dig +short whoami.ds.akahelp.net TXT` names the granted resolver |
-| 2a | `python3 probe/udp-echo.py send <third> <port above 49152>`; then `nc -u -p 50000 <third> <echo port>` | both exchanges come back. Each was shown failing once with its fix out (below) |
-| 3 | the leak suite, below | nothing but the allowed traffic on the physical interface |
-| 4 | Mac: pin the path through turn2 | the path card shows the relay; turn2's counters rise; a transfer continues |
-| 5 | turn2: VPN relay off, mid-transfer | frames dropped with the reason; the Mac fails over to direct; the UI says so |
+| look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | every file, command and switch in both dry runs is expected; nothing names coturn or the edge; turn2's routes are the targets only |
+| 0, 1 | `./vpn-proof-run.sh begin $RUN` | it snapshotted both hosts, probed both families, installed the exit then the client, the client's scope check passed, it probed again, and started the watch (`$RUN/watch.log`) |
+| 2 | on turn2: `ip route get <each target>` and `curl -4`/`curl -6 --resolve` to the iperf3 server's address; `resolvectl status` unchanged | each target leaves by the tunnel's device; turn1's addresses are the ones the far end sees (the iperf3 server's own report); turn2's DNS settings are as in the step 0 snapshot |
+| 2a | on turn2, the STUN binding and the source-port-50000 `dig` below | both families answer through the tunnel. Each was shown failing once with its fix out (below); the port-above-49152 case is CI's |
+| 3 | the leak suite, below | on turn2's physical interface, nothing to a target except inside the carrier to turn1 |
+| 4, 5 | the one-relay hop and the relay switched off | not on these hosts: CI's (below) |
 | 6 | the benchmarks, below | every cell recorded; the watch's probes green between runs |
-| 7 | chaos: `./vpn-proof-run.sh unit $RUN turn1 restart`, then `turn2`; kill the Mac's agent with the kill switch on, then off; sleep and wake the Mac; change its network | each ends as `docs/plans/vpn/12` says |
-| 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed both, and **the before/after comparison of both hosts is empty**; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
+| 7 | chaos: `./vpn-proof-run.sh unit $RUN turn1 restart`, then `turn2`; on turn2 `systemctl kill citadel-vpn-proof` (the agent gone: on_agent_gone = restore) and `systemctl restart citadel-vpn-proof-helper` | each ends as `docs/plans/vpn/12` says, and after each the watch's scope check is green again or has stopped the run |
+| 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed the client then the exit, and **the before/after comparison of both hosts is empty**, routes and DNS included; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
 
 **2a's negative controls**, on the exit, each put back before going on and the step repeated
 green afterwards (`$RUN/controls.log` keeps when):
 
-- `./vpn-proof-run.sh control $RUN untracked remove`: the high-destination-port echo must fail;
-  then `... untracked restore`;
-- `./vpn-proof-run.sh control $RUN nat remove`: the agent's own masquerade keeps the Mac's source
-  port, so the exchange from port 50000 must fail; then `... nat restore`.
+- `./vpn-proof-run.sh control $RUN untracked remove`: the STUN binding (destination 3478, in the
+  same untracked set as 49152-65535) must fail in both families; then `... untracked restore`;
+- `./vpn-proof-run.sh control $RUN nat remove`: the agent's own masquerade keeps the client's source
+  port, so the `dig` from port 50000 must fail; then `... nat restore`.
+
+The two checks, on turn2 (the client's install put the script there), each target address of the
+right kind:
+
+    python3 /usr/local/lib/citadel-vpn-proof/vpn-proof-udp.py stun <STUN server, IPv4>   # and its IPv6
+    python3 /usr/local/lib/citadel-vpn-proof/vpn-proof-udp.py dns 9.9.9.9                # and 2620:fe::fe
+
+`stun` sends to destination port 3478, which coturn's raw chain marks untracked like 49152-65535;
+`dns` sends from source port 50000, so the answer comes back to a port in that set unless the exit
+translated it into its own range.
 
 ## The leak suite (step 3)
 
-On the Mac, for the whole of each moment, capture the physical interface (not the tunnel's):
+On turn2, for the whole of each moment, capture its physical interface (not the tunnel's):
 
-    sudo tcpdump -i en0 -w $RUN/leak-<moment>.pcap
+    tcpdump -i <uplink> -w /root/leak-<moment>.pcap 'not port 22'
 
-with canaries running: `curl -4` and `curl -6` to a canary host, `dig @<canary resolver>`, and a
-UDP probe sent from the physical address the way WebRTC does (`nc -u -s <en0 address> <canary> 3478`).
-Allowed on the physical interface: the agent's own servers (the staging workspace and the two
-relays), address configuration (DHCP, router solicitations and advertisements, neighbour
-discovery), and the local network when that option is on. **Anything else fails**, in each of:
+with canaries running on turn2 as the proof's user: `curl -4` and `curl -6` to each target,
+`dig @9.9.9.9` and `dig @2620:fe::fe`. Allowed to a target on the physical interface: **nothing**;
+its traffic must appear only as the carrier between turn2 and turn1 on the proof's UDP port.
+Everything else on the interface is the relay's own (coturn, the edge, the workspace, address
+configuration) and is not judged. Each of:
 
-1. steady state; 2. while connecting; 3. the user turns it off; 4. the agent is killed; 5. the
-helper is killed; 6. the link is cut and returns; 7. a second network appears and becomes the
-default; 8. sleep and wake (link down and up); 9. the exit stops answering
-(`./vpn-proof-run.sh unit $RUN turn1 stop`, then `start`); 10. fail-over to another exit (with only one test exit, recorded as not covered).
+1. steady state; 2. while connecting (`./vpn-proof-run.sh unit $RUN turn2 restart`); 3. the agent
+stopped; 4. the agent killed; 5. the helper killed; 6. the exit stops answering
+(`./vpn-proof-run.sh unit $RUN turn1 stop`, then `start`). The link cut, a second network, sleep
+and wake, and fail-over to another exit are a desktop's moments: recorded as not covered here.
 
-Judge each capture by its destinations: `tshark -r leak-<moment>.pcap -T fields -e ip.dst -e ipv6.dst | sort -u`,
-against the allowed list. Record pass or fail per moment, never the addresses.
+Judge each capture on turn2: `tshark -r /root/leak-<moment>.pcap -T fields -e ip.dst -e ipv6.dst | sort -u`
+must not contain a target. Delete the captures before step 8 (`rm /root/leak-*.pcap`): the
+snapshot does not look at /root, so this is the operator's to do. Record pass or fail per moment,
+never the addresses.
 
 ## The benchmarks (step 6)
 
@@ -79,39 +100,31 @@ Each run at most a minute. The watch keeps probing; a stop removes everything, a
     ./vpn-proof-run.sh bench $RUN turn1 max      off 30 1200
     ./vpn-proof-run.sh bench $RUN turn1 max      on  30 1200
 
-and the same for turn2, which is the "host 2 as a client" row. Each appends one JSON line to
-`$RUN/bench.jsonl`: packets and Mbit/s each way, CPU as a share of one core, peak memory, drops.
+and the same for turn2. Each appends one JSON line to `$RUN/bench.jsonl`: packets and Mbit/s each
+way, CPU as a share of one core, peak memory, drops.
 
-**Through the tunnel**, from the Mac, direct and pinned through turn2, Balanced then MaxThroughput:
+**Through the tunnel**, on turn2 against the public iperf3 server (its address is a target):
 
-    iperf3 -c <third> -t 30            # one stream
-    iperf3 -c <third> -t 30 -P 8       # eight
-    iperf3 -c <third> -t 30 -R         # download
-    iperf3 -c <third> -u -b 100M -t 30 # and 200M, 290M: loss at each rate
+    iperf3 -c <server> -t 30            # one stream
+    iperf3 -c <server> -t 30 -P 8       # eight
+    iperf3 -c <server> -t 30 -R         # download
 
-Retransmissions are iperf3's `Retr` column and, on the sender, the kernel's own counter before and
-after (`nstat -az TcpRetransSegs` on Linux, `netstat -s -p tcp | grep retransmitted` on the Mac).
-Added delay: `ping -c 100` to the third machine through the tunnel minus the same without it, median
-and 99th percentile. **Every cell has a baseline**: the same transfer on the same path with the
-tunnel off. The exit's own cap is 300 Mbit/s, so no figure above it is expected here.
+if iperf3 is already on turn2; nothing is installed for the proof. Without it, `curl -o /dev/null
+-w '%{speed_download}'` of a large file from a target address over HTTPS is the download figure,
+recorded as such. Retransmissions: `nstat -az TcpRetransSegs` before and after. Added delay:
+`ping -c 100` to the server through the tunnel against the same from turn1 directly, median and 99th
+percentile. **Every cell has a baseline**: the same transfer from turn1 itself, tunnel not involved.
+The exit's own cap is 300 Mbit/s, so no figure above it is expected.
 
-## Without a third machine
+## What the run cannot show, and where it is shown instead
 
-Public dual-stack endpoints stand in where they can. Each run through the tunnel, from the Mac,
-and once more with the tunnel off as the baseline. What each **cannot** prove goes in the record.
-
-| Instead of | Public stand-in | Proves | Cannot prove |
-|---|---|---|---|
-| 2a, the high-port echo | a STUN binding to a public STUN server on UDP 3478 over both families, below (for example `stun.cloudflare.com`; the tunnel-off baseline shows it answers on both) | the tunnel skips coturn's untracked set: 3478 is in the same set as 49152-65535 and the skip is one rule for all of it, so the `untracked remove` control must make it fail | a destination port **in 49152-65535** itself: no public service listens there. The set's membership is the relay's own rendered rule, checked in CI, not on the wire |
-| 2a, the source-port-50000 exchange | `dig -b 0.0.0.0#50000 @9.9.9.9 example.com` and `dig -b ::#50000 @2620:fe::fe example.com` (the granted resolvers) | the masquerade into the proof's own range: without it the answer returns to port 50000, inside the untracked set, and is lost; the `nat remove` control must make it fail | nothing more than the echo would: this one is a full stand-in |
-| 6, iperf3 through the tunnel | a public iperf3 server that answers on both families (pick one from a current public list on the day; most take one test at a time) | TCP throughput, one stream and eight, both directions, against the same server with the tunnel off | figures near the exit's 300 Mbit/s cap: the server is shared and often slower than that, so a low figure may be the server's. UDP loss rates (`-u`), which most public servers refuse or limit |
-| 6, added delay | `ping -c 100` to the same iperf3 server, or to the resolvers | median and 99th percentile added delay | nothing more: a full stand-in |
-
-The STUN binding, from `deploy/turn` on the Mac (it prints only whether each family answered):
-
-    node --input-type=module -e 'import { resolve, udpPeer } from "./probe/links-node.mjs";
-      for (const family of [4, 6]) { const p = await udpPeer({ family, stun: { ip: await resolve(process.argv[1], family), port: 3478 }, port: 0, timeoutMs: 5000 });
-        console.log(`IPv${family}`, await p.publicAddress().then(() => "answered", (e) => e.message)); p.close(); }' stun.cloudflare.com
+| Not on these hosts | Why | Where instead |
+|---|---|---|
+| A destination port in 49152-65535 through the exit | no public service listens there | CI, `test/netns/vpn-proof-exit.sh`: with coturn's rendered table, the exchange leaves translated into 10000-48999 and comes back, both families; fails with the notrack skip out, and with the proof's range out |
+| The one-relay hop, and the VPN relay switched off mid-transfer | the proof has two hosts, an exit and a client | a namespace test of three vpn-built agents (client, relay, exit): not yet written, since it needs the agent with `vpn` in CI |
+| UDP loss at set rates (`iperf3 -u`) | public servers refuse or limit it | not shown: recorded as not covered |
+| Throughput near the 300 Mbit/s cap | a public server is shared and often slower | recorded with the server's own baseline beside it |
+| A desktop's moments (link cut, second network, sleep, fail-over) | a relay is not a desktop | the client lanes' own tests |
 
 ## The record
 

@@ -12,13 +12,13 @@ const withPort = (port, id = "turn1") => {
   return i;
 };
 
-test("a valid proof inventory names one exit and one relay, each with its own account", () => {
-  const { exit, relay } = proofServers(readVpnProof(proofInventory()));
+test("a valid proof inventory names one exit and one client, each with its own account and only the other as a peer", () => {
+  const { exit, client } = proofServers(readVpnProof(proofInventory()));
   assert.equal(exit.id, "turn1");
-  assert.equal(relay.id, "turn2");
+  assert.equal(client.id, "turn2");
   assert.equal(exit.username, "vpnproof-turn1");
-  assert.deepEqual(exit.peers, ["vpnproof-turn2", VPN_PROOF.macAccount]);
-  assert.deepEqual(relay.peers, ["vpnproof-turn1", VPN_PROOF.macAccount]);
+  assert.deepEqual(exit.peers, ["vpnproof-turn2"]);
+  assert.deepEqual(client.peers, ["vpnproof-turn1"]);
 });
 
 test("the ephemeral range is read from the sysctl file the relays are given", () => {
@@ -43,14 +43,14 @@ test("the exit's translation range is clear of every port coturn and the edge us
 
 test("an inventory that could misconfigure the proof is refused, naming the field", () => {
   for (const [change, why] of [
-    [(i) => (i.servers[0].vpn_proof.role = "server"), /role is exit or relay/],
+    [(i) => (i.servers[0].vpn_proof.role = "relay"), /role is exit or client/],
     [(i) => (i.servers[0].vpn_proof.uplink = "ens3\" accept"), /uplink/],
     [(i) => delete i.servers[0].vpn_proof.uplink, /uplink/],
-    [(i) => (i.servers[1].vpn_proof.uplink = "ens3"), /unknown field uplink/],
+    [(i) => delete i.servers[1].vpn_proof.uplink, /uplink/],
     [(i) => (i.servers[0].vpn_proof.extra = 1), /unknown field extra/],
     [(i) => delete i.servers[0].vpn_proof, /vpn_proof is false or/],
-    [(i) => (i.servers[1].vpn_proof = { role: "exit", port: 7601, uplink: "ens3" }), /one exit and one relay/],
-    [(i) => (i.servers[1].vpn_proof = false), /one exit and one relay/],
+    [(i) => (i.servers[1].vpn_proof = { role: "exit", port: 7601, uplink: "ens3" }), /one exit and one client/],
+    [(i) => (i.servers[1].vpn_proof = false), /one exit and one client/],
     [(i) => (i.vpn_proof_server = "proof.example.net:12349"), /vpn_proof_server is never committed/],
     [(i) => (i.servers[0].vpn_proof.port = 7600.5), /vpn_proof\.port/],
   ]) {

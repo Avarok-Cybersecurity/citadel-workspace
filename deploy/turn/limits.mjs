@@ -61,7 +61,7 @@ export const WT = {
 
 /**
  * The pre-deploy VPN proof (docs/plans/vpn/14; README.md "VPN proof"), a guest on two relays for an
- * hour. Its UDP port is per server in inventory.json; vpn-proof-inventory.mjs keeps it clear of
+ * hour: an exit on one, a client on the other. Its UDP port is per server in inventory.json; vpn-proof-inventory.mjs keeps it clear of
  * everything above. `nat` is where the exit translates its clients' ports: clear of coturn's
  * listening ports and of its relay range, whose `notrack` rule would otherwise catch the replies.
  */
@@ -84,7 +84,19 @@ export const VPN_PROOF = {
   memoryMax: "512M",
   tasksMax: 512,
   dropMinutes: 5,
-  macAccount: "vpnproof-mac",
+  // The client's public test endpoints (VPN_PROOF_TARGETS, vpn-proof-targets.mjs), at most this many.
+  maxTargets: 8,
+  // The client's privileged helper (citadel-vpn-helper, packaging/linux), the proof's own copy: its
+  // own unit, socket, journal and callers file. It applies the client's plan; the exit applies its
+  // own in-process and has none. `table` is the helper's (core/nft.rs CLIENT_TABLE), removed if left.
+  helper: {
+    unit: "citadel-vpn-proof-helper",
+    binary: "/usr/local/bin/citadel-vpn-proof-helper",
+    socket: "/run/citadel-vpn-proof-helper/helper.sock",
+    journalDir: "/var/lib/citadel-vpn-proof-helper",
+    callers: "/etc/citadel-vpn-proof/helper-callers",
+    table: "citadel_vpn_client",
+  },
   // The run's clearance from each proof server's upgrade and reboot hours (inventory.json), the
   // shortest window it may be given, and how often the run probes the relays while it lasts.
   clearMinutes: 60,

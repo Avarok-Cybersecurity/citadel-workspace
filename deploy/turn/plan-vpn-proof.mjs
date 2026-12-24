@@ -20,10 +20,13 @@ export const VPN_EFFECTS = {
   "vpn-proof.nft": "the proof's own table is replaced in one transaction, before its accepts",
   "vpn-proof-turn.nft": "its tagged accepts in coturn's live table are taken out by handle and put in again",
   "vpn-proof-v6-guard.nft": "the IPv6 guard is replaced, if set-up has to turn host-wide IPv6 forwarding on",
+  [`${VPN_PROOF.helper.unit}.service`]: "the client's helper restarts under its new unit, and the agent after it",
+  "vpn-proof-targets.txt": "the client's tunnel carries routes to these addresses only; checked against the host's resolvers and SSH peers first",
+  "vpn-proof-keep.txt": "the relay addresses the client checks still leave by its uplink once the tunnel is up",
 };
 
 /** The proof's files as `ref`'s own code rendered them from `ref`'s inventory; none if it had no proof. */
-export function atRevision(ref, id, workspaceServer) {
+export function atRevision(ref, id, { workspaceServer, targets }) {
   const root = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim();
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "citadel-plan-proof-")));
   try {
@@ -33,7 +36,8 @@ export function atRevision(ref, id, workspaceServer) {
     const script = join(dir, "deploy/turn/render-vpn-proof.mjs");
     const out = join(dir, "out");
     mkdirSync(out);
-    const r = spawnSync("node", [script, id, out, "--workspace-server", workspaceServer], { encoding: "utf8" });
+    const args = [script, id, out, "--workspace-server", workspaceServer, ...(targets === undefined ? [] : ["--targets", targets])];
+    const r = spawnSync("node", args, { encoding: "utf8" });
     if (r.status !== 0) return { files: {}, note: `nothing at ${ref} (${(r.stderr.match(/Error: (.*)/) ?? [, "no renderer"])[1]})` };
     return { files: Object.fromEntries(readdirSync(out).map((n) => [n, readFileSync(join(out, n), "utf8")])), note: "" };
   } finally {
@@ -41,12 +45,11 @@ export function atRevision(ref, id, workspaceServer) {
   }
 }
 
-export const planVpnProof = (id, { base, inventory, workspaceServer }) =>
-  formatPlan(id, base, atRevision(base, id, workspaceServer), inventory, workspaceServer);
+export const planVpnProof = (id, { base, inventory, ...given }) => formatPlan(id, base, atRevision(base, id, given), inventory, given);
 
 /** The plan's text from what `base` gave (`{files, note}`) and what `inventory` gives now. */
-export function formatPlan(id, base, before, inventory, workspaceServer) {
-  const after = renderVpnProof(inventory, id, workspaceServer);
+export function formatPlan(id, base, before, inventory, given) {
+  const after = renderVpnProof(inventory, id, given);
   const changes = compare(before.files, after);
   const pin = JSON.parse(readFileSync(new URL("./vpn-proof-release.json", import.meta.url), "utf8"));
   const entry = inventory.servers.find((s) => s.id === id).vpn_proof;
@@ -57,6 +60,11 @@ export function formatPlan(id, base, before, inventory, workspaceServer) {
   lines.push(`- coturn's live table gains, tagged "${VPN_PROOF.comment}", after the proof's own table exists:`);
   for (const rule of after["vpn-proof-turn.nft"].split("\n").filter((l) => /^(insert|add) rule/.test(l))) lines.push(`    ${rule}`);
   lines.push(`- its own user ${VPN_PROOF.user}, unit ${VPN_PROOF.unit}, drop timer citadel-vpn-proof-drop (${VPN_PROOF.dropMinutes} min), UDP ${entry.port}`);
+  if (entry.role === "client") {
+    lines.push(`- its own helper ${VPN_PROOF.helper.unit} (${pin.helper_asset}, sha256 ${pin.helper_sha256}), admitting only ${VPN_PROOF.user} running the proof's agent`);
+    lines.push("- the tunnel carries, as host routes and nothing else (no default route, no DNS change):");
+    for (const a of after["vpn-proof-targets.txt"].trim().split("\n")) lines.push(`    ${a}`);
+  }
   if (entry.role === "exit") {
     lines.push("- recorded once, on the server, before anything changes: every net.ipv4/ipv6 forwarding, force_forwarding and accept_ra value");
     lines.push(`- IPv6 forwarding: per device if the kernel has force_forwarding; otherwise accept_ra 1 -> 2 on ${entry.uplink}, the guard, then net.ipv6.conf.all.forwarding 0 -> 1; all put back on --remove`);

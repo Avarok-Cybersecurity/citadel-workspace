@@ -1,6 +1,6 @@
 /**
  * An inventory for the VPN proof's tests: two relays at documentation addresses (RFC 5737, RFC
- * 3849), so nothing rendered from it names a real server; turn1 the exit, turn2 the relay.
+ * 3849), so nothing rendered from it names a real server; turn1 the exit, turn2 the client.
  */
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +8,9 @@ import { dirname, join } from "node:path";
 
 /** The staging workspace the tests' proof signs in to: given at run time, never in an inventory. */
 export const WORKSPACE = "proof.staging.example.net:12349";
+
+/** The client's public test endpoints: global addresses (DENIED_PEERS refuses the documentation ranges). */
+export const TARGETS = "149.112.112.112,2620:fe::9";
 
 export const proofInventory = () => ({
   realm: "turn.example.net",
@@ -28,7 +31,7 @@ export const proofInventory = () => ({
       id: "turn2", host: "turn2.example.net", label: "Relay 2", region: "Test", country: "US", priority: 0,
       ipv4: "192.0.2.12", ipv6: "2001:db8:5:300::12", ipv6_gateway: "2001:db8:5:300::1",
       upgrade_at: "09:00", reboot_at: "10:00", webtransport: true,
-      vpn_proof: { role: "relay", port: 7600 },
+      vpn_proof: { role: "client", port: 7600, uplink: "ens3" },
     },
   ],
 });
