@@ -51,6 +51,7 @@ keys. That is symmetric, so a quantum computer does not break it.
 | `server/` | what is installed there |
 | `probe/cli.mjs` | checks the servers from outside, by relaying through them |
 | `test/` | the rendered configuration against a real coturn |
+| `render-vpn-proof.mjs`, `vpn-proof-*.mjs`, `vpn-proof-run.sh` | the pre-deploy VPN proof, a guest for an hour ("VPN proof") |
 
 `inventory.json` is what exists; `TURN_POOL` in `deploy/tenant-worker/wrangler.toml` is what members
 are given.
@@ -296,3 +297,35 @@ Turning it on, one server at a time:
    The Worker answers a heartbeat on the new deploy at once; a workspace's object answers a session, and
    one with members online keeps its previous code and relay list for up to 5 minutes after a deploy,
    refusing the new relay with 403 `edge-unauthenticated` until it restarts on the new version.
+
+## VPN proof
+
+The pre-deploy proof of the VPN (`docs/plans/vpn/14`): the agent built with `vpn` runs as an exit
+on one relay and as a VPN relay on the other, beside coturn and the edge, for one run, then leaves
+without a trace. Its role, UDP port and the exit's uplink are each server's `vpn_proof` in
+`inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
+operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
+to render without it. Removing the proof does not need it.
+
+What makes it a guest, each enforced and tested in `test/`:
+
+- **Its own everything:** unit, user, state, device, UDP port (refused anywhere coturn, the edge or
+  the ephemeral range listen), and nftables table. It never names a coturn or edge unit or timer.
+- **coturn's firewall drops by policy**, and a drop is final, so the proof's own table holds every
+  restriction (the tunnel forwards to the uplink only, never inside, to a relay or to the host
+  itself) and is loaded first; four accepts tagged `citadel-vpn-proof` go into the live
+  `inet turn` after it and come out by handle before it. The tunnel skips coturn's `notrack`
+  chain and is translated into ports 10000-48999, clear of 3478, 443 and the relay range. A
+  reload of coturn's firewall flushes both together: never the accepts without the restrictions.
+- **No relay set-up or reboot while it is installed:** `setup.sh relay|wt|reboot` refuse.
+- **Its own drop timer**, never the relay's: five minutes after an install the proof's network
+  changes come out again unless a new login got through.
+- **Every forwarding and router-advertisement switch is recorded before anything changes** and put
+  back exactly on removal. IPv6 forwards per device where the kernel can; otherwise host-wide, with
+  `accept_ra` 2 on the uplink and the guard `citadel_vpn` renders (`vpn-proof-nft.mjs`, held to
+  the Rust text by a test).
+- **The binary** is CI's (`.github/workflows/vpn-proof-release.yml`), pinned in
+  `vpn-proof-release.json`; "unpinned" until then, which `setup.sh` refuses.
+
+The run sheet, with its stop conditions, the leak suite and the benchmarks: `vpn-proof-runbook.md`.
+

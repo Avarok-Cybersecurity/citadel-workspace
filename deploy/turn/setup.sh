@@ -9,6 +9,11 @@
 #                                 for CI to issue (wt-certs/<id>.csr.pem: commit it)
 #   ./setup.sh <id> relay|wt --dry-run
 #                                 what the server would change, with the differences; changes nothing
+#   ./setup.sh <id> vpn-proof [--remove] [--dry-run]
+#                                 the pre-deploy VPN proof's guest unit on a server whose entry has a
+#                                 vpn_proof role, or its removal (README.md "VPN proof"); the account's
+#                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown, the
+#                                 staging workspace from VPN_PROOF_SERVER (<host>:<port>)
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
 # A server whose entry says "webtransport": true also gets the edge (README.md "WebTransport edge"),
@@ -16,35 +21,77 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 fail() { echo "setup: $*" >&2; exit 1; }
-[ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = --dry-run ]; } || fail "usage: ./setup.sh <id> ssh|relay|reboot|certificate|wt [--dry-run]"
+USAGE="usage: ./setup.sh <id> ssh|relay|reboot|certificate|wt [--dry-run] | <id> vpn-proof [--remove] [--dry-run]"
+[ $# -ge 2 ] && [ $# -le 4 ] || fail "$USAGE"
 ID="$1"
-DRY_RUN="${3:-}"
-[ -z "$DRY_RUN" ] || [ "$2" = relay ] || [ "$2" = wt ] || fail "--dry-run is for relay and wt"
+DRY_RUN=""
+REMOVE=""
+for flag in "${@:3}"; do
+  case "$flag" in --dry-run) DRY_RUN=--dry-run ;; --remove) REMOVE=--remove ;; *) fail "$USAGE" ;; esac
+done
+[ -z "$DRY_RUN" ] || [ "$2" = relay ] || [ "$2" = wt ] || [ "$2" = vpn-proof ] || fail "--dry-run is for relay, wt and vpn-proof"
+[ -z "$REMOVE" ] || [ "$2" = vpn-proof ] || fail "--remove is for vpn-proof"
+[ "$2" != vpn-proof ] || [ -n "$REMOVE" ] || [ -n "${VPN_PROOF_SERVER:-}" ] \
+  || fail "VPN_PROOF_SERVER is not set to the staging workspace's <host>:<port> (README.md \"VPN proof\")"
 WT="$(node -p 'require("./inventory.json").servers.find((s) => s.id === process.argv[1])?.webtransport === true' "$ID")"
 REPO=Avarok-Cybersecurity/citadel-workspace
-ADDRESS="$(node -p 'const s = require("./inventory.json").servers.find((s) => s.id === process.argv[1]); if (!s) throw new Error("no such server"); s.ipv4' "$ID")" \
-  || fail "no server $ID in inventory.json"
-LOGIN="ubuntu@$ADDRESS"
-KEYS_ONLY=(-o BatchMode=yes -o PreferredAuthentications=publickey -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new)
-# A connection of its own, never one already open: the proof that someone new can still get in.
-fresh() { ssh "${KEYS_ONLY[@]}" -o ControlMaster=no -o ControlPath=none "$LOGIN" "$@"; }
+# shellcheck source=login.sh
+. ./login.sh
+
+# No relay set-up or reboot while the VPN proof is a guest here: coturn's firewall begins with a
+# flush, which would take the proof's rules out mid-run, and a reboot resets its switches.
+proof_installed() {
+  local marks status=0
+  marks="$(node --input-type=module -e 'import { VPN_PROOF as p } from "./limits.mjs"; console.log(`test -e /etc/systemd/system/${p.unit}.service || test -e ${p.recordDir}`)')"
+  fresh "$marks" || status=$?
+  case "$status" in 0) return 0 ;; 1) return 1 ;; *) fail "could not ask $ID whether the VPN proof is installed (ssh said $status)" ;; esac
+}
+case "$2" in
+  relay | wt | reboot)
+    if [ -z "$DRY_RUN" ] && proof_installed; then fail "the VPN proof is installed on $ID: no $2 until ./setup.sh $ID vpn-proof --remove (README.md \"VPN proof\")"; fi ;;
+esac
 
 LOCAL="$(mktemp -d)"
 HELD=""
 cleanup() { [ -z "$HELD" ] || ssh -o ControlPath="$HELD" -O exit "$LOGIN" 2>/dev/null || true; rm -rf "$LOCAL"; }
 trap cleanup EXIT
 
-# The edge's binary, as CI built it: the pinned hash, and GitHub's attestation that CI built it.
-fetch_edge() {
-  pin() { node -p 'require("./wt-edge-release.json")[process.argv[1]]' "$1"; }
-  local sha asset
-  sha="$(pin sha256)"
-  asset="$(pin asset)"
-  [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || fail "wt-edge-release.json pins no sha256: release the edge first"
-  gh release download "$(pin tag)" --repo "$REPO" --pattern "$asset" --dir "$LOCAL/edge"
-  [ "$(openssl dgst -sha256 -r "$LOCAL/edge/$asset" | cut -d' ' -f1)" = "$sha" ] || fail "$asset is not the pinned build"
-  gh attestation verify "$LOCAL/edge/$asset" --repo "$REPO" >/dev/null || fail "GitHub does not attest $asset"
-  install -m 755 "$LOCAL/edge/$asset" "$LOCAL/files/citadel-wt-edge"
+# A binary as CI built it: the hash <record> pins, and GitHub's attestation that CI built it.
+# <prefix> picks a second asset of the same release (bench_: bench_asset, bench_sha256).
+fetch_pinned() {
+  local record="$1" dest="$2" prefix="${3:-}" sha asset
+  pin() { node -p 'require(process.argv[1])[process.argv[2]]' "./$record" "$1"; }
+  sha="$(pin "${prefix}sha256")"
+  asset="$(pin "${prefix}asset")"
+  [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || fail "$record pins no sha256 ($sha): release it first"
+  gh release download "$(pin tag)" --repo "$REPO" --pattern "$asset" --dir "$LOCAL/pinned"
+  [ "$(openssl dgst -sha256 -r "$LOCAL/pinned/$asset" | cut -d' ' -f1)" = "$sha" ] || fail "$asset is not the pinned build"
+  gh attestation verify "$LOCAL/pinned/$asset" --repo "$REPO" >/dev/null || fail "GitHub does not attest $asset"
+  install -m 755 "$LOCAL/pinned/$asset" "$LOCAL/files/$dest"
+}
+fetch_edge() { fetch_pinned wt-edge-release.json citadel-wt-edge; }
+
+# The VPN proof's files (render-vpn-proof.mjs), its scripts, and for an install its binary and
+# the account's password, which goes to the server through the login and is never printed.
+stage_proof() {
+  if [ -n "$REMOVE" ]; then
+    node render-vpn-proof.mjs "$ID" "$LOCAL/files" --removal
+  else
+    node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
+  fi
+  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
+  if [ -z "$REMOVE" ]; then
+    fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent
+    fetch_pinned vpn-proof-release.json tun_profile_bench bench_
+    if [ -z "$DRY_RUN" ]; then
+      local name
+      name="VPN_PROOF_PASSWORD_$(printf '%s' "$ID" | tr '[:lower:]' '[:upper:]')"
+      [ -n "${!name:-}" ] || fail "$name is not set to the proof account's password"
+      (umask 077; printf '%s\n' "${!name}" > "$LOCAL/files/password")
+    fi
+  fi
+  fresh 'rm -rf turn-setup && mkdir -m 700 turn-setup'
+  tar -C "$LOCAL/files" -cf - . | fresh 'tar -C turn-setup -xf -'
 }
 
 copy_files() {
@@ -112,5 +159,19 @@ case "$2" in
     fresh 'sudo -n bash -s' < server/after-boot.sh
     ;;
   certificate) fresh 'sudo -n /usr/local/sbin/turn-certificate issue' ;;
-  *) fail "ssh, relay, reboot, certificate or wt, not $2" ;;
+  vpn-proof)
+    stage_proof
+    mode=install
+    [ -z "$REMOVE" ] || mode=remove
+    # The password leaves the server's disk whatever happens; the installed copy is the credential.
+    fresh "sudo -n bash turn-setup/install-vpn-proof.sh $mode $DRY_RUN; status=\$?; rm -f turn-setup/password; exit \$status"
+    if [ "$mode" = install ] && [ -z "$DRY_RUN" ]; then
+      # The proof that the proof's firewall lets a login in; only now is its own drop timer stopped.
+      fresh 'sudo -n systemctl stop citadel-vpn-proof-drop.timer && rm -rf turn-setup'
+      echo "the proof runs on $ID; remove it with ./setup.sh $ID vpn-proof --remove"
+    else
+      fresh 'rm -rf turn-setup'
+    fi
+    ;;
+  *) fail "ssh, relay, reboot, certificate, wt or vpn-proof, not $2" ;;
 esac
