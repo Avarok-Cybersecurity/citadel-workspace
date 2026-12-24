@@ -4,4 +4,9 @@ import type { VpnStopReason } from "./VpnStopReason";
 /**
  * One pill, one sentence, one action.
  */
-export type VpnState = "Off" | "WaitingForPermission" | "Connecting" | "Connected" | { "Reconnecting": { attempt: number, next_try_ms: bigint, } } | { "ChangingServer": { next: bigint, } } | "Blocked" | { "Paused": { until_ms: bigint, } } | { "Stopped": VpnStopReason } | "Limited" | "NetworkNeedsSignIn" | "AddressOverlap";
+export type VpnState = "Off" | "WaitingForPermission" | "Connecting" | "Connected" | { "Reconnecting": { attempt: number, 
+/**
+ * The delay until the next try, from when this was sent (as
+ * `SupervisorNotification.next_retry_ms`).
+ */
+next_try_ms: number, } } | { "ChangingServer": { next: bigint, } } | "Blocked" | { "Paused": { until_ms: bigint, } } | { "Stopped": VpnStopReason } | "Limited" | "NetworkNeedsSignIn" | "AddressOverlap";

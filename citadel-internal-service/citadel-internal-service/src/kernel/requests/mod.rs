@@ -509,7 +509,8 @@ where
             volunteer::handle(this, uuid, command).await
         }
         InternalServiceRequest::GetVpnSettings { .. }
-        | InternalServiceRequest::SetVpnSettings { .. } => vpn::handle(this, uuid, command).await,
+        | InternalServiceRequest::SetVpnSettings { .. }
+        | InternalServiceRequest::VpnAct { .. } => vpn::handle(this, uuid, command).await,
         InternalServiceRequest::AppNoticePost { .. }
         | InternalServiceRequest::AppRemindersSync { .. } => {
             app_notices::handle(this, uuid, command).await
@@ -1334,6 +1335,9 @@ fn refusal_response(
         InternalServiceRequest::GetVpnSettings { request_id, cid }
         | InternalServiceRequest::SetVpnSettings {
             request_id, cid, ..
+        }
+        | InternalServiceRequest::VpnAct {
+            request_id, cid, ..
         } => vpn::not_yours(*cid, *request_id),
         InternalServiceRequest::AppNoticePost {
             request_id, cid, ..
@@ -1441,6 +1445,7 @@ pub(crate) fn requires_owned_session(command: &InternalServiceRequest) -> bool {
             // Its VPN choices on this agent (kernel/requests/vpn.rs).
             | InternalServiceRequest::GetVpnSettings { .. }
             | InternalServiceRequest::SetVpnSettings { .. }
+            | InternalServiceRequest::VpnAct { .. }
             // An account's reminders: only its own windows set them (kernel/reminders).
             | InternalServiceRequest::AppNoticePost { .. }
             | InternalServiceRequest::AppRemindersSync { .. }

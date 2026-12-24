@@ -82,6 +82,7 @@ mod turn_test;
 mod volunteer;
 /// VPN: this account's choices, the tunnel's state, and this agent's support.
 pub mod vpn;
+mod vpn_act;
 mod vpn_status;
 #[cfg(test)]
 mod vpn_wire_tests;
@@ -2486,6 +2487,14 @@ pub enum InternalServiceRequest {
         cid: u64,
         settings: VpnSettings,
     },
+    /// Pause, resume, agree, withdraw, acknowledge, or prepare the helper; answered as
+    /// `GetVpnSettings` is.
+    VpnAct {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        action: vpn::VpnAction,
+    },
     /// Show an app's notice natively now (kernel/reminders); answered with `AppNoticeAccepted`,
     /// or `AppNoticeFailure` (`Unheard`: the page shows it itself).
     AppNoticePost {
@@ -3311,6 +3320,7 @@ impl InternalServiceRequest {
             | Self::SetVolunteerSettings { cid, .. }
             | Self::GetVpnSettings { cid, .. }
             | Self::SetVpnSettings { cid, .. }
+            | Self::VpnAct { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.

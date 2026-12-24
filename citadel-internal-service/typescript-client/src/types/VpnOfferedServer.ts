@@ -5,4 +5,14 @@ import type { VpnServerSource } from "./VpnServerSource";
 /**
  * One row of "Handled by".
  */
-export type VpnOfferedServer = { cid: bigint, label: string, region: string | null, source: VpnServerSource, records: VpnRecords, online: boolean, };
+export type VpnOfferedServer = { cid: bigint, label: string, region: string | null, source: VpnServerSource, records: VpnRecords, online: boolean, 
+/**
+ * A person's row: this account agreed to use this person's server. Always false for a
+ * workspace row, whose agreement is `VpnView::workspace_agreed`.
+ */
+agreed: boolean, 
+/**
+ * A workspace row: not on the list this account agreed to. Never picked automatically until
+ * acknowledged (`VpnAction::AcknowledgeNewServer`; 11, threat 3).
+ */
+new_since_agreed: boolean, };

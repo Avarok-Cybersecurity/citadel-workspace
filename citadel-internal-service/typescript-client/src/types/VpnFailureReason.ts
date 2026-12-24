@@ -3,4 +3,4 @@
 /**
  * Why `GetVpnSettings` or `SetVpnSettings` failed.
  */
-export type VpnFailureReason = "NotYourSession" | "NotBuilt" | "NoDevice" | "NeedsHelper" | "NotOffered" | "NoConsent" | "BadNetwork" | "TermsNotAccepted" | { "OnElsewhere": { cid: bigint, } };
+export type VpnFailureReason = "NotYourSession" | "Unavailable" | "NotBuilt" | "NoDevice" | "NeedsHelper" | "NotOffered" | "NoConsent" | "BadNetwork" | "TermsNotAccepted" | { "OnElsewhere": { cid: bigint, } };
