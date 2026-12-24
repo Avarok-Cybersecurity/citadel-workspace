@@ -9,7 +9,7 @@ proof a guest on the relays is in README.md, "VPN proof". Nothing here is typed 
 |---|---|
 | `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` (`-f publish=true`) once the agent's `vpn` feature and its `--vpn-startup` file are in |
 | `vpn_proof_server` in `inventory.json` | the staging workspace the three accounts live in |
-| The accounts `vpnproof-turn1`, `vpnproof-turn2`, `vpnproof-mac` in it, and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
+| The accounts `vpnproof-turn1`, `vpnproof-turn2`, `vpnproof-mac` created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
 | `TURN_SECRET_TURN1`, `TURN_SECRET_TURN2` | the same as for `probe/cli.mjs` |
 | The exit's `uplink` in `inventory.json` right | the dry run refuses when the default route leaves by another device |
 | A third machine with a public IPv4 and IPv6 address, outside both relays, running `probe/udp-echo.py serve <port> <seconds>` on a port above 49152 and `iperf3 -s` | anyone; the proof forwards nothing to the relays' own addresses, so neither relay can be the far end |
