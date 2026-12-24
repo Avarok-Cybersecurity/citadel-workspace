@@ -42,7 +42,7 @@ pub fn ruleset(rules: &ExitRules, tun: &str, uplink: &str) -> Result<String, Rul
     let _ = writeln!(w, "table inet {TABLE} {{");
     let _ = writeln!(
         w,
-        "  chain forward {{\n    type filter hook forward priority 0; policy drop;"
+        "  chain forward {{\n    type filter hook forward priority 0; policy accept;"
     );
     let _ = writeln!(w, "    ct state established,related accept");
     let _ = writeln!(
@@ -81,9 +81,19 @@ pub fn ruleset(rules: &ExitRules, tun: &str, uplink: &str) -> Result<String, Rul
         let _ = writeln!(w, "    iifname \"{tun}\" udp dport {{ {ports} }} drop");
     }
     let (rate, tracked) = (rules.new_connections_per_second, rules.tracked_connections);
-    let _ = writeln!(w, "    iifname \"{tun}\" ct state new meter citadel_vpn_rate {{ ip saddr limit rate over {rate}/second }} drop");
-    let _ = writeln!(w, "    iifname \"{tun}\" ct state new meter citadel_vpn_ct {{ ip saddr ct count over {tracked} }} drop");
+    // Each client's limits, in each family it has an address in.
+    let families = [
+        ("ip", "", rules.v4_pool.is_some()),
+        ("ip6", "6", rules.v6_prefix.is_some()),
+    ];
+    for (family, n, _) in families.iter().filter(|f| f.2) {
+        let _ = writeln!(w, "    iifname \"{tun}\" ct state new meter citadel_vpn_rate{n} {{ {family} saddr limit rate over {rate}/second }} drop");
+        let _ = writeln!(w, "    iifname \"{tun}\" ct state new meter citadel_vpn_ct{n} {{ {family} saddr ct count over {tracked} }} drop");
+    }
     let _ = writeln!(w, "    iifname \"{tun}\" oifname \"{uplink}\" accept");
+    // Only traffic to or from the tunnel is judged here; every other forward is the host's.
+    let _ = writeln!(w, "    iifname \"{tun}\" drop");
+    let _ = writeln!(w, "    oifname \"{tun}\" drop");
     let _ = writeln!(w, "  }}");
     let _ = writeln!(
         w,
@@ -144,8 +154,37 @@ mod tests {
         assert!(t.contains("tcp dport 25 drop"));
         assert!(t.contains("169.254.0.0/16"));
         assert!(t.contains("ip saddr 10.77.0.0/16 oifname \"eth0\" masquerade"));
-        assert!(t.contains("policy drop;"));
+        // The host's other forwards (containers, its own routing) are left to its own rules.
+        assert!(t.contains("forward priority 0; policy accept;"));
+        assert!(!t.contains("policy drop"));
+        assert!(t.contains("    iifname \"citun0\" drop\n    oifname \"citun0\" drop\n"));
         assert_eq!(t.matches('{').count(), t.matches('}').count());
+    }
+
+    #[test]
+    fn a_dual_stack_exit_gets_v6_nat_limits_and_blocks_beside_v4() {
+        let mut r = rules();
+        r.v6_prefix = Some(IpNet::new("fd00:77::".parse().unwrap(), 64).unwrap());
+        r.resolvers.push("fd00:53::1".parse().unwrap());
+        let t = ruleset(&r, "citun0", "eth0").unwrap();
+        assert!(t.contains("ip6 saddr fd00:77::/64 oifname \"eth0\" masquerade"));
+        assert!(t.contains("ip saddr 10.77.0.0/16 oifname \"eth0\" masquerade"));
+        assert!(t.contains("meter citadel_vpn_rate6 { ip6 saddr limit rate over 50/second }"));
+        assert!(t.contains("meter citadel_vpn_ct6 { ip6 saddr ct count over 2000 }"));
+        assert!(t.contains("meter citadel_vpn_rate { ip saddr limit rate over 50/second }"));
+        assert!(t.contains("ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } drop"));
+        assert!(t.contains("ip6 daddr fd00:53::1 udp dport 53 accept"));
+        assert_eq!(t.matches('{').count(), t.matches('}').count());
+    }
+
+    #[test]
+    fn a_v6_only_exit_renders_no_v4_nat_or_limits() {
+        let mut r = rules();
+        r.v4_pool = None;
+        r.v6_prefix = Some(IpNet::new("fd00:77::".parse().unwrap(), 64).unwrap());
+        let t = ruleset(&r, "citun0", "eth0").unwrap();
+        assert!(!t.contains("ip saddr"));
+        assert!(t.contains("ip6 saddr fd00:77::/64"));
     }
 
     #[test]
