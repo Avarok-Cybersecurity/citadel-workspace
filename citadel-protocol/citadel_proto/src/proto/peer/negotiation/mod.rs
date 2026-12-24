@@ -17,6 +17,9 @@ pub mod hello_update;
 /// The `KeyExchange` port: a negotiated key profile as one steered ratchet round.
 pub mod key_epoch;
 pub mod lane;
+/// Which connections run a lane: P2P always, client-server from `C2S_NEGOTIATION_SINCE`.
+pub mod lane_connection;
+pub(crate) mod lane_start;
 pub(crate) mod level_cap;
 pub(crate) mod link_refusal;
 pub mod reason;

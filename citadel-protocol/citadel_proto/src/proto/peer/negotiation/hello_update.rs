@@ -53,15 +53,6 @@ pub(crate) fn take_peer_hello(last: &mut Option<Hello>, seen: &mut u64, hello: H
     true
 }
 
-/// Whether the lane runs on a client-server connection to a server at `server_version`: only at
-/// `C2S_NEGOTIATION_SINCE`, so an older server is never sent a lane frame it would hand on.
-pub fn c2s_lane_runs(server_version: Option<u32>) -> bool {
-    crate::constants::protocol_version_at_least(
-        server_version,
-        crate::constants::C2S_NEGOTIATION_SINCE,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,18 +67,6 @@ mod tests {
             false => CapabilityBits(0),
         };
         Hello::new(protocol, vec![(S, bits)])
-    }
-
-    #[test]
-    fn the_client_server_lane_waits_for_its_gate() {
-        let at = |patch: u8| {
-            let (major, minor, _) = crate::constants::C2S_NEGOTIATION_SINCE;
-            embedded_semver::Semver::new(major as usize, minor as usize, patch as usize).to_u32()
-        };
-        let gate = crate::constants::C2S_NEGOTIATION_SINCE.2;
-        assert!(c2s_lane_runs(at(gate).ok()));
-        assert!(!c2s_lane_runs(at(gate - 1).ok()));
-        assert!(!c2s_lane_runs(None));
     }
 
     #[test]
