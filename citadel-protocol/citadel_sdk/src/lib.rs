@@ -367,6 +367,10 @@ pub mod sign_in;
 #[doc(hidden)]
 pub mod test_common;
 
+/// A tunnel over any connection: the `read` and `exec` pipelines (the `vpn` feature).
+#[cfg(feature = "vpn")]
+pub mod vpn;
+
 /// Browser-to-browser serverless connections (WASM only).
 #[cfg(target_family = "wasm")]
 pub mod net;
