@@ -64,7 +64,7 @@ function NetworkPage({ rows, refuseList = null, refuseAdd = null, limits = SERVE
           <div className="flex max-w-[860px] flex-col">
             <h1 id="settings-section-title" className="text-[20px] font-bold leading-tight tracking-tight text-foreground">Network</h1>
             <p className="mb-[10px] mt-[4px] text-[14px] text-muted-foreground">{sectionSummary('network', 'Tidewater Labs')}</p>
-            <NetworkSettings relays={RELAYS} rtts={RTTS} api={api} />
+            <NetworkSettings relays={RELAYS} rtts={RTTS} whyNone={null} api={api} />
           </div>
         </section>
       </div>
