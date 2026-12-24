@@ -80,9 +80,9 @@ describe('a permissions fetch that comes back empty', () => {
     await waitFor((): void => { expect(result.current.allowed).toBe(true); }, { timeout: 5_000 });
   }, 15_000);
 
-  it('gives up rather than asking forever', async (): Promise<void> => {
-    // Never succeeds. The budget is spent and then it stops -- a domain that
-    // genuinely cannot be read should not be polled for the life of the page.
+  it('does not hammer once the quick attempts are spent', async (): Promise<void> => {
+    // Never succeeds. After the quick attempts it goes on patiently (permission-retry.ts), so
+    // nothing more is asked within the next second and a half.
     renderHook(() => usePermission('office-2', 'EditMdx'));
 
     await waitFor((): void => { expect(state.fetches).toBeGreaterThanOrEqual(4); }, {
@@ -106,7 +106,7 @@ describe('a retry budget that has run out', () => {
       timeout: 10_000,
     });
     const spent: number = state.fetches;
-    // Nothing more happens on its own: the budget is spent.
+    // Nothing more happens soon on its own: the patient tail waits seconds.
     await new Promise((resolve): void => { setTimeout(resolve, 200); });
     expect(state.fetches).toBe(spent);
     expect(result.current.allowed).toBe(false);
@@ -220,9 +220,8 @@ describe('a budget spent before the tab knew who it was', () => {
   }, 30_000);
 
   it('does not restart on an unrelated event', async (): Promise<void> => {
-    // The negative control. Listening to everything would make the budget
-    // meaningless -- it exists so a domain that genuinely cannot be read stops
-    // being polled for the life of the page.
+    // The negative control. Listening to everything would make the quick
+    // attempts start again on any event, hammering a domain that cannot be read.
     renderHook(() => usePermission('office-unrelated', 'EditMdx'));
 
     await waitFor((): void => { expect(state.fetches).toBeGreaterThanOrEqual(4); }, {
