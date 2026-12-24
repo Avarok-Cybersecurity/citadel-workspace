@@ -1,6 +1,8 @@
 # VPN: the plan
 
-Status: **plan only** (2026-12-24). Nothing here is built. No code changes ship with this folder.
+Status: **approved** (2026-12-24). The owner approved all twelve decisions, with one change:
+WebTransport datagrams go first. The work is in integration pull request 564 (branch `feat/vpn`),
+behind the `vpn` feature. This folder is the plan; it holds no code.
 
 The request: multi-OS VPN support using [tun-rs](https://github.com/tun-rs/tun-rs), SBIO-compliant,
 all of it behind a compile flag, at the layer of the stack that fits best. A node learns what the
@@ -64,13 +66,15 @@ Start with [02-pipelines.md](02-pipelines.md).
    sockets, and its host's terms forbid VPN service.
 8. The path, relay choice, fail-over and limits come from the relay system that exists. Chains
    longer than one relay and split forward and return paths are extensions of that system.
-9. WebTransport carries only a reliable stream today. Datagrams on it are a later, separate step.
+9. WebTransport carries only a reliable stream today. Datagrams on it are the first piece of
+   work, approved to go ahead of the tunnel.
 10. Phase 1 is about 73 agent-days, three weeks with four lanes. It merges behind the `vpn`
     feature and ships when its leak, crash and security gates pass.
 
-## Decisions the owner still has to make
+## Decisions, approved
 
-Details and options are in [17-decisions.md](17-decisions.md). The recommendation is in bold.
+All twelve were approved on 2026-12-24. The bold text is what was approved; number 11 was changed
+from the recommendation. Details and options are in [17-decisions.md](17-decisions.md).
 
 1. **Scope of the next release.** **Phase 1 as written in 16-phasing.md**, merged behind the flag
    and released when its gates pass, rather than a thinner tunnel without leak protection.
@@ -91,7 +95,9 @@ Details and options are in [17-decisions.md](17-decisions.md). The recommendatio
    volunteer relaying.
 10. **What an exit records.** **Byte counts per member only; no destinations** unless the exit's
     operator turns connection records on, which members are then shown.
-11. **WebTransport datagrams.** **A follow-up track after phase 1**, measured first.
+11. **WebTransport datagrams.** **First, ahead of everything else. They replace the current path
+    for unreliable traffic: on by default, with a fallback, once the measurements pass.** The
+    recommendation had been a follow-up track.
 12. **Small defaults.** **A Performance setting under Advanced; a VPN row in the tray after the
     network row that is in flight lands.**
 

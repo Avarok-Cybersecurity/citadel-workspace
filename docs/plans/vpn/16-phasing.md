@@ -7,10 +7,15 @@ machines and hand checks more than on typing.
 
 | Phase | What ships | Agent-days | Risk |
 |---|---|---|---|
+| **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback | about 16 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
 | **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, leak protection, the settings | about 73 (60 to 85) | high: OS integration |
-| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; WebTransport datagrams; the relay system's chains and split paths | about 60, in separate tracks | medium to high |
+| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
+
+The order is the owner's, decided on 2026-12-24: WebTransport datagrams were a phase-2 track in
+this plan as written, and now go first. Everything is delivered through one integration pull
+request, 564, behind the `vpn` feature.
 
 ## 16.2 Phase 0: proofs (about a week, two lanes)
 
@@ -66,7 +71,7 @@ The request was "for the next release". Stated plainly: a tunnel with a privileg
 protection, crash-safe clean-up and a review is about three weeks with four lanes. Releases here
 have been days apart.
 
-Three ways to square that. Decision 1.
+Three ways to square that. Decision 1; the owner chose A.
 
 | Option | The next release has | Judgement |
 |---|---|---|
@@ -85,8 +90,8 @@ changes on real connections before any device is opened.
 | Windows | the service, Wintun, filtering-platform rules, MSI component, the runner job | 14 | signed binaries (decision 6) |
 | Networks without UDP | the bounded fallback lane; or TURN over TLS where the admin allows it | 6 | decision 8 |
 | Tray | the VPN row on macOS | 2 | the network row that is in flight, landed |
-| WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | decision 11 |
-| The edge as a datagram relay | relaying between two members' sessions | 8 | the track above |
+| WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | **moved first** by decision 11 |
+| The edge as a datagram relay | relaying between two members' sessions | 8 | **moved first**, with the track above |
 | Relay chains | extension A of [08](08-relay-and-paths.md) | 12 | a design in the relay system's own document |
 | A route per direction | extension B | 8 | the same |
 | Performance | offload defaults, more than one device queue on busy exits | 4 | phase 1's benchmark results |
