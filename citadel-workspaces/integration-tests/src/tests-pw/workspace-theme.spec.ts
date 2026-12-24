@@ -12,7 +12,7 @@
  * into dark mode by choosing the workspace palette.
  */
 
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import {
   adminCredentials,
   clearBrowserStorage,
@@ -25,6 +25,8 @@ import {
 import { config } from '../lib/config.js';
 import { openSettings } from '../lib/settings-page.js';
 import { DEFAULT_PRESET } from '../../../src/lib/theme/default-preset.mjs';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** Read a design token off the document, which is where applyTheme writes. */
 async function readToken(page: Page, name: string): Promise<string> {
@@ -54,7 +56,7 @@ test.describe.serial('Workspace theming', () => {
     // the P2P stack coming up, well over the inherited per-test timeout.
     test.setTimeout(300_000);
 
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
 
     // Log in as the admin global-setup registered rather than registering a

@@ -18,12 +18,13 @@
  * run on the same stack, finds the identity this spec created and signs with the same password.
  * No other spec creates one.
  */
-import { test, expect, type Page, type Request, type Route } from '@playwright/test';
+import { expect, type Page, type Request, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { config } from '../lib/config.js';
+import { test } from '../fixtures/answered-test.js';
 
 const FIXTURES: string = join(dirname(fileURLToPath(import.meta.url)), '../../../../docs/contracts/batch-1116/fixtures/sign-in-with-citadel');
 const fixture = (path: string): Record<string, unknown> => JSON.parse(readFileSync(join(FIXTURES, path), 'utf8')) as Record<string, unknown>;

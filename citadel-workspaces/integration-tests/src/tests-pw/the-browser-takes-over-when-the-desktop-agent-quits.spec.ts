@@ -20,7 +20,7 @@
  * page's /ws reaches (vite.config.ts AGENT_PORT). The agent signs the account in over the edge, whose
  * certificate is the test's own: a development build (`--features self-signed-servers`, `--dangerous true`).
  */
-import { test, expect, type Browser, type BrowserContext, type BrowserType, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type BrowserType, type Page } from '@playwright/test';
 import { chromium, webkit } from 'playwright';
 import { createAccount } from '../lib/account.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
@@ -31,6 +31,8 @@ import { waitForWorkspaceLoaded } from '../lib/modals.js';
 import { SIGN_IN_FORM } from '../lib/sign-in-form.js';
 import { startTlsEdge, WEB_SERVER, type TlsEdge } from '../lib/in-page-agent.js';
 import { blockThePersonsAgent, desktopAgent, desktopAgentGiven, type DesktopAgent } from '../lib/desktop-agent.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /**
  * Test bounds (PCND). The page waits AGENT_PRESENCE_TIMING.graceAfterLossMs (5 s), then for the
@@ -124,7 +126,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
     test('the browser takes over without a sign-in, says so, and hands back when the agent returns', async () => {
       browser = await launch(engine, edge);
       // WebKit has no SPKI switch: the edge's certificate is the test's own.
-      const context: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true });
+      const context: BrowserContext = await openContext(browser, { viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true });
       await blockThePersonsAgent(context);
       await context.addInitScript(recordDesktopSockets);
       if (engine === 'chromium') await allowLoopback(browser);

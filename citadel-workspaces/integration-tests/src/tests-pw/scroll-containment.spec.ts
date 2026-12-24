@@ -17,8 +17,9 @@
  * matters — that a container whose content exceeds it can be scrolled — which
  * is only observable by measuring.
  */
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { test } from '../fixtures/answered-test.js';
 
 /**
  * Every ScrollArea viewport currently in the page, with the numbers that decide

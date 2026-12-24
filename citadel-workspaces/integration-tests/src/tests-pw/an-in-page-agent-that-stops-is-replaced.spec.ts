@@ -5,10 +5,11 @@
  * came back from the background stayed dead until it was reloaded. One that crashed was back in a
  * second, under a red dialog that took the keyboard: the message being typed went to the dialog.
  */
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { agentsStarted, crashAgent, setInFront, signUpWithInPageAgent, startTlsEdge, stopAgent, type InPageUser, type TlsEdge } from '../lib/in-page-agent.js';
 import { openConversation, sendMessage, verifyMessageReceived } from '../lib/index.js';
 import { openChatFromMemberList } from './messaging-trust-helpers.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** The page's own bounds for a silent agent (in-page-agent.ts `liveness`), and a start after them. */
 const REPLACED_WITHIN_MS: number = 25_000;

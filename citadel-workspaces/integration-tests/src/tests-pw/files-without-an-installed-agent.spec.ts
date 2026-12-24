@@ -8,12 +8,13 @@
  * every spec, and a handover would put this browser's identity on it.
  */
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { createUserSession, type UserSession } from '../fixtures/multi-user.fixture.js';
 import { openConversation } from '../lib/index.js';
 import { verifiedServer, withoutInstalledAgent, type VerifiedServer } from '../lib/no-installed-agent.js';
 import { openSendDialog } from '../lib/transfer-io.js';
 import { openChatFromMemberList } from './messaging-trust-helpers.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** `size` bytes that repeat nowhere a chunk does, so a chunk out of place shows. */
 function content(size: number, seed: number): Buffer {

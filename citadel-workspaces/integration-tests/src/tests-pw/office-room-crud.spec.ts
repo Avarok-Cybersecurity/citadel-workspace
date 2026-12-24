@@ -5,7 +5,7 @@
  * for offices and rooms.
  */
 
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { chromium, type Page, type Browser, type BrowserContext } from 'playwright';
 import {
     clearBrowserStorage,
@@ -24,6 +24,8 @@ import {
     isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /* ── Shared state ── */
 
@@ -55,7 +57,7 @@ test.describe.serial('Office & Room CRUD', () => {
                 ] : []),
             ],
         });
-        context = await browser.newContext({ storageState: undefined });
+        context = await openContext(browser, { storageState: undefined });
         await context.clearCookies();
         page = await context.newPage();
 

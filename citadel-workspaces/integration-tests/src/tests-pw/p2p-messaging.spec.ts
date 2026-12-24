@@ -5,7 +5,7 @@
  * Uses separate browser instances to avoid tab throttling.
  */
 
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { chromium, type Page, type Browser, type BrowserContext } from 'playwright';
 import {
     clearBrowserStorage,
@@ -23,6 +23,8 @@ import {
 import { config, isCI } from '../lib/config.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 import { openChatMenu } from '../lib/chat-menu.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /* ── Shared state ── */
 
@@ -62,7 +64,7 @@ async function createSession(label: 'a' | 'b', isFirst: boolean): Promise<UserSe
         slowMo: isHeaded ? 50 : 0,
         args: LAUNCH_ARGS,
     });
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await openContext(browser, { storageState: undefined });
     await context.clearCookies();
     const page = await context.newPage();
 

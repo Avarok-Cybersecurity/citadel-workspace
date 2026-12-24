@@ -8,6 +8,7 @@ import { reportTimeout } from './screen-state.js';
 import type { BrowserOptions, BrowserSetup } from './types.js';
 import { isCI, isHeaded, config } from './config.js';
 import { chromiumLaunchEnv } from './chromium-env.js';
+import { openContext } from './test-context.js';
 
 /**
  * Create a browser and context for testing
@@ -52,7 +53,7 @@ export async function createBrowser(options: BrowserOptions = {}): Promise<Brows
   });
 
   // Create context with cleared storage for fresh test state
-  const context = await browser.newContext({
+  const context = await openContext(browser, {
     storageState: undefined, // Clear any previous storage
   });
 
@@ -279,7 +280,7 @@ export async function createIsolatedContexts(
   const contexts: import('playwright').BrowserContext[] = [];
 
   for (let i = 0; i < count; i++) {
-    const context = await browser.newContext({
+    const context = await openContext(browser, {
       storageState: undefined, // Clear any previous storage
     });
     await context.clearCookies();
@@ -354,7 +355,7 @@ export async function createSeparateBrowsers(
       ],
     });
 
-    const context = await browser.newContext({
+    const context = await openContext(browser, {
       storageState: undefined,
     });
     await context.clearCookies();

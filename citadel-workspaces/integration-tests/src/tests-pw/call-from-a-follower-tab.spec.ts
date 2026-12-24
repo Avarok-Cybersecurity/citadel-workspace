@@ -17,11 +17,12 @@
  *
  * Not run by the lane that wrote it: it needs the shared backend.
  */
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Browser, BrowserContext } from 'playwright';
 import { connectPair, expectCallLive, type PeerSession } from './call-helpers.js';
 import { signUp, newCallBrowser, isLeader, expectFramesFlowing } from './call-tabs.js';
 import { expectHealthFlowing, carrierOf, pageNow, INBOUND, OUTBOUND } from './call-health-readout.js';
+import { test } from '../fixtures/answered-test.js';
 
 const stamp: number = Date.now();
 const PASSWORD: string = 'test12345';

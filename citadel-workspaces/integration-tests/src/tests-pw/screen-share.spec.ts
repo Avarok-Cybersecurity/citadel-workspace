@@ -10,12 +10,14 @@
  * this runnable at all: `getDisplayMedia` otherwise opens a picker that a
  * headless browser cannot answer, and the promise simply never settles.
  */
-import { test, expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { connectPair, expectCallLive, CALL_LAUNCH_ARGS } from './call-helpers.js';
 import { config, isHeaded } from '../lib/config.js';
 import { clearBrowserStorage, waitForAppReady } from '../lib/browser.js';
 import { createAccount } from '../lib/account.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 interface UserSession {
   browser: Browser;
@@ -37,7 +39,7 @@ async function createSession(label: 'a' | 'b', isFirst: boolean): Promise<UserSe
     slowMo: isHeaded ? 50 : 0,
     args: CALL_LAUNCH_ARGS,
   });
-  const context: BrowserContext = await browser.newContext({
+  const context: BrowserContext = await openContext(browser, {
     storageState: undefined,
     permissions: ['camera', 'microphone'],
   });

@@ -37,6 +37,7 @@ import {
   runBrowserFallback,
   type PickerFrames,
 } from '../lib/native-picker.js';
+import { openContext } from '../lib/test-context.js';
 
 // ============================================================================
 // Types
@@ -272,7 +273,7 @@ async function runTest(): Promise<boolean> {
   console.log('');
 
   const { browser, context } = await createBrowser();
-  const context2 = await browser.newContext();
+  const context2 = await openContext(browser);
 
   const results: TestResults = {
     accountCreation: { user1: false, user2: false },

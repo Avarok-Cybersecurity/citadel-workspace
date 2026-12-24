@@ -17,9 +17,11 @@
  * pieces and sets HOSTED_UI_URL, LOCAL_UI_URL and LOOPBACK_AGENT_URL. Without them there is
  * nothing to test against; the spec says so rather than passing vacuously.
  */
-import { test, expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { formatConsoleLine } from '../lib/console-line.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 const HOSTED_UI_URL: string | undefined = process.env.HOSTED_UI_URL;
 const LOCAL_UI_URL: string | undefined = process.env.LOCAL_UI_URL;
@@ -77,7 +79,7 @@ test.describe('hosted UI → loopback agent', () => {
       args: ['--host-resolver-rules=MAP work.test 127.0.0.1, MAP local.test 127.0.0.1'],
     });
     // The agent's certificate is self-signed for this run; a real deployment's is issued.
-    context = await browser.newContext({ ignoreHTTPSErrors: true });
+    context = await openContext(browser, { ignoreHTTPSErrors: true });
   });
   test.afterAll(async () => { await context?.close(); await browser?.close(); });
 

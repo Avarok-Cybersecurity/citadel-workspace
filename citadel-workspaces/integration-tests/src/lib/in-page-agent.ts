@@ -20,6 +20,7 @@ import { chromiumLaunchEnv } from './chromium-env.js';
 import { config, isCI, isHeaded } from './config.js';
 import { forwardConsole } from './forward-console.js';
 import { makeTestCertificate, type TestCertificate } from '../../../scripts/lib/test-certificate.mjs';
+import { openContext } from './test-context.js';
 
 /** docker-compose.yml: the server's WORKSPACE_WEB_BIND, and the one socket the dev page may dial. */
 const WEB_PORT: number = Number(process.env.WORKSPACE_WEB_PORT ?? 12350);
@@ -126,7 +127,7 @@ export const signUpBeside = (leader: InPageUser, label: string): Promise<InPageU
 export async function signUpWithInPageAgent(label: string, edge: TlsEdge): Promise<InPageUser> {
   const browser: Browser = await chromium.launch({ env: chromiumLaunchEnv(process.env), headless: !isHeaded, args: [`--ignore-certificate-errors-spki-list=${edge.spki}`, ...(isCI ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] : [])] });
   try {
-    const context: BrowserContext = await browser.newContext();
+    const context: BrowserContext = await openContext(browser);
     await context.routeWebSocket(/\/ws$/, (ws): void => { void ws.close(); });
     await context.addInitScript(keepAgentWorkers);
     return await signUpInTab(browser, context, label);
