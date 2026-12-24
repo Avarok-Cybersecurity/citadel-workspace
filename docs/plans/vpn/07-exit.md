@@ -78,16 +78,25 @@ A client asks for "everything" or "the networks you serve". The grant says which
 | IPv6 on its uplink | IPv6 through the tunnel, translated at the exit |
 | IPv4 only | its IPv6 traffic is captured on the client and refused at once, so nothing leaks and nothing waits |
 
-**Forwarding is checked, never assumed.** IPv4 forwarding is switched on for the gateway device and
-the uplink only. IPv6 is different: Linux forwards it only when the host-wide switch is on, or,
-on newer kernels, a per-interface one.
+**Dual-stack by default.** An exit offers IPv6 wherever its host can forward it, and a client gets
+an IPv6 address beside its IPv4 one ([18](18-ipv6.md)).
 
-- An exit configured with an IPv6 prefix on a host that will not forward IPv6 for those two
-  interfaces **refuses to start**, naming the setting. It never runs as a quietly IPv4-only exit.
-- The helper does not turn the host-wide switch on. That makes the machine an IPv6 router on every
-  interface, and stops router advertisements being accepted where the uplink relies on them, which
-  can cost the operator their own IPv6. Where the per-interface switch exists the helper uses it;
-  otherwise the operator sets the host-wide one deliberately, and the error says how.
+**Set-up turns forwarding on; start-up still checks it.** IPv4 forwarding is switched on for the
+gateway device and the uplink only. IPv6 is different: Linux forwards it only when the host-wide
+switch is on, or, on newer kernels, a per-interface one.
+
+- **Set-up enables it, once, as a recorded step.** The per-interface switch where the kernel has
+  one, and nothing host-wide changes. Otherwise the host-wide switch, with two safeguards so that
+  nothing else about the machine changes:
+  - router advertisements keep being accepted on the uplink (its setting is raised where it would
+    otherwise stop);
+  - if the host-wide switch was off before, a rule drops every forwarded IPv6 packet that is not
+    the tunnel's, so the machine forwards for nobody it did not forward for before.
+- The values found are recorded first and put back exactly when the exit is removed. An operator
+  who declines gets a start-up file that says IPv6 is off.
+- **The running exit never flips a host-wide switch.** It checks: an exit configured with an IPv6
+  prefix on a host that will not forward IPv6 **refuses to start**, naming the setting. It never
+  runs as a quietly IPv4-only exit.
 - The exit's rules judge only traffic to or from its own device. Every other forward is left to
   the host's own rules; a machine running containers forwards already.
 - The switches are checked again while running. If someone turns them off, `exec` ends with that

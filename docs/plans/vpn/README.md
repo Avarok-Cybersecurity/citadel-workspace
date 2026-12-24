@@ -50,7 +50,8 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [14-vps-proof-and-benchmarks.md](14-vps-proof-and-benchmarks.md) | The pre-deploy proof on our two relay hosts; I/O profile benchmarks |
 | [15-webtransport-datagrams.md](15-webtransport-datagrams.md) | Whether WebTransport datagrams are used today (no), and what it takes |
 | [16-phasing.md](16-phasing.md) | Phases, effort, risk, what fits the next release |
-| [17-decisions.md](17-decisions.md) | The owner's open decisions, each with options and a recommendation |
+| [17-decisions.md](17-decisions.md) | The owner's decisions, each with options, the recommendation and the outcome |
+| [18-ipv6.md](18-ipv6.md) | IPv6 as an upgrade to IPv4: a transport rule for the whole stack |
 
 ## Summary
 
@@ -103,13 +104,14 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
 
 ## What changed while this was written
 
-The owner added six directions during planning. All are folded in:
+The owner added seven directions during planning. All are folded in:
 
 - every node has a role, exchanged on every connection, client-server and peer alike;
 - the admin controls what the workspace server advertises, and that is the only admin control;
 - peers choose their own role toward each other;
 - prefer what exists; every new component is listed with its reason in 02-pipelines.md;
 - the three-pipeline shape above, with the I/O profiles hidden inside `get_from_os()`;
-- VPN relaying is the existing relaying plus one drop check.
+- VPN relaying is the existing relaying plus one drop check;
+- IPv6 is an upgrade to IPv4 everywhere: start on what works, then move up ([18](18-ipv6.md)).
 
 What that removed from earlier drafts is listed at the end of [02-pipelines.md](02-pipelines.md).
