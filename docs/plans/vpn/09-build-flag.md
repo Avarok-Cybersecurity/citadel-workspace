@@ -55,6 +55,8 @@ flowchart TB
 - The tun-rs crate is declared only for non-WebAssembly targets, the way quinn is in
   `citadel-protocol/citadel_wire/Cargo.toml`.
 - The helper is its own binary in the agent's workspace. Only packaging builds it.
+- The identity crate gains a `vpn` feature for the one signing purpose the list needs; the kernel
+  and the agent turn it on with their own.
 
 **WebAssembly.** The pure crate and the drop check build for `wasm32-unknown-unknown` with the
 feature on. `get_from_os` does not exist there. So the in-page agent can relay and can be a
