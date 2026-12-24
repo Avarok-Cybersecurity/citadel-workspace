@@ -92,3 +92,18 @@ test("the relay's coturn leaves UDP on its TLS port to the edge", async () => {
     }
   }
 });
+
+test("the previous secret is the edge's one optional setting, given only by its drop-in", () => {
+  const files = render(withWt(true), "turn1");
+  const source = readdirSync(new URL("../../wt-edge/src/", import.meta.url))
+    .map((f) => readFileSync(new URL(`../../wt-edge/src/${f}`, import.meta.url), "utf8"))
+    .join("\n");
+  const optional = [...source.matchAll(/\bvar\("(EDGE_[A-Z_]+)"\)/g)].map((m) => m[1]);
+  assert.deepEqual(optional, ["EDGE_PREVIOUS_SECRET_FILE"]);
+  const dropIn = files["wt-edge-previous-secret.conf"];
+  assert.match(dropIn, /^\[Service\]$/m);
+  assert.match(dropIn, /^LoadCredential=edge-secret-previous:\/etc\/wt-edge\/secret\.previous$/m);
+  assert.match(dropIn, /^Environment=EDGE_PREVIOUS_SECRET_FILE=%d\/edge-secret-previous$/m);
+  assert.doesNotMatch(files["wt-edge.service"], /PREVIOUS|previous/, "the unit itself never names it: absent is the usual case");
+  assert.equal(render(withWt(false), "turn1")["wt-edge-previous-secret.conf"], undefined);
+});

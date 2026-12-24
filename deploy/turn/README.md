@@ -180,6 +180,23 @@ An hour after that workflow has passed, every old credential has expired:
     ssh ubuntu@<address> 'sudo rm /etc/turn/secret.previous'
     ./setup.sh <id> relay
 
+The edge's secret (`/etc/wt-edge/secret`) is replaced the same way. While
+`/etc/wt-edge/secret.previous` exists, `setup.sh` installs a drop-in that loads it as the edge's
+second key (`EDGE_PREVIOUS_SECRET_FILE`), so datagram-pair tokens the Worker minted before it holds
+the new secret still connect; once the file is gone, the next `setup.sh` removes the drop-in. Only
+pair tokens take the previous secret: the heartbeat and the forwarded client address use the new one
+at once, so they are refused until `turn-secrets.yml` has given the Worker the new secret.
+
+    ssh ubuntu@<address> 'sudo sh -c "umask 077; cp /etc/wt-edge/secret /etc/wt-edge/secret.previous; openssl rand -hex 32 > /etc/wt-edge/secret"'
+    ./setup.sh <id> relay
+    ./share-secret.sh <id> --edge && gh workflow run turn-secrets.yml
+
+Once that workflow has passed and a pair token's lifetime (`WT.pairTokenSeconds` in `limits.mjs`)
+has gone by, no token under the old secret is left:
+
+    ssh ubuntu@<address> 'sudo rm /etc/wt-edge/secret.previous'
+    ./setup.sh <id> relay
+
 ## A new coturn
 
 We build our own, because Ubuntu's is version 4.6.1, years behind on security fixes. The daily check

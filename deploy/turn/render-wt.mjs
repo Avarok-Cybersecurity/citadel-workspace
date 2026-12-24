@@ -10,6 +10,9 @@ import { wtHost } from "./wt-host.mjs";
 export const WT_PATHS = {
   binary: "/usr/local/bin/citadel-wt-edge",
   secret: "/etc/wt-edge/secret",
+  // Present only while the secret is being replaced (README.md "A new secret"); install-wt.sh
+  // installs the drop-in below while it exists and removes it once it is gone.
+  previousSecret: "/etc/wt-edge/secret.previous",
   tls: "/etc/wt-edge/tls",
 };
 
@@ -116,9 +119,20 @@ SystemCallFilter=~@privileged
 WantedBy=multi-user.target
 `;
 
+/**
+ * The unit's drop-in during a rotation: the previous secret as a second credential, so pairing
+ * tokens the Worker minted under it stay good until they expire (deploy/wt-edge settings.rs).
+ */
+export const previousSecretDropIn = () => `# Rendered by deploy/turn/render.mjs. Installed only while ${WT_PATHS.previousSecret} exists.
+[Service]
+LoadCredential=edge-secret-previous:${WT_PATHS.previousSecret}
+Environment=EDGE_PREVIOUS_SECRET_FILE=%d/edge-secret-previous
+`;
+
 /** The files a WebTransport relay adds, by the name render.mjs writes them under. */
 export const wtFiles = (server, inventory) => ({
   "wt-edge.env": edgeEnv(server, inventory),
   "wt-ops.env": opsEnv(server, inventory),
   "wt-edge.service": edgeUnit(),
+  "wt-edge-previous-secret.conf": previousSecretDropIn(),
 });

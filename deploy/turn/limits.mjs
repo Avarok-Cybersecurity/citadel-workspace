@@ -45,6 +45,14 @@ export const WT = {
   pairWaitSeconds: 30,
   pairIdleSeconds: 120,
   pairMaxLifetimeSeconds: 3600,
+  // What the tenant Worker writes into a pairing token. A token only admits the CONNECT (the hour
+  // above is the session's cap), so it lasts ten minutes: a leaked or a removed member's token is
+  // good for no longer. Members ask again from `renewBy` before it, a fifth of the life left. The
+  // rate is per side and direction, ample for a 720p call (about 190,000); the edge enforces the
+  // lower of it and EDGE_BYTES_PER_SECOND.
+  pairTokenSeconds: 600,
+  pairRenewBeforeSeconds: 120,
+  pairBytesPerSecond: 1_000_000,
   // Datagrams a session may hold unsent before the oldest are dropped: one video keyframe's
   // fragments (about 30 of 1200 bytes) and no more, instead of QUIC's 1 MiB, which toward a slow
   // partner is seconds of stale media.

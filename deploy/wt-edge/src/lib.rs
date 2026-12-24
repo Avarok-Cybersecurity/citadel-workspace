@@ -70,7 +70,10 @@ pub async fn bind(
             settings.limits.max_pair_sessions,
             settings.limits.max_pair_sessions,
         ),
-        pair_keys: vec![pair_token::key(&settings.edge_secret)],
+        pair_keys: std::iter::once(&settings.edge_secret)
+            .chain(settings.previous_edge_secret.as_ref())
+            .map(|secret| pair_token::key(secret))
+            .collect(),
         edge_id: settings.edge_id,
         next_side: std::sync::atomic::AtomicU64::new(0),
         limits: settings.limits,
