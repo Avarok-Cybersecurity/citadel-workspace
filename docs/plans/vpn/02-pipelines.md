@@ -145,7 +145,7 @@ Alternatives weighed:
 | The `Hello` body types: a server's offer, the list, its signed wrapper | the pure crate, `citadel_vpn` | no |
 | Frame kinds; the `Plan`, its steps and each step's undo | `citadel_vpn` | no |
 | The list's signature: one more signing purpose beside the server key | the identity crate, behind a `vpn` feature of its own | no |
-| The agent's two requests, one notification, the one view they all carry, the greeting field | a `vpn` module in the agent's types crate, beside `volunteer` | yes: shapes only |
+| The agent's three requests (read the settings, save them, act), one notification, the one view they all carry, the greeting field | a `vpn` module in the agent's types crate, beside `volunteer` | yes: shapes only |
 | The VPN relay bit and the VPN pair of limits, in the volunteer settings | the agent's types crate, where the volunteer settings are | yes: shapes only |
 | The advertise policy, its candidate rows, and the `UseVpn` permission | the workspace types | yes: shapes only |
 
@@ -190,7 +190,7 @@ Three rules that keep those honest:
 | An unlimited value in the relay limit type | the owner's default for VPN relaying |
 | The pure crate and the `read` and `exec` functions | the feature itself |
 | Linux `Serve`: gateway device plus a rendered firewall ruleset | the exit |
-| Three agent messages and one greeting field | the switch, its settings, live status |
+| Four agent messages and one greeting field | the switch and its settings; live status; and one request for what is neither: pause and resume, continue despite an overlap, prepare the helper |
 | Workspace policy: which nodes to advertise; the signature over the list | admin control |
 | An egress scope on the agent's own sockets, and cached addresses for its own servers | otherwise the tunnel's carrier would be routed into the tunnel |
 | The client-server datagram channel restored after a heal | the direct-to-server path must survive a network change |

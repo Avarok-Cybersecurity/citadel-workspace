@@ -41,7 +41,7 @@ change before phase 1 is sized, not after.
 | **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |
 | | | **73** |
 
-**Order.** Day one, before any lane codes: the agent's three message shapes, the `Hello` body, the
+**Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
 against them while A and B fill them in. F starts on day one with the pure tests. The same goes
 for two shapes this list first left out, which the UI cannot be wired without: the volunteer

@@ -64,7 +64,7 @@ already uses.
 | Waiting for permission | Waiting | "Approve Citadel in System Settings to continue." | Open System Settings |
 | Connecting | Connecting… | "Connecting to {server}." | Cancel |
 | On | Connected | "Through {server}. {n} ms." | |
-| Path changed | Connected | a quiet line for a few seconds: "Now through {relay}." | |
+| Path changed | Connected | a quiet line for a few seconds: "Now through {relay}", or "Now direct". No reason is given: the status says which path, not why | |
 | Healing | Reconnecting… | "Reconnecting (attempt 3, next try in 8s). Internet is paused." | Turn VPN off |
 | Changing server | Reconnecting… | "{server} stopped. Trying {next}." | Turn VPN off |
 | Blocked | Blocked | "Internet is blocked until the VPN reconnects." | Turn VPN off · Pause for 5 minutes |
@@ -74,7 +74,17 @@ already uses.
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
-| A relay refuses VPN | Connected, after fail-over | "{relay} does not carry VPN traffic. Using another path." | |
+
+**Every action has a request behind it, or it is not shown.**
+
+| Action | Carried by |
+|---|---|
+| The switch, Turn VPN off, Cancel, Try again | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
+| Pause for 5 minutes, Resume now, Continue (past an overlap), Allow…, Open System Settings, Update | one "act" request with a small set of actions. The page cannot open system settings or install anything; the agent does, and on macOS it asks the menu-bar app |
+| Choose another | nothing: it moves focus to the server select |
+
+Times follow the convention the reconnect row already uses: a retry is a delay from when the notice
+was sent, turned into a clock time when it arrives. A pause is an end time.
 
 State changes are announced once through a polite live region. An error is a recovery notice with
 its plan, never a bare red toast.
