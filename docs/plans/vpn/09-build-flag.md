@@ -11,7 +11,7 @@ dependency is compiled. CI proves both states.
 | the pure crate and `citadel_sdk::vpn` | the tunnel frame's VPN channel value |
 | `read`, `exec`, `get_from_os`, `get_vpn_packets` | the `Vpn` class bit |
 | the drop check's setting and every handler | the setting id and its two capability bits |
-| the helper program and its client | the shapes of three agent messages, one greeting field, one permission |
+| the helper program and its client | the shapes of four agent messages, one greeting field, one permission |
 | the exit's rule renderer | |
 
 The right-hand column is vocabulary, not code: numbers and message shapes that a build with the
@@ -117,7 +117,7 @@ check gets a negative control: turn the feature on in an "off" leg and watch it 
 
 ## 9.7 Docs that must move with the code
 
-- `citadel-internal-service/REQUESTS.md` and `RESPONSES.md` gain the three messages.
+- `citadel-internal-service/REQUESTS.md` and `RESPONSES.md` gain the four messages.
 - `docs/WASM_SYNC.md` applies: the agent's types change, so the committed WebAssembly packages
   are rebuilt in the same change.
 - This folder's files name planned modules without paths, because the doc-reference gate refuses a
