@@ -56,6 +56,11 @@ fn a_full_tunnel_adds_the_halves_keeps_the_lan_and_blocks_leaks() {
         net: net(LAN, 24),
         via: Via::OriginalGateway
     }));
+    assert!(p.steps.iter().any(|s| matches!(s, Step::SetDns { .. })));
+    assert!(p
+        .steps
+        .iter()
+        .any(|s| matches!(s, Step::Firewall(FirewallRule::DnsOnlyTo { .. }))));
     // No IPv6 at the exit: captured and refused, never left outside.
     assert!(p.steps.contains(&Step::Firewall(FirewallRule::RefuseIpv6)));
     assert!(p.steps.contains(&Step::Firewall(FirewallRule::TunnelOnly {
@@ -105,6 +110,12 @@ fn split_routes_only_what_was_chosen_and_granted() {
         .steps
         .iter()
         .any(|s| matches!(s, Step::Firewall(FirewallRule::TunnelOnly { .. }))));
+    // The system's DNS is left alone, though the grant names resolvers.
+    assert!(!p.steps.iter().any(|s| matches!(
+        s,
+        Step::SetDns { .. } | Step::Firewall(FirewallRule::DnsOnlyTo { .. })
+    )));
+    assert!(!p.steps.contains(&Step::Firewall(FirewallRule::RefuseIpv6)));
 
     let mut served = grant(false);
     served.routes = vec![net("172.20.0.0", 16)];
