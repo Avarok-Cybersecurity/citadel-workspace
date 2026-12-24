@@ -30,6 +30,7 @@ pill, the recovery notice for errors.
 | *Protection* | | |
 | Block internet if the VPN drops | switch, on | the kill switch, in plain words |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
+| IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
 | *Advanced* (a disclosure, closed) | | |
 | Path | Automatic / Direct only / Through {relay} | what the relay system can do today |
 | Performance | Balanced / Maximum throughput | "Maximum throughput uses more processor and battery." |

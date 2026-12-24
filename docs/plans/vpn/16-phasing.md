@@ -43,7 +43,11 @@ change before phase 1 is sized, not after.
 
 **Order.** Day one, before any lane codes: the agent's three message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
-against them while A and B fill them in. F starts on day one with the pure tests.
+against them while A and B fill them in. F starts on day one with the pure tests. The same goes
+for two shapes this list first left out, which the UI cannot be wired without: the volunteer
+settings' VPN relay bit and limits, and the workspace's advertise policy with its permission.
+Until a shape exists, its control is not mounted in the page: a switch that saves nothing is
+never shown.
 
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.

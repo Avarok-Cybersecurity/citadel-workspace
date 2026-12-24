@@ -146,6 +146,8 @@ Alternatives weighed:
 | Frame kinds; the `Plan`, its steps and each step's undo | `citadel_vpn` | no |
 | The list's signature: one more signing purpose beside the server key | the identity crate, behind a `vpn` feature of its own | no |
 | The agent's two requests, one notification, the one view they all carry, the greeting field | a `vpn` module in the agent's types crate, beside `volunteer` | yes: shapes only |
+| The VPN relay bit and the VPN pair of limits, in the volunteer settings | the agent's types crate, where the volunteer settings are | yes: shapes only |
+| The advertise policy, its candidate rows, and the `UseVpn` permission | the workspace types | yes: shapes only |
 
 Three rules that keep those honest:
 
