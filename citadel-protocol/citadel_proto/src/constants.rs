@@ -87,8 +87,10 @@ pub const MINOR_VERSION: u8 = 12;
 // post-quantum group, so this is also the oldest admitted version. 18 is also the version that
 // opens volunteer relaying and WebRTC standby (`PEER_RELAY_SINCE`, `WEBRTC_STANDBY_SINCE`), which
 // 0.15.36 shipped behind it.
+// 18 -> 19: a client-server connection runs the negotiation lane, so roles travel in `Hello` on
+// every connection (`C2S_NEGOTIATION_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
-pub const PATCH_VERSION: u8 = 18;
+pub const PATCH_VERSION: u8 = 19;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
 #[cfg(feature = "nat-lab")]
 pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
