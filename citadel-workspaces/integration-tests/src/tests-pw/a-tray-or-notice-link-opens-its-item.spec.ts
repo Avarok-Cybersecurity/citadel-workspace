@@ -12,7 +12,8 @@
  * Control: the same link for an account the agent does NOT hold opens the sign-in form with its
  * name, so the sampler is shown able to see the form.
  */
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test } from '../fixtures/answered-test.js';
 import { closeAnyModals, config, createAccount, createBrowser, waitForAppReady, waitForWorkspaceLoaded } from '../lib/index.js';
 import { SIGN_IN_FORM } from '../lib/sign-in-form.js';
 

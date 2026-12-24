@@ -21,9 +21,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { waitForAppReady } from '../lib/index.js';
 import { config } from '../lib/config.js';
+import { test } from '../fixtures/answered-test.js';
 
 /**
  * The key the app writes when it decides not to ask for the master password.

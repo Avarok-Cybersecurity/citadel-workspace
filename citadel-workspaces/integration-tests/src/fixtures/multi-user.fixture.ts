@@ -6,7 +6,7 @@
  * Chrome tab throttling issues.
  */
 
-import { test as base, type Page, type Browser, type BrowserContext } from '@playwright/test';
+import { type Page, type Browser, type BrowserContext } from '@playwright/test';
 import { chromium } from 'playwright';
 import {
     clearBrowserStorage,
@@ -23,6 +23,8 @@ import {
 import { config, isCI } from '../lib/config.js';
 import { forwardConsole } from '../lib/forward-console.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test as base } from './answered-test.js';
 
 /* ── Fixture types ── */
 
@@ -91,7 +93,7 @@ export async function createUserSession(label: string, setup?: SessionSetup): Pr
         args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : []), ...(setup?.browserArgs ?? [])],
     });
 
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await openContext(browser, { storageState: undefined });
     await context.clearCookies();
     await setup?.prepare(context);
     const page = await context.newPage();
@@ -151,7 +153,7 @@ async function loginAdminSession(): Promise<UserSession> {
         args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : [])],
     });
 
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await openContext(browser, { storageState: undefined });
     await context.clearCookies();
     const page = await context.newPage();
     forwardConsole(page, 'admin');

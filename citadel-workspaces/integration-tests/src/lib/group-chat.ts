@@ -12,7 +12,7 @@ import type { UxIssueTracker } from './ux-tracker.js';
 import { waitForTreeDataLoaded } from './modals.js';
 import { createNodeViaProtocol, listNodesViaProtocol, updateNodeViaProtocol } from './tree-helpers.js';
 import { revealNode, treeRow } from './focused-tree.js';
-import { readyToAddAtTopLevel } from './new-features.js';
+import { readyToAddAtTopLevel } from './top-level.js';
 import { isVisibleWithin } from './utils.js';
 
 export interface GroupChatOptions {

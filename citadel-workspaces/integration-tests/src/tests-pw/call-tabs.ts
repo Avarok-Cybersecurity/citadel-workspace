@@ -9,6 +9,7 @@ import { clearBrowserStorage, waitForAppReady, createAccount, waitForWorkspaceLo
 import { config } from '../lib/config.js';
 import { CALL_LAUNCH_ARGS, type PeerSession } from './call-helpers.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
 
 /**
  * A new tab in `context`, signed up as `username`. `clear` wipes the browser's storage first,
@@ -27,7 +28,7 @@ export async function signUp(context: BrowserContext, username: string, password
 
 export async function newCallBrowser(): Promise<{ browser: Browser; context: BrowserContext }> {
   const browser: Browser = await chromium.launch({ env: chromiumLaunchEnv(process.env), headless: !isHeaded, args: CALL_LAUNCH_ARGS });
-  const context: BrowserContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
+  const context: BrowserContext = await openContext(browser, { permissions: ['camera', 'microphone'] });
   return { browser, context };
 }
 

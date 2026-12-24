@@ -41,13 +41,15 @@
  *   - Settle animations before every shot, skipping indefinite ones. A dialog
  *     caught mid `zoom-in-95` measures 22.8px where it renders 24.
  */
-import { test, type BrowserContext, type Page } from '@playwright/test';
+import { type BrowserContext, type Page } from '@playwright/test';
 import {
   clearBrowserStorage, closeAnyModals, createAccount,
   waitForAppReady, waitForWorkspaceLoaded, config,
   restartBackendServices, openAdminPanel, activateAdminTab, adminDialog,
 } from '../lib/index.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 const OUT = '/tmp/uishots';
 const DESKTOP = { width: 1440, height: 900 };
@@ -91,7 +93,7 @@ test.describe.serial('visual sweep', () => {
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
-    context = await browser.newContext({ viewport: DESKTOP });
+    context = await openContext(browser, { viewport: DESKTOP });
     page = await context.newPage();
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await clearBrowserStorage(page);
@@ -401,7 +403,7 @@ test('admin surfaces', async ({ browser }) => {
 
   await restartBackendServices();
 
-  const adminContext = await browser.newContext({ viewport: DESKTOP });
+  const adminContext = await openContext(browser, { viewport: DESKTOP });
   const adminPage = await adminContext.newPage();
 
   try {

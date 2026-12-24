@@ -17,10 +17,11 @@
  * CI job at all.
  */
 
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { clearBrowserStorage, waitForAppReady } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** A page with no leftover session or peer state from a previous test. */
 async function freshPage(page: Page): Promise<void> {

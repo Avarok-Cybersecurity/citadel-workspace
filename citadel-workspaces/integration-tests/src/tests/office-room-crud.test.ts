@@ -43,6 +43,7 @@ import {
   nodeExistsInUI,
   nodeGoneFromUI,
 } from '../lib/index.js';
+import { openContext } from '../lib/test-context.js';
 
 // ============================================================================
 // Types
@@ -375,7 +376,7 @@ async function runTest(): Promise<boolean> {
     const setup = await createBrowser();
     browser = setup.browser;
     const adminContext = setup.context;
-    const nonAdminContext = await browser.newContext();
+    const nonAdminContext = await openContext(browser);
     adminPage = await adminContext.newPage();
     nonAdminPage = await nonAdminContext.newPage();
 

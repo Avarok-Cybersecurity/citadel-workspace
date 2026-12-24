@@ -1202,6 +1202,13 @@ jobs:
         # out of a HELPER, killing whichever spec had called it.
         run: node scripts/check-helpers-survive-a-vanishing-target.mjs
         working-directory: citadel-workspaces
+      - name: Every test browser context answers the What's-new slideshow
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Under the slideshow the page is aria-hidden; it failed specs four ways (#553). Contexts come
+        # from openContext / fixtures/answered-test.ts, which press Skip as it mounts; only the
+        # slideshow's own spec (test:new-features) sees it.
+        run: node scripts/check-test-contexts-answer-new-features.mjs
+        working-directory: citadel-workspaces
       - name: Controls are pressed by testid, not by their words
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Five checks in one session failed because the app improved its
@@ -2997,7 +3004,7 @@ jobs:
           - batch: 1
             tests: test:crud test:file-transfer test:hard-disconnect test:p2p-types test:settings-controls test:directory-actions test:group-extended test:misc test:hierarchy-nav test:tree-permissions test:tree-move test:room-chat test:reconnect-c2s
           - batch: 2
-            tests: test:prev-sessions test:offline test:permissions test:tree-validator test:tree-cascade test:tree-deep test:tree-custom-types test:directory test:notifications test:peer-group test:native-file-picker test:apps-compute-pool
+            tests: test:prev-sessions test:offline test:permissions test:tree-validator test:tree-cascade test:tree-deep test:tree-custom-types test:directory test:notifications test:peer-group test:native-file-picker test:apps-compute-pool test:new-features
           - batch: 3
             tests: test:p2p test:live-doc test:group test:topbar test:files-extended test:tree-structure test:chat-settings test:settings test:revfs:server test:reconnect-p2p-only test:reconnect-one-c2s test:reconnect-both-c2s test:reconnect-p2p-one-c2s
           - batch: 4

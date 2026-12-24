@@ -13,7 +13,7 @@
  * stops a keyboard or screen-reader user lands in the two levels asserted here.
  */
 
-import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Result } from 'axe-core';
 import {
@@ -31,6 +31,8 @@ import { pressUntilOpened, type WizardOpening } from '../lib/open-registration.j
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
 import { forgetInstalledAgentAnswered } from '../lib/installed-agent-answered.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -474,7 +476,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
 
     // newContext, not browser.newPage(): the latter creates an implicit context
     // and axe refuses to run in one ("Please use browser.newContext()").
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
     await freshPage(page);
 
@@ -798,7 +800,7 @@ test.describe.serial('Accessibility (theme editor)', () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
 
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
     await freshPage(page);
 

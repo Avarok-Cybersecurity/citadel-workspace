@@ -12,7 +12,8 @@
  * Negative case: `/?continue=//evil.example` keeps nothing, and sign-in lands on /workspace of this
  * origin.
  */
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test } from '../fixtures/answered-test.js';
 import { closeAnyModals, config, createAccount, createBrowser, disconnectViaTopBar, waitForAppReady, waitForWorkspaceLoaded } from '../lib/index.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
 import { isVisibleWithin } from '../lib/utils.js';

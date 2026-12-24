@@ -312,6 +312,7 @@ there is judged as sampled and named.
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |
 | `check-specs-search-for-real-copy.mjs` | A spec may not search for words the app does not contain. |
 | `check-success-flags-are-checked.mjs` | A function that answers "did that work?" whose answer nobody reads. |
+| `check-test-contexts-answer-new-features.mjs` | Every browser context an integration spec opens answers the "What's new" slideshow. |
 | `check-test-failures-capture-backend-logs.mjs` | A job that starts the stack and then runs tests must dump the backend logs when a TEST fails, not only when the stack fails to start. |
 | `check-testids-exist.mjs` | Every `data-testid` a spec addresses is rendered by the app. |
 | `check-the-needle-is-folded-once.mjs` | Filtering a collection must not fold the query once per candidate. |

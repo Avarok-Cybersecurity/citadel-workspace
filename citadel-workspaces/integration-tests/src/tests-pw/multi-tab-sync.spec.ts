@@ -11,7 +11,7 @@
  * 4. Close leader tab → verify follower takes over
  */
 
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { isVisibleWithin } from '../lib/utils.js';
 import { chromium, type Page, type Browser, type BrowserContext } from 'playwright';
 import {
@@ -23,6 +23,8 @@ import {
     sleep, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /* ── Shared state ── */
 
@@ -56,7 +58,7 @@ test.describe.serial('Multi-Tab Synchronization', () => {
         });
 
         // SINGLE context — both tabs share storage and websocket
-        context = await browser.newContext({ storageState: undefined });
+        context = await openContext(browser, { storageState: undefined });
         await context.clearCookies();
     });
 
