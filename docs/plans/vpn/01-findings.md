@@ -156,14 +156,16 @@ Facts that decide the design:
 - Measured (`citadel-protocol/bench/RESULTS.md`): a peer datagram stream paced at 50,000 packets
   a second loses nothing, with a median of 37 µs. Sealing 1,000 bytes takes about 2 µs.
 - A client-server datagram channel needs a QUIC primary stream or a successful hole punch, is off
-  by default (`constants.rs:115`), never exists in a browser, and is not restored after a link heal.
+  by default (`constants.rs:115`), and never exists in a browser. Nothing in the link-heal code
+  outside the peer paths mentions it, so it does not appear to come back after a heal; phase 0
+  confirms that with a test before the fix is sized.
 
 ## 1.8 Gaps this plan has to close
 
 1. No traffic class or packet tag for VPN.
 2. `Hello` is not exchanged on client-server connections, and cannot be re-sent.
 3. Relay limits have no unlimited value.
-4. The client-server datagram channel does not come back after a heal.
+4. The client-server datagram channel does not appear to come back after a heal (to be confirmed).
 5. Nothing scopes the agent's own sockets to a physical interface.
 6. No privileged component, and unsigned Windows binaries.
 7. An unattended node cannot sign in without a window.
