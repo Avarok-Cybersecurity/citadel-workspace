@@ -30,6 +30,8 @@ mod device_io;
 mod ends;
 #[cfg(unix)]
 mod exit;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod helper_device;
 #[cfg(target_os = "linux")]
 mod nft;
 #[cfg(unix)]
@@ -58,6 +60,8 @@ pub use sysctl::{Sysctl, V6Probe};
 pub use ends::{OsPacketSink, OsPacketSource};
 #[cfg(unix)]
 pub use exit::{exit_serve, gateway_addresses, ExitServe};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use helper_device::{HelperDevice, LINUX_CLIENT_DEVICE};
 #[cfg(target_os = "linux")]
 pub use nft::NftEgress;
 #[cfg(unix)]

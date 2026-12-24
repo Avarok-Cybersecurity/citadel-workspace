@@ -21,6 +21,10 @@ BIN="${1:?$usage}"; VERSION="${2:?$usage}"; OUT="${3:?$usage}"
 : "${APPIMAGETOOL:?APPIMAGETOOL must name the pinned appimagetool}"
 : "${APPIMAGE_RUNTIME:?APPIMAGE_RUNTIME must name the pinned AppImage type2 runtime}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# VPN support (docs/plans/vpn/06-client-os.md §6.2): VPN_HELPER names the built citadel-vpn-helper.
+# Unset, the packages carry no VPN code, as releases do until phase 1's gates pass (09 §9.2).
+VPN_HELPER="${VPN_HELPER:-}"
+[ -z "$VPN_HELPER" ] || [ -f "$VPN_HELPER" ] || { echo "package-linux-agent: no VPN helper at $VPN_HELPER" >&2; exit 1; }
 SETTINGS="$ROOT/apps/macos-agent/Info.plist"
 # The brand kit's dark app icon, the guidelines' default. Linux has no tray here: the agent has no
 # panel indicator on Linux, so the kit's tray-color-* cuts have nothing to go into yet.
@@ -55,6 +59,11 @@ stage() { # <root>
   install -Dm0755 "$work/citadel-agent-launch" "$1/usr/bin/citadel-agent-launch"
   install -Dm0644 "$ICON" "$1/usr/share/icons/hicolor/512x512/apps/citadel-agent.png"
   install -Dm0644 "$ROOT/docs/AGENT_README.md" "$1/usr/share/doc/citadel-agent/README.md"
+  if [ -n "$VPN_HELPER" ]; then
+    install -Dm0755 "$VPN_HELPER" "$1/usr/libexec/citadel-agent/citadel-vpn-helper"
+    install -Dm0644 "$ROOT/packaging/linux/net.avarok.citadel-vpn-helper.policy" \
+      "$1/usr/share/polkit-1/actions/net.avarok.citadel-vpn-helper.policy"
+  fi
 }
 
 # --- .deb -------------------------------------------------------------------------------------
@@ -82,6 +91,32 @@ Description: The local agent Citadel Workspaces connects to
  Runs on your own machine and holds your Citadel protocol connections. The
  browser talks to it over a WebSocket on 127.0.0.1; it starts when you log in.
 EOF
+if [ -n "$VPN_HELPER" ]; then
+  install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-helper.service" "$deb/lib/systemd/system/citadel-vpn-helper.service"
+  # The callers file is the helper's to change (authorize-user adds users), so it is created here,
+  # once, and never shipped as a conffile.
+  cat > "$deb/DEBIAN/postinst" <<'POSTINST'
+#!/bin/sh
+set -e
+if [ ! -e /etc/citadel-vpn-helper/callers ]; then
+  install -d -m0755 /etc/citadel-vpn-helper
+  printf '%s\n' '# Written by the citadel-agent package' 'linux_agent_path=/usr/bin/citadel-agent' > /etc/citadel-vpn-helper/callers
+  chmod 0644 /etc/citadel-vpn-helper/callers
+fi
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl enable --now citadel-vpn-helper.service
+fi
+POSTINST
+  cat > "$deb/DEBIAN/prerm" <<'PRERM'
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ] && [ "$1" = remove ]; then
+  systemctl disable --now citadel-vpn-helper.service || true
+fi
+PRERM
+  chmod 0755 "$deb/DEBIAN/postinst" "$deb/DEBIAN/prerm"
+fi
 dpkg-deb --root-owner-group -Zxz --build "$deb" "$DEB" >/dev/null
 echo "built: $DEB"
 
@@ -90,6 +125,15 @@ appdir="$work/Citadel-Agent.AppDir"
 stage "$appdir"
 # AppRun is the wrapper, by symlink: it resolves its own path and finds the agent beside it.
 ln -s usr/bin/citadel-agent-launch "$appdir/AppRun"
+# An AppImage installs nothing by itself: the agent offers "Install VPN support", which runs
+# install-vpn-helper.sh from this payload through pkexec.
+if [ -n "$VPN_HELPER" ]; then
+  vpn="$appdir/usr/share/citadel-agent/vpn"
+  install -Dm0755 "$VPN_HELPER" "$vpn/citadel-vpn-helper"
+  install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-helper.service" "$vpn/citadel-vpn-helper.service"
+  install -Dm0644 "$ROOT/packaging/linux/net.avarok.citadel-vpn-helper.policy" "$vpn/net.avarok.citadel-vpn-helper.policy"
+  install -Dm0755 "$ROOT/packaging/linux/install-vpn-helper.sh" "$vpn/install-vpn-helper.sh"
+fi
 desktop_entry citadel-agent-launch > "$appdir/citadel-agent.desktop"
 cp "$ICON" "$appdir/citadel-agent.png"
 ARCH="$AI_ARCH" "$APPIMAGETOOL" --no-appstream --runtime-file "$APPIMAGE_RUNTIME" \

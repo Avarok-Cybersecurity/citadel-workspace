@@ -1,0 +1,49 @@
+//! The helper's two kinds of I/O, as traits (SBIO): the machine it changes, and the file its
+//! journal lives in. The engine is written against these; the OS modules implement them.
+
+use std::io;
+use std::net::IpAddr;
+
+use crate::core::journal::{DnsBefore, Journal};
+use crate::core::route::{Gateways, Route};
+use crate::core::rules::Rules;
+
+/// A device the helper just opened.
+pub struct Opened<H> {
+    pub name: String,
+    /// What goes to the agent: on Unix, a second descriptor of the device.
+    pub handover: H,
+}
+
+/// The machine. Every `remove_*`/`restore_*` succeeds when there is nothing left to remove: undo
+/// runs again after a crash, and again after that.
+pub trait Os {
+    type Handover;
+
+    fn open_device(&mut self, mtu: u16) -> io::Result<Opened<Self::Handover>>;
+    /// Another descriptor of the device this helper holds open.
+    fn handover(&mut self, name: &str) -> io::Result<Self::Handover>;
+    /// Lets go of the device. It disappears, with its addresses and routes, once the agent's
+    /// descriptor closes too.
+    fn close_device(&mut self, name: &str) -> io::Result<()>;
+    fn add_address(&mut self, dev: &str, addr: IpAddr, prefix: u8) -> io::Result<()>;
+    fn remove_address(&mut self, dev: &str, addr: IpAddr, prefix: u8) -> io::Result<()>;
+    fn add_route(&mut self, route: &Route) -> io::Result<()>;
+    fn remove_route(&mut self, route: &Route) -> io::Result<()>;
+    fn gateways(&mut self) -> io::Result<Gateways>;
+    /// What `set_dns` would replace, for the journal, before anything changes.
+    fn read_dns(&mut self, dev: &str) -> io::Result<DnsBefore>;
+    fn set_dns(&mut self, dev: &str, resolvers: &[IpAddr], before: &DnsBefore) -> io::Result<()>;
+    fn restore_dns(&mut self, before: &DnsBefore) -> io::Result<()>;
+    /// Replaces the helper's whole table or anchor with these rules.
+    fn install_rules(&mut self, rules: &Rules) -> io::Result<()>;
+    /// Removes the helper's table or anchor, whatever it holds.
+    fn remove_rules(&mut self) -> io::Result<()>;
+}
+
+/// The journal's one file, replaced whole on every write.
+pub trait JournalStore {
+    fn load(&mut self) -> io::Result<Option<Vec<u8>>>;
+    fn save(&mut self, journal: &Journal) -> io::Result<()>;
+    fn clear(&mut self) -> io::Result<()>;
+}
