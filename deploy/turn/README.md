@@ -228,8 +228,13 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
 - **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
   measures them after a 1 s settle, because early echoes were lost while the edge probed its path MTU,
-  seen on a home Wi-Fi path. If media ever moves to WT datagrams, early-session loss must be
-  re-measured without the settle.
+  seen on a home Wi-Fi path. Re-measured without the settle on 2026-12-24 from a home path, 400
+  datagrams 10 ms apart from the moment the session was ready (in `deploy/wt-edge`: `cargo run
+  --release --example datagram_loss -- <id>.wt.avarok.net <size>`; and the same from headless
+  Chromium): no early loss on either relay. A native client lost one datagram of 4,800 at 200 to
+  1300 bytes, Chromium none of 3,600 at 200 to 1200. A native client's `max_datagram_size` is 1350
+  at ready and 1413 within 300 ms. Chromium reports 1024 throughout, yet carries 1200 bytes and none
+  of 1250: plan on a fixed 1200, never on what the browser reports.
 
 Turning it on, one server at a time:
 
