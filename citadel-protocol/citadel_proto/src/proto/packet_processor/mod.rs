@@ -114,6 +114,7 @@ pub mod disconnect_packet;
 pub mod file_packet;
 pub mod keep_alive_packet;
 pub mod peer;
+pub(crate) mod preconnect_datagrams;
 pub mod preconnect_packet;
 pub mod primary_group_packet;
 pub mod raw_primary_packet;

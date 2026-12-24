@@ -133,12 +133,14 @@ pub(crate) mod rtc_candidates;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod rtc_candidates_tests;
 pub(crate) mod server_endpoint_store;
+pub(crate) mod session_datagram_probe;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance_tests;
 pub(crate) mod threading;
 pub mod udp_internal_interface;
+pub(crate) mod udp_replant;
 pub(crate) mod udp_restored;
 pub(crate) mod udp_session_loader;
 pub(crate) mod udp_session_tasks;

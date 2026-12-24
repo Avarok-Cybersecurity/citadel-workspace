@@ -189,6 +189,9 @@ pub(crate) mod packet_flags {
     pub(crate) mod payload_identifiers {
         pub(crate) mod do_preconnect {
             pub(crate) const TCP_ONLY: u8 = 1;
+            /// SYN_ACK: the server offers its WebTransport session's datagrams; SUCCESS: the
+            /// client took them (`packet_processor::preconnect_datagrams`).
+            pub(crate) const TRANSPORT_DATAGRAMS: u8 = 2;
         }
     }
 }

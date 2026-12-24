@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
+use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use citadel_io::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -19,6 +20,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 
+use super::udp_internal_interface::WasmWtDatagrams;
 use super::wasm_promise::settle;
 
 #[wasm_bindgen]
@@ -35,13 +37,31 @@ extern "C" {
     fn create_bidirectional_stream(this: &JsWebTransport) -> Promise;
     #[wasm_bindgen(method)]
     fn close(this: &JsWebTransport);
+    #[wasm_bindgen(method, getter)]
+    fn datagrams(this: &JsWebTransport) -> JsValue;
+}
+
+/// A browser WebTransport session, closed once the last of its stream and its datagrams is gone.
+pub(crate) struct WtSession(JsWebTransport);
+
+impl WtSession {
+    /// The session's `WebTransportDatagramDuplexStream`, `undefined` in a browser without one.
+    pub(crate) fn datagrams(&self) -> JsValue {
+        self.0.datagrams()
+    }
+}
+
+impl Drop for WtSession {
+    fn drop(&mut self) {
+        self.0.close();
+    }
 }
 
 type Settling = Pin<Box<dyn Future<Output = Result<JsValue, JsValue>>>>;
 
 /// A browser WebTransport session's bidirectional stream.
 pub struct WasmWebTransportStream {
-    transport: JsWebTransport,
+    session: Rc<WtSession>,
     reader: JsValue,
     writer: JsValue,
     read_buf: VecDeque<u8>,
@@ -56,11 +76,11 @@ unsafe impl Send for WasmWebTransportStream {}
 unsafe impl Sync for WasmWebTransportStream {}
 impl Unpin for WasmWebTransportStream {}
 
-fn js_error(what: &str, err: JsValue) -> io::Error {
+pub(crate) fn js_error(what: &str, err: JsValue) -> io::Error {
     io::Error::other(format!("{what}: {err:?}"))
 }
 
-fn call(target: &JsValue, method: &str, args: &[&JsValue]) -> Result<JsValue, JsValue> {
+pub(crate) fn call(target: &JsValue, method: &str, args: &[&JsValue]) -> Result<JsValue, JsValue> {
     let function: js_sys::Function = Reflect::get(target, &method.into())?.dyn_into()?;
     let args: js_sys::Array = args.iter().map(|arg| (*arg).clone()).collect();
     function.apply(target, &args)
@@ -96,7 +116,7 @@ impl WasmWebTransportStream {
         let reader = call(&readable, "getReader", &[]).map_err(|e| js_error("getReader", e))?;
         let writer = call(&writable, "getWriter", &[]).map_err(|e| js_error("getWriter", e))?;
         Ok(Self {
-            transport,
+            session: Rc::new(WtSession(transport)),
             reader,
             writer,
             read_buf: VecDeque::new(),
@@ -125,9 +145,10 @@ impl WasmWebTransportStream {
     }
 }
 
-impl Drop for WasmWebTransportStream {
-    fn drop(&mut self) {
-        self.transport.close();
+impl WasmWebTransportStream {
+    /// The session's datagrams, sharing it with this stream; `None` if it takes none.
+    pub(crate) fn datagrams(&self) -> Option<WasmWtDatagrams> {
+        WasmWtDatagrams::new(self.session.clone())
     }
 }
 

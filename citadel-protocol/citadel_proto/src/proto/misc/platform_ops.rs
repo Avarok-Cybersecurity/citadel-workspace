@@ -85,6 +85,12 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
     );
 
+    /// The datagrams of the WebTransport session `stream` runs on, sharing that session; `None`
+    /// for any other stream, or a session that takes no datagrams. Every platform says.
+    fn session_datagrams(
+        stream: &Self::Stream,
+    ) -> Option<super::udp_internal_interface::SessionDatagrams>;
+
     /// Create a UDP channel from an existing QUIC connection.
     /// Default: returns `None` (QUIC not available).
     fn quic_udp_channel(conn: Connection, local_addr: SocketAddr) -> Option<UdpSplittableTypes> {

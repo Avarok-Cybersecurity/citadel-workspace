@@ -1157,7 +1157,6 @@ pub(crate) mod pre_connect {
 
     use crate::constants::HDP_HEADER_BYTE_LEN;
     use crate::prelude::Ticket;
-    use crate::proto::packet::packet_flags::payload_identifiers;
     use crate::proto::packet::{packet_flags, HdpHeader};
     use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
     use citadel_crypt::endpoint_crypto_container::EndpointRatchetConstructor;
@@ -1244,10 +1243,14 @@ pub(crate) mod pre_connect {
         pub nat_type: NatType,
     }
 
+    /// `algorithm`: what the server offers for the datagram channel
+    /// (`packet_processor::preconnect_datagrams::offer`).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn craft_syn_ack<R: Ratchet>(
         static_aux_hr: &R,
         transfer: <R::Constructor as EndpointRatchetConstructor<R>>::BobToAliceWireTransfer,
         nat_type: NatType,
+        algorithm: u8,
         timestamp: i64,
         security_level: SecurityLevel,
         ticket: Ticket,
@@ -1256,7 +1259,7 @@ pub(crate) mod pre_connect {
             protocol_version: (*crate::constants::PROTOCOL_VERSION).into(),
             cmd_primary: packet_flags::cmd::primary::DO_PRE_CONNECT,
             cmd_aux: packet_flags::cmd::aux::do_preconnect::SYN_ACK,
-            algorithm: 0,
+            algorithm,
             security_level: security_level.value(),
             context_info: U128::new(ticket.0),
             group: U64::new(0),
@@ -1326,11 +1329,12 @@ pub(crate) mod pre_connect {
         Ok(packet)
     }
 
-    /// Crafts a pre-connect final packet for a given success flag, TCP-only flag, timestamp, and security level
+    /// Crafts a pre-connect final packet for a given success flag, what carries the datagram
+    /// channel (`packet_processor::preconnect_datagrams::success`), timestamp, and security level
     pub(crate) fn craft_stage_final<R: Ratchet>(
         ratchet: &R,
         success: bool,
-        tcp_only: bool,
+        algorithm: u8,
         timestamp: i64,
         security_level: SecurityLevel,
         ticket: Ticket,
@@ -1339,12 +1343,6 @@ pub(crate) mod pre_connect {
             packet_flags::cmd::aux::do_preconnect::SUCCESS
         } else {
             packet_flags::cmd::aux::do_preconnect::FAILURE
-        };
-
-        let algorithm = if tcp_only {
-            payload_identifiers::do_preconnect::TCP_ONLY
-        } else {
-            0
         };
 
         let header = HdpHeader {

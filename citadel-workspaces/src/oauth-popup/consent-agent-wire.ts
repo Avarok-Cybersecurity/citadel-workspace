@@ -40,6 +40,7 @@ export function consentConnect(requestId: string, serverAddress: string, credent
       ...factorsOf(credentials),
       resume_lifetime_s: null,
       connect_mode: { Standard: { force_login: true } },
+      // A consent sign-in only answers the consent and carries no media: no datagram channel.
       udp_mode: 'Disabled',
       keep_alive_timeout: null,
       server_password: null,

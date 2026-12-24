@@ -83,6 +83,15 @@ impl PlatformOps for NativeIO {
         }
     }
 
+    fn session_datagrams(
+        stream: &Self::Stream,
+    ) -> Option<super::udp_internal_interface::WtDatagrams> {
+        let GenericNetworkStream::WebTransport(wt) = stream else {
+            return None;
+        };
+        wt.datagrams()
+    }
+
     fn quic_udp_channel(conn: Connection, local_addr: SocketAddr) -> Option<UdpSplittableTypes> {
         log::trace!(target: "citadel", "Will use QUIC UDP for UDP transmission");
         Some(UdpSplittableTypes::Quic(QuicUdpSocketConnector::new(

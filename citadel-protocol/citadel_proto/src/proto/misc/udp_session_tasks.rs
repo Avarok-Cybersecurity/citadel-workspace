@@ -53,13 +53,14 @@ pub(crate) async fn listen_udp_port<R: Ratchet, T: PlatformOps, S: UdpStream>(
 /// data prefers fresh frames; `dropped` counts them), then seals `UDP_OUTBOUND_DRAIN_BATCH`
 /// payloads per crypto-state borrow, feeds each datagram to the sink and flushes once per batch.
 /// While the sink has no room, arrivals go on joining that queue, under the same cap.
-/// A per-datagram failure (oversized, unsupported level) is logged and skipped; only a dead
-/// sink or a closed receiver ends the task.
+/// A per-datagram failure (oversized, unsupported level) is logged, counted in `dropped` and
+/// skipped; only a dead sink or a closed receiver ends the task. `receiver` is borrowed, so a
+/// channel whose link healed goes on with a new sink (`udp_replant`).
 pub(crate) async fn udp_outbound_sender<
     R: Ratchet,
     S: SinkExt<Bytes, Error = NetworkError> + Unpin,
 >(
-    receiver: UnboundedReceiver<UdpQueueItem>,
+    receiver: &mut UnboundedReceiver<UdpQueueItem>,
     hole_punched_addr: TargettedSocketAddr,
     mut sink: S,
     peer_session_accessor: EndpointCryptoAccessor<R>,
@@ -104,10 +105,10 @@ pub(crate) async fn udp_outbound_sender<
             let ready = incoming.while_(poll_fn(|cx| sink.poll_ready_unpin(cx)), &mut pending);
             let sent = ready.await.and_then(|()| sink.start_send_unpin(packet));
             sends.0.done(1);
-            skip_unsendable(sent)?;
+            skip_unsendable(sent, &pending.dropped)?;
         }
         let flushed = incoming.while_(poll_fn(|cx| sink.poll_flush_unpin(cx)), &mut pending);
-        skip_unsendable(flushed.await)?;
+        skip_unsendable(flushed.await, &pending.dropped)?;
     }
 
     log::trace!(target: "citadel", "Outbound wave sender ending");
@@ -140,9 +141,9 @@ impl Pending {
 }
 
 /// The payloads still to come; `None` once their sender is gone.
-struct Incoming(Option<UnboundedReceiver<UdpQueueItem>>);
+struct Incoming<'r>(Option<&'r mut UnboundedReceiver<UdpQueueItem>>);
 
-impl Incoming {
+impl Incoming<'_> {
     async fn next(&mut self) -> Option<UdpQueueItem> {
         let item = match &mut self.0 {
             Some(receiver) => receiver.recv().await,
@@ -178,10 +179,14 @@ impl Incoming {
     }
 }
 
-/// A datagram that does not fit is left out; any other failure is the sink's end.
-fn skip_unsendable(sent: Result<(), NetworkError>) -> Result<(), NetworkError> {
+/// A datagram that does not fit is left out, and counted; any other failure is the sink's end.
+fn skip_unsendable(
+    sent: Result<(), NetworkError>,
+    dropped: &AtomicU64,
+) -> Result<(), NetworkError> {
     match sent {
         Err(err) if err.code() == ErrorCode::UdpDatagramTooLarge => {
+            dropped.fetch_add(1, Ordering::Relaxed);
             log::warn!(target: "citadel", "Dropping UDP datagram: {err}");
             Ok(())
         }
