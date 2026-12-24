@@ -131,6 +131,21 @@ The relay between two members, as agreed with that lane:
 | In the SDK | one more datagram socket. The pair is the peer connection's unreliable channel; it is ranked and gated as our own relay, so VPN-tagged traffic stays off it unless the admin allowed that |
 | Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8) |
 
+How a pair is asked for, as reviewed with the lane building the Worker's side:
+
+- Each end asks the kernel for its own seat, naming the other member and a nonce. The kernel
+  applies the gate TURN credentials pass to both members, orders the two, and has the host mint.
+- Nothing is stored. The pair's id is derived from the relay's secret, the tenant, the two members
+  and the nonce, so only those two can ever hold a seat, and each only its own.
+- One end opens, by the rule the SDK already has for ties, and tells the other the nonce and the
+  relay over their own session. Two ends opening at once would make two pairs that never meet.
+- Asking again with the relay named is the renewal. A token is good for minutes, because it only
+  admits the connection; the session's hour is the edge's limit.
+- The mint knows no purpose. Whether VPN traffic may use the pair is the path policy's, held at
+  the two ends (decision 8).
+- **Open:** bytes relayed through pairs must count against the workspace's relay allowance. Only
+  our edges carry them, so the edge's own count by workspace tag can be the meter.
+
 Left for the other lanes, so that nothing is assumed done:
 
 - **SDK:** the proof with retries; both forms of the browser's writable side; renewal at about 80%
