@@ -45,6 +45,9 @@ pub mod identity_binding;
 /// A usage limit as the host states it: a count, or explicitly none.
 pub mod limit;
 pub mod mailbox;
+pub mod new_features;
+#[cfg(test)]
+mod new_features_tests;
 pub mod profile_limits;
 pub mod profile_update;
 #[cfg(test)]

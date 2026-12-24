@@ -25,9 +25,8 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { permissionsService } from '@/lib/permissions-service';
 import { usePermissions, Permission } from '@/contexts/PermissionsContext';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
-import { nextRetryDelayMs } from './permission-retry';
+import { nextRetryDelayMs, quickAttemptsSpent } from './permission-retry';
 import type { UsePermissionResult } from './use-permission-result';
-
 
 /**
  * Check if user has a specific permission for a domain
@@ -46,14 +45,14 @@ import type { UsePermissionResult } from './use-permission-result';
  * ```
  */
 /**
- * Events after which the answer may be different, so the retry budget starts
+ * Events after which the answer may be different, so the quick attempts start
  * again.
  *
  * `permissions:role-changed` was the only one. Without it, clearCache() on a
  * promotion left every hook with an empty cache AND a guard saying it had
  * asked — denying every gated control until a reload.
  *
- * The other two are the same failure from the other direction. The budget is
+ * The other two are the same failure from the other direction. The budget was
  * four attempts and then silence, forever: a fetch that failed while the
  * connection was still coming up left the control refused for the life of the
  * page, and the reason shown was a denial rather than "we never got an answer".
@@ -72,6 +71,9 @@ const RETRY_AGAIN_AFTER: readonly string[] = [
   // 4.6 seconds, which start-up can easily outlast — was therefore never spent
   // again, however long the tab then ran knowing exactly who it was.
   'tab:selected-user-changed',
+  // The window has its place in the account again: every way back (start-up claim, joining
+  // again after a refusal, sign-in) emits it once the workspace service points at the session.
+  'session:activated',
 ];
 
 /**
@@ -113,7 +115,7 @@ export function usePermission(
   } = usePermissions();
 
   const [localLoading, setLocalLoading] = useState(false);
-  /** Set when the retry budget for the current domain has run out. */
+  /** Set when the quick attempts for the current domain are spent without an answer. */
   const [spent, setSpent] = useState(false);
   /** Attempts made per domain, so a failure can be retried and still bounded. */
   const attemptedFetchRef: React.MutableRefObject<Map<string, number>> =
@@ -153,13 +155,13 @@ export function usePermission(
 
     const attempt = (): void => {
       const soFar: number = attemptedFetchRef.current.get(domainId) ?? 0;
-      const delay: number | null = nextRetryDelayMs(soFar);
       if (cancelled) return;
       // In STATE, not only in the ref: the ref is mutated inside this effect
       // and nothing re-renders when it changes, so a reason computed from it
       // would be read once, before the budget was spent, and never again.
-      if (delay === null) { setSpent(true); return; }
-
+      // Reported, not obeyed: the asking goes on, patiently (permission-retry.ts).
+      if (quickAttemptsSpent(soFar)) setSpent(true);
+      const delay: number = nextRetryDelayMs(soFar);
       timer = window.setTimeout(() => {
         if (cancelled) return;
         attemptedFetchRef.current.set(domainId, soFar + 1);
@@ -190,9 +192,9 @@ export function usePermission(
   }, [domainId, permissions, fetchPermissionsForDomain, askAgain]);
 
   /**
-   * Whether asking has been given up on for this domain.
+   * Whether the quick attempts for this domain went unanswered (it is still being asked).
    *
-   * The budget is four attempts. What the user was told when it ran out was
+   * The quick attempts are four. What the user was told when it ran out was
    * `getDeniedReason`'s empty-cache line -- "Permissions have not been loaded
    * for this domain" -- which describes the cache rather than their situation,
    * and sits under a control that looks refused. CI's report of the workspace
@@ -232,7 +234,7 @@ export function usePermission(
   const reason: string | null = allowed
     ? null
     : gaveUp
-      ? `Your permissions here could not be checked: ${permissionsService.getLastFailure(domainId) ?? 'the request went unanswered'}. Reload to try again.`
+      ? `Your permissions here could not be checked: ${permissionsService.getLastFailure(domainId) ?? 'the request went unanswered'}. Still trying.`
       : getDeniedReason(domainId, permission);
 
   return {

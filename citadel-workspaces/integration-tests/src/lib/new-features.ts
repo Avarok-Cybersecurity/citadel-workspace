@@ -8,10 +8,10 @@ const LOOK_EVERY_MS: number = 250;
 
 /**
  * Presses Skip on the slideshow in `modal`. A slideshow that leaves on its own while the press is
- * under way (the test reloaded the page: it is claimed when drawn, so it does not come back) has
- * been answered, and so has one whose page closed (the test finished while the handler ran; asking
- * the closed page threw after the test had passed, failing test:member-mgmt on 0222f9beb); one
- * still on screen after a failed press is a failure.
+ * under way (the test reloaded the page: the workspace server recorded it as shown when it said to
+ * show it, so it does not come back) has been answered, and so has one whose page closed (the test
+ * finished while the handler ran; asking the closed page threw after the test had passed, failing
+ * test:member-mgmt on 0222f9beb); one still on screen after a failed press is a failure.
  */
 export async function skipSlideshow(modal: Locator): Promise<void> {
   try {
@@ -42,13 +42,14 @@ export async function visibleAnsweringNewFeatures(page: Page, target: Locator, w
 }
 
 /**
- * The "What's new" slideshow opens once per account on each browser (its record is kept in that
- * browser), over the workspace, soon after the account first reaches it, and stays until the
- * person closes it. These tests are about something else (the slideshow's own checks are
- * scripts/lib/polish-harness/checks-new-features.mjs), so the person's answer is given for them:
- * Skip, whenever the slideshow is in the way of a test's next action. Skip turns nothing on; it
- * only records that the account has been shown it. Install it on every page that reaches a
- * workspace, not only the one that registered: a second browser of the account is shown it too.
+ * The "What's new" slideshow opens once per account, decided by the workspace server
+ * (kernel/new_features.rs): over the workspace, soon after a freshly registered account first
+ * reaches it, in whichever window asks first, and it stays until the person closes it. Every later
+ * sign-in, reload, window or browser of that account is told no. These tests are about something
+ * else (the slideshow's own checks are scripts/lib/polish-harness/checks-new-features.mjs), so the
+ * person's answer is given for them: Skip, whenever the slideshow is in the way of a test's next
+ * action. Skip turns nothing on. Install it on every page that reaches a workspace, not only the
+ * one that registered: which window of the account is shown it is whichever asked first.
  */
 export async function skipNewFeaturesWhenShown(page: Page): Promise<void> {
   await page.addLocatorHandler(page.getByTestId('new-features-modal'), skipSlideshow);

@@ -21,6 +21,8 @@ import { SUCCESS_RESPONSES } from '../await-write-response';
 import { WorkspaceResponseHandler } from '@/lib/workspace-response-handler/service';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
 import { channelSignals } from '@/lib/group-conversations/channel-signals';
+import type { WorkspaceProtocolResponse } from 'citadel-workspace-client-ts';
+import type { VariantName } from '@/types/variant-name';
 
 /** A minimal payload for each variant; handlers read fields off these. */
 const PAYLOADS: Record<string, unknown> = {
@@ -41,6 +43,7 @@ const PAYLOADS: Record<string, unknown> = {
   GroupReadCursorMoved: { group_id: 'g1', cursor: { member: 'ada', upto_message_id: 'm1' } },
   GroupReadCursorWithdrawn: { group_id: 'g1', member: 'ada' },
   SignInSettings: { require_turnstile_sign_in: true },
+  NewFeatures: { show_update: true },
   BillingPortal: 'NoSubscription',
   UpgradeCheckout: 'NotFree',
   Telemetry: { Deleted: { segments: 0 } },
@@ -67,7 +70,7 @@ const STATE_WRITES: Record<string, () => ReturnType<typeof vi.spyOn>> = {
  * recognised by NOT reaching the router's Unhandled branch, which says so on the debug log
  * (on in this suite: debugEnabled is asserted below).
  */
-const ANSWERS_ONLY: ReadonlySet<string> = new Set(['BillingPortal', 'UpgradeCheckout']);
+const ANSWERS_ONLY: ReadonlySet<string> = new Set<VariantName<WorkspaceProtocolResponse>>(['BillingPortal', 'UpgradeCheckout', 'NewFeatures']);
 
 /**
  * Dispatch one response through the real router and report every event it

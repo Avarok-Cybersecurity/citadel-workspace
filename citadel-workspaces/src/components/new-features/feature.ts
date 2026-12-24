@@ -2,7 +2,8 @@
  * A feature the new-features modal can announce: a component that finds out whether it is due for
  * this account and, if so, draws its slide -- live, so a slide's settings row shows what it
  * changed. Composed, not inherited: NewFeaturesHost nests each unshown feature's Source and reads
- * their reports (lib/new-features/announce.ts decides what is shown).
+ * their reports (lib/new-features/announce.ts decides what is shown) once the workspace server says
+ * the account is still to be shown the current set.
  */
 import type { ComponentType } from 'react';
 import type { Slide } from '@/components/slideshow/slide';
@@ -25,7 +26,12 @@ export interface FeatureSourceProps {
 }
 
 export interface FeatureAnnouncement {
-  /** Kept per account once shown (lib/new-features/shown-store.ts): never reuse one. */
+  /** Never reuse one. */
   readonly id: string;
+  /**
+   * The announcement set's version it first shipped in: citadel-workspace-types' NEW_FEATURES_VERSION,
+   * which the workspace server shows each account once per (registry.ts's test holds them together).
+   */
+  readonly introducedIn: number;
   readonly Source: ComponentType<FeatureSourceProps>;
 }

@@ -45,7 +45,7 @@ export class IceMinter {
    * `turn`: `{ttl, servers, cloudflare}` from http.mjs `turnConfig`.
    * `io`: `{fetch, nowMs, readings}`; `readings()` is the pool's health (turn/health.mjs).
    * `tenant()`: `{tenantId, limits, bytesIn}`, the object's enforced entitlements and this period's
-   * metered relay (meter.mjs `relayBytes`: its own and TURN), read when a mint is asked for.
+   * metered relay (meter.mjs `relayBytes`: what its node relayed, and TURN), read when a mint is asked for.
    */
   constructor(turn, io, tenant) {
     this.ttl = turn.ttl;

@@ -215,6 +215,8 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     /// The server's `[identity]` and key: none until the bootstrap installs them, and then the
     /// identity challenge is refused and no binding or domain name is accepted.
     server_identity: crate::kernel::server_identity::ServerIdentityHandle,
+    /// Each account's last shown "What's new" version, shared across clones.
+    new_features: crate::kernel::new_features::NewFeaturesLedger,
 }
 
 /// Ends a connection's relayed streams and advertisements with its attribution.
@@ -275,6 +277,7 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             usage_meter: self.usage_meter.clone(),
             storage_entitlement: self.storage_entitlement.clone(),
             server_identity: self.server_identity.clone(),
+            new_features: self.new_features.clone(),
             // RateLimiter::Clone shares the same Arc<Mutex<HashMap>>,
             // which is exactly what we want: every clone of the kernel
             // sees the same per-CID buckets.
@@ -340,7 +343,22 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             usage_meter: None,
             storage_entitlement: None,
             server_identity: None,
+            new_features: Default::default(),
         }
+    }
+
+    /// The answer to `ClaimNewFeatures` from session `requester_cid`.
+    pub(crate) async fn claim_new_features(
+        &self,
+        requester_cid: Option<u64>,
+    ) -> crate::WorkspaceProtocolResponse {
+        crate::kernel::new_features::answer(
+            &self.new_features,
+            &*self.domain_operations.backend_tx_manager,
+            requester_cid,
+            citadel_workspace_types::new_features::NEW_FEATURES_VERSION,
+        )
+        .await
     }
 
     /// Set by the server bootstrap from the node's backend (`StorageEntitlement::of`).

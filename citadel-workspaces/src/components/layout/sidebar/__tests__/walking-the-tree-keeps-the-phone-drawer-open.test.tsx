@@ -8,7 +8,7 @@
  * close-on-page-change, at a phone's and a desktop's width.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -55,8 +55,10 @@ function renderAt(width: number): void {
 const WIDTH: number = window.innerWidth;
 afterEach((): void => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: WIDTH }); });
 
+/** Picks a node and waits for the page to change: guarded navigation lands after the click (#542). */
 async function choose(id: string): Promise<void> {
   await act(async (): Promise<void> => { fireEvent.click(screen.getByTestId(`tree-node-${id}`)); });
+  await waitFor((): void => { expect(screen.getByTestId('where').textContent).toBe(`/workspace?nodeId=${id}`); });
 }
 
 describe('walking the tree', () => {
