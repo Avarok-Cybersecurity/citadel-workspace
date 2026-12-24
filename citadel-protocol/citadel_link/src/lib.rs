@@ -14,11 +14,13 @@ mod core;
 pub mod decision;
 mod establisher;
 pub mod event;
+pub mod family;
 mod kind;
 pub mod outbox;
 pub mod path;
 pub mod plan;
 pub mod policy;
+pub mod preference;
 pub mod typestate;
 
 #[cfg(any(test, feature = "harness"))]
@@ -40,6 +42,7 @@ pub use event::{
     CloseReason, CloseSummary, DisconnectReason, LinkDegraded, LinkEvent, LossCause,
     PathAttemptOutcome, SealRefusal, ShutdownReason,
 };
+pub use family::{DuringCall, Family, FamilyPolicy, FamilyPolicyError};
 pub use kind::{
     Cid, ConnectionId, Epoch, Incarnation, LinkKind, Millis, Role, RouteId, SettingId, Ticket,
 };
@@ -50,6 +53,10 @@ pub use path::{
 pub use plan::{PathPlan, PathTrigger, PunchReuse, TimedStage, TurnConfig};
 pub use policy::{
     Backoff, FlapPolicy, HealPolicy, JournalPolicy, LinkPolicy, PolicyError, ResumePolicy,
+};
+pub use preference::{
+    BarsError, Decision as PreferenceDecision, Footing, Measure, PreferenceBars,
+    Sample as PreferenceSample, Standing,
 };
 pub use typestate::{
     Delivered, Link, PathFailure, Pathed, RetireReason, SealFailure, Sealed, Stage, Unpathed,

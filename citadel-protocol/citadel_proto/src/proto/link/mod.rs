@@ -39,7 +39,7 @@ pub(crate) use c2s_establisher::{C2sEstablisher, C2sPath};
 pub use clock::RuntimeClock;
 pub(crate) use deadline::{is_login_deadline, login_deadline, login_deadline_error, LoginDeadline};
 pub use mode::{LinkManagerMode, ManagedLinks, ManagedLinksError};
-pub use production::PRODUCTION_LINK_POLICY;
+pub use production::{PRODUCTION_FAMILY_POLICY, PRODUCTION_LINK_POLICY};
 pub use server_id::{ResponderId, ServerId};
 
 /// The port a managed node's deadlines read, and the time it speaks in.
