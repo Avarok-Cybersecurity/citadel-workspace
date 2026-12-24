@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::proto::volunteer::{Bound, ResourceLimit, VpnRelayLimits, VpnRelayLimitsError};
 use crate::proto::{PathClass, PathClasses};
 
 fn classes() -> PathClasses {
@@ -149,4 +150,30 @@ fn a_record_from_before_vpn_relay_reads_as_off() {
     let round: VolunteerRelayConfig =
         citadel_io::decode::deserialize(&bincode::serialize(&on).unwrap()).unwrap();
     assert!(round.vpn_relay());
+}
+
+#[test]
+fn vpn_limits_default_to_unlimited_and_are_checked() {
+    let c = VolunteerRelayConfig::CONSERVATIVE;
+    assert_eq!(c.vpn_limits(), VpnRelayLimits::UNLIMITED);
+    let zero = VpnRelayLimits {
+        bandwidth_kbps: ResourceLimit {
+            total: Bound::AtMost(0),
+            per_peer: Bound::AtMost(0),
+        },
+    };
+    assert_eq!(
+        c.clone().with_vpn_limits(zero),
+        Err(VolunteerConfigError::VpnLimits(VpnRelayLimitsError::Zero))
+    );
+    let some = VpnRelayLimits {
+        bandwidth_kbps: ResourceLimit {
+            total: Bound::AtMost(10_000),
+            per_peer: Bound::AtMost(2_000),
+        },
+    };
+    let limited = c.with_vpn_limits(some).unwrap();
+    let round: VolunteerRelayConfig =
+        citadel_io::decode::deserialize(&bincode::serialize(&limited).unwrap()).unwrap();
+    assert_eq!(round.vpn_limits(), some);
 }

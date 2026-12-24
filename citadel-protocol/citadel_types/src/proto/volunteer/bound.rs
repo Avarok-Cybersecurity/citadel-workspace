@@ -52,6 +52,14 @@ pub enum VpnRelayLimitsError {
     PeerAboveTotal,
 }
 
+/// The owner's default (decision 8's limits): [`VpnRelayLimits::UNLIMITED`]. Only where a record
+/// predates the field: every config built in code names its limits.
+impl Default for VpnRelayLimits {
+    fn default() -> Self {
+        Self::UNLIMITED
+    }
+}
+
 impl VpnRelayLimits {
     /// The owner's default: unlimited in all and for any one peer.
     pub const UNLIMITED: Self = Self {

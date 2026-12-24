@@ -254,12 +254,13 @@ pub(crate) fn check_proxy<R: Ratchet, T: PlatformOps>(
                     log::warn!(target: "citadel", "Dropping a {cmd_primary}:{cmd_aux} packet for {target_cid}: a client relays nothing");
                     return None;
                 }
-                if !crate::proto::vpn_relay::relay_forwards(
-                    cmd_primary,
-                    cmd_aux,
+                if let Err(drop) = session.vpn_relay.admit(
+                    (cmd_primary, cmd_aux),
+                    this_session_cid,
+                    packet.get_length(),
                     session.path_policy.as_ref(),
                 ) {
-                    log::trace!(target: "citadel", "Dropping a VPN packet for {target_cid}: {}", citadel_types::proto::vpn::DROPPED_VPN_RELAY_OFF);
+                    log::debug!(target: "citadel", "Dropping a VPN packet from {this_session_cid} for {target_cid}: {drop:?}");
                     return None;
                 }
                 log::trace!(target: "citadel", "Proxying {cmd_primary}:{cmd_aux} packet from {this_session_cid} to {target_cid}");

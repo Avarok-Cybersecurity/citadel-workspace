@@ -1,13 +1,19 @@
-//! The server relay's one VPN rule (docs/plans/vpn/08-relay-and-paths.md §8.1, decision 8): a
-//! packet tagged VPN is relayed only when this build has the `vpn` feature and the server's path
-//! policy lets its own relay carry the `Vpn` class. The admin's choice is the policy, so there is
-//! no second setting; the shipped policy leaves it out, which keeps VPN off our relays.
+//! The server relay's VPN gate (docs/plans/vpn/08-relay-and-paths.md §8.1, §8.4, decision 8): a
+//! packet tagged VPN is relayed only when this build has the `vpn` feature, the server's path
+//! policy lets its own relay carry the `Vpn` class, and the server's VPN relay limits have room,
+//! in all and for the sending client. The admin's choice is the policy, so there is no second
+//! switch; the shipped policy leaves it out, which keeps VPN off our relays. The limits default to
+//! unlimited (the owner's default) and are shared by every session of the server.
 
 use crate::proto::packet::packet_flags::cmd::{aux::udp, primary};
-use citadel_types::proto::vpn::forwards;
+use citadel_io::time::Instant;
+use citadel_io::Mutex;
+use citadel_types::proto::volunteer::VpnRelayLimits;
+use citadel_types::proto::vpn::{VpnDrop, VpnDrops, VpnRelayGate};
 use citadel_types::proto::{PathClass, PathKind, PathPolicy};
+use std::sync::Arc;
 
-/// Whether this server relays VPN-tagged packets between two of its clients.
+/// Whether this server's policy lets it relay VPN-tagged packets between two of its clients.
 pub(crate) fn server_relays_vpn(policy: Option<&PathPolicy>) -> bool {
     cfg!(feature = "vpn")
         && policy.is_some_and(|p| {
@@ -16,55 +22,50 @@ pub(crate) fn server_relays_vpn(policy: Option<&PathPolicy>) -> bool {
         })
 }
 
-/// Whether a relayed packet with this header goes on. Everything but a VPN-tagged datagram does.
-pub(crate) fn relay_forwards(cmd_primary: u8, cmd_aux: u8, policy: Option<&PathPolicy>) -> bool {
-    let tagged_vpn = cmd_primary == primary::UDP && cmd_aux == udp::VPN;
-    forwards(tagged_vpn, server_relays_vpn(policy))
+/// One server's VPN relay gate: every session holds a clone, so the limits are the server's.
+#[derive(Clone)]
+pub struct ServerVpnRelay {
+    epoch: Instant,
+    gate: Arc<Mutex<VpnRelayGate>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use citadel_types::proto::{PathClasses, PathRule};
-    use std::time::Duration;
-
-    fn policy(relay_carries_vpn: bool) -> PathPolicy {
-        let vpn = PathClasses::of(&[PathClass::Vpn]);
-        let rules = PathKind::ALL
-            .into_iter()
-            .map(|kind| PathRule {
-                kind,
-                enabled: true,
-                attempt_timeout: Duration::from_secs(5),
-                cost_weight: 1,
-                classes: match kind == PathKind::ServerRelay && relay_carries_vpn {
-                    true => PathClasses::ALL.union(vpn),
-                    false => PathClasses::ALL,
-                },
-            })
-            .collect();
-        PathPolicy::new(rules, PathClasses::NONE).unwrap()
-    }
-
-    #[test]
-    fn ordinary_packets_are_relayed_whatever_the_policy() {
-        for p in [None, Some(policy(false)), Some(policy(true))] {
-            assert!(relay_forwards(primary::UDP, udp::STREAM, p.as_ref()));
-            assert!(relay_forwards(primary::GROUP_PACKET, udp::VPN, p.as_ref()));
+impl ServerVpnRelay {
+    pub fn new(limits: VpnRelayLimits) -> Self {
+        Self {
+            epoch: Instant::now(),
+            gate: Arc::new(Mutex::new(VpnRelayGate::new(limits, Default::default()))),
         }
     }
 
-    #[test]
-    fn a_vpn_packet_needs_the_admins_policy_and_the_feature() {
-        assert!(!relay_forwards(primary::UDP, udp::VPN, None));
-        assert!(!relay_forwards(
-            primary::UDP,
-            udp::VPN,
-            Some(&policy(false))
-        ));
-        assert_eq!(
-            relay_forwards(primary::UDP, udp::VPN, Some(&policy(true))),
-            cfg!(feature = "vpn")
-        );
+    /// VPN packets this server's relay dropped, by reason.
+    pub fn drops(&self) -> VpnDrops {
+        self.gate.lock().drops()
+    }
+
+    /// Whether a relayed packet with this header and length goes on. Everything but a VPN-tagged
+    /// datagram does, uncounted.
+    pub(crate) fn admit(
+        &self,
+        (cmd_primary, cmd_aux): (u8, u8),
+        sender: u64,
+        len: usize,
+        policy: Option<&PathPolicy>,
+    ) -> Result<(), VpnDrop> {
+        let tagged_vpn = cmd_primary == primary::UDP && cmd_aux == udp::VPN;
+        let now = self.epoch.elapsed();
+        self.gate
+            .lock()
+            .admit(tagged_vpn, server_relays_vpn(policy), sender, len, now)
     }
 }
+
+/// The owner's default: unlimited.
+impl Default for ServerVpnRelay {
+    fn default() -> Self {
+        Self::new(VpnRelayLimits::UNLIMITED)
+    }
+}
+
+#[cfg(test)]
+#[path = "vpn_relay_tests.rs"]
+mod tests;

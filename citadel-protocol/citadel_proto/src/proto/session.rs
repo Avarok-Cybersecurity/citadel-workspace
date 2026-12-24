@@ -331,6 +331,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// Server side: this server's path policy (see `proto::path_policy`). `None` on a client,
     /// and on a server built without one.
     pub(super) path_policy: Option<citadel_types::proto::PathPolicy>,
+    /// Server side: the relay's VPN gate, shared by every session of the server.
+    pub(super) vpn_relay: crate::proto::vpn_relay::ServerVpnRelay,
     /// Server side: the WebSocket URL browsers reach this server at, told at connect.
     pub(super) web_endpoint: Option<citadel_io::WebSocketEndpoint>,
     /// The identity resume proofs are bound to (`link::ServerId`): on a server, its own, told at
@@ -469,6 +471,10 @@ pub struct ServerOnlySessionInitSettings {
     /// built without one, such as the server role of a serverless pair, whose peers then plan
     /// their paths themselves.
     pub path_policy: Option<citadel_types::proto::PathPolicy>,
+    /// The relay's VPN limits and drop counts (see [`ServerVpnRelay`]); unlimited by default.
+    ///
+    /// [`ServerVpnRelay`]: crate::proto::vpn_relay::ServerVpnRelay
+    pub vpn_relay: crate::proto::vpn_relay::ServerVpnRelay,
     /// The server's limits (see [`ServerLimits`](crate::proto::server_limits::ServerLimits)).
     /// `None` only on a node built without them, such as the server role of a serverless pair,
     /// which takes its one connection.
@@ -618,6 +624,11 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             .server_only_session_init_settings
             .as_ref()
             .and_then(|settings| settings.path_policy.clone());
+        let vpn_relay = session_init_params
+            .server_only_session_init_settings
+            .as_ref()
+            .map(|settings| settings.vpn_relay.clone())
+            .unwrap_or_default();
         let web_endpoint = session_init_params
             .server_only_session_init_settings
             .as_ref()
@@ -693,6 +704,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             direct_path,
             max_security_level,
             path_policy,
+            vpn_relay,
             web_endpoint,
             init_time,
             login_deadline,

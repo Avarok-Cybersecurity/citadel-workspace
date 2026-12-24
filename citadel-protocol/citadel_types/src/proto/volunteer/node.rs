@@ -30,7 +30,8 @@ impl<L: Leg> VolunteerNode<L> {
     pub fn new(settings: NodeSettings, now: Duration) -> Self {
         let table = TunnelTable::new(&settings.volunteer, now);
         let mut plane = ForwardingPlane::new(table);
-        plane.set_vpn_relay(settings.volunteer.vpn_relay());
+        let volunteer = &settings.volunteer;
+        plane.set_vpn_relay(volunteer.vpn_relay(), volunteer.vpn_limits(), now);
         Self {
             settings,
             plane,
@@ -64,7 +65,9 @@ impl<L: Leg> VolunteerNode<L> {
     ) -> NodeStep {
         let ends = self.plane.table_mut().ends();
         let closed = self.plane.table_mut().apply(&settings.volunteer, now);
-        self.plane.set_vpn_relay(settings.volunteer.vpn_relay());
+        let volunteer = &settings.volunteer;
+        self.plane
+            .set_vpn_relay(volunteer.vpn_relay(), volunteer.vpn_limits(), now);
         self.settings = settings;
         let mut step = NodeStep::default();
         for (id, a, c) in ends {

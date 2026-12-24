@@ -1,5 +1,6 @@
 //! The plane's one VPN rule (docs/plans/vpn/08-relay-and-paths.md §8.1): a frame on the VPN
-//! channel is forwarded only while this node's VPN relay is on; every other frame as before.
+//! channel is forwarded only while this node's VPN relay is on and within its VPN limits; every
+//! other frame as before.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -9,6 +10,8 @@ use bytes::{Bytes, BytesMut};
 
 use super::frame::{classify, encode_tunnel, encode_tunnel_on, Framed, CHANNEL_TUNNEL_VPN};
 use super::*;
+use crate::proto::volunteer::{Bound, ResourceLimit, VpnRelayLimits};
+use crate::proto::vpn::{VpnDrop, VpnDrops};
 use crate::proto::{PathClass, PathClasses};
 
 const NOW: Duration = Duration::ZERO;
@@ -48,7 +51,7 @@ fn vpn_frames_are_dropped_while_vpn_relay_is_off() {
     let (mut plane, c, tid) = rig();
     assert_eq!(
         plane.on_frame(1, vpn_frame(tid), NOW),
-        PlaneOutcome::VpnRelayOff
+        PlaneOutcome::VpnDropped(VpnDrop::RelayOff)
     );
     assert!(c.0.borrow().is_empty());
     let mut ordinary = Vec::new();
@@ -62,7 +65,7 @@ fn vpn_frames_are_dropped_while_vpn_relay_is_off() {
 #[test]
 fn vpn_frames_cross_on_their_own_channel_once_vpn_relay_is_on() {
     let (mut plane, c, tid) = rig();
-    plane.set_vpn_relay(true);
+    plane.set_vpn_relay(true, VpnRelayLimits::UNLIMITED, NOW);
     assert_eq!(
         plane.on_frame(1, vpn_frame(tid), NOW),
         PlaneOutcome::Forwarded
@@ -75,4 +78,37 @@ fn vpn_frames_cross_on_their_own_channel_once_vpn_relay_is_on() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn vpn_frames_over_the_vpn_limit_are_dropped_and_counted_and_others_still_cross() {
+    let (mut plane, _c, tid) = rig();
+    // 8 kbit/s = 1000 bytes a second, per peer and in all.
+    let limits = VpnRelayLimits {
+        bandwidth_kbps: ResourceLimit {
+            total: Bound::AtMost(8),
+            per_peer: Bound::AtMost(8),
+        },
+    };
+    plane.set_vpn_relay(true, limits, NOW);
+    let mut big = Vec::new();
+    encode_tunnel_on(CHANNEL_TUNNEL_VPN, tid, &[0; 990], &mut big);
+    let big = BytesMut::from(&big[..]);
+    assert_eq!(plane.on_frame(1, big.clone(), NOW), PlaneOutcome::Forwarded);
+    assert_eq!(
+        plane.on_frame(1, big, NOW),
+        PlaneOutcome::VpnDropped(VpnDrop::OverMember)
+    );
+    let mut ordinary = Vec::new();
+    encode_tunnel(tid, b"msg", &mut ordinary);
+    assert_eq!(
+        plane.on_frame(1, BytesMut::from(&ordinary[..]), NOW),
+        PlaneOutcome::Forwarded,
+        "the VPN limit is the VPN class's alone"
+    );
+    let drops = VpnDrops {
+        over_member: 1,
+        ..VpnDrops::default()
+    };
+    assert_eq!(plane.vpn_drops(), drops);
 }
