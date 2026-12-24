@@ -191,6 +191,8 @@ pub mod wasm_stream;
 pub(crate) mod wasm_stream_dc;
 #[cfg(target_family = "wasm")]
 pub mod wasm_stream_wt;
+#[cfg(target_family = "wasm")]
+pub(crate) mod wasm_wt_dial;
 
 /// The copy-free writer half of a split primary stream (see [`DirectFrameWriter`]).
 pub type PrimaryStreamWriter<S> = DirectFrameWriter<<S as CitadelStream>::WriteHalf>;

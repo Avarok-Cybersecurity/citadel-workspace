@@ -20,7 +20,6 @@
 //! no datagram transport by a heal rides the reliable stream until one returns
 //! (`misc::udp_over_stream`). The values are bits; a client says TCP_ONLY alone.
 
-use crate::proto::misc::udp_internal_interface::BrowserEngine;
 use crate::proto::packet::packet_flags::payload_identifiers::do_preconnect::{
     STREAM_CARRIAGE, TCP_ONLY, TRANSPORT_DATAGRAMS,
 };
@@ -30,13 +29,6 @@ use citadel_types::proto::UdpMode;
 /// the one switch to hold them while a browser's datagrams are still being measured. Off, every
 /// WebTransport link punches, or falls back to the reliable path, as before.
 pub(crate) const WT_DATAGRAMS_BY_DEFAULT: bool = true;
-
-/// The browser engines whose WebTransport datagrams were measured to carry a full-size datagram
-/// (plan 15 §15.5), beside the switch above: a client in any other browser takes none and keeps
-/// the punch or the reliable path. Firefox joins once a measurement says it may.
-#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
-pub(crate) const WT_DATAGRAM_ENGINES: &[BrowserEngine] =
-    &[BrowserEngine::Chromium, BrowserEngine::WebKit];
 
 /// Every probe is this long: the datagram budget a browser is held to, so a path that answers
 /// one carries every datagram the channel sends.
@@ -201,6 +193,8 @@ mod tests {
             "a datagram without the magic is not echoed"
         );
     }
+
+    use crate::proto::misc::udp_internal_interface::{BrowserEngine, WT_DATAGRAM_ENGINES};
 
     #[test]
     fn firefox_is_held_until_measured() {

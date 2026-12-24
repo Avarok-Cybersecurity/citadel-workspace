@@ -5,11 +5,10 @@
 //! whatever the browser states (`browser_datagrams`). The duplex's reader and writer are taken
 //! once and shared by the probe, its echo and the channel.
 
-use super::browser_datagrams::{engine_of, BROWSER_DATAGRAM_BUDGET};
+use super::browser_datagrams::{engine_takes_wt_datagrams, BROWSER_DATAGRAM_BUDGET};
 use super::DatagramCitadelSocket;
 use crate::proto::misc::wasm_promise::settle;
 use crate::proto::misc::wasm_stream_wt::{call, js_error, WtSession};
-use crate::proto::packet_processor::preconnect_datagrams::WT_DATAGRAM_ENGINES;
 use bytes::{Bytes, BytesMut};
 use citadel_io::NetworkError;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
@@ -47,7 +46,7 @@ fn engine_allowed() -> bool {
         .ok()
         .and_then(|agent| agent.as_string())
         .unwrap_or_default();
-    WT_DATAGRAM_ENGINES.contains(&engine_of(&agent))
+    engine_takes_wt_datagrams(&agent)
 }
 
 /// The duplex's writable end: `createWritable()` where the browser has it (WebKit), else the

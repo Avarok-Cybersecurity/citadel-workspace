@@ -36,11 +36,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ws_addr: SocketAddr = format!("127.0.0.1:{WS_PORT}").parse()?;
 
     // A fresh self-signed certificate per run. Chrome is told to accept exactly its key, by the
-    // SPKI hash printed below (`--ignore-certificate-errors-spki-list`, see Makefile.toml).
-    let wt_cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()])?;
+    // SPKI hash printed below (`--ignore-certificate-errors-spki-list`, see Makefile.toml); a page
+    // pins the certificate itself by its DER hash (`serverCertificateHashes`), which any browser
+    // takes only for a P-256 certificate valid at most 14 days.
+    let wt_cert = pinnable_certificate()?;
     let spki_sha256 = sha256::digest(
         rcgen::PublicKeyData::subject_public_key_info(&wt_cert.signing_key).as_slice(),
     );
+    let cert_sha256 = sha256::digest(wt_cert.cert.der().as_ref());
 
     let kernel = ClientConnectListenerKernel::<_, _, StackedRatchet>::new(|conn| async move {
         log::info!("WASM client connected: cid={}", conn.cid);
@@ -63,9 +66,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("WASM test server listening on ws://127.0.0.1:{WS_PORT}");
     println!("{{\"ws_addr\": \"127.0.0.1:{WS_PORT}\"}}");
     println!("{{\"wt_spki_sha256_hex\": \"{spki_sha256}\"}}");
+    println!("{{\"wt_cert_sha256_hex\": \"{cert_sha256}\"}}");
 
     server.await?;
     Ok(())
+}
+
+/// A P-256 certificate for 127.0.0.1, valid from yesterday for ten days.
+fn pinnable_certificate() -> Result<rcgen::CertifiedKey<rcgen::KeyPair>, rcgen::Error> {
+    let mut params = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()])?;
+    let today = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("the clock is after 1970")
+        .as_secs() as i64
+        / 86_400;
+    let (year, month, day) = civil_date(today - 1);
+    params.not_before = rcgen::date_time_ymd(year, month, day);
+    let (year, month, day) = civil_date(today + 10);
+    params.not_after = rcgen::date_time_ymd(year, month, day);
+    let signing_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
+    let cert = params.self_signed(&signing_key)?;
+    Ok(rcgen::CertifiedKey { cert, signing_key })
+}
+
+/// The date `days` after 1970-01-01 (Hinnant's civil-from-days).
+fn civil_date(days: i64) -> (i32, u8, u8) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
+    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as u8;
+    let year = (yoe + era * 400 + i64::from(month <= 2)) as i32;
+    (year, month, day)
+}
+
+#[test]
+fn civil_dates_match_the_calendar() {
+    assert_eq!(civil_date(0), (1970, 1, 1));
+    assert_eq!(civil_date(11_016), (2000, 2, 29));
+    assert_eq!(civil_date(20_811), (2026, 12, 24));
 }
 
 fn webtransport_listen(
