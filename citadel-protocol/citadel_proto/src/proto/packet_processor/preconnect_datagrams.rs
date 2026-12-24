@@ -25,6 +25,37 @@ use citadel_types::proto::UdpMode;
 /// WebTransport link punches, or falls back to the reliable path, as before.
 pub(crate) const WT_DATAGRAMS_BY_DEFAULT: bool = true;
 
+/// What can carry a session's client-server datagram channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum C2sDatagramPath {
+    /// The QUIC connection the link itself runs on.
+    LinkQuic,
+    /// The datagrams of the WebTransport session the link runs on, when both ends agreed.
+    LinkWebTransport,
+    /// A UDP socket punched beside the link; when it fails, the reliable path.
+    HolePunch,
+}
+
+/// The order a client tries them in: the one policy for the client-server link. Every rung but
+/// the punch is known before the punch starts, so a rung ranked below `HolePunch` is never taken.
+/// A peer's direct path (QUIC or WebRTC datagrams) outranks every one of these: media takes the
+/// client-server channel only on a call that crosses the server.
+pub(crate) const C2S_DATAGRAM_ORDER: [C2sDatagramPath; 3] = [
+    C2sDatagramPath::LinkQuic,
+    C2sDatagramPath::LinkWebTransport,
+    C2sDatagramPath::HolePunch,
+];
+
+/// The first rung of [`C2S_DATAGRAM_ORDER`] this end can take now; `HolePunch` when no rung of
+/// the link's own is available before it.
+pub(crate) fn carried_on_link(link_quic: bool, link_webtransport: bool) -> Option<C2sDatagramPath> {
+    C2S_DATAGRAM_ORDER.into_iter().find(|path| match path {
+        C2sDatagramPath::LinkQuic => link_quic,
+        C2sDatagramPath::LinkWebTransport => link_webtransport,
+        C2sDatagramPath::HolePunch => true,
+    })
+}
+
 /// The server's SYN_ACK `algorithm`: whether it offers its session's datagrams.
 pub(crate) fn offer(udp_mode: UdpMode, server_has_session_datagrams: bool) -> u8 {
     let wanted = WT_DATAGRAMS_BY_DEFAULT && udp_mode == UdpMode::Enabled;
@@ -65,6 +96,15 @@ mod tests {
         assert_eq!(offer(UdpMode::Disabled, true), 0);
         assert!(offered(offer(UdpMode::Enabled, true)));
         assert!(!offered(offer(UdpMode::Enabled, false)));
+    }
+
+    #[test]
+    fn the_link_ranks_its_own_quic_then_its_webtransport_session_then_the_punch() {
+        use C2sDatagramPath::*;
+        assert_eq!(C2S_DATAGRAM_ORDER, [LinkQuic, LinkWebTransport, HolePunch]);
+        assert_eq!(carried_on_link(true, true), Some(LinkQuic));
+        assert_eq!(carried_on_link(false, true), Some(LinkWebTransport));
+        assert_eq!(carried_on_link(false, false), Some(HolePunch));
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::{DatagramCitadelSocket, UdpSplittableTypes};
-use super::udp_session_tasks::{listen_udp_port, udp_outbound_sender};
+use super::udp_replant;
 use crate::error::NetworkError;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::outbound_sender::{unbounded, OutboundUdpSender};
@@ -43,13 +43,12 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
     let this_weak = this.as_weak();
     std::mem::drop(this);
     let task = async move {
-        let (listener, udp_sender_future, stopper_rx) = {
+        let (planted, udp_conn) = {
             let this = CitadelSession::upgrade_weak(&this_weak)
                 .ok_or_else(|| error!(ErrorCode::UdpHdpSessionGone))?;
 
             let sess = this;
             let hole_punched_socket = addr.receive_address;
-            let hole_punched_addr_ip = hole_punched_socket.ip();
 
             let local_bind_addr = udp_conn
                 .local_addr()
@@ -83,8 +82,15 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
             let sess = CitadelSession::upgrade_weak(&this_weak)
                 .ok_or_else(|| error!(ErrorCode::UdpHdpSessionGone))?;
 
+            let mut replants = None;
             let accessor = match v_target {
                 VirtualConnectionType::LocalGroupServer { session_cid: _ } => {
+                    if udp_replant::rides_the_link(&udp_conn) {
+                        let (replant_tx, replant_rx) =
+                            citadel_io::tokio::sync::mpsc::unbounded_channel();
+                        *inner_mut!(sess.c2s_datagram_replants) = Some(replant_tx);
+                        replants = Some(replant_rx);
+                    }
                     let mut state_container = inner_mut_state!(sess.state_container);
                     state_container.udp_primary_outbound_tx = Some(udp_sender.clone());
                     log::trace!(target: "citadel", "C2S UDP subroutine inserting UDP channel ... (is_server={is_server})");
@@ -161,29 +167,21 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                 }
             };
 
-            let (writer, reader) = udp_conn.into_split();
-            let listener = listen_udp_port(
-                sess,
-                hole_punched_addr_ip,
-                local_bind_addr.port(),
-                reader,
-                accessor.clone(),
-            );
             log::trace!(target: "citadel", "Server established UDP Port {local_bind_addr}");
-            let udp_sender_future =
-                udp_outbound_sender(outbound_sender_rx, addr, writer, accessor, dropped, backlog);
-            (listener, udp_sender_future, stopper_rx)
+            let planted = udp_replant::Planted {
+                session: sess.as_weak(),
+                accessor,
+                outbound: outbound_sender_rx,
+                dropped,
+                backlog,
+                stopper: stopper_rx,
+                replants,
+            };
+            (planted, udp_conn)
         };
 
         log::trace!(target: "citadel", "[Q-UDP] Initiated UDP subsystem...");
-        let stopper = async move {
-            let _ = stopper_rx.await;
-        };
-        citadel_io::tokio::select! {
-            res0 = listener => res0,
-            res1 = udp_sender_future => res1,
-            _ = stopper => Ok(())
-        }
+        udp_replant::drive(planted, udp_conn, addr).await
     };
 
     let wrapped_task = async move {

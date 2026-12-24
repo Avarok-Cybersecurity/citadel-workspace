@@ -49,6 +49,7 @@ mod tests {
             closed_ws(),
             routes,
             UdpMode::Enabled,
+            LinkManagerMode::Legacy,
             move |mut conn| async move {
                 let udp = take_udp(&mut conn)
                     .await
@@ -96,6 +97,7 @@ mod tests {
             closed_ws(),
             routes,
             UdpMode::Enabled,
+            LinkManagerMode::Legacy,
             move |mut conn| async move {
                 if let Some(udp) = take_udp(&mut conn).await {
                     let remote = udp.split().0.remote_addr();

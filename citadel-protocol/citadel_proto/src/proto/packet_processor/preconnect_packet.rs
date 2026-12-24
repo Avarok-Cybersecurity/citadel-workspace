@@ -46,7 +46,7 @@ use crate::proto::state_container::StateContainerInner;
 use citadel_types::proto::{UdpMode, VirtualTargetType};
 
 use super::includes::*;
-use super::preconnect_datagrams;
+use super::preconnect_datagrams::{self, C2sDatagramPath};
 use super::syn_refusal::SynRefusal;
 use crate::prelude::Ticket;
 use crate::proto::node_result::ConnectFail;
@@ -288,38 +288,33 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                                 ));
                             }
 
-                            // If already using a QUIC connection for primary stream, use it for UDP directly.
-                            if let Some(quic_conn) =
-                                inner_mut!(session.primary_stream_quic_conn).take()
-                            {
-                                if let Some(udp) =
-                                    T::quic_udp_channel(quic_conn, session.local_bind_addr)
-                                {
-                                    log::trace!(target: "citadel", "Skipping NAT traversal since QUIC is enabled for this session");
-                                    return send_success_as_initiator(
-                                        Some(udp),
-                                        false,
-                                        &new_ratchet,
-                                        session,
-                                        security_level,
-                                        session_cid,
-                                        &mut state_container,
-                                        ticket,
-                                    );
+                            // The channel rides the link's own QUIC connection or WebTransport
+                            // session when the policy ranks one first; otherwise the punch.
+                            let carried = preconnect_datagrams::carried_on_link(
+                                inner!(session.primary_stream_quic_conn).is_some(),
+                                preconnect_datagrams::offered(header.algorithm)
+                                    && inner!(session.primary_stream_datagrams).is_some(),
+                            );
+                            let udp = match carried {
+                                Some(C2sDatagramPath::LinkQuic) => {
+                                    inner_mut!(session.primary_stream_quic_conn)
+                                        .take()
+                                        .and_then(|quic| {
+                                            T::quic_udp_channel(quic, session.local_bind_addr)
+                                        })
                                 }
-                            }
-
-                            // The server offered the datagrams of the WebTransport session
-                            // the link runs on, and this end has them too: no punch either.
-                            let session_datagrams = preconnect_datagrams::offered(header.algorithm)
-                                .then(|| inner_mut!(session.primary_stream_datagrams).take())
-                                .flatten()
-                                .map(UdpSplittableTypes::WebTransport);
-                            if let Some(udp) = session_datagrams {
-                                log::trace!(target: "citadel", "Skipping NAT traversal: the WebTransport session carries datagrams");
+                                Some(C2sDatagramPath::LinkWebTransport) => {
+                                    inner_mut!(session.primary_stream_datagrams)
+                                        .take()
+                                        .map(UdpSplittableTypes::WebTransport)
+                                }
+                                Some(C2sDatagramPath::HolePunch) | None => None,
+                            };
+                            if let Some(udp) = udp {
+                                log::trace!(target: "citadel", "Skipping NAT traversal: the link carries datagrams ({carried:?})");
                                 return send_success_as_initiator(
                                     Some(udp),
-                                    true,
+                                    carried == Some(C2sDatagramPath::LinkWebTransport),
                                     &new_ratchet,
                                     session,
                                     security_level,

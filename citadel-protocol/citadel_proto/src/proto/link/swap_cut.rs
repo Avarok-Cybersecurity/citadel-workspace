@@ -56,6 +56,7 @@ pub(super) fn adopt<R: Ratchet, T: PlatformOps>(
         *inner_mut!(session.primary_stream_quic_conn) = Some(*quic);
     }
     *inner_mut!(session.primary_stream_datagrams) = T::session_datagrams(stream);
+    misc::udp_replant::offer(session);
     *inner_mut!(session.ws_pinger) = T::ws_pinger(stream);
 }
 

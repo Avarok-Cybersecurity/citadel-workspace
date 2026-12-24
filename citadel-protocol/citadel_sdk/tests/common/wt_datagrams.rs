@@ -127,13 +127,14 @@ pub async fn measure(
     })
 }
 
-/// Registers to `endpoint` over `routes`, signs in with `udp_mode` and runs `body` on the
-/// connection, against `server`.
+/// Registers to `endpoint` over `routes`, signs in with `udp_mode` and `links`, and runs `body` on
+/// the connection, against `server`.
 pub async fn over_route<F, Fut>(
     server: NodeFuture<'static, impl NetKernel<StackedRatchet> + 'static>,
     endpoint: WebSocketEndpoint,
     routes: WebTransportRoutes,
     udp_mode: UdpMode,
+    links: LinkManagerMode,
     body: F,
 ) -> Result<(), NetworkError>
 where
@@ -159,7 +160,7 @@ where
         },
     );
     let client = citadel_sdk::test_common::node_builder()
-        .with_link_manager(LinkManagerMode::Legacy)
+        .with_link_manager(links)
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
         .with_direct_path(DirectPathPolicy::CONSERVATIVE)
         .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level())

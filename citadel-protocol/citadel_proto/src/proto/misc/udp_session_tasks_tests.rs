@@ -48,10 +48,10 @@ async fn whoever_waits_is_told_when_nothing_will_be_sent_any_more() {
 
 #[citadel_io::tokio::test]
 async fn a_stalled_sink_keeps_the_newest_payloads_and_no_more() {
-    let (tx, rx) = unbounded();
+    let (tx, mut rx) = unbounded();
     let backlog = Arc::new(DatagramBacklog::default());
     let mut pending = pending(&backlog);
-    let mut incoming = Incoming(Some(rx));
+    let mut incoming = Incoming(Some(&mut rx));
     for n in 0..UDP_OUTBOUND_MAX_QUEUED + 10 {
         backlog.added();
         tx.unbounded_send(payload((n % 251) as u8)).unwrap();
@@ -65,4 +65,14 @@ async fn a_stalled_sink_keeps_the_newest_payloads_and_no_more() {
     assert_eq!(pending.queue.len(), UDP_OUTBOUND_MAX_QUEUED);
     assert_eq!(pending.dropped.load(Ordering::Relaxed), 10);
     assert_eq!(pending.queue[0].2[0], 10, "the oldest went");
+}
+
+#[test]
+fn a_datagram_the_sink_refuses_as_too_large_is_counted_and_skipped() {
+    let dropped = AtomicU64::new(0);
+    let too_large = Err(error!(ErrorCode::UdpDatagramTooLarge, 2000usize, 1200usize));
+    skip_unsendable(too_large, &dropped).expect("an oversized datagram ended the sink");
+    assert_eq!(dropped.load(Ordering::Relaxed), 1);
+    assert!(skip_unsendable(Err(NetworkError::msg("gone")), &dropped).is_err());
+    assert_eq!(dropped.load(Ordering::Relaxed), 1);
 }

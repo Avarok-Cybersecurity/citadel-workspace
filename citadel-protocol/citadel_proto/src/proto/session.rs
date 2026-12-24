@@ -320,6 +320,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// The datagrams of the WebTransport session the current stream runs on, if it has them
     /// (`packet_processor::preconnect_datagrams`).
     pub(super) primary_stream_datagrams: DualRwLock<Option<SessionDatagrams>>,
+    /// Set while the C2S datagram channel rides the link, so a heal can move it (`udp_replant`).
+    pub(crate) c2s_datagram_replants: DualRwLock<Option<crate::proto::misc::udp_replant::Replants>>,
     pub(super) local_nat_type: NatType,
     pub(super) adjacent_nat_type: DualLateInit<Option<NatType>>,
     pub(super) connect_mode: DualRwLock<Option<ConnectMode>>,
@@ -647,6 +649,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             connect_mode: DualRwLock::from(connect_mode),
             primary_stream_quic_conn: DualRwLock::from(None),
             primary_stream_datagrams: DualRwLock::from(None),
+            c2s_datagram_replants: DualRwLock::from(None),
             local_nat_type,
             adjacent_nat_type: DualLateInit::default(),
             do_static_hr_refresh_atexit: true.into(),
