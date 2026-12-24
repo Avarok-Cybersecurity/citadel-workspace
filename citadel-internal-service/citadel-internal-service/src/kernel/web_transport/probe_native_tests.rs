@@ -6,23 +6,35 @@ use super::probe_native::NativeProber;
 use super::{WebTransportProber, WebTransportRoute, WebTransportTrust};
 use base64::Engine;
 use std::net::SocketAddr;
-use wtransport::{Endpoint, Identity, ServerConfig};
+use std::sync::Arc;
+use wtransport::endpoint::IncomingSessionFuture;
+use wtransport::{quinn, Identity, ServerConfig};
 
 /// An edge that echoes the bytes of every stream and every datagram, as deploy/wt-edge's
-/// `/probe` does. `echo_datagrams: false` drops them instead, to prove loss is measured.
+/// `/probe` does. `echo_datagrams: false` drops them instead, to prove loss is measured. It
+/// accepts on its own QUIC endpoint, so the loop ends when the endpoint closes, where
+/// wtransport's `Endpoint::accept` panics (webtransport/endpoint.rs in the connector says why).
 async fn edge(echo_datagrams: bool) -> (SocketAddr, String) {
     let identity = Identity::self_signed(["localhost"]).unwrap();
     let hash = identity.certificate_chain().as_slice()[0].hash();
     let pin = base64::engine::general_purpose::STANDARD.encode(hash.as_ref());
+    let loopback: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let config = ServerConfig::builder()
-        .with_bind_address("127.0.0.1:0".parse().unwrap())
+        .with_bind_address(loopback)
         .with_identity(identity)
         .build();
-    let endpoint = Endpoint::server(config).unwrap();
+    // The SDK turns on wtransport's "quinn" feature, which re-exports the QUIC crate it uses.
+    let endpoint = quinn::Endpoint::new(
+        config.quic_endpoint_config().clone(),
+        Some(config.quic_config().clone()),
+        std::net::UdpSocket::bind(loopback).unwrap(),
+        Arc::new(quinn::TokioRuntime),
+    )
+    .unwrap();
     let address = endpoint.local_addr().unwrap();
     tokio::spawn(async move {
-        loop {
-            let Ok(request) = endpoint.accept().await.await else {
+        while let Some(incoming) = endpoint.accept().await {
+            let Ok(request) = IncomingSessionFuture::with_quic_incoming(incoming).await else {
                 continue;
             };
             let Ok(connection) = request.accept().await else {
