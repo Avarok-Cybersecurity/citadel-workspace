@@ -181,11 +181,14 @@ impl VolunteerHub {
             return;
         }
         let now = self.plane.epoch.elapsed();
+        self.traffic.volunteer_forwarded().received(frame.len());
         let mut node = self.plane.node.lock();
         let outcome = node
             .plane_mut()
             .on_frame(from, BytesMut::from(&frame[..]), now);
-        if outcome != PlaneOutcome::Forwarded {
+        if outcome == PlaneOutcome::Forwarded {
+            self.traffic.volunteer_forwarded().sent(frame.len());
+        } else {
             log::trace!(target: "citadel", "Tunnel frame from {from} on {tid}: {outcome:?}");
         }
     }
