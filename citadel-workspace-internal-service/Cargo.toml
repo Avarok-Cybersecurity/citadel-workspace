@@ -21,6 +21,9 @@ self-update = []
 # the local development image (docker/internal-service/Dockerfile, its `dev` stage) turns this
 # on; every shipped agent verifies the server's certificate.
 self-signed-servers = []
+# VPN (docs/plans/vpn/09-build-flag.md), forwarded to the kernel crate. Off by default: only the
+# builds the VPN ships in turn it on.
+vpn = ["citadel-internal-service/vpn"]
 
 [[bin]]
 name = "citadel-workspace-internal-service"

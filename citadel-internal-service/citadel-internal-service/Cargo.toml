@@ -22,6 +22,9 @@ deadlock-detection = []
 # The hooks a test holds the agent at (kernel/test_seams.rs, and its ILM's). Only the test crate
 # turns it on.
 test-seams = ["intersession-layer-messaging/test-seams"]
+# VPN (docs/plans/vpn/09-build-flag.md): the SDK's VPN pipelines and OS device, and the server
+# key's signed VPN list. Off by default; the agent binary forwards its own `vpn` here.
+vpn = ["citadel_sdk/vpn", "citadel-identity/vpn"]
 
 [dependencies]
 # The supervisor's NetworkWatch (kernel/supervisor/adapters/network.rs): route sockets on

@@ -5,7 +5,9 @@
     {
       "dir": ".",
       "target": "all",
-      "declares": [],
+      "declares": [
+        "citadel-workspace-internal-service"
+      ],
       "vpnOnly": [],
       "requireWhenOn": [
         "citadel_vpn",
@@ -17,7 +19,10 @@
     {
       "dir": "citadel-internal-service",
       "target": "all",
-      "declares": [],
+      "declares": [
+        "citadel-identity",
+        "citadel-internal-service"
+      ],
       "vpnOnly": [],
       "requireWhenOn": [
         "citadel_vpn",
