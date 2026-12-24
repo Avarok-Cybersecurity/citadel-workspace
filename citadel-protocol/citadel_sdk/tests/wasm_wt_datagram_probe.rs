@@ -2,8 +2,8 @@
 //! pre-connect's full-size probe (`session_datagram_probe`) decides whether the session's own
 //! datagrams carry it.
 //!
-//! - In an engine on the allow-list (`engine_takes_wt_datagrams`) the probe comes back and the channel rides the session's
-//!   datagrams; in any other (Firefox, until measured) the page takes none.
+//! - In an engine on the allow-list (`engine_takes_wt_datagrams`) the probe comes back and the
+//!   channel rides the session's datagrams; in any other the page takes none.
 //! - A path that drops full-size datagrams (here a shim on the page's datagram writer that drops
 //!   every one of the budget's size, as a network with a small MTU does) fails the probe, and the
 //!   session goes on without the channel.

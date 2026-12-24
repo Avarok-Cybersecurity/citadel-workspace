@@ -197,10 +197,11 @@ mod tests {
     use crate::proto::misc::udp_internal_interface::{BrowserEngine, WT_DATAGRAM_ENGINES};
 
     #[test]
-    fn firefox_is_held_until_measured() {
+    fn the_measured_engines_take_datagrams_and_no_other() {
         assert!(WT_DATAGRAM_ENGINES.contains(&BrowserEngine::Chromium));
         assert!(WT_DATAGRAM_ENGINES.contains(&BrowserEngine::WebKit));
-        assert!(!WT_DATAGRAM_ENGINES.contains(&BrowserEngine::Gecko));
+        assert!(WT_DATAGRAM_ENGINES.contains(&BrowserEngine::Gecko));
+        assert!(!WT_DATAGRAM_ENGINES.contains(&BrowserEngine::Other));
     }
 
     #[test]
