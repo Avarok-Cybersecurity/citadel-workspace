@@ -79,6 +79,8 @@ pub(crate) mod c2s_rearm;
 pub mod datagram_carriage;
 pub(crate) mod early_accept;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod family_race;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod hole_punch_crypt;
 pub mod local_rebind;
 #[cfg(not(target_family = "wasm"))]

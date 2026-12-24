@@ -99,6 +99,7 @@ impl PlatformOps for NativeIO {
         )))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn c2s_hole_punch<R: Ratchet>(
         stream: ReliableOrderedCompatStream<R>,
         ratchet: R,
@@ -107,6 +108,7 @@ impl PlatformOps for NativeIO {
         stun_servers: citadel_wire::stun_servers::StunServers,
         node_type: RelativeNodeType,
         wire: netbeam::sync::wire::WireRevision,
+        ipv6_head_start: std::time::Duration,
     ) -> impl std::future::Future<Output = Result<Option<UdpSplittableTypes>, NetworkError>>
            + ContextRequirements {
         async move {
@@ -118,7 +120,7 @@ impl PlatformOps for NativeIO {
             let config = generate_hole_punch_crypt_container(ratchet, security_level, target_cid);
 
             // The pre-connect has no stage deadline of its own.
-            let budget = PunchBudget::per_attempt(STANDALONE_ATTEMPT_TIMEOUT);
+            let budget = PunchBudget::per_attempt(STANDALONE_ATTEMPT_TIMEOUT, ipv6_head_start);
             match endpoint
                 .begin_udp_hole_punch(config, stun_servers, budget)
                 .await

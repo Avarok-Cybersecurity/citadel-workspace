@@ -28,10 +28,13 @@ impl<T: PlatformOps> C2sEstablisher<T> {
         server: SocketAddr,
         endpoint: Option<WebSocketEndpoint>,
         rebinder: &LocalRebinder,
+        ipv6_head_start: std::time::Duration,
     ) -> Result<C2sPath<T>, NetworkError> {
         let addr = T::from_socket_addr(server);
         let stream = match endpoint {
-            Some(endpoint) => T::connect_endpoint(config, addr, endpoint, verification).await,
+            Some(endpoint) => {
+                T::connect_endpoint(config, addr, endpoint, verification, ipv6_head_start).await
+            }
             None => T::connect(config, addr, verification).await,
         }
         .map_err(|err| NetworkError::socket(err.to_string()))?;

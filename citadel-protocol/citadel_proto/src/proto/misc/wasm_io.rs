@@ -119,13 +119,15 @@ impl ProtocolIO for WasmIO {
         })
     }
 
-    /// The browser resolves the URL's hostname and verifies its `wss://` certificate itself; a
-    /// connection that requires a verified certificate refuses a `ws://` URL, which has none.
+    /// The browser resolves the URL's hostname (racing the families its own way) and verifies its
+    /// `wss://` certificate itself; a connection that requires a verified certificate refuses a
+    /// `ws://` URL, which has none.
     fn connect_endpoint(
         config: &Self::ClientConfig,
         _addr: SocketAddr,
         endpoint: citadel_io::WebSocketEndpoint,
         verification: citadel_io::CertVerification,
+        _ipv6_head_start: std::time::Duration,
     ) -> impl Future<Output = io::Result<Self::Stream>> + Send {
         let routes = config.webtransport.clone();
         SendFuture(async move {

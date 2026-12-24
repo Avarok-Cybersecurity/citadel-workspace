@@ -38,7 +38,7 @@ async fn punch(endpoint: &NetworkEndpoint, key: u8) -> Result<(), String> {
         endpoint,
         sealed_with(key),
         crate::stun_servers::unanswered_loopback(),
-        PunchBudget::per_attempt(ATTEMPT),
+        PunchBudget::per_attempt(ATTEMPT, PunchBudget::NO_IPV6_HEAD_START),
     )
     .await
     .map(|_| ())

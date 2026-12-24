@@ -8,23 +8,36 @@ use std::time::Duration;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct PunchBudget {
     attempt: Duration,
+    ipv6_head_start: Duration,
 }
 
 impl PunchBudget {
-    pub const fn per_attempt(attempt: Duration) -> Self {
-        Self { attempt }
+    /// Both families start at once: what a node with no family policy (a legacy one) does.
+    pub const NO_IPV6_HEAD_START: Duration = citadel_types::proto::NO_IPV6_HEAD_START;
+
+    /// `ipv6_head_start`: how long the IPv4 sockets wait before punching, when an IPv6 socket
+    /// punches beside them (`FamilyPolicy::ipv6_head_start`, plan 18).
+    pub const fn per_attempt(attempt: Duration, ipv6_head_start: Duration) -> Self {
+        Self {
+            attempt,
+            ipv6_head_start,
+        }
     }
 
     /// Every attempt inside a stage of `stage`, which also has to hold what follows a punch (the
     /// readiness sync and a handshake over the punched socket): the stage is split into one slice
     /// per attempt and one for that. Both peers derive the same split from the same stage, so a
     /// retry runs on both or on neither.
-    pub fn within_stage(stage: Duration) -> Self {
-        Self::per_attempt(stage / (MAX_RETRIES as u32 + 1))
+    pub fn within_stage(stage: Duration, ipv6_head_start: Duration) -> Self {
+        Self::per_attempt(stage / (MAX_RETRIES as u32 + 1), ipv6_head_start)
     }
 
     pub fn attempt(&self) -> Duration {
         self.attempt
+    }
+
+    pub fn ipv6_head_start(&self) -> Duration {
+        self.ipv6_head_start
     }
 
     pub fn total(&self) -> Duration {
@@ -44,7 +57,7 @@ mod tests {
     fn every_attempt_fits_inside_the_stage_with_room_for_the_handshake() {
         for secs in [1, 5, 30, 60] {
             let stage = Duration::from_secs(secs);
-            let budget = PunchBudget::within_stage(stage);
+            let budget = PunchBudget::within_stage(stage, PunchBudget::NO_IPV6_HEAD_START);
             assert!(
                 budget.total() + budget.attempt() <= stage,
                 "stage {stage:?}"

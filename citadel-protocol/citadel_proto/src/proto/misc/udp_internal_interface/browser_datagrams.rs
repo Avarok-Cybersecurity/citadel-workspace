@@ -18,8 +18,12 @@ pub enum BrowserEngine {
 
 /// The browser engines whose WebTransport datagrams were measured to carry a full-size datagram
 /// (plan 15 §15.5), beside `WT_DATAGRAMS_BY_DEFAULT`: a client in any other browser takes none
-/// and keeps the punch or the reliable path. Firefox joins once a measurement says it may.
-pub const WT_DATAGRAM_ENGINES: &[BrowserEngine] = &[BrowserEngine::Chromium, BrowserEngine::WebKit];
+/// and keeps the punch or the reliable path. An engine joins once a measurement says it may.
+pub const WT_DATAGRAM_ENGINES: &[BrowserEngine] = &[
+    BrowserEngine::Chromium,
+    BrowserEngine::WebKit,
+    BrowserEngine::Gecko,
+];
 
 /// Whether a page whose `navigator.userAgent` is `user_agent` takes WebTransport datagrams.
 pub fn engine_takes_wt_datagrams(user_agent: &str) -> bool {

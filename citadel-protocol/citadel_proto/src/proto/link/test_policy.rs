@@ -44,5 +44,6 @@ pub(crate) fn policy() -> LinkPolicy {
             burst: 8,
             per: Duration::from_secs(60),
         },
+        family: super::production::PRODUCTION_FAMILY_POLICY,
     }
 }

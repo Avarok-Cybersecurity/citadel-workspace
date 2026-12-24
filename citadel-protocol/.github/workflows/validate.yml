@@ -607,6 +607,8 @@ jobs:
         include:
           - os: ubuntu-24.04
             engines: chromium
+          - os: ubuntu-24.04
+            engines: firefox
           - os: macos-latest
             engines: webkit
     name: browser WebTransport datagrams (${{ matrix.engines }})
