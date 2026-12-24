@@ -63,7 +63,7 @@ No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 |---|---|---|
 | 0 | Snapshot both hosts: units, firewall, forwarding switches, listening ports. Probe both relays | probes green |
 | 1 | Dry-run, then install: relay on host 2, exit on host 1 | units active; the live units unchanged; probes still green |
-| 2 | Mac: switch on, direct to host 1 | pages load; the public address seen is host 1's; DNS answers come from the granted resolver |
+| 2 | Mac: switch on, direct to host 1. The test exit is IPv4-only: an IPv6 exit there would need the host-wide forwarding switch on machines that carry calls, so IPv6 end to end is left to the namespace suite unless the owner accepts that | pages load; the public address seen is host 1's; DNS answers come from the granted resolver; the Mac's IPv6 is refused locally and none leaves |
 | 3 | Leak suite on the Mac: capture the physical interface while canaries run, through the ten moments of [13](13-testing.md) section 13.4 | nothing but the allowed traffic on the physical interface |
 | 4 | Pin the path through host 2 | the path card shows the relay; host 2's counters rise; the transfer continues |
 | 5 | Turn VPN relay off on host 2 mid-transfer | frames dropped with the reason; the Mac fails over to direct; the UI says so |

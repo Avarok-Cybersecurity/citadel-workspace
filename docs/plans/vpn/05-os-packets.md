@@ -12,7 +12,7 @@ no default device, name, MTU or profile.
 
 | Field | Values |
 |---|---|
-| `device` | `Adopt(fd)`: a descriptor the privileged helper opened (macOS, Linux, a mobile app later). `Open { .. }`: open it here; for a process that is itself privileged, such as an exit running as a system service. `Helper(pipe)`: Windows, where the helper owns the adapter and passes packets |
+| `device` | `Adopt(fd)`: a descriptor the privileged helper opened (a client on macOS or Linux, a mobile app later). `Open { name }`: open a device by name; at an exit, a persistent device the helper created for the exit's own user (section 5.3). `Helper(pipe)`: Windows, where the helper owns the adapter and passes packets |
 | `mtu` | 1280 |
 | `profile` | `Balanced` or `MaxThroughput` |
 | `offload` | `Off`, or `On` where the platform has it |
@@ -53,22 +53,30 @@ profile decides CPU, battery and how close to that ceiling a busy exit gets.
 | | `Balanced` | `MaxThroughput` |
 |---|---|---|
 | tun-rs | `AsyncDevice` on the runtime the process already has | `SyncDevice` shared by two dedicated threads |
-| Reading | one task: wait readable, read a batch, hand packets to the pipeline | thread 1 blocks in `recv` (or `recv_multiple`), calls the Citadel sender directly; that call never blocks |
-| Writing | one task: write what the pipeline yields | thread 2 runs the receive side of the pipeline on a single-thread executor and writes synchronously |
-| Queues between device and Citadel | none of ours | none of ours: no channel sits between the threads and the stream |
+| Reading | one task: wait readable, read a batch, hand packets to the pipeline | thread 1 blocks in `recv` (or `recv_multiple`) and hands each **batch**, up to 128 packets, to the source the pipeline polls |
+| Writing | one task: write what the pipeline yields | thread 2 drains the sink's queue and writes synchronously, coalescing where offload is on |
+| Between the threads and the pipeline | nothing | one bounded hand-off per batch on the way in, two batches deep, which **blocks** the reader when full; on the way out, the bounded inbound queue the plan already has |
 | Idle cost | sleeps in the runtime | two parked threads |
 | Good for | laptops, phones, anything on a battery | exits and wired desktops moving a lot |
 
-Why no channel in `MaxThroughput`: in the README's own table the variant with a channel between
-the threads reaches 29.5 Gbps and the one without reaches 70.6. Sending into the Citadel stream is
-already a non-blocking call, so the reading thread needs nothing between.
+Why a hand-off, and why it is harmless. `get_from_os` returns a source the pipeline polls, so a
+thread blocked in `recv` has to pass packets across; an earlier draft said otherwise and was wrong
+for the trait this plan defines. The profile stays hidden inside the function, which matters more.
+The hand-off is per batch, not per packet: without offload a batch is one blocking read followed
+by non-blocking reads until the device is empty. In the README's own table the variant with a
+channel still reaches 29.5 Gbps, against our ceiling of about 0.4.
+
+A full hand-off stops the reader, so the device's own queue backs up and TCP inside the tunnel
+slows down: the pressure rule of [04](04-data-path.md), section 4.8. Nothing is dropped there. No
+buffer pool is added unless the benchmark shows it wins; in that same table the pooled variant is
+slower and heavier than plain async.
 
 **Defaults, written explicitly at first run, never implied:**
 
 | Node | Default | Why |
 |---|---|---|
 | Client on macOS, Windows, Linux | `Balanced` | battery and heat; a home line rarely outruns it |
-| Node whose role is `server`, Linux | `MaxThroughput` with offload | many clients, mains power |
+| Node whose role is `server`, Linux | `MaxThroughput`, with offload where section 5.3 allows it | many clients, mains power |
 | A phone's tunnel, later | `Balanced` | the OS caps its memory and CPU |
 
 **Is it a setting?** Yes, one: Settings → VPN → Advanced → Performance: *Balanced* or *Maximum
@@ -103,6 +111,18 @@ the end of every batch, so nothing waits for a segment that may never come.
 - The device MTU stays 1280 with offload on. Offload changes how many system calls move the data,
   not the size of anything that crosses the Citadel hop.
 
+**Only on a device this process opened.** tun-rs refuses offload on an adopted descriptor, so
+`Adopt` with offload on is refused at configuration time, with a named error.
+
+- A client's device is adopted. Clients run without offload, which costs nothing at their rates.
+- An exit's device must not be opened by giving the process that holds keys a capability. Instead
+  the helper creates a **persistent** device owned by the exit's own user and configures it; the
+  exit then opens it by name with offload on. The kernel lets a device's owner attach without a
+  capability. Phase 0 proves that tun-rs's open path does the same. If it does not, exits run
+  without offload and the benchmark says whether offload is worth a change upstream.
+- A persistent device outlives its process. The helper journals creating it and deletes it on stop
+  and at recovery. Clients never use one: "the routes die with the device" is their crash safety.
+
 **Where there is none.** macOS and Windows read and write one packet per call. On Windows the
 adapter's ring already delivers packets in bursts without a call each. Both run the same two
 profiles; the pipeline cannot tell.
@@ -115,6 +135,7 @@ Fixed at start, per tunnel:
 |---|---|
 | Read buffer, with offload | 66 KB |
 | Packet buffers for one batch (128) | about 180 KB |
+| The reader's hand-off, two batches (`MaxThroughput` only) | about 360 KB |
 | The same for writing | about 180 KB |
 | Citadel's outbound queue (512 datagrams, exists) | about 700 KB |
 | Our inbound queue (1024 packets) | about 1.4 MB |
@@ -134,7 +155,7 @@ and become gates. Each is measured per profile.
 | Client, one download, wired | at least 150 Mbit/s, or 85% of the line | at least 300 Mbit/s, or 90% of the line |
 | Client CPU at 100 Mbit/s | under 60% of one core | under 100% of one core |
 | Added round trip, client to exit | under 2 ms at the median | the same |
-| Exit, total across clients, 4 cores, with offload | at least 400 Mbit/s | at least 700 Mbit/s |
+| Exit, total across clients, 4 cores, with offload if phase 0 allows it | at least 400 Mbit/s | at least 700 Mbit/s |
 | TCP retransmissions on a clean path | within 1.5 times the same path without the tunnel | the same; if `MaxThroughput` retransmits more than that, it does not become any default |
 | Memory | section 5.4 | section 5.4 |
 
