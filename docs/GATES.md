@@ -210,6 +210,8 @@ there is judged as sampled and named.
 | `check-ui-builds-see-the-catalogue.mjs` | Every container that runs the UI's vite config can read the parent files it reads: the app catalogue, and the agent crate's Cargo.toml (its version is /version.json's `agent`). |
 | `check-ui-mounts-serve-cdoc.mjs` | Every file the Citadel Docs runtime and the Calendar load, and every local file the dev UI's build config reaches, is inside a directory the dev UI container mounts. |
 | `check-validation-aggregate-is-complete.mjs` | The "Validation passed" job must depend on every other job in validate.yml, and must run even when one of them fails. |
+| `check-vpn-ui-bundle-on.mjs` | The UI built with the VPN flag on holds the VPN section (docs/plans/vpn/09-build-flag.md §9.4). |
+| `check-vpn-ui-bundle.mjs` | The UI half of the `vpn` build flag (docs/plans/vpn/09-build-flag.md §9.3, §9.4). |
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |
 | `check-wasm-matches-its-source.mjs` | The committed WASM binary must have been built from the committed source. |
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |

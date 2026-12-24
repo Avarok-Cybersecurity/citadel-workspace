@@ -169,6 +169,14 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy --workspace --all-targets -- -D warnings
         working-directory: citadel-internal-service
+      # The `vpn` feature's legs (docs/plans/vpn/09-build-flag.md §9.4), over the packages
+      # scripts/vpn-build-flag.json says declare it; a notice and nothing run while none does.
+      - name: Cargo Clippy with vpn - root workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
+      - name: Cargo Clippy with vpn - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
       # ---- The release tools, folded in from their own job (same runner pool, same toolchain).
       # tools/release-sign is its own workspace, so the crate matrices above never build it. The release
       # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
@@ -3543,6 +3551,16 @@ jobs:
       - name: The production bundle ships the committed WASM
         run: ./scripts/check-shipped-wasm-is-the-committed-pkg.mjs --expect client,agent citadel-workspaces/dist
 
+      # The UI's VPN build flag (docs/plans/vpn/09-build-flag.md §9.3): built above with CITADEL_VPN
+      # unset, so off, the bundle must hold no VPN marker. With it on, the VPN section's marker
+      # (citadel-workspaces/scripts/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
+      # builds again with the flag on once a source names the marker, before which nothing could.
+      - name: The bundle built without the VPN flag holds no VPN section
+        run: npm run check:vpn-bundle
+        working-directory: citadel-workspaces
+      - name: The bundle built with the VPN flag holds the VPN section
+        run: node scripts/check-vpn-ui-bundle-on.mjs
+
       - name: Hand the build to the browser gates
         # production-bundle-browser drives Chromium against exactly this dist/; see there.
         uses: actions/upload-artifact@v4
@@ -4365,6 +4383,64 @@ jobs:
       - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
+  # The `vpn` cargo feature, off and on (docs/plans/vpn/09-build-flag.md §9.4), for this repository's
+  # own workspaces; the SDK's are checked by its own suite (citadel-protocol/.github/workflows/validate.yml).
+  # Which packages declare `vpn` is scripts/vpn-build-flag.json's `declares`, held to Cargo.toml by
+  # the graph step, so each leg below runs over exactly those packages, and says so in a notice
+  # (running nothing) while a workspace has none. With the feature off no VPN crate may be in a
+  # graph; on, the pure crate must be. The release scan, marker absent or present as the build's
+  # features say, runs where the shipped agent is built (scripts/build-agent-unix.sh, -windows.ps1);
+  # here a debug agent with `vpn` must hold it. Its clippy legs are in `clippy`, which every Docker
+  # job waits for; the UI's half is in production-build.
+  # GitHub-hosted: the tests' results depend on wall-clock time.
+  vpn-build-flag:
+    needs: [fast-gates]
+    name: The vpn build flag - graphs, tests, the agent's marker and wasm32, off and on
+    # Each leg compiles only the packages whose features `vpn` changes, over root-tests' dependencies.
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - name: Rust with the wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      # Read only: rust-tests' dependencies, saved by master.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: root-tests
+          save-if: false
+      - name: The checks' own tests
+        run: node --test citadel-protocol/ci/vpn-build-flag.test.mjs scripts/lib/vpn-ui-flag.test.mjs
+      - name: Dependency graphs, off and on, and the packages that declare vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs graph --manifest scripts/vpn-build-flag.json
+      - name: Tests with vpn - root workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . -- cargo test --locked {packages} --features vpn
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: The agent built with vpn holds the VPN marker
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . --only citadel-workspace-internal-service -- bash -c '
+            cargo build --locked -p citadel-workspace-internal-service --bin citadel-workspace-internal-service --features vpn &&
+            node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with vpn target/debug/citadel-workspace-internal-service'
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: Tests with vpn - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo test --locked {packages} --features vpn
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          TMPDIR: ${{ runner.temp }}
+      - name: wasm32 with vpn - the hosted server (deploy/tenant-worker)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace deploy/tenant-worker -- cargo check --locked --target wasm32-unknown-unknown {packages} --features vpn
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
@@ -4431,6 +4507,7 @@ jobs:
       - tenant-worker-tests
       - turn-relay-tests
       - wt-edge-tests
+      - vpn-build-flag
       - agent-suite
       - ilm-suite
       - sdk-suite

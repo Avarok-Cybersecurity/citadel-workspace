@@ -203,6 +203,27 @@ jobs:
       - name: No WASI crate, fork or cfg; one crates.io tokio on wasm32
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: ci/no-wasi.sh
+      # The `vpn` feature, off and on (the parent's docs/plans/vpn/09-build-flag.md §9.4): which
+      # crates declare it is ci/vpn-build-flag.json's `declares`, held to Cargo.toml by the graph
+      # step; with it off no VPN crate is in the graph, with it on the pure crate is. Each leg runs
+      # over the declarers, and is a notice that runs nothing while there are none.
+      - name: The vpn flag's checks pass their own tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test ci/vpn-build-flag.test.mjs
+      - name: The vpn flag's dependency graphs, off and on
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs graph --manifest ci/vpn-build-flag.json
+      - name: Clippy with vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
+      # The in-page agent relays and says "no device here": the pure crate and the drop check build
+      # for the browser with the feature on (citadel_sdk with vpn brings citadel_vpn).
+      - name: Clippy for wasm32 with vpn - citadel_proto
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . --only citadel_proto -- cargo clippy --locked --target wasm32-unknown-unknown -p citadel_proto --features vpn --lib -- -D warnings
+      - name: Clippy for wasm32 with vpn - citadel_sdk and citadel_vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . --only citadel_sdk -- cargo clippy --locked --target wasm32-unknown-unknown -p citadel_sdk --no-default-features --features vpn --lib -- -D warnings
 
   # ------------------------------------------------------------------- tier 1: the test suites
 
@@ -308,6 +329,10 @@ jobs:
         run: cargo nextest run --locked -p citadel_types -p citadel_io -p citadel_logging -p citadel_treekem -p async_ip -p citadel_negotiation -p citadel_media -p citadel_identity_digest
       - run: cargo nextest run --locked --package netbeam
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The `vpn` feature's test leg, over the crates ci/vpn-build-flag.json says declare it.
+      - name: Tests with vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . -- cargo nextest run --locked {packages} --features vpn
       # --release: the UDP-traversal timing tests (esp. the high-lag consensus regression) are
       # calibrated against fixed timeouts; a debug build's slowness widens the lag/barrier
       # windows enough that shared-runner scheduler jitter tips a boundary-calibrated attempt
