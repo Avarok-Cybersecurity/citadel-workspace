@@ -17,16 +17,16 @@ describe('checking push', () => {
     expect(await checkPush(1n, device({ answers: { GetPushKey: { kind: 'unavailable', reason: 'no key' } } }))).toEqual({ status: 'unavailable', reason: 'no key' });
   });
   it('is off or on by whether this browser holds a subscription', async () => {
-    expect(await checkPush(1n, device())).toEqual({ status: 'off', applicationServerKey: KEY });
-    expect(await checkPush(1n, device({ subscribed: true }))).toEqual({ status: 'on', applicationServerKey: KEY });
+    expect(await checkPush(1n, device())).toEqual({ status: 'off', pushKey: KEY });
+    expect(await checkPush(1n, device({ subscribed: true }))).toEqual({ status: 'on', pushKey: KEY });
   });
 });
 
 describe('turning push on', () => {
   it('asks permission first, takes the wake key, subscribes with the server key, and registers both', async () => {
     const io: RecordingDevice = device();
-    expect(await enablePush(7n, KEY, io)).toEqual({ status: 'on', applicationServerKey: KEY });
-    expect(io.log).toEqual(['permission', 'wake-key', 'certificate:the wake key', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
+    expect(await enablePush(7n, KEY, io)).toEqual({ status: 'on', pushKey: KEY });
+    expect(io.log).toEqual(['permission', 'wake-key', 'certificate:the wake key', 'trust', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
     const [registered] = io.asked as unknown as [{ RegisterPushTarget: Record<string, string> }];
     expect(registered.RegisterPushTarget).toMatchObject({ device_id: CERTIFIED.deviceId, device_certificate: CERTIFIED.certificate, endpoint: SUB.endpoint, p256dh: 'BAEC', auth: 'CQk' });
     expect(registered.RegisterPushTarget.wake_key).toHaveLength(1579);
@@ -60,10 +60,10 @@ describe('turning push off', () => {
   it('tells the server, then unsubscribes', async () => {
     const io: RecordingDevice = device({ subscribed: true });
     await disablePush(7n, io);
-    expect(io.log).toEqual(['ask:UnregisterPushTarget', 'unsubscribe']);
+    expect(io.log).toEqual(['ask:UnregisterPushTarget', 'forget', 'unsubscribe']);
   });
   it('keeps the subscription when the server answers something else', async () => {
-    const io: RecordingDevice = device({ subscribed: true, answers: { UnregisterPushTarget: { kind: 'key', applicationServerKey: KEY } } });
+    const io: RecordingDevice = device({ subscribed: true, answers: { UnregisterPushTarget: { kind: 'key', ...KEY } } });
     await expect(disablePush(7n, io)).rejects.toThrow(/UnregisterPushTarget/);
     expect(io.log).not.toContain('unsubscribe');
   });
@@ -85,6 +85,6 @@ describe('turning push on from onboarding, whose tap already asked', () => {
   it('subscribes and registers with the wake key, as the settings switch does', async () => {
     const io: RecordingDevice = device();
     expect(await subscribeWithPermission(Promise.resolve('granted'), 7n, io)).toBe('subscribed');
-    expect(io.log).toEqual(['ask:GetPushKey', 'wake-key', 'certificate:the wake key', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
+    expect(io.log).toEqual(['ask:GetPushKey', 'wake-key', 'certificate:the wake key', 'trust', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
   });
 });

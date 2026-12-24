@@ -31,7 +31,9 @@ fn slow_look_over(
     })
 }
 
-#[tokio::test]
+// Paused time: these count steps against sleeps, and in real time Windows' ~15.6 ms timer
+// granularity stretched each 20 ms step past what the sleep allowed (2 steps in 80 ms was 1).
+#[tokio::test(start_paused = true)]
 async fn ending_a_look_over_waits_for_the_step_it_is_on_and_stops_it_there() {
     let look_overs = Arc::new(LookOvers::default());
     let progress = Arc::new(Progress::default());
@@ -54,7 +56,9 @@ async fn ending_a_look_over_waits_for_the_step_it_is_on_and_stops_it_there() {
     );
 }
 
-#[tokio::test]
+// Paused time: these count steps against sleeps, and in real time Windows' ~15.6 ms timer
+// granularity stretched each 20 ms step past what the sleep allowed (2 steps in 80 ms was 1).
+#[tokio::test(start_paused = true)]
 async fn ending_one_account_leaves_the_others_running_and_a_new_start_runs_again() {
     let look_overs = Arc::new(LookOvers::default());
     let (mine, theirs) = (Arc::<Progress>::default(), Arc::<Progress>::default());

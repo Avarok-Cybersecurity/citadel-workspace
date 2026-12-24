@@ -66,6 +66,13 @@ export const AGENT_SETUP_COPY = {
    * A Citadel Agent is known on this computer and this page could not reach it (installed-agent-
    * evidence.ts). One action: the menu-bar app opens the site with a fresh link to the agent.
    */
+  /** A browser without post-quantum key exchange, which the installed agent requires (connection-states/browser-kex.ts). */
+  browserTooOld: {
+    title: 'Update your browser',
+    sentence: 'This browser cannot make the post-quantum connection Citadel Agent requires. Update it, then reload.',
+    reload: 'Reload page',
+    details: 'The connection to this site agreed a classical key exchange (no ML-KEM).',
+  },
   recoverAgent: {
     title: 'Open Citadel from the menu bar',
     sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.',

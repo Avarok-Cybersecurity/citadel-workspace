@@ -75,6 +75,8 @@ pub mod transaction;
 pub(crate) mod trust_scope;
 #[cfg(test)]
 mod trust_scope_tests;
+pub mod wake_links;
+pub mod wake_notices;
 pub mod workspace_turn;
 
 // Import focused kernel modules - commented out old sync code

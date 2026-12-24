@@ -16,6 +16,7 @@ use libcrux_ml_kem::mlkem768::{self, MlKem768Ciphertext, MlKem768PrivateKey, MlK
 use sha3::{Digest, Sha3_256};
 
 mod abi;
+mod notice_abi;
 
 /// The byte that says "a sealed wake notice": not a notice wire version (those start at 0x01).
 pub const MAGIC: u8 = 0xC5;
@@ -126,5 +127,7 @@ pub fn open(secret_key_bytes: &[u8], sealed: &[u8]) -> Result<Vec<u8>, OpenError
         .map_err(|_| OpenError::Rejected)
 }
 
+#[cfg(test)]
+mod notice_abi_tests;
 #[cfg(test)]
 mod tests;

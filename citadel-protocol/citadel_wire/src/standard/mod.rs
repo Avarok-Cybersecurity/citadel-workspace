@@ -4,9 +4,13 @@
 //! foundation of the Citadel Protocol's network stack.
 
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod external_ip;
+#[cfg(not(target_family = "wasm"))]
 pub mod misc;
 pub mod nat_class;
 pub mod nat_identification;
+#[cfg(not(target_family = "wasm"))]
+pub mod pq_tls;
 #[cfg(not(target_family = "wasm"))]
 pub mod quic;
 #[cfg(not(target_family = "wasm"))]

@@ -28,6 +28,8 @@ function record(ok: boolean, sessions: Session[]): Recorder {
     io: {
       listSessions: async () => ({ ok, sessions }),
       // These cases are about the answer, which is immediate; the deadline never passes.
+      // Never reached: these cases are about the answer and the deadline alone.
+      agentReached: (): Promise<void> => new Promise<void>(() => undefined),
       signInDeadline: (): Promise<void> => new Promise<void>(() => undefined),
       switchTo: async (session: Session): Promise<void> => { switched.push(session); },
       endSession: async (): Promise<void> => undefined,

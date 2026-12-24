@@ -54,6 +54,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   BanUser: 'Ban members',
   ManageRoles: 'Manage roles',
   SendMessages: 'Send messages',
+  SendWakeNotice: 'Send notifications',
   ReadMessages: 'Read messages',
   UploadFiles: 'Upload files',
   DownloadFiles: 'Download files',
@@ -99,7 +100,7 @@ export const PERMISSION_CATEGORIES = {
   },
   messaging: {
     label: 'Messaging',
-    permissions: ['SendMessages', 'ReadMessages'],
+    permissions: ['SendMessages', 'ReadMessages', 'SendWakeNotice'],
   },
   files: {
     label: 'Files',

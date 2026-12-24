@@ -9,6 +9,7 @@ pub mod proto;
 pub mod service;
 #[cfg(feature = "std")]
 mod shared;
+pub mod wake;
 
 pub use self::core::{Expiry, MailboxCore};
 pub use mailbox::{
@@ -21,3 +22,4 @@ pub use proto::{
 pub use service::{DepositNotifier, KeyVerifier, NoDepositNotifier, Router, Service};
 #[cfg(feature = "std")]
 pub use shared::SharedMailbox;
+pub use wake::{WakeArrived, WakeStyle, WAKE_NOTICE_TAG};

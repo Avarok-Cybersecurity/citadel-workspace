@@ -20,6 +20,9 @@ import { clearSignOutResidue } from '@/lib/sessions/sign-out-residue';
 import type { DisconnectStatus } from '@/components/LoadingModal';
 import { debugLog } from '@/lib/debug-config';
 import { describeError } from '@/lib/describe-error';
+import { signOutPushHere } from '@/lib/push/lazy-lifecycle';
+import { forgetDestination } from '@/lib/destinations/pending-destination';
+import { browserSessionStorage } from '@/lib/chat/draft-handoff';
 import type { NavigateFunction } from 'react-router';
 
 export function useSessionExit(): { showDisconnectModal: boolean; disconnectStatus: DisconnectStatus; disconnectError: string | undefined; handleSignOut: () => Promise<void>; handleRetrySignOut: () => Promise<void>; handleDisconnectComplete: () => void; } {
@@ -73,11 +76,15 @@ export function useSessionExit(): { showDisconnectModal: boolean; disconnectStat
     if (cid) {
       try {
         debugLog('TopBar', 'Fully signing out user', currentSession?.username, 'CID:', cid.toString());
+        // While the session can still tell its server; never rejects (lib/push/lifecycle.ts).
+        await signOutPushHere(cid);
         await connectionManager.disconnect({
           cid,
           username: currentSession?.username,
           serverAddress: currentSession?.serverAddress,
         });
+        // Where this tab was going belongs to the account that just left.
+        forgetDestination(browserSessionStorage());
       } catch (error) {
         debugLog('TopBar', 'Backend disconnect failed; the session stays signed in:', error);
         setDisconnectError(

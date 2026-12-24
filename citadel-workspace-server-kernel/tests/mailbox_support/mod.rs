@@ -12,7 +12,8 @@ use citadel_multipath::{Cid, Cursor, DeviceId, Instant, MessageId, Seq};
 use citadel_sdk::prelude::StackedRatchet;
 use citadel_sdk::prelude::{SqlHost, SqlRow, SqlStatement, SqlValue, StorageQuota};
 use citadel_workspace_server_kernel::kernel::mailbox::native::NativeMailbox;
-use citadel_workspace_server_kernel::kernel::mailbox::MailboxHost;
+use citadel_workspace_server_kernel::kernel::mailbox::{CatchUp, MailboxHost};
+use citadel_workspace_server_kernel::kernel::server_identity::ServerIdentity;
 use citadel_workspace_server_kernel::kernel::transaction::BackendTransactionManager;
 use rusqlite::types::{Value, ValueRef};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,10 +140,17 @@ pub enum Told {
     Acked(DeviceId, Cursor),
 }
 
-/// The native mailbox, recording what the kernel tells its host about deposits and acks.
+/// The identity every running server has (`acme.example`): what signs each catch-up.
+pub fn server_identity() -> Arc<ServerIdentity> {
+    Arc::new(common::workspace_turn_test_utils::test_server_identity())
+}
+
+/// The native mailbox, recording what the kernel tells its host about deposits and acks, and
+/// every catch-up it was handed whole.
 pub struct Recording {
     pub store: NativeMailbox,
     pub told: Mutex<Vec<Told>>,
+    pub catch_ups: Mutex<Vec<CatchUp>>,
 }
 
 impl Recording {
@@ -153,6 +161,7 @@ impl Recording {
                 quota,
             ),
             told: Mutex::new(Vec::new()),
+            catch_ups: Mutex::new(Vec::new()),
         }
     }
 
@@ -189,11 +198,13 @@ impl MailboxHost for Recording {
     async fn revoke(&self, dev: DeviceId) -> Result<(), StoreError> {
         self.store.revoke(dev).await
     }
-    async fn deposited(&self, to: DeviceId, up_to: Cursor, _: Instant, c: Conversation) {
-        self.told
-            .lock()
-            .unwrap()
-            .push(Told::Deposited(to, up_to, c));
+    async fn user_of(&self, dev: DeviceId) -> Result<Option<String>, StoreError> {
+        self.store.user_of(dev).await
+    }
+    async fn deposited(&self, c: CatchUp) {
+        let told = Told::Deposited(c.to, c.up_to, c.conversation);
+        self.told.lock().unwrap().push(told);
+        self.catch_ups.lock().unwrap().push(c);
     }
     async fn acked(&self, dev: DeviceId, up_to: Cursor) {
         self.told.lock().unwrap().push(Told::Acked(dev, up_to));

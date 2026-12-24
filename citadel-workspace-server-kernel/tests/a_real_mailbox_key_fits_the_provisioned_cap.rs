@@ -15,7 +15,7 @@ use citadel_workspace_server_kernel::kernel::mailbox::config::{resolve, MailboxC
 use citadel_workspace_server_kernel::kernel::mailbox::{answer, session_device, KernelMailbox};
 use common::production_server::shipped_mailbox_toml;
 use mailbox_support::identities::{identity, keys, Published};
-use mailbox_support::Recording;
+use mailbox_support::{server_identity, Recording};
 use std::sync::Arc;
 
 const ALICE: u64 = 1;
@@ -79,6 +79,7 @@ async fn publishes_under(limits: MailboxLimits) {
         Arc::new(Recording::new(limits.quota)),
         limits,
         keys(&published),
+        server_identity(),
     );
     let session = mailbox.open("alice", session_device(ALICE, PHONE));
     let frame = ServerFrame::Request {

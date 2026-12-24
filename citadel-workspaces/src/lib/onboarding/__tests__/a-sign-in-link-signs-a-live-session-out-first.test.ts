@@ -17,6 +17,8 @@ async function open(link: AccountLink, sessions: Session[]): Promise<string[]> {
   const did: string[] = [];
   const io: AccountLinkIO<Session> = {
     listSessions: async () => ({ ok: true, sessions }),
+    // Never reached: these cases are about the answer and the deadline alone.
+    agentReached: (): Promise<void> => new Promise<void>(() => undefined),
     signInDeadline: (): Promise<void> => new Promise<void>(() => undefined),
     switchTo: async (session: Session): Promise<void> => { did.push(`switch ${session.cid}`); },
     endSession: async (session: Session): Promise<void> => { did.push(`end ${session.cid}`); },

@@ -1,0 +1,18 @@
+[package]
+name = "citadel-wake-notice"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Notice v2: the ML-DSA-44 signed notice a wake push carries, its format and verification."
+publish = false
+
+# Shared by the workspace server (signs: citadel-workspace-server-kernel wake_notices) and the wake
+# seal the service worker runs (verifies: citadel-wake-seal). Explicit versions, no
+# `workspace = true` keys, so the wake seal's own workspace builds it as a path dependency.
+[dependencies]
+# FIPS 204 ML-DSA-44, the version the server's wake key uses.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+# Only to sign the notices the tests and the service worker's fixture open.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc"] }

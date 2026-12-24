@@ -15,6 +15,7 @@ import { inviteTarget } from '@/hooks/use-group-state-invite';
 import type { PendingInvite } from '@/lib/group-conversations/group-invites';
 import { ASK, CANNOT_ASK, REMINDER } from '@/lib/notification-ask/copy';
 import type { AskStep } from '@/lib/notification-ask/ask-rule';
+import { startPushReconcile } from '@/lib/push/lazy-lifecycle';
 import { cn } from '@/lib/utils';
 import { useTypingOnTouch } from './use-typing-on-touch';
 
@@ -30,6 +31,8 @@ export function NoticeShelf(): JSX.Element {
   const invites: PendingInvite[] = useInviteCards();
   const { step, turnOn, notNow }: NotificationAsk = useNotificationAsk();
   const aside: boolean = useTypingOnTouch(shelf);
+  // The workspace is open: this account's push registration is brought up to date (lib/push/lifecycle.ts).
+  useEffect((): (() => void) => startPushReconcile(), []);
   const shown: boolean = invites.length > 0 || step.show !== 'nothing';
 
   // The newest thing that asks for an answer, said once as it appears.

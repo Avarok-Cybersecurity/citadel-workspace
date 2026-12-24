@@ -352,6 +352,11 @@ impl FirebaseRTDB {
 
     /// Creates a new reqwest Client with appropriate timeout settings.
     fn build_client() -> Result<Client, RtdbError> {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            return Err(RtdbError::rtdb(
+                "no process-default rustls CryptoProvider: install citadel_wire::pq_tls::third_party() first",
+            ));
+        }
         Client::builder()
             .use_rustls_tls()
             .connect_timeout(CONNECT_TIMEOUT)

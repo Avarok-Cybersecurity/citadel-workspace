@@ -136,3 +136,49 @@ async fn a_certificate_shown_without_its_key_is_refused() {
     .expect("control: the unchecked verifier accepts the impostor");
     assert_eq!(peer_certificate_digest(&unchecked), Some(victim.digest()));
 }
+
+/// Both ends of a P2P connection present ML-DSA-65 certificates. Control: key the identities with
+/// ECDSA (`SelfSignedKey::EcdsaP256` in `generate_self_signed_cert`) and this fails.
+#[tokio::test]
+async fn each_end_presents_an_ml_dsa_certificate() {
+    let (listening, dialling) = (
+        QuicIdentity::generate().unwrap(),
+        QuicIdentity::generate().unwrap(),
+    );
+    let listener = server(listening.server_config().unwrap());
+    let (dialled, accepted) = dial(&listener, dialling.client_config().unwrap())
+        .await
+        .unwrap();
+    // id-ml-dsa-65, 2.16.840.1.101.3.4.3.18, DER-encoded.
+    let ml_dsa_65 = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12];
+    for conn in [&dialled, &accepted] {
+        let chain = conn
+            .peer_identity()
+            .unwrap()
+            .downcast::<Vec<CertificateDer<'static>>>()
+            .unwrap();
+        assert!(chain[0].windows(ml_dsa_65.len()).any(|w| w == ml_dsa_65));
+    }
+}
+
+/// A dialer offering only classical groups is refused by a P2P listener.
+#[tokio::test]
+async fn a_classical_dialer_is_refused() {
+    let listening = QuicIdentity::generate().unwrap();
+    let listener = server(listening.server_config().unwrap());
+    let classical = Arc::new(CryptoProvider {
+        kx_groups: vec![
+            rustls::crypto::aws_lc_rs::kx_group::X25519,
+            rustls::crypto::aws_lc_rs::kx_group::SECP256R1,
+        ],
+        ..rustls::crypto::aws_lc_rs::default_provider()
+    });
+    let tls = rustls::ClientConfig::builder_with_provider(classical.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(ProvesPossession(classical)))
+        .with_no_client_auth();
+    let cfg = ClientConfig::new(Arc::new(QuicClientConfig::try_from(tls).unwrap()));
+    assert!(dial(&listener, cfg).await.is_err());
+}

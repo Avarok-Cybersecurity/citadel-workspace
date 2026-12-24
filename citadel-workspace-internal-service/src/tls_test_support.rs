@@ -4,7 +4,7 @@
 //! listeners whose certificate a test does not hold.
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{aws_lc_rs, ring, verify_tls13_signature, CryptoProvider};
+use rustls::crypto::{aws_lc_rs, verify_tls13_signature, CryptoProvider};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::{
     ClientConfig, ClientConnection, DigitallySignedStruct, NamedGroup, RootCertStore, ServerConfig,
@@ -33,12 +33,18 @@ pub fn post_quantum_capable() -> Arc<CryptoProvider> {
     Arc::new(aws_lc_rs::default_provider())
 }
 
-/// A server with no ML-KEM at all: today's workspace server (its rustls has ring alone).
-pub fn ring_only() -> Arc<CryptoProvider> {
-    Arc::new(ring::default_provider())
+/// An end that offers only the NIST curves, as Windows' Schannel does.
+pub fn nist_only() -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
+        kx_groups: vec![
+            aws_lc_rs::kx_group::SECP256R1,
+            aws_lc_rs::kx_group::SECP384R1,
+        ],
+        ..aws_lc_rs::default_provider()
+    })
 }
 
-/// A server on aws-lc-rs that offers classical groups only.
+/// An end on aws-lc-rs that offers classical groups only.
 pub fn classical_only() -> Arc<CryptoProvider> {
     Arc::new(CryptoProvider {
         kx_groups: vec![aws_lc_rs::kx_group::X25519, aws_lc_rs::kx_group::SECP256R1],
@@ -69,15 +75,20 @@ pub fn handshake(client: ClientConfig, server: ServerConfig) -> Result<NamedGrou
         while c.wants_write() {
             c.write_tls(&mut to_server).unwrap();
         }
-        s.read_tls(&mut &to_server[..]).unwrap();
-        let served = s.process_new_packets();
+        let mut rest = &to_server[..];
+        while !rest.is_empty() {
+            s.read_tls(&mut rest).unwrap();
+            s.process_new_packets()?;
+        }
         let mut to_client = Vec::new();
         while s.wants_write() {
             s.write_tls(&mut to_client).unwrap();
         }
-        c.read_tls(&mut &to_client[..]).unwrap();
-        c.process_new_packets()?;
-        served?;
+        let mut rest = &to_client[..];
+        while !rest.is_empty() {
+            c.read_tls(&mut rest).unwrap();
+            c.process_new_packets()?;
+        }
         if to_server.is_empty() && to_client.is_empty() {
             return Err(rustls::Error::General("the handshake stalled".into()));
         }
@@ -131,15 +142,23 @@ impl ServerCertVerifier for SignedByItsKey {
     }
 }
 
-/// The agent's post-quantum-only client config (agent_tls.rs's), trusting any key-holder.
-pub fn post_quantum_only_accepting_any(alpn: Option<&[u8]>) -> ClientConfig {
-    let mut config = crate::agent_tls::post_quantum_client(RootCertStore::empty()).unwrap();
-    let provider = config.crypto_provider().clone();
-    config
+/// A TLS 1.3 client on `provider`, trusting any key-holder.
+pub fn accepting_any(provider: Arc<CryptoProvider>, alpn: Option<&[u8]>) -> ClientConfig {
+    let mut config = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
         .dangerous()
-        .set_certificate_verifier(Arc::new(SignedByItsKey(provider)));
+        .with_custom_certificate_verifier(Arc::new(SignedByItsKey(provider)))
+        .with_no_client_auth();
     if let Some(alpn) = alpn {
         config.alpn_protocols = vec![alpn.to_vec()];
     }
     config
+}
+
+/// A page's client: X25519MLKEM768 alone (agent_tls.rs's post-quantum client), trusting any
+/// key-holder.
+pub fn post_quantum_only_accepting_any(alpn: Option<&[u8]>) -> ClientConfig {
+    let config = crate::agent_tls::post_quantum_client(RootCertStore::empty()).unwrap();
+    accepting_any(config.crypto_provider().clone(), alpn)
 }

@@ -45,5 +45,10 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # wtransport 0.7.2 plus the upstream fixes for BiagioFesta/wtransport#331 and #327: the server
 # misread a client SETTINGS frame split around the CONNECT stream and closed with
 # H3_EXCESSIVE_LOAD. Why, and when to drop it: the root Cargo.toml.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "4370351c135ced61b5f2bdfd48f48c133a831f2b" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+# The fork's b96d48c also makes wtransport's own TLS configs use the provider the process
+# installed (aws-lc-rs, ML-KEM) instead of ring whenever ring was compiled.
+# stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
+# (citadel-protocol/vendor/stun/Cargo.toml says why).
+stun = { path = "../../citadel-protocol/vendor/stun" }

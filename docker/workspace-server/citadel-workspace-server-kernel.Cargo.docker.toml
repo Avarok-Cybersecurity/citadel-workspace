@@ -61,6 +61,12 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # The portable identity (kernel::server_identity, sign_in::name_policy, identity_binding): names,
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
+# Notice v2, the codec the service worker checks with (citadel-wake-seal shares it).
+citadel-wake-notice = { path = "../citadel-wake-notice" }
+# Wake notices are signed with the server's ML-DSA-44 wake key (kernel::wake_notices::signer).
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc", "zeroize"] }
+# Key material wiped once used: the wake key's seed, and the OPRF seed (kernel::sign_in::native).
+zeroize = "1"
 hex = "0.4"
 # The mailbox, device directory and forwarding on members' C2S sessions (kernel::mailbox): the
 # rules, the wire and the service are the multipath crate's, shared with the agent that speaks to them.
@@ -89,10 +95,10 @@ cdoc-crdt = { workspace = true }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "signal"] }
 citadel_sdk = { workspace = true, features = ["sql"] }
-# The OPRF seed as `--init-sign-in-seed` makes it and the server reads it (kernel::sign_in::native).
-zeroize = "1"
 # Turnstile's siteverify (kernel::sign_in::native::siteverify).
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
-# The process TLS provider (src/tls_provider.rs): ring, named so a sibling's aws-lc-rs cannot
-# leave rustls without a default.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
+# The process TLS provider (src/tls_provider.rs): aws-lc-rs, the only provider any build here
+# compiles (no ring: docs/plans/aws-lc-rs.md).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# The process default's groups (src/tls_provider.rs): citadel_wire::pq_tls, as every link's.
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }

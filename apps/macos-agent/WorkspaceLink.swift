@@ -15,7 +15,8 @@ enum WorkspaceLink {
     }
 
     /// `target` is what a notice names to open there: `conversation:<cid>`, `call:<cid>`,
-    /// `node:<node id>` (an app's notice), `requests` or `settings:notifications`. Never content: a link lands in history.
+    /// `node:<node id>` (an app's notice), `wake:<token>` (a member's wake: a link that opens only through this
+    /// account's session), `requests` or `settings:notifications`. Never content: a link lands in history.
     /// `link` is the agent's `<port>.<hash>` (AgentLink.swift), added as the site URL's fragment.
     static func open(username: String, server: String?, target: String?, origin: URL, link: String?, log: LogFile) {
         let query = [URLQueryItem(name: "account", value: username)]
