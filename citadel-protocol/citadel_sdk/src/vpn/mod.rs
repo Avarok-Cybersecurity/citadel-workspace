@@ -5,12 +5,15 @@
 
 mod ended;
 mod exec;
+mod heal;
 mod link;
 mod read;
 mod send;
 
 #[cfg(test)]
 mod exec_tests;
+#[cfg(test)]
+mod heal_tests;
 #[cfg(test)]
 mod mem;
 #[cfg(test)]
@@ -20,5 +23,6 @@ pub use citadel_vpn;
 pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
 pub use ended::Ended;
 pub use exec::{exec, ClientStream, ExecPolicy};
+pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
 pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource};
 pub use read::{open, read};
