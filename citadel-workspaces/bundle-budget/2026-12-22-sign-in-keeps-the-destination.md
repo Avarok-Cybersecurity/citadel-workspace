@@ -1,6 +1,6 @@
 ---
-before: 406.87
-after: 407.99
+before: 405.65
+after: 406.91
 ---
 Sign-in keeps where the visitor was going (docs/plans/wake-notifications-flow-and-tests.md).
 What reaches the landing page, and why each part cannot load later:
@@ -18,3 +18,8 @@ Measured with `npm run check:bundle` after `npx vite build`, same machine and lo
 bacac3f67 at 406.87 and 406.85 KB; this branch at 408.27 KB with the push lifecycle on the landing
 path, then 407.97 and 407.96 KB with it lazy. The entry takes the largest figure plus 0.02 KB for
 build-clock jitter.
+Measured again for release/agent-0.15.37, which lands this on origin/master 4fc627a95: master at
+405.63 and 405.65 KB; this tree through stage 2 (a wake notice's link opens for its recipient
+alone, which adds the wake link's parse, ~0.04 KB, and has no entry of its own) at 406.85 and
+406.89 KB. The figures above replace bacac3f67's (406.87 -> 407.99) and take the largest plus
+0.02 KB, as before.
