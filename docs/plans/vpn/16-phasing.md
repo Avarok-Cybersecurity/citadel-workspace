@@ -1,0 +1,126 @@
+# 16. Phasing
+
+Effort is in agent-days: one coding lane for one day. Ranges, because the OS work depends on real
+machines and hand checks more than on typing.
+
+## 16.1 Phases
+
+| Phase | What ships | Agent-days | Risk |
+|---|---|---|---|
+| **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, leak protection, the settings | about 73 (60 to 85) | high: OS integration |
+| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; WebTransport datagrams; the relay system's chains and split paths | about 60, in separate tracks | medium to high |
+| **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
+
+## 16.2 Phase 0: proofs (about a week, two lanes)
+
+| Proof | Answers | Days |
+|---|---|---|
+| A tun-rs device on Linux and macOS, driven by both profiles, with the conformance suite | does the crate behave as its documentation says on our targets; the toolchain floor | 2 |
+| 1280-byte packets through the datagram channel, client-server and peer, direct and through a volunteer | the real budget, the share that fragments, the throughput ceiling; fixes the targets of [05](05-os-packets.md) | 2 |
+| A launch daemon registered with `SMAppService`, passing a utun descriptor to an unprivileged process, in a notarised build | decision 5 is buildable as recommended | 2 |
+
+Exit: three written results. If the second shows the ceiling far below the targets, the targets
+change before phase 1 is sized, not after.
+
+## 16.3 Phase 1: the tunnel
+
+| Lane | Work | Days |
+|---|---|---|
+| **A. SDK vocabulary and forwarding** | the tag and its delivery; the class; the drop check in both forwarders and its setting; `Hello` with the setting, bodies and re-send; the lane on client-server connections; the unlimited limit value; the datagram channel after a heal; the egress scope; the two stale relay lines | 14 |
+| **B. The pipelines** | the pure crate with its property tests; `read` and `exec`; `get_from_os` on tun-rs with both profiles and Linux offload; conformance | 12 |
+| **C. The client's OS** | the helper core, journal, validation and fuzzing; macOS daemon, `pf`, DNS, route watch; Linux service, `nftables`, resolver, polkit; packaging for the app bundle, the `.deb` and the AppImage | 14 |
+| **D. The exit and the workspace** | the rule renderer and exit `Plan`; the kernel's policy, list and signature; the permission; the unattended start-up file; the agent's messages, settings and own-server address cache | 12 |
+| **E. UI** | Settings → VPN with every state; the path card; the Volunteer row and limits; the admin card; consent dialogs; terms 5; the what's-new slide | 8 |
+| **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |
+| | | **73** |
+
+**Order.** Day one, before any lane codes: the agent's three message shapes, the `Hello` body, the
+frame kinds and the `Plan` format are written down as types with tests, so E and C can build
+against them while A and B fill them in. F starts on day one with the pure tests.
+
+**Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
+the leak suite can pass, and the first-run approval on macOS is checked by hand.
+
+**With four lanes: about three weeks.**
+
+### What phase 1 must show before the flag is turned on in a release
+
+1. The leak suite green on Linux and macOS, every negative control shown red once.
+2. The kill-between-steps test green on both.
+3. The proof on our relay hosts run and removed, with a clean before-and-after comparison.
+4. The `Balanced` client figures and one exit figure of [05](05-os-packets.md) met.
+5. Both feature states green in CI, with the artefact scans.
+6. The helper reviewed by someone who did not write it.
+7. First-run approval walked through on a clean macOS user and a clean Linux user.
+8. The terms text and consent wording agreed.
+
+### What phase 1 does not include
+
+Windows. Networks without UDP. Chains of relays, and a separate return path. Peers as exits.
+Phones. The tray row. Exits we operate. Per-app splitting.
+
+## 16.4 Does it fit the next release?
+
+The request was "for the next release". Stated plainly: a tunnel with a privileged helper, leak
+protection, crash-safe clean-up and a review is about three weeks with four lanes. Releases here
+have been days apart.
+
+Three ways to square that. Decision 1.
+
+| Option | The next release has | Judgement |
+|---|---|---|
+| **A. Merge behind the flag; release when the gates pass** (recommended) | everything else that is ready; VPN joins the first release after its gates pass | nothing waits on VPN, and VPN never ships half-safe. It fits the one-release rule: one batch, and VPN is in it when it is ready |
+| B. Hold the next release for phase 1 | the whole tunnel | three weeks without a release for everything else |
+| C. Ship a thinner tunnel sooner: no kill switch, no leak rules, Linux only | a tunnel that leaks when it drops | not recommended. The first impression of a VPN that leaks is the one people keep |
+
+Under A the parts with no privileges land early and are useful by themselves: the roles in
+`Hello`, the drop check, the Volunteer row, the admin card. They ship dark, proving the wire
+changes on real connections before any device is opened.
+
+## 16.5 Phase 2, in tracks
+
+| Track | Work | Days | Needs |
+|---|---|---|---|
+| Windows | the service, Wintun, filtering-platform rules, MSI component, the runner job | 14 | signed binaries (decision 6) |
+| Networks without UDP | the bounded fallback lane; or TURN over TLS where the admin allows it | 6 | decision 8 |
+| Tray | the VPN row on macOS | 2 | the network row that is in flight, landed |
+| WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | decision 11 |
+| The edge as a datagram relay | relaying between two members' sessions | 8 | the track above |
+| Relay chains | extension A of [08](08-relay-and-paths.md) | 12 | a design in the relay system's own document |
+| A route per direction | extension B | 8 | the same |
+| Performance | offload defaults, more than one device queue on busy exits | 4 | phase 1's benchmark results |
+
+The last four are relay-system and transport work. VPN gains from them without changing.
+
+## 16.6 Phase 3
+
+| Work | Why later |
+|---|---|
+| Peers as exits on macOS and Windows | needs a `Serve` that translates addresses without the Linux kernel; the consent and abuse questions of decision 4 come first |
+| Phones | needs native apps and the platform trait designed before any mobile code; `get_from_os` already takes a descriptor |
+| Exits we operate for hosted workspaces | needs sign-in per workspace for a shared node, metering, pricing and an abuse process (decision 3) |
+| Per-app splitting | a different mechanism on each OS |
+
+## 16.7 How the work is delivered
+
+- One integration branch and one pull request for the effort; lanes deliver branches and are
+  folded locally; one CI tier per batch.
+- The SDK, the agent and the UI are folders of this repository, so a wire change and both its ends
+  are one commit.
+- Every lock file that reaches the SDK moves in the commit that adds tun-rs.
+- The committed WebAssembly packages are rebuilt in the change that touches the agent's types.
+- The terms version moves in the release that turns the flag on, not before.
+- Builds are capped at four jobs per lane, and full suites run once, as the final gate.
+
+## 16.8 Risks worth naming
+
+| Risk | Likelihood | If it happens | Hedge |
+|---|---|---|---|
+| The datagram path's ceiling is well under the targets | medium | lower targets, or SDK speed work first | phase 0 measures it before anything is built |
+| macOS approval flow confuses people | medium | support load, abandoned switch | the step is in our own row with the system's wording; a hand check on a clean user |
+| A leak found after release | low after the suite, never zero | trust | the suite, the controls, and the flag: the feature can be turned off in a release without a revert |
+| The lane on client-server connections disturbs sign-in | low | broken connects | the version gate; the existing suites on every route |
+| An exit attracts abuse | high over time for any public exit | complaints to its operator | defaults of [07](07-exit.md); named audiences; decision 10 |
+| The helper drifts from the agent after an update | medium | the switch refuses | the version greeting and one "Update" action |
+| tun-rs changes under us | low | a pinned lock and one small crate around it | the conformance suite is ours, not theirs |
