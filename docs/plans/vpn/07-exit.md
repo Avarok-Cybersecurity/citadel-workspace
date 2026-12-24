@@ -1,0 +1,141 @@
+# 7. The exit: `exec` and `Serve`
+
+A node whose role is `server` runs one pipeline:
+
+```mermaid
+flowchart LR
+  src(["get_vpn_packets()<br/>from every client"]) --> opening["opening:<br/>ask, grant, refuse"]
+  opening --> admit["admit:<br/>is the source the address<br/>this sender was granted?<br/>is the destination allowed?"]
+  admit --> serve["Serve"]
+  serve --> owner["owner_of:<br/>whose address is this<br/>response for?"]
+  owner --> count["count against<br/>the limits"]
+  count --> back(["the Citadel stream<br/>to that client"])
+```
+
+Its whole state is one table: which account holds which addresses, with a counter beside each.
+Every box except `Serve` is a pure function.
+
+## 7.1 `Serve` on Linux: the kernel does the routing
+
+```mermaid
+flowchart LR
+  exec["exec"] -- "PacketSink" --> gw["gateway device<br/>(get_from_os, MTU 1280)"]
+  gw --> fw["kernel: forward,<br/>egress rules, NAT"] --> up["the node's uplink"]
+  up -.-> fw -.-> gw -. "PacketSource" .-> exec
+```
+
+`Serve` is a packet sink and a packet source, which is what a tun device is. On Linux the exit
+opens a second kind of `get_from_os()` device, configured as a gateway, and the kernel does what
+kernels do: forwards, tracks connections, translates addresses, answers oversized packets, and
+resets connections it does not know.
+
+Why the kernel and not our own translation table: it is correct for every protocol, it is fast,
+it is the part of this that has decades of use, and it costs us one rendered rule file. The price
+is that an exit is a Linux node. Decision 2.
+
+The rules are **rendered by a pure function** from the exit's policy and applied by the same
+privileged helper the client uses, through the same journal. A test renders every policy in the
+fixture set and has the firewall's own checker parse the result.
+
+## 7.2 NAT or routed
+
+| Mode | Use | What the exit does |
+|---|---|---|
+| **Internet** (default) | browse from the exit's address | translates the clients' addresses to its own on the uplink, for IPv4 and IPv6 |
+| **Networks** | reach an office or home network | advertises those networks; a client's split tunnel sends only them. Translated to the exit's address on that network, so nothing on the network needs a new route |
+| Routed without translation | an operator who controls the network's routing | an advanced flag; the operator adds the return route themselves |
+
+A client asks for "everything" or "the networks you serve". The grant says which routes it got.
+
+## 7.3 Addresses, with the account as identity
+
+- **IPv6: no assignment at all.** The exit names a unique-local /64. A client's address is that
+  prefix followed by its 64-bit account id. Both sides compute it. Nothing can collide, nothing is
+  stored, and the check "does this source belong to this sender" is a comparison.
+- **IPv4: a small table.** The exit names a private pool. A client's address is granted on its
+  first `ask`, kept in the table by account id, and held for a day after last use so that a
+  reconnect keeps its address and its open connections.
+- **Ranges are the operator's explicit choice.** There is no built-in default pool: an unset pool
+  is a start-up error. Set-up proposes ranges derived from the node's identity, to make clashes
+  between two workspaces unlikely, and the operator confirms them.
+- **Spoofing.** `admit` drops any packet whose source is not the sender's own granted address.
+  The sender is the account the session authenticated, so an address is bound to an identity the
+  same way a peer's messages are.
+
+## 7.4 DNS
+
+- The grant names the resolvers. They are whatever addresses the operator set: public resolvers,
+  or one on the served network. An unset list is a start-up error, not a silent fallback.
+- The exit's egress rules allow those addresses.
+- The client makes them the system's resolvers for every name and blocks DNS elsewhere
+  ([06](06-client-os.md), section 6.5).
+- The exit runs no resolver of its own in this plan.
+
+## 7.5 IPv6
+
+| Exit has | Client gets |
+|---|---|
+| IPv6 on its uplink | IPv6 through the tunnel, translated at the exit |
+| IPv4 only | its IPv6 traffic is captured on the client and refused at once, so nothing leaks and nothing waits |
+
+## 7.6 Egress policy
+
+One policy per exit. All of it is rendered into the rule file.
+
+| Rule | Default | Why |
+|---|---|---|
+| Private, link-local, loopback and multicast destinations, including the cloud metadata address | blocked | a client must not reach the exit's own network through it |
+| The exit host's own services, except the granted resolver | blocked | the tunnel is not a way into the machine |
+| Outgoing mail (TCP 25) | blocked | the commonest abuse of any exit |
+| A list of further blocked ports | empty | the operator's |
+| New connections per client per second, and tracked connections per client | capped | one client cannot exhaust the table |
+| Bandwidth per member and in total | **unlimited**, stated explicitly | the relay's own limit type and token bucket, reused |
+| Blocked accounts | empty | to stop one member without changing the audience |
+| Connections it does not know | answered with a reset | fast fail-over after a change of server |
+
+**Different rules for different roles** are not a rule engine. An exit has one policy. An admin
+who wants admins unrestricted and members filtered advertises two exits, and shows each role its
+own (`UseVpn` and the advertised set, section 3.4).
+
+## 7.7 Abuse and records
+
+Traffic leaves from the operator's address. Whoever runs the exit is who a complaint reaches.
+
+- **By default an exit records only byte counts per account.** No destinations, no times of
+  connections.
+- An operator may turn on **connection records**: time, account, destination address and port,
+  bytes, kept for a number of days they choose. The offer carries that choice (`records`), and
+  the member sees it before turning the switch on: "This server keeps a record of the sites you
+  connect to for 30 days."
+- With records off, a complaint cannot be tied to a member. That trade is the operator's, and is
+  said in the set-up text.
+- What the offer says is the operator's own statement. The UI words it that way.
+
+Decision 10.
+
+## 7.8 Where an exit can run
+
+| Node | As an exit |
+|---|---|
+| A self-hosted workspace server on Linux | yes: the default "straight to the server" path. Its container needs the helper beside it with `NET_ADMIN` and the tun device; the server process itself stays unprivileged |
+| A Linux machine an admin runs, signed in as a member | yes: the agent with the role, started from a start-up file, with no window |
+| The hosted workspace server | **never**. It has no sockets, and its host's terms forbid it. Its role is always `off`; it advertises other nodes |
+| A macOS or Windows peer | not in this plan. The same pipeline, but `Serve` would need address translation those systems do not offer the same way |
+| A browser tab | never |
+
+**The unattended node.** An exit has nobody to click "Sign In". It needs a start-up file naming
+the workspace, the account's credentials file, the role, and the policy above. The agent performs
+the same connect a window would ask for, through the same handlers, and then starts `exec`. It
+also accepts peer registration and peer connection from its audience without anyone clicking,
+which a person does today. This is new, small, and also what the pre-deploy proof uses
+([14](14-vps-proof-and-benchmarks.md)).
+
+**Privilege.** The exit's helper applies an exit `Plan`: the gateway device, forwarding switched
+on for that device, the rendered table. It is journalled and restored exactly like a client's.
+The process that holds keys does not hold root.
+
+## 7.9 What an exit does not do
+
+- Accept connections from the internet to a client. There is no port forwarding.
+- Carry broadcast or multicast.
+- Keep content. It never has it in a form worth keeping: what is HTTPS stays HTTPS.

@@ -1,0 +1,108 @@
+# 12. Robustness
+
+## 12.1 Rules the design keeps
+
+1. **A pipeline ends, it never hangs.** Every end is a typed reason. Starting again is a new task.
+2. **The machine is restored by dropping a value**, not by remembering to call something.
+3. **Nothing is unbounded.** Every queue has a size and a rule for when it is full.
+4. **No wait without a limit.** Asking for a grant, the helper's answer, a peer connect: each has
+   a stated deadline and a stated reason when it passes.
+5. **One source of each fact.** The role is in `Hello`. The limits are in the volunteer settings.
+   The state the UI shows is the pipeline's own, published once.
+6. **A fallback never looks like the real thing.** An unmeasured path says "not measured". A held
+   connection says "blocked". A relay's refusal says why.
+
+## 12.2 Failure modes
+
+| What fails | Noticed by | What happens | The person sees |
+|---|---|---|---|
+| The agent process | the helper: its socket closes | hold or restore, by the kill-switch setting | "Blocked", or normal internet |
+| The helper process | the agent: its socket closes; the OS restarts the helper | the helper replays its journal; `read` ends and is started again | "Reconnecting…" |
+| The device is removed underneath us | `get_from_os`'s source ends with an error | `read` ends; one restart; then stop with the reason | "The VPN device was removed" with *Turn on again* |
+| The link to the workspace server drops | the existing supervisor | the existing heal; a peer connection to an exit is re-established by the existing logic | "Reconnecting (attempt n…)" |
+| The datagram channel is gone after a heal | `get_vpn_packets` ends | on a peer connection the channel follows the route, as today; on a client-server connection it is restored by the fix this plan lists (01, gap 4) | "Reconnecting…" |
+| The exit stops answering | no grant refresh for 60 s | `read` ends with "server not answering"; choose again | "Trying {next}" |
+| The exit turns its role off | its `Hello`, and its refusals | `read` ends with "stopped offering"; choose again | "{server} stopped. Trying {next}" |
+| The admin stops advertising it | a new signed list | the same | "No longer offered by {workspace}" |
+| A relay turns VPN relay off, or dies | dropped frames; the path selector | the existing fail-over to the standby or another path | "Using another path", briefly |
+| The path narrows | the live budget | packets are split from the next one on | nothing |
+| The path cannot carry datagrams at all | no datagram channel | phase 1: stop with the reason. Phase 2: the bounded fallback | "This network blocks…" |
+| The network changes: Wi-Fi to cable, sleep, wake | the helper's route watch; the supervisor | sockets rebound; rules refreshed; heal | "Reconnecting…" for a moment |
+| A sign-in page network | the OS's own signal | wait; offer the timed pause | "This network needs you to sign in" |
+| Another VPN takes the default route | the route watch | the overlap notice; ours can run inside it | a notice with two choices |
+| Granted addresses overlap the local network | the pure `plan`, before anything changes | nothing is changed until the person chooses | the overlap notice |
+| The exit's address pool is full | `opening` | a refusal with that reason | "{server} is full" |
+| A limit is reached | `count` | packets over it are dropped; one notice per minute at most | "Limited" |
+| The exit's egress queue is full | the bounded queue | new packets dropped and counted | slower, never stuck |
+| Helper and agent versions differ | their greeting | the switch stays off | "VPN support needs updating" |
+| The agent updates itself while connected | the updater's swap | the helper holds by the kill-switch setting; the new agent reconnects and takes the device back | "Reconnecting…" |
+| The machine loses power | next boot | routes were never persistent; the helper restores DNS and rules from its journal first thing | nothing |
+| Clock jumps | not relied on | deadlines use a monotonic clock; a list's expiry has slack and is re-sent well before it | nothing |
+| Two accounts want the tunnel | the agent: one device per machine | the second is asked whether to take over | "VPN is on through {other}" |
+
+## 12.3 Crash-safe restoration, in order
+
+What the helper does on start, before accepting a connection:
+
+1. Read the journal. Empty: nothing was changed; go on.
+2. If the last record is "hold": re-apply the blocking rules and wait for the agent, up to the
+   pause the user chose, then restore. A machine is never left blocked for ever with no agent.
+3. Otherwise restore, newest change first: firewall rules, DNS, any exception routes.
+4. Remove a stale device if one of ours is left.
+5. Truncate the journal.
+
+Every step is safe to repeat. The kill-between-steps test proves it.
+
+## 12.4 Bounds
+
+| Thing | Bound | When full |
+|---|---|---|
+| Citadel's outbound datagram queue | 512 | drops the oldest (exists) |
+| `read` reading from the device | waits for `room()` | the OS's own device queue fills, and TCP inside slows down |
+| Inbound queue before the device | 1024 packets | drops the new one |
+| Reassembly | 64 packets, 2 s | discards the oldest |
+| The exit's queue per client | 256 packets | drops the new one |
+| The exit's table | the pool's size, and a client limit | refuses with "full" |
+| Addresses kept for absent clients | one day | freed |
+| The fallback lane, phase 2 | a few dozen packets | drops the new one |
+| The journal | one tunnel's changes | replaced each time |
+| A client tunnel's memory | under 4 MB, gated at 8 | the gate fails the build |
+
+## 12.5 Observability without watching people
+
+**Counted** (numbers only; per pipeline, per reason):
+
+- packets and bytes in each direction; fragments made and reassembled; reassembly discards;
+- drops by reason: queue full, over limit, not the sender's address, destination not allowed,
+  malformed, VPN relay off;
+- opens, grants, refusals by reason; ends of `read` by reason; fail-overs; helper restores;
+- round trip and loss, from the estimator that exists; the live datagram budget.
+
+**Logged** (state changes only): the switch on and off; each state of section 10.4; each refusal
+reason; each helper step, by its kind.
+
+**Never logged or sent anywhere**, at any level, by any node:
+
+- a destination address, port or name; a DNS query; a packet's bytes;
+- a client's granted address beside its account;
+- the physical network's addresses, name or resolvers.
+
+A gate searches the VPN crates for log calls that take a `Packet` or an address type. An exit that
+keeps connection records does so in its own store, by its operator's choice, shown to members;
+that is not logging.
+
+**Who can see what:**
+
+- the person: the VPN section, and the agent's own log;
+- an exit's operator: counts per account, and their own records if they turned them on;
+- a relay's owner: the tunnels they carry, as today;
+- us: the opt-in diagnostics that exist receive state changes and refusal reasons, never traffic.
+
+## 12.6 What makes it stable to change
+
+- The pure transforms hold nearly all the logic, and their tests need no network.
+- The two I/O ends are thin, and each has a conformance test any implementation must pass: a
+  `PacketSource` and `PacketSink` over a real device in a network namespace, and the in-memory
+  pair, are held to the same behaviour.
+- The wire additions are four numbers and one appended field, each behind a protocol version.
+- The feature compiles out, so a problem found late removes it from a release without a revert.

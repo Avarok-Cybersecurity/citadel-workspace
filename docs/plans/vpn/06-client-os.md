@@ -1,0 +1,166 @@
+# 6. The client's operating system
+
+`get_from_os()` needs a device, routes, DNS settings and firewall rules. All four need root or
+Administrator. The agent has neither and must not: it holds keys and decrypted messages behind a
+loopback control socket. So the privileged half of `get_from_os()` is a separate, small program.
+
+## 6.1 The helper
+
+One Rust program for all three desktop systems. It is new, and it is the only privileged code.
+
+| It does | It never does |
+|---|---|
+| opens the device and hands it over | speak the Citadel protocol or touch the network itself |
+| applies a `Plan`: addresses, routes, DNS, firewall rules | run a command or path it was sent; a `Plan` is typed data, checked before use |
+| writes each change to a journal **before** making it | keep any key or account data |
+| watches the default route and reports changes | accept a connection from anything but the installed agent |
+| undoes everything when the agent's connection closes | |
+
+**The `Plan` is computed by a pure function** in the agent (`plan`, section 2.3) from the exit's
+grant, the user's settings and the machine's current routes. The helper validates it again against
+its own rules: tunnel addresses must be private or unique-local, routes may only point at the
+tunnel device, DNS servers must be the granted ones, firewall rules may only be the fixed shapes
+below. A `Plan` outside those is refused whole.
+
+**Who may talk to it.** The local socket checks the peer before reading a byte:
+
+| OS | Channel | Peer check |
+|---|---|---|
+| macOS | Unix socket | the caller's code signature: our team, the agent's identifier, read from the connection's audit token |
+| Linux | Unix socket, started on demand by systemd | the caller's user id, against the users an administrator authorised through polkit |
+| Windows | named pipe | the caller's user, and that its image is the installed, signed agent |
+
+**Versions.** The helper ships inside the agent's package and is replaced with it. The two greet
+each other with a protocol number; on a mismatch the agent offers one action, "Update VPN support",
+which re-registers the helper. The switch stays off until they agree.
+
+## 6.2 Per OS
+
+| | macOS | Linux | Windows (phase 2) |
+|---|---|---|---|
+| Device | utun, opened by the helper, descriptor passed to the agent | `/dev/net/tun`, the same | Wintun adapter, owned by the helper; packets cross the pipe in batches |
+| Helper runs as | a launch daemon inside the app bundle, registered with `SMAppService` | a system service, socket-activated | a system service, installed by the MSI |
+| Routes | routing socket | rtnetlink | IP Helper |
+| DNS | a resolver entry in the system configuration store | systemd-resolved over D-Bus, else resolvconf, else the resolver file with a journalled copy | the adapter's DNS plus a name-resolution policy rule for all names |
+| Firewall | a `pf` anchor | an `nftables` table | Windows Filtering Platform filters in a dynamic session |
+| First-run approval | one system prompt: allow the background item, with Touch ID or password | one polkit password prompt per user; AppImage first asks to install the service | none at first use: the MSI installed it elevated |
+| Signing, notarisation | Developer ID and notarisation as today; **no new entitlement** | none | needs code signing turned on; Wintun's DLL and driver are signed by their vendor |
+
+- **Why a launch daemon and not a NetworkExtension on macOS.** It uses tun-rs as asked, shares the
+  Linux code path, needs no entitlement the app has never had, and no system-extension approval.
+  `SMAppService` is the current way to install one; it replaces `SMJobBless`, and the app already
+  requires the macOS version that has it. The daemon is signed and notarised with the bundle it
+  lives in, so the release steps do not change.
+  A NetworkExtension tunnel gives the system's own VPN switch and "include all networks", and is
+  the only way on iOS. It is the phase-3 route, when the iOS app needs it anyway. Decision 5.
+- **Wintun.** We ship the vendor's signed `wintun.dll` as a file beside the service, verify its
+  signature and digest before loading, and load it by absolute path.
+- **Linux without systemd-resolved.** The fallbacks are tried in order and the one used is in the
+  journal, so restoring never guesses.
+
+## 6.3 Routes: full tunnel and split
+
+- **Full tunnel** adds two halves in each family (`0.0.0.0/1`, `128.0.0.0/1`, `::/1`,
+  `8000::/1`) through the device. They win over the default route without replacing it. When the
+  device closes, they are gone with it: there is no route to restore.
+- **Split by network.** "Only these networks through the VPN" adds only those; "everything except
+  these" adds the two halves and more-specific exceptions through the original gateway. The local
+  network is an exception by default ("Reach devices on my local network": on).
+- Per-app splitting is not in this plan.
+- **Overlap.** The pure `plan` compares the granted ranges with the machine's own routes. An
+  overlap with the local network or another VPN is reported before anything is changed, with the
+  two choices: continue, or stop.
+
+## 6.4 The agent's own connections must not enter the tunnel
+
+Otherwise the tunnel's carrier is routed into the tunnel and everything stops.
+
+- Every socket the agent's SDK opens is **bound to the physical interface**: `IP_BOUND_IF` on
+  macOS, `IP_UNICAST_IF` on Windows, `SO_BINDTODEVICE` on Linux. None needs privilege. The SDK
+  creates sockets in one place (`citadel-protocol/citadel_wire/src/standard/socket_helpers.rs`)
+  and a handful of others; a gate lists them and fails on a new unscoped one.
+- Routing by address would be wrong here: the hosted server is reached at shared addresses, and an
+  exception for those would let other sites on the same addresses bypass the tunnel.
+- **Names.** With the tunnel's resolver in force and the tunnel down, the agent could not look up
+  its own server to reconnect. It keeps the last addresses of its servers and relays, and
+  refreshes them through its bound sockets using the resolvers the physical network gave.
+- Consequence, stated in the UI's help: Citadel's own traffic does not go through the VPN. It is
+  already sealed end to end. A person you call directly still sees your address; choosing relayed
+  calls is the existing way to avoid that.
+
+## 6.5 No leaks while on; a kill switch when it drops
+
+Two different things, and only the second is a setting.
+
+**While the tunnel is up (always, not a setting):**
+
+- only the tunnel device, loopback, the agent's bound sockets, and address-configuration traffic
+  (DHCP, neighbour discovery) may leave; plus the local network when that option is on;
+- DNS to anything but the granted resolvers is blocked on every other interface;
+- IPv6 is never left outside: if the exit has no IPv6, the client still captures it and answers
+  "no route" at once, so applications fall back to IPv4 without a pause and nothing leaks;
+- that also covers browsers' WebRTC, which otherwise can send from the physical interface.
+
+**When the tunnel ends without the user turning it off (the kill switch, on by default):**
+
+- the same rules stay; traffic waits; the UI says "Blocked until the VPN reconnects" with two
+  actions, "Turn VPN off" and "Pause for 5 minutes";
+- with the kill switch off, the rules and routes are removed and traffic flows normally.
+
+Rule shapes are fixed in the helper. On Windows the allowance for the agent is by program; on
+Linux by the agent's control group where it runs as a service, otherwise by its servers' current
+addresses; on macOS by those addresses.
+
+## 6.6 Crash-safe
+
+| What dies | What happens |
+|---|---|
+| The agent | the helper sees the socket close, and applies the kill-switch choice: hold, or restore |
+| The helper | the OS restarts it; on start it reads its journal and either re-applies or restores, by the same choice |
+| The machine | routes died with the device; on macOS and Windows the firewall rules were never persistent; on Linux the table is removed by the helper's start; DNS is restored from the journal before anything else |
+| A half-applied `Plan` | each step was journalled first, so restore undoes exactly the steps taken, newest first |
+
+The journal is one small file owned by root, written with a rename. A test kills the helper
+between every pair of steps and checks the machine is clean afterwards ([13](13-testing.md)).
+
+## 6.7 Sleep, wake and changing networks
+
+Managed links already heal the client-server connection, and the existing supervisor already
+reports it. `read` adds nothing of its own:
+
+- the helper reports a default-route change; the agent rebinds its sockets to the new interface,
+  which is what the SDK's rebind logic is for; the firewall's interface names are refreshed;
+- while the connection to the exit heals, the switch shows "Reconnecting", driven by the same
+  `SupervisorNotification` as the reconnect row elsewhere in the app; traffic waits behind the
+  rules of 6.5;
+- the client's addresses are stable for a day, so connections inside the tunnel survive a heal;
+- when the existing logic gives up, `read` ends, and section 3.9's fail-over runs.
+
+**Captive portals.** On a network that needs a sign-in page, the tunnel cannot come up and the
+kill switch would block the page. When the OS reports a captive or limited network (each OS has a
+signal; it is read through one small trait), the UI shows "This network needs you to sign in" with
+"Pause VPN for 5 minutes". The pause is timed, visible, and ends by itself.
+
+**Another VPN.** If another tunnel already holds the default route, ours can run inside it; the
+overlap report of 6.3 says so first.
+
+## 6.8 The browser and phones
+
+A page cannot create a device, change a route or see another program's traffic. What "VPN in
+WASM" can honestly mean:
+
+| Idea | Verdict |
+|---|---|
+| The page controls the installed agent's tunnel | **Yes. This is the design.** The switch and settings are a page; the agent and helper do the work |
+| The in-page agent as a `relay` | Yes, for free: the forwarder already runs in a tab, and the drop check runs there too. Relaying pauses in a background tab, as it does today |
+| A service worker sending the page's own requests through the tunnel | Not worth building: it could cover only requests from our own origin, which already go to our own servers |
+| A system-wide VPN from a tab or an installed web app | Impossible on every browser and phone |
+| The in-page agent as a `server` | Impossible: a page has no raw sockets |
+
+So with only the in-page agent (every phone today), the VPN section explains itself: "VPN needs
+the Citadel app on a computer", the same sentence shape Volunteer Mode uses.
+
+A phone gets a real tunnel only from a native app: `NEPacketTunnelProvider` on iOS, `VpnService`
+on Android. tun-rs adopts the descriptor either gives. That waits for native shells, and for the
+platform trait the owner asked to be designed before any mobile code. `get_from_os()` with
+`Adopt(fd)` is already the shape they need.

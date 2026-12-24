@@ -1,0 +1,136 @@
+# 13. Testing
+
+Test-driven: each pure transform's tests are written before it. The pyramid is wide at the bottom
+because the design puts the logic there.
+
+## 13.1 The pure transforms
+
+Real logic, real inputs, no doubles. Property tests where a law exists.
+
+| Transform | What is proved |
+|---|---|
+| `outbound` | every packet becomes one frame or the fewest equal fragments for any budget; nothing larger than the budget is ever produced; an excluded network never yields a frame |
+| `inbound` | any interleaving, duplication and loss of fragments yields each packet at most once and never a wrong one; bounds hold; a malformed frame is discarded, not a panic |
+| `opening` | lost, repeated and reordered asks and grants converge; a refusal carries its reason; an account gets the same address again within a day |
+| `admit` | a source that is not the sender's own address is dropped; every blocked range and port is blocked; the IPv6 address is exactly prefix plus account id |
+| `owner_of` | a response goes to the account that holds its destination address, or nowhere |
+| `count` | totals are exact; unlimited never drops; a finite limit drops only what is over |
+| `plan` | full tunnel, each split shape, local-network exception, every overlap case; the `Plan` for the same input is always the same; restoring a `Plan` undoes exactly its steps in reverse |
+| `ruleset` | golden files; the firewall's own checker parses every rendered file; no input string appears in the output unless it is a validated number or address |
+| `choose` | pin, last worked, measured, admin order; an unmeasured server is never ranked as measured |
+| the list check | wrong key, lower serial, expired, identity mismatch, digest mismatch: each refused for its own reason |
+| `forwards` | four cases, and that is all of them |
+
+**Conformance of the two I/O ends.** One suite, run against the in-memory `PacketSource` and
+`PacketSink` and against a real device in a network namespace. Any future implementation (a
+phone's descriptor, the Windows pipe) must pass it.
+
+## 13.2 The SDK changes
+
+| Change | Test |
+|---|---|
+| `Hello` with the VPN setting | an old peer reads the rest of the frame; a new peer reads `off` from an old one |
+| `Hello` sent again | watchers see the change; the stored one is replaced |
+| The lane on client-server connections | an end below the version gate never receives a lane frame; the existing client-server suites still hold on every route |
+| The tag | a tagged datagram reaches `get_vpn_packets` and nothing else; an untagged one never does |
+| The drop check | both forwarders, setting on and off; the reason reaches both ends |
+| The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
+| Datagrams after a heal | the client-server datagram channel carries packets again after the link is cut and healed |
+| Egress scope | a bound socket leaves by the physical interface while a default route points elsewhere |
+
+## 13.3 Network namespaces, in CI only
+
+Linux runners; nothing runs in Docker on a developer's machine. Each namespace runs the real
+binaries: the agent from a start-up file, the helper, the native workspace server.
+
+| Topology | Proves |
+|---|---|
+| client · exit · "internet" (a web server, a resolver, an echo) | the tunnel end to end: TCP, UDP, ICMP, IPv4 and IPv6, DNS through the granted resolver |
+| the same with the workspace server as the exit | the straight-to-server path |
+| client · relay · exit | one relay hop; then VPN relay turned off mid-transfer: drop, reason, fail-over |
+| client behind NAT | a hole-punched direct path |
+| a 1300-byte link in the middle | fragments, and connections that still complete |
+| 2% loss, 50 ms, reordering | the transfer completes; retransmissions are counted |
+| two clients, one exit | no cross-talk: each receives only its own responses; a forged source is dropped |
+| an exit with IPv4 only | the client's IPv6 is refused locally and nothing leaves |
+
+## 13.4 Leak tests
+
+In the client's namespace, the "physical" interface is captured for the whole test while canary
+traffic runs: IPv4, IPv6, DNS to a canary resolver, a UDP probe sent from the physical address the
+way a browser's WebRTC does.
+
+Allowed on the physical interface: the agent's own servers, address configuration, and the local
+network when that option is on. **Anything else fails the test**, in each of these moments:
+
+1. steady state;
+2. while connecting;
+3. the user turns it off;
+4. the agent is killed;
+5. the helper is killed;
+6. the link is cut and returns;
+7. a second network appears and becomes the default;
+8. sleep and wake, simulated by link down and up;
+9. the exit stops answering;
+10. fail-over to another exit.
+
+## 13.5 Chaos
+
+- Kill the helper between **every** pair of `Plan` steps, on each OS, then check routes, DNS and
+  rules against a snapshot taken before.
+- Kill the agent mid-transfer with the kill switch on, then off.
+- Restart the exit; restart the workspace server; restart the relay.
+- Flip a relay's VPN relay setting ten times a second for a minute.
+- Send `ask` floods, oversized frames, fragments that never complete, frames from an account
+  that was refused.
+- Slow processor and fast processor: the timing-sensitive tests run under both, because a
+  flake is a defect, not noise.
+
+## 13.6 Each OS
+
+| OS | Runner | What runs |
+|---|---|---|
+| Linux | GitHub's | everything above |
+| macOS | GitHub's, as root | the helper opens a real utun; the conformance suite; one tunnel to an exit in a Linux job's place, over loopback; the kill-between-steps test; DNS and `pf` restored |
+| Windows (phase 2) | GitHub's, as Administrator | the service, Wintun, the same list |
+| macOS first-run approval | by hand, on a clean user, before a release | the `SMAppService` prompt cannot be driven by a script; a checklist item with a screenshot |
+
+The helper's rule about who may call it is read from a root-owned file written at install. CI
+writes one naming its own build. No test path exists in the helper.
+
+## 13.7 UI
+
+- Unit tests of the section against a fake agent, the way Volunteer has one.
+- Every state of [10](10-ui-ux.md) section 10.4 rendered, with its sentence and its action.
+- Disabled reasons: each one, with the control really disabled.
+- The path card: text equivalent present; no motion at Lite, Off and reduced motion; labels not
+  clipped at 320 px, asserted by geometry, not by "is visible".
+- The settings harness's lists extended; mobile and accessibility gates green.
+
+## 13.8 Negative controls
+
+A check that cannot fail proves nothing. Each of these is shown red once, by removing the thing it
+guards, and the removal is then verified reverted.
+
+| Check | Control |
+|---|---|
+| DNS leak | remove the DNS block rule |
+| IPv6 leak | stop capturing IPv6 |
+| Kill-switch leak | turn the hold into a restore |
+| Forged source dropped | skip `admit` |
+| VPN relay off drops | make `forwards` return true |
+| Fragment reassembly | return the first fragment as the packet |
+| Crash restore | skip the journal write for DNS |
+| Feature off has no VPN code | enable the feature in the "off" leg |
+| Hosted server never relays VPN | set the profile's bit on |
+| List signature | accept any signature |
+| Peer check on the helper | connect from an unlisted binary |
+
+## 13.9 Where it runs, and what it costs
+
+- The pure tests: in the pre-commit tier for the crates they touch. Seconds.
+- Namespaces, leaks, chaos: one CI job, Linux. Target under ten minutes.
+- Benchmarks: [14](14-vps-proof-and-benchmarks.md); on GitHub's runners or our relay hosts,
+  never the shared Mac runner.
+- Every experiment has a fixed data size, a timeout that kills the process group, and an explicit
+  clean-up.

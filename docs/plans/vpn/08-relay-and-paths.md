@@ -1,0 +1,150 @@
+# 8. Relaying and paths: `hop`
+
+VPN relaying is a subset of the relaying that exists. A relay already forwards Citadel packets. A
+VPN packet is a Citadel packet with a VPN tag. So the only VPN logic on a relay is one check:
+
+> if this node's VPN relay setting is off, drop packets tagged VPN; otherwise forward exactly as today.
+
+There is no VPN relay path, routing, selection, health check or quota machinery. Those are the
+relay system's, unchanged.
+
+## 8.1 The check, in the two places that forward
+
+| Forwarder | Reads today | The check |
+|---|---|---|
+| The workspace server relaying between two peers | the packet header, including `cmd_primary` and `cmd_aux`, to route by `target_cid` (`citadel-protocol/citadel_proto/src/proto/packet_processor/raw_primary_packet.rs:231-241`) | `cmd_aux` is the VPN value and the setting is off: drop |
+| A volunteer peer | the tunnel frame's channel byte and tunnel id (`citadel-protocol/citadel_types/src/proto/volunteer/plane.rs:82-108`) | the channel is the VPN one and the setting is off: drop |
+
+Both are the same pure predicate, `forwards(tagged_vpn, vpn_relay)`. A dropped frame is counted
+and reported with the reason "VPN relay is off", through the outcome and the notices the forwarder
+already has, so the two ends are told rather than left sending into silence.
+
+TURN relays read nothing and cannot check anything. Whether VPN traffic may use them is decided
+where every class's paths are decided (section 8.3).
+
+## 8.2 The setting
+
+- **One boolean, off by default**, in the volunteer settings that exist. Settings → Volunteer →
+  "VPN relay" is that bit and nothing more.
+- It is saved in the record the agent already keeps for volunteer settings. A record written
+  before the bit existed reads as off; a test holds a record from the current release to prove it.
+- It appears as the `RELAY` bit in the node's `Hello` ([03](03-roles-and-capabilities.md)), so
+  other nodes know before they try.
+- The workspace server has the same bit in its configuration. **On the hosted server it is fixed
+  off** by the deploy profile, and a test asserts it: its host's terms forbid VPN service.
+- VPN relay can only be on while Volunteer Mode is on. Turning Volunteer Mode off turns both off.
+
+## 8.3 What the existing relay system already gives VPN traffic
+
+| Need | Where it comes from, unchanged |
+|---|---|
+| Finding a relay | volunteers advertise peer to peer; the explorer lists the ones to try |
+| Choosing a path | the path selector, per connection: direct where possible, a relay otherwise; a volunteer is picked automatically only when measurement says it is the best path |
+| Shortest, most reliable | the ranking and the measured round trip, jitter and loss it already uses |
+| Fail-over | switching rules, the warm standby, make-before-break route moves; the datagram channel follows the move |
+| Health | the link estimator, sampled every two seconds |
+| Pinning a path by hand | the pin request and the path panel |
+| Consent to be relayed | "Connect through volunteers", in Privacy |
+| Limits | `ResourceLimit { total, per_peer }`, a token bucket, tunnel caps at admission |
+| What a relay can see | both account ids, sizes and timing; never content |
+| Which paths a class may use | the path policy the workspace server stamps on each connection |
+
+VPN adds to that system exactly:
+
+1. **The tag as a traffic class.** `Vpn` joins Control, Msg, File and Media in the class set. The
+   server's path policy can then say which kinds of path may carry it, as it does for the others.
+   Shipped policy: direct and volunteer paths, yes; the hosted server's own relay and Cloudflare's
+   relay, never; our own TURN relays, off unless the admin allows it (decision 8).
+2. **The check** of section 8.1.
+3. **One more thing the candidate filter looks at**: a relay whose `Hello` lacks the `RELAY` bit
+   is not tried first for a connection carrying VPN traffic. Without this the design is still
+   correct, because the drop and the existing fail-over handle it; with it, nobody waits.
+
+## 8.4 "Unlimited" quotas
+
+The owner asked for VPN relaying to default to unlimited per user and per workspace. Those are the
+existing limits, applied to the tagged class:
+
+| Existing limit | Read as | For ordinary relaying | For the VPN class |
+|---|---|---|---|
+| `total` | per workspace | 5 Mbit/s by default | **unlimited** by default |
+| `per_peer` | per user | 2 Mbit/s by default | **unlimited** by default |
+
+- The limit type has no unlimited value today: every limit must be at least one. It gains one,
+  explicit, and usable by either class. Nothing is implied by absence.
+- The limits record gains the VPN class's pair beside the ordinary pair. The token bucket, the
+  per-peer shares and the "over cap: drop, never queue" rule are the ones that exist.
+- The Volunteer → Network tab shows both pairs. "Unlimited" is a choice in the field, not a blank.
+- **Hosted accounting.** Nothing VPN crosses the hosted server, so no hosted quota moves. If an
+  admin allows VPN on our TURN relays, those bytes are TURN bytes: reported, capped per member per
+  hour and counted against the plan's relay allowance exactly as today, with no new field.
+- **Tiers.** So a Free workspace can use VPN with its own exit at no cost to us, and the relay
+  allowance decisions already made (an included amount per plan, overage billed on paid plans,
+  unlimited only as an explicit grant) stand untouched.
+
+## 8.5 What the user can configure, and what they cannot yet
+
+| Asked for | Today, through the relay system | Needs |
+|---|---|---|
+| Default path straight to the server | yes | nothing |
+| One relay between client and exit | yes: a volunteer, by automatic choice when it is best, or by pin | two stale lines removed (below) |
+| Paths chosen like normal traffic: shortest, most reliable | yes: it is the same selector | nothing |
+| Fail-over mid-session | yes | nothing |
+| Several relays in a chain | **no** | relay-system extension A |
+| A different path for the return direction | **no** | relay-system extension B |
+
+**Two stale lines to remove.** The agent refuses a pin to a volunteer path with "no volunteer
+paths exist yet" (`citadel-internal-service/citadel-internal-service/src/kernel/requests/topology.rs:122`),
+and the graph builder draws a volunteer route as a direct edge. Both predate volunteer relaying.
+Fixing them is relay work that VPN's path view depends on.
+
+### The two extensions, sized, and whose they are
+
+Both belong to the relay system and its design document
+(`docs/plans/network-topology/VOLUNTEER-RELAY.md`). They would serve calls and messages equally.
+They are not VPN work, and VPN needs no change when they land, because a chain is still a relay
+forwarding tagged frames.
+
+- **A. Chains.** Admission refuses unless both of a volunteer's legs are direct
+  (`citadel-protocol/citadel_types/src/proto/volunteer/admission.rs:127-129`). A chain needs a
+  tunnel whose far leg is another tunnel: the request names the remaining relays, each relay
+  swaps the tunnel id as now, and the fixed 5-byte frame does not grow with length. Open questions
+  for that design: how many relays (three at most), and whether a middle relay should learn the
+  two ends. About 12 agent-days.
+- **B. A route per direction.** Today one route carries both directions. The two ends would each
+  send on the route they choose and accept on either, which is safe because a datagram is
+  authenticated by its seal, not its path. The pin gains a direction. About 8 agent-days.
+
+Until then the UI's advanced path disclosure offers what is true: *Automatic*, *Direct only*, or
+*Through {relay}*.
+
+## 8.6 What the live path view draws
+
+Settings → VPN shows the route the VPN connection is on. It is the topology graph that exists,
+filtered to that connection:
+
+| Shown | From |
+|---|---|
+| You → relay → server | the snapshot's nodes and route hops |
+| Round trip to the first hop | the link estimator |
+| Relay to server | the round-trip bucket the relay reports when a tunnel opens; today it is received and unused |
+| Throughput, each way | the `count` transform in `read` |
+| State: active, standby, failed | the edge state the snapshot carries |
+| The last arrow, server → internet | drawn by the VPN section from the server's offer; the server measures nothing beyond itself |
+
+The agent adds one usage value (`Vpn`) to the edge's "in use by" list. No new graph, store or
+builder.
+
+## 8.7 What was cut because the relay system has it
+
+| Cut from earlier drafts | Because |
+|---|---|
+| A VPN relay opt-in with its own settings record, two requests and a notification | it is one boolean in the volunteer settings |
+| A VPN quota type counting gigabytes per day, per user and per workspace | the existing `total` and `per_peer` limits, with an unlimited value |
+| VPN-class admission rules for tunnels | the class set and the check |
+| A VPN path ranking, its own quality floors and switching thresholds | the selector treats it as the connection's traffic |
+| Echo probes inside the VPN frames to measure a path | the link estimator |
+| Chain set-up messages and a return-path preference as VPN messages | relay-system extensions A and B |
+| VPN relays in the workspace server's advertised list | relays are found peer to peer, as now |
+| A VPN-only topology builder | the snapshot, one more usage value |
+| Hosted quota fields for VPN bytes | none are relayed there |
