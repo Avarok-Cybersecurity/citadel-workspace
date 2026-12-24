@@ -4441,6 +4441,56 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace deploy/tenant-worker -- cargo check --locked --target wasm32-unknown-unknown {packages} --features vpn
 
+  vpn-helper:
+    needs: [fast-gates]
+    name: The VPN helper on a real ${{ matrix.os }}, as root - leaks, kill between steps, the caller check
+    # GitHub-hosted, never the shared Mac: these tests take CAP_NET_ADMIN (sudo here) and change the
+    # machine's networking - a device, routes, DNS, an nft table or pf's parser - which only an
+    # ephemeral runner may. The Linux leg works inside network namespaces (tests/common), the macOS
+    # leg routes a documentation network only and loads no blocking rules.
+    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            tests: linux_root linux_service
+          - os: macos-15
+            tests: macos_root
+    defaults:
+      run:
+        working-directory: citadel-internal-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - name: nftables
+        if: runner.os == 'Linux'
+        run: command -v nft || sudo apt-get install -y nftables
+      - name: The helper's pure tests (journal, undo, kill switch, Plan decoder fuzzing)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --locked -p citadel-vpn-helper -p citadel-vpn-helper-client
+      - name: The helper builds in release
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo build --locked --release -p citadel-vpn-helper
+      # Built as the runner user; only the test binaries run as root, so nothing under target/
+      # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
+      - name: The root tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          set -euo pipefail
+          for t in $TESTS; do
+            bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
+              | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
+            test -x "$bin"
+            if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
+            sudo "$bin" --ignored --test-threads=1
+          done
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
@@ -4508,6 +4558,7 @@ jobs:
       - turn-relay-tests
       - wt-edge-tests
       - vpn-build-flag
+      - vpn-helper
       - agent-suite
       - ilm-suite
       - sdk-suite
