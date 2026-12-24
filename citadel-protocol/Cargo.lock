@@ -1182,6 +1182,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel_vpn"
+version = "0.15.1"
+dependencies = [
+ "bincode",
+ "bytes",
+ "citadel_types",
+ "futures-core",
+ "futures-sink",
+ "proptest",
+ "serde",
+ "sha3",
+ "wasm-bindgen-test",
+]
+
+[[package]]
 name = "citadel_wire"
 version = "0.15.1"
 dependencies = [

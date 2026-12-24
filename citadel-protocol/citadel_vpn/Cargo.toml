@@ -1,0 +1,32 @@
+[package]
+name = "citadel_vpn"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "The VPN's pure transforms, frames, offers and plans for the citadel protocol (no I/O)"
+edition = "2021"
+rust-version.workspace = true
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["network-programming"]
+license = "MIT OR Apache-2.0"
+
+# Linked by the privileged helper too: keep it small. No runtime, no I/O, no signature code (the
+# list's signature check is injected by the caller, which owns the key).
+[dependencies]
+citadel_types = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+bincode = { workspace = true }
+sha3 = { workspace = true }
+futures-core = { version = "0.3", default-features = false }
+futures-sink = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+proptest = { version = "1.5", default-features = false, features = ["std"] }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+[lints.rust]
+unsafe_code = "forbid"

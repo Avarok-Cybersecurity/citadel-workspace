@@ -382,10 +382,10 @@ impl<R: Ratchet> PeerChannel<R> {
             lane.local.send_if_modified(|local| {
                 let unopened = local.is_none();
                 if unopened {
-                    *local = Some(citadel_negotiation::Hello {
-                        protocol: *crate::constants::PROTOCOL_VERSION,
-                        settings: Vec::new(),
-                    });
+                    *local = Some(citadel_negotiation::Hello::new(
+                        *crate::constants::PROTOCOL_VERSION,
+                        Vec::new(),
+                    ));
                 }
                 unopened
             });

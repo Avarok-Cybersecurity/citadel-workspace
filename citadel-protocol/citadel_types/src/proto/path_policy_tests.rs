@@ -152,3 +152,34 @@ fn a_policy_off_the_wire_is_validated_again() {
     .unwrap();
     assert!(citadel_io::decode::deserialize::<PathPolicy>(&forged).is_err());
 }
+
+#[test]
+fn vpn_is_optional_but_a_denied_vpn_may_not_be_carried() {
+    // A policy written before VPN existed stays valid, and carries no VPN.
+    let old = policy(owner_rules());
+    assert!(old
+        .rules()
+        .iter()
+        .all(|r| !r.classes.contains(PathClass::Vpn)));
+
+    let with_vpn = PathClasses::ALL.union(PathClasses::of(&[PathClass::Vpn]));
+    let mut rules = owner_rules();
+    rules[0].classes = with_vpn;
+    assert!(PathPolicy::new(rules.clone(), PathClasses::NONE).is_ok());
+    assert_eq!(
+        PathPolicy::new(rules, PathClasses::of(&[PathClass::Vpn])),
+        Err(PathPolicyError::DeniedClassAllowed {
+            class: PathClass::Vpn,
+            kind: PathKind::Direct
+        })
+    );
+}
+
+#[test]
+fn the_vpn_bit_survives_set_operations() {
+    let vpn = PathClasses::of(&[PathClass::Vpn]);
+    assert!(!vpn.is_empty());
+    assert!(PathClasses::ALL.union(vpn).contains(PathClass::Vpn));
+    assert!(!PathClasses::ALL.contains(PathClass::Vpn));
+    assert_eq!(vpn.iter().collect::<Vec<_>>(), vec![PathClass::Vpn]);
+}

@@ -41,6 +41,7 @@ mod turn_preference;
 pub use ended_pair::{EndedBy, EndedPair, EndedPairRetention, Retained};
 pub mod volunteer;
 mod volunteer_rule;
+pub mod vpn;
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};
 pub use group_end::{GroupEndReason, GroupStateSource};
 pub use group_limits::{GroupMessageLimits, GroupMessageLimitsError, GroupMessageRefusal};

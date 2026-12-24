@@ -15,6 +15,7 @@ mod advert_tests;
 mod attempts;
 #[cfg(test)]
 mod attempts_tests;
+mod bound;
 mod bucket;
 #[cfg(test)]
 mod bucket_tests;
@@ -93,6 +94,7 @@ pub use advert::{headroom, AdvertBook, AdvertPacer, ADVERT_INTERVAL};
 pub use attempts::{
     AttemptLimiter, ATTEMPT_WINDOW, MAX_ATTEMPTS_PER_TARGET, MAX_PARALLEL_ATTEMPTS,
 };
+pub use bound::{Bound, VpnRelayLimits, VpnRelayLimitsError};
 pub use bucket::TokenBucket;
 pub use candidate::{bypasses_dwell, volunteer_view, TunnelRoute};
 pub use config::{PeerRelayUse, RelayScope, VolunteerConfigError, VolunteerRelayConfig};

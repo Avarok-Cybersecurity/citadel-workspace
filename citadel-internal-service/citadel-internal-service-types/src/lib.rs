@@ -73,6 +73,11 @@ mod topology;
 mod turn;
 mod turn_test;
 mod volunteer;
+/// VPN shapes, not yet wired into the request and response enums (the agent lane does that).
+pub mod vpn;
+mod vpn_status;
+#[cfg(test)]
+mod vpn_wire_tests;
 pub use chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 mod updates;
 pub mod wire_bytes;
