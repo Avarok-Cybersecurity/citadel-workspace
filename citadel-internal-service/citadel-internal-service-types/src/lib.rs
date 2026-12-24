@@ -5,6 +5,7 @@ pub use citadel_types::prelude::{
     SecurityLevel, SessionSecuritySettings, TransferType, UdpMode, UserIdentifier,
     VirtualObjectMetadata,
 };
+
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,6 +13,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use uuid::Uuid;
+
+/// The UDP mode of every sign-in the agent makes for itself: after registering, by identity, on
+/// recovery and for a paired device. Enabled: the session's datagram channel rides its
+/// WebTransport datagrams where both ends have them, and falls back to the reliable path where
+/// not. The page's own sign-in asks the same (`auth-operations.ts`).
+pub const SIGN_IN_UDP_MODE: UdpMode = UdpMode::Enabled;
 
 #[cfg(feature = "typescript")]
 use ts_rs::TS;

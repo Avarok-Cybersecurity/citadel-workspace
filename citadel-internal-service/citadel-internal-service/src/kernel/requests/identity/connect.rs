@@ -152,7 +152,7 @@ pub(crate) async fn connect_identity<T: IOInterface + Sync, R: Ratchet>(
         recovery_phrase: None,
         admission_token: None,
         connect_mode: ConnectMode::Standard { force_login: false },
-        udp_mode: Default::default(),
+        udp_mode: citadel_internal_service_types::SIGN_IN_UDP_MODE,
         keep_alive_timeout: None,
         session_security_settings,
         server_password,
