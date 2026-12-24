@@ -56,8 +56,9 @@ futures-util = { version = "0.3", optional = true }
 # WebTransport over HTTP/3. Built on quinn 0.11 and rustls 0.23, the lines this lock already
 # carries through the SDK, so it adds the HTTP/3 framing and not a second QUIC or TLS stack.
 # `self-signed` mints the loopback certificate (rcgen, ECDSA P-256: the only key a page's
-# serverCertificateHashes accepts); `aws-lc-rs` matches tokio-rustls (no ring anywhere).
-wtransport = { version = "0.7.2", optional = true, default-features = false, features = ["self-signed", "aws-lc-rs"] }
+# serverCertificateHashes accepts); `aws-lc-rs` matches tokio-rustls (no ring anywhere);
+# `quinn` lets the listener accept on its own QUIC endpoint (webtransport/endpoint.rs).
+wtransport = { version = "0.7.2", optional = true, default-features = false, features = ["self-signed", "aws-lc-rs", "quinn"] }
 # The certificate hash a page pins: SHA-256 of the DER, the algorithm serverCertificateHashes names.
 sha2 = { version = "0.10", optional = true }
 

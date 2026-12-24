@@ -11,6 +11,7 @@
 
 pub mod admission;
 pub mod certs;
+mod endpoint;
 pub mod frame_codec;
 pub mod session;
 pub mod tls;
@@ -23,14 +24,14 @@ use certs::ServedCerts;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use citadel_io::tokio::sync::watch;
 use citadel_io::tokio::time::timeout;
+use endpoint::LoopbackEndpoint;
 use session::{announce, spawn_pumps, WebTransportSink, WebTransportStream};
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
-use wtransport::endpoint::endpoint_side::Server;
-use wtransport::endpoint::IncomingSession;
+use wtransport::endpoint::IncomingSessionFuture;
 use wtransport::tls::rustls::crypto::CryptoProvider;
-use wtransport::{Endpoint, ServerConfig};
+use wtransport::ServerConfig;
 
 /// How long each phase of opening a session may take (request, accept, control stream). A browser takes
 /// milliseconds; the bound keeps half-finished sessions from accumulating.
@@ -40,7 +41,7 @@ const KEEP_ALIVE: Duration = Duration::from_secs(5);
 const MAX_IDLE: Duration = Duration::from_secs(30);
 
 pub struct WebTransportInterface {
-    endpoint: Option<Arc<Endpoint<Server>>>,
+    endpoint: Option<Arc<LoopbackEndpoint>>,
     port: u16,
     origins: OriginPolicy,
     certs: watch::Receiver<ServedCerts>,
@@ -66,7 +67,8 @@ impl WebTransportInterface {
         certs: watch::Receiver<ServedCerts>,
         provider: Arc<CryptoProvider>,
     ) -> io::Result<Self> {
-        let endpoint = Endpoint::server(server_config(port, &certs.borrow(), &provider)?)?;
+        let endpoint =
+            LoopbackEndpoint::bind(port, &server_config(port, &certs.borrow(), &provider)?)?;
         let port = endpoint.local_addr()?.port();
         Ok(Self {
             endpoint: Some(Arc::new(endpoint)),
@@ -85,7 +87,7 @@ impl WebTransportInterface {
 
 /// Serve each new certificate to new sessions; live sessions keep the one they began with.
 async fn follow_certificates(
-    endpoint: Arc<Endpoint<Server>>,
+    endpoint: Arc<LoopbackEndpoint>,
     port: u16,
     mut certs: watch::Receiver<ServedCerts>,
     provider: Arc<CryptoProvider>,
@@ -96,8 +98,11 @@ async fn follow_certificates(
         if now.served.hash() == served {
             continue;
         }
-        match server_config(port, &now, &provider).and_then(|c| endpoint.reload_config(c, false)) {
-            Ok(()) => served = now.served.hash(),
+        match server_config(port, &now, &provider) {
+            Ok(config) => {
+                endpoint.reload(&config);
+                served = now.served.hash();
+            }
             Err(e) => {
                 log::error!(target: "citadel", "could not switch the loopback certificate: {e}")
             }
@@ -121,7 +126,7 @@ fn timed_out(what: &str) -> io::Error {
 /// Admission, then the control stream, each bounded by `HANDSHAKE_TIMEOUT`. A session that never
 /// opens its control stream is closed, so neither it nor its announcements outlive the bound.
 async fn handshake(
-    incoming: IncomingSession,
+    incoming: IncomingSessionFuture,
     port: u16,
     origins: &OriginPolicy,
     certs: watch::Receiver<ServedCerts>,
@@ -177,14 +182,13 @@ async fn handshake(
 }
 
 async fn accept_loop(
-    endpoint: Arc<Endpoint<Server>>,
+    endpoint: Arc<LoopbackEndpoint>,
     port: u16,
     origins: OriginPolicy,
     certs: watch::Receiver<ServedCerts>,
     tx: UnboundedSender<Admitted>,
 ) {
-    loop {
-        let incoming = endpoint.accept().await;
+    while let Some(incoming) = endpoint.accept().await {
         let (origins, certs, tx) = (origins.clone(), certs.clone(), tx.clone());
         drop(citadel_io::tokio::task::spawn(async move {
             match handshake(incoming, port, &origins, certs).await {
@@ -198,6 +202,7 @@ async fn accept_loop(
             }
         }));
     }
+    log::info!(target: "citadel", "the loopback WebTransport endpoint closed; it takes no more sessions");
 }
 
 /// Page script cannot read local files; see `IOInterface::CALLER_CAN_ALREADY_READ_LOCAL_FILES`.
