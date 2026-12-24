@@ -109,7 +109,14 @@ Its figures, as that lane reported them and not re-run here:
 - A native session's limit is 1,350 bytes when ready and 1,413 a quarter of a second later.
 - Chromium states a `maxDatagramSize` of 1,024, carries 1,200, and drops 1,250 and above entirely.
   That is a ceiling, not early loss.
-- Firefox and WebKit are not measured yet.
+- WebKit, measured since: carries 1,200 and none of 1,250, while stating a `maxDatagramSize` of
+  65,535. Three of 1,000 were lost, all in the first 200 ms of one run of three at 1,150 bytes. Its
+  writable side is `datagrams.createWritable()`, not `.writable`.
+- Firefox is not measured yet. A CI job is the place for it, and "on by default" does not cover
+  Firefox until that job has run.
+
+So the stated limit is wrong in both directions, one engine low and one high, and every engine
+measured stops at 1,200. A fixed constant with a proof per session is the only sound rule.
 
 The relay between two members, as agreed with that lane:
 
@@ -118,7 +125,18 @@ The relay between two members, as agreed with that lane:
 | Addressing | a pairing token at CONNECT. The edge never parses a datagram and stays keyless |
 | Token | minted by the tenant Worker under a key derived from the relay's existing secret; it covers the version, the relay, the pair, the side, an expiry, an opaque workspace tag and the pair's rate ceiling |
 | What is relayed | datagrams only: one in, at most one out, never larger. No partner: dropped |
-| Budget | one fixed constant for this path, end to end. Each session proves it: a full-size keep-alive must be answered by the partner before the path counts as up, so a browser that starts enforcing its stated limit cannot pass small datagrams and silently lose large ones |
-| Limits | its own admission pool; a byte bucket per session and direction that drops rather than delays; explicit settings for pair wait, pair idle and maximum lifetime; renewal by a fresh token for the same side |
+| Budget | one fixed constant for this path, 1,200 bytes, enforced at the edge as well as by the ends. Each session proves it: a full-size keep-alive must be answered by the partner before the path counts as up, so a browser that starts enforcing its stated limit cannot pass small datagrams and silently lose large ones. The proof is retried across about a second, because early loss is real |
+| Limits | pairs take at most 400 of the edge's 1,000 sessions, so workspace sessions are never starved and pairs lose first; a byte bucket per session and direction that drops rather than delays; 30 s alone, 120 s idle, 3,600 s at most, each an explicit setting with its own close code; renewal by a fresh token for the same side |
+| Send buffer | small and explicit. The QUIC library's default of 1 MiB would queue seconds of stale media toward a slow partner before dropping any |
 | In the SDK | one more datagram socket. The pair is the peer connection's unreliable channel; it is ranked and gated as our own relay, so VPN-tagged traffic stays off it unless the admin allowed that |
 | Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8) |
+
+Left for the other lanes, so that nothing is assumed done:
+
+- **SDK:** the proof with retries; both forms of the browser's writable side; renewal at about 80%
+  of the lifetime by a new session in the same seat; a meaning for each close code; the path
+  classed as our own relay.
+- **Worker and kernel:** minting a pair behind the relay-allowance check and the role gate that
+  TURN credentials pass; renewal from the old token with membership checked again.
+- **The relay hosts' tooling:** loading the previous secret during a rotation, which the token
+  check already accepts; the heartbeat reporting how full the pair pool is.
