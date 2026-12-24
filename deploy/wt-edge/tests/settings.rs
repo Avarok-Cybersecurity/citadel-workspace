@@ -41,3 +41,22 @@ fn a_short_secret_or_a_bad_id_refuses_to_start() {
         );
     }
 }
+
+#[test]
+fn pairs_may_not_take_every_session() {
+    let dir = scratch();
+    for max in ["8", "9"] {
+        let vars = vars_in(&dir, 1, &[("EDGE_MAX_PAIR_SESSIONS", max)]);
+        assert!(Settings::from_vars(|n| vars.get(n).cloned())
+            .unwrap_err()
+            .contains("EDGE_MAX_PAIR_SESSIONS"));
+    }
+    let vars = vars_in(&dir, 1, &[("EDGE_MAX_PAIR_SESSIONS", "7")]);
+    assert_eq!(
+        Settings::from_vars(|n| vars.get(n).cloned())
+            .unwrap()
+            .limits
+            .max_pair_sessions,
+        7
+    );
+}

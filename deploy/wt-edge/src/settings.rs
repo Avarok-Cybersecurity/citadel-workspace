@@ -31,6 +31,15 @@ pub struct Limits {
     pub upstream_ping_interval: Duration,
     /// How long a measurement session (`/probe`) may last, whatever it carries.
     pub probe_max: Duration,
+    /// Datagram pair sides (`/p/`) at once: their own pool inside `max_sessions`, and below it,
+    /// so pairs never take the last workspace session.
+    pub max_pair_sessions: usize,
+    /// How long a pair side waits alone, for its partner's first arrival or after it left.
+    pub pair_wait: Duration,
+    /// A pair side through which no datagram passed either way for this long is closed.
+    pub pair_idle: Duration,
+    /// The longest a pair side lasts whatever it carries; a fresh token renews it.
+    pub pair_lifetime: Duration,
 }
 
 /// Where the edge's certificate and key are read from, at start and again on SIGHUP.
@@ -123,7 +132,15 @@ impl Settings {
             upstream_connect_timeout: seconds("EDGE_UPSTREAM_CONNECT_TIMEOUT_SECS")?,
             upstream_ping_interval: seconds("EDGE_UPSTREAM_PING_SECS")?,
             probe_max: seconds("EDGE_PROBE_MAX_SECS")?,
+            max_pair_sessions: usize::try_from(count("EDGE_MAX_PAIR_SESSIONS")?)
+                .map_err(|e| e.to_string())?,
+            pair_wait: seconds("EDGE_PAIR_WAIT_SECS")?,
+            pair_idle: seconds("EDGE_PAIR_IDLE_SECS")?,
+            pair_lifetime: seconds("EDGE_PAIR_MAX_LIFETIME_SECS")?,
         };
+        if limits.max_pair_sessions >= limits.max_sessions {
+            return Err("EDGE_MAX_PAIR_SESSIONS is below EDGE_MAX_SESSIONS".into());
+        }
         if limits.max_sessions_per_ip > limits.max_sessions {
             return Err("EDGE_MAX_SESSIONS_PER_IP is at most EDGE_MAX_SESSIONS".into());
         }

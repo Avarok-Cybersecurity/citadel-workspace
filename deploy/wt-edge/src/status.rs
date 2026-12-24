@@ -47,7 +47,9 @@ fn answer(head: &[u8], shared: &Shared) -> (&'static str, String) {
     match line {
         b"GET /healthz HTTP/1.1" | b"GET /healthz HTTP/1.0" => ("200 OK", "ok\n".into()),
         b"GET /metrics HTTP/1.1" | b"GET /metrics HTTP/1.0" => {
-            ("200 OK", shared.metrics.render(shared.admission.active()))
+            let sessions = shared.metrics.render(shared.admission.active());
+            let pairs = shared.pair_metrics.render(shared.pair_pool.active());
+            ("200 OK", sessions + &pairs)
         }
         b"GET /load HTTP/1.1" | b"GET /load HTTP/1.0" => ("200 OK", load(shared)),
         _ => ("404 Not Found", String::new()),

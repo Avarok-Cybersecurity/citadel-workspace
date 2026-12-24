@@ -6,6 +6,8 @@
 pub mod edge;
 pub mod limits;
 pub mod metrics;
+pub mod pair_metrics;
+pub mod pair_pump;
 pub mod pair_token;
 pub mod pairs;
 pub mod probe;
@@ -62,8 +64,17 @@ pub async fn bind(
         ),
         router: settings.router,
         dialer,
+        pairs: std::sync::Mutex::new(pairs::Pairs::new(settings.limits.max_pair_sessions)),
+        pair_pool: Admission::new(
+            settings.limits.max_pair_sessions,
+            settings.limits.max_pair_sessions,
+        ),
+        pair_keys: vec![pair_token::key(&settings.edge_secret)],
+        edge_id: settings.edge_id,
+        next_side: std::sync::atomic::AtomicU64::new(0),
         limits: settings.limits,
         metrics: metrics::Metrics::default(),
+        pair_metrics: pair_metrics::PairMetrics::default(),
     });
     Ok(Bound {
         edge: Edge::new(endpoint, shared.clone(), setup),
