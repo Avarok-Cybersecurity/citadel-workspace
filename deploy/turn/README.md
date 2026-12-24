@@ -239,7 +239,10 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   Chromium): no early loss on either relay. A native client lost one datagram of 4,800 at 200 to
   1300 bytes, Chromium none of 3,600 at 200 to 1200. A native client's `max_datagram_size` is 1350
   at ready and 1413 within 300 ms. Chromium reports 1024 throughout, yet carries 1200 bytes and none
-  of 1250: plan on a fixed 1200, never on what the browser reports.
+  of 1250. Playwright's WebKit (it has `datagrams.createWritable()`, not `datagrams.writable`)
+  reports 65535, also carries 1200 and none of 1250, and lost 3 of 1,000 at 200 to 1200 bytes, all
+  in the first 200 ms of one 1150-byte run of three. Plan on a fixed 1200, never on what a browser
+  reports. Firefox is not measured yet.
 
 - **Datagram pairs:** a session to `/p/<token>` is one side of a pair of two members' sessions, and
   each datagram it sends goes, as it came, to the other side's session only: one in, at most one
