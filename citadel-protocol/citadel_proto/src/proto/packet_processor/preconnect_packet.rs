@@ -49,6 +49,7 @@ use super::includes::*;
 use super::preconnect_datagrams::{self, C2sDatagramPath};
 use super::syn_refusal::SynRefusal;
 use crate::prelude::Ticket;
+use crate::proto::misc::session_datagram_probe;
 use crate::proto::node_result::ConnectFail;
 use crate::proto::packet_processor::primary_group_packet::get_orientation_safe_ratchet;
 use crate::proto::session_manager::{CidAdmission, SESSION_ALREADY_CONNECTED};
@@ -160,6 +161,17 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                                 udp_mode,
                                 inner!(session.primary_stream_datagrams).is_some(),
                             );
+                            if preconnect_datagrams::offered(offer) {
+                                let echoer = inner!(session.primary_stream_datagrams)
+                                    .as_ref()
+                                    .map(|datagrams| datagrams.echoer());
+                                if let Some(echoer) = echoer {
+                                    let (stop, stopped) =
+                                        citadel_io::tokio::sync::oneshot::channel();
+                                    *inner_mut!(session.probe_echo) = Some(stop);
+                                    spawn!(session_datagram_probe::echo(echoer, stopped));
+                                }
+                            }
                             let syn_ack = packet_crafter::pre_connect::craft_syn_ack(
                                 &static_aux_ratchet,
                                 transfer,
@@ -246,6 +258,18 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                     "Session security settings not loaded"
                 );
 
+                // Offered the session's datagrams: they count only once a full-size probe has
+                // crossed them and come back.
+                if preconnect_datagrams::offered(header.algorithm) {
+                    let offered = inner_mut!(session.primary_stream_datagrams).take();
+                    if let Some(datagrams) = offered {
+                        if session_datagram_probe::proven(&datagrams).await {
+                            *inner_mut!(session.primary_stream_datagrams) = Some(datagrams);
+                        } else {
+                            log::warn!(target: "citadel", "The WebTransport session's datagrams did not answer a full-size probe; not using them");
+                        }
+                    }
+                }
                 let (stream, new_ratchet) = {
                     let mut state_container = inner_mut_state!(session.state_container);
                     if state_container.pre_connect_state.last_stage
@@ -523,6 +547,8 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                 );
                 let cnac = &(return_if_none!(state_container.cnac.clone(), "Sess CNAC not loaded"));
                 let tcp_only = header.algorithm == payload_identifiers::do_preconnect::TCP_ONLY;
+                // The client has decided: its probes need no more answers.
+                drop(inner_mut!(session.probe_echo).take());
                 let (header, packet, ..) = packet.decompose();
                 if let Some((header, _, ratchet)) = validation::aead::validate(hr, &header, packet)
                 {

@@ -15,6 +15,7 @@
 //! A node from before ignores the value: an older client never says it back, so its server never
 //! mirrors and punches as before; an older server never offers. No version gate is needed.
 
+use crate::proto::misc::udp_internal_interface::BrowserEngine;
 use crate::proto::packet::packet_flags::payload_identifiers::do_preconnect::{
     TCP_ONLY, TRANSPORT_DATAGRAMS,
 };
@@ -24,6 +25,38 @@ use citadel_types::proto::UdpMode;
 /// the one switch to hold them while a browser's datagrams are still being measured. Off, every
 /// WebTransport link punches, or falls back to the reliable path, as before.
 pub(crate) const WT_DATAGRAMS_BY_DEFAULT: bool = true;
+
+/// The browser engines whose WebTransport datagrams were measured to carry a full-size datagram
+/// (plan 15 §15.5), beside the switch above: a client in any other browser takes none and keeps
+/// the punch or the reliable path. Firefox joins once a measurement says it may.
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+pub(crate) const WT_DATAGRAM_ENGINES: &[BrowserEngine] =
+    &[BrowserEngine::Chromium, BrowserEngine::WebKit];
+
+/// Every probe is this long: the datagram budget a browser is held to, so a path that answers
+/// one carries every datagram the channel sends.
+pub(crate) const PROBE_LEN: usize =
+    crate::proto::misc::udp_internal_interface::BROWSER_DATAGRAM_BUDGET;
+/// How long a client tries the probe, one every [`PROBE_INTERVAL`]: one lost probe (WebKit was
+/// measured losing 3 in 1,000 in a session's first 200 ms) must not cost the datagrams.
+pub(crate) const PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(1);
+pub(crate) const PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+/// The most a server keeps answering probes when no SUCCESS ends it.
+pub(crate) const PROBE_ECHO_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+const PROBE_MAGIC: &[u8; 8] = b"cwt-prob";
+
+/// A probe carrying `nonce`, padded to [`PROBE_LEN`].
+pub(crate) fn probe(nonce: u64) -> Vec<u8> {
+    let mut bytes = vec![0u8; PROBE_LEN];
+    bytes[..8].copy_from_slice(PROBE_MAGIC);
+    bytes[8..16].copy_from_slice(&nonce.to_be_bytes());
+    bytes
+}
+
+/// Whether a datagram is a probe the server should send back as it came.
+pub(crate) fn is_probe(datagram: &[u8]) -> bool {
+    datagram.len() == PROBE_LEN && datagram.starts_with(PROBE_MAGIC)
+}
 
 /// What can carry a session's client-server datagram channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +138,27 @@ mod tests {
         assert_eq!(carried_on_link(true, true), Some(LinkQuic));
         assert_eq!(carried_on_link(false, true), Some(LinkWebTransport));
         assert_eq!(carried_on_link(false, false), Some(HolePunch));
+    }
+
+    #[test]
+    fn a_probe_is_full_size_and_only_a_probe_is_echoed() {
+        let probe = probe(7);
+        assert_eq!(probe.len(), PROBE_LEN);
+        assert!(is_probe(&probe));
+        assert!(!is_probe(&probe[..PROBE_LEN - 1]));
+        let mut sealed = probe.clone();
+        sealed[0] ^= 1;
+        assert!(
+            !is_probe(&sealed),
+            "a datagram without the magic is not echoed"
+        );
+    }
+
+    #[test]
+    fn firefox_is_held_until_measured() {
+        assert!(WT_DATAGRAM_ENGINES.contains(&BrowserEngine::Chromium));
+        assert!(WT_DATAGRAM_ENGINES.contains(&BrowserEngine::WebKit));
+        assert!(!WT_DATAGRAM_ENGINES.contains(&BrowserEngine::Gecko));
     }
 
     #[test]

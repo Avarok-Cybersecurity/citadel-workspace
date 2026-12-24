@@ -34,6 +34,25 @@ impl WtDatagrams {
         })
     }
 
+    /// Sends one datagram as it is, outside any channel (the pre-connect's probe).
+    pub(crate) fn send_raw(&self, datagram: &[u8]) -> bool {
+        self.handles.0.send_datagram(datagram).is_ok()
+    }
+
+    /// The next datagram as it is; `None` once the session has ended.
+    pub(crate) async fn recv_raw(&self) -> Option<Vec<u8>> {
+        let datagram = self.handles.0.receive_datagram().await.ok()?;
+        Some(datagram.payload().to_vec())
+    }
+
+    /// Another handle on the same session's datagrams, for the probe's echo.
+    pub(crate) fn echoer(&self) -> Self {
+        Self {
+            handles: self.handles.clone(),
+            local_addr: self.local_addr,
+        }
+    }
+
     fn receiver(&self) -> WtDatagramStream {
         let peer = self.handles.0.remote_address();
         let receiving = self.handles.clone();

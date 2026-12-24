@@ -54,7 +54,8 @@ pub trait DatagramCitadelSocket: ContextRequirements {
 /// Where a framed route hands the tunnel frames it receives: its pair's volunteer link.
 pub(crate) type TunnelFrames = citadel_io::tokio::sync::mpsc::Sender<Bytes>;
 
-mod browser_budget;
+mod browser_datagrams;
+pub use browser_datagrams::{BrowserEngine, BROWSER_DATAGRAM_BUDGET};
 #[cfg(not(target_family = "wasm"))]
 mod native;
 #[cfg(not(target_family = "wasm"))]
