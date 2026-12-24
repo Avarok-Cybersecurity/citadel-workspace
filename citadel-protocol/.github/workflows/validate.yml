@@ -595,6 +595,50 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  browser_wt_datagrams:
+    # The pre-connect's full-size datagram probe in real engines: a page that pins the test
+    # server's certificate (no browser flag), its datagrams proven, refused on a path that drops
+    # full-size ones, and the writer taken from createWritable() where there is one. WebKit runs on
+    # macOS, where Playwright's build is the one Safari ships.
+    needs: [static_gates, clippy]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            engines: chromium
+          - os: macos-latest
+            engines: webkit
+    name: browser WebTransport datagrams (${{ matrix.engines }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: t2-browser-wt-datagrams-${{ matrix.os }}
+          cache-on-failure: "false"
+          targets: wasm32-unknown-unknown
+          components: ""
+          tools: wasm-bindgen
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install Playwright and its browsers
+        working-directory: citadel_user/tests/browser
+        env:
+          ENGINES: ${{ matrix.engines }}
+        run: |
+          npm ci
+          read -ra engines <<< "$ENGINES"
+          npx playwright install --with-deps "${engines[@]}"
+      - name: Browser WebTransport datagram probe
+        env:
+          ENGINES: ${{ matrix.engines }}
+        run: |
+          read -ra engines <<< "$ENGINES"
+          ci/wasm-wt-datagram-test.sh "$GITHUB_WORKSPACE/citadel_user/tests/browser/package.json" "${engines[@]}"
+
   citadel_sdk_release:
     # Both nextest passes, one after the other, in one job: macOS runners are the scarce ones.
     # What this job exists to test is release SEMANTICS: debug_assertions off and

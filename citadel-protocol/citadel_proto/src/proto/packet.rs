@@ -194,6 +194,9 @@ pub(crate) mod packet_flags {
             /// SYN_ACK: the server offers its WebTransport session's datagrams; SUCCESS: the
             /// client took them (`packet_processor::preconnect_datagrams`).
             pub(crate) const TRANSPORT_DATAGRAMS: u8 = 2;
+            /// SYN_ACK: the server takes channel datagrams over the stream; SUCCESS: the client
+            /// does too (`misc::udp_over_stream`). A bit beside the others, sent with a channel.
+            pub(crate) const STREAM_CARRIAGE: u8 = 4;
         }
     }
 }

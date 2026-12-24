@@ -26,4 +26,19 @@ if [ -n "$found" ]; then
     done
     exit 1
 fi
+# Nor may a shipped build pin a certificate by hash: browsers pin only ECDSA P-256 certificates,
+# a classical signature of our own. The pinning setter exists for tests, behind localhost-testing.
+root="$(cd "$(dirname "$0")/.." && pwd)"
+setters="$(grep -rl --include='*.rs' 'fn with_server_certificate_hash' "$root"/citadel_*/src || true)"
+[ -n "$setters" ] || { echo "the certificate-pinning setter was not found; refusing to pass blind" >&2; exit 2; }
+ungated="$(awk '
+    /#\[cfg\(feature = "localhost-testing"\)\]/ { gated = 1; next }
+    /^[[:space:]]*\/\/\// { next }
+    /fn with_server_certificate_hash/ && !gated { print FILENAME ":" FNR; bad = 1 }
+    { gated = 0 }
+    END { exit bad }' $setters)" || {
+    echo "A certificate-pinning setter outside localhost-testing:" >&2
+    printf '  %s\n' $ungated >&2
+    exit 1
+}
 echo "No classical signature crate in the $PACKAGE $TARGET build graph ($(printf '%s\n' "$crates" | wc -l | tr -d ' ') crates checked)."

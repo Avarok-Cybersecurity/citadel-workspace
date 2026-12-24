@@ -3,6 +3,7 @@
 
 use super::quic::QuicUdpSocketConnector;
 use super::raw::RawUdpSocketConnector;
+use super::stream_carried::StreamCarried;
 use super::webrtc::RtcDatagrams;
 use super::webtransport::WtDatagrams;
 use super::{DatagramCitadelSocket, UdpSink, UdpStream};
@@ -19,6 +20,8 @@ pub enum UdpSplittableTypes {
     Raw(RawUdpSocketConnector),
     WebRtc(RtcDatagrams),
     WebTransport(WtDatagrams),
+    /// The reliable stream, while a heal has left a C2S channel no datagram transport.
+    Stream(StreamCarried),
 }
 
 /// Runs `$body` with `$socket` bound to whichever transport `$this` holds.
@@ -29,6 +32,7 @@ macro_rules! each {
             UdpSplittableTypes::Raw($socket) => $body,
             UdpSplittableTypes::WebRtc($socket) => $body,
             UdpSplittableTypes::WebTransport($socket) => $body,
+            UdpSplittableTypes::Stream($socket) => $body,
         }
     };
 }

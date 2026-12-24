@@ -18,6 +18,10 @@ use uuid::Uuid;
 
 /// Test bound: how long either end waits for its datagram channel after connect.
 pub const UDP_WAIT: Duration = Duration::from_secs(20);
+/// Test bounds: how long a datagram's echo, or a channel's move, is awaited; how often a datagram
+/// is resent meanwhile.
+pub const PATIENCE: Duration = Duration::from_secs(15);
+const RESEND: Duration = Duration::from_millis(100);
 /// Test bound: how long the client waits for echoes after its last datagram.
 const STRAGGLERS: Duration = Duration::from_secs(1);
 const REPORT: &[u8] = b"how many";
@@ -80,6 +84,41 @@ pub fn udp_echo_server() -> impl NetKernel<StackedRatchet> + 'static {
 }
 
 /// The client's datagram channel, if one arrives within [`UDP_WAIT`].
+/// Sends `text` until its echo arrives on the channel, or [`PATIENCE`] passes.
+pub async fn echoes(
+    tx: &OutboundUdpSender,
+    rx: &mut (impl futures::Stream<Item = SecBuffer> + Unpin),
+    text: &[u8],
+) -> bool {
+    let deadline = tokio::time::Instant::now() + PATIENCE;
+    while tokio::time::Instant::now() < deadline {
+        let _ = tx.unbounded_send(text);
+        if let Ok(Some(echo)) = tokio::time::timeout(RESEND, rx.next()).await {
+            if echo.as_ref() == text {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Waits until the channel has moved past `moves` onto `carrier`; what it is on after
+/// [`PATIENCE`] otherwise.
+pub async fn moved_onto(
+    tx: &OutboundUdpSender,
+    carrier: DatagramCarrier,
+    moves: u64,
+) -> (DatagramCarrier, u64) {
+    let deadline = tokio::time::Instant::now() + PATIENCE;
+    loop {
+        let now = tx.carrier();
+        if (now.0 == carrier && now.1 > moves) || tokio::time::Instant::now() >= deadline {
+            return now;
+        }
+        tokio::time::sleep(RESEND).await;
+    }
+}
+
 pub async fn take_udp(
     conn: &mut CitadelClientServerConnection<StackedRatchet>,
 ) -> Option<UdpChannel<StackedRatchet>> {

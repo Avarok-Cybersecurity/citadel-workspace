@@ -115,7 +115,7 @@ impl ProtocolIO for WasmIO {
             refuse_plaintext(&url, verification)?;
             let endpoint = citadel_io::WebSocketEndpoint::parse(&url)
                 .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err.into_string()))?;
-            super::wasm_stream_wt::connect_web(routes, &endpoint).await
+            super::wasm_wt_dial::connect_web(routes, &endpoint).await
         })
     }
 
@@ -130,7 +130,7 @@ impl ProtocolIO for WasmIO {
         let routes = config.webtransport.clone();
         SendFuture(async move {
             refuse_plaintext(endpoint.as_str(), verification)?;
-            super::wasm_stream_wt::connect_web(routes, &endpoint).await
+            super::wasm_wt_dial::connect_web(routes, &endpoint).await
         })
     }
 
