@@ -144,6 +144,7 @@ pub fn vars_in(
         ("EDGE_PAIR_WAIT_SECS", "30".to_string()),
         ("EDGE_PAIR_IDLE_SECS", "120".to_string()),
         ("EDGE_PAIR_MAX_LIFETIME_SECS", "3600".to_string()),
+        ("EDGE_DATAGRAM_SEND_BUFFER_BYTES", "65536".to_string()),
         ("EDGE_MAX_SESSIONS", "8".to_string()),
         ("EDGE_MAX_SESSIONS_PER_IP", "8".to_string()),
         ("EDGE_BYTES_PER_SECOND", "100000000".to_string()),

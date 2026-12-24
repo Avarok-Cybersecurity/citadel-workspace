@@ -40,6 +40,10 @@ pub struct Limits {
     pub pair_idle: Duration,
     /// The longest a pair side lasts whatever it carries; a fresh token renews it.
     pub pair_lifetime: Duration,
+    /// Bytes of datagrams a session may hold unsent before the oldest are dropped. Toward a slow
+    /// partner, everything above one burst is stale media queued: QUIC's default (1 MiB) is
+    /// seconds of it, dropped silently. Endpoint-wide; only pairs and the probe send datagrams.
+    pub datagram_send_buffer: usize,
 }
 
 /// Where the edge's certificate and key are read from, at start and again on SIGHUP.
@@ -137,7 +141,12 @@ impl Settings {
             pair_wait: seconds("EDGE_PAIR_WAIT_SECS")?,
             pair_idle: seconds("EDGE_PAIR_IDLE_SECS")?,
             pair_lifetime: seconds("EDGE_PAIR_MAX_LIFETIME_SECS")?,
+            datagram_send_buffer: usize::try_from(count("EDGE_DATAGRAM_SEND_BUFFER_BYTES")?)
+                .map_err(|e| e.to_string())?,
         };
+        if limits.datagram_send_buffer < crate::pair_pump::PAIR_DATAGRAM_MAX {
+            return Err("EDGE_DATAGRAM_SEND_BUFFER_BYTES holds at least one datagram".into());
+        }
         if limits.max_pair_sessions >= limits.max_sessions {
             return Err("EDGE_MAX_PAIR_SESSIONS is below EDGE_MAX_SESSIONS".into());
         }

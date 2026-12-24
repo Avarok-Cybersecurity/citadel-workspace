@@ -43,6 +43,17 @@ fn a_short_secret_or_a_bad_id_refuses_to_start() {
 }
 
 #[test]
+fn a_send_buffer_smaller_than_one_datagram_refuses_to_start() {
+    let dir = scratch();
+    let vars = vars_in(&dir, 1, &[("EDGE_DATAGRAM_SEND_BUFFER_BYTES", "1199")]);
+    assert!(Settings::from_vars(|n| vars.get(n).cloned())
+        .unwrap_err()
+        .contains("EDGE_DATAGRAM_SEND_BUFFER_BYTES"));
+    let vars = vars_in(&dir, 1, &[("EDGE_DATAGRAM_SEND_BUFFER_BYTES", "1200")]);
+    assert!(Settings::from_vars(|n| vars.get(n).cloned()).is_ok());
+}
+
+#[test]
 fn pairs_may_not_take_every_session() {
     let dir = scratch();
     for max in ["8", "9"] {

@@ -45,6 +45,7 @@ pub async fn bind(
         bind,
         files: settings.tls.clone(),
         idle_timeout: settings.limits.idle_timeout,
+        datagram_send_buffer: settings.limits.datagram_send_buffer,
     };
     let config = setup.config()?;
     let endpoint = wtransport::Endpoint::server(config).map_err(|e| format!("bind {bind}: {e}"))?;

@@ -48,6 +48,7 @@ EDGE_MAX_PAIR_SESSIONS=${WT.maxPairSessions}
 EDGE_PAIR_WAIT_SECS=${WT.pairWaitSeconds}
 EDGE_PAIR_IDLE_SECS=${WT.pairIdleSeconds}
 EDGE_PAIR_MAX_LIFETIME_SECS=${WT.pairMaxLifetimeSeconds}
+EDGE_DATAGRAM_SEND_BUFFER_BYTES=${WT.datagramSendBufferBytes}
 RUST_LOG=info
 `;
 

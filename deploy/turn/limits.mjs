@@ -45,4 +45,8 @@ export const WT = {
   pairWaitSeconds: 30,
   pairIdleSeconds: 120,
   pairMaxLifetimeSeconds: 3600,
+  // Datagrams a session may hold unsent before the oldest are dropped: one video keyframe's
+  // fragments (about 30 of 1200 bytes) and no more, instead of QUIC's 1 MiB, which toward a slow
+  // partner is seconds of stale media.
+  datagramSendBufferBytes: 65_536,
 };
