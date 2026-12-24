@@ -20,6 +20,9 @@ DEB="${1:?$usage}"; AI="${2:?$usage}"
 for f in "$DEB" "$AI"; do [ -f "$f" ] || { echo "::error::no such package: $f" >&2; exit 1; }; done
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="$ROOT/scripts/lib"
+# The client every handshake below speaks through (scripts/lib/agent-handshake.sh), built once.
+# shellcheck source=scripts/lib/pq-handshake.sh
+. "$LIB/pq-handshake.sh"
 setting() { python3 "$LIB/agent-settings.py" "$ROOT/apps/macos-agent/Info.plist" get "$1"; }
 ORIGIN="$(setting CitadelWorkspaceOrigin)"
 PORT="$(setting CitadelAgentBind)"; PORT="${PORT##*:}"
