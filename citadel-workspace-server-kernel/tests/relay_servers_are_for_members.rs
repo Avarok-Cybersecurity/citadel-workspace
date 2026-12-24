@@ -82,6 +82,14 @@ impl IceServerSource for InMemorySource {
     ) -> Option<citadel_workspace_types::web_transport_route::WebTransportRoute> {
         None
     }
+
+    async fn datagram_pair(
+        &self,
+        _: &citadel_workspace_server_kernel::kernel::ice_servers::DatagramPairAsk,
+    ) -> Result<citadel_workspace_types::datagram_pair::DatagramPairGrant, IceServersUnavailable>
+    {
+        Err(IceServersUnavailable("not under test".into()))
+    }
 }
 
 async fn kernel_with(source: &Arc<InMemorySource>) -> Arc<GateKernel> {

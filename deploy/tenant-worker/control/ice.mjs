@@ -44,8 +44,9 @@ export class IceMinter {
   /**
    * `turn`: `{ttl, servers, cloudflare}` from http.mjs `turnConfig`.
    * `io`: `{fetch, nowMs, readings}`; `readings()` is the pool's health (turn/health.mjs).
-   * `tenant()`: `{tenantId, limits, bytesIn}`, the object's enforced entitlements and this period's
-   * metered relay (meter.mjs `relayBytes`: what its node relayed, and TURN), read when a mint is asked for.
+   * `tenant()`: Promise of `{tenantId, limits, bytesIn}`, the object's enforced entitlements and this
+   * period's metered relay (meter.mjs `relayBytes`: what its node relayed, TURN, and the edges' measure
+   * of its datagram pairs), read when a mint is asked for.
    */
   constructor(turn, io, tenant) {
     this.ttl = turn.ttl;
@@ -57,7 +58,7 @@ export class IceMinter {
 
   async mint(memberId) {
     if (this.servers.length === 0 && this.cloudflare === null) return { unavailable: UNAVAILABLE.notConfigured };
-    const { tenantId, limits, bytesIn } = this.tenant();
+    const { tenantId, limits, bytesIn } = await this.tenant();
     if (!relayAllowed(limits, bytesIn)) return { unavailable: UNAVAILABLE.relayUsed };
     if (this.servers.length === 0) return this.#fromCloudflare(memberId);
 
@@ -71,6 +72,12 @@ export class IceMinter {
     if (allFailing) return theirs;
     // One expiry covers the whole answer, so it is the earlier of the two.
     return { ice_servers: [...ours, ...tlsOnly(theirs.ice_servers)], expires_at: Math.min(expiresAt, theirs.expires_at) };
+  }
+
+  /** Whether the plan still grants relay, as `mint` decides it: what a datagram pair asks (wt/pairs.mjs). */
+  async allowed() {
+    const { limits, bytesIn } = await this.tenant();
+    return relayAllowed(limits, bytesIn);
   }
 
   async #fromCloudflare(memberId) {
