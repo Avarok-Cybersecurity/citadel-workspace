@@ -166,9 +166,10 @@ mod tests {
     #[test]
     fn the_wire_form_is_checked() {
         let bytes = bincode::serialize(&("10.0.0.1".parse::<IpAddr>().unwrap(), 24u8)).unwrap();
-        assert!(bincode::deserialize::<IpNet>(&bytes).is_err());
+        assert!(crate::codec::decode_bounded::<IpNet>(&bytes).is_err());
         let good = net("10.0.0.0", 24).unwrap();
-        let round: IpNet = bincode::deserialize(&bincode::serialize(&good).unwrap()).unwrap();
+        let round: IpNet =
+            crate::codec::decode_bounded(&bincode::serialize(&good).unwrap()).unwrap();
         assert_eq!(round, good);
     }
 }
