@@ -107,3 +107,29 @@ async fn a_forged_another_relays_or_an_expired_token_is_refused() {
     );
     assert_eq!(shared.pair_pool.active(), 0);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn during_a_rotation_the_previous_secrets_tokens_are_accepted_and_only_then() {
+    let ws = workspace().await;
+    let previous = SECRET.replace('0', "1");
+    let file = common::scratch().join("secret.previous");
+    std::fs::write(&file, format!("{previous}\n")).unwrap();
+    let file = file.to_string_lossy().into_owned();
+    let (rotating, _) = edge(settings(ws.port, &[("EDGE_PREVIOUS_SECRET_FILE", &file)])).await;
+    let (settled, _) = edge(settings(ws.port, &[])).await;
+    let old = format!("/p/{}", mint(&previous, EDGE_ID, 1, 0, 60, RATE));
+    let current = format!("/p/{}", mint(SECRET, EDGE_ID, 2, 0, 60, RATE));
+
+    assert!(
+        connect(rotating, HOST, &old).await.is_ok(),
+        "previous secret, mid-rotation"
+    );
+    assert!(
+        connect(rotating, HOST, &current).await.is_ok(),
+        "current secret, mid-rotation"
+    );
+    assert!(
+        connect(settled, HOST, &old).await.is_err(),
+        "previous secret, no rotation"
+    );
+}

@@ -18,8 +18,9 @@ use wtransport::Endpoint;
 use crate::limits::{Admission, ByteBucket, Ticket};
 use crate::metrics::{Ended, Metrics};
 use crate::pair_metrics::PairMetrics;
-use crate::pair_pump::{pair_side, PairTable, PAIR_DATAGRAM_MAX};
+use crate::pair_pump::{pair_side, PairCounters, PairTable, PAIR_DATAGRAM_MAX};
 use crate::pair_token::{verify, Claim};
+use crate::pair_usage::PairUsage;
 use crate::pairs::PairLimits;
 use crate::probe::probe;
 use crate::pump::relay;
@@ -46,6 +47,8 @@ pub struct Shared {
     pub edge_id: String,
     pub next_side: AtomicU64,
     pub pair_metrics: PairMetrics,
+    /// Bytes relayed between pair sides, by workspace tag: the relay allowance's meter.
+    pub pair_usage: PairUsage,
 }
 
 /// What a routed session goes on to.
@@ -175,7 +178,10 @@ async fn session(
             };
             let id = shared.next_side.fetch_add(1, Relaxed);
             let bucket = pair_bucket(&claim, &shared.limits);
-            let metrics = &shared.pair_metrics;
+            let counters = PairCounters {
+                metrics: &shared.pair_metrics,
+                usage: &shared.pair_usage,
+            };
             let side = pair_side(
                 &connection,
                 id,
@@ -183,7 +189,7 @@ async fn session(
                 &shared.pairs,
                 &limits,
                 bucket,
-                metrics,
+                counters,
             );
             // Awaited outside the log macro, which evaluates nothing when debug is off.
             let ended = side.await;

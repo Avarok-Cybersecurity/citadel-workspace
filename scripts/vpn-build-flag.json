@@ -17,13 +17,11 @@
     {
       "dir": "citadel-internal-service",
       "target": "all",
-      "declares": [],
-      "vpnOnly": [],
-      "requireWhenOn": [
-        "citadel_vpn",
-        "citadel_tun",
-        "tun-rs"
+      "declares": [
+        "citadel-identity"
       ],
+      "vpnOnly": [],
+      "requireWhenOn": [],
       "forbidAlways": []
     },
     {

@@ -12,6 +12,7 @@ export const proofInventory = () => ({
   wt_domain: "wt.example.net",
   wt_upstream: "wss://{org}.work.example.net/",
   wt_status_url: "https://work.example.net/api/wt-edge-status",
+  wt_pair_usage_url: "https://work.example.net/api/wt-pair-usage",
   vpn_proof_server: "proof.staging.example.net:12349",
   servers: [
     {

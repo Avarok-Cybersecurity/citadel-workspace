@@ -10,8 +10,14 @@
     {
       "dir": ".",
       "target": "all",
-      "declares": [],
-      "vpnOnly": [],
+      "declares": [
+        "citadel_proto",
+        "citadel_sdk"
+      ],
+      "vpnOnly": [
+        "citadel_vpn",
+        "citadel_tun"
+      ],
       "requireWhenOn": [
         "citadel_vpn",
         "citadel_tun",
@@ -22,8 +28,14 @@
     {
       "dir": ".",
       "target": "wasm32-unknown-unknown",
-      "declares": [],
-      "vpnOnly": [],
+      "declares": [
+        "citadel_proto",
+        "citadel_sdk"
+      ],
+      "vpnOnly": [
+        "citadel_vpn",
+        "citadel_tun"
+      ],
       "requireWhenOn": [
         "citadel_vpn"
       ],
