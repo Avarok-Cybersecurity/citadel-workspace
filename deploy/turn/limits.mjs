@@ -50,3 +50,40 @@ export const WT = {
   // partner is seconds of stale media.
   datagramSendBufferBytes: 65_536,
 };
+
+/**
+ * The pre-deploy VPN proof (docs/plans/vpn/14; README.md "VPN proof"), a guest on two relays for an
+ * hour. Its UDP port is per server in inventory.json; vpn-proof-inventory.mjs keeps it clear of
+ * everything above. `nat` is where the exit translates its clients' ports: clear of coturn's
+ * listening ports and of its relay range, whose `notrack` rule would otherwise catch the replies.
+ */
+export const VPN_PROOF = {
+  user: "citadel-vpn-proof",
+  unit: "citadel-vpn-proof",
+  binary: "/usr/local/bin/citadel-vpn-proof-agent",
+  device: "cvpnproof0",
+  table: "citadel_vpn_proof",
+  comment: "citadel-vpn-proof",
+  natMin: 10000,
+  natMax: 48999,
+  v4Pool: "10.77.0.0/24",
+  v6Prefix: "fd43:7661:7072::/64",
+  resolvers: ["9.9.9.9", "2620:fe::fe"],
+  exitKbps: 300_000,
+  cpuQuota: "150%",
+  memoryMax: "512M",
+  tasksMax: 512,
+  dropMinutes: 5,
+  macAccount: "vpnproof-mac",
+  // The agent's required launch settings (citadel-workspace-internal-service --help), headless:
+  // its control socket on loopback, plain ws, never offered to a browser. STUN and the tenant
+  // host suffix are staging's (deploy/profiles/staging.toml), read by render-vpn-proof.mjs.
+  agent: {
+    bind: "127.0.0.1:9360",
+    stateDir: "/var/lib/citadel-vpn-proof",
+    allowedOrigins: "http://127.0.0.1:9360",
+    directPath: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000",
+    identityUnlockIdleSecs: 900,
+    webtransport: "off",
+  },
+};

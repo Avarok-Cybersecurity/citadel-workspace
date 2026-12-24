@@ -1,0 +1,95 @@
+# The agent the pre-deploy VPN proof runs on two relays (deploy/turn/README.md "VPN proof",
+# docs/plans/vpn/14): citadel-workspace-internal-service with the `vpn` feature, for x86_64 Linux,
+# built here and never on a relay. Dispatched only: there is nothing to build on every push until
+# the proof is scheduled, and a dispatch from a branch builds without publishing.
+#
+# Publishing makes the release `vpn-proof-agent-<short sha>` with the binary, its SHA-256 and a
+# build-provenance attestation. deploy/turn/vpn-proof-release.json pins the SHA-256; setup.sh
+# verifies the attestation with `gh attestation verify`. Not the shipped agent: no self-update,
+# no native dialogs, and never offered to anyone else.
+#
+#   gh workflow run vpn-proof-release.yml --ref feat/vpn -f publish=true
+name: VPN proof agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the release vpn-proof-agent-<short sha> (true), or build only (false).'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpn-proof-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-toolchain
+      # Built on ubuntu-24.04 for the relays' Ubuntu; OpenSSL vendored as in every shipped agent.
+      - name: Build
+        run: |
+          set -euo pipefail
+          cargo build --release --locked --target x86_64-unknown-linux-gnu -p citadel-workspace-internal-service \
+            --bin citadel-workspace-internal-service --features "$(jq -r .features deploy/turn/vpn-proof-release.json)"
+      # The VPN code is in the binary exactly when the build turned `vpn` on (docs/plans/vpn/09 §9.4).
+      - name: The VPN code is in it
+        run: |
+          node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with "$(jq -r .features deploy/turn/vpn-proof-release.json)" \
+            target/x86_64-unknown-linux-gnu/release/citadel-workspace-internal-service
+      - name: Package
+        run: |
+          set -euo pipefail
+          asset="$(jq -r .asset deploy/turn/vpn-proof-release.json)"
+          out="$RUNNER_TEMP/dist"
+          mkdir -p "$out"
+          cp target/x86_64-unknown-linux-gnu/release/citadel-workspace-internal-service "$out/$asset"
+          "$out/$asset" --version
+          (cd "$out" && sha256sum "$asset" > "$asset.sha256")
+          cat "$out/$asset.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citadel-vpn-proof-agent-x86_64-linux
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: inputs.publish && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feat/vpn')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: citadel-vpn-proof-agent-x86_64-linux
+          path: dist
+      - name: Check the checksum
+        working-directory: dist
+        run: sha256sum --check citadel-vpn-proof-agent-x86_64-linux.sha256
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/citadel-vpn-proof-agent-x86_64-linux
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="vpn-proof-agent-${GITHUB_SHA::12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::$tag exists. A release is never replaced."
+            exit 1
+          fi
+          gh release create "$tag" dist/citadel-vpn-proof-agent-x86_64-linux dist/citadel-vpn-proof-agent-x86_64-linux.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VPN proof agent $tag" --latest=false --prerelease \
+            --notes "The agent with the vpn feature for the pre-deploy VPN proof only (deploy/turn/README.md \"VPN proof\"), built by vpn-proof-release.yml from $GITHUB_SHA. Pin in deploy/turn/vpn-proof-release.json: tag $tag, sha256 $(cut -d' ' -f1 dist/citadel-vpn-proof-agent-x86_64-linux.sha256)."
