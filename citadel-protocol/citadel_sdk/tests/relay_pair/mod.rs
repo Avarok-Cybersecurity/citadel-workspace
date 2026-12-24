@@ -10,12 +10,15 @@ pub mod park;
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod resign;
 #[cfg(all(test, feature = "localhost-testing"))]
+mod stream;
+#[cfg(all(test, feature = "localhost-testing"))]
 pub mod trio;
 
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod pair {
     #[cfg(unix)]
     pub use super::kill::{kill_udp_socket, kill_udp_sockets_at};
+    pub use super::stream::{data, end, receive_in_order, receive_in_order_counted};
     use citadel_io::tokio;
     use citadel_sdk::prefabs::client::peer_connection::PeerConnectionKernel;
     use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
@@ -24,7 +27,7 @@ pub mod pair {
     use citadel_sdk::test_common::{server_info, wait_for_peers, TestBarrier};
     use futures::future::BoxFuture;
     use futures::stream::FuturesUnordered;
-    use futures::{StreamExt, TryStreamExt};
+    use futures::TryStreamExt;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
@@ -193,41 +196,6 @@ pub mod pair {
 
         async fn on_stop(&mut self) -> Result<(), NetworkError> {
             self.inner.on_stop().await
-        }
-    }
-
-    pub fn data(seq: u32) -> Vec<u8> {
-        let mut out = vec![0u8];
-        out.extend_from_slice(&seq.to_be_bytes());
-        out
-    }
-
-    pub fn end(total: u32) -> Vec<u8> {
-        let mut out = vec![1u8];
-        out.extend_from_slice(&total.to_be_bytes());
-        out
-    }
-
-    /// Reads a stream written with [`data`]/[`end`]: every sequence number exactly once, in order.
-    pub async fn receive_in_order(rx: &mut PeerChannelRecvHalf<StackedRatchet>, who: usize) -> u32 {
-        let mut next = 0u32;
-        loop {
-            let msg = rx.next().await.expect("channel closed mid-stream");
-            let bytes = msg.as_ref();
-            let n = u32::from_be_bytes(bytes[1..5].try_into().unwrap());
-            match bytes[0] {
-                0 => {
-                    assert_eq!(n, next, "peer {who}: message out of order or duplicated");
-                    next += 1;
-                }
-                _ => {
-                    assert_eq!(
-                        n, next,
-                        "peer {who}: messages missing before the end marker"
-                    );
-                    return next;
-                }
-            }
         }
     }
 
