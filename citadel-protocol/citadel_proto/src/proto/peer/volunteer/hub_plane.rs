@@ -185,8 +185,12 @@ impl VolunteerHub {
         let outcome = node
             .plane_mut()
             .on_frame(from, BytesMut::from(&frame[..]), now);
-        if outcome != PlaneOutcome::Forwarded {
-            log::trace!(target: "citadel", "Tunnel frame from {from} on {tid}: {outcome:?}");
+        match outcome {
+            PlaneOutcome::Forwarded => {}
+            PlaneOutcome::VpnDropped(drop) => {
+                log::debug!(target: "citadel", "VPN frame from {from} on {tid} dropped: {drop:?}");
+            }
+            other => log::trace!(target: "citadel", "Tunnel frame from {from} on {tid}: {other:?}"),
         }
     }
 

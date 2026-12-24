@@ -205,6 +205,27 @@ jobs:
       - name: No WASI crate, fork or cfg; one crates.io tokio on wasm32
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: ci/no-wasi.sh
+      # The `vpn` feature, off and on (the parent's docs/plans/vpn/09-build-flag.md §9.4): which
+      # crates declare it is ci/vpn-build-flag.json's `declares`, held to Cargo.toml by the graph
+      # step; with it off no VPN crate is in the graph, with it on the pure crate is. Each leg runs
+      # over the declarers, and is a notice that runs nothing while there are none.
+      - name: The vpn flag's checks pass their own tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test ci/vpn-build-flag.test.mjs
+      - name: The vpn flag's dependency graphs, off and on
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs graph --manifest ci/vpn-build-flag.json
+      - name: Clippy with vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
+      # The in-page agent relays and says "no device here": the pure crate and the drop check build
+      # for the browser with the feature on (citadel_sdk with vpn brings citadel_vpn).
+      - name: Clippy for wasm32 with vpn - citadel_proto
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . --only citadel_proto -- cargo clippy --locked --target wasm32-unknown-unknown -p citadel_proto --features vpn --lib -- -D warnings
+      - name: Clippy for wasm32 with vpn - citadel_sdk and citadel_vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . --only citadel_sdk -- cargo clippy --locked --target wasm32-unknown-unknown -p citadel_sdk --no-default-features --features vpn --lib -- -D warnings
 
   # ------------------------------------------------------------------- tier 1: the test suites
 
@@ -301,6 +322,10 @@ jobs:
         run: cargo nextest run --locked -p citadel_types -p citadel_io -p citadel_logging -p citadel_treekem -p async_ip -p citadel_negotiation -p citadel_media -p citadel_identity_digest
       - run: cargo nextest run --locked --package netbeam
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The `vpn` feature's test leg, over the crates ci/vpn-build-flag.json says declare it.
+      - name: Tests with vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . -- cargo nextest run --locked {packages} --features vpn
       # --release: the UDP-traversal timing tests (esp. the high-lag consensus regression) are
       # calibrated against fixed timeouts; a debug build's slowness widens the lag/barrier
       # windows enough that shared-runner scheduler jitter tips a boundary-calibrated attempt
@@ -969,6 +994,42 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: rm -rf "$RUNNER_TEMP/work" && python3 ci/consumer_gate.py packaged --crates target/package --toolchain minimum --target wasm32-unknown-unknown --work "$RUNNER_TEMP/work"
 
+  tun_device:
+    name: TUN device and firewall, as root (Linux)
+    needs: [static_gates, clippy]
+    # GitHub-hosted, never the shared Mac: the device tests need CAP_NET_ADMIN (sudo here) and change
+    # host networking (per-device forwarding and an nft table, each restored), which only an
+    # ephemeral runner may.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - id: ready
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: t1-tun-device
+          cache-on-failure: "false"
+          targets: ""
+          components: ""
+          tools: ""
+      - name: nftables
+        run: command -v nft || sudo apt-get install -y nftables
+      - name: The pure tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --locked -p citadel_tun -p citadel_vpn
+      # Built as the runner user; only the test binary runs as root, so nothing under target/ (or the
+      # cache this job saves) becomes root's.
+      - name: The device tests, run as root (real TUN devices and an nft table, each removed by its guard)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          bin=$(cargo test --locked -p citadel_tun --test device --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "device" and .executable != null) | .executable')
+          test -x "$bin"
+          sudo "$bin" --ignored --test-threads=1
+      - name: The profile bench builds (phase 0 runs it on the relay hosts)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo build --locked -p citadel_tun --example tun_profile_bench
+
   # ------------------------------------------------------------------------------------ result
 
   all_checks:
@@ -985,6 +1046,7 @@ jobs:
       - docker
       - nat_lab
       - consumers
+      - tun_device
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

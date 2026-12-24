@@ -37,6 +37,7 @@ phone's descriptor, the Windows pipe) must pass it.
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
 | Datagrams after a heal | the client-server datagram channel carries packets again after the link is cut and healed |
 | Egress scope | a bound socket leaves by the physical interface while a default route points elsewhere |
+| IPv6 as an upgrade | the seven tests of [18](18-ipv6.md), section 18.6, with their negative controls |
 
 ## 13.3 Network namespaces, in CI only
 

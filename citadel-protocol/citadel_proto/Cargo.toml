@@ -28,6 +28,10 @@ lock-profiling = []
 sql = ["citadel_user/sql"]
 redis = ["citadel_user/redis"]
 webrtc = ["webrtc-util"]
+# VPN (docs/plans/vpn/09-build-flag.md): the delivery of VPN-tagged datagrams, the server relay's
+# VPN allowance and the marker the release scan looks for. Off: the tag is a number nothing
+# handles, and a relay drops VPN-tagged packets, which is the `off` role by construction.
+vpn = []
 # Linux-only io_uring backend for the raw-UDP inbound recv path. Off by default; forwarded to
 # citadel_io, where the unsafe ring code lives (this crate is `forbid(unsafe_code)`). When enabled it
 # attempts io_uring at socket setup and falls back to the standard tokio path if init fails (old

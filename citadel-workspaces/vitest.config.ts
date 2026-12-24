@@ -2,6 +2,7 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import { resolve } from 'path';
+import { VPN_FLAG_ENV, vpnFlag } from './scripts/vpn-flag.mjs';
 
 /**
  * Stubs the wasm-pack generated WASM client JS file that doesn't exist in CI
@@ -28,7 +29,7 @@ export default defineConfig({
   plugins: [react(), stubWasmClient()],
   // The build's clock (multi-instance/build-identity.ts). Under test every tab is one build, so
   // one fixed value: a test about tabs of different builds mocks build-identity per tab.
-  define: { __BUILD_SEQ__: '1000' },
+  define: { __BUILD_SEQ__: '1000', __VPN__: JSON.stringify(vpnFlag(process.env[VPN_FLAG_ENV])) },
   test: {
     globals: true,
     environment: 'jsdom',

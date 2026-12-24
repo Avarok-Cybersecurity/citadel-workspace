@@ -37,10 +37,7 @@ pub(super) fn lane_of<R: Ratchet>(channel: &mut PeerChannel<R>) -> Option<Negoti
     if let Some(lane) = channel.negotiation_lane() {
         return Some(lane);
     }
-    let hello = Hello {
-        protocol: *PROTOCOL_VERSION,
-        settings: vec![(SETTING, CapabilityBits::IN_BAND)],
-    };
+    let hello = Hello::new(*PROTOCOL_VERSION, vec![(SETTING, CapabilityBits::IN_BAND)]);
     channel.open_negotiation(hello).ok()
 }
 

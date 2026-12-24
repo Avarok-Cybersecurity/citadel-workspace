@@ -34,7 +34,7 @@ Both hosts carry people's calls. The proof is a guest there.
 | Its own service | a separate systemd unit and user; never a change to `coturn`, `wt-edge` or their timers |
 | Its own port | one UDP port, outside coturn's listening ports, its relay range, and the edge's UDP 443 |
 | Its own device and table | a device name and an `nftables` table of its own; coturn's rendered firewall is not edited |
-| Forwarding only where needed | switched on for the test device and the uplink only; the table's forward chain accepts nothing but the tunnel's traffic, so the host does not become a router for anyone else |
+| Forwarding only where needed | IPv4: switched on for the test device and the uplink only. IPv6: the per-interface switch if the kernel has it; otherwise the host-wide switch, with router advertisements still accepted on the uplink and a rule that drops every forwarded IPv6 packet that is not the tunnel's. Either way the host forwards for nobody it did not forward for before |
 | A ceiling | CPU and memory limits on the unit; the test exit's own bandwidth limit set to 300 Mbit/s of the 1 Gbit/s line; each run at most a minute |
 | It cannot lock us out | the firewall change is dropped again by itself in five minutes unless a new login gets through, the pattern `deploy/turn/setup.sh` already uses |
 | The exit cannot reach in | the exit's default egress rules already block the host's own services and every private address; the relay's "no way in" rule stays true |
@@ -53,7 +53,8 @@ No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
    the inventory, beside `deploy/turn/render-wt.mjs`. Rendering is pure and tested here.
 4. **Look first.** `deploy/turn/plan.mjs` shows what would change without logging in; then the new
    verb on the host with `--dry-run`: every file with its difference, every command.
-5. **Install.** `deploy/turn/setup.sh <id> vpn-proof`.
+5. **Install.** `deploy/turn/setup.sh <id> vpn-proof`. Enabling IPv6 forwarding is part of this
+   verb, shown in the dry run like every other change, never a command typed on the host.
 6. **Remove.** `deploy/turn/setup.sh <id> vpn-proof --remove`: the unit, the user, the table, the
    device, the files, the forwarding switches.
 
@@ -61,16 +62,16 @@ No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 
 | Step | What | Passes when |
 |---|---|---|
-| 0 | Snapshot both hosts: units, firewall, forwarding switches, listening ports. Probe both relays | probes green |
+| 0 | Snapshot both hosts: units, firewall, every forwarding and router-advertisement setting with its exact value, listening ports. Probe both relays, on IPv4 and on IPv6 | probes green on both families |
 | 1 | Dry-run, then install: relay on host 2, exit on host 1 | units active; the live units unchanged; probes still green |
-| 2 | Mac: switch on, direct to host 1. The test exit is IPv4-only: an IPv6 exit there would need the host-wide forwarding switch on machines that carry calls, so IPv6 end to end is left to the namespace suite unless the owner accepts that | pages load; the public address seen is host 1's; DNS answers come from the granted resolver; the Mac's IPv6 is refused locally and none leaves |
+| 2 | Mac: switch on, direct to host 1. The test exit is dual-stack, by the owner's rule that IPv6 is used wherever it can be ([18](18-ipv6.md)) | pages load; the public address seen is host 1's, on IPv4 and on IPv6; DNS answers come from the granted resolver |
 | 3 | Leak suite on the Mac: capture the physical interface while canaries run, through the ten moments of [13](13-testing.md) section 13.4 | nothing but the allowed traffic on the physical interface |
 | 4 | Pin the path through host 2 | the path card shows the relay; host 2's counters rise; the transfer continues |
 | 5 | Turn VPN relay off on host 2 mid-transfer | frames dropped with the reason; the Mac fails over to direct; the UI says so |
 | 6 | Benchmarks, section 14.5 | results recorded; live relay probes green between runs |
 | 7 | Chaos: restart each test unit; kill the Mac's agent with the kill switch on, then off; sleep and wake the Mac; change its network | each ends in the state [12](12-robustness.md) says it should |
 | 8 | Remove from both hosts | |
-| 9 | Snapshot again and compare with step 0. Probe both relays | **no difference**, probes green |
+| 9 | Snapshot again and compare with step 0. Probe both relays on both families | **no difference**: every forwarding and router-advertisement setting is back at the value recorded; probes green |
 
 The record of the run goes in the pull request: a table of steps and results, with no addresses.
 

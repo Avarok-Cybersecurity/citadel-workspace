@@ -190,6 +190,12 @@ pub const PQ_TRANSPORT_SINCE: (u8, u8, u8) = (0, 12, 18);
 /// not decode the question and would drop it unanswered, so the reason is left unknown instead.
 pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
 
+/// The negotiation lane also runs on a client-server connection, so a Hello with its VPN roles
+/// (docs/plans/vpn/03-roles-and-hello.md) reaches the server, and a Hello is sent again when a
+/// role changes. Above this build's own version on purpose: it opens with the release that ships
+/// server, agent and SDK together, when the lead bumps `PATCH_VERSION`.
+pub const C2S_NEGOTIATION_SINCE: (u8, u8, u8) = (0, 12, 19);
+
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {

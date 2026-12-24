@@ -83,7 +83,8 @@ impl<R: Ratchet> StateContainerInner<R> {
                         _ => None,
                     };
                     let current = CurrentUdpChannel::new();
-                    let udp_channel = UdpChannel::new(
+                    #[allow(unused_mut)]
+                    let mut udp_channel = UdpChannel::new(
                         to_udp_stream,
                         rx,
                         target_cid,
@@ -96,9 +97,15 @@ impl<R: Ratchet> StateContainerInner<R> {
                     );
                     // Replacing the slot drops the previous channel's container, which lowers
                     // that channel's `current` flag.
+                    #[cfg(feature = "vpn")]
+                    let (to_vpn, vpn_rx) = unbounded();
+                    #[cfg(feature = "vpn")]
+                    udp_channel.attach_vpn(vpn_rx);
                     p2p_endpoint_container.to_unordered_local_channel =
                         Some(UnorderedChannelContainer {
                             to_channel,
+                            #[cfg(feature = "vpn")]
+                            to_vpn,
                             stopper_tx,
                             _current: current,
                         });

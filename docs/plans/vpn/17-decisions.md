@@ -17,6 +17,8 @@ one integration pull request, 564. The questions are kept as they were asked.
 | VPN relaying is the existing relaying plus one drop check; its limits are the existing limits, unlimited by default | the owner |
 | The two relay hosts may be used for the pre-deploy proof, through the deploy tooling, removed afterwards | the owner |
 | The I/O profile is a detail of `get_from_os()` | the owner |
+| IPv6 is an upgrade to IPv4 for the whole stack: start on what works, then move up, and keep trying ([18](18-ipv6.md)) | the owner |
+| The order a client-server connection tries for datagrams is kept: its own QUIC link, then its own WebTransport link, then a hole punch ([15](15-webtransport-datagrams.md), section 15.5) | the owner |
 
 ## 1. What does the next release carry? (blocks phase 1)
 

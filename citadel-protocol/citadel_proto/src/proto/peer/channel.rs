@@ -57,11 +57,12 @@ use crate::error::NetworkError;
 use crate::proto::disconnect_tracker::DisconnectToken;
 use crate::proto::node_request::{NodeRequest, PeerCommand};
 use crate::proto::outbound_sender::{OutboundUdpSender, UnboundedReceiver};
-use crate::proto::peer::negotiation::driver::{Driver, SharedMessengerTx};
+use crate::proto::peer::negotiation::driver::SharedMessengerTx;
 use crate::proto::peer::negotiation::key_epoch::KeyEpochHandle;
 use crate::proto::peer::negotiation::lane::NegotiationLane;
 use crate::proto::peer::negotiation::reason::PeerClosing;
 use crate::proto::peer::negotiation::shared::LaneShared;
+use crate::proto::peer::negotiation::{lane_connection, lane_start};
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use crate::proto::peer::p2p_rearm::PathControl;
 use crate::proto::peer::peer_layer::{PeerConnectionType, PeerSignal};
@@ -124,11 +125,13 @@ impl<R: Ratchet> PeerChannel<R> {
         let (to_outbound_stream, from_inbound_stream) = messenger.split();
         let to_outbound_stream: SharedMessengerTx<R> =
             Arc::new(citadel_io::tokio::sync::Mutex::new(to_outbound_stream));
-        let (receiver, lane) = Self::start_lane(
+        let lane =
+            lane_connection::lane_connection(vconn_type, disconnect_token, peer_protocol_version);
+        let (receiver, lane) = lane_start::start_lane(
             &node_remote,
             vconn_type,
             security_settings.security_level,
-            disconnect_token,
+            lane.map(|id| (id, disconnect_token)),
             closing,
             &to_outbound_stream,
             from_inbound_stream,
@@ -177,48 +180,10 @@ impl<R: Ratchet> PeerChannel<R> {
         self
     }
 
-    /// On a P2P channel, starts the lane's driver over the reliable stream and receives the
-    /// application's messages from it; a client-server channel reads the stream directly.
-    #[allow(clippy::too_many_arguments)]
-    fn start_lane(
-        node_remote: &NodeRemote<R>,
-        vconn_type: VirtualConnectionType,
-        security_level: SecurityLevel,
-        disconnect_token: Option<DisconnectToken>,
-        closing: PeerClosing,
-        tx: &SharedMessengerTx<R>,
-        inbound: ProtocolMessengerRx<R>,
-    ) -> (ReceiverType<R>, Option<Arc<LaneShared<R>>>) {
-        let token = match (vconn_type, disconnect_token) {
-            (VirtualConnectionType::LocalGroupPeer { .. }, Some(token)) => token,
-            _ => {
-                let rx = Box::new(inbound);
-                return (ReceiverType::OrderedReliable { rx }, None);
-            }
-        };
-        let (outbound_tx, outbound_rx) = citadel_io::tokio::sync::mpsc::unbounded_channel();
-        let shared = Arc::new(LaneShared::new(
-            citadel_negotiation::ConnectionId(token.connection_id.0),
-            outbound_tx,
-            closing,
-            node_remote.clone(),
-            vconn_type,
-            Some(token),
-        ));
-        let (app_tx, app_rx) = citadel_io::tokio::sync::mpsc::unbounded_channel();
-        let driver = Driver {
-            shared: shared.clone(),
-            tx: tx.clone(),
-            target: vconn_type,
-            security_level,
-        };
-        spawn!(driver.run(inbound, app_tx, outbound_rx));
-        (ReceiverType::Lane { rx: app_rx }, Some(shared))
-    }
-
     /// Opens this connection's negotiation lane and sends `local` as this side's Hello: the
     /// settings it negotiates in band. Once per channel, before [`Self::split`]; a channel split
-    /// without it sends an empty Hello. Refused on a client-server channel.
+    /// without it sends an empty Hello. Refused on a connection with no lane: a client-server one
+    /// whose other end is below `C2S_NEGOTIATION_SINCE`.
     pub fn open_negotiation(
         &mut self,
         local: citadel_negotiation::Hello,
@@ -226,7 +191,7 @@ impl<R: Ratchet> PeerChannel<R> {
         let shared = self
             .lane
             .clone()
-            .ok_or_else(|| NetworkError::msg("only a P2P channel has a negotiation lane"))?;
+            .ok_or_else(|| NetworkError::msg("this connection has no negotiation lane"))?;
         if shared.local.borrow().is_some() {
             return Err(NetworkError::msg("the negotiation lane is already open"));
         }
@@ -241,8 +206,7 @@ impl<R: Ratchet> PeerChannel<R> {
         opened.then_some(NegotiationLane { shared })
     }
 
-    /// Where the lane records the reason the peer gave for closing; `None` on a client-server
-    /// channel.
+    /// Where the lane records the reason the peer gave for closing; `None` with no lane.
     pub(crate) fn peer_closing(&self) -> Option<PeerClosing> {
         self.lane.as_ref().map(|lane| lane.closing.clone())
     }
@@ -382,10 +346,10 @@ impl<R: Ratchet> PeerChannel<R> {
             lane.local.send_if_modified(|local| {
                 let unopened = local.is_none();
                 if unopened {
-                    *local = Some(citadel_negotiation::Hello {
-                        protocol: *crate::constants::PROTOCOL_VERSION,
-                        settings: Vec::new(),
-                    });
+                    *local = Some(citadel_negotiation::Hello::new(
+                        *crate::constants::PROTOCOL_VERSION,
+                        Vec::new(),
+                    ));
                 }
                 unopened
             });
@@ -506,11 +470,11 @@ pub struct PeerChannelRecvHalf<R: Ratchet> {
     disconnect_token: Option<DisconnectToken>,
 }
 
-enum ReceiverType<R: Ratchet> {
+pub(crate) enum ReceiverType<R: Ratchet> {
     OrderedReliable {
         rx: Box<ProtocolMessengerRx<R>>,
     },
-    /// A P2P channel's application messages, after the lane's driver took its frames out.
+    /// A laned connection's application messages, after the lane's driver took its frames out.
     Lane {
         rx: UnboundedReceiver<SecBuffer>,
     },
@@ -658,8 +622,11 @@ impl<R: Ratchet> Drop for PeerChannelRecvHalf<R> {
 
 #[derive(Debug)]
 pub struct UdpChannel<R: Ratchet> {
-    send_half: OutboundUdpSender,
+    pub(crate) send_half: OutboundUdpSender,
     recv_half: PeerChannelRecvHalf<R>,
+    /// The VPN-tagged datagrams (`peer::vpn_datagrams`), until taken.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_rx: Option<UnboundedReceiver<SecBuffer>>,
 }
 
 impl<R: Ratchet> UdpChannel<R> {
@@ -687,6 +654,8 @@ impl<R: Ratchet> UdpChannel<R> {
                 node_remote,
                 disconnect_token,
             },
+            #[cfg(feature = "vpn")]
+            vpn_rx: None,
         }
     }
 

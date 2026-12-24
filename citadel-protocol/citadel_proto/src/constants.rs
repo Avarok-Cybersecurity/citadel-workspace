@@ -87,8 +87,10 @@ pub const MINOR_VERSION: u8 = 12;
 // post-quantum group, so this is also the oldest admitted version. 18 is also the version that
 // opens volunteer relaying and WebRTC standby (`PEER_RELAY_SINCE`, `WEBRTC_STANDBY_SINCE`), which
 // 0.15.36 shipped behind it.
+// 18 -> 19: a client-server connection runs the negotiation lane, so roles travel in `Hello` on
+// every connection (`C2S_NEGOTIATION_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
-pub const PATCH_VERSION: u8 = 18;
+pub const PATCH_VERSION: u8 = 19;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
 #[cfg(feature = "nat-lab")]
 pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
@@ -96,6 +98,11 @@ pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
 /// What the shipped-artifact scan finds in a NAT-lab build: read whenever the version is.
 #[cfg(feature = "nat-lab")]
 const NAT_LAB_MARKER: &str = "citadel-test-surface:nat-lab-protocol-version";
+
+/// What the release scan finds in a build with the `vpn` feature, and must not find in one
+/// without (docs/plans/vpn/09-build-flag.md §9.4): read whenever the version is.
+#[cfg(feature = "vpn")]
+pub const VPN_MARKER: &str = "citadel-vpn-surface:compiled-in";
 
 #[path = "constants_since.rs"]
 mod since;
@@ -105,6 +112,8 @@ lazy_static! {
     pub static ref PROTOCOL_VERSION: u32 = {
         #[cfg(feature = "nat-lab")]
         log::warn!(target: "citadel", "{}", std::hint::black_box(NAT_LAB_MARKER));
+        #[cfg(feature = "vpn")]
+        let _ = std::hint::black_box(VPN_MARKER);
         Semver::new(MAJOR_VERSION as _, MINOR_VERSION as _, PATCH_VERSION as _)
             .to_u32()
             .unwrap()

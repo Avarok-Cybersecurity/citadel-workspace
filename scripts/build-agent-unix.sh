@@ -49,3 +49,8 @@ cargo build --release --target "$target" -p citadel-workspace-internal-service \
 node scripts/check-no-home-paths-shipped.mjs \
   --allow-under "$PWD/target/$target/release/build/openssl-sys/" \
   "target/$target/release/citadel-workspace-internal-service"
+
+# The VPN code is in the binary exactly when the build turned `vpn` on (docs/plans/vpn/09-build-flag.md
+# §9.4): citadel_proto's VPN_MARKER is compiled in with the feature and nowhere else.
+node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with "$features" \
+  "target/$target/release/citadel-workspace-internal-service"

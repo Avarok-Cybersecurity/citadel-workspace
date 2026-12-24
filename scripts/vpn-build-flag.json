@@ -1,0 +1,41 @@
+{
+  "about": "The `vpn` cargo feature's graph check for this repository's own workspaces (node citadel-protocol/ci/vpn-build-flag.mjs graph --manifest scripts/vpn-build-flag.json). The fields are those of citadel-protocol/ci/vpn-build-flag.json, which also holds vpnCrates. The SDK's own workspace is checked by its own CI from that file.",
+  "root": "..",
+  "workspaces": [
+    {
+      "dir": ".",
+      "target": "all",
+      "declares": [],
+      "vpnOnly": [],
+      "requireWhenOn": [
+        "citadel_vpn",
+        "citadel_tun",
+        "tun-rs"
+      ],
+      "forbidAlways": []
+    },
+    {
+      "dir": "citadel-internal-service",
+      "target": "all",
+      "declares": [
+        "citadel-identity"
+      ],
+      "vpnOnly": [],
+      "requireWhenOn": [],
+      "forbidAlways": []
+    },
+    {
+      "dir": "deploy/tenant-worker",
+      "target": "wasm32-unknown-unknown",
+      "declares": [],
+      "vpnOnly": [],
+      "requireWhenOn": [
+        "citadel_vpn"
+      ],
+      "forbidAlways": [
+        "citadel_tun",
+        "tun-rs"
+      ]
+    }
+  ]
+}

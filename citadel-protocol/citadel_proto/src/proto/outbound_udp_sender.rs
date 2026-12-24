@@ -88,7 +88,7 @@ impl OutboundUdpSender {
         self.queue(packet_flags::cmd::aux::udp::STREAM, packet)
     }
 
-    fn queue(&self, cmd_aux: u8, packet: BytesMut) -> Result<(), NetworkError> {
+    pub(crate) fn queue(&self, cmd_aux: u8, packet: BytesMut) -> Result<(), NetworkError> {
         // Before it is sent: the task that sends it may be done with it by the next line.
         self.backlog.added();
         self.sender
