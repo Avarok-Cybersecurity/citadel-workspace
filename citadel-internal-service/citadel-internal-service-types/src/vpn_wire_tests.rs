@@ -54,13 +54,19 @@ fn the_view_round_trips_as_the_page_reads_it() {
 
 #[test]
 fn requests_and_failures_round_trip() {
-    let set = SetVpnSettings {
-        cid: 1,
+    let set = crate::InternalServiceRequest::SetVpnSettings {
         request_id: Uuid::nil(),
+        cid: 1,
         settings: settings(),
     };
     let json = serde_json::to_string(&set).unwrap();
-    assert_eq!(serde_json::from_str::<SetVpnSettings>(&json).unwrap(), set);
+    let back: crate::InternalServiceRequest = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        back.session_cid(),
+        Some(1),
+        "the ownership gate sees its cid"
+    );
+    assert_eq!(serde_json::to_string(&back).unwrap(), json);
     let failure = VpnFailure {
         cid: 1,
         request_id: None,
@@ -68,4 +74,39 @@ fn requests_and_failures_round_trip() {
     };
     let json = serde_json::to_string(&failure).unwrap();
     assert_eq!(serde_json::from_str::<VpnFailure>(&json).unwrap(), failure);
+}
+
+#[test]
+fn an_account_that_never_chose_has_the_kill_switch_on_and_balanced() {
+    let unchosen = VpnSettings::unchosen();
+    assert!(!unchosen.enabled);
+    assert!(unchosen.block_when_dropped);
+    assert_eq!(unchosen.profile, VpnProfile::Balanced);
+    assert_eq!(unchosen.server, VpnServerChoice::Automatic);
+    assert_eq!(unchosen.send_through, VpnSendThrough::All);
+}
+
+#[test]
+fn the_greeting_says_what_vpn_support_this_agent_has() {
+    let outdated = VpnSupport::HelperOutdated {
+        helper: 1,
+        agent: 2,
+    };
+    let crate::InternalServiceResponse::ServiceConnectionAccepted(greeting) =
+        crate::ServiceConnectionAccepted::greeting(
+            Uuid::nil(),
+            false,
+            false,
+            false,
+            false,
+            Some(outdated),
+        )
+    else {
+        panic!("the greeting is ServiceConnectionAccepted");
+    };
+    assert_eq!(greeting.vpn, Some(outdated));
+    let mut json = serde_json::to_value(&greeting).unwrap();
+    json.as_object_mut().unwrap().remove("vpn");
+    let older: crate::ServiceConnectionAccepted = serde_json::from_value(json).unwrap();
+    assert_eq!(older.vpn, None, "an agent that does not say has no VPN");
 }

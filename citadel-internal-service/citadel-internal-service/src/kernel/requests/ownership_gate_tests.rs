@@ -149,3 +149,5 @@ mod decisions;
 mod refusals;
 #[cfg(test)]
 mod turn_test;
+#[cfg(test)]
+mod vpn;

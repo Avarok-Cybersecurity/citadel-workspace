@@ -4,49 +4,68 @@
 //! physical network's address, name or resolver. The granted resolvers are allowed: the DNS row
 //! shows them.
 //!
-//! Shapes only. The agent lane adds these to `InternalServiceRequest`/`InternalServiceResponse`,
-//! the greeting field to `ServiceConnectionAccepted`, and the ts-rs derives (u64 as bigint), in
-//! one commit with the regenerated bindings, since an exported type changes `TYPES_HASH`.
+//! The requests are `InternalServiceRequest::{GetVpnSettings, SetVpnSettings}`; the answers
+//! `InternalServiceResponse::{VpnSettings, VpnSettingsFailure}`, and `VpnNotification` when the
+//! tunnel changes; the greeting's field is `ServiceConnectionAccepted::vpn`.
 
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use uuid::Uuid;
+
+#[cfg(feature = "typescript")]
+use ts_rs::TS;
 
 pub use crate::vpn_status::{VpnFailureReason, VpnState, VpnStatus, VpnStopReason};
 
 /// What this agent's VPN support is: the greeting's field. Absent (`None`) means the agent was
 /// built without VPN.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnSupport {
     /// An in-page agent: no device here.
     NoDevice,
-    /// The privileged helper is not installed, not approved, or out of step with the agent.
+    /// The privileged helper is not installed, or not approved yet.
     NeedsHelper,
+    /// The helper speaks an older or newer protocol than this agent: "Update VPN support".
+    HelperOutdated {
+        helper: u16,
+        agent: u16,
+    },
     Ready,
 }
 
 /// Which server handles the traffic.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnServerChoice {
     /// The pinned, then last-working, then fastest connected, then the admin's order (03 §3.9).
     Automatic,
     WorkspaceServer {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
     /// A person offering to this account. Never picked automatically.
     Person {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
 }
 
 /// A network, as `addr/prefix`. The agent checks it before storing.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub struct VpnNetwork {
+    #[cfg_attr(feature = "typescript", ts(type = "string"))]
     pub addr: IpAddr,
     pub prefix: u8,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnSendThrough {
     All,
     OnlyNetworks(Vec<VpnNetwork>),
@@ -54,13 +73,20 @@ pub enum VpnSendThrough {
 
 /// What the relay system can do today (08 §8.5).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnPath {
     Automatic,
     DirectOnly,
-    ThroughRelay { cid: u64 },
+    ThroughRelay {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnProfile {
     Balanced,
     MaxThroughput,
@@ -68,15 +94,21 @@ pub enum VpnProfile {
 
 /// The consents this account gave on this device (03 §3.7): once per workspace, once per person.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub struct VpnConsents {
     /// `identity_digest` of each workspace server whose servers this account agreed to use.
+    #[cfg_attr(feature = "typescript", ts(type = "Array<Array<number>>"))]
     pub workspaces: Vec<[u8; 32]>,
+    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint>"))]
     pub people: Vec<u64>,
 }
 
 /// Everything this account chose about VPN on this agent. No `Default`: an account that never
-/// chose is given one explicitly by the agent.
+/// chose is given [`VpnSettings::unchosen`] explicitly by the agent.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub struct VpnSettings {
     pub enabled: bool,
     pub server: VpnServerChoice,
@@ -90,8 +122,30 @@ pub struct VpnSettings {
     pub consents: VpnConsents,
 }
 
+impl VpnSettings {
+    /// What an account that never chose has: off; when turned on, the automatic server for all
+    /// traffic, the kill switch on (decision 7), the automatic path, and Balanced (decision 12).
+    pub fn unchosen() -> Self {
+        Self {
+            enabled: false,
+            server: VpnServerChoice::Automatic,
+            send_through: VpnSendThrough::All,
+            local_network: false,
+            block_when_dropped: true,
+            path: VpnPath::Automatic,
+            profile: VpnProfile::Balanced,
+            consents: VpnConsents {
+                workspaces: Vec::new(),
+                people: Vec::new(),
+            },
+        }
+    }
+}
+
 /// Where an offered server comes from (03 §3.6).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnServerSource {
     /// The workspace server's signed list.
     Workspace,
@@ -101,6 +155,8 @@ pub enum VpnServerSource {
 
 /// What an offered server keeps: the operator's own statement.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnRecords {
     Counts,
     Connections { days: u16 },
@@ -108,7 +164,10 @@ pub enum VpnRecords {
 
 /// One row of "Handled by".
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub struct VpnOfferedServer {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub cid: u64,
     pub label: String,
     pub region: Option<String>,
@@ -119,7 +178,10 @@ pub struct VpnOfferedServer {
 
 /// What `GetVpnSettings` and `SetVpnSettings` answer, and what `VpnNotification` carries.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub struct VpnView {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub cid: u64,
     pub request_id: Option<Uuid>,
     pub settings: VpnSettings,
@@ -128,24 +190,12 @@ pub struct VpnView {
     pub offered: Vec<VpnOfferedServer>,
 }
 
-/// `GetVpnSettings`: carries `cid`, so the session ownership gate applies.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct GetVpnSettings {
-    pub cid: u64,
-    pub request_id: Uuid,
-}
-
-/// `SetVpnSettings`: the whole settings, replacing the stored ones.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct SetVpnSettings {
-    pub cid: u64,
-    pub request_id: Uuid,
-    pub settings: VpnSettings,
-}
-
 /// The failure answer to either request.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
 pub struct VpnFailure {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub cid: u64,
     pub request_id: Option<Uuid>,
     pub reason: VpnFailureReason,
