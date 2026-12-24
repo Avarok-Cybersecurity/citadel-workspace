@@ -136,7 +136,35 @@ Alternatives weighed:
 - **A separate tunnel protocol beside the session**, with keys exported from the ratchet.
   Rejected: the datagram path already seals, refuses replays and follows route changes.
 
-## 2.5 Reused and new
+## 2.5 Where the day-one contracts live
+
+| Contract | Home | Compiled with the feature off? |
+|---|---|---|
+| The tag value (`cmd_aux`), the tunnel channel value, the `Vpn` class bit | beside their siblings, in `citadel_proto` and `citadel_types` | yes: inert numbers |
+| `SettingId::VPN` (the sixth id) with its `RELAY` and `SERVER` bits; the appended bodies field on `Hello`, bounded on receipt | `citadel_negotiation` | yes |
+| The `Hello` body types: a server's offer, the list, its signed wrapper | the pure crate, `citadel_vpn` | no |
+| Frame kinds; the `Plan`, its steps and each step's undo | `citadel_vpn` | no |
+| The list's signature: one more signing purpose beside the server key | the identity crate, behind a `vpn` feature of its own | no |
+| The agent's two requests, one notification, the one view they all carry, the greeting field | a `vpn` module in the agent's types crate, beside `volunteer` | yes: shapes only |
+
+Three rules that keep those honest:
+
+- **The pure crate holds no signature primitive.** It decides, with the check handed in, the way
+  the peer key-exchange module does: the keys and the pins are the application's
+  (`citadel-protocol/citadel_proto/src/proto/peer/kex_auth.rs`). The server key, its derivation and
+  its domain-separated signing stay in one place
+  (`citadel-internal-service/citadel-identity/src/server.rs`). What is signed is the bytes that are
+  sent: they are verified, and only then decoded.
+- **The agent's shapes are views, not wire types.** They do not embed the `Hello` body types,
+  because the types crate is always compiled and the pure crate is not. They gain their TypeScript
+  export in the one commit that wires them into the request and response enums: the types hash
+  covers every exported type
+  (`citadel-internal-service/citadel-internal-service-types/build_types_hash.rs`), so that commit
+  also rebuilds the committed WebAssembly.
+- **The helper decodes a `Plan` strictly:** a version, no trailing bytes, bounded lists. The
+  tolerant decoding used between peers is wrong at a privilege boundary.
+
+## 2.6 Reused and new
 
 | Reused as it is | |
 |---|---|
@@ -166,7 +194,7 @@ Alternatives weighed:
 | The client-server datagram channel restored after a heal | the direct-to-server path must survive a network change |
 | A start-up file for an unattended node | an exit has no window to sign in from |
 
-## 2.6 Removed for simplicity
+## 2.7 Removed for simplicity
 
 Earlier drafts held these. Each was cut because one of the three pipelines does not need it.
 
