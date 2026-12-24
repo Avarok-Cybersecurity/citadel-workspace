@@ -2,24 +2,74 @@
 //!
 //! Checked when a link is made and again before a resolve hands it out, so a stored record that
 //! somehow holds anything else is never sent to a browser to navigate to. An allowlist: the path
-//! is one of the routes below, and every byte is printable ASCII, which rules out a scheme
-//! (`javascript:` needs a path that is not one of these), another origin (`//host`, `/\host`),
-//! and the tabs and newlines that URL parsers strip.
+//! is a shareable destination of the UI's `app-destinations.json`, whose paths are its
+//! `app-route-paths.json` (both read here at build time, the one list for server and UI), and
+//! every byte is printable ASCII, which rules out a scheme (`javascript:` needs a path that is not
+//! one of these), another origin (`//host`, `/\host`), and the tabs and newlines that URL parsers
+//! strip.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+const DESTINATIONS_JSON: &str =
+    include_str!("../../../../citadel-workspaces/src/app-destinations.json");
+const ROUTE_PATHS_JSON: &str =
+    include_str!("../../../../citadel-workspaces/src/app-route-paths.json");
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DestinationsFile {
+    max_bytes: usize,
+    destinations: BTreeMap<String, DestinationEntry>,
+}
+
+#[derive(Deserialize)]
+struct DestinationEntry {
+    shareable: bool,
+}
+
+struct Shareable {
+    max_bytes: usize,
+    /// Each shareable route's path, split on `/`; a `:` segment is a parameter.
+    routes: Vec<Vec<String>>,
+}
+
+/// Built into the binary, so malformed files are a build defect: the first use panics, and
+/// `the_destination_files_parse` fails before any build ships.
+static SHAREABLE: LazyLock<Shareable> = LazyLock::new(|| {
+    let file: DestinationsFile =
+        serde_json::from_str(DESTINATIONS_JSON).expect("app-destinations.json is malformed");
+    let paths: BTreeMap<String, serde_json::Value> =
+        serde_json::from_str(ROUTE_PATHS_JSON).expect("app-route-paths.json is malformed");
+    let routes = file
+        .destinations
+        .iter()
+        .filter(|(_, entry)| entry.shareable)
+        .map(|(name, _)| {
+            let path = paths
+                .get(name)
+                .and_then(|p| p.as_str())
+                .unwrap_or_else(|| panic!("app-route-paths.json has no route {name}"));
+            path.split('/').map(str::to_string).collect()
+        })
+        .collect();
+    Shareable {
+        max_bytes: file.max_bytes,
+        routes,
+    }
+});
 
 /// The longest target accepted, in bytes.
-pub const MAX_TARGET_BYTES: usize = 2048;
-
-/// The app routes a link may open, with no parameters in the path itself.
-const ROUTES: [&str; 3] = ["/workspace", "/messages", "/directory"];
-/// The one parameterised route: `/groups/<group id>`.
-const GROUP_ROUTE: &str = "/groups/";
+pub fn max_target_bytes() -> usize {
+    SHAREABLE.max_bytes
+}
 
 /// Why a target is refused, in words fit to show its creator.
 pub fn validate_target(target: &str) -> Result<(), String> {
-    if target.is_empty() || target.len() > MAX_TARGET_BYTES {
-        return Err(format!(
-            "A link target must be 1 to {MAX_TARGET_BYTES} bytes"
-        ));
+    let max = max_target_bytes();
+    if target.is_empty() || target.len() > max {
+        return Err(format!("A link target must be 1 to {max} bytes"));
     }
     if !target.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
         return Err("A link target may contain only printable ASCII, no spaces".to_string());
@@ -31,7 +81,7 @@ pub fn validate_target(target: &str) -> Result<(), String> {
     if path.starts_with("//") || !path.starts_with('/') {
         return Err("A link target must be a path in this app".to_string());
     }
-    if ROUTES.contains(&path) || is_group_route(path) {
+    if is_shareable_route(path) {
         if let Some(query) = query_of(target) {
             node_id_in(query)?;
         }
@@ -64,15 +114,28 @@ fn query_of(target: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-fn is_group_route(path: &str) -> bool {
-    path.strip_prefix(GROUP_ROUTE).is_some_and(|id| {
-        !id.is_empty()
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'%'))
-            && id != "."
-            && id != ".."
+fn is_shareable_route(path: &str) -> bool {
+    let segments: Vec<&str> = path.split('/').collect();
+    SHAREABLE.routes.iter().any(|route| {
+        route.len() == segments.len()
+            && route.iter().zip(&segments).all(|(part, actual)| {
+                if part.starts_with(':') {
+                    is_parameter(actual)
+                } else {
+                    part == actual
+                }
+            })
     })
+}
+
+/// One path segment of ASCII letters, digits and `- _ . %`, never `.` or `..`.
+fn is_parameter(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'%'))
+        && segment != "."
+        && segment != ".."
 }
 
 /// The decoded `nodeId` of a query, refusing a query that names more than one.
@@ -121,4 +184,13 @@ fn percent_decode(value: &str) -> Result<String, String> {
         }
     }
     String::from_utf8(out).map_err(|_| bad())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_destination_files_parse() {
+        assert!(super::SHAREABLE.routes.len() >= 4);
+        assert!(super::max_target_bytes() > 0);
+    }
 }

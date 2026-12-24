@@ -6,26 +6,27 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { PendingRedirect } from '../pending-redirect';
-import { resolvePendingRedirectWith, UNAVAILABLE_COPY, type RedirectDeps } from '../resolve-pending-redirect';
+import { resolvePendingRedirectWith, UNAVAILABLE_COPY, type RedirectDeps, type UnavailableNotice } from '../resolve-pending-redirect';
 import type { ResolveOutcome } from '@/lib/workspace-service/secure-links-operations';
 
 const PENDING: PendingRedirect = { token: 't'.repeat(43), server: 'work.example.com' };
 
-type TestDeps = RedirectDeps & { navigated: string[]; refused: string[] };
+type TestDeps = RedirectDeps & { navigated: string[]; refused: UnavailableNotice[] };
 
 function deps(over: Partial<RedirectDeps> & { answer?: ResolveOutcome }): TestDeps {
   let pending: PendingRedirect | null = PENDING;
   const navigated: string[] = [];
-  const refused: string[] = [];
+  const refused: UnavailableNotice[] = [];
   return {
     navigated, refused,
     peek: (): PendingRedirect | null => pending,
     take: (): PendingRedirect | null => { const p: PendingRedirect | null = pending; pending = null; return p; },
     ready: (): boolean => true,
     sessionServer: async (): Promise<string | null> => 'work.example.com',
+    sessionAccount: async (): Promise<string | null> => 'bob',
     resolve: async (): Promise<ResolveOutcome> => over.answer ?? { kind: 'unavailable' },
     navigate: (path: string): void => { navigated.push(path); },
-    unavailable: (detail: string): void => { refused.push(detail); },
+    unavailable: (notice: UnavailableNotice): void => { refused.push(notice); },
     ...over,
   };
 }

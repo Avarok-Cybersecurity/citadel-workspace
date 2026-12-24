@@ -162,6 +162,7 @@ pub fn seed_roles() -> Vec<RoleDefinition> {
                 UploadFiles,
                 DownloadFiles,
                 ShareSecureLinks,
+                SendWakeNotice,
                 // Installing an app for themselves, and nothing it could be granted: every
                 // `AppInstallAllow*` is an administrator's to give.
                 AppInstall,

@@ -665,12 +665,11 @@ mod native {
         };
 
         let ip_info_future = async move {
-            match citadel_io::time::timeout(
-                async_ip::EXTERNAL_IP_LOOKUP_TIMEOUT,
-                async_ip::get_all_multi_concurrent(None),
-            )
-            .await
-            {
+            let lookup = async {
+                let client = crate::standard::external_ip::lookup_client()?;
+                async_ip::get_all_multi_concurrent(Some(client)).await
+            };
+            match citadel_io::time::timeout(async_ip::EXTERNAL_IP_LOOKUP_TIMEOUT, lookup).await {
                 Ok(Ok(ip_info)) => Ok(Some(ip_info)),
                 Ok(Err(err)) => Err(err),
                 // Only the external IPv6 lookup needs the network; the internal IP is a

@@ -1,13 +1,13 @@
-//! The agent's one TLS backend (agent_tls.rs): the control plane is reached over X25519MLKEM768
-//! or not at all, and the process provider prefers it while still reaching today's ring-only
-//! workspace server.
+//! The agent's one TLS backend (agent_tls.rs): the browser loopback and the control plane are
+//! reached over X25519MLKEM768 or not at all; the process default, which only third-party HTTPS
+//! uses, prefers it.
 //!
-//! Control: make `post_quantum_only` offer `kx_group::X25519` → the first test sees X25519, and
-//! the refusals complete a classical handshake.
+//! Control: add `NamedGroup::X25519` to citadel_wire's `pq_tls::HYBRID_ONLY` → the refusals
+//! complete a classical handshake.
 
 use super::*;
 use crate::tls_test_support::{
-    certificate, classical_only, handshake, post_quantum_capable, ring_only, server,
+    certificate, classical_only, handshake, nist_only, post_quantum_capable, server,
 };
 
 fn control_plane_against(
@@ -20,16 +20,30 @@ fn control_plane_against(
     )
 }
 
-fn process_provider_against(
-    server_provider: Arc<CryptoProvider>,
-) -> Result<NamedGroup, rustls::Error> {
-    let (cert, key, roots) = certificate();
-    let client = ClientConfig::builder_with_provider(provider())
+fn client_on(provider: Arc<CryptoProvider>, roots: RootCertStore) -> ClientConfig {
+    ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(roots)
-        .with_no_client_auth();
-    handshake(client, server(server_provider, cert, key))
+        .with_no_client_auth()
+}
+
+fn process_default_against(
+    server_provider: Arc<CryptoProvider>,
+) -> Result<NamedGroup, rustls::Error> {
+    let (cert, key, roots) = certificate();
+    handshake(
+        client_on(process_default(), roots),
+        server(server_provider, cert, key),
+    )
+}
+
+fn loopback_from(client_provider: Arc<CryptoProvider>) -> Result<NamedGroup, rustls::Error> {
+    let (cert, key, roots) = certificate();
+    handshake(
+        client_on(client_provider, roots),
+        server(loopback(), cert, key),
+    )
 }
 
 #[test]
@@ -42,10 +56,7 @@ fn the_control_plane_client_negotiates_x25519mlkem768() {
 
 #[test]
 fn the_control_plane_client_refuses_a_server_with_classical_groups_only() {
-    for (what, server_provider) in [
-        ("ring", ring_only()),
-        ("aws-lc classical", classical_only()),
-    ] {
+    for (what, server_provider) in [("classical", classical_only()), ("NIST", nist_only())] {
         let refused = control_plane_against(server_provider);
         assert!(refused.is_err(), "{what}: completed with {refused:?}");
     }
@@ -54,80 +65,69 @@ fn the_control_plane_client_refuses_a_server_with_classical_groups_only() {
 #[test]
 fn the_control_plane_client_offers_no_classical_group() {
     let config = control_plane_tls().unwrap();
-    let offered: Vec<NamedGroup> = config
-        .crypto_provider()
-        .kx_groups
-        .iter()
-        .map(|g| g.name())
-        .collect();
-    assert_eq!(offered, vec![NamedGroup::X25519MLKEM768]);
+    assert_eq!(
+        groups(config.crypto_provider()),
+        vec![NamedGroup::X25519MLKEM768]
+    );
 }
 
 #[test]
-fn the_process_provider_negotiates_ml_kem_with_any_end_that_offers_it() {
+fn the_loopback_serves_a_browser_over_x25519mlkem768() {
     assert_eq!(
-        process_provider_against(post_quantum_capable()),
+        loopback_from(post_quantum_capable()),
         Ok(NamedGroup::X25519MLKEM768)
     );
 }
 
+/// No classical fallback on the loopback (owner, 2026-12-22): a browser without ML-KEM, or a
+/// client offering only the NIST curves (Windows' Schannel), is refused.
 #[test]
-fn the_process_provider_still_reaches_todays_ring_only_workspace_server() {
+fn the_loopback_refuses_a_client_without_ml_kem() {
+    for (what, client_provider) in [("classical", classical_only()), ("NIST", nist_only())] {
+        let refused = loopback_from(client_provider);
+        assert!(refused.is_err(), "{what}: completed with {refused:?}");
+    }
+}
+
+#[test]
+fn the_process_default_negotiates_ml_kem_with_any_end_that_offers_it() {
     assert_eq!(
-        process_provider_against(ring_only()),
+        process_default_against(post_quantum_capable()),
+        Ok(NamedGroup::X25519MLKEM768)
+    );
+}
+
+/// Third-party HTTPS keeps its classical fallback until the plan's Q8 is decided.
+#[test]
+fn the_process_default_still_reaches_a_host_without_ml_kem() {
+    assert_eq!(
+        process_default_against(classical_only()),
         Ok(NamedGroup::X25519)
     );
 }
 
-/// The browser transports serve with [`provider`]. A client offering only the NIST curves, as
-/// Windows' Schannel does, got `NoKxGroupsInCommon` from a provider of X25519MLKEM768 and X25519.
-///
-/// Control: drop `SECP256R1` and `SECP384R1` from `provider` → this handshake fails.
 #[test]
-fn the_agent_serves_a_client_that_offers_only_the_nist_curves() {
-    let (cert, key, roots) = certificate();
-    let nist_only = Arc::new(CryptoProvider {
-        kx_groups: vec![
-            rustls::crypto::aws_lc_rs::kx_group::SECP256R1,
-            rustls::crypto::aws_lc_rs::kx_group::SECP384R1,
-        ],
-        ..rustls::crypto::aws_lc_rs::default_provider()
-    });
-    let client = ClientConfig::builder_with_provider(nist_only)
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    assert_eq!(
-        handshake(client, server(provider(), cert, key)),
-        Ok(NamedGroup::secp256r1)
-    );
-}
-
-#[test]
-fn installing_is_idempotent_and_installs_the_agents_provider() {
+fn installing_is_idempotent_and_installs_the_process_default() {
     install().unwrap();
     install().unwrap();
     let installed = CryptoProvider::get_default().expect("installed");
-    assert_eq!(groups(installed), groups(&provider()));
+    assert_eq!(groups(installed), groups(&process_default()));
 }
 
-/// Identity pinning (citadel_wire's QuicIdentity) dials with the agent's provider: a QUIC listener
-/// that speaks X25519MLKEM768 alone accepts it, which ring, the provider it named before, cannot.
+/// P2P identities (citadel_wire's QuicIdentity) take their groups from `pq_tls::P2P`, never from
+/// the process default: a QUIC listener that speaks pure ML-KEM-768 alone, which the process
+/// default does not offer, accepts their dial.
 ///
-/// Control: make quic_identity.rs's `provider()` return ring's again → the dial fails.
+/// Control: make quic_identity.rs's `provider()` return `CryptoProvider::get_default()` → the dial
+/// fails.
 #[tokio::test]
-async fn identity_pinning_dials_with_the_agents_provider() {
+async fn p2p_identities_dial_with_pure_ml_kem_whatever_the_process_default() {
     use citadel_wire::quic::QuicIdentity;
     use quinn::crypto::rustls::QuicServerConfig;
     install().unwrap();
     let (cert, key, _) = certificate();
-    let tls = rustls::ServerConfig::builder_with_provider(post_quantum_only())
-        .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
-        .unwrap();
+    let tls =
+        citadel_wire::pq_tls::server_config(citadel_wire::pq_tls::p2p(), vec![cert], key).unwrap();
     let crypto = Arc::new(QuicServerConfig::try_from(tls).unwrap());
     let listener = quinn::Endpoint::server(
         quinn::ServerConfig::with_crypto(crypto),

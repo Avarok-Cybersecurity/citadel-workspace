@@ -4,7 +4,9 @@
 //!
 //! The object passes `{ deposited(notice), acked(notice) }` (control/push/mailbox-wake.mjs):
 //! `deposited` gets `{ userId, deviceId, conversation: "direct" | "group", upTo: bigint,
-//! expiresMs }`, `acked` gets `{ userId, deviceId, upTo: bigint }`, and each returns a
+//! expiresMs, notice: Uint8Array }`, `notice` the signed `MailboxCatchUp` that is the only thing a
+//! push may carry (kernel::mailbox::catch_up); `acked` gets `{ userId, deviceId, upTo: bigint }`,
+//! and each returns a
 //! Promise. What they resolve to is the object's business; a rejection is logged here, since a
 //! wake-up that failed is retried by nobody but the sender's own outbox, and the deposit itself
 //! stands either way.
@@ -16,7 +18,7 @@ use citadel_multipath::wire::SealedEnvelope;
 use citadel_multipath::{Cid, Cursor, DeviceId, Instant};
 use citadel_sdk::prelude::{async_trait, SqlHost};
 use citadel_workspace_server_kernel::kernel::mailbox::sql::SqlMailbox;
-use citadel_workspace_server_kernel::kernel::mailbox::MailboxHost;
+use citadel_workspace_server_kernel::kernel::mailbox::{device_hex, CatchUp, MailboxHost};
 use js_sys::{BigInt, Object, Reflect};
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -55,16 +57,11 @@ fn failed(what: &str, detail: String) {
     web_sys::console::error_1(&format!("[tenant] mailbox {what} failed: {detail}").into());
 }
 
-/// A deposit's conversation and expiry, which an ack's notice does not carry.
+/// A deposit's conversation, expiry and signed catch-up, which an ack's notice does not carry.
 struct Waiting {
     conversation: &'static str,
     expires_ms: u64,
-}
-
-/// The device whose box a cursor is in, as its push registration names it: the certified device
-/// id in 32 lowercase hex (the agent's `device_id_hex`).
-fn device_hex(dev: DeviceId) -> String {
-    dev.device.iter().map(|b| format!("{b:02x}")).collect()
+    notice: Vec<u8>,
 }
 
 /// `{ userId, deviceId, upTo }`, plus `conversation` and `expiresMs` for a deposit, as a JS
@@ -84,6 +81,10 @@ fn notice(
     if let Some(w) = waiting {
         fields.push(("conversation", JsValue::from_str(w.conversation)));
         fields.push(("expiresMs", JsValue::from_f64(w.expires_ms as f64)));
+        fields.push((
+            "notice",
+            js_sys::Uint8Array::from(w.notice.as_slice()).into(),
+        ));
     }
     for (name, value) in &fields {
         Reflect::set(&object, &JsValue::from_str(name), value).map_err(|e| format!("{e:?}"))?;
@@ -92,22 +93,18 @@ fn notice(
 }
 
 impl DurableObjectMailbox {
-    /// Tells the object, through `call`, about `dev`'s account; logs whatever goes wrong.
+    /// Tells the object, through `call`, about `dev` of `user`'s account; logs whatever goes wrong.
     async fn tell(
         &self,
         what: &str,
+        user: &str,
         dev: DeviceId,
         up_to: Cursor,
         waiting: Option<Waiting>,
         call: fn(&MailboxWake, JsValue) -> Result<js_sys::Promise, JsValue>,
     ) {
-        let user = match self.store.user_of(dev).await {
-            Ok(Some(user)) => user,
-            Ok(None) => return failed(what, format!("{dev:?} has no account on record")),
-            Err(e) => return failed(what, format!("{e:?}")),
-        };
         // Built and called before the await: a JS value is never held across one.
-        let promise = notice(&user, dev, up_to, waiting.as_ref())
+        let promise = notice(user, dev, up_to, waiting.as_ref())
             .and_then(|n| HostPromise::from_call(call(&self.wake, n)));
         match promise {
             Ok(promise) => {
@@ -160,20 +157,39 @@ impl MailboxHost for DurableObjectMailbox {
         self.store.revoke(dev).await
     }
 
-    async fn deposited(&self, to: DeviceId, up_to: Cursor, expires_at: Instant, c: Conversation) {
-        let conversation = match c {
+    async fn user_of(&self, dev: DeviceId) -> Result<Option<String>, StoreError> {
+        self.store.user_of(dev).await
+    }
+
+    async fn deposited(&self, c: CatchUp) {
+        let conversation = match c.conversation {
             Conversation::Direct => "direct",
             Conversation::Group => "group",
         };
         let waiting = Waiting {
             conversation,
-            expires_ms: expires_at.0,
+            expires_ms: c.expires_at.0,
+            notice: c.notice,
         };
-        self.tell("wake-up", to, up_to, Some(waiting), MailboxWake::deposited)
-            .await
+        let (user, to, up_to) = (c.user_id, c.to, c.up_to);
+        self.tell(
+            "wake-up",
+            &user,
+            to,
+            up_to,
+            Some(waiting),
+            MailboxWake::deposited,
+        )
+        .await
     }
 
     async fn acked(&self, dev: DeviceId, up_to: Cursor) {
-        self.tell("ack", dev, up_to, None, MailboxWake::acked).await
+        let user = match self.store.user_of(dev).await {
+            Ok(Some(user)) => user,
+            Ok(None) => return failed("ack", format!("{dev:?} has no account on record")),
+            Err(e) => return failed("ack", format!("{e:?}")),
+        };
+        self.tell("ack", &user, dev, up_to, None, MailboxWake::acked)
+            .await
     }
 }

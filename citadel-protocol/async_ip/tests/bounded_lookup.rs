@@ -11,6 +11,8 @@ use tokio::net::TcpListener;
 /// Serves one connection: reads the request, then writes `head` and, when `endless`, body
 /// bytes until the client hangs up.
 async fn serve_once(head: &'static str, endless: bool) -> String {
+    // The lookups are plain HTTP, so any provider will do; reqwest needs one installed.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());
     let _server = tokio::spawn(async move {

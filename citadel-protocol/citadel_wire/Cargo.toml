@@ -24,7 +24,6 @@ std = [
     "netbeam/std",
     "citadel_io/std",
     "openssl/default",
-    "quinn/default",
     "serde/std",
     "async_ip/std",
 ]
@@ -52,13 +51,22 @@ rustls = { workspace = true }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 socket2 = { workspace = true, features = ["all"] }
 if-addrs = { workspace = true }
-quinn = { workspace = true, features = ["rustls"] }
+# quinn's defaults minus ring: its TLS and its own HMACs (reset and retry tokens) on aws-lc-rs.
+quinn = { workspace = true, features = ["rustls-aws-lc-rs", "aws-lc-rs", "log", "runtime-tokio", "bloom", "platform-verifier"] }
+# The provider every QUIC/TLS config here is built with (standard/pq_tls.rs). Native only: the
+# wasm32 build compiles rustls for its types and links no provider.
+rustls = { workspace = true, features = ["aws_lc_rs", "std", "logging"] }
 openssl = { workspace = true }
 rustls-native-certs = { workspace = true }
+# pq_tls::third_party_client: Mozilla's roots for HTTPS to third-party hosts.
+webpki-roots = "1"
+# The external IP lookup's client (standard/external_ip.rs), on pq_tls::third_party_client.
+reqwest = { workspace = true, features = ["rustls-tls-webpki-roots-no-provider"] }
 igd-next = { workspace = true, features = ["aio_tokio"] }
 stun = { workspace = true }
 str0m = { workspace = true, features = ["openssl-dimpl"] }
-rcgen = { workspace = true, features = ["pem", "crypto", "ring"] }
+# `aws_lc_rs_unstable`: ML-DSA certificates (pq_tls::ml_dsa_self_signed).
+rcgen = { workspace = true, features = ["pem", "crypto", "aws_lc_rs_unstable"] }
 tokio-rustls = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]

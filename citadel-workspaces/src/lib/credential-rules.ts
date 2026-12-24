@@ -47,6 +47,21 @@ export function validateUsername(username: string): string | null {
   return null;
 }
 
+/**
+ * Whitespace, control and format characters (bidi overrides, zero-width joiners). The
+ * registration rule refuses only the ASCII space; these would let a link render one username
+ * while naming another.
+ */
+const INVISIBLE_OR_CONTROL: RegExp = /[\s\p{Cc}\p{Cf}]/u;
+
+/**
+ * Whether `username` may name an account in a link (an account link, a wake notice): a valid
+ * username with nothing in it a person could not see.
+ */
+export function isLinkableUsername(username: string): boolean {
+  return validateUsername(username) === null && !INVISIBLE_OR_CONTROL.test(username);
+}
+
 export function validatePassword(password: string): string | null {
   const { min, max } = CREDENTIAL_LIMITS.password;
   const len: number = byteLength(password);

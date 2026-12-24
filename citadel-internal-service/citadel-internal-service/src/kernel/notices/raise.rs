@@ -4,6 +4,7 @@
 
 use super::decide::{decide, NoticeContext, NoticeSource};
 use super::names::named;
+use super::wake::with_text;
 use crate::kernel::conversations::engine::{preferences, store};
 use crate::kernel::conversations::kv::KvResult;
 use crate::kernel::conversations::ConversationIo;
@@ -67,6 +68,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         let this = self.clone();
         crate::rt::spawn(async move {
             let source = named(&this, cid, source).await;
+            let source = with_text(&this, cid, source).await;
             if let Some(ctx) = this.notice_context(cid, focused).await {
                 if let Some(notice) = decide(&source, &ctx) {
                     this.notices.send_notice(&notice);

@@ -43,8 +43,10 @@ pub(crate) mod oauth_store;
 mod records;
 mod roles_store;
 pub(crate) mod secure_links_guests;
+pub(crate) mod secure_links_purge;
 pub(crate) mod secure_links_store;
 pub(crate) mod upload_staging;
+pub(crate) mod wake_notices_store;
 #[cfg(test)]
 mod workspace_turn_failure_tests;
 pub(crate) mod workspace_turn_store;

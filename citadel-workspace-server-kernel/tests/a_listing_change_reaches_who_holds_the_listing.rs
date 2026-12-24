@@ -12,7 +12,7 @@ use citadel_sdk::prelude::device_cert::FIRST_DEVICE;
 use citadel_workspace_server_kernel::kernel::mailbox::{
     answer, session_device, KernelMailbox, SessionMailbox,
 };
-use mailbox_support::{key, Recording, QUOTA};
+use mailbox_support::{key, server_identity, Recording, QUOTA};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,7 +30,12 @@ const PHONE: [u8; 16] = [7; 16];
 
 fn mailbox() -> KernelMailbox {
     let keys = mailbox_support::identities::published_for(&[ALICE, BOB]);
-    KernelMailbox::new(Arc::new(Recording::new(QUOTA)), LIMITS, keys)
+    KernelMailbox::new(
+        Arc::new(Recording::new(QUOTA)),
+        LIMITS,
+        keys,
+        server_identity(),
+    )
 }
 
 async fn call(session: &SessionMailbox, op: Op) -> Result<Answer, Refusal> {

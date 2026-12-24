@@ -152,8 +152,19 @@ pub fn ensure_bytes(fixture: Fixture) -> Result<Option<Vec<u8>>, FixtureError> {
     }
 }
 
+/// The fixture host is a third party's, so the process default's groups (`pq_tls::third_party`):
+/// ureq has no provider of its own here, ring being compiled nowhere.
 fn download(url: &str) -> Result<Vec<u8>, FixtureError> {
-    let response = ureq::get(url)
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::Rustls)
+        .unversioned_rustls_crypto_provider(citadel_wire::pq_tls::third_party())
+        .build();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(tls)
+        .build()
+        .new_agent();
+    let response = agent
+        .get(url)
         .call()
         .map_err(|err| FixtureError::Http(err.to_string()))?;
     let mut bytes = Vec::new();

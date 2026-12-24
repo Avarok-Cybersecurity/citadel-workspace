@@ -63,8 +63,14 @@ export class WebPushNotify {
     this.io = io;
   }
 
-  /** `target`: `{ endpoint, p256dh, auth, topic }`. `notice`: the sealed notice's bytes. */
-  async notify(target, notice) {
+  /**
+   * `target`: `{ endpoint, p256dh, auth }`. `notice`: the sealed notice's bytes. `urgency`: RFC 8030
+   * §5.3's "normal" or "high". `topic`: the push service replaces an undelivered push of the same
+   * topic with this one, or null for a push nothing replaces.
+   */
+  async notify(target, notice, { urgency, topic }) {
+    if (urgency !== "normal" && urgency !== "high") throw new Error(`a push's urgency is "normal" or "high", not ${String(urgency)}`);
+    if (topic !== null && typeof topic !== "string") throw new Error("a push's topic is a string or null");
     const { subtle, nowMs, randomBytes } = this.io;
     const pair = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
     const publicKey = new Uint8Array(await subtle.exportKey("raw", pair.publicKey));
@@ -84,9 +90,8 @@ export class WebPushNotify {
           "content-encoding": "aes128gcm",
           "content-type": "application/octet-stream",
           ttl: String(this.ttlSeconds),
-          urgency: "high",
-          // One topic per device: the push service replaces an undelivered push with the newer one.
-          topic: target.topic,
+          urgency,
+          ...(topic === null ? {} : { topic }),
         },
         body,
       });

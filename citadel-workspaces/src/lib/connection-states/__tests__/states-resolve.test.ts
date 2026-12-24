@@ -5,7 +5,7 @@ import { agentPill, loopbackAskable } from '../agent-pill';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { agentOutdated, type OutdatedInputs } from '../outdated';
 
-const BASE: ProblemSignals = { transport: 'loopback', loopback: 'granted', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null };
+const BASE: ProblemSignals = { transport: 'loopback', loopback: 'granted', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null, browserKex: 'unknown' };
 const kindOf = (over: Partial<ProblemSignals>): string => resolveConnectionState({ ...BASE, ...over }).kind;
 const BEHIND: ProblemSignals['outdated'] = { kind: 'agent-behind', installed: '0.8.7', required: '0.9.2', types: null, selfUpdate: true, downloadUrl: 'https://example.invalid/x' };
 
@@ -22,6 +22,16 @@ describe('the dialog state', () => {
     expect(kindOf({ transport: 'worker' })).toBe('in-page-stopped');
     expect(kindOf({ recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('menu-bar-recovery');
     expect(kindOf({ recovery: 'needed', loopback: 'denied' })).toBe('permission-denied');
+    expect(kindOf({ browserKex: 'classical', recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('browser-too-old');
+    expect(kindOf({ browserKex: 'classical', transport: 'worker' })).toBe('in-page-stopped');
+    expect(kindOf({ browserKex: 'post-quantum' })).toBe('not-reachable');
+  });
+
+  it('for a browser without post-quantum key exchange: update it, and the in-page agent behind Other options', () => {
+    const entry: ConnectionStateEntry = resolveConnectionState({ ...BASE, browserKex: 'classical' });
+    expect(entry.title).toBe(AGENT_SETUP_COPY.browserTooOld.title);
+    expect(entry.primary).toEqual({ kind: 'reload', label: AGENT_SETUP_COPY.browserTooOld.reload });
+    expect(entry.collapsed?.kind).toBe('use-browser');
   });
 
   it('for a known agent this page could not reach: the menu bar, Try again, and the takeover only behind Other options', () => {

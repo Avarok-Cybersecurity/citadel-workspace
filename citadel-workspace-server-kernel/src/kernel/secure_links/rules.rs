@@ -235,7 +235,7 @@ fn validate_names(names: &[String]) -> Result<(), String> {
     names.iter().try_for_each(|name| validate_name(name))
 }
 
-fn validate_name(name: &str) -> Result<(), String> {
+pub(crate) fn validate_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.chars().count() > MAX_NAME_CHARS
         || name.chars().any(char::is_control)

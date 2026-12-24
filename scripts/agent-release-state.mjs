@@ -5,6 +5,7 @@
 //   node scripts/agent-release-state.mjs            report only
 //   node scripts/agent-release-state.mjs --pr       fail on needs-bump (a PR must bump the version);
 //                                                   also judged against its version's unreleased tag
+//   node scripts/agent-release-state.mjs --inputs   print AGENT_INPUTS as JSON; asks nothing
 //
 // Needs the agent-v* tags (CI checks out with fetch-depth 0, tags included) and the published
 // releases, read with `gh api`: GH_TOKEN and GITHUB_REPOSITORY are required. CI passes the run's;
@@ -27,6 +28,10 @@ const MANIFEST = "citadel-workspace-internal-service/Cargo.toml";
 // what people download. Named here: the hooks run this check on a change to a path it names.
 export const AGENT_INPUTS = [
   "citadel-workspace-internal-service",
+  // The repository's root crates it compiles. check-wasm-source-lists-are-complete.mjs holds this
+  // list to `cargo tree` for the native agent, so a crate it gains cannot go unnamed here.
+  "citadel-workspace-types",
+  "citadel-support-signature",
   // The agent's source, ILM inside it, and the citadel-protocol/ crates it compiles.
   ...listedPaths("scripts/agent-source-trees.txt").map((path) => posix.join("citadel-internal-service", path)),
   "Cargo.toml",
@@ -55,6 +60,12 @@ export const AGENT_INPUTS = [
   ".github/actions/sign-agent-release",
   "tools/release-sign",
 ];
+
+// The list alone, for check-wasm-source-lists-are-complete.mjs: before any git or GitHub call.
+if (process.argv.includes("--inputs")) {
+  console.log(JSON.stringify(AGENT_INPUTS));
+  process.exit(0);
+}
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 

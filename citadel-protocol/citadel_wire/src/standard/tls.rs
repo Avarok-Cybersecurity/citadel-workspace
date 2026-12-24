@@ -108,7 +108,7 @@ pub fn cert_vec_to_secure_client_config(
         root_store.add(cert.clone())?;
     }
 
-    Ok(crate::quic::secure::client_config(root_store))
+    Ok(crate::quic::secure::client_config(root_store)?)
 }
 
 pub async fn create_client_config<T: AsRef<[u8]>>(
@@ -144,17 +144,17 @@ pub fn create_server_self_signed_config() -> Result<TLSQUICInterop, anyhow::Erro
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::ServerConfig as RustlsServerConfig;
 
+/// The server's TCP TLS listener: only our clients reach it, so it admits
+/// `pq_tls::OURS_LISTENER`.
 fn create_rustls_config_from_keys(
     cert_chain: Vec<CertificateDer<'static>>,
     key_der: PrivateKeyDer<'static>,
 ) -> Result<RustlsServerConfig, anyhow::Error> {
-    // Create a new RustlsServerConfig
-    let rustls_config =
-        RustlsServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
-            .with_no_client_auth()
-            .with_single_cert(cert_chain, key_der)?;
-
-    Ok(rustls_config)
+    Ok(crate::pq_tls::server_config(
+        crate::pq_tls::ours_listener(),
+        cert_chain,
+        key_der,
+    )?)
 }
 
 pub fn create_server_config(

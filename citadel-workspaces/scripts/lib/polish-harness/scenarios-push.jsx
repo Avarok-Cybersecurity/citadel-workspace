@@ -3,11 +3,21 @@ import { PushNotificationsSection } from '@/components/settings/PushNotification
 
 const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/harness', p256dh: Uint8Array.of(4), auth: Uint8Array.of(1) };
 
+/** The browser's lifecycle records (lib/push/lifecycle-store.ts), in memory: what lifecycle-idb.ts keeps in IndexedDB. */
+function memoryLifecycle() {
+  let list = [];
+  return {
+    update: async (change) => { list = change(list); return list; },
+    rememberServerKey: async () => undefined,
+    takeResubscribed: async () => false,
+  };
+}
+
 /**
  * A device whose browser support, server key and registration answer as the scenario says.
  * @param {{ support?: import('@/lib/push/support').PushSupport, key?: import('@/lib/push/server-answers').PushAnswer, register?: 'registered' | 'fails' }} answers
  */
-function device({ support = { kind: 'supported' }, key = { kind: 'key', applicationServerKey: 'BAEC' }, register = 'registered' }) {
+function device({ support = { kind: 'supported' }, key = { kind: 'key', applicationServerKey: 'BAEC', wakeVerifyingKey: null }, register = 'registered' }) {
   let current = null;
   return {
     support: () => support,
@@ -18,6 +28,9 @@ function device({ support = { kind: 'supported' }, key = { kind: 'key', applicat
     deviceId: async () => '0123456789abcdef0123456789abcdef',
     certificate: async () => ({ deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' }),
     wakeKey: async () => new Uint8Array(1184),
+    trust: async () => undefined,
+    forget: async () => undefined,
+    lifecycle: memoryLifecycle(),
     server: {
       ask: async (_cid, request) => {
         if (request === 'GetPushKey') return key;

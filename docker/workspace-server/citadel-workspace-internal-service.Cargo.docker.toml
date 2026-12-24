@@ -72,6 +72,8 @@ getrandom = "0.3"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-no-provider"] }
+# agent_tls.rs: the groups of every TLS link the agent serves or dials (citadel_wire::pq_tls).
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
 
 # The Windows tray icon and its supporting Win32 calls (src/windows_shell). Windows only: the
 # Mac has its own menu-bar app (apps/macos-agent) and Linux has a launcher, so neither links these.

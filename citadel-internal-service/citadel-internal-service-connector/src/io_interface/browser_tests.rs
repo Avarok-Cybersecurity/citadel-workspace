@@ -80,5 +80,5 @@ async fn both_members_reach_the_kernel_with_their_origins() {
 /// This workspace's one TLS provider (its rustls has the ring feature alone); the shipped agent
 /// passes its own (citadel-workspace-internal-service/src/agent_tls.rs).
 fn ring() -> std::sync::Arc<tokio_rustls::rustls::crypto::CryptoProvider> {
-    std::sync::Arc::new(tokio_rustls::rustls::crypto::ring::default_provider())
+    std::sync::Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider())
 }
