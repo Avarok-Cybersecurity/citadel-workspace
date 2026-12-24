@@ -1,0 +1,36 @@
+{
+  "about": "The `vpn` cargo feature's graph check (ci/vpn-build-flag.mjs graph; docs/plans/vpn/09-build-flag.md \u00a79.4). vpnCrates: the crates no build without the feature may contain, in this workspace or any that uses this SDK (scripts/vpn-build-flag.json reads this list). Per workspace: declares = exactly the members whose Cargo.toml declares `vpn` (the check fails both ways; the legs run over these); vpnOnly = members that are VPN code whatever the feature (the pure crate, the helper), left out of the off graph; requireWhenOn = crates that must be in the graph with every declarer's `vpn` on (the OS device crate and tun-rs, native only); forbidAlways = crates that must never be in this target's graph. A workspace may be listed once per target; `run` uses its first entry.",
+  "root": "..",
+  "vpnCrates": [
+    "citadel_vpn",
+    "citadel_tun",
+    "tun-rs"
+  ],
+  "workspaces": [
+    {
+      "dir": ".",
+      "target": "all",
+      "declares": [],
+      "vpnOnly": [],
+      "requireWhenOn": [
+        "citadel_vpn",
+        "citadel_tun",
+        "tun-rs"
+      ],
+      "forbidAlways": []
+    },
+    {
+      "dir": ".",
+      "target": "wasm32-unknown-unknown",
+      "declares": [],
+      "vpnOnly": [],
+      "requireWhenOn": [
+        "citadel_vpn"
+      ],
+      "forbidAlways": [
+        "citadel_tun",
+        "tun-rs"
+      ]
+    }
+  ]
+}

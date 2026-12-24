@@ -18,6 +18,7 @@ import { defaultThemeColor, firstPaintHtml } from "./src/build/first-paint-html"
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
 import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
+import { VPN_FLAG_ENV, vpnFlag } from "./scripts/vpn-flag.mjs";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { PRECACHE_MANIFEST_FILE, precacheManifest } from "./src/build/precache-manifest";
 import { createRequire } from "node:module";
@@ -177,7 +178,7 @@ const DEV_PAGE_META: PageMetaValues = { 'citadel-tenant-domain': 'work.avarok.ne
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   return {
-    define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ) },
+    define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ), __VPN__: JSON.stringify(vpnFlag(process.env[VPN_FLAG_ENV])) },
     plugins: [
       react(),
       // The theme and root font size the page paints in before the bundle runs (lib/first-paint-defaults.ts).

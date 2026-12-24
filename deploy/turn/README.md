@@ -242,7 +242,10 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   of 1250. Playwright's WebKit (it has `datagrams.createWritable()`, not `datagrams.writable`)
   reports 65535, also carries 1200 and none of 1250, and lost 3 of 1,000 at 200 to 1200 bytes, all
   in the first 200 ms of one 1150-byte run of three. Plan on a fixed 1200, never on what a browser
-  reports. Firefox is not measured yet.
+  reports. Firefox is not measured yet: `.github/workflows/wt-datagram-browsers.yml` measures it, with
+  Chromium and WebKit, from GitHub's runners (`deploy/wt-edge/browser-datagrams.mjs`, the same 400
+  datagrams with no settle; it fails a leg that loses over 1% at 1200 bytes or under). Its first run
+  that passes the Firefox leg is to be cited here; until then the SDK keeps Firefox on the reliable path.
 
 - **Datagram pairs:** a session to `/p/<token>` is one side of a pair of two members' sessions, and
   each datagram it sends goes, as it came, to the other side's session only: one in, at most one

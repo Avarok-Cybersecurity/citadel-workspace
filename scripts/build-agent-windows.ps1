@@ -20,8 +20,14 @@ foreach ($mode in @($null, '--cflags', '--cxxflags')) {
   Set-Item -Path "env:$name" -Value $value
 }
 
-cargo build --release --target $Target -p citadel-workspace-internal-service --bin citadel-workspace-internal-service --features vendored,self-update,native-dialogs
+$features = 'vendored,self-update,native-dialogs'
+cargo build --release --target $Target -p citadel-workspace-internal-service --bin citadel-workspace-internal-service --features $features
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 node scripts/check-no-home-paths-shipped.mjs "target/$Target/release/citadel-workspace-internal-service.exe"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# The VPN code is in the binary exactly when the build turned `vpn` on (docs/plans/vpn/09-build-flag.md
+# section 9.4): citadel_proto's VPN_MARKER is compiled in with the feature and nowhere else.
+node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with $features "target/$Target/release/citadel-workspace-internal-service.exe"
 exit $LASTEXITCODE
