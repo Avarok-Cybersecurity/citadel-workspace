@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Avarok-Cybersecurity/avarok-map/main/schema/project-manifest.schema.json",
+  "name": "Citadel Workspace",
+  "category": "security",
+  "headline": "A post-quantum, peer-to-peer collaborative workspace",
+  "logo": "assets/brand/favicon-ondark.svg",
+  "site": "https://work.avarok.net"
+}
