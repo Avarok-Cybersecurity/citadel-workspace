@@ -2,6 +2,7 @@
  * The VPN proof's fields of inventory.json (docs/plans/vpn/14 §14.3; README.md "VPN proof"):
  *
  *   "vpn_proof_server": "<host>:<port>"   the staging workspace server, or "unset"
+ *   "vpn_proof_window": { "from": "HH:MM", "to": "HH:MM" }   UTC; the only hours the run may start
  *   servers[].vpn_proof: false | { "role": "exit", "port": <udp>, "uplink": "<device>" }
  *                              | { "role": "relay", "port": <udp> }
  *
@@ -57,6 +58,7 @@ export function readVpnProof(inventory) {
   }
   const roles = inventory.servers.filter((s) => s.vpn_proof).map((s) => s.vpn_proof.role).sort();
   if (roles.length > 0 && roles.join() !== "exit,relay") throw new Error("inventory: a VPN proof has one exit and one relay");
+  readWindow(inventory);
   const server = inventory.vpn_proof_server;
   if (server !== "unset" && !(SERVER.test(server ?? "") && Number(server.split(":").pop()) <= 65535)) {
     throw new Error('inventory: vpn_proof_server is "<host>:<port>" or "unset"');
@@ -78,4 +80,43 @@ export function proofServers(inventory) {
     return { ...s, ...s.vpn_proof, username, peers: [...all.filter((u) => u !== username), VPN_PROOF.macAccount] };
   };
   return { exit: of("exit"), relay: of("relay"), workspaceServer: inventory.vpn_proof_server };
+}
+
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const minutes = (t) => {
+  const m = TIME.exec(t ?? "");
+  if (!m) throw new Error(`inventory: ${JSON.stringify(t)} is not HH:MM`);
+  return Number(m[1]) * 60 + Number(m[2]);
+};
+const DAY = 24 * 60;
+
+/**
+ * The quiet window (UTC) as `{from, to}` in minutes of the day, refused when it is shorter than
+ * VPN_PROOF.minWindowMinutes, crosses midnight, or comes within VPN_PROOF.clearMinutes of a proof
+ * server's upgrade or reboot hour: those restart or reboot what the proof is a guest beside.
+ */
+export function readWindow(inventory) {
+  const w = inventory.vpn_proof_window;
+  if (w === null || typeof w !== "object" || Object.keys(w).sort().join() !== "from,to") {
+    throw new Error('inventory: vpn_proof_window is { "from": "HH:MM", "to": "HH:MM" } (UTC)');
+  }
+  const [from, to] = [minutes(w.from), minutes(w.to)];
+  if (to - from < VPN_PROOF.minWindowMinutes) throw new Error(`inventory: vpn_proof_window is at least ${VPN_PROOF.minWindowMinutes} minutes, within one UTC day`);
+  for (const s of inventory.servers.filter((x) => x.vpn_proof)) {
+    for (const field of ["upgrade_at", "reboot_at"]) {
+      const at = minutes(s[field]);
+      const gap = Math.min(...[from, to].map((edge) => Math.min(Math.abs(at - edge), DAY - Math.abs(at - edge))));
+      if ((at >= from && at <= to) || gap < VPN_PROOF.clearMinutes) {
+        throw new Error(`inventory: vpn_proof_window comes within ${VPN_PROOF.clearMinutes} minutes of ${s.id}'s ${field} (${s[field]})`);
+      }
+    }
+  }
+  return { from, to };
+}
+
+/** Whether `now` (a Date) falls inside the window, by UTC clock. */
+export function insideWindow(inventory, now) {
+  const { from, to } = readWindow(inventory);
+  const at = now.getUTCHours() * 60 + now.getUTCMinutes();
+  return at >= from && at < to;
 }

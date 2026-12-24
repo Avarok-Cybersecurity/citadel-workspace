@@ -69,6 +69,8 @@ export const VPN_PROOF = {
   user: "citadel-vpn-proof",
   unit: "citadel-vpn-proof",
   binary: "/usr/local/bin/citadel-vpn-proof-agent",
+  lib: "/usr/local/lib/citadel-vpn-proof",
+  recordDir: "/var/lib/citadel-vpn-proof-setup",
   device: "cvpnproof0",
   table: "citadel_vpn_proof",
   comment: "citadel-vpn-proof",
@@ -83,6 +85,15 @@ export const VPN_PROOF = {
   tasksMax: 512,
   dropMinutes: 5,
   macAccount: "vpnproof-mac",
+  // The run's clearance from each proof server's upgrade and reboot hours (inventory.json), the
+  // shortest window it may be given, and how often the run probes the relays while it lasts.
+  clearMinutes: 60,
+  minWindowMinutes: 60,
+  watchSeconds: 30,
+  cpuStopPercent: 70,
+  // citadel_tun's tun_profile_bench (docs/plans/vpn/14 §14.5): its own device and subnet, and a
+  // run of at most a minute.
+  bench: { device: "citunb0", subnet: "10.97.0", maxSeconds: 60 },
   // The agent's required launch settings (citadel-workspace-internal-service --help), headless:
   // its control socket on loopback, plain ws, never offered to a browser. STUN and the tenant
   // host suffix are staging's (deploy/profiles/staging.toml), read by render-vpn-proof.mjs.

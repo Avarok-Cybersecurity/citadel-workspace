@@ -14,6 +14,7 @@ export const proofInventory = () => ({
   wt_status_url: "https://work.example.net/api/wt-edge-status",
   wt_pair_usage_url: "https://work.example.net/api/wt-pair-usage",
   vpn_proof_server: "proof.staging.example.net:12349",
+  vpn_proof_window: { from: "04:00", to: "06:00" },
   servers: [
     {
       id: "turn1", host: "turn1.example.net", label: "Relay 1", region: "Test", country: "US", priority: 0,

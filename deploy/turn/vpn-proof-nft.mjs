@@ -100,7 +100,11 @@ export function proofTable(entry, servers) {
  */
 export function turnRules(entry) {
   const tag = `comment "${VPN_PROOF.comment}"`;
-  const rules = [`insert rule inet turn input udp dport ${entry.port} accept ${tag}`];
+  // The bench's device delivers its own datagrams to a local socket (tun_profile_bench).
+  const rules = [
+    `insert rule inet turn input udp dport ${entry.port} accept ${tag}`,
+    `insert rule inet turn input iifname "${device(VPN_PROOF.bench.device)}" ip saddr ${VPN_PROOF.bench.subnet}.0/24 accept ${tag}`,
+  ];
   if (entry.role === "exit") {
     const [dev, up] = [device(VPN_PROOF.device), device(entry.uplink)];
     rules.push(

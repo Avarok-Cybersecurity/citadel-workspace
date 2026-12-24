@@ -4,5 +4,7 @@
   "tag": "unpinned",
   "asset": "citadel-vpn-proof-agent-x86_64-linux",
   "features": "vendored,vpn",
-  "sha256": "unpinned"
+  "sha256": "unpinned",
+  "bench_asset": "tun_profile_bench-x86_64-linux",
+  "bench_sha256": "unpinned"
 }

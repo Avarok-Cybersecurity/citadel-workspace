@@ -44,16 +44,22 @@ jobs:
         run: |
           node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with "$(jq -r .features deploy/turn/vpn-proof-release.json)" \
             target/x86_64-unknown-linux-gnu/release/citadel-workspace-internal-service
+      # The I/O profile benchmark of §14.5, from the SDK's own cargo workspace.
+      - name: Build the benchmark
+        working-directory: citadel-protocol
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p citadel_tun --example tun_profile_bench
       - name: Package
         run: |
           set -euo pipefail
-          asset="$(jq -r .asset deploy/turn/vpn-proof-release.json)"
           out="$RUNNER_TEMP/dist"
           mkdir -p "$out"
+          asset="$(jq -r .asset deploy/turn/vpn-proof-release.json)"
+          bench="$(jq -r .bench_asset deploy/turn/vpn-proof-release.json)"
           cp target/x86_64-unknown-linux-gnu/release/citadel-workspace-internal-service "$out/$asset"
+          cp citadel-protocol/target/x86_64-unknown-linux-gnu/release/examples/tun_profile_bench "$out/$bench"
           "$out/$asset" --version
-          (cd "$out" && sha256sum "$asset" > "$asset.sha256")
-          cat "$out/$asset.sha256"
+          (cd "$out" && sha256sum "$asset" > "$asset.sha256" && sha256sum "$bench" > "$bench.sha256")
+          cat "$out"/*.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: citadel-vpn-proof-agent-x86_64-linux
@@ -76,10 +82,12 @@ jobs:
           path: dist
       - name: Check the checksum
         working-directory: dist
-        run: sha256sum --check citadel-vpn-proof-agent-x86_64-linux.sha256
+        run: sha256sum --check citadel-vpn-proof-agent-x86_64-linux.sha256 tun_profile_bench-x86_64-linux.sha256
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/citadel-vpn-proof-agent-x86_64-linux
+          subject-path: |
+            dist/citadel-vpn-proof-agent-x86_64-linux
+            dist/tun_profile_bench-x86_64-linux
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,5 +99,6 @@ jobs:
             exit 1
           fi
           gh release create "$tag" dist/citadel-vpn-proof-agent-x86_64-linux dist/citadel-vpn-proof-agent-x86_64-linux.sha256 \
+            dist/tun_profile_bench-x86_64-linux dist/tun_profile_bench-x86_64-linux.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VPN proof agent $tag" --latest=false --prerelease \
-            --notes "The agent with the vpn feature for the pre-deploy VPN proof only (deploy/turn/README.md \"VPN proof\"), built by vpn-proof-release.yml from $GITHUB_SHA. Pin in deploy/turn/vpn-proof-release.json: tag $tag, sha256 $(cut -d' ' -f1 dist/citadel-vpn-proof-agent-x86_64-linux.sha256)."
+            --notes "The agent with the vpn feature for the pre-deploy VPN proof only (deploy/turn/README.md \"VPN proof\"), built by vpn-proof-release.yml from $GITHUB_SHA. Pin in deploy/turn/vpn-proof-release.json: tag $tag, sha256 $(cut -d' ' -f1 dist/citadel-vpn-proof-agent-x86_64-linux.sha256), bench_sha256 $(cut -d' ' -f1 dist/tun_profile_bench-x86_64-linux.sha256)."

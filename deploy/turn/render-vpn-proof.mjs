@@ -144,8 +144,9 @@ V6_GUARD_TABLE=${V6_GUARD_TABLE}
 COMMENT=${VPN_PROOF.comment}
 DROP_MINUTES=${VPN_PROOF.dropMinutes}
 PROC_SYS=/proc/sys
-LIB=/usr/local/lib/citadel-vpn-proof
-RECORD_DIR=/var/lib/citadel-vpn-proof-setup
+LIB=${VPN_PROOF.lib}
+RECORD_DIR=${VPN_PROOF.recordDir}
+BENCH_DEVICE=${VPN_PROOF.bench.device}
 `;
 
 /** Every file the proof gives `id`, by the name setup.sh stages it under. */

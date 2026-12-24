@@ -35,17 +35,31 @@ REPO=Avarok-Cybersecurity/citadel-workspace
 # shellcheck source=login.sh
 . ./login.sh
 
+# No relay set-up or reboot while the VPN proof is a guest here: coturn's firewall begins with a
+# flush, which would take the proof's rules out mid-run, and a reboot resets its switches.
+proof_installed() {
+  local marks status=0
+  marks="$(node --input-type=module -e 'import { VPN_PROOF as p } from "./limits.mjs"; console.log(`test -e /etc/systemd/system/${p.unit}.service || test -e ${p.recordDir}`)')"
+  fresh "$marks" || status=$?
+  case "$status" in 0) return 0 ;; 1) return 1 ;; *) fail "could not ask $ID whether the VPN proof is installed (ssh said $status)" ;; esac
+}
+case "$2" in
+  relay | wt | reboot)
+    if [ -z "$DRY_RUN" ] && proof_installed; then fail "the VPN proof is installed on $ID: no $2 until ./setup.sh $ID vpn-proof --remove (README.md \"VPN proof\")"; fi ;;
+esac
+
 LOCAL="$(mktemp -d)"
 HELD=""
 cleanup() { [ -z "$HELD" ] || ssh -o ControlPath="$HELD" -O exit "$LOGIN" 2>/dev/null || true; rm -rf "$LOCAL"; }
 trap cleanup EXIT
 
 # A binary as CI built it: the hash <record> pins, and GitHub's attestation that CI built it.
+# <prefix> picks a second asset of the same release (bench_: bench_asset, bench_sha256).
 fetch_pinned() {
-  local record="$1" dest="$2" sha asset
+  local record="$1" dest="$2" prefix="${3:-}" sha asset
   pin() { node -p 'require(process.argv[1])[process.argv[2]]' "./$record" "$1"; }
-  sha="$(pin sha256)"
-  asset="$(pin asset)"
+  sha="$(pin "${prefix}sha256")"
+  asset="$(pin "${prefix}asset")"
   [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || fail "$record pins no sha256 ($sha): release it first"
   gh release download "$(pin tag)" --repo "$REPO" --pattern "$asset" --dir "$LOCAL/pinned"
   [ "$(openssl dgst -sha256 -r "$LOCAL/pinned/$asset" | cut -d' ' -f1)" = "$sha" ] || fail "$asset is not the pinned build"
@@ -61,6 +75,7 @@ stage_proof() {
   cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
   if [ -z "$REMOVE" ]; then
     fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent
+    fetch_pinned vpn-proof-release.json tun_profile_bench bench_
     if [ -z "$DRY_RUN" ]; then
       local name
       name="VPN_PROOF_PASSWORD_$(printf '%s' "$ID" | tr '[:lower:]' '[:upper:]')"

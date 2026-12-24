@@ -2,7 +2,7 @@
  * A relay's commands, for running install-vpn-proof.sh's and setup.sh's dry runs here. Each stub
  * answers the read-only questions those scripts ask and FAILS, logging MUTATION, on anything that
  * would change a host: the point of the tests that use it is that a dry run asks and never acts.
- * Mocked because these are the host's own I/O (nft, ip, systemctl, ss, getent, ssh) and a real
+ * Mocked because these are the host's own I/O (nft, ip, systemctl, ss, getent, ssh, gh) and a real
  * one needs root on a Linux relay; everything the scripts decide runs for real.
  */
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -33,6 +33,8 @@ esac`,
   is-active) exit 1 ;;
   *) mutation ;;
 esac`,
+  // setup.sh's release download: anything past the guard ends here.
+  gh: "mutation",
   // setup.sh's login: answers only the proof-installed question.
   ssh: `last="\${!#}"
 case "$last" in

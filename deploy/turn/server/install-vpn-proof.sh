@@ -27,7 +27,7 @@ ENV=vpn-proof.env
 grep -qvE '^(#.*|[A-Z][A-Z0-9_]*=[A-Za-z0-9_./:-]*)$' "$ENV" && fail "$ENV holds a line that is not NAME=value"
 # shellcheck source=/dev/null
 . "./$ENV"
-for name in ROLE PORT DEVICE UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS LIB RECORD_DIR; do
+for name in ROLE PORT DEVICE UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS LIB RECORD_DIR BENCH_DEVICE; do
   [ -n "${!name:-}" ] || fail "$ENV sets no $name"
 done
 [ "$ROLE" = relay ] || [ -n "$UPLINK" ] || fail "an exit's $ENV names its UPLINK"
@@ -53,6 +53,7 @@ revert_network() {
   if systemctl cat "$UNIT" >/dev/null 2>&1; then act systemctl stop "$UNIT"; fi
   untag
   drop_table "$TABLE"
+  if ip link show dev "$BENCH_DEVICE" >/dev/null 2>&1; then act ip link delete dev "$BENCH_DEVICE"; fi
   if [ "$ROLE" = exit ]; then
     drop_table "$AGENT_TABLE"
     drop_table "$V6_GUARD_TABLE"
@@ -104,6 +105,12 @@ else
   fail "no citadel-vpn-proof-agent beside this script: setup.sh brings it"
 fi
 if [ "$(readlink "$BINARY" || true)" != "$HOME_OF/citadel-vpn-proof-agent" ]; then act ln -sfn "$HOME_OF/citadel-vpn-proof-agent" "$BINARY"; RESTART=yes; fi
+# The benchmark (docs/plans/vpn/14 §14.5), pinned the same way, beside the proof's scripts.
+BENCH_SHA256="$(pin bench_sha256)"
+if [ -e tun_profile_bench ]; then
+  got="$(openssl dgst -sha256 -r tun_profile_bench | cut -d' ' -f1)"
+  [ "$got" = "$BENCH_SHA256" ] || fail "tun_profile_bench is $got, not the pinned $BENCH_SHA256"
+fi
 
 say "its user and its files"
 getent passwd "$USER_NAME" >/dev/null 2>&1 || act useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$USER_NAME"
@@ -121,6 +128,7 @@ if put "$UNIT.service" "/etc/systemd/system/$UNIT.service" 644 root; then RESTAR
 for file in install-vpn-proof.sh vpn-proof-sysctl.sh put.sh "$ENV" vpn-proof.nft vpn-proof-turn.nft vpn-proof-v6-guard.nft; do
   if [ -e "$file" ]; then put "$file" "$LIB/$file" 644 root || true; fi
 done
+if [ -e tun_profile_bench ]; then put tun_profile_bench "$LIB/tun_profile_bench" 700 root || true; fi
 
 if [ "$ROLE" = exit ]; then
   say "the forwarding switches, recorded before anything changes"
