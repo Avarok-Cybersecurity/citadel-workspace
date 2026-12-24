@@ -1,7 +1,10 @@
 # 17. Decisions for the owner
 
-Twelve questions. Each has the options and a recommendation. Nothing is built until these are
-answered; the ones that block phase 1 are marked.
+Twelve questions, each with its options and the recommendation that was made.
+
+**Outcome, 2026-12-24: the owner approved all twelve, with one change.** Numbers 1 to 10 and 12
+stand as recommended. Number 11 was changed: WebTransport datagrams go first. Everything ships in
+one integration pull request, 564. The questions are kept as they were asked.
 
 ## Already settled during planning
 
@@ -122,6 +125,12 @@ Not used today ([15](15-webtransport-datagrams.md)).
   the edge as a relay for peers. **Recommended.**
 - B. Before VPN. It would delay phase 1 without being needed for it.
 - C. Not at all.
+
+**Outcome: changed to B, and further.** WebTransport datagrams go first, ahead of the rest, and
+replace the current path for unreliable traffic. Once the measurements pass, the datagram path
+ships on by default, with the current path as its fallback. For datagrams this supersedes the
+earlier decision that member traffic over WebTransport stays off. VPN-tagged traffic over our own
+relay still stays off unless an admin allows it (decision 8).
 
 ## 12. Small defaults
 

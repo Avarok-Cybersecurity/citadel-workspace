@@ -95,8 +95,9 @@ Neither is needed for phase 1 of VPN, which runs from the installed agent over Q
 remove the need for the reliable fallback of [04](04-data-path.md) section 4.6 wherever
 WebTransport reaches.
 
-Recommended: a follow-up track after phase 1, starting with the measurement the edge's notes ask
-for. Decision 11.
+The recommendation was a follow-up track after phase 1. **The owner decided otherwise (decision
+11): this goes first.** WebTransport datagrams replace the current path for unreliable traffic,
+on by default once the measurements pass, with the current path as the fallback.
 
 ## 15.5 Measured since, and the shape of the edge relay
 
@@ -120,4 +121,4 @@ The relay between two members, as agreed with that lane:
 | Budget | one fixed constant for this path, end to end. Each session proves it: a full-size keep-alive must be answered by the partner before the path counts as up, so a browser that starts enforcing its stated limit cannot pass small datagrams and silently lose large ones |
 | Limits | its own admission pool; a byte bucket per session and direction that drops rather than delays; explicit settings for pair wait, pair idle and maximum lifetime; renewal by a fresh token for the same side |
 | In the SDK | one more datagram socket. The pair is the peer connection's unreliable channel; it is ranked and gated as our own relay, so VPN-tagged traffic stays off it unless the admin allowed that |
-| Default | off, until the owner turns it on |
+| Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8) |

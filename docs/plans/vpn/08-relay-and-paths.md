@@ -54,7 +54,8 @@ VPN adds to that system exactly:
 1. **The tag as a traffic class.** `Vpn` joins Control, Msg, File and Media in the class set. The
    server's path policy can then say which kinds of path may carry it, as it does for the others.
    Shipped policy: direct and volunteer paths, yes; the hosted server's own relay and Cloudflare's
-   relay, never; our own TURN relays, off unless the admin allows it (decision 8).
+   relay, never; our own relays, TURN and the WebTransport edge relay alike, off unless the admin
+   allows it (decision 8).
 2. **The check** of section 8.1.
 3. **One more thing the candidate filter looks at**: a relay whose `Hello` lacks the `RELAY` bit
    is not tried first for a connection carrying VPN traffic. Without this the design is still
