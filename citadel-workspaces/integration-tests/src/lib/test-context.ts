@@ -21,7 +21,7 @@ export function answerNewFeaturesOnMount(): void {
     const skip: HTMLElement | null = modal.querySelector('[data-testid="slideshow-skip"]');
     if (skip !== null) skip.click();
   };
-  new MutationObserver(answer).observe(document, { childList: true, subtree: true });
+  new MutationObserver(answer).observe(document, { childList: true, subtree: false });
 }
 
 /** Answers the slideshow in every page of `context`, present and future. */
