@@ -12,6 +12,8 @@ pub(crate) mod driver;
 /// C1, C4, C5: the message floor of a negotiated key epoch.
 pub mod floor;
 mod handle;
+/// A Hello sent again when a role changes.
+pub mod hello_update;
 /// The `KeyExchange` port: a negotiated key profile as one steered ratchet round.
 pub mod key_epoch;
 pub mod lane;

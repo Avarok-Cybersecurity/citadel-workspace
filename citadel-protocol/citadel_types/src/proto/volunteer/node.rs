@@ -29,9 +29,11 @@ pub struct VolunteerNode<L: Leg> {
 impl<L: Leg> VolunteerNode<L> {
     pub fn new(settings: NodeSettings, now: Duration) -> Self {
         let table = TunnelTable::new(&settings.volunteer, now);
+        let mut plane = ForwardingPlane::new(table);
+        plane.set_vpn_relay(settings.volunteer.vpn_relay());
         Self {
             settings,
-            plane: ForwardingPlane::new(table),
+            plane,
             volunteer: VolunteerRole::default(),
             target: TargetRole::default(),
             requester: RequesterRole::default(),
@@ -62,6 +64,7 @@ impl<L: Leg> VolunteerNode<L> {
     ) -> NodeStep {
         let ends = self.plane.table_mut().ends();
         let closed = self.plane.table_mut().apply(&settings.volunteer, now);
+        self.plane.set_vpn_relay(settings.volunteer.vpn_relay());
         self.settings = settings;
         let mut step = NodeStep::default();
         for (id, a, c) in ends {

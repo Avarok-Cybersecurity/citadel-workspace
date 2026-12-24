@@ -45,12 +45,15 @@ pub enum PlaneOutcome {
     NotTunnel,
     /// The link refused the frame.
     Refused,
+    /// Tagged VPN while this node's VPN relay is off (`DROPPED_VPN_RELAY_OFF`).
+    VpnRelayOff,
 }
 
 /// The tunnel table and the links its tunnels ride.
 pub struct ForwardingPlane<L: Leg> {
     table: TunnelTable,
     legs: HashMap<u64, L>,
+    vpn_relay: bool,
 }
 
 impl<L: Leg> ForwardingPlane<L> {
@@ -58,7 +61,13 @@ impl<L: Leg> ForwardingPlane<L> {
         Self {
             table,
             legs: HashMap::new(),
+            vpn_relay: false,
         }
+    }
+
+    /// The VPN relay setting: off until set, and only ever on while volunteering is.
+    pub fn set_vpn_relay(&mut self, on: bool) {
+        self.vpn_relay = on;
     }
 
     pub fn table(&self) -> &TunnelTable {
@@ -80,9 +89,12 @@ impl<L: Leg> ForwardingPlane<L> {
     /// Forwards one frame that arrived from `from_peer`. The frame is rewritten in place, so a
     /// forwarded datagram is neither copied nor parsed past its header.
     pub fn on_frame(&mut self, from_peer: u64, mut frame: BytesMut, now: Duration) -> PlaneOutcome {
-        let Framed::Tunnel { tid, .. } = classify(&frame) else {
+        let Framed::Tunnel { tid, vpn, .. } = classify(&frame) else {
             return PlaneOutcome::NotTunnel;
         };
+        if !crate::proto::vpn::forwards(vpn, self.vpn_relay) {
+            return PlaneOutcome::VpnRelayOff;
+        }
         let from = TunnelEnd {
             peer: from_peer,
             tid,

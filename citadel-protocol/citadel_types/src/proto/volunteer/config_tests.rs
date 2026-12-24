@@ -115,3 +115,38 @@ fn deserialising_checks_the_same_bounds() {
     assert_ne!(off_with_caps, off, "the edit applied");
     assert!(serde_json::from_str::<VolunteerRelayConfig>(&off_with_caps).is_err());
 }
+
+#[test]
+fn vpn_relay_is_off_by_default_and_only_on_while_volunteering() {
+    assert!(!VolunteerRelayConfig::CONSERVATIVE.vpn_relay());
+    assert!(!VolunteerRelayConfig::DISABLED.vpn_relay());
+    assert!(!build(4, 5_000, 2_000).unwrap().vpn_relay());
+    assert!(VolunteerRelayConfig::CONSERVATIVE
+        .with_vpn_relay(true)
+        .vpn_relay());
+    assert!(!VolunteerRelayConfig::DISABLED
+        .with_vpn_relay(true)
+        .vpn_relay());
+}
+
+#[test]
+fn a_record_from_before_vpn_relay_reads_as_off() {
+    // The fields this release wrote, in order, without the appended boolean.
+    let c = VolunteerRelayConfig::CONSERVATIVE;
+    let old = bincode::serialize(&(
+        c.enabled(),
+        c.limits(),
+        c.classes(),
+        c.scope(),
+        c.idle_timeout(),
+        c.requests_per_minute(),
+    ))
+    .unwrap();
+    let read: VolunteerRelayConfig = citadel_io::decode::deserialize(&old).unwrap();
+    assert_eq!(read, c);
+    assert!(!read.vpn_relay());
+    let on = c.with_vpn_relay(true);
+    let round: VolunteerRelayConfig =
+        citadel_io::decode::deserialize(&bincode::serialize(&on).unwrap()).unwrap();
+    assert!(round.vpn_relay());
+}

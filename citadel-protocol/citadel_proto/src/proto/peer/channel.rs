@@ -658,8 +658,11 @@ impl<R: Ratchet> Drop for PeerChannelRecvHalf<R> {
 
 #[derive(Debug)]
 pub struct UdpChannel<R: Ratchet> {
-    send_half: OutboundUdpSender,
+    pub(crate) send_half: OutboundUdpSender,
     recv_half: PeerChannelRecvHalf<R>,
+    /// The VPN-tagged datagrams (`peer::vpn_datagrams`), until taken.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_rx: Option<UnboundedReceiver<SecBuffer>>,
 }
 
 impl<R: Ratchet> UdpChannel<R> {
@@ -687,6 +690,8 @@ impl<R: Ratchet> UdpChannel<R> {
                 node_remote,
                 disconnect_token,
             },
+            #[cfg(feature = "vpn")]
+            vpn_rx: None,
         }
     }
 

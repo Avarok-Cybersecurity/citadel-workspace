@@ -50,6 +50,7 @@ pub fn process_udp_packet<R: Ratchet, T: PlatformOps>(
     packet: HdpPacket,
     hr_version: u32,
     accessor: &EndpointCryptoAccessor<R>,
+    vpn: bool,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
     let (header, payload, _, _) = packet.decompose();
     let accessor_target = accessor.get_target_cid();
@@ -61,7 +62,13 @@ pub fn process_udp_packet<R: Ratchet, T: PlatformOps>(
                 open_datagram(hr, accessor_target, header.as_ref(), payload)
             {
                 let payload = SecBuffer::from(payload);
-                if state_container.forward_data_to_unordered_channel(peer_cid, payload) {
+                if vpn {
+                    // A VPN frame nobody takes is dropped; the session goes on.
+                    if !state_container.forward_vpn_to_unordered_channel(peer_cid, payload) {
+                        log::trace!(target: "citadel", "Dropping a VPN datagram nothing takes");
+                    }
+                    PrimaryProcessorResult::Void
+                } else if state_container.forward_data_to_unordered_channel(peer_cid, payload) {
                     log::trace!(target: "citadel", "Successfully sent data to unordered channel");
                     PrimaryProcessorResult::Void
                 } else {

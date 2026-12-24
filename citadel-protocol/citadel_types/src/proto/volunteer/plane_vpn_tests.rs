@@ -1,0 +1,78 @@
+//! The plane's one VPN rule (docs/plans/vpn/08-relay-and-paths.md §8.1): a frame on the VPN
+//! channel is forwarded only while this node's VPN relay is on; every other frame as before.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use bytes::{Bytes, BytesMut};
+
+use super::frame::{classify, encode_tunnel, encode_tunnel_on, Framed, CHANNEL_TUNNEL_VPN};
+use super::*;
+use crate::proto::{PathClass, PathClasses};
+
+const NOW: Duration = Duration::ZERO;
+
+#[derive(Clone, Default)]
+struct Link(Rc<RefCell<Vec<Bytes>>>);
+
+impl Leg for Link {
+    fn backlog(&self) -> (usize, usize) {
+        (0, 4096)
+    }
+    fn send(&self, frame: Bytes) -> bool {
+        self.0.borrow_mut().push(frame);
+        true
+    }
+}
+
+fn rig() -> (ForwardingPlane<Link>, Link, u32) {
+    let classes = PathClasses::of(&[PathClass::Control, PathClass::Msg]);
+    let mut table = TunnelTable::new(&VolunteerRelayConfig::CONSERVATIVE, NOW);
+    let (_, a_end, _) = table.open(1, 3, classes, NOW).unwrap();
+    let mut plane = ForwardingPlane::new(table);
+    let c = Link::default();
+    plane.add_leg(1, Link::default());
+    plane.add_leg(3, c.clone());
+    (plane, c, a_end.tid)
+}
+
+fn vpn_frame(tid: u32) -> BytesMut {
+    let mut out = Vec::new();
+    encode_tunnel_on(CHANNEL_TUNNEL_VPN, tid, b"vpn", &mut out);
+    BytesMut::from(&out[..])
+}
+
+#[test]
+fn vpn_frames_are_dropped_while_vpn_relay_is_off() {
+    let (mut plane, c, tid) = rig();
+    assert_eq!(
+        plane.on_frame(1, vpn_frame(tid), NOW),
+        PlaneOutcome::VpnRelayOff
+    );
+    assert!(c.0.borrow().is_empty());
+    let mut ordinary = Vec::new();
+    encode_tunnel(tid, b"msg", &mut ordinary);
+    assert_eq!(
+        plane.on_frame(1, BytesMut::from(&ordinary[..]), NOW),
+        PlaneOutcome::Forwarded
+    );
+}
+
+#[test]
+fn vpn_frames_cross_on_their_own_channel_once_vpn_relay_is_on() {
+    let (mut plane, c, tid) = rig();
+    plane.set_vpn_relay(true);
+    assert_eq!(
+        plane.on_frame(1, vpn_frame(tid), NOW),
+        PlaneOutcome::Forwarded
+    );
+    let sent = c.0.borrow()[0].clone();
+    match classify(&sent) {
+        Framed::Tunnel { vpn, payload, .. } => {
+            assert!(vpn, "the rewritten frame keeps the VPN channel");
+            assert_eq!(payload, b"vpn");
+        }
+        other => panic!("{other:?}"),
+    }
+}

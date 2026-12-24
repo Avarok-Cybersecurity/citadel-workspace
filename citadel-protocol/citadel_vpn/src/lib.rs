@@ -51,7 +51,3 @@ pub use plan_build::{plan, ClientChoices, PlanBuildError, SendThrough};
 pub use plan_check::PlanError;
 pub use ports::{Packet, PacketSink, PacketSource, Serve};
 pub use ruleset::{ruleset, RulesetError};
-
-/// Compiled only into VPN code. The release scan of a build without the `vpn` feature must not
-/// find it; a build with the feature must (09 §9.4).
-pub const VPN_BUILD_MARKER: &str = "citadel-vpn-surface:compiled-in";

@@ -42,6 +42,8 @@ pub mod peer_layer;
 pub mod byte_stream;
 pub mod channel;
 pub mod connect_stage;
+#[cfg(feature = "vpn")]
+pub mod vpn_datagrams;
 
 pub mod group_channel;
 pub(crate) mod group_send_window;

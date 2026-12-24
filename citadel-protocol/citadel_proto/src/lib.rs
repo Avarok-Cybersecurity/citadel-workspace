@@ -649,6 +649,9 @@ pub mod prelude {
     /// The SDK adapters of the in-session negotiation layer (`citadel_negotiation`).
     pub use crate::proto::peer::negotiation;
     pub use crate::proto::peer::negotiation::lane::{LanePort, NegotiationLane, SettingLane};
+    pub use crate::proto::peer::negotiation::hello_update::HelloUpdateError;
+    #[cfg(feature = "vpn")]
+    pub use crate::proto::peer::vpn_datagrams::{VpnDatagrams, VpnSender};
     pub use crate::proto::peer::negotiation::reason::DisconnectReason;
     pub use crate::proto::peer::p2p_outcome::{
         PathAttemptOutcome, PathPlanKind, PathStage, PeerPathOutcome, StageFailure, StageOutcome,

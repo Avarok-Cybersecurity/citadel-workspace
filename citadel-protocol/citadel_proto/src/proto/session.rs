@@ -2692,9 +2692,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         );
 
         if let Some((header, _)) = packet.parse() {
-            // we only process streaming packets
-            if header.cmd_aux != packet_flags::cmd::aux::udp::STREAM {
-                // discard any keep alives
+            // Streaming packets, and VPN frames when this build takes them; keep-alives end here.
+            let vpn = cfg!(feature = "vpn") && header.cmd_aux == packet_flags::cmd::aux::udp::VPN;
+            if header.cmd_aux != packet_flags::cmd::aux::udp::STREAM && !vpn {
                 return Ok(());
             }
 
@@ -2713,7 +2713,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             ) {
                 Some(packet) => {
                     match packet_processor::udp_packet::process_udp_packet(
-                        self, packet, hr_version, accessor,
+                        self, packet, hr_version, accessor, vpn,
                     ) {
                         Ok(PrimaryProcessorResult::Void) => Ok(()),
 

@@ -57,6 +57,8 @@ mod peer_shares;
 mod plane;
 #[cfg(test)]
 mod plane_tests;
+#[cfg(test)]
+mod plane_vpn_tests;
 mod relay_health;
 #[cfg(test)]
 mod relay_health_tests;
