@@ -24,13 +24,6 @@ fn addr(text: &str) -> SocketAddr {
 }
 
 #[test]
-fn a_mapped_address_is_ipv4() {
-    assert_eq!(Family::of(&addr("1.2.3.4:5")), Family::V4);
-    assert_eq!(Family::of(&addr("[::ffff:1.2.3.4]:5")), Family::V4);
-    assert_eq!(Family::of(&addr("[2001:db8::1]:5")), Family::V6);
-}
-
-#[test]
 fn ipv6_is_tried_first_and_ipv4_keeps_its_order() {
     let given = [
         addr("1.1.1.1:1"),

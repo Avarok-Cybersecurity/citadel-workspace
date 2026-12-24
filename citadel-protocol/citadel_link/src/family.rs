@@ -4,26 +4,9 @@
 //! the heal and supervisor loop. Hole punching tries IPv6 first, IPv4 beside it.
 
 use crate::preference::{BarsError, PreferenceBars};
+pub use citadel_types::proto::Family;
 use std::net::SocketAddr;
 use std::time::Duration;
-
-/// An address family.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Family {
-    V4,
-    V6,
-}
-
-impl Family {
-    /// An IPv4-mapped IPv6 address travels over IPv4, so it is IPv4.
-    pub fn of(addr: &SocketAddr) -> Self {
-        match addr {
-            SocketAddr::V4(_) => Family::V4,
-            SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_some() => Family::V4,
-            SocketAddr::V6(_) => Family::V6,
-        }
-    }
-}
 
 /// Whether a family move waits while a call holds the route (plan 18.4).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

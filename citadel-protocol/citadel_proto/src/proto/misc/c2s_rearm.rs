@@ -112,7 +112,7 @@ fn stream_carrier<R: Ratchet, T: PlatformOps>(
 async fn repunch<R: Ratchet, T: PlatformOps>(
     weak: &WeakSession<R, T>,
 ) -> Option<UdpSplittableTypes> {
-    let (stream, ratchet, stun_servers, node_type) = {
+    let (stream, ratchet, stun_servers, node_type, head_start) = {
         let session = CitadelSession::upgrade_weak(weak)?;
         let ratchet = inner!(session.c2s_punch_ratchet).clone()?;
         let to_primary_stream = session.to_primary_stream.clone()?;
@@ -134,7 +134,14 @@ async fn repunch<R: Ratchet, T: PlatformOps>(
             true => RelativeNodeType::Receiver,
             false => RelativeNodeType::Initiator,
         };
-        (stream, ratchet, session.stun_servers.clone(), node_type)
+        let head_start = crate::proto::link::ipv6_head_start(session.session_manager.link_mode());
+        (
+            stream,
+            ratchet,
+            session.stun_servers.clone(),
+            node_type,
+            head_start,
+        )
     };
     let punched = T::c2s_hole_punch(
         stream,
@@ -144,6 +151,7 @@ async fn repunch<R: Ratchet, T: PlatformOps>(
         stun_servers,
         node_type,
         COORDINATION_WIRE,
+        head_start,
     )
     .await;
     match punched {

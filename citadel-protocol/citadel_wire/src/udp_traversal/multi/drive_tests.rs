@@ -32,6 +32,7 @@ fn aimed_at_silence(
         config,
         app,
         AttemptCommit::new(),
+        crate::udp_traversal::punch_budget::PunchBudget::NO_IPV6_HEAD_START,
     )
     .unwrap()
 }
@@ -87,6 +88,7 @@ async fn both_sides_hold_the_same_pair_when_every_socket_reaches_every_other() {
                 config,
                 app,
                 AttemptCommit::new(),
+                crate::udp_traversal::punch_budget::PunchBudget::NO_IPV6_HEAD_START,
             )
             .unwrap()
         };

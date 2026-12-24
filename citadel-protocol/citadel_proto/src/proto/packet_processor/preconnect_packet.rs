@@ -421,6 +421,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         stun_servers,
                         RelativeNodeType::Initiator,
                         COORDINATION_WIRE,
+                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
                     )
                     .await
                     .ok()
@@ -508,6 +509,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         stun_servers,
                         RelativeNodeType::Receiver,
                         COORDINATION_WIRE,
+                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
                     )
                     .await
                     .ok()
