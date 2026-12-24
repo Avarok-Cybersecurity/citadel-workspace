@@ -51,12 +51,21 @@ concurrency:
 jobs:
   measure:
     name: ${{ matrix.engine }} carries 1200-byte datagrams through every edge
-    runs-on: ubuntu-24.04
+    # WebKit runs on macOS: Playwright's Linux WebKit opens no WebTransport session (run on
+    # 2026-12-24: "the session did not open" through both relays), while the macOS build, the one
+    # Safari ships, carried 1200 bytes when measured from a Mac.
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        engine: [firefox, chromium, webkit]
+        include:
+          - engine: firefox
+            os: ubuntu-24.04
+          - engine: chromium
+            os: ubuntu-24.04
+          - engine: webkit
+            os: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -76,4 +85,8 @@ jobs:
       - name: Measure ${{ matrix.engine }} through every relay, with no settle
         env:
           ENGINE: ${{ matrix.engine }}
-        run: timeout 10m node deploy/wt-edge/browser-datagrams.mjs --engine "$ENGINE" --environment production
+        # macOS has no `timeout`; the job's own limit bounds it there.
+        run: |
+          bound=()
+          if command -v timeout >/dev/null; then bound=(timeout 10m); fi
+          "${bound[@]}" node deploy/wt-edge/browser-datagrams.mjs --engine "$ENGINE" --environment production
