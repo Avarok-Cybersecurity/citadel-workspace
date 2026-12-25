@@ -10,7 +10,7 @@ import { JoinFlow, type JoinState } from '@/lib/device-pairing/join-flow';
 import type { PairingTiming } from '@/lib/device-pairing/flow-common';
 import { AgentRefusal } from '@/lib/device-pairing/agent-ask';
 import type { Enrolled, Joined, JoiningAgent } from '@/lib/device-pairing/pairing-agent';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type FakeApprovingAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 import { forThisWindowOnly } from '../consent-pairing';
 
 const ORIGIN: string = 'https://acme.work.avarok.net';
@@ -28,7 +28,7 @@ async function paired(joining: JoiningAgent, handover: boolean): Promise<Paired>
   const timing: PairingTiming = clock();
   const approving: FakeApprovingAgent = fakeApprovingAgent('laptop', 'Phone');
   const join: JoinFlow = new JoinFlow({ agent: joining, dropBox: box, timing }, (): void => undefined);
-  const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover, seenDigests: new Set<string>(), timing }, (): void => undefined);
+  const approve: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n), agent: approving, dropBox: box, ownOrigin: ORIGIN, handover, seenDigests: new Set<string>(), timing }, (): void => undefined);
   const started: Promise<void> = join.start('Consent window', ORIGIN);
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   const shown: JoinState = join.state;

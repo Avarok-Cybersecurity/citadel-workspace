@@ -7,6 +7,7 @@ import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { PairingStopNotice } from './PairingStopNotice';
 import type { ApproveState } from '@/lib/device-pairing/approve-flow';
+import { ConfirmItsYou } from '@/components/sign-in/ConfirmItsYou';
 import { LastDeviceWarning } from './LastDeviceWarning';
 import { QrScanner } from './QrScanner';
 import { ShortCodeCompare } from './ShortCodeCompare';
@@ -28,14 +29,21 @@ function KeptNotice({ stop, again }: { stop: PairingStop; again: () => void }): 
   );
 }
 
-function Step({ ports, view, onAgain, onClose }: {
-  ports: PairingPorts; view: ApproveView; onAgain: () => void; onClose: () => void;
+function Step({ ports, username, view, onAgain, onClose }: {
+  ports: PairingPorts; username: string; view: ApproveView; onAgain: () => void; onClose: () => void;
 }): JSX.Element {
   const s: ApproveState = view.state;
   switch (s.step) {
     case 'scanning': return <QrScanner ports={ports} onCode={view.scan} />;
     case 'fetching': return <Busy text={PAIRING_COPY.reading} />;
     case 'comparing': return <ShortCodeCompare shortCode={s.shortCode} detail={s.signInWindow === null ? PAIRING_COPY.asking(s.deviceLabel) : PAIRING_COPY.signsInWindow(s.signInWindow)} onAnswer={view.answer} busy={view.answering} />;
+    case 'sign-in-needed':
+      return (
+        <ConfirmItsYou username={username} why={PAIRING_COPY.signInWhy} submitLabel={PAIRING_COPY.signInConfirm} confirm={view.signIn}
+          others={(busy: boolean) => s.compared !== null && (
+            <Button type="button" variant="outline" className="min-h-[44px]" disabled={busy} onClick={view.backToDigits} data-testid="pairing-back-to-digits">{PAIRING_COPY.signInBack}</Button>
+          )} />
+      );
     case 'sealing': return <Busy text={PAIRING_COPY.sealing} />;
     case 'sent': return <p role="status" className="text-sm" data-testid="pairing-approved">{PAIRING_COPY.approved}</p>;
     case 'awaiting-proof':
@@ -58,8 +66,8 @@ const SETTLED: ReadonlySet<ApproveState['step']> = new Set(['sent', 'handed-over
  * Settings -> Security -> Add a device, on the device that holds the identity. With `handover`,
  * the new device becomes the primary, and this one a certified device once the new one proves it.
  */
-export function AddDeviceDialog({ ports, cid, handover, open, onOpenChange }: {
-  ports: PairingPorts; cid: bigint; handover: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+export function AddDeviceDialog({ ports, cid, username, handover, open, onOpenChange }: {
+  ports: PairingPorts; cid: bigint; username: string; handover: boolean; open: boolean; onOpenChange: (open: boolean) => void;
 }): JSX.Element {
   const view: ApproveView = useApproveFlow(ports, cid, handover);
   const s: ApproveState = view.state;
@@ -78,7 +86,7 @@ export function AddDeviceDialog({ ports, cid, handover, open, onOpenChange }: {
           <DialogDescription>{PAIRING_COPY.addIntro}</DialogDescription>
         </DialogHeader>
         {handingOver && s.step !== 'handed-over' && <LastDeviceWarning title={null} body={PAIRING_COPY.handoverWarning} />}
-        <Step ports={ports} view={view} onAgain={view.restart} onClose={() => close(false)} />
+        <Step ports={ports} username={username} view={view} onAgain={view.restart} onClose={() => close(false)} />
         <DialogFooter className="gap-2">
           <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => close(false)}>
             {SETTLED.has(s.step) ? PAIRING_COPY.close : PAIRING_COPY.cancel}

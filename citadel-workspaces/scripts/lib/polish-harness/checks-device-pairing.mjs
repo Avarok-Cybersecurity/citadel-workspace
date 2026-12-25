@@ -9,11 +9,11 @@ import { AxeBuilder } from '@axe-core/playwright';
  * worker's rules (write-once slots, deleted on first read), and records every write. A handover
  * leg also carries the new primary's proof through the `done` slot to the approving page.
  */
-const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
+export const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 let legs = 0;
 
-async function accessible(page, where) {
+export async function accessible(page, where) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   assert.equal(blocking.length, 0, `${where}: ${blocking.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join(' | ')}`);
@@ -24,7 +24,7 @@ async function accessible(page, where) {
  * exception is every dialog's corner X (ui/dialog.tsx `.tap-target`), held app-wide to WCAG 2.2's
  * 24px floor; these dialogs also put a 44px Close or Cancel in their footer.
  */
-async function touchSized(page, viewport, where) {
+export async function touchSized(page, viewport, where) {
   // One snapshot, not a count and then a query per control: the device list re-renders when its
   // reload settles, and a control counted before that was gone by the time its box was asked for.
   const controls = await page.evaluate(() => [...document.querySelectorAll('button, summary')]
@@ -82,7 +82,7 @@ async function dropBox(context, { tamperHello, tamperDone, refuseDone }) {
 }
 
 /** Both pages up to the six digits; the approving page reads the new page's code by camera. */
-async function untilCodes({ page, url }, { decoder, handover = false, ...rules }) {
+export async function untilCodes({ page, url }, { decoder, handover = false, signin = null, ...rules }) {
   legs += 1;
   const context = page.context();
   const box = await dropBox(context, rules);
@@ -98,7 +98,7 @@ async function untilCodes({ page, url }, { decoder, handover = false, ...rules }
   // first pixel is that task having run.
   await page.waitForFunction(() => document.querySelector('[data-testid="pairing-qr"]')?.getContext('2d')?.getImageData(0, 0, 1, 1).data[3] === 255);
   const image = await qr.evaluate((c) => c.toDataURL('image/png'));
-  await approver.goto(`${url(handover ? 'device-pairing-handover' : 'device-pairing-approve')}&decoder=${decoder}`);
+  await approver.goto(`${url(handover ? 'device-pairing-handover' : 'device-pairing-approve')}&decoder=${decoder}${signin ? `&signin=${signin}` : ''}`);
   const camera = approver.getByTestId('pairing-camera');
   await approver.waitForFunction(() => ['native', 'wasm'].includes(document.querySelector('[data-testid="pairing-camera"]')?.dataset.decoder), undefined, { timeout: 30_000 });
   const reader = await camera.getAttribute('data-decoder');
