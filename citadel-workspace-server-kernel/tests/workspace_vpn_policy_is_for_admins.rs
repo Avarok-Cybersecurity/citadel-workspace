@@ -1,0 +1,108 @@
+//! Workspace settings → Network → VPN servers: only `ManageNetwork` reads or changes which nodes
+//! are advertised to members, and only a node that says it is a VPN server can be advertised.
+//!
+//! Driven through `process_command_with_user`, the dispatch every client request takes, with
+//! the in-memory backend the kernel uses without a node: no double.
+//!
+//! Control: drop the `ManageNetwork` check in `kernel::workspace_vpn::answer` → the member and
+//! guest rows go red.
+
+use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
+use citadel_workspace_types::workspace_vpn::{
+    VpnAdvertisePolicy, WorkspaceVpnRefusal, WorkspaceVpnRequest as Req, WorkspaceVpnResponse,
+};
+use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
+use common::member_test_utils::GateKernel;
+use common::roles_fixture::{ADMIN_ROLE_ID, GUEST_ROLE_ID, MEMBER_ROLE_ID, OWNER_ROLE_ID};
+use common::workspace_turn_test_utils::{enrol, turn_kernel};
+
+async fn ask(kernel: &GateKernel, user: &str, request: Req) -> WorkspaceVpnResponse {
+    let request = WorkspaceProtocolRequest::WorkspaceVpn(request);
+    match process_command_with_user(kernel, &request, user)
+        .await
+        .expect("answered")
+    {
+        WorkspaceProtocolResponse::WorkspaceVpn(answer) => answer,
+        other => panic!("not a WorkspaceVpn answer: {other:?}"),
+    }
+}
+
+fn policy_of(answer: WorkspaceVpnResponse) -> VpnAdvertisePolicy {
+    match answer {
+        WorkspaceVpnResponse::Policy { policy, hosted, .. } => {
+            assert!(!hosted, "a native server is not hosted");
+            policy
+        }
+        other => panic!("refused: {other:?}"),
+    }
+}
+
+fn refusal_of(answer: WorkspaceVpnResponse) -> WorkspaceVpnRefusal {
+    match answer {
+        WorkspaceVpnResponse::Refused { refusal, .. } => refusal,
+        other => panic!("answered: {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_owner_or_admin_reads_and_saves_the_policy_and_no_one_else_may() {
+    let kernel = turn_kernel().await;
+    for (id, role) in [
+        ("olive", OWNER_ROLE_ID),
+        ("adam", ADMIN_ROLE_ID),
+        ("mia", MEMBER_ROLE_ID),
+        ("gus", GUEST_ROLE_ID),
+    ] {
+        enrol(&kernel, id, role).await;
+    }
+
+    assert_eq!(
+        policy_of(ask(&kernel, "olive", Req::GetPolicy).await),
+        VpnAdvertisePolicy::unchosen()
+    );
+    let relays_open = VpnAdvertisePolicy {
+        allow_citadel_relays: true,
+        ..VpnAdvertisePolicy::unchosen()
+    };
+    let set = Req::SetPolicy {
+        policy: relays_open.clone(),
+    };
+    assert_eq!(
+        policy_of(ask(&kernel, "adam", set.clone()).await),
+        relays_open
+    );
+    assert_eq!(
+        policy_of(ask(&kernel, "olive", Req::GetPolicy).await),
+        relays_open
+    );
+
+    for user in ["mia", "gus"] {
+        for request in [Req::GetPolicy, set.clone()] {
+            assert_eq!(
+                refusal_of(ask(&kernel, user, request).await),
+                WorkspaceVpnRefusal::Permission,
+                "{user}"
+            );
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_node_that_is_not_a_vpn_server_is_never_advertised() {
+    let kernel = turn_kernel().await;
+    enrol(&kernel, "olive", OWNER_ROLE_ID).await;
+    let stranger = Req::SetPolicy {
+        policy: VpnAdvertisePolicy {
+            advertised: vec![42],
+            ..VpnAdvertisePolicy::unchosen()
+        },
+    };
+    assert_eq!(
+        refusal_of(ask(&kernel, "olive", stranger).await),
+        WorkspaceVpnRefusal::Invalid
+    );
+    assert_eq!(
+        policy_of(ask(&kernel, "olive", Req::GetPolicy).await),
+        VpnAdvertisePolicy::unchosen()
+    );
+}
