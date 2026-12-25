@@ -10,7 +10,7 @@ machines and hand checks more than on typing.
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback. Chromium waits until it offers post-quantum key exchange in WebTransport ([15](15-webtransport-datagrams.md), section 15.7) | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 107 (94 to 119) | high: OS integration |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 118 (104 to 131) | high: OS integration |
 | **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks, and two options the owner has yet to choose | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
@@ -43,7 +43,8 @@ change before phase 1 is sized, not after.
 | **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, one value behind the word and the `Hello` bit, and the limit on blocking without the workspace | about 5, an estimate |
 | **Since.** A member's node as an advertised server | the five pieces under "Whom an exit serves" below | 3 to 4, an estimate |
 | **Since.** Connection records | the owner's rulings of 2026-12-25: in this release; then the operator's default with each member's override, the switches in the page, the notifications, and the account a node tells ([19](19-connection-records.md)). Sized by lane in [20](20-connection-records-in-use.md), section 20.6 | about 20, an estimate |
-| | | **107** |
+| **Since.** The bypass list | the owner's decision of 2026-12-25: everything goes through the VPN except a list, whose built-in entry is the local network ([22](22-bypass-list.md)). Sized by lane in [23](23-bypass-list-in-use.md), section 23.5 | about 10.5 |
+| | | **about 118** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build

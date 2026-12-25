@@ -33,8 +33,9 @@
 | The path cannot carry datagrams at all | no datagram channel | phase 1: stop with the reason. Phase 2: the bounded fallback | "This network blocks…" |
 | The network changes: Wi-Fi to cable, sleep, wake | the helper's route watch; the supervisor | sockets rebound; rules refreshed; heal | "Reconnecting…" for a moment |
 | A sign-in page network | the OS's own signal | wait; offer the timed pause | "This network needs you to sign in" |
-| Another VPN takes the default route | the route watch | the overlap notice; ours can run inside it | a notice with two choices |
-| Granted addresses overlap the local network | the pure `plan`, before anything changes | nothing is changed until the person chooses | the overlap notice |
+| Another VPN is in use | the helper, by the kind of its interface | with all traffic through ours, its traffic is carried by ours or blocked; the person is told, and can add its range to the bypass list ([06](06-client-os.md), section 6.7) | a notice naming it |
+| The default gateway changes | the helper's route watch | the bypass list's routes are replaced to follow it; the firewall never opened meanwhile ([22](22-bypass-list.md), section 22.6) | nothing |
+| What the tunnel must carry overlaps a network the machine is on | the pure `plan`, before anything changes | nothing is changed until the person chooses; an unattended node answers from its start-up file | the overlap notice |
 | The exit's address pool is full | `opening` | a refusal with that reason | "{server} is full" |
 | A limit is reached | `count` | packets over it are dropped; one notice per minute at most | "Limited" |
 | An exit cannot write a connection record, or its records reach their size | the writer's answer | it ends each tunnel it was recording and refuses new ones that would be recorded, until a write succeeds; members who are not recorded are served as before; the operator is told once ([19](19-connection-records.md), section 19.8) | "{server} couldn't write its connection records, so it ended your connection." |

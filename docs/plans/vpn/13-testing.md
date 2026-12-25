@@ -12,10 +12,10 @@ Real logic, real inputs, no doubles. Property tests where a law exists.
 | `outbound` | every packet becomes one frame or the fewest equal fragments for any budget; nothing larger than the budget is ever produced; an excluded network never yields a frame |
 | `inbound` | any interleaving, duplication and loss of fragments yields each packet at most once and never a wrong one; bounds hold; a malformed frame is discarded, not a panic |
 | `opening` | lost, repeated and reordered asks and grants converge; a refusal carries its reason; an account gets the same address again within a day |
-| `admit` | a source that is not the sender's own address is dropped; every blocked range and port is blocked; the IPv6 address is exactly prefix plus account id |
+| `admit` | a source that is not the sender's own address is dropped; every blocked range and port is blocked; link-local and the metadata addresses are refused whatever the operator opened; the IPv6 address is exactly prefix plus account id |
 | `owner_of` | a response goes to the account that holds its destination address, or nowhere |
 | `count` | totals are exact; unlimited never drops; a finite limit drops only what is over |
-| `plan` | full tunnel, each split shape, local-network exception, every overlap case; the `Plan` for the same input is always the same; restoring a `Plan` undoes exactly its steps in reverse |
+| `plan` | all traffic, chosen networks, the bypass list and what wins over it ([22](22-bypass-list.md), section 22.5), every overlap case; the `Plan` for the same input is always the same; restoring a `Plan` undoes exactly its steps in reverse |
 | `ruleset` | golden files; the firewall's own checker parses every rendered file; no input string appears in the output unless it is a validated number or address |
 | `choose` | pin, last worked, measured, admin order; an unmeasured server is never ranked as measured |
 | the list check | wrong key, lower serial, expired, identity mismatch, digest mismatch: each refused for its own reason |
@@ -195,3 +195,28 @@ guards, and the removal is then verified reverted.
   never the shared Mac runner.
 - Every experiment has a fixed data size, a timeout that kills the process group, and an explicit
   clean-up.
+
+## 13.10 The bypass list
+
+Every row runs in the namespace job unless it says otherwise ([22](22-bypass-list.md),
+[23](23-bypass-list-in-use.md)).
+
+| What is tested | How |
+|---|---|
+| One matcher | generated lists and addresses: the rendered rules, the planned routes and the preview agree with the matcher, on the pure types, on the helper's fake machine and against a real kernel |
+| Forms and refusals | each form becomes the prefixes it should; each refusal of section 23.2 is given for its own reason and names its limit; a regular expression, a name and a port are refused. Pure |
+| *Local network* against the standard library | each prefix's first and last address and the address either side; generated addresses; `100.64.0.0/10`, `224.0.1.0/24`, `224.0.2.60` and a public address are outside it. Pure |
+| What wins | a granted address, a resolver and a chosen network inside *Local network* go through the VPN. An entry inside a chosen network, an entry containing one, and *Local network* overlapping one: the chosen network goes through the VPN in each. An entry over a granted range is marked and has no effect, and has it again with another server |
+| DNS comes first | a lookup on ports 53 and 853 to a bypassed address is refused; mDNS on the same network is delivered |
+| A private range that is not connected | leaves by the physical default gateway; follows it when it changes; is still reachable while the kill switch blocks and nothing else leaves |
+| Hostile Wi-Fi | a network that hands out public addresses, and one that announces a route for them: traffic to those addresses leaves by the tunnel or not at all, never by the physical interface, while the router and address assignment go on working |
+| A public entry | leaves by the physical interface, with the machine's real address, while the tunnel is up |
+| A change in place | adding and removing an entry and switching *Local network* on a running tunnel: a connection through the VPN survives, and nothing for a removed entry leaves outside in between |
+| Nobody else writes it | a grant, a list and a `Hello` with one more field do not decode; an older window's save leaves the list as it was; a request from another origin is refused |
+| An unattended node | each start-up error of section 23.3; `on_overlap` with both values, at start and with a tunnel up |
+| The metadata addresses | through an exit whose operator opened private destinations, a packet for each address of section 23.4 goes nowhere; DNS on port 53 to a named resolver at such an address is answered and any other port is not; the exit host itself still reaches a listener at `168.63.129.16`. On the relay hosts: a client reads its own metadata address with the VPN on, off and blocked |
+
+**Controls**, each shown red once: two rules of the order swapped; `100.64.0.0/10` added to
+*Local network*; the DNS rule placed after the list; a gateway route left behind when the gateway
+changes; the firewall opened before the route is removed; the metadata drop made to follow the
+operator's setting.

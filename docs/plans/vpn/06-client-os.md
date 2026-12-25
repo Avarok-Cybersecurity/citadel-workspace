@@ -20,7 +20,8 @@ One Rust program for all three desktop systems. It is new, and it is the only pr
 grant, the user's settings and the machine's current routes. The helper validates it again against
 its own rules: tunnel addresses must be private or unique-local, routes may only point at the
 tunnel device, DNS servers must be the granted ones, firewall rules may only be the fixed shapes
-below. A `Plan` outside those is refused whole.
+below, and the bypass list must be inside its bounds ([22](22-bypass-list.md), section 22.3). A
+`Plan` outside those is refused whole.
 
 **Who may talk to it.** The local socket checks the peer before reading a byte:
 
@@ -63,18 +64,21 @@ holds, and the new agent may speak a later version.
 - **Linux without systemd-resolved.** The fallbacks are tried in order and the one used is in the
   journal, so restoring never guesses.
 
-## 6.3 Routes: full tunnel and split
+## 6.3 Routes: all traffic, chosen networks, and the bypass list
 
-- **Full tunnel** adds two halves in each family (`0.0.0.0/1`, `128.0.0.0/1`, `::/1`,
+- **All traffic** adds two halves in each family (`0.0.0.0/1`, `128.0.0.0/1`, `::/1`,
   `8000::/1`) through the device. They win over the default route without replacing it. When the
   device closes, they are gone with it: there is no route to restore.
-- **Split by network.** "Only these networks through the VPN" adds only those; "everything except
-  these" adds the two halves and more-specific exceptions through the original gateway. The local
-  network is an exception by default ("Reach devices on my local network": on).
+- **Everything except the bypass list.** What the list names is treated normally: it goes where
+  the machine would send it with the VPN off. *Local network* is on it by default. The list,
+  what wins over it and the routes it needs are in [22](22-bypass-list.md).
+- **Only these networks** adds those networks through the device and nothing else.
 - Per-app splitting is not in this plan.
-- **Overlap.** The pure `plan` compares the granted ranges with the machine's own routes. An
-  overlap with the local network or another VPN is reported before anything is changed, with the
-  two choices: continue, or stop.
+- **Overlap.** The pure `plan` compares what the tunnel must carry (the networks of its granted
+  addresses, its resolvers, chosen networks) with the networks the machine is on. An overlap is
+  reported before anything is changed, with the two choices: continue, or stop. The bypass list
+  is never part of this question, because what the tunnel must carry wins over it. An
+  unattended node answers from its start-up file ([23](23-bypass-list-in-use.md), section 23.3).
 
 ## 6.4 The agent's own connections must not enter the tunnel
 
@@ -100,10 +104,12 @@ Two different things, and only the second is a setting.
 **While the tunnel is up (always, not a setting):**
 
 - only the tunnel device, loopback, the agent's bound sockets, and address-configuration traffic
-  (DHCP, neighbour discovery) may leave; plus the local network when that option is on;
-- DNS to anything but the granted resolvers is blocked on every other interface;
+  (DHCP, neighbour discovery) may leave; plus what the bypass list names;
+- DNS to anything but the granted resolvers is blocked on every other interface, on a bypassed
+  address too: that rule comes before the list;
 - IPv6 is never left outside: if the exit has no IPv6, the client still captures it and answers
-  "no route" at once, so applications fall back to IPv4 without a pause and nothing leaks;
+  "no route" at once, so applications fall back to IPv4 without a pause and nothing leaks.
+  Bypassed IPv6 is allowed first, so the refusal does not take the local network with it;
 - that also covers browsers' WebRTC, which otherwise can send from the physical interface.
 
 **When the tunnel ends without the user turning it off (the kill switch, on by default):**
@@ -168,7 +174,8 @@ Managed links already heal the client-server connection, and the existing superv
 reports it. `read` adds nothing of its own:
 
 - the helper reports a default-route change; the agent rebinds its sockets to the new interface,
-  which is what the SDK's rebind logic is for; the firewall's interface names are refreshed;
+  which is what the SDK's rebind logic is for; the firewall's interface names are refreshed, and
+  the bypass list's routes follow the new gateway;
 - while the connection to the exit heals, the switch shows "Reconnecting", driven by the same
   `SupervisorNotification` as the reconnect row elsewhere in the app; traffic waits behind the
   rules of 6.5;
@@ -180,8 +187,10 @@ kill switch would block the page. When the OS reports a captive or limited netwo
 signal; it is read through one small trait), the UI shows "This network needs you to sign in" with
 "Pause VPN for 5 minutes". The pause is timed, visible, and ends by itself.
 
-**Another VPN.** If another tunnel already holds the default route, ours can run inside it; the
-overlap report of 6.3 says so first.
+**Another VPN.** With all traffic through ours, another VPN's traffic is carried by ours or
+blocked, so the person is told when one is in use. To go on using it beside ours they add its
+range to the bypass list: its own route then carries that traffic, as with our VPN off. What
+makes an interface another VPN is its kind, never its addresses.
 
 ## 6.8 The browser and phones
 

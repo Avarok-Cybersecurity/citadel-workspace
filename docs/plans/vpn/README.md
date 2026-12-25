@@ -55,6 +55,8 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [19-connection-records.md](19-connection-records.md) | What an exit records of a connection, who decides, how a member's choice reaches it, where the records are |
 | [20-connection-records-in-use.md](20-connection-records-in-use.md) | The words and switches for records, the notifications, threats, tests, size and build order |
 | [21-without-the-workspace-server.md](21-without-the-workspace-server.md) | What a tunnel does when its workspace server is lost, and the ten-minute limit on blocking |
+| [22-bypass-list.md](22-bypass-list.md) | What goes outside the VPN: the bypass list, its built-in *Local network* entry, what a person may add, what wins over it, where bypassed traffic goes |
+| [23-bypass-list-in-use.md](23-bypass-list-in-use.md) | The page and its words for the list, an unattended node's keys, what no exit forwards, sizes |
 
 ## Summary
 
@@ -72,7 +74,7 @@ Start with [02-pipelines.md](02-pipelines.md).
    longer than one relay and split forward and return paths are extensions of that system.
 9. WebTransport carries only a reliable stream today. Datagrams on it are the first piece of
    work, approved to go ahead of the tunnel.
-10. Phase 1 is about 107 agent-days, about four weeks with four lanes. It merges behind the `vpn`
+10. Phase 1 is about 118 agent-days, about four weeks with four lanes. It merges behind the `vpn`
     feature and ships when its leak, crash and security gates pass.
 
 ## Decisions, approved
@@ -133,6 +135,8 @@ The owner added directions during planning, and decisions after it. All are fold
 - connection records are in this release, by the operator's default and each member's own choice
   ([19](19-connection-records.md));
 - a block held because the workspace cannot be reached ends after ten minutes
-  ([21](21-without-the-workspace-server.md)).
+  ([21](21-without-the-workspace-server.md));
+- everything goes through the VPN except a bypass list, whose built-in entry is the local
+  network ([22](22-bypass-list.md)).
 
 What that removed from earlier drafts is listed at the end of [02-pipelines.md](02-pipelines.md).

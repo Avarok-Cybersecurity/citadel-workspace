@@ -26,7 +26,7 @@ pill, the recovery notice for errors.
 | The path, live | a card with the graph | section 10.5 |
 | *Routing* | | |
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
-| Reach devices on my local network | switch, on | printers, casting |
+| *Bypass the VPN* | *Local network*, a switch, on; the person's own entries; a field to add one | "Everything goes through the VPN except what is listed here." Shown with "All traffic". The rows, previews, warnings and refusals are in [23](23-bypass-list-in-use.md), section 23.1 |
 | *Protection* | | |
 | Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two cases with one number: the helper's hold when Citadel stops, and the limit on blocking when the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3) |
 | Connection records | a select: *Each server's setting* / *On for me* / *Off for me* | the member's own choice, which comes before any server's default. Its words, and what happens when it changes while connected, are in [20](20-connection-records-in-use.md), section 20.1 |
@@ -92,6 +92,8 @@ already uses.
 | The switch, Turn VPN off, Cancel, Try again, Switch to Automatic | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
 | Pause for 5 minutes, Resume now, Continue (past an overlap), Allow…, Open System Settings, Update | one "act" request with a small set of actions. The page cannot open system settings or install anything; the agent does, and on macOS it asks the menu-bar app |
 | Agreeing to a workspace's servers, to a person or to a server's records, withdrawing that, dismissing "new server", and changing the choice about connection records | the same request. The agent records it; the page reads the result in the view |
+| Turning *Local network* on or off; adding, changing and removing a bypass entry | the same request, one action each. The list is not in the settings a window saves whole, so an older window cannot bring back an entry that was removed |
+| Checking a bypass entry as it is typed | a read-only request. The agent answers the preview or the refusal; the page never decides whether a text is valid |
 | Choose another | nothing: it moves focus to the server select |
 
 Times follow the convention the reconnect row already uses: a retry is a delay from when the notice
