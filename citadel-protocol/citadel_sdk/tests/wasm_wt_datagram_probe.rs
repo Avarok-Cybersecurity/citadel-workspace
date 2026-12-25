@@ -12,6 +12,10 @@
 //!
 //! The server is `wasm_test_server`; the page pins its certificate by the hash the script reads
 //! from it at build time (`CITADEL_WT_CERT_SHA256_HEX`). Run via `ci/wasm-wt-datagram-test.sh`.
+//! Its WebTransport listener admits `pq_tls::BROWSER_WEBTRANSPORT`: a browser's WebTransport
+//! session offers no post-quantum group (Chromium 147 offers X25519, P-256 and P-384 there), so
+//! it agrees X25519. Control: drop X25519 from that list and every session's opening handshake
+//! fails.
 #![cfg(all(target_family = "wasm", feature = "localhost-testing"))]
 
 use citadel_sdk::prefabs::client::single_connection::SingleClientServerConnectionKernel;
@@ -46,11 +50,11 @@ const SHIM: &str = r#"
 const desc = globalThis.__cwDatagrams ??
     Object.getOwnPropertyDescriptor(WebTransport.prototype, 'datagrams');
 globalThis.__cwDatagrams = desc;
-globalThis.__cwCreated = 0;
 if (mode === 'none') {
   Object.defineProperty(WebTransport.prototype, 'datagrams', desc);
   return;
 }
+globalThis.__cwCreated = 0;
 Object.defineProperty(WebTransport.prototype, 'datagrams', { configurable: true, get() {
   const duplex = desc.get.call(this);
   if (duplex.__cwShimmed) return duplex;
@@ -115,7 +119,6 @@ fn pinned_route() -> WebTransportEndpoint {
 
 /// Signs in over WebTransport with UDP asked for; what carries the datagram channel, if any.
 async fn session_channel(with: Shim) -> Option<(DatagramCarrier, u64)> {
-    citadel_logging::setup_log();
     shim(with);
     let (seen_tx, seen_rx) = citadel_io::tokio::sync::oneshot::channel();
     let settings = DefaultServerConnectionSettingsBuilder::transient(

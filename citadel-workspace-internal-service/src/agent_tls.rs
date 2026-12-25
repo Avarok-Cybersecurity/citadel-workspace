@@ -1,9 +1,12 @@
 //! The agent's ONE TLS crypto backend: aws-lc-rs, post-quantum (docs/plans/aws-lc-rs.md).
 //!
 //! What the agent serves or dials itself takes its groups from `citadel_wire::pq_tls`:
-//! - the browser loopback (browser_transports.rs, legacy_wss_bridge.rs) serves
-//!   [`loopback`]: X25519MLKEM768 alone, the only post-quantum group browsers offer. A browser
-//!   without it is refused, and the page tells its user to update the browser;
+//! - the browser loopback's wss bridge (legacy_wss_bridge.rs) serves [`loopback`]: X25519MLKEM768
+//!   alone, the only post-quantum group browsers offer over TCP. A browser without it is refused,
+//!   and the page tells its user to update the browser;
+//! - the browser loopback's WebTransport (browser_transports.rs) serves [`loopback_webtransport`]:
+//!   `pq_tls::BROWSER_WEBTRANSPORT`, since a browser's WebTransport session offers no post-quantum
+//!   group and agrees X25519;
 //! - the operator dashboard's control plane is Cloudflare, so [`control_plane_tls`] offers the
 //!   same group alone;
 //! - the SDK's own links (C2S, P2P) name theirs inside the SDK.
@@ -20,6 +23,11 @@ use std::sync::Arc;
 /// The browser loopback's provider: X25519MLKEM768 alone.
 pub fn loopback() -> Arc<CryptoProvider> {
     citadel_wire::pq_tls::hybrid_only()
+}
+
+/// The browser loopback's WebTransport provider (`pq_tls::BROWSER_WEBTRANSPORT`).
+pub fn loopback_webtransport() -> Arc<CryptoProvider> {
+    citadel_wire::pq_tls::browser_webtransport()
 }
 
 /// The process default, for third-party HTTPS only (`pq_tls::THIRD_PARTY`).

@@ -1,8 +1,10 @@
-//! The edge's listener admits post-quantum key exchange alone (docs/plans/aws-lc-rs.md): a page
-//! offering the hybrid X25519MLKEM768 reaches it, one offering only classical groups does not.
+//! The edge's listener (docs/plans/aws-lc-rs.md): a page offering the hybrid X25519MLKEM768 reaches
+//! it, as does a browser's WebTransport session, which offers X25519, P-256 and P-384 alone; a
+//! client offering only the NIST curves does not.
 //!
-//! Control: add `NamedGroup::X25519` to `tls::LISTENER_GROUPS` (and `kx_group::X25519` to
-//! `post_quantum`'s list) → the classical page connects.
+//! Controls: drop `NamedGroup::X25519` from `tls::LISTENER_GROUPS` → the browser's session is
+//! refused; add `kx_group::SECP256R1` to `post_quantum`'s list and `LISTENER_GROUPS` → the NIST
+//! client connects.
 
 mod common;
 
@@ -35,7 +37,7 @@ fn page(groups: Vec<&'static dyn SupportedKxGroup>) -> wtransport::ClientConfig 
 }
 
 #[tokio::test]
-async fn a_page_offering_the_hybrid_reaches_the_edge_and_a_classical_one_does_not() {
+async fn a_page_and_a_browser_s_webtransport_session_reach_the_edge_and_the_nist_curves_do_not() {
     let ws = workspace().await;
     let (addr, _) = edge(settings(ws.port, &[])).await;
 
@@ -43,12 +45,20 @@ async fn a_page_offering_the_hybrid_reaches_the_edge_and_a_classical_one_does_no
     let reached = connect_with(browser, addr, HOST, "/probe").await;
     assert!(reached.is_ok(), "{:?}", reached.err());
 
-    let classical = page(vec![kx_group::X25519, kx_group::SECP256R1]);
+    let session = page(vec![
+        kx_group::X25519,
+        kx_group::SECP256R1,
+        kx_group::SECP384R1,
+    ]);
+    let reached = connect_with(session, addr, HOST, "/probe").await;
+    assert!(reached.is_ok(), "{:?}", reached.err());
+
+    let nist = page(vec![kx_group::SECP256R1, kx_group::SECP384R1]);
     let refused = tokio::time::timeout(
         Duration::from_secs(10),
-        connect_with(classical, addr, HOST, "/probe"),
+        connect_with(nist, addr, HOST, "/probe"),
     )
     .await
     .expect("the refusal arrives");
-    assert!(refused.is_err(), "the edge admitted a classical-only page");
+    assert!(refused.is_err(), "the edge admitted the NIST curves alone");
 }

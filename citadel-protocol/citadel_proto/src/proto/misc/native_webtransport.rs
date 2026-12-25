@@ -135,7 +135,8 @@ impl GenericNetworkListener {
 }
 
 /// A server endpoint taking WebTransport sessions as `listen` says. Browsers reach it as well as
-/// our clients, so it admits `pq_tls::SHARED_LISTENER`.
+/// our clients, so it admits `pq_tls::BROWSER_WEBTRANSPORT`: our clients agree pure ML-KEM, a
+/// browser's WebTransport session X25519.
 pub(crate) fn server_endpoint(
     listen: &citadel_io::WebTransportListen,
 ) -> io::Result<ServerEndpoint> {
@@ -162,9 +163,12 @@ fn tls(
         .map(|der| CertificateDer::from(der.clone()))
         .collect();
     let key = PrivatePkcs8KeyDer::from(listen.private_key_pkcs8_der.clone()).into();
-    let mut tls =
-        citadel_wire::pq_tls::server_config(citadel_wire::pq_tls::shared_listener(), chain, key)
-            .map_err(|err| generic_error(format!("WebTransport certificate: {err}")))?;
+    let mut tls = citadel_wire::pq_tls::server_config(
+        citadel_wire::pq_tls::browser_webtransport(),
+        chain,
+        key,
+    )
+    .map_err(|err| generic_error(format!("WebTransport certificate: {err}")))?;
     tls.alpn_protocols = vec![wtransport::tls::WEBTRANSPORT_ALPN.to_vec()];
     Ok(tls)
 }

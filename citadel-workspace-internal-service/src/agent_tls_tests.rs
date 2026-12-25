@@ -1,6 +1,7 @@
-//! The agent's one TLS backend (agent_tls.rs): the browser loopback and the control plane are
-//! reached over X25519MLKEM768 or not at all; the process default, which only third-party HTTPS
-//! uses, prefers it.
+//! The agent's one TLS backend (agent_tls.rs): the browser loopback's wss bridge and the control
+//! plane are reached over X25519MLKEM768 or not at all, the loopback's WebTransport also over
+//! X25519 (a browser's WebTransport session offers nothing else of ours); the process default,
+//! which only third-party HTTPS uses, prefers the hybrid.
 //!
 //! Control: add `NamedGroup::X25519` to citadel_wire's `pq_tls::HYBRID_ONLY` → the refusals
 //! complete a classical handshake.
@@ -87,6 +88,34 @@ fn the_loopback_refuses_a_client_without_ml_kem() {
         let refused = loopback_from(client_provider);
         assert!(refused.is_err(), "{what}: completed with {refused:?}");
     }
+}
+
+/// The loopback's WebTransport takes a browser's WebTransport session, which offers classical
+/// groups alone, over X25519; the NIST curves alone are still refused, and a client that leads
+/// with the hybrid (as a browser's TCP TLS does) still agrees it. The client's order decides: one
+/// that leads with X25519 gets X25519. Control: serve `loopback` there and the session is refused.
+#[test]
+fn the_loopback_webtransport_takes_a_browser_session_over_x25519_and_nothing_weaker() {
+    let from = |client_provider: Arc<CryptoProvider>| {
+        let (cert, key, roots) = certificate();
+        handshake(
+            client_on(client_provider, roots),
+            server(loopback_webtransport(), cert, key),
+        )
+    };
+    assert_eq!(from(classical_only()), Ok(NamedGroup::X25519));
+    assert!(
+        from(nist_only()).is_err(),
+        "the NIST curves alone were admitted"
+    );
+    let hybrid_first = Arc::new(CryptoProvider {
+        kx_groups: vec![
+            rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768,
+            rustls::crypto::aws_lc_rs::kx_group::X25519,
+        ],
+        ..rustls::crypto::aws_lc_rs::default_provider()
+    });
+    assert_eq!(from(hybrid_first), Ok(NamedGroup::X25519MLKEM768));
 }
 
 #[test]

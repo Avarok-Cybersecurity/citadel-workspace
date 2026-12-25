@@ -9,14 +9,17 @@
 //!   second: a Citadel listener agrees the pure group, and Cloudflare, which has only the hybrid,
 //!   asks for it with a HelloRetryRequest;
 //! - a listener only Citadel clients reach ([`ours_listener`]) admits pure ML-KEM alone;
-//! - a listener a browser may also reach ([`shared_listener`]: WebTransport, wss) admits the
-//!   hybrid as well, the only post-quantum group browsers offer;
+//! - a WebTransport listener a browser may also reach ([`browser_webtransport`]: the SDK's, the
+//!   agent's loopback, the relays' edge) admits the hybrid and X25519 as well. A browser's
+//!   WebTransport session offers no post-quantum group at all (Chromium 147 offers X25519, P-256
+//!   and P-384 there, while its TCP TLS and plain HTTP/3 offer X25519MLKEM768), so X25519 is what
+//!   it agrees; a Citadel client offers pure ML-KEM first and still agrees it;
 //! - an end whose other end is a browser or Cloudflare ([`hybrid_only`]: the agent's loopback, its
 //!   control plane) offers and admits the hybrid alone;
 //! - both ends of a P2P QUIC connection use [`p2p`]: pure ML-KEM, ML-DSA certificates.
 //!
-//! No list of ours holds a classical group, so an end that offers only classical groups is refused.
-//! The one exception is [`third_party`], the process default a node installs for HTTPS to hosts
+//! No other list of ours holds a classical group, so an end that offers only classical groups is
+//! refused everywhere else. The other exception is [`third_party`], the process default a node installs for HTTPS to hosts
 //! that are neither ours nor Cloudflare (release feeds, siteverify): hybrid first, then the
 //! classical groups such a host may only have (the plan's Q8, open).
 
@@ -31,11 +34,13 @@ use rustls::{NamedGroup, SignatureScheme};
 pub const OUTBOUND: &[NamedGroup] = &[NamedGroup::MLKEM768, NamedGroup::X25519MLKEM768];
 /// What a listener only our clients reach admits.
 pub const OURS_LISTENER: &[NamedGroup] = &[NamedGroup::MLKEM768, NamedGroup::MLKEM1024];
-/// What a listener browsers may also reach admits.
-pub const SHARED_LISTENER: &[NamedGroup] = &[
+/// What a WebTransport listener browsers may also reach admits: post-quantum, and X25519 for a
+/// browser's WebTransport session, which offers nothing else of ours.
+pub const BROWSER_WEBTRANSPORT: &[NamedGroup] = &[
     NamedGroup::MLKEM768,
     NamedGroup::MLKEM1024,
     NamedGroup::X25519MLKEM768,
+    NamedGroup::X25519,
 ];
 /// What an end only browsers (or Cloudflare) reach admits.
 pub const HYBRID_ONLY: &[NamedGroup] = &[NamedGroup::X25519MLKEM768];
@@ -85,9 +90,9 @@ pub fn ours_listener() -> Arc<CryptoProvider> {
     provider(OURS_LISTENER)
 }
 
-/// The provider of a listener browsers may also reach.
-pub fn shared_listener() -> Arc<CryptoProvider> {
-    provider(SHARED_LISTENER)
+/// The provider of a WebTransport listener browsers may also reach.
+pub fn browser_webtransport() -> Arc<CryptoProvider> {
+    provider(BROWSER_WEBTRANSPORT)
 }
 
 /// The provider of an end only browsers or Cloudflare reach.

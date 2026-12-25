@@ -86,6 +86,7 @@ there is judged as sampled and named.
 | `check-bindings-match-exported-types.mjs` | Every generated binding must correspond to a type that still exists, and every exported type must have one. |
 | `check-brand-kit-is-synced.mjs` | Every file the UI takes from the brand kit matches the kit. |
 | `check-broadcasts-name-their-audience.mjs` | A push must not reach someone the matching pull would refuse. |
+| `check-browser-webtransport-groups.mjs` | X25519 reaches browser-facing WebTransport listeners and nothing else. |
 | `check-byte-fields-do-not-print-themselves.mjs` | Every byte-carrying field in the agent's wire types must redact itself under `{:?}`. |
 | `check-call-code-asks-whose.mjs` | The page's call code acts on what is its own call's, and asks before it does. |
 | `check-cargo-deny.mjs` | cargo deny over every tracked Cargo.lock, with the root deny.toml: a new advisory, a licence outside its list, or a crate from an unlisted source fails. |

@@ -57,22 +57,25 @@ impl Reloader {
     }
 }
 
-/// What the edge's listener admits: post-quantum only, the hybrid for browsers among them. The
-/// SDK's `citadel_wire::pq_tls::SHARED_LISTENER`, which this workspace does not compile; a
-/// classical-only client is refused (docs/plans/aws-lc-rs.md).
-pub const LISTENER_GROUPS: [rustls::NamedGroup; 3] = [
+/// What the edge's listener admits: the SDK's `citadel_wire::pq_tls::BROWSER_WEBTRANSPORT`, which
+/// this workspace does not compile (scripts/check-browser-webtransport-groups.mjs holds the two
+/// equal). Post-quantum, and X25519 for a browser's WebTransport session, which offers no
+/// post-quantum group; the NIST curves alone are refused (docs/plans/aws-lc-rs.md).
+pub const LISTENER_GROUPS: [rustls::NamedGroup; 4] = [
     rustls::NamedGroup::MLKEM768,
     rustls::NamedGroup::MLKEM1024,
     rustls::NamedGroup::X25519MLKEM768,
+    rustls::NamedGroup::X25519,
 ];
 
-/// aws-lc-rs with exactly `groups`, each one of its post-quantum groups.
+/// aws-lc-rs with exactly `groups`, each one of its post-quantum groups or X25519.
 pub fn post_quantum(groups: &[rustls::NamedGroup]) -> Arc<rustls::crypto::CryptoProvider> {
     use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
     let all = [
         kx_group::MLKEM768,
         kx_group::MLKEM1024,
         kx_group::X25519MLKEM768,
+        kx_group::X25519,
     ];
     Arc::new(rustls::crypto::CryptoProvider {
         kx_groups: groups
@@ -83,8 +86,8 @@ pub fn post_quantum(groups: &[rustls::NamedGroup]) -> Arc<rustls::crypto::Crypto
     })
 }
 
-/// The QUIC server: the edge's certificate, TLS 1.3 with the WebTransport ALPN, the post-quantum
-/// groups of [`LISTENER_GROUPS`], and keep-alives so a quiet session's QUIC path stays open as
+/// The QUIC server: the edge's certificate, TLS 1.3 with the WebTransport ALPN, the groups of
+/// [`LISTENER_GROUPS`], and keep-alives so a quiet session's QUIC path stays open as
 /// long as the relay's own idle cap allows, and a datagram send buffer of `datagram_send_buffer`
 /// bytes. An IPv6 address is bound dual stack, so `[::]:443` takes IPv4 clients too.
 pub fn server_config(

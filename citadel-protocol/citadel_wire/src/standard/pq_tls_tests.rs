@@ -3,7 +3,8 @@
 //!
 //! Controls: add `NamedGroup::X25519` to `OURS_LISTENER` → the classical client is admitted and
 //! `a_classical_client_is_refused_everywhere` fails; drop `MLKEM768` from `OUTBOUND` → our client
-//! agrees the hybrid with our listener and the first test fails.
+//! agrees the hybrid with our listener and the first test fails; drop `X25519` from
+//! `BROWSER_WEBTRANSPORT` → a browser's WebTransport session is refused.
 
 use std::sync::Arc;
 
@@ -91,7 +92,7 @@ fn agree(
 
 #[test]
 fn our_client_and_our_listener_agree_pure_ml_kem() {
-    for listener in [ours_listener(), shared_listener()] {
+    for listener in [ours_listener(), browser_webtransport()] {
         assert_eq!(
             agree(outbound(), listener, SelfSignedKey::MlDsa65).unwrap(),
             NamedGroup::MLKEM768
@@ -109,9 +110,9 @@ fn our_client_agrees_the_hybrid_with_a_peer_that_has_only_the_hybrid() {
 }
 
 #[test]
-fn a_browser_reaches_a_shared_listener_and_the_loopback_over_the_hybrid() {
+fn a_browser_reaches_a_webtransport_listener_and_the_loopback_over_the_hybrid() {
     let browser = || offering(vec![kx_group::X25519MLKEM768, kx_group::X25519]);
-    for listener in [shared_listener(), hybrid_only()] {
+    for listener in [browser_webtransport(), hybrid_only()] {
         assert_eq!(
             agree(browser(), listener, SelfSignedKey::EcdsaP256).unwrap(),
             NamedGroup::X25519MLKEM768
@@ -129,13 +130,32 @@ fn a_listener_only_our_clients_reach_refuses_the_hybrid() {
 fn a_classical_client_is_refused_everywhere() {
     let listeners = [
         ("ours", ours_listener()),
-        ("shared", shared_listener()),
         ("browser-facing", hybrid_only()),
         ("p2p", p2p()),
     ];
     for (what, listener) in listeners {
         let refused = agree(classical(), listener, SelfSignedKey::EcdsaP256);
         assert!(refused.is_err(), "{what}: agreed {refused:?}");
+    }
+}
+
+/// What a browser's WebTransport session offers (Chromium 147): it agrees X25519 there, and only
+/// there.
+#[test]
+fn a_browser_s_webtransport_session_agrees_x25519_with_a_webtransport_listener_alone() {
+    let session = || {
+        offering(vec![
+            kx_group::X25519,
+            kx_group::SECP256R1,
+            kx_group::SECP384R1,
+        ])
+    };
+    assert_eq!(
+        agree(session(), browser_webtransport(), SelfSignedKey::EcdsaP256).unwrap(),
+        NamedGroup::X25519
+    );
+    for listener in [ours_listener(), hybrid_only(), p2p()] {
+        assert!(agree(session(), listener, SelfSignedKey::EcdsaP256).is_err());
     }
 }
 
@@ -160,8 +180,8 @@ fn a_third_party_client_carries_its_own_groups() {
 }
 
 #[test]
-fn no_list_of_ours_holds_a_classical_group() {
-    let lists = [OUTBOUND, OURS_LISTENER, SHARED_LISTENER, HYBRID_ONLY, P2P];
+fn no_list_of_ours_but_the_browser_webtransport_one_holds_a_classical_group() {
+    let lists = [OUTBOUND, OURS_LISTENER, HYBRID_ONLY, P2P];
     for list in lists {
         for group in list {
             assert!(
@@ -173,6 +193,15 @@ fn no_list_of_ours_holds_a_classical_group() {
             );
         }
     }
+    let classical: Vec<_> = BROWSER_WEBTRANSPORT
+        .iter()
+        .filter(|g| !OURS_LISTENER.contains(g) && **g != NamedGroup::X25519MLKEM768)
+        .collect();
+    assert_eq!(
+        classical,
+        [&NamedGroup::X25519],
+        "the browser list's classical groups"
+    );
 }
 
 #[test]

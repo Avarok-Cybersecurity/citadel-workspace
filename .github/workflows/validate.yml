@@ -1550,6 +1550,9 @@ jobs:
       - name: The agent binds loopback wherever the network can reach it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-binds-loopback.mjs
+      - name: X25519 reaches browser-facing WebTransport listeners and nothing else
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-browser-webtransport-groups.mjs
       - name: Tests never bind or dial the agent's own port
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # A developer's installed agent listens on it while the hooks run cargo test and the gates.
