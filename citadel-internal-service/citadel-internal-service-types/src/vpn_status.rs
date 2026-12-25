@@ -109,4 +109,8 @@ pub enum VpnFailureReason {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
+    /// The helper refuses a new tunnel until it has undone the last one.
+    HelperRecoveryFailed {
+        at: crate::vpn::VpnStuck,
+    },
 }

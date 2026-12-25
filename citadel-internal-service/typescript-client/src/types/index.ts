@@ -403,6 +403,7 @@ export * from './VpnSettings.js';
 export * from './VpnState.js';
 export * from './VpnStatus.js';
 export * from './VpnStopReason.js';
+export * from './VpnStuck.js';
 export * from './VpnSupport.js';
 export * from './VpnView.js';
 export * from './WebTransportCapability.js';

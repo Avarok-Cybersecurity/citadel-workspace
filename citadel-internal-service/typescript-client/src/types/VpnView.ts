@@ -18,4 +18,9 @@ workspace_agreed: boolean,
 /**
  * Which address families the tunnel carries, once one is up; `None` when none is.
  */
-families: VpnFamilies | null, };
+families: VpnFamilies | null, 
+/**
+ * With the kill switch on, how long the internet stays blocked after Citadel itself stops,
+ * before the helper restores it: what the agent sends with every tunnel.
+ */
+kill_switch_hold_secs: number, };
