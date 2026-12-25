@@ -82,6 +82,9 @@ pub enum Stuck {
     Rules,
     /// The journal's file: it could not be read, written or cleared.
     Journal,
+    /// A system tool the undo needs could not be started, so it changed nothing: no claim about
+    /// what the machine still holds.
+    Tool,
 }
 
 /// Why a request was refused. Each has its own test in the helper.

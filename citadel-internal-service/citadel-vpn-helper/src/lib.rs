@@ -30,6 +30,8 @@ mod fake;
 #[cfg(test)]
 mod fake_journal;
 #[cfg(test)]
+mod fake_world;
+#[cfg(test)]
 mod kill_tests;
 #[cfg(test)]
 mod service_hold_tests;

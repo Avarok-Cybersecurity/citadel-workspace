@@ -69,7 +69,13 @@ mod tests {
             judge(&Response::Refused(Refusal::NotGreeted)),
             HelperStatus::Missing
         );
-        for at in [Stuck::Route, Stuck::Dns, Stuck::Rules, Stuck::Journal] {
+        for at in [
+            Stuck::Route,
+            Stuck::Dns,
+            Stuck::Rules,
+            Stuck::Journal,
+            Stuck::Tool,
+        ] {
             assert_eq!(
                 judge(&Response::RecoveryFailed { at }),
                 HelperStatus::RecoveryFailed { at }

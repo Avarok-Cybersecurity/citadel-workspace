@@ -11,7 +11,7 @@ use citadel_vpn_helper_client::wire::{Apply, Refusal};
 use crate::core::admit::admit;
 use crate::core::journal::{stuck_at, Journal, State};
 use crate::core::route::route_for;
-use crate::engine::{Engine, Up};
+use crate::engine::{Engine, Unrestored, Up};
 use crate::ports::{JournalStore, Os};
 
 fn at_step(i: usize) -> u16 {
@@ -28,7 +28,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             let same = j.apply.plan == apply.plan;
             (j.state.clone(), same, j.apply.plan.on_agent_gone)
         });
-        let unfinished = |u: crate::engine::Unrestored| Refusal::RecoveryFailed { at: u.at };
+        let unfinished = |u: Unrestored| Refusal::RecoveryFailed { at: u.at };
         let held = match before {
             None => None,
             Some((State::Up, true, _)) => return self.new_carriers(apply.carriers),
@@ -88,7 +88,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     fn unwind(&mut self, i: usize) -> Refusal {
         let back = match self.journal().over.is_some() {
             true => self.back_to_hold(),
-            false => self.restore(),
+            false => self.off(),
         };
         match back {
             Ok(()) => Refusal::Failed { step: at_step(i) },
@@ -103,7 +103,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         for i in (0..held.begun).rev() {
             if let Err(err) = self.undo(&held, i, &held.apply.plan.steps[i], false) {
                 log::error!(target: "citadel", "VPN helper: releasing step {i} of the hold failed: {err}");
-                let at = stuck_at(&held.apply.plan.steps[i]);
+                let at = Unrestored::of(stuck_at(&held.apply.plan.steps[i]), err).at;
                 return Err(Refusal::RecoveryFailed { at });
             }
         }

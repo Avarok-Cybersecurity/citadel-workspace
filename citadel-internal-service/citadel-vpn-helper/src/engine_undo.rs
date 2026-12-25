@@ -9,7 +9,7 @@ use citadel_vpn_helper_client::wire::Stuck;
 use crate::core::journal::{stuck_at, Journal, State};
 use crate::core::route::route_for;
 use crate::engine::Engine;
-use crate::ports::{JournalStore, Os};
+use crate::ports::{is_did_not_run, JournalStore, Os};
 
 /// A restore that could not finish: what it could not undo, and the OS's reason.
 #[derive(Debug)]
@@ -27,10 +27,18 @@ impl Unrestored {
     }
 
     pub(crate) fn rules(err: io::Error) -> Self {
-        Self {
-            at: Stuck::Rules,
-            err,
-        }
+        Self::of(Stuck::Rules, err)
+    }
+
+    /// `at`, unless the tool could not even be started: then nothing changed, and the claim
+    /// is only that the tool is missing.
+    pub(crate) fn of(at: Stuck, err: io::Error) -> Self {
+        let at = if is_did_not_run(&err) {
+            Stuck::Tool
+        } else {
+            at
+        };
+        Self { at, err }
     }
 }
 
@@ -92,7 +100,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             if let Err(err) = self.undo(j, i, &j.apply.plan.steps[i], rules_too) {
                 log::error!(target: "citadel", "VPN helper: undoing step {i} failed: {err}");
                 let at = stuck_at(&j.apply.plan.steps[i]);
-                first.get_or_insert(Unrestored { at, err });
+                first.get_or_insert(Unrestored::of(at, err));
             }
         }
         first
