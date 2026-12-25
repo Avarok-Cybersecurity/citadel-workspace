@@ -78,6 +78,7 @@ mod trust_scope_tests;
 pub mod wake_links;
 pub mod wake_notices;
 pub mod workspace_turn;
+pub mod workspace_vpn;
 
 // Import focused kernel modules - commented out old sync code
 pub mod async_kernel;

@@ -104,6 +104,9 @@ mod workspace_turn_tests;
 pub mod workspace_turn_validate;
 #[cfg(test)]
 mod workspace_turn_validate_tests;
+pub mod workspace_vpn;
+#[cfg(test)]
+mod workspace_vpn_tests;
 
 /// The id of the workspace every tree hangs from; the kernel and the UI read it from here.
 pub const WORKSPACE_ROOT_ID: &str = "workspace-root";
@@ -669,6 +672,9 @@ pub enum WorkspaceProtocolRequest {
     ExternalApps(external_apps_protocol::ExternalAppsRequest),
     /// The workspace's own TURN servers (Workspace settings → Network); see `workspace_turn`.
     WorkspaceTurn(workspace_turn::WorkspaceTurnRequest),
+    /// Which nodes are advertised to members as VPN servers (Workspace settings → Network); see
+    /// `workspace_vpn`.
+    WorkspaceVpn(workspace_vpn::WorkspaceVpnRequest),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -979,6 +985,7 @@ pub enum WorkspaceProtocolResponse {
     /// The answer to `ServerIdentityChallenge`.
     ServerIdentity(server_identity::ServerIdentity),
     WorkspaceTurn(workspace_turn::WorkspaceTurnResponse),
+    WorkspaceVpn(workspace_vpn::WorkspaceVpnResponse),
 }
 
 /// Type of group message

@@ -87,7 +87,8 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   AppInstallAllowGroupTopics: 'Can let an app they install keep its own topics with the other members who use it',
   ManageExternalApps: 'Can register outside apps that sign people in with this workspace, and cap what they may read, never above their own role',
   UseExternalApps: 'Can sign in to outside apps with this workspace account, letting them read only what they choose and their role allows',
-  ManageNetwork: 'Can add, edit, test and remove the TURN servers members relay through, without ever seeing their saved credentials',
+  ManageNetwork: 'Can add, edit, test and remove the TURN servers members relay through, without ever seeing their saved credentials, and choose which VPN servers members are shown',
+  UseVpn: 'Is shown the VPN servers the workspace advertises and may send their traffic through one',
 };
 
 /**

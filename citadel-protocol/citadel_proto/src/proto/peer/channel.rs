@@ -495,6 +495,12 @@ impl<R: Ratchet> Stream for ReceiverType<R> {
                 match futures::ready!(Pin::new(rx.as_mut()).poll_next(cx)) {
                     // Refused by the message floor: it kept its place in the ordering, and ends here.
                     Some(data) if data.refused => continue,
+                    // A peer that runs a lane where this end does not (it reads this end's
+                    // version as laned, this end reads its version as not): its lane frames are
+                    // never the application's.
+                    Some(data) if data.ticket == super::negotiation::shared::LANE_TICKET => {
+                        continue
+                    }
                     Some(data) => return Poll::Ready(Some(data.packet)),
                     _ => {
                         log::trace!(target: "citadel", "[PeerChannelRecvHalf] ending for OrderedReliable");

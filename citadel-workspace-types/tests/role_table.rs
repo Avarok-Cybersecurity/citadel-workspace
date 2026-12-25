@@ -21,7 +21,8 @@ fn set(permissions: &[Permission]) -> HashSet<Permission> {
 /// pq-oauth pair, which the Owner holds the same way, of which the Member seed is given only
 /// `UseExternalApps` (signing in to outside apps), never `ManageExternalApps`; and
 /// `ManageNetwork` (the workspace's own TURN servers), which the Owner holds the same way and
-/// no seed below Admin is given.
+/// no seed below Admin is given; and `UseVpn` (being shown the advertised VPN servers), which
+/// the Owner holds the same way and the Member seed is given, never the Guest.
 #[test]
 fn the_seeds_are_the_roles_every_workspace_had() {
     use Permission::*;
@@ -80,6 +81,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         UseExternalApps,
         ManageNetwork,
         SendWakeNotice,
+        UseVpn,
     ]);
     let expected = [
         (OWNER_ROLE_ID, owner),
@@ -97,6 +99,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
                 AppInstall,
                 UseExternalApps,
                 SendWakeNotice,
+                UseVpn,
             ]),
         ),
         (GUEST_ROLE_ID, set(&[ViewContent, ViewMembers])),

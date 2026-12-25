@@ -118,7 +118,9 @@ pub fn plan(
             via: Via::OriginalGateway,
         }));
     }
-    if !grant.resolvers.is_empty() {
+    // A split tunnel never takes over the system's DNS: its lookups would go to the exit's
+    // resolver over a route the tunnel does not carry, and the host's own would be blocked.
+    if whole && !grant.resolvers.is_empty() {
         steps.push(Step::SetDns {
             resolvers: grant.resolvers.clone(),
         });

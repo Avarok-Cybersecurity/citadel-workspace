@@ -141,6 +141,7 @@ const UNSCOPED = new Map([
   ['SecureLinks', 'only ever the answer to the requesting member: a link, its token and its target are never fanned out'],
   ['WakeNotices', 'only ever the answer to the requesting member: whether their notice went, and their own rule for who may wake them'],
   ['Apps', 'only ever the answer to the requesting member: listings, installs, artifacts and the audit log are never fanned out (a header the kernel writes goes out as NodeContentUpdated through broadcast_to_node)'],
+  ['WorkspaceVpn', 'only ever the answer to the requesting admin (never fanned out): the advertise policy and its candidate servers'],
   ['WorkspaceTurn', 'only ever the answer to the requesting member (never fanned out): an admin\'s server list, or an agent\'s relays, which carry TURN credentials'],
   ['ExternalApps', 'only ever the answer to the requesting member on its own connection (never fanned out): a consent view, a ticket, a code, grants and the audit log are bearer or private material'],
   ['MessagingTrust', 'only ever the answer to the requesting member (never fanned out); a policy change reaches members as the Workspace record mutate_workspace announces'],
