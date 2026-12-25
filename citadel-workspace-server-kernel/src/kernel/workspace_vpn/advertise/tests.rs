@@ -126,12 +126,39 @@ fn only_a_member_holding_use_vpn_is_sent_the_list() {
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
         &key,
     );
-    let to_member = member_hello(1, Some(&signed), true);
+    let to_member = member_hello(1, Some(&signed), None, true);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.advertised, Some(signed.clone()));
     assert_eq!(body.offer, None);
-    let to_guest = member_hello(1, Some(&signed), false);
+    let to_guest = member_hello(1, Some(&signed), None, false);
     assert_eq!(to_guest.body(SettingId::VPN), None);
     assert_eq!(to_guest.bodies, None);
     assert!(to_member.vpn_roles().is_off() && to_guest.vpn_roles().is_off());
+}
+
+/// A self-hosted exit says `server` with its own offer, in the same body as the list, and only
+/// to a member holding `UseVpn` (07 §7.8, 03 §3.4).
+#[test]
+fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
+    let own = crate::kernel::workspace_vpn::test_offer::offer("This workspace");
+    let signed = sign(
+        &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
+        &key(),
+    );
+    let to_member = member_hello(1, Some(&signed), Some(&own), true);
+    let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!(body.offer, Some(own.clone()));
+    assert_eq!(body.advertised, Some(signed.clone()));
+    assert_eq!(to_member.vpn_roles(), EXIT);
+
+    let unlisted = member_hello(1, None, Some(&own), true);
+    let body = VpnHelloBody::decode(unlisted.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!((body.offer, body.advertised), (Some(own.clone()), None));
+
+    let to_guest = member_hello(1, Some(&signed), Some(&own), false);
+    assert_eq!(to_guest.bodies, None);
+    assert!(
+        to_guest.vpn_roles().is_off(),
+        "a guest is not told the server serves"
+    );
 }

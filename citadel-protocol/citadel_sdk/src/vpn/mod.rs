@@ -12,6 +12,7 @@ pub mod exit_config;
 mod heal;
 mod link;
 mod read;
+mod revocable;
 mod send;
 
 #[cfg(test)]
@@ -24,11 +25,15 @@ mod heal_tests;
 mod mem;
 #[cfg(test)]
 mod read_tests;
+#[cfg(test)]
+mod revocable_tests;
 
 /// The OS end of the read pipeline and a Linux exit's `Serve` (docs/plans/vpn/05-os-packets.md,
 /// 07-exit.md). Native only: a page has no device.
 #[cfg(not(target_family = "wasm"))]
 pub use citadel_tun as os;
+/// Why a VPN packet may not go: what a [`Budget`] says instead of a size.
+pub use citadel_types::proto::vpn::VpnPathRefusal;
 pub use citadel_vpn;
 pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
 pub use ended::Ended;
@@ -38,3 +43,4 @@ pub use exit::{serve_exit, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
 pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource, Wants};
 pub use read::{open, read};
+pub use revocable::{Admission, Admitted, ExitClients, Lease, SharedSink};

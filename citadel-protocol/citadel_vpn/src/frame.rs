@@ -48,6 +48,8 @@ pub enum RefuseReason {
     NotForYou,
     OverLimit,
     Closing,
+    /// The exit could not learn whether the account may use VPN (07 §7.10).
+    CouldNotCheck,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -59,6 +61,10 @@ pub enum CloseReason {
     /// The path's datagram budget cannot carry a packet in four fragments.
     PathTooNarrow,
     OverLimit,
+    /// The account no longer holds the permission the exit serves it under (07 §7.10).
+    NotForYou,
+    /// The exit's last answer about the account went stale without a new one (07 §7.10).
+    CouldNotCheck,
 }
 
 /// One VPN frame.

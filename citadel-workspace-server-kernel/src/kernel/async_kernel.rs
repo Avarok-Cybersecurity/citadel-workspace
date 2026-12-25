@@ -225,6 +225,9 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     /// What members' `Hello`s say about VPN, and the advertised list sent to them.
     #[cfg(feature = "vpn")]
     vpn_advertiser: crate::kernel::workspace_vpn::issuer::VpnAdvertiser,
+    /// The members the server serves as a VPN exit.
+    #[cfg(feature = "vpn")]
+    vpn_exit: crate::kernel::workspace_vpn::exit::ServerExit,
 }
 
 /// Ends a connection's relayed streams and advertisements with its attribution.
@@ -290,6 +293,8 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             new_features: self.new_features.clone(),
             #[cfg(feature = "vpn")]
             vpn_advertiser: self.vpn_advertiser.clone(),
+            #[cfg(feature = "vpn")]
+            vpn_exit: self.vpn_exit.clone(),
             // RateLimiter::Clone shares the same Arc<Mutex<HashMap>>,
             // which is exactly what we want: every clone of the kernel
             // sees the same per-CID buckets.
@@ -360,6 +365,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             new_features: Default::default(),
             #[cfg(feature = "vpn")]
             vpn_advertiser: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_exit: Default::default(),
         }
     }
 
@@ -653,15 +660,21 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     }
 
     #[cfg(feature = "vpn")]
+    pub fn vpn_exit(&self) -> &crate::kernel::workspace_vpn::exit::ServerExit {
+        &self.vpn_exit
+    }
+
+    #[cfg(feature = "vpn")]
     pub(crate) fn vpn_advertiser(&self) -> &crate::kernel::workspace_vpn::issuer::VpnAdvertiser {
         &self.vpn_advertiser
     }
 
-    /// The node's VPN relay (`NodeBuilder::vpn_relay`), whose VPN class the workspace admin's
-    /// "Allow VPN through Citadel relays" sets. Before the node is built.
+    /// The node's VPN switch (`NodeBuilder::vpn_policy`), which the workspace admin's "Allow VPN
+    /// through Citadel relays" sets: it shapes the path policy clients are sent. Before the node
+    /// is built.
     #[cfg(feature = "vpn")]
-    pub fn set_vpn_relay(&self, relay: citadel_sdk::prelude::ServerVpnRelay) {
-        self.vpn_advertiser.set_relay(relay);
+    pub fn set_vpn_policy(&self, policy: citadel_sdk::prelude::ServerVpnPolicy) {
+        self.vpn_advertiser.set_policy(policy);
     }
 
     /// Set by the server bootstrap: the host's relay-credential minter, or none, in which case
@@ -2287,6 +2300,14 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         apps_relay: this.apps_relay.clone(),
                         cid: current_cid,
                     };
+                    // The member's VPN ends join the server's exit, while it serves (vpn/07 §7.8).
+                    #[cfg(feature = "vpn")]
+                    let _vpn_exit = crate::kernel::workspace_vpn::exit::connected(
+                        &this,
+                        current_cid,
+                        &user_id,
+                        connect_success.udp_rx_opt,
+                    );
                     // What pq-oauth consent checks (contract §2.3): this connection, and when
                     // its ConnectSuccess was handled.
                     let connection = crate::kernel::external_apps::ConnectionFacts {

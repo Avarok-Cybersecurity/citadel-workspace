@@ -52,7 +52,7 @@ impl Tunnel {
     ) -> (Option<Phase>, Vec<Command>) {
         let stopped = |phase| (Some(phase), vec![Command::Stop]);
         match ending {
-            Ending::Refused(RefuseReason::NotForYou) => {
+            Ending::Refused(RefuseReason::NotForYou) | Ending::Closed(CloseReason::NotForYou) => {
                 stopped(Phase::Stopped(VpnStopReason::NotForYou))
             }
             Ending::Refused(RefuseReason::NotOffered | RefuseReason::Closing)
@@ -74,7 +74,11 @@ impl Tunnel {
                 commands.insert(0, Command::Hold);
                 (next, commands)
             }
-            Ending::Lost => self.retry(server, attempt, None),
+            // A member's exit could not ask its workspace server: no answer is not a no, so it
+            // is asked again like a lost connection.
+            Ending::Lost
+            | Ending::Refused(RefuseReason::CouldNotCheck)
+            | Ending::Closed(CloseReason::CouldNotCheck) => self.retry(server, attempt, None),
             Ending::Retry(why) => self.retry(server, attempt, Some(why)),
         }
     }

@@ -99,6 +99,23 @@ fn a_lost_tunnel_is_tried_again_with_growing_waits_then_the_kill_switch_decides(
     }
 }
 
+/// No answer is not a no: an exit that could not ask its workspace server is asked again.
+#[test]
+fn an_exit_that_could_not_check_is_asked_again() {
+    for ending in [
+        Ending::Refused(RefuseReason::CouldNotCheck),
+        Ending::Closed(CloseReason::CouldNotCheck),
+    ] {
+        let mut t = connected(true);
+        assert_eq!(
+            t.on(Event::Ended(ending)),
+            vec![Command::RetryIn {
+                ms: REOPEN_DELAYS_MS[0]
+            }]
+        );
+    }
+}
+
 #[test]
 fn a_tunnel_that_works_again_starts_its_count_over() {
     let mut t = connected(true);
@@ -141,6 +158,10 @@ fn the_servers_refusals_and_closes_stop_with_their_reason() {
             VpnState::Stopped(VpnStopReason::RelayRuleClosed),
         ),
         (Ending::Closed(CloseReason::Stopped), VpnState::Off),
+        (
+            Ending::Closed(CloseReason::NotForYou),
+            VpnState::Stopped(VpnStopReason::NotForYou),
+        ),
     ];
     for (ending, state) in cases {
         let mut t = connected(true);

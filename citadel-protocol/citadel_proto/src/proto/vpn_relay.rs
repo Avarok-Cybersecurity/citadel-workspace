@@ -1,57 +1,35 @@
-//! The server relay's VPN gate (docs/plans/vpn/08-relay-and-paths.md §8.1, §8.4, decision 8): a
-//! packet tagged VPN is relayed only when this build has the `vpn` feature, the server's path
-//! policy, with the workspace admin's choice applied (`PathPolicy::with_vpn_classes`), lets its
-//! own relay carry the `Vpn` class (never on a hosted server), and the server's VPN relay limits have room, in all
-//! and for the sending client. The admin's choice is held here, shared by every session, so a
-//! change applies at once to relaying and to the policy each client is sent at its next connect.
-//! It starts off: VPN stays off our relays. The limits default to unlimited (the owner's default).
+//! VPN and the server's relay (docs/plans/vpn/08-relay-and-paths.md §8.1, decision 8), as two
+//! separate things.
+//!
+//! - [`ServerVpnPolicy`] is the workspace admin's "Allow VPN through Citadel relays". It only
+//!   shapes the path policy each client is sent (`PathPolicy::with_vpn_classes`): it opens TURN
+//!   to VPN, and never the server's own relay, in any build. It is held here, shared by every
+//!   session, so a change reaches the policy each client is sent at its next connect.
+//! - [`ServerRelayVpnDrops`] is the server's relay itself: it drops every VPN-tagged packet it is
+//!   asked to forward between two clients, on either port, and counts it. It takes no input.
+//!
+//! VPN between two clients through our infrastructure rides the datagram pair (the WebTransport
+//! edge), refused by the sender per the policy's `Turn` rule (`pair_carries_vpn`). No client
+//! sends a peer-addressed VPN datagram to the server in this release, so the drop is the whole of
+//! the relay's part; an honest sender is what keeps VPN off our edge, a stated limit of the plan.
 
 use crate::proto::packet::packet_flags::cmd::{aux::udp, primary};
-use citadel_io::time::Instant;
-use citadel_io::Mutex;
-use citadel_types::proto::volunteer::VpnRelayLimits;
-use citadel_types::proto::vpn::{VpnDrop, VpnDrops, VpnRelayGate};
-use citadel_types::proto::{PathClass, PathKind, PathPolicy};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::proto::packet_processor::raw_primary_packet::ReceivePortType;
+use citadel_types::proto::PathPolicy;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// A wasm build is treated as hosted: it runs only in the browser host (docs/plans/vpn/08 §8.2).
-const HOSTED: bool = cfg!(target_family = "wasm");
+/// A build without the `vpn` feature carries VPN on no path, and tells its clients so.
+const BUILT: bool = cfg!(feature = "vpn");
 
-/// Whether this server's policy lets it relay VPN-tagged packets between two of its clients.
-pub(crate) fn server_relays_vpn(policy: Option<&PathPolicy>) -> bool {
-    cfg!(feature = "vpn")
-        && policy.is_some_and(|p| {
-            let relay = p.rule(PathKind::ServerRelay);
-            relay.enabled && relay.classes.contains(PathClass::Vpn)
-        })
-}
-
-/// One server's VPN relay gate: every session holds a clone, so the limits are the server's.
-#[derive(Clone)]
-pub struct ServerVpnRelay {
-    epoch: Instant,
-    gate: Arc<Mutex<VpnRelayGate>>,
-    /// The workspace admin's switch: whether VPN may ride the relays the workspace provides.
+/// The workspace admin's switch, as the policy clients are sent reads it. Starts off.
+#[derive(Clone, Default)]
+pub struct ServerVpnPolicy {
     through_relays: Arc<AtomicBool>,
 }
 
-impl ServerVpnRelay {
-    pub fn new(limits: VpnRelayLimits) -> Self {
-        Self {
-            epoch: Instant::now(),
-            gate: Arc::new(Mutex::new(VpnRelayGate::new(limits, Default::default()))),
-            through_relays: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    /// New limits for every session of this server.
-    pub fn set_limits(&self, limits: VpnRelayLimits) {
-        self.gate.lock().set_limits(limits, self.epoch.elapsed());
-    }
-
-    /// The workspace admin's switch: whether VPN may ride the relays the workspace provides.
-    /// A hosted server keeps them closed to VPN whatever it is set to.
+impl ServerVpnPolicy {
+    /// The workspace admin's switch: whether VPN may ride the TURN relays the workspace provides.
     pub fn allow_through_relays(&self, allowed: bool) {
         self.through_relays.store(allowed, Ordering::Release);
     }
@@ -62,36 +40,48 @@ impl ServerVpnRelay {
 
     /// `base`, the operator's policy, with the VPN class placed for this server.
     pub fn policy(&self, base: Option<&PathPolicy>) -> Option<PathPolicy> {
-        base.map(|p| p.with_vpn_classes(HOSTED, self.through_relays()))
-    }
-
-    /// VPN packets this server's relay dropped, by reason.
-    pub fn drops(&self) -> VpnDrops {
-        self.gate.lock().drops()
-    }
-
-    /// Whether a relayed packet with this header and length goes on, under `base`, the operator's
-    /// policy. Everything but a VPN-tagged datagram does, uncounted.
-    pub(crate) fn admit(
-        &self,
-        (cmd_primary, cmd_aux): (u8, u8),
-        sender: u64,
-        len: usize,
-        base: Option<&PathPolicy>,
-    ) -> Result<(), VpnDrop> {
-        let tagged_vpn = cmd_primary == primary::UDP && cmd_aux == udp::VPN;
-        // Only a tagged packet pays for applying the admin's choice; the decision is the one the
-        // clients' datagram pairs read from the policy they are sent.
-        let relays = tagged_vpn && server_relays_vpn(self.policy(base).as_ref());
-        let now = self.epoch.elapsed();
-        self.gate.lock().admit(tagged_vpn, relays, sender, len, now)
+        base.map(|p| p.with_vpn_classes(self.through_relays(), BUILT))
     }
 }
 
-/// The owner's default: unlimited.
-impl Default for ServerVpnRelay {
-    fn default() -> Self {
-        Self::new(VpnRelayLimits::UNLIMITED)
+/// What the server's relay dropped for being VPN-tagged, since it started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VpnRelayDropped {
+    pub packets: u64,
+    pub bytes: u64,
+}
+
+/// The server's relay's VPN drop: every session holds a clone, so the counts are the server's.
+#[derive(Clone, Default)]
+pub struct ServerRelayVpnDrops {
+    packets: Arc<AtomicU64>,
+    bytes: Arc<AtomicU64>,
+}
+
+impl ServerRelayVpnDrops {
+    /// The port the relay forwards a packet with this header and length on, having received it
+    /// on `port`: none for a VPN-tagged one, on either port, which it counts; the same port for
+    /// anything else, uncounted.
+    pub(crate) fn forwards(
+        &self,
+        port: ReceivePortType,
+        (cmd_primary, cmd_aux): (u8, u8),
+        len: usize,
+    ) -> Option<ReceivePortType> {
+        let tagged_vpn = cmd_primary == primary::UDP && cmd_aux == udp::VPN;
+        if !tagged_vpn {
+            return Some(port);
+        }
+        let _ = self.packets.fetch_add(1, Ordering::Relaxed);
+        let _ = self.bytes.fetch_add(len as u64, Ordering::Relaxed);
+        None
+    }
+
+    pub fn dropped(&self) -> VpnRelayDropped {
+        VpnRelayDropped {
+            packets: self.packets.load(Ordering::Relaxed),
+            bytes: self.bytes.load(Ordering::Relaxed),
+        }
     }
 }
 
