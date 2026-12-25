@@ -103,6 +103,7 @@ export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspac
   PathTooNarrow: (): string => 'This network cannot carry the VPN\'s packets whole.',
   NotForYou: (_server: string, workspace: string): string => `${workspace} no longer gives your role VPN access.`,
   RelayRuleClosed: (server: string, workspace: string): string => `Only a relay reaches ${server}, and ${workspace} does not send VPN through relays.`,
+  ServerChanged: (): string => 'This server\'s details changed. Ask your workspace admin.',
 };
 
 /** Why a tunnel that is retrying waits, beyond a lost connection (VpnState::Reconnecting.because). */

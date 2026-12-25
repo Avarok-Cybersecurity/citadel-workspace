@@ -29,12 +29,11 @@ pub(super) async fn serve<P: EgressPort>(
     accepted: Arc<parking_lot::Mutex<Acceptance>>,
     port: P,
 ) -> std::io::Result<Ended> {
-    let audience = Audience::Named(accepted.lock().cids());
     let arrivals = taps.lock().arrivals();
     let clients = clients(TapEnds(taps), arrivals, accepted);
     let recording = Recording::to_log(RECORDS_CHECK);
     serve_exit(
-        exit.setup(audience, FORWARDING_CHECK, recording),
+        exit.setup(Audience::Named, FORWARDING_CHECK, recording),
         port,
         clients,
     )
@@ -53,7 +52,7 @@ fn clients(
         |(mut ends, mut arrivals, accepted)| async move {
             loop {
                 let peer = arrivals.recv().await?;
-                if let Some((source, sink)) = ends.take(peer) {
+                if let Ok((source, sink)) = ends.take(peer) {
                     let client = ClientStream {
                         cid: peer,
                         in_audience: accepted.lock().accepts(peer),

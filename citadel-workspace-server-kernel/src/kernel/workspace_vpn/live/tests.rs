@@ -89,3 +89,23 @@ fn an_unreadable_body_is_no_offer() {
     assert_eq!(MemberSays::from_hello(&hello).offer, None);
     assert_eq!(offer("x").label, "x");
 }
+
+/// 07 §7.10: the accounts a node names are kept while its lane is open, and forgotten with it.
+#[test]
+fn the_accounts_a_node_names_are_kept_while_its_lane_is_open() {
+    let mut live = LiveMembers::default();
+    let g = live.opened(7, "xavier");
+    let body = VpnHelloBody {
+        offer: Some(offer("Frankfurt")),
+        advertised: None,
+        asks: Some(vec![11, 12]),
+        verdicts: None,
+    };
+    let hello = Hello::new(1, Vec::new())
+        .with_vpn_roles(EXIT)
+        .with_body(SettingId::VPN, body.encode());
+    live.heard(7, g, MemberSays::from_hello(&hello));
+    assert_eq!(live.asks(7), Some(&[11, 12][..]));
+    live.ended(7, g);
+    assert_eq!(live.asks(7), None);
+}

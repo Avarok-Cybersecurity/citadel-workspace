@@ -27,6 +27,8 @@ pub(crate) enum Ending {
     Lost,
     /// Worth another attempt, for a reason the person is told while it waits.
     Retry(VpnRetryReason),
+    /// The server's listed entry does not hold: it is not used.
+    Unusable(VpnStopReason),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

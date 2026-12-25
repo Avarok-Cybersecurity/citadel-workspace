@@ -59,6 +59,8 @@ pub(crate) fn hello(roles: VpnRoles, label: Option<&str>) -> Hello {
     let body = VpnHelloBody {
         offer: Some(offer),
         advertised: None,
+        asks: None,
+        verdicts: None,
     };
     hello
         .with_vpn_roles(roles)

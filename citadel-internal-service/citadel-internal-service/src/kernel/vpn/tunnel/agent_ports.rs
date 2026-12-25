@@ -8,7 +8,7 @@ use citadel_sdk::vpn::{
 };
 use std::net::IpAddr;
 
-use super::ports::{CitadelEnds, Surroundings};
+use super::ports::{CitadelEnds, NotTaken, Surroundings};
 use crate::kernel::vpn::tap_udp::VpnTaps;
 
 /// A session's taps: a server's connection's pair, then each pair a recovery restores.
@@ -19,17 +19,38 @@ impl CitadelEnds for TapEnds {
     type Sink = HealingSink<VpnPacketSink>;
     type Want = VpnWant;
 
-    fn take(&mut self, server: u64) -> Option<(Self::Source, Self::Sink)> {
-        let ((source, sink), newer) = self.0.lock().follow(server)?;
+    fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
+        let ((source, sink), newer) = self.0.lock().follow(server).ok_or(NotTaken::NotYet)?;
         let newer = futures::stream::unfold(newer, |mut newer| async move {
             let (source, sink) = newer.recv().await?;
             Some(((source, sink, ()), newer))
         });
-        Some(healing(source, sink, newer))
+        Ok(healing(source, sink, newer))
     }
 
     fn want(sink: &Self::Sink) -> VpnWant {
         sink.want()
+    }
+}
+
+/// A server's ends, taken only once the session may use it (vpn/usable.rs).
+pub(crate) struct Vetted<E> {
+    pub(crate) ends: E,
+    pub(crate) vet: Box<dyn Fn(u64) -> Result<(), NotTaken> + Send>,
+}
+
+impl<E: CitadelEnds> CitadelEnds for Vetted<E> {
+    type Source = E::Source;
+    type Sink = E::Sink;
+    type Want = E::Want;
+
+    fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
+        (self.vet)(server)?;
+        self.ends.take(server)
+    }
+
+    fn want(sink: &Self::Sink) -> Self::Want {
+        E::want(sink)
     }
 }
 

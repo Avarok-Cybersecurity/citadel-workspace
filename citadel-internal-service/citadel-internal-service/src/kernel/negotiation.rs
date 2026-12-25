@@ -1,11 +1,15 @@
 //! The agent's one Hello (docs/plans/vpn/03 §3.2, 15 §15.6): what this session says about itself
 //! on every channel it opens, client-server and peer alike, sent once per channel before the
-//! channel is split. A role that changes is the same Hello sent again with the roles replaced,
-//! since the lane refuses a Hello that drops a setting already taken in band.
+//! channel is split. What it says is one [`Says`], read per lane: a role is per connection
+//! (negotiation_says.rs). A change is the same Hello sent again with the roles and the VPN body
+//! replaced, since the lane refuses a Hello that drops a setting already taken in band.
 //!
 //! Toward an agent or server from before the lane, the channel has none, and the session says
 //! nothing: no roles, which is what such a peer reads anyway.
 
+#[cfg(feature = "vpn")]
+pub(crate) use crate::kernel::negotiation_says::ExitSays;
+pub(crate) use crate::kernel::negotiation_says::{Lane, Says};
 use crate::kernel::Connection;
 use citadel_proto::prelude::NegotiationLane;
 use citadel_sdk::citadel_negotiation::{CapabilityBits, Hello, SettingId, VpnRoles};
@@ -32,48 +36,71 @@ pub(crate) fn agent_hello(roles: VpnRoles, kind: ChannelKind) -> Hello {
     Hello::new(*citadel_proto::constants::PROTOCOL_VERSION, settings).with_vpn_roles(roles)
 }
 
-/// The roles this session's account says it has: a relay while the volunteer config the SDK was
-/// given relays VPN, the same word the SDK tells its peers live; a server while it runs an exit
-/// (`serves_exit`).
-pub(crate) fn roles(volunteer: &VolunteerRelayConfig, serves_exit: bool) -> VpnRoles {
-    VpnRoles {
-        relay: volunteer.vpn_relay(),
-        server: serves_exit,
+/// Whether this session relays VPN: the word of the volunteer config the SDK was given, the same
+/// one the SDK tells its peers live.
+pub(crate) fn relay(volunteer: &VolunteerRelayConfig) -> bool {
+    volunteer.vpn_relay()
+}
+
+impl Lane {
+    fn kind(self) -> ChannelKind {
+        match self {
+            Lane::Server => ChannelKind::ClientServer,
+            Lane::Peer(_) => ChannelKind::Peer,
+        }
     }
 }
 
-/// The roles session `cid` says; with no such session, none (the channel is unowned and closed).
-pub(crate) fn session_roles<R: Ratchet>(
+/// This session's Hello on `lane`, saying `says`.
+pub(crate) fn hello_for(says: &Says, lane: Lane) -> Hello {
+    says.onto(agent_hello(VpnRoles::OFF, lane.kind()), lane)
+}
+
+/// What session `cid` says; with no such session, nothing (the channel is unowned and closed).
+pub(crate) fn session_says<R: Ratchet>(
     sessions: &RwLock<HashMap<u64, Connection<R>>>,
     cid: u64,
-) -> VpnRoles {
+) -> Says {
     sessions
         .read()
         .get(&cid)
-        .map_or(VpnRoles::OFF, |conn| conn.hellos.roles())
+        .map_or_else(Says::default, |conn| conn.hellos.says().clone())
 }
 
 /// A lane and the Hello last sent on it.
 pub(crate) struct Sent<R: Ratchet> {
     pub(crate) lane: NegotiationLane<R>,
     hello: Hello,
+    /// What the key exchange proved about a peer; `None` on the client-server lane.
+    #[cfg(feature = "vpn")]
+    proved: Option<[u8; 32]>,
+    /// The other end's latest Hello, once one arrived (negotiation_hear.rs).
+    #[cfg(feature = "vpn")]
+    heard: Option<Hello>,
     /// The channel's datagram pair, ended with the lane's entry (kernel/datagram_pair_io).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) pair: Option<citadel_sdk::datagram_pair::PairHandle>,
 }
 
-/// Opens `channel`'s lane with this session's Hello. `None` on a channel with no lane (an older
-/// other end), which is not a failure.
+/// Opens `channel`'s lane with this session's Hello for `lane`. `None` on a channel with no lane
+/// (an older other end), which is not a failure.
 pub(crate) fn open<R: Ratchet>(
     channel: &mut PeerChannel<R>,
-    roles: VpnRoles,
-    kind: ChannelKind,
+    says: &Says,
+    lane: Lane,
 ) -> Option<Sent<R>> {
-    let hello = agent_hello(roles, kind);
+    let kind = lane.kind();
+    let hello = hello_for(says, lane);
+    #[cfg(feature = "vpn")]
+    let proved = crate::kernel::p2p_kex::proved_identity(channel.peer_kex_identity());
     match channel.open_negotiation(hello.clone()) {
         Ok(lane) => Some(Sent {
             lane,
             hello,
+            #[cfg(feature = "vpn")]
+            proved,
+            #[cfg(feature = "vpn")]
+            heard: None,
             #[cfg(not(target_arch = "wasm32"))]
             pair: None,
         }),
@@ -84,24 +111,24 @@ pub(crate) fn open<R: Ratchet>(
     }
 }
 
-/// A session's roles and the lanes it said them on: the client-server one, and one per peer.
+/// What a session says and the lanes it said it on: the client-server one, and one per peer.
 pub(crate) struct Hellos<R: Ratchet> {
-    roles: VpnRoles,
+    says: Says,
     server: Option<Sent<R>>,
     peers: HashMap<u64, Sent<R>>,
 }
 
 impl<R: Ratchet> Hellos<R> {
-    pub(crate) fn new(roles: VpnRoles, server: Option<Sent<R>>) -> Self {
+    pub(crate) fn new(says: Says, server: Option<Sent<R>>) -> Self {
         Self {
-            roles,
+            says,
             server,
             peers: HashMap::new(),
         }
     }
 
-    pub(crate) fn roles(&self) -> VpnRoles {
-        self.roles
+    pub(crate) fn says(&self) -> &Says {
+        &self.says
     }
 
     /// The new client-server link's lane, replacing the dropped link's.
@@ -117,8 +144,34 @@ impl<R: Ratchet> Hellos<R> {
         };
     }
 
+    /// `peer`'s latest Hello on the channel `connection`: kept while that channel's lane is the
+    /// peer's.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn heard(
+        &mut self,
+        peer: u64,
+        connection: citadel_sdk::citadel_negotiation::ConnectionId,
+        hello: Hello,
+    ) {
+        if let Some(sent) = self.peers.get_mut(&peer) {
+            if sent.lane.connection() == connection {
+                sent.heard = Some(hello);
+            }
+        }
+    }
+
+    /// What `peer` proved and said on this session's channel with it.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn heard_from(&self, peer: u64) -> crate::kernel::vpn::usable::Heard<'_> {
+        let sent = self.peers.get(&peer);
+        crate::kernel::vpn::usable::Heard {
+            proved: sent.and_then(|sent| sent.proved),
+            hello: sent.and_then(|sent| sent.heard.as_ref()),
+        }
+    }
+
     /// The lane of the channel with `peer_cid`, if it has one.
-    #[cfg_attr(not(feature = "test-seams"), allow(dead_code))]
+    #[cfg_attr(not(any(feature = "test-seams", feature = "vpn")), allow(dead_code))]
     pub(crate) fn peer_lane(&self, peer_cid: u64) -> Option<&NegotiationLane<R>> {
         self.peers.get(&peer_cid).map(|sent| &sent.lane)
     }
@@ -145,18 +198,34 @@ impl<R: Ratchet> Hellos<R> {
         self.server.as_ref().map(|sent| &sent.lane)
     }
 
-    /// Takes `roles` and says them again on every lane whose Hello said other ones.
-    pub(crate) fn set_roles(&mut self, roles: VpnRoles) {
-        self.roles = roles;
-        for sent in self.server.iter_mut().chain(self.peers.values_mut()) {
-            if sent.hello.vpn_roles() == roles {
+    /// Whether this session relays VPN, said again on every lane.
+    pub(crate) fn set_relay(&mut self, relay: bool) {
+        self.says.relay = relay;
+        self.say_again();
+    }
+
+    /// The exit this session runs, or none, said again on each lane whose Hello it changes.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn set_exit(&mut self, exit: Option<ExitSays>) {
+        self.says.exit = exit;
+        self.say_again();
+    }
+
+    fn say_again(&mut self) {
+        let says = &self.says;
+        let server = self.server.iter_mut().map(|sent| (Lane::Server, sent));
+        let peers = self
+            .peers
+            .iter_mut()
+            .map(|(cid, sent)| (Lane::Peer(*cid), sent));
+        for (lane, sent) in server.chain(peers) {
+            let Some(hello) = says.again(&sent.hello, lane) else {
                 continue;
-            }
-            let hello = sent.hello.clone().with_vpn_roles(roles);
+            };
             match sent.lane.resend_hello(hello.clone()) {
                 Ok(()) => sent.hello = hello,
                 Err(why) => {
-                    debug!(target: "citadel", "[Negotiation] roles not sent again on a lane: {why}")
+                    debug!(target: "citadel", "[Negotiation] {lane:?}: not said again: {why}")
                 }
             }
         }

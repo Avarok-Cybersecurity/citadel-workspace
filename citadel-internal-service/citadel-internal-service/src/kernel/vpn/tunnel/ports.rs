@@ -1,6 +1,7 @@
 //! What the tunnel's shell does its I/O through: the helper, the connection's VPN datagrams and
 //! what it reads of the machine. The agent's are real; a test's are in memory.
 
+use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_sdk::prelude::VpnWant;
 use citadel_sdk::vpn::citadel_vpn::{IpNet, Plan};
 use citadel_sdk::vpn::{Budget, PacketSink, PacketSource, Room};
@@ -25,12 +26,21 @@ pub(crate) trait Helper: Send + 'static {
     fn stop(&mut self) -> Result<(), String>;
 }
 
+/// Why a server's ends were not taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NotTaken {
+    /// No connection to it yet, or not yet all it must say: tried again in a moment.
+    NotYet,
+    /// It is not to be used, for this reason.
+    Unusable(VpnStopReason),
+}
+
 /// A server's connection's VPN datagrams, following each a recovery restores.
 pub(crate) trait CitadelEnds: Send + 'static {
     type Source: PacketSource + 'static;
     type Sink: PacketSink + Budget + Room + 'static;
     type Want: Carried;
-    fn take(&mut self, server: u64) -> Option<(Self::Source, Self::Sink)>;
+    fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken>;
     /// The tunnel's want of VPN on the connection `sink` sends on, held while it uses or waits
     /// on it.
     fn want(sink: &Self::Sink) -> Self::Want;

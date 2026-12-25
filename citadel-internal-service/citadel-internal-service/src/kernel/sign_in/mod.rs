@@ -16,14 +16,13 @@ mod reauth_change_resume_tests;
 pub(crate) mod recovery;
 pub(crate) mod window;
 
-use crate::kernel::negotiation::{self, ChannelKind, Sent};
+use crate::kernel::negotiation::{self, Sent};
 use crate::kernel::p2p_kex::standing::Standing;
 use crate::kernel::reconnect::Reauth;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_types::{
     AdmissionChallengeWire, AdmissionProviderWire, FailureReason,
 };
-use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::{
     challenge_of, AdmissionProvider, CitadelClientServerConnection, NetworkError,
     PeerChannelRecvHalf, PeerChannelSendHalf, Ratchet, ResumeCredential, SecBuffer, SessionScope,
@@ -64,17 +63,17 @@ pub(crate) type Opened<R> = (
     Option<Sent<R>>,
 );
 
-/// Says `roles` on the SDK's connection, then splits it, keeping it for management. Its UDP
+/// Says `says` on the SDK's connection, then splits it, keeping it for management. Its UDP
 /// receiver is dropped as `split()` dropped it.
 pub(crate) fn open<R: Ratchet>(
     mut connected: CitadelClientServerConnection<R>,
-    roles: VpnRoles,
+    says: &negotiation::Says,
 ) -> Result<Opened<R>, NetworkError> {
     drop(connected.udp_channel_rx.take());
     let mut channel = connected
         .take_channel()
         .ok_or_else(|| NetworkError::msg("The SDK's connection had no channel"))?;
-    let sent = negotiation::open(&mut channel, roles, ChannelKind::ClientServer);
+    let sent = negotiation::open(&mut channel, says, negotiation::Lane::Server);
     let (sink, stream) = channel.split();
     Ok((sink, stream, Arc::new(connected), sent))
 }

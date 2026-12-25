@@ -26,8 +26,9 @@ impl Acceptance {
         self.cids.contains(&cid)
     }
 
-    pub(super) fn cids(&self) -> Vec<u64> {
-        self.cids.iter().copied().collect()
+    /// The accounts accepted so far.
+    pub(super) fn cids(&self) -> &BTreeSet<u64> {
+        &self.cids
     }
 }
 

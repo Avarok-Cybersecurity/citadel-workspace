@@ -22,7 +22,6 @@ use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_connector::io_interface::websockets::WebSocketInterface;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::*;
-use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::logging::{error, warn};
 use citadel_sdk::prefabs::ClientServerRemote;
 use citadel_sdk::prelude::remote_specialization::PeerRemote;
@@ -102,6 +101,9 @@ pub mod mailbox_keys;
 pub(crate) mod membership;
 mod membership_hosting;
 pub(crate) mod negotiation;
+#[cfg(feature = "vpn")]
+pub(crate) mod negotiation_hear;
+mod negotiation_says;
 pub mod notices;
 pub mod p2p_kex;
 pub(crate) mod pairing;
@@ -776,7 +778,7 @@ pub struct Connection<R: Ratchet> {
     /// See kernel/reconnect/instance.rs.
     pub(crate) instance: reconnect::instance::Instance,
     pub(crate) handoff: reconnect::Handoff,
-    /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
+    /// What the session says and the lanes it said it on. See kernel/negotiation.rs.
     pub(crate) hellos: negotiation::Hellos<R>,
     /// The path policy the server sent at sign-in: whether VPN traffic may ride our relays.
     pub(crate) server_policy: Option<citadel_sdk::prelude::PathPolicy>,
@@ -891,7 +893,7 @@ impl<R: Ratchet> Connection<R> {
             heal: reconnect::heal::Heal::default(),
             handoff: reconnect::Handoff::default(),
             // A new session says no roles until its account's choice is read (volunteer::apply).
-            hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
+            hellos: negotiation::Hellos::new(negotiation::Says::default(), server_hello),
             server_policy: None,
             #[cfg(feature = "vpn")]
             vpn_list: None,

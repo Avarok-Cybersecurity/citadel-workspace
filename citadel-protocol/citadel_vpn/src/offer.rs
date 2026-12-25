@@ -32,10 +32,12 @@ pub enum Records {
 /// Whom a server serves.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Audience {
-    /// Members of the workspace shown it by the admin's advertised list.
+    /// Every member of the workspace who holds Use VPN now. The admin's advertised list only
+    /// decides who is shown the server; it admits nobody.
     Workspace,
-    /// Exactly these accounts. A peer offers `server` only this way (§3.5).
-    Named(Vec<u64>),
+    /// The people its operator named. Who they are stays with the exit, which admits each by its
+    /// own list; the offer names nobody, so no one it reaches learns who else uses the exit.
+    Named,
 }
 
 /// A server's offer. Small, and enough to choose and to connect.
@@ -71,6 +73,13 @@ impl ServerOffer {
 pub struct VpnHelloBody {
     pub offer: Option<ServerOffer>,
     pub advertised: Option<SignedAdvertisedList>,
+    /// A member's exit to its workspace server only: the accounts asking to be its peers
+    /// (07 §7.10). Never in a `Hello` to a peer.
+    #[serde(default, deserialize_with = "crate::member_query::appended")]
+    pub asks: Option<Vec<u64>>,
+    /// The workspace server to a node that asked: its verdicts.
+    #[serde(default, deserialize_with = "crate::member_query::appended")]
+    pub verdicts: Option<crate::member_query::Verdicts>,
 }
 
 impl VpnHelloBody {
@@ -111,6 +120,8 @@ mod tests {
         let body = VpnHelloBody {
             offer: Some(sample_offer()),
             advertised: None,
+            asks: None,
+            verdicts: None,
         };
         assert_eq!(VpnHelloBody::decode(&body.encode()), Ok(body));
         assert!(VpnHelloBody::decode(&[0xff; 7]).is_err());

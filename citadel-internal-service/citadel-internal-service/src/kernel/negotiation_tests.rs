@@ -32,10 +32,14 @@ fn the_relay_bit_is_the_vpn_relay_word_of_the_config_given_to_the_sdk() {
             };
             let config = volunteer_config(mode).unwrap();
             assert_eq!(config.vpn_relay(), enabled && vpn_relay, "{mode:?}");
-            for serves_exit in [false, true] {
-                let said = roles(&config, serves_exit);
-                assert_eq!(said.relay, config.vpn_relay(), "{mode:?}");
-                assert_eq!(said.server, serves_exit, "{mode:?}");
+            let says = Says {
+                relay: relay(&config),
+                #[cfg(feature = "vpn")]
+                exit: None,
+            };
+            for lane in [Lane::Server, Lane::Peer(7)] {
+                let said = hello_for(&says, lane).vpn_roles();
+                assert_eq!(said.relay, config.vpn_relay(), "{mode:?} {lane:?}");
             }
         }
     }

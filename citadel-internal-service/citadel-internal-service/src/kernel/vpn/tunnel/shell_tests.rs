@@ -3,7 +3,9 @@
 
 use super::fakes::*;
 use super::*;
+use crate::kernel::vpn::tunnel::agent_ports::Vetted;
 use crate::kernel::vpn::tunnel::ask::{Ask, TunnelStatus};
+use crate::kernel::vpn::tunnel::ports::NotTaken;
 use citadel_sdk::vpn::citadel_vpn::{ClientChoices, Frame, OnAgentGone, SendThrough};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
@@ -163,4 +165,33 @@ async fn an_overlap_waits_for_continue_before_the_helper_is_asked() {
     assert!(r.calls.try_recv().is_err(), "nothing applied yet");
     r.asks.send(Ask::Continue).unwrap();
     assert!(matches!(next(&mut r.calls).await, Call::Apply { .. }));
+}
+
+/// 03 §3.4: a listed server whose entry does not hold is never asked, and the person is told why.
+#[tokio::test]
+async fn a_server_whose_entry_does_not_hold_is_not_used() {
+    let (calls_tx, mut calls) = unbounded();
+    let helper = Recorder {
+        calls: calls_tx,
+        device: None,
+    };
+    let choices = ClientChoices {
+        send_through: SendThrough::All,
+        local_network: true,
+        on_agent_gone: OnAgentGone::Hold,
+        accept_overlap: false,
+    };
+    let core = Tunnel::new(Want::Everything, choices, true);
+    let (citadel, _exit) = pair();
+    let ends = Vetted {
+        ends: OneExit(Some(citadel)),
+        vet: Box::new(|_| Err(NotTaken::Unusable(VpnStopReason::ServerChanged))),
+    };
+    let (asks, mut status) = start(core, Want::Everything, helper, ends, Here);
+    asks.send(Ask::TurnOn { server: EXIT }).unwrap();
+    reaches(&mut status, VpnState::Stopped(VpnStopReason::ServerChanged)).await;
+    assert!(
+        !matches!(calls.try_recv(), Ok(Call::Apply { .. })),
+        "the helper was asked"
+    );
 }

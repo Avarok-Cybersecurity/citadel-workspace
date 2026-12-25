@@ -68,6 +68,7 @@ impl Tunnel {
             // A relay that is not ours is waited out (`ask::ending`): what reaches here is a rule.
             Ending::PathRefused(_) => stopped(Phase::Stopped(VpnStopReason::RelayRuleClosed)),
             Ending::Closed(CloseReason::Stopped) => stopped(Phase::Off),
+            Ending::Unusable(reason) => stopped(Phase::Stopped(reason)),
             // The pipeline that saw it is spent: ask again under the rules that hold.
             Ending::GrantChanged(_) => {
                 let (next, mut commands) = self.open(server, 0);
