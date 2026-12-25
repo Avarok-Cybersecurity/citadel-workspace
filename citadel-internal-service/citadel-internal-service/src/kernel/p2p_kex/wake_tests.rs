@@ -146,3 +146,13 @@ fn a_device_that_is_not_the_root_issues_nothing() {
     let (kept, handed) = own_certificate_or_issue(Some(&device), &phone, not_root, 1).unwrap();
     assert_eq!((kept, handed), (None, certificate));
 }
+
+#[test]
+fn only_the_roots_own_certificate_of_that_wake_key_is_given_back() {
+    assert_eq!(certified(None, &wake(5)), None);
+    let (unvouched, _) = own_certificate_or_issue(None, &root(), FRESH, 100).unwrap();
+    assert_eq!(certified(unvouched.as_ref(), &wake(5)), None);
+    let (standing, certificate) = certify(None, &root(), &wake(5), 100).unwrap();
+    assert_eq!(certified(Some(&standing), &wake(5)), Some(&certificate));
+    assert_eq!(certified(Some(&standing), &wake(6)), None);
+}

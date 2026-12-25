@@ -142,6 +142,7 @@ async fn restore_claimed<T: IOInterface + Sync, R: Ratchet>(
                     Install {
                         uuid: Uuid::new_v4(),
                         scope: SessionScope::Full,
+                        opened_by: None,
                         credentials: session.credentials.clone(),
                         proved_alone: None,
                         held: Some(session.credential.clone()),

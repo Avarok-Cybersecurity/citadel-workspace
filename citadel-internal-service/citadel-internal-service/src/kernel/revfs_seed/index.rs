@@ -77,6 +77,7 @@ impl RevfsIndex {
     }
 
     /// Every key an object (or a staged copy of one) is sealed under.
+    #[cfg(test)]
     pub(crate) fn referenced(&self) -> Vec<KeyId> {
         let mut ids = Vec::new();
         for entry in &self.entries {

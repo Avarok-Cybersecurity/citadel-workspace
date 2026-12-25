@@ -40,6 +40,7 @@ use tokio::sync::oneshot::Receiver as OneshotReceiver;
 use uuid::Uuid;
 use web_time::Instant;
 
+pub(crate) mod account_proof;
 pub mod apps;
 mod apps_io;
 pub(crate) mod c2s_reader;
@@ -75,6 +76,7 @@ pub(crate) mod received_files;
 pub(crate) mod received_reads;
 mod received_record;
 pub(crate) mod reconnect;
+pub mod record_copies;
 pub(crate) mod recovery_domain;
 pub(crate) mod relay_drain;
 pub(crate) mod reminders;
@@ -89,6 +91,8 @@ pub(crate) mod account_server;
 pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod browser_vault;
 pub mod citadel_relays;
 pub(crate) mod files;
 mod hosted_records;
@@ -187,6 +191,15 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) client_capabilities: Arc<RwLock<HashMap<Uuid, ClientCapabilities>>>,
     /// The browser `Origin` each localhost connection's handshake carried (kernel/control_origin).
     pub(crate) control_origins: Arc<control_origin::ControlOrigins>,
+    /// Which account each localhost connection has shown it has (kernel/account_proof).
+    pub(crate) account_proofs: Arc<account_proof::ledger::AccountProofs>,
+    /// Wrong passwords this agent judged without the server (kernel/account_proof/attempts.rs).
+    pub(crate) local_attempts: Arc<account_proof::attempts::Attempts>,
+    /// Who was lent this agent's account records or gave it some (kernel/record_copies).
+    pub(crate) record_copies: Arc<record_copies::Copies>,
+    /// Versions of accounts kept beside the ones that run (kernel/handover/set_by.rs).
+    pub(crate) set_by: Arc<handover::set_by::SetBy>,
+    pub(crate) known_accounts: Arc<handover::known_accounts::KnownAccounts>,
     /// Native notices and the menu-bar app's account rows (kernel/notices).
     pub(crate) notices: Arc<notices::NoticeHub>,
     /// Apps' reminders, fired by the agent with no window open (kernel/reminders).
@@ -304,6 +317,11 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             conversations: self.conversations.clone(),
             client_capabilities: self.client_capabilities.clone(),
             control_origins: self.control_origins.clone(),
+            account_proofs: self.account_proofs.clone(),
+            record_copies: self.record_copies.clone(),
+            set_by: self.set_by.clone(),
+            known_accounts: self.known_accounts.clone(),
+            local_attempts: self.local_attempts.clone(),
             notices: self.notices.clone(),
             reminders: self.reminders.clone(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -384,6 +402,11 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             conversations: Default::default(),
             client_capabilities: Default::default(),
             control_origins: Default::default(),
+            account_proofs: Default::default(),
+            record_copies: Default::default(),
+            set_by: Default::default(),
+            known_accounts: Default::default(),
+            local_attempts: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             updates: Default::default(),
             key_challenges: Default::default(),
@@ -1101,6 +1124,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                 let (media_tx, media_rx) = media_lane(MEDIA_LANE_CAPACITY);
                 let id = Uuid::new_v4();
                 let origin = self.control_origins.admit(id, T::handshake_origin(&sink));
+                let proofs = self.account_proofs.admit(id);
                 tcp_connection_map.write().insert(id, tx1);
                 media_lanes.write().insert(id, media_tx);
                 io.spawn_connection_handler(
@@ -1110,7 +1134,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                     rx1,
                     media_rx,
                     id,
-                    origin,
+                    (origin, proofs),
                     tcp_connection_map.clone(),
                     media_lanes.clone(),
                     server_connection_map.clone(),

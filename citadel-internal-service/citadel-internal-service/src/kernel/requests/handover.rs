@@ -3,28 +3,34 @@
 //! `OriginPolicy` admitted; on the in-page agent, its own page, the only client it has. A native
 //! client has no browser store to hand over to, and is refused.
 
-use crate::kernel::handover::respond;
+use crate::kernel::account_proof::{self, ledger::Earned};
+use crate::kernel::handover::{
+    failure, refused_export, respond, with_a_lasting_lease, Reach, OWNER_CHECKED,
+};
 use crate::kernel::kept_files;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::kernel::kept_files::accounts::Accounts;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::kernel::kept_files::Keep;
 use crate::kernel::kept_messages;
+use crate::kernel::requests::handover_listed::{listed, note, Asked};
+use crate::kernel::requests::signed_in::giver;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 #[cfg(not(target_arch = "wasm32"))]
 use citadel_internal_service_types::KeptMessagesTaken;
 use citadel_internal_service_types::{
-    HandoverRefusal, InternalServiceRequest, InternalServiceResponse, KeptFilesAnswer,
-    KeptFilesStep, KeptMessagesAnswer, KeptMessagesStep,
+    AccountProofAnswer, AccountProofStep, AccountRecordKey, HandoverRefusal,
+    InternalServiceRequest, InternalServiceResponse, KeptFilesAnswer, KeptFilesStep,
+    KeptMessagesAnswer, KeptMessagesStep, LeaseHolder,
 };
 use citadel_sdk::prelude::Ratchet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 use uuid::Uuid;
 
-const FOR_PAGES: &str = "account records are handed only to an admitted browser page";
+pub(super) const FOR_PAGES: &str = "account records are handed only to an admitted browser page";
 
 pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
@@ -48,6 +54,83 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         let response =
             InternalServiceResponse::KeptMessages(kept_messages::answer(request_id, done));
         return Some(HandledRequestResult { response, uuid });
+    }
+    if let InternalServiceRequest::AccountProof { request_id, step } = request {
+        let response =
+            account_proof::answer(request_id, prove(this, uuid, step, from_a_page).await);
+        return Some(HandledRequestResult { response, uuid });
+    }
+    if let InternalServiceRequest::ListRecordCopies { request_id } = request {
+        let response = listed(this, request_id, from_a_page).await;
+        return Some(HandledRequestResult { response, uuid });
+    }
+    let response = answer(this, request, from_a_page, uuid).await?;
+    Some(HandledRequestResult { response, uuid })
+}
+
+/// A page shows this agent which accounts it has a copy of; the page's own agent signs for it.
+async fn prove<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    uuid: Uuid,
+    step: AccountProofStep,
+    from_a_page: bool,
+) -> Result<AccountProofAnswer, String> {
+    let accounts = this.remote().account_manager().get_persistence_handler();
+    match giver(this) {
+        _ if !from_a_page => Err(FOR_PAGES.to_string()),
+        LeaseHolder::InPageAgent => account_proof::signs(accounts, step).await,
+        LeaseHolder::InstalledAgent => {
+            let now = crate::kernel::resume::wall_clock_ms();
+            account_proof::checks(&this.account_proofs, accounts, uuid, step, now).await
+        }
+    }
+}
+
+/// An export, an import or a lease, listed once it is answered (handover_listed.rs).
+async fn answer<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    request: InternalServiceRequest,
+    from_a_page: bool,
+    uuid: Uuid,
+) -> Option<InternalServiceResponse> {
+    let asked = Asked::of(&request);
+    let reach = match giver(this) {
+        LeaseHolder::InstalledAgent => {
+            Reach::Shown(this.account_proofs.accounts(uuid).into_iter().collect())
+        }
+        LeaseHolder::InPageAgent => Reach::Every,
+    };
+    let response = answer_unlisted(this, request, from_a_page, &reach).await?;
+    // Taken only from someone who has the account (kernel/handover/side_take.rs `shown`).
+    if let InternalServiceResponse::AccountRecordsImported(imported) = &response {
+        for key in &imported.written {
+            if let AccountRecordKey::Account { cid } = key {
+                this.account_proofs.earned(uuid, *cid, Earned::Copy);
+            }
+        }
+    }
+    if let Some(asked) = asked {
+        note(this, uuid, asked, &response).await;
+    }
+    Some(response)
+}
+
+async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    request: InternalServiceRequest,
+    from_a_page: bool,
+    reach: &Reach,
+) -> Option<InternalServiceResponse> {
+    let request = match giver(this) {
+        LeaseHolder::InstalledAgent => with_a_lasting_lease(request),
+        LeaseHolder::InPageAgent => request,
+    };
+    // Before anything is read, or stopped for it.
+    if let InternalServiceRequest::ExportAccountRecords { request_id, .. } = &request {
+        let refused = refused_export(giver(this), OWNER_CHECKED, &request).filter(|_| from_a_page);
+        if let Some(refused) = refused {
+            return Some(failure(*request_id, "export", refused));
+        }
     }
     let side = if from_a_page {
         this.handover_side()
@@ -75,7 +158,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         )),
         _ => side,
     };
-    let response = respond(side, request, crate::kernel::resume::wall_clock_ms()).await;
+    let response = respond(side, request, crate::kernel::resume::wall_clock_ms(), reach).await;
     // A message taken in after the records were read would be acknowledged, and be in none.
     let given = matches!(
         response,
@@ -87,8 +170,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             this.host_ilm_for(cid).await;
         }
     }
-    let response = response?;
-    Some(HandledRequestResult { response, uuid })
+    response
 }
 
 /// A running agent takes files and gives none: what it holds, a page reads by its own requests.

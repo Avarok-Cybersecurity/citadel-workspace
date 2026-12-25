@@ -112,6 +112,19 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
             }
+            if let Some(vault) = this.revfs_vault.get() {
+                let forgotten =
+                    crate::kernel::revfs_seed::rooted::forget(vault, &backend, cid).await;
+                if let Err(err) = forgotten {
+                    warn!(target: "citadel", "{cid}: a deleted account's file keys were not removed: {err}");
+                }
+            }
+            if let Err(err) = this.set_by.forget(cid).await {
+                warn!(target: "citadel", "{cid}: other versions of a deleted account were not removed: {err}");
+            }
+            if let Err(err) = this.known_accounts.forget(cid).await {
+                warn!(target: "citadel", "{cid}: what was remembered of a deleted account was not removed: {err}");
+            }
             // What was said in it was the account's too, and is kept outside its own record.
             let conversations = backend.ledger(AGENT);
             if let Err(err) = this.conversations.forget(conversations.as_ref(), cid).await {

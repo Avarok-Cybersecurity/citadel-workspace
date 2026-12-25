@@ -1,3 +1,4 @@
+use crate::kernel::account_proof::ledger::ProofEntry;
 use crate::kernel::control_origin::OriginEntry;
 use crate::kernel::media::{MediaLaneRx, MediaLaneTx};
 use crate::kernel::membership::{connection_closed, release_unwatched_routes};
@@ -27,8 +28,9 @@ pub trait IOInterfaceExt: IOInterface {
         mut from_kernel: UnboundedReceiver<InternalServiceResponse>,
         mut media_from_kernel: MediaLaneRx,
         conn_id: Uuid,
-        // Held for the connection's life: its drop forgets the handshake `Origin`.
-        origin: OriginEntry,
+        // Held for the connection's life: its drop forgets the handshake `Origin`, and the
+        // accounts the connection showed it has.
+        known: (OriginEntry, ProofEntry),
         tcp_connection_map: Arc<RwLock<HashMap<Uuid, UnboundedSender<InternalServiceResponse>>>>,
         media_lanes: Arc<RwLock<HashMap<Uuid, MediaLaneTx>>>,
         server_connection_map: Arc<RwLock<HashMap<u64, Connection<R>>>>,
@@ -158,7 +160,7 @@ pub trait IOInterfaceExt: IOInterface {
 
             // Clean up the orphan_sessions entry if it exists (no longer used for decisions)
             orphan_sessions.write().remove(&conn_id);
-            drop(origin);
+            drop(known);
         });
     }
 }

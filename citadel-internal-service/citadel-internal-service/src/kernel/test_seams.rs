@@ -2,8 +2,10 @@
 //! sometimes. Compiled only with the `test-seams` feature, which only the test crate's
 //! dependency turns on: a shipped agent has neither the hooks nor the field that holds them.
 
+use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
+use citadel_internal_service_types::LeaseHolder;
 use citadel_sdk::prelude::{P2pPathStatus, Ratchet};
 use futures::future::BoxFuture;
 use futures::FutureExt;
@@ -37,6 +39,17 @@ pub trait DialSeam: Send + Sync + 'static {
 #[derive(Clone, Default)]
 pub(crate) struct Seams {
     dial: Option<Arc<dyn DialSeam>>,
+    plays_the_browser: bool,
+}
+
+impl Seams {
+    /// The agent this one is when it is asked for its accounts.
+    pub(crate) fn giver(&self) -> LeaseHolder {
+        match self.plays_the_browser {
+            true => LeaseHolder::InPageAgent,
+            false => THIS_AGENT,
+        }
+    }
 }
 
 impl Seams {
@@ -81,6 +94,13 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// Hold every dial at `seam` before it is posted.
     pub fn with_dial_seam(mut self, seam: Arc<dyn DialSeam>) -> Self {
         self.seams.dial = Some(seam);
+        self
+    }
+
+    /// Give the accounts away when a page asks, as the browser's agent does and an installed one
+    /// refuses to (kernel/handover/lend_rules.rs).
+    pub fn playing_the_browser(mut self) -> Self {
+        self.seams.plays_the_browser = true;
         self
     }
 }

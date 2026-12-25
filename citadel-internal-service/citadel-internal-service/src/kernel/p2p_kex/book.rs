@@ -12,7 +12,7 @@ use citadel_identity::{
 use citadel_sdk::prelude::device_cert::{fresher, RevocationList};
 use citadel_sdk::prelude::PinUpdate;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PeerPin {
@@ -92,6 +92,31 @@ impl PinBook {
         let changed = kept != pin.revocations;
         pin.revocations = kept;
         changed
+    }
+
+    /// The accounts of this device it has a pin of.
+    pub(crate) fn accounts(&self) -> BTreeSet<u64> {
+        self.pins.keys().map(|(local, _)| *local).collect()
+    }
+
+    /// Adds what another agent of this device keeps for the accounts `of`. A pin of this book stays:
+    /// another key there waits for the person here too, and only a fresher list of the same
+    /// identity's is taken.
+    pub(crate) fn add_of(&mut self, theirs: Self, of: &BTreeSet<u64>) {
+        let theirs = theirs.pins.into_iter();
+        for ((local, peer), pin) in theirs.filter(|((local, _), _)| of.contains(local)) {
+            match self.pins.get_mut(&(local, peer)) {
+                None => {
+                    self.pins.insert((local, peer), pin);
+                }
+                Some(own) if own.key == pin.key => {
+                    own.revocations =
+                        fresher(own.revocations.as_ref(), pin.revocations.as_ref()).cloned();
+                    own.pending = own.pending.take().or(pin.pending);
+                }
+                Some(own) => own.pending = Some(pin.key),
+            }
+        }
     }
 
     /// Records the key a refused exchange presented; `true` if it is newly waiting.

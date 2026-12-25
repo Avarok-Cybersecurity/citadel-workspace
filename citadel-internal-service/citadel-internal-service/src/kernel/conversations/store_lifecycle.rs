@@ -115,9 +115,9 @@ impl Engine {
     }
 }
 
-/// Removes everything the account `cid`, which is gone, kept outside its own record: its
-/// conversations, its lists of unsent messages, its hand-back markers and its preferences.
-pub(crate) async fn forget_account(kv: &dyn ConversationKv, cid: u64) -> KvResult<()> {
+/// Everything the account `cid` keeps outside its own record: its conversations, its lists of
+/// unsent messages, its hand-back markers and its preferences.
+async fn kept_keys(kv: &dyn ConversationKv, cid: u64) -> KvResult<Vec<String>> {
     let prefixes = [own_prefix(cid), unsent_prefix(cid)];
     let named = [
         requeue_marker(cid),
@@ -127,6 +127,16 @@ pub(crate) async fn forget_account(kv: &dyn ConversationKv, cid: u64) -> KvResul
     ];
     let mut keys = kv.keys().await?;
     keys.retain(|key| prefixes.iter().any(|p| key.starts_with(p)) || named.contains(key));
+    Ok(keys)
+}
+
+pub(crate) async fn keeps_any_of(kv: &dyn ConversationKv, cid: u64) -> KvResult<bool> {
+    Ok(!kept_keys(kv, cid).await?.is_empty())
+}
+
+/// Removes everything the account `cid`, which is gone, kept outside its own record.
+pub(crate) async fn forget_account(kv: &dyn ConversationKv, cid: u64) -> KvResult<()> {
+    let keys = kept_keys(kv, cid).await?;
     if keys.is_empty() {
         return Ok(());
     }

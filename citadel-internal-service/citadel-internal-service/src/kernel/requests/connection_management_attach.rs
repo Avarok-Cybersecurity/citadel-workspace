@@ -17,6 +17,7 @@
 //!
 //! A failed proof changes nothing.
 
+use crate::kernel::account_proof::ledger::Earned;
 use crate::kernel::pending_requests;
 use crate::kernel::requests::connection_management::{live_owner, refusal};
 use crate::kernel::requests::connection_management_auth::SessionOwner;
@@ -55,6 +56,10 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
             format!("Session {session_cid} not found"),
         )
     };
+    let earned = match &proof {
+        AttachProof::Token(_) => Earned::Token,
+        AttachProof::Password(_) => Earned::Secret,
+    };
     // Judged with no lock held: the server may be asked, and it may ask for a key.
     let token = match proof {
         AttachProof::Token(token) => Some(token),
@@ -63,6 +68,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
                 // A window with only a key to offer sends an empty password.
                 password: (!password.as_ref().is_empty()).then_some(password),
                 security_key,
+                phrase: None,
             };
             let refuse = match this
                 .judge(session_cid, conn_id, request_id, presented)
@@ -114,6 +120,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         (subscribers, token, displaced)
     };
 
+    this.account_proofs.earned(conn_id, session_cid, earned);
     // Kept, as a claim keeps it, so a later drop of this connection preserves sessions.
     this.orphan_sessions.write().insert(conn_id, true);
     if subscribers.members().len() > 1 || !displaced.is_empty() {

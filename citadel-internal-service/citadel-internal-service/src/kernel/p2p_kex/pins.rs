@@ -105,7 +105,7 @@ pub fn mailbox_key_store_for(backend: &BackendType) -> Result<Arc<dyn PeerKeySto
 }
 
 #[cfg_attr(target_family = "wasm", allow(unused_variables))]
-fn record_store_for(
+pub(crate) fn record_store_for(
     backend: &BackendType,
     subdir: &str,
     file: &'static str,

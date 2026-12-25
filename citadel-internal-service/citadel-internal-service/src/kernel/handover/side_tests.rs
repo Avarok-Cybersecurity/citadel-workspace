@@ -43,6 +43,9 @@ impl RecordPort for MapPort {
         }
         Ok(digest)
     }
+    fn same_account(&self, _own: &[u8], _theirs: &[u8]) -> Result<bool, Refusal> {
+        Ok(true)
+    }
 }
 
 pub(crate) fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {

@@ -21,6 +21,7 @@ async fn export(standby: &Standby) -> AccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
         with_page_values: true,
+        with_file_keys: true,
     };
     match standby.answer(request).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => done.records,

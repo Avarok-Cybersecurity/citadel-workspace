@@ -20,6 +20,8 @@ pub(crate) struct Install {
     /// The window the session is opened for: its first subscriber.
     pub uuid: Uuid,
     pub scope: SessionScope,
+    /// A recovery session's phrase, hashed (sign_in::SessionSignIn).
+    pub opened_by: Option<Vec<u8>>,
     pub credentials: Credentials,
     /// The password, when it alone proved the sign-in (sign_in::Kept).
     pub proved_alone: Option<SecBuffer>,
@@ -56,6 +58,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let Install {
         uuid,
         scope,
+        opened_by,
         credentials,
         proved_alone,
         held,
@@ -177,7 +180,11 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         server_host,
         fingerprint,
         credentials,
-        SessionSignIn { handle, scope },
+        SessionSignIn {
+            handle,
+            scope,
+            opened_by,
+        },
         revfs_key,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
@@ -189,6 +196,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         // lock, as the give-up records it (reconnect/report.rs).
         this.signed_out.clear(cid);
     }
+    this.set_by.signed_in(cid).await;
     crate::kernel::volunteer::apply::on_sign_in(this, cid);
     let response =
         InternalServiceResponse::ConnectSuccess(citadel_internal_service_types::ConnectSuccess {
@@ -216,7 +224,9 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
             remote,
             cid,
             &seed,
-            revfs_seed::Adopt::IfAbsent,
+            // The server took the phrase, and no root here opened: one that comes to open again
+            // is kept beside it (revfs_seed/putting.rs `put_first`).
+            revfs_seed::Adopt::Replace,
         )
         .await;
         if let Err(err) = adopted {

@@ -10,23 +10,40 @@
 
 mod account;
 mod dialing;
+mod file_keys;
 pub(crate) mod hooks;
 pub(crate) mod index;
 mod keyring;
 mod node;
 mod node_ports;
+mod putting;
+pub(crate) mod record_seal;
+pub(crate) mod records;
 mod rekey;
+mod renewal;
+mod root_state;
 mod roots;
 mod seal;
+mod session_key;
+mod set_aside;
 mod usage;
 mod vault;
+mod vault_stores;
 
 pub(crate) use account::{Adopt, NO_ROOT};
+pub(crate) use file_keys::{FileKey, FileKeys};
+pub(crate) use records::{InRecord, SeedRecords};
+pub(crate) mod rooted;
 pub(crate) use dialing::Dialing;
 pub(crate) use node::resume;
+pub(crate) use renewal::{hold_every_root, renew_and_reseal, seal_under_the_current};
+pub(crate) use root_state::{needs_root, root_state};
+pub(crate) use session_key::{phrase_key, seed_of_words, session_key};
 pub(crate) use usage::UseToken;
 /// Why a store, pull or delete is refused while the account is re-keyed: try again after.
 pub use usage::REKEYING;
+#[cfg(test)]
+pub(crate) use {records::Entry, roots::Roots};
 
 /// Why a pull of an object still sealed under a replaced phrase's root is refused for now (a
 /// re-key is started): try again after.
@@ -34,6 +51,8 @@ pub const AWAITS_REKEY: &str = "This file is still sealed under the account's pr
      recovery phrase and is being sealed again under the new one; try again shortly";
 pub(crate) use vault::Vault;
 pub use vault::{vault_for, FsRevfsVault, MemoryRevfsVault, RevfsVaultStore};
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) use vault_stores::{FILE_KEYS, VAULT};
 
 use crate::kernel::Connection;
 use citadel_sdk::prelude::{NodeRemote, Ratchet, RevfsKey, RevfsKeySource};
@@ -46,50 +65,6 @@ const NO_VAULT: &str = "this agent has no RE-VFS vault (CitadelWorkspaceService:
 
 fn vault_of(vault: Option<&Vault>) -> Result<&Vault, String> {
     vault.ok_or_else(|| NO_VAULT.to_string())
-}
-
-/// The key of this agent's account `username`, on the server it is registered to. The CID is
-/// the account's permanent one (`username_to_cid`), which the sign-in keeps. Roots sealed under a
-/// key adopted from this device's other agent are first sealed again under this agent's own.
-pub(crate) async fn session_key<R: Ratchet>(
-    vault: Option<&Vault>,
-    remote: &NodeRemote<R>,
-    username: &str,
-) -> Result<RevfsKey, String> {
-    let cid = remote
-        .account_manager()
-        .get_persistence_handler()
-        .get_cid_by_username(username);
-    let vault = vault_of(vault)?;
-    let domain = crate::kernel::recovery_domain::of_account(remote, cid).await?;
-    let keys = vault.keys().await?;
-    let _records = vault.accounts.records.lock().await;
-    if account::reseal(remote, &keys, cid).await? {
-        citadel_sdk::logging::info!(target: "citadel", "[RE-VFS] Account {cid}'s roots are sealed again under this agent's vault key");
-    }
-    account::establish(remote, &keys, cid, &domain.to_string()).await
-}
-
-/// The seed a phrase's words encode, as the SDK issued them (at registration, or regenerated).
-pub(crate) fn seed_of_words(words: &[String]) -> Result<zeroize::Zeroizing<[u8; 32]>, String> {
-    let typed = zeroize::Zeroizing::new(words.join(" "));
-    citadel_sdk::prelude::RecoverySeed::parse(&typed)
-        .map(|seed| zeroize::Zeroizing::new(*seed.as_bytes()))
-        .map_err(|err| format!("the phrase does not read back: {}", err.into_string()))
-}
-
-/// The key the phrase's seed gives `username`'s account (its server's domain is bound in the
-/// phrase), for a phrase sign-in on a device that holds no root for the account yet.
-pub(crate) fn phrase_key<R: Ratchet>(
-    remote: &NodeRemote<R>,
-    username: &str,
-    phrase: &citadel_sdk::prelude::RecoveryPhrase,
-) -> Result<RevfsKey, String> {
-    let cid = remote
-        .account_manager()
-        .get_persistence_handler()
-        .get_cid_by_username(username);
-    account::key_of(phrase.seed().as_bytes(), phrase.canonical_domain(), cid)
 }
 
 /// Takes the seed of the phrase that was just issued for, or typed to recover, account `cid`
@@ -108,7 +83,7 @@ pub(crate) async fn adopt_phrase<R: Ratchet>(
 }
 
 /// A regenerated phrase's seed becomes the account's root; the one it replaces is retired, and
-/// kept until every object sealed under it is re-keyed (`resume`). The new root's key, for the
+/// kept, while the objects this device stored under it are re-keyed (`resume`). The new root's key, for the
 /// session to store under from now on.
 pub(crate) async fn rotate<R: Ratchet>(
     vault: Option<&Vault>,
@@ -145,7 +120,7 @@ pub(crate) async fn export_roots<R: Ratchet>(
 }
 
 /// Takes the roots a pairing grant carried (`export_roots`) as `cid`'s, on the device that just
-/// enrolled in the account.
+/// enrolled in the account; what it held of the account before opens its own files still.
 pub(crate) async fn import_roots<R: Ratchet>(
     vault: Option<&Vault>,
     remote: &NodeRemote<R>,
@@ -157,11 +132,12 @@ pub(crate) async fn import_roots<R: Ratchet>(
     let vault = vault_of(vault)?;
     let keys = vault.keys().await?;
     let _records = vault.accounts.records.lock().await;
-    account::save(remote, &keys, cid, &roots).await
+    account::put_first(remote, &keys, cid, roots).await
 }
 
 /// Gives `cid` on this device a fresh root of its own, for a sign-in window: its sessions need a
-/// RE-VFS key, and this one opens none of the account's files (it was handed no roots).
+/// RE-VFS key, and this one opens none of the account's files (it was handed no roots). A root
+/// already here stays as it is: a throwaway one is never put before an account's own.
 pub(crate) async fn own_throwaway_root<R: Ratchet>(
     vault: Option<&Vault>,
     remote: &NodeRemote<R>,
@@ -172,7 +148,7 @@ pub(crate) async fn own_throwaway_root<R: Ratchet>(
     let vault = vault_of(vault)?;
     let keys = vault.keys().await?;
     let _records = vault.accounts.records.lock().await;
-    account::save(remote, &keys, cid, &roots::Roots::new(&seed)).await
+    account::adopt(remote, &keys, cid, &seed, Adopt::IfAbsent).await
 }
 
 /// A store of `cid`'s completed: `entry` names it in the account's index.

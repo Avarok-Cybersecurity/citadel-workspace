@@ -62,6 +62,18 @@ pub(crate) async fn put_back<R: Ratchet>(
         .map_err(text)
 }
 
+/// Whether a pairing cut short left anything of account `cid` set aside, its roots included.
+pub(crate) async fn holds<R: Ratchet>(
+    accounts: &PersistenceHandler<R, R>,
+    cid: u64,
+) -> Result<bool, String> {
+    accounts
+        .get_byte_map_value(AGENT, cid, KEY, SUB_KEY)
+        .await
+        .map(|kept| kept.is_some())
+        .map_err(text)
+}
+
 /// At start: finishes what a pairing cut short left set aside.
 pub(crate) async fn put_back_all<R: Ratchet>(
     accounts: &PersistenceHandler<R, R>,

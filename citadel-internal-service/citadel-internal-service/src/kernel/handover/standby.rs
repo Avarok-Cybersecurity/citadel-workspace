@@ -2,14 +2,16 @@
 //! writer, starts no node, and answers only the handover requests, so the installed agent's
 //! mirror lands in the same records the in-page agent signs in from if it has to take over.
 
-use super::kernel_side::{identity_port, vault_port, HeldVault};
+use super::accounts_port::{AccountsPort, Unsent};
+use super::kernel_side::identity_port;
 use super::manifest::{digest, RecordDigest};
 use super::manifest_store::{manifest_store_for, ManifestStore};
-use super::ports::{
-    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored, Unsent,
-};
+use super::ports::{store_error, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored};
+use super::reach::Reach;
+use super::roots_port::{HeldVault, RootsPort};
 use super::side::HandoverSide;
 use super::Refusal;
+use crate::kernel::account_proof;
 use crate::kernel::files::store::StoreFiles;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::{self, Keep};
@@ -24,7 +26,7 @@ use async_trait::async_trait;
 use citadel_internal_service_types::{
     AccountRecordKey, HandoverRefusal, InternalServiceRequest, InternalServiceResponse, LeaseHolder,
 };
-use citadel_sdk::prelude::{AccountManager, BackendType, StackedRatchet};
+use citadel_sdk::prelude::{AccountManager, BackendType, PersistenceHandler, StackedRatchet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -39,6 +41,8 @@ pub struct Standby {
     keep: Option<Keep>,
     /// The accounts, whose conversations are given from their store.
     accounts: Arc<dyn Accounts>,
+    /// The accounts, whose keys sign that this browser has them (kernel/account_proof).
+    signers: PersistenceHandler<StackedRatchet, StackedRatchet>,
 }
 
 impl Standby {
@@ -66,6 +70,7 @@ impl Standby {
         });
         let vault: HeldVault = Arc::new(std::sync::OnceLock::new());
         let _first = vault.set(Vault::new(vault_for(&backend)?));
+        let roots = Arc::new(RootsPort::new(ME, vault, Arc::new(handler.clone())));
         Ok(Self {
             ports: vec![
                 Arc::new(AccountsPort {
@@ -74,7 +79,10 @@ impl Standby {
                     files: keep.as_ref().map(|keep| keep.files.clone()),
                     unsent: Unsent::Replaced,
                     conversations: None,
+                    roots: roots.clone(),
                     unreadable: Default::default(),
+                    set_by: None,
+                    known: None,
                 }),
                 Arc::new(Shelf(shelf)),
                 identity_port(crate::kernel::identity::identity_store_for(&backend)?),
@@ -99,11 +107,12 @@ impl Standby {
                     MailboxKeys::load(crate::kernel::p2p_kex::mailbox_key_store_for(&backend)?)
                         .await?,
                 )),
-                vault_port(vault),
+                roots,
             ],
             manifest: manifest_store_for(&backend)?,
             keep,
             accounts: held,
+            signers: accounts.get_persistence_handler().clone(),
         })
     }
 
@@ -125,6 +134,10 @@ impl Standby {
             let answer = kept_files::answer(request_id, done);
             return Some(InternalServiceResponse::KeptFiles(answer));
         }
+        if let InternalServiceRequest::AccountProof { request_id, step } = request {
+            let done = account_proof::signs(&self.signers, step).await;
+            return Some(account_proof::answer(request_id, done));
+        }
         if let InternalServiceRequest::KeptMessages { request_id, step } = request {
             let done = give(self.accounts.as_ref(), step).await;
             let answer = kept_messages::answer(request_id, done);
@@ -134,6 +147,7 @@ impl Standby {
             Ok(self.side()),
             request,
             crate::kernel::resume::wall_clock_ms(),
+            &Reach::Every,
         )
         .await
     }

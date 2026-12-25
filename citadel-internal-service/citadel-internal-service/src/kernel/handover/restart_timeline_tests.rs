@@ -6,6 +6,7 @@
 //! inside an account is kept by `adopt_account_record` on its own
 //! (citadel_user/tests/an_adopted_record_keeps_the_peers_the_store_holds.rs).
 
+use crate::kernel::handover::ports::RecordPort;
 use crate::kernel::handover::side::tests::{held, put, side, MapPort, ALICE, TTL};
 use crate::kernel::handover::side::HandoverSide;
 use citadel_internal_service_types::AccountRecordKey;
@@ -31,6 +32,13 @@ async fn weeks_ago() -> ((HandoverSide, Arc<MapPort>), (HandoverSide, Arc<MapPor
     agent.import(handed, TAKE, 2_000).await.unwrap();
     put(&agent_store, ALICE, b"with the contact");
     ((browser, browser_store), (agent, agent_store))
+}
+
+/// The agent stops and starts: its sessions are in memory alone, so none comes back with it
+/// (`restart_tests.rs` has the same with a port that says so).
+async fn restarts(agent: &HandoverSide, store: &MapPort) {
+    let _gone = store.write(SESSION, None).await.unwrap();
+    agent.restarted(BACK).await.unwrap();
 }
 
 #[tokio::test]
@@ -66,7 +74,7 @@ async fn what_the_browser_did_in_the_gap_to_a_record_the_agent_left_alone_is_tak
         SESSION,
         b"resume credential v2, advanced in the gap",
     );
-    agent.restarted(BACK).await.unwrap();
+    restarts(&agent, &agent_store).await;
 
     let handed = browser.export(None, GIVEN_BACK).await.unwrap();
     let (_, written) = agent.import(handed, TAKE, GIVEN_BACK).await.unwrap();
@@ -92,7 +100,7 @@ async fn what_the_agent_did_before_it_stopped_is_older_than_the_gap() {
     );
     browser.claim(GAP, TTL).await.unwrap();
     put(&browser_store, SESSION, b"resume credential, in the gap");
-    agent.restarted(BACK).await.unwrap();
+    restarts(&agent, &agent_store).await;
 
     let handed = browser.export(None, GIVEN_BACK).await.unwrap();
     let (_, written) = agent.import(handed, TAKE, GIVEN_BACK).await.unwrap();

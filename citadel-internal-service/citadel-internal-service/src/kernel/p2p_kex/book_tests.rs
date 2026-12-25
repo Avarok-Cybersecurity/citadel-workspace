@@ -120,3 +120,26 @@ fn a_book_from_before_revocation_lists_still_loads() {
     let book = PinBook::decode(old).unwrap();
     assert_eq!(book.pin(1, 2).unwrap().revocations, None);
 }
+
+#[test]
+fn another_agents_peer_keys_are_added_and_never_take_the_place_of_a_pin() {
+    let (cara, dan) = (3, 4);
+    let mut own = PinBook::default();
+    own.save(ALICE, BOB, &first(key(1)));
+    let mut theirs = PinBook::default();
+    theirs.save(ALICE, BOB, &first(key(2)));
+    theirs.save(ALICE, cara, &first(key(3)));
+    theirs.save(dan, BOB, &first(key(4)));
+    own.add_of(theirs, &BTreeSet::from([ALICE]));
+    let bob = own.pin(ALICE, BOB).unwrap();
+    assert_eq!(
+        (&bob.key, &bob.pending),
+        (&key(1), &Some(key(2))),
+        "the person is asked"
+    );
+    assert_eq!(own.pin(ALICE, cara).unwrap().key, key(3));
+    assert!(
+        own.pin(dan, BOB).is_none(),
+        "of an account that is not taken"
+    );
+}

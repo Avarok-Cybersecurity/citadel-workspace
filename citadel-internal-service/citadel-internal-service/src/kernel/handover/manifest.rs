@@ -37,7 +37,7 @@ pub(crate) struct Manifest {
 pub(crate) struct TwoWriters(pub AccountRecordKey);
 
 impl Manifest {
-    fn stamps(&self) -> BTreeMap<AccountRecordKey, Stamp> {
+    pub(super) fn stamps(&self) -> BTreeMap<AccountRecordKey, Stamp> {
         self.stamps.iter().copied().collect()
     }
 
@@ -111,46 +111,11 @@ impl Manifest {
         Ok(records)
     }
 
-    /// The incoming records newer than what this agent has stamped: what an import writes.
-    /// An older one is superseded, and is left alone. An equal one is the same write, and whatever
-    /// this agent did to it since is newer: a page that closed before it had the first mirror
-    /// gives back the same records again. Only a kept session that is not in `stored` is written
-    /// again: the installed agent holds those in memory, and a restart lost it.
-    pub(crate) fn newer<'a>(
-        &self,
-        incoming: &'a [AccountRecord],
-        stored: &BTreeMap<AccountRecordKey, Vec<u8>>,
-    ) -> Vec<&'a AccountRecord> {
-        let stamps = self.stamps();
-        incoming
-            .iter()
-            .filter(|record| match stamps.get(&record.key) {
-                None => true,
-                Some(stamp) if record.generation == stamp.generation => {
-                    matches!(record.key, AccountRecordKey::KeptSession { .. })
-                        && stamp.digest.is_some()
-                        && !stored.contains_key(&record.key)
-                }
-                Some(stamp) => record.generation > stamp.generation,
-            })
-            .collect()
-    }
-
-    /// The incoming records older than what this agent has stamped: superseded, never written.
-    pub(crate) fn superseded<'a>(&self, incoming: &'a [AccountRecord]) -> Vec<&'a AccountRecord> {
-        let stamps = self.stamps();
-        incoming
-            .iter()
-            .filter(|record| {
-                (stamps.get(&record.key)).is_some_and(|stamp| record.generation < stamp.generation)
-            })
-            .collect()
-    }
-
     /// Stamps what the writer changed itself since anyone last looked, before another agent's
     /// records are weighed against it: unstamped, a change would pass for as old as the record it
     /// replaced. A kept session that is gone stays as it was stamped, since the installed agent
-    /// has those in memory alone and is given them again (`newer`).
+    /// has those in memory alone and is given them again (`newer`); so does a vault it no longer
+    /// sends, whose stamp says that it left (`has`).
     pub(crate) fn note_own_changes(
         &mut self,
         me: LeaseHolder,
@@ -165,9 +130,43 @@ impl Manifest {
         }
         let mut stamps = self.stamps();
         stamps.extend(before.into_iter().filter(|(key, _)| {
-            matches!(key, AccountRecordKey::KeptSession { .. }) && !stored.contains_key(key)
+            let elsewhere = matches!(
+                key,
+                AccountRecordKey::KeptSession { .. } | AccountRecordKey::RevfsVault
+            );
+            elsewhere && !stored.contains_key(key)
         }));
         self.set_stamps(stamps);
+    }
+
+    /// What a follower keeps of its own and never stamped, as a browser that was never the writer
+    /// has it: older than anything written since, and no change made here.
+    pub(crate) fn note_kept(&mut self, stored: &BTreeMap<AccountRecordKey, Vec<u8>>) {
+        let mut stamps = self.stamps();
+        for (key, bytes) in stored {
+            let _own = stamps.entry(*key).or_insert(Stamp {
+                generation: RecordGeneration { lease: 0, seq: 0 },
+                digest: digest(Some(bytes)),
+            });
+        }
+        self.set_stamps(stamps);
+    }
+
+    /// `key` was sent or received since it was last forgotten.
+    pub(crate) fn has(&self, key: AccountRecordKey) -> bool {
+        self.stamps.iter().any(|(stamped, _)| *stamped == key)
+    }
+
+    pub(crate) fn forget(&mut self, key: AccountRecordKey) {
+        self.stamps.retain(|(stamped, _)| *stamped != key);
+    }
+
+    /// What this agent holds for `key` now is what the record of its generation left here, though
+    /// other bytes were sent: a follower merged them, and changed nothing itself.
+    pub(crate) fn settle(&mut self, key: AccountRecordKey, stored: RecordDigest) {
+        for (_, stamp) in self.stamps.iter_mut().filter(|(one, _)| *one == key) {
+            stamp.digest = stored;
+        }
     }
 
     /// `key` now holds what was written for `generation`; `stored` is the digest of the bytes as

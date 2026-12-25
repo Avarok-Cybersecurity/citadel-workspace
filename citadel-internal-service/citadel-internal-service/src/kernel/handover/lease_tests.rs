@@ -122,3 +122,18 @@ fn the_writer_writes_under_its_generation_and_nobody_else_writes() {
     assert_eq!(writing_generation(Some(browser), InPageAgent), Some(4));
     assert_eq!(writing_generation(Some(browser), InstalledAgent), None);
 }
+
+#[test]
+fn an_asker_neither_ends_the_lease_nor_makes_it_last() {
+    assert_eq!(lasting(0), 30_000);
+    assert_eq!(lasting(30_000), 30_000);
+    assert_eq!(lasting(u64::MAX), 120_000);
+}
+
+#[test]
+fn a_lease_past_every_number_is_none_of_this_computers() {
+    assert!(possible(lease(InPageAgent, NOW + 1_000, 0), NOW));
+    assert!(!possible(lease(InPageAgent, u64::MAX, 0), NOW));
+    let stuck = lease(InstalledAgent, u64::MAX, 0);
+    let _no_panic = hand_over(Some(stuck), None, InPageAgent, NOW, TTL);
+}

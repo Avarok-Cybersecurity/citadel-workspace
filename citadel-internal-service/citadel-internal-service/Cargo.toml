@@ -173,6 +173,7 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+citadel_crypt = { workspace = true }
 citadel-multipath = { workspace = true, features = ["conformance", "memory", "std"] }
 # Never-panic and round-trip properties over the envelope and CBOR decoders (kernel/apps/ihttp).
 proptest = "1"

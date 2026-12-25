@@ -74,6 +74,25 @@ pub(crate) enum Standing {
     SignInWindow(SignInWindowStanding),
 }
 
+impl Standing {
+    /// Whether this may be what became of `earlier` on this device: the same identity in the same
+    /// place, with a revocation list that is no older.
+    pub(crate) fn follows(&self, earlier: &Self) -> bool {
+        let epoch = |list: &Option<RevocationList>| list.as_ref().map(|list| list.epoch);
+        match (self, earlier) {
+            (Self::Identity(now), Self::Identity(was)) => {
+                now.device_id == was.device_id && epoch(&now.revocations) >= epoch(&was.revocations)
+            }
+            (Self::Certified(now), Self::Certified(was)) => {
+                now.identity_key == was.identity_key
+                    && now.certificate.device_id == was.certificate.device_id
+                    && epoch(&now.revocations) >= epoch(&was.revocations)
+            }
+            _ => false,
+        }
+    }
+}
+
 impl IdentityStanding {
     /// What a first device becomes when it first acts as the root.
     pub(crate) fn first_device(device_id: DeviceId) -> Self {

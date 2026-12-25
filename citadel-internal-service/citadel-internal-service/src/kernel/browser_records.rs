@@ -8,7 +8,6 @@
 use crate::kernel::identity::IdentityStore;
 use crate::kernel::kept_sessions::SessionShelf;
 use crate::kernel::p2p_kex::PeerKeyStore;
-use crate::kernel::revfs_seed::RevfsVaultStore;
 use async_trait::async_trait;
 #[cfg(target_arch = "wasm32")]
 use citadel_sdk::prelude::BackendType;
@@ -68,7 +67,7 @@ impl BrowserRecords {
             .collect())
     }
 
-    async fn load(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+    pub(crate) async fn load(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         // A store says "absent" in its own words, so presence is read from the listing.
         if !self.names().await?.iter().any(|found| found == name) {
             return Ok(None);
@@ -91,7 +90,7 @@ impl BrowserRecords {
         Ok(Some(bytes))
     }
 
-    async fn save(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+    pub(crate) async fn save(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         self.io
             .create_dir_all(&self.dir)
             .await
@@ -103,7 +102,7 @@ impl BrowserRecords {
             .map_err(|e| e.into_string())
     }
 
-    async fn remove(&self, name: &str) -> Result<(), String> {
+    pub(crate) async fn remove(&self, name: &str) -> Result<(), String> {
         if !self.names().await?.iter().any(|found| found == name) {
             return Ok(());
         }
@@ -129,20 +128,6 @@ impl PeerKeyStore for BrowserRecord {
 
     async fn save(&self, book: Vec<u8>) -> Result<(), String> {
         self.records.save(&self.name, &book).await
-    }
-}
-
-#[async_trait]
-impl RevfsVaultStore for BrowserRecord {
-    async fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
-        self.records
-            .load(&self.name)
-            .await
-            .map(|key| key.map(Zeroizing::new))
-    }
-
-    async fn save(&self, key: Zeroizing<Vec<u8>>) -> Result<(), String> {
-        self.records.save(&self.name, &key).await
     }
 }
 

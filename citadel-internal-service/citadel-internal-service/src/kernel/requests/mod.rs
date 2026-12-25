@@ -1,3 +1,4 @@
+use crate::kernel::account_proof::sign_ins;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use async_recursion::async_recursion;
@@ -39,6 +40,7 @@ mod disconnect;
 mod get_account_information;
 mod get_sessions;
 mod handover;
+mod handover_listed;
 mod identity;
 pub(crate) mod in_page;
 mod link_preview;
@@ -47,11 +49,13 @@ pub(crate) mod message;
 mod notices;
 mod operator_stats;
 pub(crate) mod recover_account;
+mod recovery_root;
 mod register;
 pub(crate) mod remove_local_account;
 mod security_key;
 mod send_reliable;
 mod sign_in_management;
+mod signed_in;
 pub(crate) mod topology;
 mod tray_network;
 mod turn_test;
@@ -239,8 +243,19 @@ where
         InternalServiceRequest::GetSessions { .. } => {
             get_sessions::handle(this, uuid, command).await
         }
-        InternalServiceRequest::Connect { .. } => connect::handle(this, uuid, command).await,
-        InternalServiceRequest::Register { .. } => register::handle(this, uuid, command).await,
+        InternalServiceRequest::Connect { .. } => {
+            let offered = sign_ins::offers_a_secret(&command);
+            let answered = connect::handle(this, uuid, command).await?;
+            if offered {
+                sign_ins::note(&this.account_proofs, uuid, &answered.response);
+            }
+            Some(answered)
+        }
+        InternalServiceRequest::Register { .. } => {
+            let answered = register::handle(this, uuid, command).await?;
+            sign_ins::note_registered(&this.account_proofs, uuid, &answered.response);
+            Some(answered)
+        }
         InternalServiceRequest::RecoverAccount { .. } => {
             recover_account::handle(this, uuid, command).await
         }
@@ -273,9 +288,14 @@ where
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
         | InternalServiceRequest::GetWriterLease { .. }
+        | InternalServiceRequest::ListRecordCopies { .. }
+        | InternalServiceRequest::AccountProof { .. }
         | InternalServiceRequest::KeptFiles { .. }
         | InternalServiceRequest::KeptMessages { .. } => {
             handover::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::RecoveryRoot { .. } => {
+            recovery_root::handle(this, uuid, command).await
         }
         InternalServiceRequest::UpdateGetStatus { .. }
         | InternalServiceRequest::UpdateCheckNow { .. }
@@ -962,6 +982,7 @@ fn refusal_response(
                 pairing_id,
                 message: message.to_string(),
                 request_id: Some(request_id),
+                reason: None,
             })
         }
         InternalServiceRequest::GetDeviceStanding { request_id, cid }
@@ -977,6 +998,7 @@ fn refusal_response(
             cid: *cid,
             message: message.to_string(),
             request_id: Some(*request_id),
+            reason: None,
         }),
         // The two operations this gate exists to protect, and the two it
         // answered with silence.

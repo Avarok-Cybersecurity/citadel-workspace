@@ -36,6 +36,10 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
     let cid = accounts.get_cid_by_username(&account.username);
     let _name = NameHeld::take(&this.connecting_usernames, &account.username)?;
     leftover::check(this, cid, &account.username, &server_host).await?;
+    let window = matches!(opened.standing, Standing::SignInWindow(_));
+    if window {
+        leftover::check_for_a_window(this, cid).await?;
+    }
     let enrolment = DeviceEnrolment {
         username: account.username.clone(),
         grant: account.enrolment.clone(),
@@ -54,7 +58,6 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
     crate::kernel::server_host::store(remote, cid, &server_host).await?;
     // A sign-in window opens none of the account's files and no messenger (it was handed
     // neither): its RE-VFS root is its own, sealing nothing of the account's.
-    let window = matches!(opened.standing, Standing::SignInWindow(_));
     let vault = this.revfs_vault.get();
     match window {
         true => crate::kernel::revfs_seed::own_throwaway_root(vault, remote, cid).await?,

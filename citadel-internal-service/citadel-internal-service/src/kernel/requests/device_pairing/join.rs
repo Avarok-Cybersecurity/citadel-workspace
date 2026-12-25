@@ -4,6 +4,7 @@
 
 use super::enrol::{enrol, Dial};
 use super::{failure, names, now_s};
+use crate::kernel::account_proof::ledger::Earned;
 use crate::kernel::p2p_kex::wake;
 use crate::kernel::pairing::codec;
 use crate::kernel::pairing::join::{self, Opened};
@@ -62,6 +63,8 @@ pub(super) async fn handle<T: IOInterface + Sync, R: Ratchet>(
         Ok(enrolled) => enrolled,
         Err(message) => return refused(message),
     };
+    // The window whose codes were compared on both devices.
+    this.account_proofs.earned(uuid, cid, Earned::Secret);
     let handover_proof_b64 = match handover_proof(this, cid, &opened, &offer_digest).await {
         Ok(proof) => proof,
         Err(message) => return refused(message),

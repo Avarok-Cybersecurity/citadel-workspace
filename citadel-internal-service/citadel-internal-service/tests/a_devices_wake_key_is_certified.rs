@@ -10,21 +10,28 @@
 //!   Control: pass `None` as the digest in `join::begin` → `NoWakeKey`.
 //! - Only the primary certifies: the joined device's `CertifyWakeKey` is refused.
 //!   Control: let `wake::certify` accept a `Certified` standing → the request succeeds.
+//! - A window that came back by itself is given the certificate made before, and for another wake
+//!   key is told to wait for the next sign-in; that sign-in is enough.
 
 use crate::identity;
 use crate::pairing;
 use crate::support;
 
 use citadel_internal_service_test_common as common;
-use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::{
+    AccountDevicesRefusal, AttachProof, ConfigCommand, InternalServiceRequest,
+    InternalServiceResponse,
+};
 use citadel_user::device_cert_wake::{verify_wake_key, WakeKeyRefusal};
 use identity::p2p::*;
 use identity::*;
 use pairing::certificates::*;
+use pairing::windows::manage_connection;
 use pairing::*;
 use parking_lot::Mutex;
 use std::error::Error;
 use std::sync::Arc;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn each_devices_certificate_vouches_for_its_own_wake_key() -> Result<(), Box<dyn Error>> {
@@ -105,5 +112,57 @@ async fn each_devices_certificate_vouches_for_its_own_wake_key() -> Result<(), B
     );
     let refused = certify_wake(&mut phone, STRANGER_WAKE).await?;
     assert!(refused.unwrap_err().contains("only the primary"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_window_that_came_back_waits_for_a_sign_in_to_certify_another_key(
+) -> Result<(), Box<dyn Error>> {
+    common::setup_log();
+    let server = spawn_challenge_server(None, Arc::new(Mutex::new([43; 32]))).await?;
+    let (agent, _a) = spawn_identity_agent(&support::temp_store()).await?;
+    let mut first = password_end(agent, &server, "alice").await?;
+    let made = certify_wake(&mut first, PRIMARY_WAKE).await??;
+    let cid = first.cid;
+    drop(first);
+
+    let (sink, stream) = open(agent).await?;
+    let mut back = End { sink, stream, cid };
+    let claim = ConfigCommand::ClaimSession {
+        session_cid: cid,
+        only_if_orphaned: false,
+    };
+    manage_connection(&mut back, claim).await?;
+    assert_eq!(certify_wake(&mut back, PRIMARY_WAKE).await??, made);
+
+    let request_id = Uuid::new_v4();
+    let other = InternalServiceRequest::CertifyWakeKey {
+        request_id,
+        cid,
+        wake_key_b64: wake_key_b64(STRANGER_WAKE),
+    };
+    common::send(&mut back.sink, other).await?;
+    let refused = expect(&mut back.stream, |r| match r {
+        InternalServiceResponse::AccountDevicesFailure(f) if f.request_id == Some(request_id) => {
+            Some(f)
+        }
+        _ => None,
+    })
+    .await?;
+    assert_eq!(refused.reason, Some(AccountDevicesRefusal::SignInNeeded));
+    assert_eq!(
+        certificate(&mut back).await??,
+        made,
+        "the certificate changed"
+    );
+
+    let attach = ConfigCommand::AttachSession {
+        session_cid: cid,
+        proof: AttachProof::Password(support::PASSWORD.into()),
+        security_key: false,
+    };
+    manage_connection(&mut back, attach).await?;
+    let next = certify_wake(&mut back, STRANGER_WAKE).await??;
+    assert_ne!(next, made);
     Ok(())
 }

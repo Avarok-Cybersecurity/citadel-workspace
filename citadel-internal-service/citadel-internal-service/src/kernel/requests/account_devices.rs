@@ -40,6 +40,7 @@ pub(crate) async fn handle<T, R: Ratchet>(
             cid,
             message,
             request_id: Some(request_id),
+            reason: None,
         }),
     };
     Some(HandledRequestResult { response, uuid })

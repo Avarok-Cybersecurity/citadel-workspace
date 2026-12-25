@@ -98,6 +98,7 @@ async fn exported(standby: &Standby, with_page_values: bool) -> AccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
         with_page_values,
+        with_file_keys: true,
     };
     match standby.answer(request).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => done.records,

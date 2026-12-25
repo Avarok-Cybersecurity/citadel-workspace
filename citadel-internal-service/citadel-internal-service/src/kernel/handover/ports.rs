@@ -1,24 +1,15 @@
 //! Where each kind of record is read and written, behind one seam, so the handover rules (side.rs)
 //! run unchanged over either agent's live kernel and the in-page agent's store-only standby.
 
-use super::inbox_kept::adopt_keeping_inbox;
 use super::manifest::{digest, RecordDigest};
+use super::recognised::{sent, Word};
 pub(crate) use super::single_port::{BoxFuture, SinglePort};
-use super::unreadable::{readable, AccountRead};
-use super::unsent::adopt_keeping_unsent;
-use super::unsent_superseded::{keep_unsent_of, outbound_rows};
+use super::vault_drop::Copy;
 use super::Refusal;
-use crate::kernel::conversations::{store_lifecycle::forget_account, Engine};
-use crate::kernel::files::AgentFiles;
-use crate::kernel::ilm::rising::exclusive;
-use crate::kernel::kept_files::accounts::Accounts;
-use crate::kernel::kept_files::removal::{self, received_by};
-use crate::kernel::kept_messages::give::AGENT;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use async_trait::async_trait;
-use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal, LeaseHolder};
-use citadel_sdk::logging::warn;
-use citadel_sdk::prelude::{CNACMetadata, PersistenceHandler, Ratchet};
+use citadel_internal_service_types::{AccountRecord, AccountRecordKey, HandoverRefusal};
+use citadel_sdk::prelude::CNACMetadata;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -40,6 +31,31 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
+    /// `write`, of a record this agent had none of when that was decided: refused if it has one now.
+    async fn write_new(
+        &self,
+        key: AccountRecordKey,
+        bytes: Vec<u8>,
+    ) -> Result<RecordDigest, Refusal> {
+        self.write(key, Some(bytes)).await
+    }
+    /// A newer record that is not taken, from one who has the account.
+    async fn passed_over(&self, _key: AccountRecordKey, _bytes: &[u8]) -> Result<(), Refusal> {
+        Ok(())
+    }
+    /// The accounts with a session here, whatever the store has of them.
+    fn signed_in(&self) -> BTreeSet<u64> {
+        BTreeSet::new()
+    }
+    /// What this port has of `cid`, which has no record here that reads, that says whether `records`
+    /// are of the same account (recognised.rs).
+    async fn recognises(
+        &self,
+        _cid: u64,
+        _records: &[AccountRecord],
+    ) -> Result<Vec<Word>, Refusal> {
+        Ok(Vec::new())
+    }
     /// `key` is absent here but was not removed: it was held in memory and this process restarted,
     /// or it cannot be read now (unreadable.rs). The other agent's copy stays.
     fn absent_but_not_removed(&self, _key: AccountRecordKey) -> bool {
@@ -47,6 +63,43 @@ pub(crate) trait RecordPort: Send + Sync {
     }
     /// The accounts here may be behind what another agent did with them.
     async fn may_be_behind(&self) -> Result<(), Refusal> {
+        Ok(())
+    }
+    /// The accounts whose records are read here.
+    async fn accounts(&self) -> Result<Vec<u64>, Refusal> {
+        Ok(Vec::new())
+    }
+    /// The accounts the last read could not read, which are left out of what is sent.
+    fn unreadable(&self) -> BTreeSet<u64> {
+        BTreeSet::new()
+    }
+    /// Why this agent keeps its own `key` rather than take `bytes`; `None` to take them.
+    async fn keeps_own(&self, _key: AccountRecordKey, _bytes: &[u8]) -> Option<String> {
+        None
+    }
+    /// Whether `own` and `theirs` are records of one account (same_account.rs).
+    fn same_account(&self, _own: &[u8], _theirs: &[u8]) -> Result<bool, Refusal> {
+        Err(store_error("no accounts are compared here"))
+    }
+    /// Whether both hold the account's signing key (same_account.rs).
+    fn same_key(&self, _own: &[u8], _theirs: &[u8]) -> bool {
+        false
+    }
+    /// `bytes`, another agent's `key`, shows that this agent's own secret of that kind left it.
+    async fn gave_away(&self, _key: AccountRecordKey, _bytes: &[u8]) -> Result<bool, Refusal> {
+        Ok(true)
+    }
+    /// The installed agent is about to send its records; `vault_left`: its vault has been sent or
+    /// received since its last renewal. The accounts to leave out and why, `None` from a port
+    /// that has no part in it.
+    async fn before_lending(
+        &self,
+        _vault_left: bool,
+    ) -> Result<Option<BTreeMap<u64, String>>, Refusal> {
+        Ok(None)
+    }
+    /// A mirror has been taken in.
+    async fn taken_in(&self, _copy: &Copy) -> Result<(), Refusal> {
         Ok(())
     }
     /// `bytes`, the other agent's copy of `key`, is older than this one's and is not written.
@@ -62,148 +115,6 @@ pub(crate) fn accounts_of_this_device(held: &[CNACMetadata]) -> Vec<u64> {
         .filter(|account| account.is_personal)
         .map(|account| account.cid)
         .collect()
-}
-
-/// What becomes of the messages an account still had to send here when a record of it is taken.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unsent {
-    /// Kept beside the record's own, with what waited for a window (inbox_kept.rs): this agent
-    /// ran the account.
-    Kept,
-    /// Gone with the rest: this store only follows the other agent's.
-    Replaced,
-}
-
-/// The SDK's account files, through the account manager's backend. The files an account received
-/// go with it, from the agent `me`, when that keeps any.
-pub(crate) struct AccountsPort<R: Ratchet> {
-    pub backend: PersistenceHandler<R, R>,
-    pub me: LeaseHolder,
-    pub files: Option<Arc<dyn AgentFiles>>,
-    pub unsent: Unsent,
-    /// The running agent's conversations, whose look-over of an account is stopped before the
-    /// account's go; a standby runs none.
-    pub conversations: Option<Arc<Engine>>,
-    /// The accounts the last read of the store could not read (unreadable.rs).
-    pub unreadable: parking_lot::Mutex<BTreeSet<u64>>,
-}
-
-impl<R: Ratchet> AccountsPort<R> {
-    async fn remove(&self, cid: u64) -> Result<(), String> {
-        let received = received_by(self.backend.ledger(cid).as_ref(), self.me).await?;
-        let removed = self.backend.delete_cnac_by_cid(cid).await;
-        removed.map_err(|e| e.into_string())?;
-        let kept = self.backend.ledger(AGENT);
-        match &self.conversations {
-            Some(conversations) => conversations.forget(kept.as_ref(), cid).await?,
-            None => forget_account(kept.as_ref(), cid).await?,
-        }
-        if let Some(files) = &self.files {
-            removal::remove(files.as_ref(), received).await;
-        }
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl<R: Ratchet> RecordPort for AccountsPort<R> {
-    fn owns(&self, key: AccountRecordKey) -> bool {
-        matches!(key, AccountRecordKey::Account { .. })
-    }
-
-    async fn stored(&self) -> Result<Stored, Refusal> {
-        let held = self
-            .backend
-            .get_clients_metadata(None)
-            .await
-            .map_err(store_error)?;
-        let own: Vec<u64> = accounts_of_this_device(&held);
-        let mut reads: Vec<AccountRead> = Vec::new();
-        for account in held.iter().filter(|account| own.contains(&account.cid)) {
-            let read = self.backend.stored_account_record(account.cid);
-            let read = exclusive(account.cid, read)
-                .await
-                .map_err(|e| e.into_string());
-            reads.push((account.cid, account.username.clone(), read));
-        }
-        let (stored, unreadable) = readable(reads);
-        *self.unreadable.lock() = unreadable;
-        Ok(stored)
-    }
-
-    fn absent_but_not_removed(&self, key: AccountRecordKey) -> bool {
-        matches!(key, AccountRecordKey::Account { cid } if self.unreadable.lock().contains(&cid))
-    }
-
-    /// What the superseded record still had to send is queued here (unsent_superseded.rs).
-    async fn superseded(&self, key: AccountRecordKey, bytes: Vec<u8>) -> Result<(), Refusal> {
-        let AccountRecordKey::Account { cid } = key else {
-            return Ok(());
-        };
-        if self.unsent == Unsent::Replaced
-            || !self
-                .backend
-                .cid_is_registered(cid)
-                .await
-                .map_err(store_error)?
-        {
-            return Ok(());
-        }
-        let theirs = outbound_rows::<R>(cid, bytes)?;
-        let added = exclusive(cid, keep_unsent_of(&self.backend, cid, theirs)).await?;
-        if added > 0 {
-            warn!(target: "citadel", "[HANDOVER] {cid}: {added} unsent message(s) kept from a superseded record");
-        }
-        Ok(())
-    }
-
-    async fn write(
-        &self,
-        key: AccountRecordKey,
-        bytes: Option<Vec<u8>>,
-    ) -> Result<RecordDigest, Refusal> {
-        let AccountRecordKey::Account { cid } = key else {
-            return Err(store_error("not an account record"));
-        };
-        match bytes {
-            Some(bytes) => {
-                // The record carries the account's message counters (its LocalDB values): no
-                // counter write lands while the queue is set aside, replaced and put back.
-                let replace = async {
-                    match self.unsent {
-                        Unsent::Kept => {
-                            let adopt = adopt_keeping_unsent(&self.backend, cid, bytes);
-                            adopt_keeping_inbox(&self.backend, cid, adopt).await
-                        }
-                        Unsent::Replaced => self
-                            .backend
-                            .adopt_account_record(bytes)
-                            .await
-                            .map_err(store_error),
-                    }
-                };
-                let adopted = exclusive(cid, replace).await?;
-                if adopted != cid {
-                    return Err(store_error("an account record filed under another CID"));
-                }
-                let now = self
-                    .backend
-                    .stored_account_record(cid)
-                    .await
-                    .map_err(store_error)?;
-                Ok(digest(now.as_deref()))
-            }
-            None => {
-                let held = self.backend.cid_is_registered(cid).await;
-                if held.map_err(store_error)? {
-                    exclusive(cid, self.remove(cid))
-                        .await
-                        .map_err(store_error)?;
-                }
-                Ok(None)
-            }
-        }
-    }
 }
 
 /// Each account's mailbox key pair (kernel/mailbox_keys). A record that does not check is
@@ -224,6 +135,16 @@ impl RecordPort for MailboxKeysPort {
             .into_iter()
             .map(|(cid, record)| (AccountRecordKey::MailboxKey { cid }, record.to_vec()))
             .collect())
+    }
+
+    async fn recognises(&self, cid: u64, records: &[AccountRecord]) -> Result<Vec<Word>, Refusal> {
+        let Some(own) = self.0.record(cid).await else {
+            return Ok(Vec::new());
+        };
+        // As digests: comparing the keys themselves takes as long as they agree.
+        let theirs = sent(records, AccountRecordKey::MailboxKey { cid });
+        let same = theirs.is_some_and(|theirs| digest(Some(theirs)) == digest(Some(&own)));
+        Ok(vec![Word::Secret(same)])
     }
 
     async fn write(
