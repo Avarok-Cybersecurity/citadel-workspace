@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { RELEASES_PAGE } from '@/lib/agent-download';
 import { settingsPath } from '@/lib/settings/sections';
 import type { TopologyGraph } from '@/lib/network-path/model';
-import { whyBlocked, type Blocked } from '@/lib/vpn/availability';
+import { whyBlocked, type Blocked, type BlockedAction } from '@/lib/vpn/availability';
 import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from '@/lib/vpn/copy';
 import { agentActionFor, describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
 import { relayName } from '@/lib/vpn/path';
@@ -52,6 +52,10 @@ function useNow(ticking: boolean): number {
   return ticking ? now : Date.now();
 }
 
+/** The blocked lines whose way out is the agent preparing its helper again (PrepareHelper). */
+type HelperAction = Extract<BlockedAction, 'allow' | 'update' | 'retry-helper'>;
+const HELPER_LABEL: Readonly<Record<HelperAction, string>> = { allow: BLOCKED_COPY.allow, update: BLOCKED_COPY.update, 'retry-helper': BLOCKED_COPY.retryHelper };
+
 function BlockedLine({ blocked, busy, onAct }: { blocked: Blocked; busy: boolean; onAct: (action: VpnAction) => void }): JSX.Element {
   return (
     <div className="space-y-[2px]" data-testid="vpn-blocked">
@@ -59,9 +63,9 @@ function BlockedLine({ blocked, busy, onAct }: { blocked: Blocked; busy: boolean
       {blocked.more !== null && <p className="text-xs text-muted-foreground">{blocked.more}</p>}
       {blocked.action === 'get-app' && <a className={LINK} href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">{BLOCKED_COPY.noDeviceAction}</a>}
       {blocked.action === 'open-network' && <Link className={LINK} to={settingsPath('network', true)}>{BLOCKED_COPY.openNetwork}</Link>}
-      {(blocked.action === 'allow' || blocked.action === 'update') && (
+      {blocked.action !== null && blocked.action in HELPER_LABEL && (
         <Button type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" disabled={busy} onClick={(): void => onAct('PrepareHelper')}>
-          {blocked.action === 'allow' ? BLOCKED_COPY.allow : BLOCKED_COPY.update}
+          {HELPER_LABEL[blocked.action as HelperAction]}
         </Button>
       )}
     </div>

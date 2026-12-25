@@ -2,7 +2,7 @@
  * The VPN's words, one copy each (docs/plans/vpn/10-ui-ux.md). It says "server" and "relay", never
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
-import type { VpnFailureReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
+import type { VpnStuck, VpnFailureReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
 
 export const VPN_COPY = {
   section: 'VPN',
@@ -29,6 +29,7 @@ export const VPN_COPY = {
   protection: 'Protection',
   killSwitch: 'Block internet if the VPN drops',
   killSwitchWhy: 'If the connection to the server drops, nothing leaves this computer until it is back.',
+  killSwitchHold: (limit: string): string => `If Citadel itself stops, blocking ends after ${limit}.`,
   dns: 'DNS',
   dnsGranted: (resolvers: string): string => `The server's: ${resolvers}`,
   dnsNone: 'Shown once connected.',
@@ -62,6 +63,7 @@ export const BLOCKED_COPY = {
   helperOutdated: 'VPN support needs updating.',
   allow: 'Allow…',
   update: 'Update',
+  retryHelper: 'Try again',
   notOffered: (workspace: string): string => `${workspace} does not offer a VPN server.`,
   notOfferedAdmin: 'Add one in Network settings.',
   openNetwork: 'Open Network',
@@ -127,9 +129,17 @@ export const FAMILIES_COPY = {
   Ipv4WithIpv6Blocked: (server: string): string => `${server} has no IPv6, so this computer's IPv6 is blocked while connected.`,
 } as const;
 
+/** 10 §10.3: what VPN support could not put back after an earlier tunnel. Only Rules leaves the internet blocked. */
+export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
+  Settings: 'VPN support could not put back your network settings. It keeps trying.',
+  Route: 'VPN support could not put back a route. It keeps trying.',
+  Dns: 'VPN support could not put back your DNS settings. It keeps trying.',
+  Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
+};
+
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
-  if (typeof reason === 'object') return BLOCKED_COPY.onElsewhere;
+  if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? STUCK_COPY[reason.HelperRecoveryFailed.at] : BLOCKED_COPY.onElsewhere;
   switch (reason) {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';
     case 'NotBuilt': return BLOCKED_COPY.notBuilt;

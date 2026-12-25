@@ -40,6 +40,23 @@ describe('Settings → VPN: actions through the agent', () => {
     await waitFor((): void => expect(acts(asked).at(-1)).toBe('PrepareHelper'));
   });
 
+  it("the kill switch says how long blocking outlasts Citadel, from the agent's figure", async () => {
+    fakeVpnAgent({ holds: offView({ kill_switch_hold_secs: 300 }) });
+    panel();
+    expect(await screen.findByTestId('vpn-kill-switch-hold')).toHaveTextContent('If Citadel itself stops, blocking ends after 5 minutes.');
+    notify(offView());
+    expect(screen.getByTestId('vpn-kill-switch-hold')).toHaveTextContent('blocking ends after 10 minutes.');
+  });
+
+  it('stuck firewall rules say the internet is still blocked, and Try again asks the agent', async () => {
+    const asked: Asked = fakeVpnAgent({ holds: offView({ support: { HelperRecoveryFailed: { at: 'Rules' } } }) });
+    panel();
+    expect(await screen.findByText(/could not remove its firewall rules, so the internet is still blocked/)).toBeInTheDocument();
+    expect(vpnSwitch()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor((): void => expect(acts(asked)).toEqual(['PrepareHelper']));
+  });
+
   it("turning VPN on first asks consent to the workspace's servers; Not now sends nothing", async () => {
     const asked: Asked = fakeVpnAgent({ holds: offView({ workspace_agreed: false }) });
     panel();

@@ -9,6 +9,7 @@ use crate::kernel::sign_in::{self as pq_sign_in, SessionSignIn};
 use crate::kernel::{create_client_server_remote, CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{ConnectFailure, InternalServiceResponse};
+use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::{
     CitadelClientServerConnection, ProtocolRemoteExt, Ratchet, ResumeCredential, RevfsKey,
     SecBuffer, SessionScope,
@@ -67,7 +68,8 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let request_id = credentials.connect_request_id;
     let cid = conn_success.cid;
     let resumes_under = conn_success.server_id;
-    let (sink, stream, handle) = match pq_sign_in::open(conn_success) {
+    // Says no roles: a new session's are those its account chose, given once read.
+    let (sink, stream, handle, server_hello) = match pq_sign_in::open(conn_success, VpnRoles::OFF) {
         Ok(opened) => opened,
         Err(err) => {
             return Installed::Refused(failure(cid, request_id, err.into_string()));
@@ -179,6 +181,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         credentials,
         SessionSignIn { handle, scope },
         revfs_key,
+        server_hello,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
     connection_struct.resumes_under = resumes_under;

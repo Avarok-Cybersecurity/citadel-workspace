@@ -197,6 +197,7 @@ mod updater_platforms;
 mod updater_signature;
 mod updater_signed_in;
 mod updater_watchdog;
+mod vpn_roles_cross_both_connection_kinds;
 mod what_an_account_received_goes_with_it;
 mod workspace_turn_probe;
 

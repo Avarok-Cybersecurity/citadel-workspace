@@ -47,6 +47,7 @@ fn the_view_round_trips_as_the_page_reads_it() {
         }],
         workspace_agreed: true,
         families: Some(VpnFamilies::Ipv4WithIpv6Blocked),
+        kill_switch_hold_secs: 600,
     };
     let json = serde_json::to_string(&view).unwrap();
     assert_eq!(serde_json::from_str::<VpnView>(&json).unwrap(), view);
@@ -133,5 +134,25 @@ fn an_action_is_a_session_request_and_round_trips() {
         let back: crate::InternalServiceRequest = serde_json::from_str(&json).unwrap();
         assert_eq!(back.session_cid(), Some(1));
         assert_eq!(serde_json::to_string(&back).unwrap(), json);
+    }
+}
+
+#[test]
+fn what_the_helper_could_not_put_back_round_trips() {
+    for at in [
+        crate::vpn::VpnStuck::Settings,
+        crate::vpn::VpnStuck::Route,
+        crate::vpn::VpnStuck::Dns,
+        crate::vpn::VpnStuck::Rules,
+    ] {
+        let support = VpnSupport::HelperRecoveryFailed { at };
+        let json = serde_json::to_string(&support).unwrap();
+        assert_eq!(serde_json::from_str::<VpnSupport>(&json).unwrap(), support);
+        let reason = VpnFailureReason::HelperRecoveryFailed { at };
+        let json = serde_json::to_string(&reason).unwrap();
+        assert_eq!(
+            serde_json::from_str::<VpnFailureReason>(&json).unwrap(),
+            reason
+        );
     }
 }

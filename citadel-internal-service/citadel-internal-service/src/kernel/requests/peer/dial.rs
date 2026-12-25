@@ -4,6 +4,7 @@
 
 use super::failure_log::{log_connect_failure, log_failure};
 use super::peer_read::spawn_read_stream;
+use crate::kernel::negotiation::{self, ChannelKind};
 use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
 use crate::kernel::requests::peer::turn::set_peer_turn;
 use crate::kernel::session_route::SessionRoute;
@@ -235,6 +236,13 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                         );
                     }
                     info!(target: "citadel", "[PeerConnect] peer {} connected over {:?} (upgrading: {})", peer_cid, path, upgrading);
+                    let roles = negotiation::session_roles(&this.server_connection_map, cid);
+                    let hello = negotiation::open(
+                        &mut peer_connect_success.channel,
+                        roles,
+                        ChannelKind::Peer,
+                    );
+                    // datagram pair: hand `hello`'s lane to citadel_sdk::datagram_pair::take here.
                     let (sink, stream) = peer_connect_success.channel.split();
                     let instance = sink.connection_id();
                     let mut path_route = None;
@@ -252,6 +260,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                                 peer_connect_success.remote,
                                 udp_rx,
                             );
+                            conn.hellos.peer(peer_cid, hello);
                             connect_stage::reached(cid, peer_cid, ConnectStage::ChannelTaken);
                             info!(target: "citadel", "[PeerConnect] Added peer {} to cid {}'s peers. Total peers: {}", peer_cid, cid, conn.peers.len());
                         } else {
