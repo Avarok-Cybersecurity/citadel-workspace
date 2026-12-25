@@ -141,6 +141,7 @@ fn undoing_a_route_whose_utun_is_gone_succeeds() {
 fn pf_parses_every_rendered_anchor() {
     use citadel_vpn::FirewallRule as R;
     use citadel_vpn_helper::core::{pf, rules::Rules};
+    let net = |a: &str, p| IpNet::new(a.parse().unwrap(), p).unwrap();
     let dns = R::DnsOnlyTo {
         resolvers: vec!["10.77.0.1".parse().unwrap(), "fd00:77::1".parse().unwrap()],
     };
@@ -156,6 +157,9 @@ fn pf_parses_every_rendered_anchor() {
         vec![R::TunnelOnly {
             local_network: false,
         }],
+        vec![R::OnlyByTunnel {
+            networks: vec![net("198.51.100.0", 24), net("2001:db8:77::", 48)],
+        }],
     ] {
         for device in [Some("utun9".to_owned()), None] {
             let r = Rules {
@@ -165,10 +169,7 @@ fn pf_parses_every_rendered_anchor() {
                     "203.0.113.7".parse().unwrap(),
                     "2001:db8::7".parse().unwrap(),
                 ],
-                reserved: vec![
-                    IpNet::new("10.77.0.0".parse().unwrap(), 16).unwrap(),
-                    IpNet::new("fd00:77::".parse().unwrap(), 64).unwrap(),
-                ],
+                reserved: vec![net("10.77.0.0", 16), net("fd00:77::", 64)],
             };
             let anchor = pf::render(&r).unwrap().unwrap();
             sh(&format!(
@@ -243,8 +244,6 @@ fn only_the_named_signature_is_answered() {
     raw.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let _ = raw.write_all(&frame);
     let mut buf = [0u8; 8];
-    assert!(
-        raw.read(&mut buf).unwrap() > 0,
-        "and this binary still does"
-    );
+    let answered = raw.read(&mut buf).unwrap() > 0;
+    assert!(answered, "and this binary still does");
 }

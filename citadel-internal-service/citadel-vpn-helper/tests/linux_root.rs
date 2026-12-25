@@ -200,6 +200,12 @@ fn nft_accepts_every_rendered_table() {
         vec![R::TunnelOnly {
             local_network: false,
         }],
+        vec![R::OnlyByTunnel {
+            networks: vec![
+                IpNet::new("198.51.100.0".parse().unwrap(), 24).unwrap(),
+                IpNet::new("2001:db8:77::".parse().unwrap(), 48).unwrap(),
+            ],
+        }],
     ];
     for rules in all {
         for device in [Some("citvpn0".to_owned()), None] {
