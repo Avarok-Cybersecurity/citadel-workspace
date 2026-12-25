@@ -3,6 +3,7 @@
 
 use super::link::Budget;
 use bytes::BytesMut;
+use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_vpn::{Frame, Packet};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::Sink;
@@ -12,14 +13,15 @@ use std::task::{Context, Poll};
 
 pub(super) type Source = UnboundedReceiver<io::Result<Packet>>;
 
-/// A sink whose packets come out of the paired receiver, with a settable budget.
+/// A sink whose packets come out of the paired receiver, with a settable budget, or a path that
+/// refuses VPN traffic.
 pub(super) struct MemSink {
     pub(super) tx: UnboundedSender<Packet>,
-    pub(super) budget: usize,
+    pub(super) budget: Result<usize, VpnPathRefusal>,
 }
 
 impl Budget for MemSink {
-    fn budget(&self) -> usize {
+    fn budget(&self) -> Result<usize, VpnPathRefusal> {
         self.budget
     }
 }
@@ -42,7 +44,13 @@ impl Sink<Packet> for MemSink {
 
 pub(super) fn sink(budget: usize) -> (MemSink, UnboundedReceiver<Packet>) {
     let (tx, rx) = unbounded();
-    (MemSink { tx, budget }, rx)
+    (
+        MemSink {
+            tx,
+            budget: Ok(budget),
+        },
+        rx,
+    )
 }
 
 pub(super) fn source() -> (UnboundedSender<io::Result<Packet>>, Source) {

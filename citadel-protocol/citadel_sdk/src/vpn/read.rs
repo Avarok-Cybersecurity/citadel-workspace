@@ -38,7 +38,7 @@ fn ended_by(event: OpeningEvent) -> Ended {
 }
 
 /// Asks for `want` every half second until the exit answers (04 §4.4).
-pub async fn open<S: PacketSource, K: PacketSink>(
+pub async fn open<S: PacketSource, K: PacketSink + Budget>(
     citadel: &mut (S, K),
     want: Want,
 ) -> Result<Grant, Ended> {

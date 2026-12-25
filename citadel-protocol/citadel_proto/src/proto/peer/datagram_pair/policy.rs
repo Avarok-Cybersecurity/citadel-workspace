@@ -2,7 +2,7 @@
 //! and what it may carry.
 
 use crate::proto::peer::pair_role;
-use citadel_types::proto::PathPolicy;
+use citadel_types::proto::{PathClass, PathKind, PathPolicy};
 
 /// What can carry a peer connection's unreliable channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,11 +51,15 @@ pub fn opens_datagram_pair(local_cid: u64, peer_cid: u64) -> bool {
     pair_role::leads(local_cid, peer_cid)
 }
 
-/// Whether VPN-tagged datagrams may ride a pair (decision 8): a pair is our relay, so it carries
-/// VPN traffic exactly when the server's advertised policy lets our relay carry the `Vpn` class.
-/// `policy` is the one the client was given at connect. The same rule the server relay applies.
+/// Whether VPN-tagged datagrams may ride a pair (decision 8): a pair is one of our relays, as a
+/// TURN relay is (docs/plans/vpn/08-relay-and-paths.md §8.3), so it carries VPN traffic exactly
+/// when the policy the client was given at connect lets the Turn path carry the `Vpn` class.
 pub fn pair_carries_vpn(policy: Option<&PathPolicy>) -> bool {
-    crate::proto::vpn_relay::server_relays_vpn(policy)
+    cfg!(feature = "vpn")
+        && policy.is_some_and(|p| {
+            let turn = p.rule(PathKind::Turn);
+            turn.enabled && turn.classes.contains(PathClass::Vpn)
+        })
 }
 
 #[cfg(test)]

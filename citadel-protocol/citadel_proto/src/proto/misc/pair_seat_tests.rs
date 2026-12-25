@@ -55,8 +55,11 @@ fn two_seats_prove_and_carry_full_size_datagrams_both_ways() {
             a.needs_manual_ka(),
             "the edge's idle limit counts relayed datagrams"
         );
+        let proved = relay.relayed();
+        assert!(proved >= 2, "both proofs crossed the relay");
         carries(a.clone(), b.clone(), 1200).await;
         carries(b, a.clone(), 64).await;
+        assert!(relay.relayed() >= proved + 2, "the data crossed the relay");
         let (mut sender, _) = a.into_split();
         let too_large = sender.send(Bytes::from(vec![0u8; 1201])).await;
         assert!(
