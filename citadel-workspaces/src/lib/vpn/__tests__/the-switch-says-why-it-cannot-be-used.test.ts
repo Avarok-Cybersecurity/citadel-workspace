@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { greetingVpn, whyBlocked, type AvailabilityInput } from '../availability';
+import { whyBlocked, type AvailabilityInput } from '../availability';
+import { greetingVpn } from '../greeting';
 
 const input = (over: Partial<AvailabilityInput> = {}): AvailabilityInput => ({ support: 'Ready', offeredCount: 2, workspace: 'Tidewater Labs', managesNetwork: false, refusal: null, ...over });
 

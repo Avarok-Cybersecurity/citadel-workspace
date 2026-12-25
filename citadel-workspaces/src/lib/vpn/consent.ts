@@ -34,3 +34,15 @@ export function serversToAnnounce(view: VpnView): readonly VpnOfferedServer[] {
   if (!view.workspace_agreed) return [];
   return view.offered.filter((s: VpnOfferedServer): boolean => fromWorkspace(s) && s.new_since_agreed);
 }
+
+/** The consents this account has given and may take back (the agent's WithdrawWorkspace / WithdrawPerson). */
+export function consentsGiven(view: VpnView, workspace: string): readonly ConsentSubject[] {
+  const people: ConsentSubject[] = view.offered
+    .filter((s: VpnOfferedServer): boolean => !fromWorkspace(s) && s.agreed)
+    .map((s: VpnOfferedServer): ConsentSubject => ({ kind: 'person', cid: s.cid, name: s.label }));
+  return view.workspace_agreed ? [{ kind: 'workspace', workspace }, ...people] : people;
+}
+
+export function withdrawAction(subject: ConsentSubject): VpnAction {
+  return subject.kind === 'workspace' ? 'WithdrawWorkspace' : { WithdrawPerson: { cid: subject.cid } };
+}

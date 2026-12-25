@@ -6,7 +6,6 @@
  * the system shows its own prompt. Owed terms need no action: the terms gate is already up.
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
-import { warnLog } from '@/lib/debug-config';
 import { BLOCKED_COPY } from './copy';
 
 export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update';
@@ -41,17 +40,5 @@ export function whyBlocked({ support, offeredCount, workspace, managesNetwork, r
       ? blocked(BLOCKED_COPY.notOffered(workspace), 'open-network', BLOCKED_COPY.notOfferedAdmin)
       : blocked(BLOCKED_COPY.notOffered(workspace));
   }
-  return null;
-}
-
-/** The greeting's `vpn`: absent or null (WASM gives undefined) is an agent built without VPN. */
-export function greetingVpn(greeting: Record<string, unknown>): VpnSupport | null {
-  const value: unknown = greeting.vpn;
-  if (value == null) return null;
-  if (value === 'NoDevice' || value === 'NeedsHelper' || value === 'Ready') return value;
-  if (typeof value === 'object' && 'HelperOutdated' in value) return value as VpnSupport;
-  // A value this page does not know is a newer agent's, in a state this page cannot draw truthfully:
-  // it shows no section rather than guess one, and says so.
-  warnLog('Vpn', 'the agent greeted with a VPN support value this page does not know; the VPN section is hidden', value);
   return null;
 }

@@ -21,7 +21,7 @@ import { createValueStore, type ValueStore } from '../value-store';
 import { agentFacts, readGreetingFacts } from '../agent-update/agent-facts';
 import type { InternalServiceRequest, InternalServiceResponse } from 'citadel-workspace-client-ts';
 import type { VpnSupport } from 'citadel-internal-service-wasm-client';
-import { greetingVpn } from '../vpn/availability';
+import { greetingVpn } from '../vpn/greeting';
 
 /** What the leader's socket offers to declare through. */
 export interface DeclaringClient {
@@ -45,7 +45,7 @@ export interface AgentOffers {
   notesToSelf: boolean;
   /** The agent reads a linked page for its card, and carries cards with messages (`link_previews`; lib/chat/link-card). */
   linkPreviews: boolean;
-  /** The agent's VPN support (`vpn`; lib/vpn/availability.ts); null from one built without VPN. */
+  /** The agent's VPN support (`vpn`; lib/vpn/greeting.ts); null from one built without VPN. */
   vpn: VpnSupport | null;
 }
 

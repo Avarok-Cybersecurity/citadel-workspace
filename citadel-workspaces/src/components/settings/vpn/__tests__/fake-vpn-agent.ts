@@ -27,8 +27,10 @@ export interface FakeVpnAgent {
 function recorded(action: VpnAction, held: VpnView): VpnView {
   const each = (change: (s: VpnOfferedServer) => VpnOfferedServer): VpnView => ({ ...held, offered: held.offered.map(change) });
   if (action === 'AgreeWorkspace') return { ...held, workspace_agreed: true };
+  if (action === 'WithdrawWorkspace') return { ...held, workspace_agreed: false };
   if (typeof action !== 'object') return held;
   if ('AgreePerson' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AgreePerson.cid ? { ...s, agreed: true } : s));
+  if ('WithdrawPerson' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.WithdrawPerson.cid ? { ...s, agreed: false } : s));
   if ('AcknowledgeNewServer' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AcknowledgeNewServer.cid ? { ...s, new_since_agreed: false } : s));
   return held;
 }

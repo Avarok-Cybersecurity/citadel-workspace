@@ -29,7 +29,7 @@ import { registerCapabilityRoute, type LeaderAnswer } from '../agent-conversatio
 import { registerConversationSender } from '../agent-conversations/sender';
 import { registerCallRelaySource } from '../ice-servers/call-relay';
 import type { TurnSource } from '../ice-servers/peer-connect-turn';
-import { greetingVpn } from '../vpn/availability';
+import { greetingVpn } from '../vpn/greeting';
 
 export interface ServiceModules {
   localDB: LocalDBOperations;

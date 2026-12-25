@@ -55,6 +55,9 @@ const RENDERED_INDIRECTLY = new Map([
   ['MembersAndRoles', 'settings/page/section-panels.tsx lazy-imports it as Members, rendered as <Members /> by SectionPanel'],
   ['AppsSection', 'settings/page/section-panels.tsx lazy-imports it as Apps, rendered as <Apps /> by SectionPanel'],
   ['BillingSection', 'settings/page/section-panels.tsx lazy-imports it as Billing, rendered as <Billing /> by SectionPanel'],
+  ['VolunteerVpnRelayRow', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnRelayRow in a build with __VPN__, rendered in General'],
+  ['VolunteerVpnLimitsHeld', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnLimits in a build with __VPN__, rendered on the Network tab'],
+  ['VpnServersCard', 'admin/workspace-settings/network/NetworkSection.tsx lazy-imports it as VpnServers in a build with __VPN__'],
   ['VpnSection', 'settings/page/section-panels.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> by SectionPanel'],
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.
   ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],

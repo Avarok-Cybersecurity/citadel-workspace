@@ -4,7 +4,7 @@
  * (lib/turn-servers/turn-servers-wire.ts), and in a build with VPN the VPN servers card
  * (lib/vpn/advertise-wire.ts). The I/O half; NetworkSettings draws.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { connectionManager } from '@/lib/connection/service';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
@@ -18,7 +18,10 @@ import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
 import { workspaceVpnPolicyApi } from '@/lib/vpn/advertise-wire';
 import type { VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { NetworkSettings } from './NetworkSettings';
-import { VpnServersCard } from './VpnServersCard';
+
+// Loaded by import(), and only in a build with VPN: a build without it holds none of its words.
+const VpnServers: ComponentType<{ api: VpnPolicyApi }> | null = __VPN__
+  ? lazy(() => import('./VpnServersCard').then((m) => ({ default: m.VpnServersCard }))) : null;
 
 function useSessionCid(): bigint | null {
   const [cid, setCid] = useState<bigint | null>(null);
@@ -55,7 +58,7 @@ export function NetworkSection(): JSX.Element {
   return (
     <div className="grid gap-[16px]">
       <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} />
-      {vpn !== null && <VpnServersCard api={vpn} />}
+      {vpn !== null && VpnServers !== null && <Suspense fallback={null}><VpnServers api={vpn} /></Suspense>}
     </div>
   );
 }

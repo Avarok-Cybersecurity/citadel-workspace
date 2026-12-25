@@ -101,4 +101,22 @@ describe('Settings → VPN: actions through the agent', () => {
     notify(connectedView());
     expect(screen.getByTestId('vpn-ipv6')).toHaveTextContent('Carried through the VPN, like IPv4.');
   });
+
+  it('each consent given can be taken back by its own control, through the agent', async () => {
+    const asked: Asked = fakeVpnAgent({ holds: offView() });
+    panel();
+    const given: HTMLElement = await screen.findByTestId('vpn-consents');
+    fireEvent.click(within(given).getByRole('button', { name: "Stop using Mira Okafor's server" }));
+    await waitFor((): void => expect(within(screen.getByTestId('vpn-consents')).queryByRole('button', { name: /Mira Okafor/ })).toBeNull());
+    fireEvent.click(within(screen.getByTestId('vpn-consents')).getByRole('button', { name: "Stop using Tidewater Labs's VPN servers" }));
+    await waitFor((): void => expect(screen.queryByTestId('vpn-consents')).toBeNull());
+    expect(acts(asked)).toEqual([{ WithdrawPerson: { cid: MIRA.cid } }, 'WithdrawWorkspace']);
+  });
+
+  it('nothing to take back is shown before any consent is given', async () => {
+    fakeVpnAgent({ holds: offView({ workspace_agreed: false, offered: [FRANKFURT, { ...MIRA, agreed: false }] }) });
+    panel();
+    await waitFor((): void => expect(vpnSwitch()).not.toBeDisabled());
+    expect(screen.queryByTestId('vpn-consents')).toBeNull();
+  });
 });

@@ -10,13 +10,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { VOLUNTEER_VPN_COPY } from '@/lib/vpn/copy';
-import { checkRelayLimits, relayLimitsDraft, type BoundDraft, type RelayLimitsCheck, type RelayLimitsDraft } from '@/lib/vpn/relay-limits';
+import { checkRelayLimits, relayLimitsDraft, relayLimitsKey, type BoundDraft, type RelayLimitsCheck, type RelayLimitsDraft } from '@/lib/vpn/relay-limits';
 import { SETTING_BLOCK } from '../setting-row';
 
 type Field = 'total' | 'perPeer';
 const FIELDS: readonly Field[] = ['total', 'perPeer'];
 
-interface Props {
+export interface VolunteerVpnLimitsProps {
   settings: VolunteerSettings;
   canVolunteer: boolean;
   saving: boolean;
@@ -44,7 +44,7 @@ function BoundField({ field, value, error, locked, onEdit }: { field: Field; val
   );
 }
 
-export function VolunteerVpnLimits({ settings, canVolunteer, saving, onChange }: Props): JSX.Element {
+export function VolunteerVpnLimits({ settings, canVolunteer, saving, onChange }: VolunteerVpnLimitsProps): JSX.Element {
   const [draft, setDraft] = useState<RelayLimitsDraft>((): RelayLimitsDraft => relayLimitsDraft(settings.mode.vpn_limits));
   const [problem, setProblem] = useState<{ field: Field; message: string } | null>(null);
   const locked: boolean = saving || !canVolunteer;
@@ -67,4 +67,9 @@ export function VolunteerVpnLimits({ settings, canVolunteer, saving, onChange }:
       <Button type="submit" className="min-h-[44px]" disabled={locked}>{VOLUNTEER_VPN_COPY.save}</Button>
     </form>
   );
+}
+
+/** Drawn under the held pair's key, so a saved or reverted change starts a fresh draft. */
+export function VolunteerVpnLimitsHeld(props: VolunteerVpnLimitsProps): JSX.Element {
+  return <VolunteerVpnLimits key={relayLimitsKey(props.settings.mode.vpn_limits)} {...props} />;
 }

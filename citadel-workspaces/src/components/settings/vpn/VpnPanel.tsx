@@ -14,7 +14,7 @@ import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { recovery } from '@/lib/recovery-route/recovery';
 import type { TopologyGraph } from '@/lib/network-path/model';
 import { failureSentence, VPN_COPY } from '@/lib/vpn/copy';
-import { agreeAction, consentDue, serversToAnnounce, type ConsentSubject } from '@/lib/vpn/consent';
+import { agreeAction, consentDue, consentsGiven, serversToAnnounce, withdrawAction, type ConsentSubject } from '@/lib/vpn/consent';
 import { serverLabel } from '@/lib/vpn/state';
 import { SETTING_BLOCK } from '../setting-row';
 import { useVpn, type VpnFailed, type VpnHeld } from './use-vpn';
@@ -26,6 +26,7 @@ import { VpnProtectionRows } from './VpnProtectionRows';
 import { VpnAdvanced } from './VpnAdvanced';
 import { VpnConsentDialog } from './VpnConsentDialog';
 import { VpnNewServerNotice } from './VpnNewServerNotice';
+import { VpnConsentsGiven } from './VpnConsentsGiven';
 
 export interface VpnPanelProps {
   resolveCid: () => Promise<bigint | null>;
@@ -72,6 +73,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, graph }: VpnPa
         onAct={(action): void => held.act(action, null)} />
       <VpnNewServerNotice servers={serversToAnnounce(view)} busy={held.saving} onAllow={(cid: bigint): void => held.act({ AcknowledgeNewServer: { cid } }, null)} />
       <VpnServerSelect ref={serverSelect} view={view} workspace={workspace} disabled={held.saving} onChoose={(server): void => set({ server })} />
+      <VpnConsentsGiven given={consentsGiven(view, workspace)} busy={held.saving} onWithdraw={(subject: ConsentSubject): void => held.act(withdrawAction(subject), null)} />
       <VpnPathCard view={view} graph={graph} />
       <VpnRoutingRows settings={view.settings} saving={held.saving} onChange={set} />
       <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families}

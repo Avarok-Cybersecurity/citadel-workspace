@@ -153,6 +153,9 @@ export const CONSENT_COPY = {
     `Your internet traffic will pass through ${name}'s connection. ${name} can see which sites you connect to, not what you send to sites that use HTTPS. ${name} is not a server your workspace provides.`,
   confirm: 'Turn VPN on',
   cancel: 'Not now',
+  given: 'You agreed that these may handle your traffic. You can take that back at any time.',
+  withdrawWorkspace: (workspace: string): string => `Stop using ${workspace}'s VPN servers`,
+  withdrawPerson: (name: string): string => `Stop using ${name}'s server`,
 } as const;
 
 /** 10 §10.8: Settings → Volunteer, the VPN relay row. */

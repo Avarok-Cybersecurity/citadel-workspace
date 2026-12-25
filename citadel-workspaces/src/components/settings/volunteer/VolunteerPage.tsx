@@ -11,10 +11,16 @@ import { SETTING_BLOCK } from '../setting-row';
 import { VolunteerModeRow } from '../VolunteerModeRow';
 import { VolunteerSettingsGate, type HeldVolunteerState } from '../VolunteerSettingsGate';
 import { limitsKey, VolunteerNetworkTab } from './VolunteerNetworkTab';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { useAgentVpn } from '@/lib/vpn/use-agent-vpn';
-import { relayLimitsKey } from '@/lib/vpn/relay-limits';
-import { VolunteerVpnRelayRow } from './VolunteerVpnRelayRow';
-import { VolunteerVpnLimits } from './VolunteerVpnLimits';
+import type { VolunteerVpnRelayRowProps } from './VolunteerVpnRelayRow';
+import type { VolunteerVpnLimitsProps } from './VolunteerVpnLimits';
+
+// The VPN parts load by import(), and only in a build with VPN: a build without it holds none of their words.
+const VpnRelayRow: ComponentType<VolunteerVpnRelayRowProps> | null = __VPN__
+  ? lazy(() => import('./VolunteerVpnRelayRow').then((m) => ({ default: m.VolunteerVpnRelayRow }))) : null;
+const VpnLimits: ComponentType<VolunteerVpnLimitsProps> | null = __VPN__
+  ? lazy(() => import('./VolunteerVpnLimits').then((m) => ({ default: m.VolunteerVpnLimitsHeld }))) : null;
 
 type SubTab = 'general' | 'network' | 'compute';
 const SUB_TABS: readonly SubTab[] = ['general', 'network', 'compute'];
@@ -30,8 +36,12 @@ function General({ held, vpn }: { held: HeldVolunteerState; vpn: boolean }): JSX
   return (
     <>
       <VolunteerModeRow settings={held.settings} canVolunteer={held.canVolunteer} pausesInBackground={held.pausesInBackground} activity={held.activity} saving={held.saving} onChange={held.update} />
-      {vpn && <VolunteerVpnRelayRow on={mode.vpn_relay} volunteering={held.canVolunteer && mode.enabled} saving={held.saving}
-        onChange={(vpn_relay: boolean): void => held.update({ ...held.settings, mode: { ...mode, vpn_relay } })} />}
+      {vpn && VpnRelayRow !== null && (
+        <Suspense fallback={null}>
+          <VpnRelayRow on={mode.vpn_relay} volunteering={held.canVolunteer && mode.enabled} saving={held.saving}
+            onChange={(vpn_relay: boolean): void => held.update({ ...held.settings, mode: { ...mode, vpn_relay } })} />
+        </Suspense>
+      )}
       <div className={SETTING_BLOCK}>
         <p className="text-sm font-medium">{VOLUNTEER_PAGE_COPY.scopeTitle}</p>
         <p className="text-sm text-muted-foreground" data-testid="volunteer-scope">{VOLUNTEER_PAGE_COPY.scope}</p>
@@ -60,8 +70,11 @@ export function VolunteerTabs({ held }: { held: HeldVolunteerState }): JSX.Eleme
       <TabsContent value="network" className="mt-0 space-y-[12px]">
         <VolunteerNetworkTab key={limitsKey(held.settings.mode.limits)} settings={held.settings} bounds={held.bounds}
           canVolunteer={held.canVolunteer} saving={held.saving} onChange={held.update} />
-        {vpn && <VolunteerVpnLimits key={relayLimitsKey(held.settings.mode.vpn_limits)} settings={held.settings}
-          canVolunteer={held.canVolunteer} saving={held.saving} onChange={held.update} />}
+        {vpn && VpnLimits !== null && (
+          <Suspense fallback={null}>
+            <VpnLimits settings={held.settings} canVolunteer={held.canVolunteer} saving={held.saving} onChange={held.update} />
+          </Suspense>
+        )}
       </TabsContent>
       <TabsContent value="compute" className="mt-0"><Compute /></TabsContent>
     </Tabs>
