@@ -50,6 +50,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     let _ = asks.send(Ask::TurnOn { server });
     crate::rt::spawn(tell_windows(
         this.host_io(),
+        this.server_connection_map.clone(),
         cid,
         key,
         status.clone(),
@@ -98,8 +99,11 @@ async fn resolve(address: &str) -> Vec<std::net::IpAddr> {
 
 /// Sends each change of the tunnel to every window of session `cid`, until the tunnel ends.
 #[cfg(unix)]
-async fn tell_windows(
+async fn tell_windows<R: Ratchet>(
     io: std::sync::Arc<dyn crate::kernel::ilm::HostIo>,
+    sessions: std::sync::Arc<
+        parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
+    >,
     cid: u64,
     key: Option<String>,
     mut status: tokio::sync::watch::Receiver<super::tunnel::ask::TunnelStatus>,
@@ -111,14 +115,18 @@ async fn tell_windows(
     while status.changed().await.is_ok() {
         let tunnel = status.borrow_and_update().clone();
         let store = HostKv::account(io.clone(), cid);
+        // The list as the session holds it now: a new one may have arrived since the start.
+        let advertised = sessions.read().get(&cid).and_then(|c| c.vpn_list.clone());
+        let workspace_servers = super::advertised::listed(advertised.as_ref());
         let cx = Context {
             store: &store,
             // A tunnel runs only on an agent whose helper was ready.
             support: VpnSupport::Ready,
             held: false,
             server: key.as_deref(),
-            workspace_servers: &[],
+            workspace_servers: &workspace_servers,
             tunnel: Some(tunnel),
+            advertised: advertised.as_ref(),
         };
         match current(cx, cid).await {
             Ok(view) => {

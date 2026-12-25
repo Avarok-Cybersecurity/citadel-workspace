@@ -27,6 +27,8 @@ pub(crate) struct Context<'a> {
     pub(crate) workspace_servers: &'a [u64],
     /// The account's tunnel, when one runs.
     pub(crate) tunnel: Option<TunnelStatus>,
+    /// The workspace server's signed list those come from, as the agent accepted it.
+    pub(crate) advertised: Option<&'a citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
 }
 
 /// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
@@ -159,8 +161,10 @@ fn view(
         settings,
         status: status(cx),
         support: cx.support,
-        // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
-        offered: Vec::new(),
+        offered: cx
+            .advertised
+            .map(|list| super::advertised::offered(list, consents, cx.server))
+            .unwrap_or_default(),
         workspace_agreed: cx
             .server
             .is_some_and(|server| consents.workspace_for(server).is_some()),

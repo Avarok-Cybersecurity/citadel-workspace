@@ -14,6 +14,7 @@ use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper_client::wire::{encode, Refusal, Request, HELPER_PROTOCOL};
 use citadel_vpn_helper_client::{status, HelperClient, HelperError, HelperStatus};
 
+use common::child::in_client;
 use common::*;
 
 const RUN: &str = "/tmp/cvh-run";

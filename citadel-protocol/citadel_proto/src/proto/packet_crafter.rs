@@ -572,6 +572,12 @@ pub(crate) mod do_connect {
         #[serde(deserialize_with = "ok_or_default")]
         #[serde(default)]
         pub resumption: Option<crate::proto::link::reattach::v3::wire::ResumptionChallenge>,
+        /// A SUCCESS's word on the addresses the server listens on, for a client at or after
+        /// `LISTENER_ADVERT_SINCE` (`proto::listener_advert`). Sealed, so it cannot be changed
+        /// in the path; a list that breaks the advertisement's rules reads as `None`.
+        #[serde(deserialize_with = "ok_or_default")]
+        #[serde(default)]
+        pub listeners: Option<citadel_types::proto::AdvertisedListeners>,
     }
 
     /// What a final status says beyond its message: a SUCCESS's grant, a FAILURE's code.
@@ -582,6 +588,7 @@ pub(crate) mod do_connect {
         pub web_endpoint: Option<citadel_io::WebSocketEndpoint>,
         pub server_id: Option<crate::proto::link::ServerId>,
         pub resumption: Option<crate::proto::link::reattach::v3::wire::ResumptionChallenge>,
+        pub listeners: Option<citadel_types::proto::AdvertisedListeners>,
     }
 
     pub(crate) use citadel_user::wire_compat::ok_or_default;
@@ -616,6 +623,7 @@ pub(crate) mod do_connect {
             web_endpoint: detail.web_endpoint.map(|endpoint| endpoint.to_string()),
             server_id: detail.server_id,
             resumption: detail.resumption,
+            listeners: detail.listeners,
         };
 
         let cmd_aux = if success {

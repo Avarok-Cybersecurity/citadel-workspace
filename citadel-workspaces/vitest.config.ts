@@ -2,7 +2,7 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import { resolve } from 'path';
-import { VPN_FLAG_ENV, vpnFlag } from './scripts/vpn-flag.mjs';
+import { VPN_FLAG_ENV, vpnFlag } from './src/build/vpn-flag.mjs';
 
 /**
  * Stubs the wasm-pack generated WASM client JS file that doesn't exist in CI

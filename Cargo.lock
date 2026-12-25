@@ -1257,6 +1257,7 @@ dependencies = [
  "citadel-workspace-types",
  "citadel_io",
  "citadel_logging",
+ "citadel_proto",
  "citadel_sdk",
  "citadel_types",
  "citadel_user",

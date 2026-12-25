@@ -32,11 +32,14 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let store = HostKv::account(this.host_io(), cid);
     use crate::kernel::vpn::drive;
     use crate::kernel::vpn::start::helper_socket;
-    let server = this
+    let (server, advertised) = this
         .server_connection_map
         .read()
         .get(&cid)
-        .and_then(drive::server_key);
+        .map_or((None, None), |conn| {
+            (drive::server_key(conn), conn.vpn_list.clone())
+        });
+    let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
     let reading = current_reading(
         drive::ours_holds(&this.server_connection_map),
         helper_socket(this),
@@ -47,9 +50,9 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         support: reading.support,
         held: reading.held,
         server: server.as_deref(),
-        // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
-        workspace_servers: &[],
+        workspace_servers: &workspace_servers,
         tunnel: drive::tunnel_status(this, cid),
+        advertised: advertised.as_ref(),
     };
     let answer = respond(cx, request.clone()).await;
     drive::after(this, cid, &request, &answer, reading.support).await;

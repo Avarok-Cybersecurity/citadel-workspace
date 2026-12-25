@@ -39,7 +39,7 @@ async fn the_first_streams_end_leaves_the_client_that_replaced_it_served() {
         source: second_source,
         sink: MemSink {
             tx: exit_out,
-            budget: 1200,
+            budget: Ok(1200),
         },
     })
     .unwrap();
@@ -52,7 +52,7 @@ async fn the_first_streams_end_leaves_the_client_that_replaced_it_served() {
         from_exit.map(Ok),
         MemSink {
             tx: forward(to_exit),
-            budget: 1200,
+            budget: Ok(1200),
         },
     );
     let granted =

@@ -60,6 +60,7 @@ pub(super) async fn reattach_once<R: Ratchet, T: PlatformOps>(
         &session.client_config,
         dial.verification,
         session.remote_peer,
+        &session.server_listeners.get(),
         dial.endpoint.clone(),
         &session.session_manager.local_rebinder(),
         crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),

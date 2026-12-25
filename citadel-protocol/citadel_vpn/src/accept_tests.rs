@@ -26,6 +26,7 @@ fn entry() -> AdvertisedEntry {
         roles: 4,
         identity_fingerprint: [1; 32],
         offer_digest: sample_offer().digest(),
+        records: sample_offer().records,
     }
 }
 

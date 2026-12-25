@@ -17,6 +17,9 @@ mod answer_pairing_frames_tests;
 mod app_net;
 mod apps_authority;
 mod browser_transports;
+mod datagram_pair;
+#[cfg(test)]
+mod datagram_pair_tests;
 mod fresh_start;
 mod identity_setup;
 mod legacy_wss_bridge;

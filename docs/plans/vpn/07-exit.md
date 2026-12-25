@@ -168,3 +168,30 @@ persistent one the helper creates for the exit's user and deletes on stop
 - Accept connections from the internet to a client. There is no port forwarding.
 - Carry broadcast or multicast.
 - Keep content. It never has it in a form worth keeping: what is HTTPS stays HTTPS.
+
+## 7.10 Whom an exit serves, and how it knows
+
+An offer's audience is `Workspace` or `Named`. `Workspace` means every member who holds *Use VPN*
+now. The advertised list only decides who is shown a server; it admits nobody.
+
+| Exit | How it knows an account holds the permission |
+|---|---|
+| The workspace server | it reads its own roles at each ask, and again when roles change |
+| A node a member runs | it asks its workspace server, over its own session |
+
+- **The question** is one request, asked by the agent and never by a window: may these accounts
+  use VPN? The server answers yes or no for each, and only to a node the admin advertises, so
+  members cannot probe each other's roles. A node that is not advertised gets no answer and
+  serves nobody as `Workspace`.
+- **When.** Before the first grant to an account, and then every five minutes for every account
+  being served. A first ask waits a few seconds for the answer, then is refused.
+- **A no ends that account's stream at once,** with its reason. No answer is not a no: an answer
+  already held stays good for up to an hour, so a server that is briefly unreachable does not cut
+  every tunnel. Past that the stream ends, and its reason says the check could not be made. The
+  two times are required fields of the exit's policy.
+- **Nothing is added to what a client sends.** A signed ticket was considered and refused: its
+  signature does not fit a datagram, three machines' clocks would have to agree on its expiry,
+  and it revokes only as fast as it expires.
+- **What the server learns:** that this exit is serving this account. It brokered their
+  connection, so it already knew the two were connected.
+- A `Named` audience is the operator's own list, and is not checked with the server.

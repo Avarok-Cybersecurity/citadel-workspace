@@ -13,6 +13,7 @@ use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
 
+use common::child::spawn;
 use common::killing::{self, Killing, KillingJournal};
 
 use common::*;
@@ -41,7 +42,7 @@ fn child() {
     let gone = gone_from_env();
     let journal = FileJournal::open(std::path::Path::new(JOURNAL)).unwrap();
     if let Some(k) = role.strip_prefix("kill:") {
-        // Dies (abort: the kernel closes everything) at the k-th change or journal write.
+        // Dies (SIGKILL: the kernel closes everything) at the k-th change or journal write.
         let budget = killing::budget(k.parse().unwrap());
         let mut e = Engine::new(
             Killing::new(LinuxOs::new().unwrap(), budget.clone()),
@@ -78,7 +79,7 @@ fn child() {
                         e.stop().unwrap();
                         println!("CVH CLEAN");
                     }
-                    "abort" => std::process::abort(),
+                    "abort" => killing::die(),
                     _ => {}
                 }
             }

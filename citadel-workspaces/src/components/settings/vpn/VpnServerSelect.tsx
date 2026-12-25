@@ -60,7 +60,7 @@ export const VpnServerSelect: React.ForwardRefExoticComponent<Props & React.RefA
       <label htmlFor="vpn-server" className="block text-sm font-medium text-foreground">{VPN_COPY.handledBy}</label>
       <select id="vpn-server" ref={ref} value={choiceValue(view.settings.server)} disabled={disabled || view.offered.length === 0}
         onChange={(e: React.ChangeEvent<HTMLSelectElement>): void => onChoose(choiceOf(e.target.value))}
-        className="h-[44px] w-full rounded-md border border-input bg-surface px-[10px] text-sm md:h-[32px] md:w-[240px]">
+        className="h-[44px] w-full rounded-md border border-control-border bg-surface px-[10px] text-sm md:h-[32px] md:w-[240px]">
         <option value={AUTO}>{VPN_COPY.automatic}</option>
         <Group label={VPN_COPY.fromWorkspace(workspace)} servers={of('Workspace')} held={held} />
         <Group label={VPN_COPY.fromPeople} servers={of('Person')} held={held} />

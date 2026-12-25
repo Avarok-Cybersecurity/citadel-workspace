@@ -819,6 +819,16 @@ jobs:
         # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
         # ours naming it; this judges what each lock compiles per release target.
         run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
+      - name: The terms placeholder marker describes the documents
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # On every run: the marker (scripts/terms-date-placeholder.json), while it exists, names the
+        # date each terms document states. The gate below refuses it; this keeps it honest meanwhile.
+        run: node --test scripts/lib/terms-date-placeholder.test.mjs
+      - name: The terms' effective date is not a placeholder
+        # The merge queue only: a branch may carry approved terms whose date is pinned at the
+        # version-move step, and its PR checks stay green, but master never receives the placeholder.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'merge_group' }}
+        run: node scripts/check-terms-date-is-not-a-placeholder.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
@@ -3553,7 +3563,7 @@ jobs:
 
       # The UI's VPN build flag (docs/plans/vpn/09-build-flag.md §9.3): built above with CITADEL_VPN
       # unset, so off, the bundle must hold no VPN marker. With it on, the VPN section's marker
-      # (citadel-workspaces/scripts/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
+      # (citadel-workspaces/src/build/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
       # builds again with the flag on once a source names the marker, before which nothing could.
       - name: The bundle built without the VPN flag holds no VPN section
         run: npm run check:vpn-bundle
@@ -4428,23 +4438,44 @@ jobs:
 
   # The WebTransport edge's tests (deploy/wt-edge; linted in `clippy`). They run a real QUIC edge
   # between a WebTransport client and a WebSocket server, on loopback, with handshake and reply
-  # budgets in seconds.
+  # budgets in seconds. Then the datagram pair end to end: two SDK peers against this edge.
   wt-edge-tests:
     needs: [fast-gates]
     name: WebTransport edge - tests
     # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
-    # half a minute; this is headroom, not a target.
-    timeout-minutes: 20
+    # half a minute; the SDK's test binary, built cold for the pair step, is most of this budget.
+    # Headroom, not a target.
+    timeout-minutes: 60
     # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
     # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
       - id: ready
         uses: ./.github/actions/rust-toolchain
       - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The SDK's datagram pair against this edge, both from this commit
+      # (citadel-protocol/citadel_sdk/tests/it/datagram_pair_edge.rs). Ignored where the edge is not
+      # built, so it is run here by its exact name, and the step fails unless that one test ran
+      # and passed: a rename or a filter that matches nothing cannot pass it.
+      - name: The SDK's datagram pair crosses the edge
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        shell: bash
+        run: |
+          cargo build --locked --manifest-path deploy/wt-edge/Cargo.toml --bin citadel-wt-edge --example pair_seat_fixture
+          export CITADEL_WT_EDGE_BIN="$PWD/deploy/wt-edge/target/debug/citadel-wt-edge"
+          export CITADEL_WT_EDGE_FIXTURE="$PWD/deploy/wt-edge/target/debug/examples/pair_seat_fixture"
+          cd citadel-protocol
+          # The SDK's own pin (its rust-toolchain.toml), installed by name rather than on first use.
+          rustup toolchain install
+          cargo test --locked -p citadel_sdk --features localhost-testing --test it -- \
+            --ignored --exact datagram_pair_edge::tests::the_unreliable_channel_crosses_the_real_edge \
+            2>&1 | tee "$RUNNER_TEMP/pair-edge.log"
+          grep -q "^test result: ok. 1 passed; 0 failed" "$RUNNER_TEMP/pair-edge.log"
 
   # The `vpn` cargo feature, off and on (docs/plans/vpn/09-build-flag.md §9.4), for this repository's
   # own workspaces; the SDK's are checked by its own suite (citadel-protocol/.github/workflows/validate.yml).
@@ -4476,6 +4507,9 @@ jobs:
         with:
           shared-key: root-tests
           save-if: false
+      # The agent's integration tests run one per process, as its own job runs them: some kill every
+      # UDP socket in their process (tests/udp_sockets_support), and refuse under plain `cargo test`.
+      - uses: taiki-e/install-action@nextest
       - name: The checks' own tests
         run: node --test citadel-protocol/ci/vpn-build-flag.test.mjs scripts/lib/vpn-ui-flag.test.mjs
       - name: Dependency graphs, off and on, and the packages that declare vpn
@@ -4496,7 +4530,7 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
       - name: Tests with vpn - citadel-internal-service workspace
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo test --locked {packages} --features vpn
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo nextest run --locked {packages} --features vpn
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
           TMPDIR: ${{ runner.temp }}
@@ -4540,19 +4574,38 @@ jobs:
         run: cargo build --locked --release -p citadel-vpn-helper
       # Built as the runner user; only the test binaries run as root, so nothing under target/
       # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
+      # Each root test runs alone under its own alarm (perl's: macOS has no timeout(1)), so a test
+      # that hangs is killed and named, with whatever it left behind, and every other test's
+      # failure output still reaches the log; any failure or hang fails the step.
       - name: The root tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 25
         env:
           TESTS: ${{ matrix.tests }}
+          PER_TEST_SECS: 300
         run: |
           set -euo pipefail
+          failed=""
           for t in $TESTS; do
             bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
               | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
             test -x "$bin"
             if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
-            sudo "$bin" --ignored --test-threads=1
+            names=$("$bin" --ignored --list --format=terse | sed -n 's/: test$//p')
+            test -n "$names"
+            for name in $names; do
+              status=0
+              sudo perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PER_TEST_SECS" \
+                "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
+              if [ "$status" -ne 0 ]; then
+                if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
+                # Anchored: the test and its children start with the binary; pkill's own sudo does not.
+                sudo pkill -KILL -f "^$bin" || true
+                failed="$failed $t::$name"
+              fi
+            done
           done
+          if [ -n "$failed" ]; then echo "::error::root tests failed:$failed"; exit 1; fi
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

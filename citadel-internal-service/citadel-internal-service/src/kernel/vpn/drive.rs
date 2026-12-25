@@ -3,12 +3,12 @@
 //! every window of the session as a `VpnNotification`.
 
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::vpn::{VpnAction, VpnSettings};
+use citadel_internal_service_types::vpn::{VpnAction, VpnServerChoice, VpnSettings};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse, VpnSupport};
 use citadel_sdk::prelude::Ratchet;
 
 use super::tunnel::ask::{Ask, TunnelStatus};
-use super::tunnel::handle::{chosen_server, TunnelHandle};
+use super::tunnel::handle::{automatic_server, chosen_server, TunnelHandle};
 use crate::kernel::CitadelWorkspaceService;
 
 /// Whether a tunnel of this agent holds the helper: it is the machine's one, and this agent's
@@ -41,12 +41,18 @@ pub(crate) async fn after<T: IOInterface + Sync, R: Ratchet>(
     answer: &InternalServiceResponse,
     support: VpnSupport,
 ) {
-    if !matches!(answer, InternalServiceResponse::VpnSettings(_)) {
+    let InternalServiceResponse::VpnSettings(view) = answer else {
         return;
-    }
+    };
     match request {
         InternalServiceRequest::SetVpnSettings { settings, .. } => {
-            set(this, cid, settings, support).await
+            let server = match settings.server {
+                VpnServerChoice::Automatic => {
+                    automatic_server(view.workspace_agreed, &view.offered)
+                }
+                named => chosen_server(named),
+            };
+            set(this, cid, settings, server, support).await
         }
         InternalServiceRequest::VpnAct { action, .. } => {
             let ask = match action {
@@ -72,9 +78,10 @@ pub(crate) async fn set<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     settings: &VpnSettings,
+    server: Option<u64>,
     support: VpnSupport,
 ) {
-    let server = chosen_server(settings.server).filter(|_| settings.enabled);
+    let server = server.filter(|_| settings.enabled);
     let wanted = server.filter(|_| support == VpnSupport::Ready);
     let address = {
         let mut sessions = this.server_connection_map.write();

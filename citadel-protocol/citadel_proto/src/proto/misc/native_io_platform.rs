@@ -256,7 +256,7 @@ impl PlatformOps for NativeIO {
             udp_conn,
             addr,
             ticket,
-            route_id,
+            route_id.map(super::udp_session_loader::PeerLoad::Route),
             tcp_conn_awaiter,
         );
     }

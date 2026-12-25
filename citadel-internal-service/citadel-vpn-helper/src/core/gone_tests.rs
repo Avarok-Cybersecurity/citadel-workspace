@@ -71,6 +71,24 @@ fn linux_addresses_and_routes_gone_with_their_device_or_already_removed() {
     }
 }
 
+/// A kernel that explains its refusal (extended ack, Linux 6.x as on Ubuntu 24.04) makes `ip`
+/// print the kernel's own words instead of the errno's: devinet.c and addrconf.c.
+#[test]
+fn linux_addresses_already_removed_in_the_kernels_own_words() {
+    let dev = "citvpn0";
+    assert!(linux_address_gone(dev, "Error: ipv4: Address not found.\n"));
+    assert!(linux_address_gone(dev, "Error: ipv6: address not found.\n"));
+    assert!(!linux_address_gone(dev, "Error: ipv4: Device not found.\n"));
+    assert!(!linux_address_gone(
+        dev,
+        "Error: ipv4: Address not found here.\n"
+    ));
+    assert!(!linux_route_gone(
+        &tunnel(dev),
+        "Error: ipv4: Address not found.\n"
+    ));
+}
+
 #[test]
 fn a_links_dns_went_with_its_device_only_when_the_message_names_it() {
     let dev = "citvpn0";

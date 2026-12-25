@@ -60,7 +60,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
   });
 
   it('Stopped by the server says why and offers another server', () => {
-    expect(line({ Stopped: 'NoLongerOffered' })).toEqual({ pill: 'Off', tone: 'bad', sentence: 'Frankfurt is no longer offered by Tidewater Labs.', actions: ['choose-another'] });
+    expect(line({ Stopped: 'NoLongerOffered' })).toEqual({ pill: 'Off', tone: 'bad', sentence: 'Frankfurt is not available right now.', actions: ['choose-another'] });
     expect(line({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs.', actions: ['try-again'] });
   });
 

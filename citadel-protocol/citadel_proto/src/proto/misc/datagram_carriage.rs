@@ -2,7 +2,11 @@
 //! that follows its link across heals (`udp_replant`) moves between carriers, and its size limit
 //! moves with it.
 
-use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use crate::proto::peer::p2p_path::P2pPathCell;
+use citadel_types::proto::vpn::VpnPathRefusal;
+use citadel_types::proto::{PathClass, PathKind};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 /// What a datagram channel's datagrams travel on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +19,8 @@ pub enum DatagramCarrier {
     Stream,
     /// Nothing yet: a heal has taken the last carrier, and what is sent is dropped and counted.
     Nothing,
+    /// A datagram pair on one of our relays' edges (`udp_internal_interface::PairDatagrams`).
+    OurRelay,
 }
 
 impl DatagramCarrier {
@@ -23,6 +29,7 @@ impl DatagramCarrier {
             0 => Self::Link,
             1 => Self::Punched,
             2 => Self::Stream,
+            4 => Self::OurRelay,
             _ => Self::Nothing,
         }
     }
@@ -33,6 +40,7 @@ impl DatagramCarrier {
             Self::Punched => 1,
             Self::Stream => 2,
             Self::Nothing => 3,
+            Self::OurRelay => 4,
         }
     }
 }
@@ -42,6 +50,12 @@ pub(crate) struct DatagramCarriage {
     carrier: AtomicU8,
     max_datagram_len: AtomicUsize,
     moves: AtomicU64,
+    /// Whether VPN-tagged datagrams may ride our relay (`datagram_pair::pair_carries_vpn`).
+    /// Read only while the carrier is [`DatagramCarrier::OurRelay`].
+    our_relay_carries_vpn: AtomicBool,
+    /// The path of the peer connection whose channel this is, whose class gates decide where VPN
+    /// traffic may go; unset for the C2S channel, which the server's relay gate decides for.
+    path: OnceLock<P2pPathCell>,
 }
 
 impl DatagramCarriage {
@@ -50,7 +64,37 @@ impl DatagramCarriage {
             carrier: AtomicU8::new(carrier.as_u8()),
             max_datagram_len: AtomicUsize::new(max_datagram_len),
             moves: AtomicU64::new(0),
+            our_relay_carries_vpn: AtomicBool::new(false),
+            path: OnceLock::new(),
         }
+    }
+
+    /// Gates VPN traffic by `path`'s classes from now on: the peer connection's own path cell.
+    pub(crate) fn gate_vpn_by(&self, path: P2pPathCell) {
+        let _ = self.path.set(path);
+    }
+
+    /// Says whether VPN-tagged datagrams may ride our relay, should the channel be on it.
+    pub(crate) fn set_our_relay_carries_vpn(&self, carries: bool) {
+        self.our_relay_carries_vpn.store(carries, Ordering::Relaxed);
+    }
+
+    /// Why a VPN-tagged datagram may not go on the channel now, if it may not. On our relay the
+    /// admin's word on the Turn path decides (`pair_carries_vpn`); on any other carrier, the class
+    /// gate of the path the connection is on (docs/plans/vpn/08-relay-and-paths.md §8.3).
+    pub(crate) fn vpn_refusal(&self) -> Option<VpnPathRefusal> {
+        let path = match self.carrier() {
+            DatagramCarrier::OurRelay => {
+                let carries = self.our_relay_carries_vpn.load(Ordering::Relaxed);
+                (!carries).then_some(PathKind::Turn)
+            }
+            _ => {
+                let cell = self.path.get()?;
+                let on = cell.path_of(PathClass::Vpn);
+                (!cell.class_gates().permits(on, PathClass::Vpn)).then(|| on.kind())
+            }
+        };
+        path.map(|path| VpnPathRefusal::RelayNotAllowed { path })
     }
 
     /// The channel moved onto `carrier`, whose datagrams are at most `max_datagram_len`.
@@ -95,5 +139,20 @@ mod tests {
         assert_eq!(carriage.carrier(), DatagramCarrier::Stream);
         assert_eq!(carriage.max_datagram_len(), 65_507);
         assert_eq!(carriage.moves(), 1);
+    }
+
+    #[test]
+    fn our_relay_carries_vpn_only_when_allowed_and_an_ungated_carrier_always() {
+        let carriage = DatagramCarriage::new(DatagramCarrier::OurRelay, 1200);
+        assert_eq!(carriage.carrier(), DatagramCarrier::OurRelay);
+        let turn = VpnPathRefusal::RelayNotAllowed {
+            path: PathKind::Turn,
+        };
+        assert_eq!(carriage.vpn_refusal(), Some(turn), "off unless allowed");
+        carriage.set_our_relay_carries_vpn(true);
+        assert_eq!(carriage.vpn_refusal(), None);
+        carriage.set_our_relay_carries_vpn(false);
+        carriage.moved(DatagramCarrier::Punched, 1200);
+        assert_eq!(carriage.vpn_refusal(), None, "no path: the C2S channel");
     }
 }

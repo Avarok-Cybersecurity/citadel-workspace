@@ -98,6 +98,13 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
                 rtt: Some(handshake_rtt),
             };
             endpoint.p2p_path.set_attached(facts.path, quality);
+            let direct = matches!(facts.path, crate::proto::peer::p2p_path::P2pRoute::Direct);
+            let family = citadel_types::proto::Family::of(&facts.hole_punched_addr.send_address);
+            endpoint
+                .p2p_path
+                .move_slot()
+                .ipv6()
+                .carried(direct.then_some(family));
             if let Some(link) = &facts.volunteer {
                 link.live(quic_conn.clone());
             }

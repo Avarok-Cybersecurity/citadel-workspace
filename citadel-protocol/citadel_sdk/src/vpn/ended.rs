@@ -22,5 +22,8 @@ pub enum Ended {
         budget: usize,
         packet: usize,
     },
+    /// The path to the exit may not carry VPN traffic (08 §8.3). Final for that path: not a
+    /// lost connection, so not retried.
+    PathRefused(citadel_types::proto::vpn::VpnPathRefusal),
     Io(io::Error),
 }

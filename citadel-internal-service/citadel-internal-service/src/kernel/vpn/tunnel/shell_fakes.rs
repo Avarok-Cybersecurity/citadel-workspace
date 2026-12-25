@@ -20,8 +20,8 @@ pub(super) const WAIT: Duration = Duration::from_secs(5);
 pub(super) struct MemSink(UnboundedSender<Packet>);
 
 impl Budget for MemSink {
-    fn budget(&self) -> usize {
-        1200
+    fn budget(&self) -> Result<usize, citadel_sdk::types::proto::vpn::VpnPathRefusal> {
+        Ok(1200)
     }
 }
 

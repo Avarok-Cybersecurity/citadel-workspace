@@ -4,6 +4,7 @@
 //! on a developer's machine: every test that uses it is #[ignore].
 #![allow(dead_code)]
 
+pub mod child;
 pub mod killing;
 
 /// A helper process this test started, ended however the test ends (a failed assertion included),
@@ -17,9 +18,8 @@ impl Drop for Running {
     }
 }
 
-use std::io::{BufRead, BufReader, Write};
 use std::net::IpAddr;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::Command;
 
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, Plan, SendThrough};
 use citadel_vpn_helper_client::wire::Apply;
@@ -46,7 +46,11 @@ pub fn sh(cmd: &str) -> String {
 
 /// Two namespaces joined by a veth pair: the client's `vc` (10.200.0.2, fd20::2) and the
 /// network's `vn` (10.200.0.1, fd20::1), which counts every packet from the client that is not
-/// to its carrier, and, separately, those that are.
+/// to its carrier, and, separately, those that are. `vn` also answers for every address the
+/// canaries are sent to: they are on the client's link, and a send whose neighbour never answers
+/// is never transmitted, so without an answer the watch could see neither a leak nor the carrier.
+/// `vc` does no duplicate-address detection, so its link-local address is not `tentative` in the
+/// first snapshot and settled in the next.
 pub fn setup() {
     let _ = Command::new("sh")
         .arg("-c")
@@ -60,8 +64,9 @@ pub fn setup() {
     ));
     let c = format!("ip netns exec {CLIENT}");
     let n = format!("ip netns exec {NET}");
-    sh(&format!("{c} ip link set lo up && {c} ip addr add 10.200.0.2/24 dev vc && {c} ip addr add fd20::2/64 dev vc nodad && {c} ip link set vc up"));
+    sh(&format!("{c} sysctl -qw net.ipv6.conf.vc.accept_dad=0 && {c} ip link set lo up && {c} ip addr add 10.200.0.2/24 dev vc && {c} ip addr add fd20::2/64 dev vc nodad && {c} ip link set vc up"));
     sh(&format!("{n} ip link set lo up && {n} ip addr add 10.200.0.1/24 dev vn && {n} ip addr add fd20::1/64 dev vn nodad && {n} ip link set vn up"));
+    sh(&format!("{n} ip addr add 10.200.0.99/32 dev vn && {n} ip addr add 10.200.0.98/32 dev vn && {n} ip addr add {CARRIER}/32 dev vn && {n} ip addr add fd20::99/128 dev vn nodad"));
     default_routes();
     let watch = format!(
         "table inet watch {{ chain c {{ type filter hook prerouting priority -300; policy accept;\n\
@@ -159,84 +164,5 @@ pub fn plan(gone: OnAgentGone) -> Apply {
         plan,
         carriers: vec![CARRIER.parse::<IpAddr>().unwrap()],
         hold_limit_secs: 30,
-    }
-}
-
-/// This test binary again, inside the client's namespace with the private /etc, running the
-/// `child` test with `role`.
-pub struct ChildProc {
-    pub child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
-}
-
-/// `exe` inside the client's namespace, with the private /etc and without systemd-resolved.
-pub fn in_client(exe: &std::path::Path) -> Command {
-    let wrap = format!(
-        "mount --bind {ETC} /etc && (mount -t tmpfs tmpfs /run/systemd/resolve 2>/dev/null || true) && exec \"$0\" \"$@\""
-    );
-    let mut cmd = Command::new("ip");
-    cmd.args([
-        "netns",
-        "exec",
-        CLIENT,
-        "unshare",
-        "--mount",
-        "--propagation",
-        "private",
-        "sh",
-        "-c",
-        &wrap,
-    ])
-    .arg(exe);
-    cmd
-}
-
-pub fn spawn(role: &str, gone: OnAgentGone) -> ChildProc {
-    let exe = std::env::current_exe().unwrap();
-    let mut child = in_client(&exe)
-        .args([
-            "--ignored",
-            "--exact",
-            "child",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env("CVH_ROLE", role)
-        .env("CVH_GONE", format!("{gone:?}"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("spawns");
-    let stdin = child.stdin.take().unwrap();
-    let stdout = BufReader::new(child.stdout.take().unwrap());
-    ChildProc {
-        child,
-        stdin,
-        stdout,
-    }
-}
-
-impl ChildProc {
-    /// The next protocol line (`CVH <word>`), skipping the test harness's own output.
-    pub fn line(&mut self) -> String {
-        let mut l = String::new();
-        loop {
-            l.clear();
-            if self.stdout.read_line(&mut l).unwrap() == 0 {
-                return "EOF".into();
-            }
-            if let Some(word) = l.trim().strip_prefix("CVH ") {
-                return word.to_owned();
-            }
-        }
-    }
-
-    pub fn say(&mut self, word: &str) {
-        let _ = writeln!(self.stdin, "{word}");
-    }
-
-    pub fn wait(mut self) {
-        let _ = self.child.wait();
     }
 }

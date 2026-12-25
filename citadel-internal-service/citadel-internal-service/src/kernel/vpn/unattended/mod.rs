@@ -88,7 +88,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
             peers::reach(&mut route, me, exit, settings).await?;
             let support = crate::kernel::requests::vpn_support_now(this).await;
             let wanted = choices::client_settings(client, exit);
-            super::drive::set(this, me, &wanted, support).await;
+            super::drive::set(this, me, &wanted, Some(exit), support).await;
             log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({support:?})");
         }
         Role::Exit(exit) => serve_exit(this, me, exit.clone(), accepted.clone())?,

@@ -122,6 +122,7 @@ pub mod kex_path;
 pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
+pub(crate) mod p2p_move_ipv6;
 pub(crate) mod p2p_move_slot;
 pub(crate) mod p2p_park_slot;
 pub mod p2p_path;
@@ -149,6 +150,7 @@ pub mod direct_probe;
 pub(crate) mod direct_probe_link;
 pub(crate) mod link_journal;
 
+pub mod datagram_pair;
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;
 pub(crate) mod pair_role;

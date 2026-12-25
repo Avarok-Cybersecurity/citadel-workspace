@@ -352,6 +352,10 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// connect; on a client, the one its server told it, kept for the session's life. `None`
     /// on a server that resumes nothing and on a client whose server named none.
     pub(super) server_id: DualRwLock<Option<crate::proto::link::ServerId>>,
+    /// Client side: the addresses the server advertised at connect (`proto::listener_advert`),
+    /// raced beside its own address when a heal or a move home redials it; empty when it
+    /// advertised none.
+    pub(crate) server_listeners: DualRwLock<Vec<SocketAddr>>,
     pub(super) init_time: Instant,
     /// When this login must have connected by: counted from when it began (the client's request,
     /// the server's accept), so the client's passes first.
@@ -678,6 +682,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             ended_involuntarily: Default::default(),
             device: DualRwLock::from(None),
             server_id: DualRwLock::from(server_id),
+            server_listeners: DualRwLock::from(Vec::new()),
             resume: DualRwLock::from(HeldSessionResume::default()),
             dc_signal_sender: DualRwLock::from(Some(kernel_tx.clone())),
             peer_only_connect_protocol,

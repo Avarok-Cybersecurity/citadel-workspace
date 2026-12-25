@@ -4,7 +4,7 @@
  *
  *   node scripts/check-vpn-ui-bundle-on.mjs
  *
- * Once a source under citadel-workspaces/src names the section's marker (scripts/vpn-flag.mjs
+ * Once a source under citadel-workspaces/src names the section's marker (src/build/vpn-flag.mjs
  * VPN_UI_MARKER), builds the UI with CITADEL_VPN=1 into a temporary directory and requires the
  * marker in some chunk (check-vpn-ui-bundle.mjs). Before the section exists nothing could hold it,
  * and this says so in a notice. Run after a production build, which generates the WASM glue the
@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOURCE_FILE, scan, sectionFiles, walk } from './check-vpn-ui-bundle.mjs';
-import { VPN_FLAG_ENV, VPN_UI_MARKER } from '../citadel-workspaces/scripts/vpn-flag.mjs';
+import { VPN_FLAG_ENV, VPN_UI_MARKER } from '../citadel-workspaces/src/build/vpn-flag.mjs';
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..', 'citadel-workspaces');
 const named = sectionFiles(walk(join(UI, 'src')).filter((f) => SOURCE_FILE.test(f)).map((file) => ({ file, text: readFileSync(file, 'utf8') })));

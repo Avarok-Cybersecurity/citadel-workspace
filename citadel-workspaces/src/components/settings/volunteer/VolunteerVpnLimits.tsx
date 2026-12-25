@@ -30,7 +30,7 @@ function BoundField({ field, value, error, locked, onEdit }: { field: Field; val
       <Label htmlFor={`${id}-kind`} className="text-sm">{VOLUNTEER_VPN_COPY[field]}</Label>
       <select id={`${id}-kind`} value={value.unlimited ? 'unlimited' : 'at-most'} disabled={locked}
         onChange={(e: React.ChangeEvent<HTMLSelectElement>): void => onEdit({ ...value, unlimited: e.target.value === 'unlimited' })}
-        className="h-[44px] w-full rounded-md border border-input bg-surface px-[10px] text-sm">
+        className="h-[44px] w-full rounded-md border border-control-border bg-surface px-[10px] text-sm">
         <option value="unlimited">{VOLUNTEER_VPN_COPY.unlimited}</option>
         <option value="at-most">{VOLUNTEER_VPN_COPY.atMost}</option>
       </select>

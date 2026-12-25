@@ -137,6 +137,8 @@ mod c2s_webtransport_datagrams;
 mod c2s_webtransport_route;
 mod crossed_dials_take_the_stronger_offer;
 mod crossed_redials_after_a_refused_exchange_connect;
+mod datagram_pair_edge;
+mod datagrams_cross_a_datagram_pair;
 mod deliberate_drop_is_not_a_lost_link;
 mod each_connection_chooses_its_certificate_check;
 mod ephemeral_groups;

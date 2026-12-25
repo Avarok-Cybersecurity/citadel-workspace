@@ -13,10 +13,9 @@ use citadel_link::{
     TimedStage, Unpathed,
 };
 use citadel_types::crypto::{SecBuffer, SecurityLevel};
-use citadel_wire::udp_traversal::udp_hole_puncher::PunchBudget;
 
 use super::context::{tls_of, P2pLinkContext};
-use super::direct::{open_direct_path, DirectStage};
+use super::direct::{open_direct_path, DirectStage, Families};
 use super::failure::link_failure;
 use super::handles::{OpenedRoute, P2pChannel, P2pPath, P2pSeal, P2pTarget};
 use super::resume::join_stage;
@@ -75,16 +74,18 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         // A P2P stage is an upgrade in progress, as a campaign's attempt is.
         ctx.cell.resume_upgrading();
         let sync_time = self.meet(trigger, at).await?;
-        self.open_stage(stage, sync_time).await
+        let families = Families::Both.of_pair(ctx.cell.move_slot().ipv6());
+        self.open_stage(stage, sync_time, families).await
     }
 
-    /// Opens one P2P stage both ends begin at `sync_time`: the punch or the relay, its QUIC
-    /// connection bound to the pair's session (`quic_binding`). A sideways move
+    /// Opens one P2P stage both ends begin at `sync_time`: the punch, over `families`, or the
+    /// relay, its QUIC connection bound to the pair's session (`quic_binding`). A sideways move
     /// (`link::p2p::moves`) runs it outside the core's attempts.
     pub(crate) async fn open_stage(
         &self,
         stage: TimedStage,
         sync_time: Instant,
+        families: Option<Families>,
     ) -> Result<OpenedRoute, PathFailure> {
         let ctx = &self.ctx;
         let at = stage.stage;
@@ -95,6 +96,8 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         let local = binding.identity.digest();
         match at {
             PathStage::Direct => {
+                // No family to punch: ended at once, so a heal reaches the next stage unhindered.
+                let families = families.ok_or(failed(at, StageFailure::NatIncompatible))?;
                 let session = self.session(at)?;
                 let tls = tls_of(&session).ok_or(failed(at, StageFailure::Unsupported))?;
                 let direct = DirectStage {
@@ -112,10 +115,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                         .map_err(|_| failed(at, StageFailure::Unsupported))?,
                     tls,
                     binding,
-                    budget: PunchBudget::within_stage(
-                        stage.timeout,
-                        super::super::ipv6_head_start(session.session_manager.link_mode()),
-                    ),
+                    budget: families.budget(stage.timeout, session.session_manager.link_mode()),
                 };
                 drop(session);
                 let direct = open_direct_path(direct)

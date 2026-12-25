@@ -34,10 +34,15 @@ phone's descriptor, the Windows pipe) must pass it.
 | The lane on client-server connections | an end below the version gate never receives a lane frame; the existing client-server suites still hold on every route |
 | The tag | a tagged datagram reaches `get_vpn_packets` and nothing else; an untagged one never does |
 | The drop check | both forwarders, setting on and off; the reason reaches both ends |
+| The class gate where VPN is sent | a VPN datagram is refused, typed and unsent, on a TURN route, toward the server's relay and on a pair, when that path's rule lacks the class; it is sent when the rule has it; a route move changes the answer on the next packet; a connection with no stamped plan carries VPN on a direct route and nowhere else |
+| Where the class is placed | direct and volunteer paths always; the admin's switch puts it on TURN on either kind of server, and on the server's own relay only when self-hosted, run with the hosted flag on an ordinary test run; a denied class stays denied; a server built without the feature places it nowhere |
+| Whose relay a route is on | with the switch on, a route on Cloudflare's relay refuses VPN at both ends; so does a relay the other end did not speak for, and a route with an older end that says nothing; a route on one of our relays carries it with the switch on and refuses with it off; a self-hosted server ranks all its own relays as its own |
+| A route made again on ours | our relays unreachable when the route is made and reachable later: a connection that wants VPN moves onto one of ours without dropping and VPN resumes; one that wants none is left where it is; the tries back off, and stop when the want is withdrawn |
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
+| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream within one re-check, on the server at once; with the server unreachable, served accounts go on up to the limit and then end, and a new ask is refused with the reason that says so; a node that is not advertised gets no answer and serves nobody |
 | Datagrams after a heal | the client-server datagram channel carries packets again after the link is cut and healed |
 | Egress scope | a bound socket leaves by the physical interface while a default route points elsewhere |
-| IPv6 as an upgrade | the seven tests of [18](18-ipv6.md), section 18.6, with their negative controls |
+| IPv6 as an upgrade | the tests of [18](18-ipv6.md), section 18.6, with their negative controls |
 
 ## 13.3 Network namespaces, in CI only
 
@@ -73,12 +78,27 @@ network when that option is on. **Anything else fails the test**, in each of the
 7. a second network appears and becomes the default;
 8. sleep and wake, simulated by link down and up;
 9. the exit stops answering;
-10. fail-over to another exit.
+10. fail-over to another exit;
+11. a new `Plan` over a running tunnel, after a setting changed;
+12. the agent returns to a helper that is holding.
+
+Moments 10 to 12 run with the kill switch on: the rules must never be off between two tunnels.
 
 ## 13.5 Chaos
 
 - Kill the helper between **every** pair of `Plan` steps, on each OS, then check routes, DNS and
   rules against a snapshot taken before.
+- Kill the helper between every pair of steps of a `Plan` applied over a hold: the block is still
+  there at the next start. At the engine's port, where a step can be made to fail, fail each step
+  of a `Plan` applied over a hold and over a running tunnel: the block is still there.
+- Make each undo fail in turn, after "off", after a hold runs out and after a first start fails:
+  the rules are off, the journal is kept, the greeting names what is stuck, and the next try
+  clears it. Remove each undo's target first: the undo counts as done.
+- Make the removal of the rules fail, then start the helper afresh over the same journal with
+  nothing in the kernel, as after a restart: it holds nothing, and the journal clears. The same
+  for a first start that failed under the kill switch and could not be undone: it is not held.
+- Greet a holding helper a hundred times, and once in another version: the end of the hold does
+  not move, and a stop from that other version lifts it.
 - Kill the agent mid-transfer with the kill switch on, then off.
 - Restart the exit; restart the workspace server; restart the relay.
 - Flip a relay's VPN relay setting ten times a second for a minute.
@@ -118,12 +138,20 @@ guards, and the removal is then verified reverted.
 | DNS leak | remove the DNS block rule |
 | IPv6 leak | stop capturing IPv6 |
 | Kill-switch leak | turn the hold into a restore |
+| No gap between two tunnels | restore before a new `Plan` instead of holding |
+| The hold's bound | restart its clock whenever a connection closes |
+| Off is never a block | install the hold form when an undo fails |
+| A restart ends a stuck undo | leave a start that failed unmarked, so the next start holds it |
 | Forged source dropped | skip `admit` |
 | VPN relay off drops | make `forwards` return true |
 | Fragment reassembly | return the first fragment as the packet |
 | Crash restore | skip the journal write for DNS |
 | Feature off has no VPN code | enable the feature in the "off" leg |
 | Hosted server never relays VPN | set the profile's bit on |
+| VPN stays off a relay the policy closed | let the sender skip the class gate |
+| A third party's relay never carries VPN | read a relay nobody spoke for as ours; and rank Cloudflare's relay as ours |
+| A route is made again on ours | stop the loop: VPN stays closed on that connection |
+| A revocation reaches a member's exit | skip the re-check |
 | List signature | accept any signature |
 | Peer check on the helper | connect from an unlisted binary |
 

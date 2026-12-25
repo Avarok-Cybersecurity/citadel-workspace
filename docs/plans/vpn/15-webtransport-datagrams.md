@@ -142,7 +142,7 @@ The relay between two members, as agreed with that lane:
 | Limits | pairs take at most 400 of the edge's 1,000 sessions, so workspace sessions are never starved and pairs lose first; a byte bucket per session and direction that drops rather than delays; 30 s alone, 120 s idle, 3,600 s at most, each an explicit setting with its own close code; renewal by a fresh token for the same side |
 | Send buffer | small and explicit. The QUIC library's default of 1 MiB would queue seconds of stale media toward a slow partner before dropping any |
 | In the SDK | one more datagram socket. The pair is the peer connection's unreliable channel; it is ranked and gated as our own relay, so VPN-tagged traffic stays off it unless the admin allowed that |
-| Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8) |
+| Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8). A pair follows the path policy's TURN rule ([08](08-relay-and-paths.md), section 8.3), and is on our edge by construction, so nothing has to say whose relay it is |
 
 How a pair is asked for, as reviewed with the lane building the Worker's side:
 
@@ -156,8 +156,11 @@ How a pair is asked for, as reviewed with the lane building the Worker's side:
   admits the connection; the session's hour is the edge's limit.
 - The mint knows no purpose. Whether VPN traffic may use the pair is the path policy's, held at
   the two ends (decision 8).
-- **Open:** bytes relayed through pairs must count against the workspace's relay allowance. Only
-  our edges carry them, so the edge's own count by workspace tag can be the meter.
+- Bytes relayed through pairs count against the workspace's relay allowance. Only our edges carry
+  them, so the edge's own count is the meter: each edge reports what its pairs relayed, by
+  workspace tag, and the tenant adds it to the one relay quota. This was open when the pair was
+  designed and has been built since, on the integration branch. What an edge counted after its
+  last report is lost if it restarts first.
 
 How the opener tells the other end, as settled with the lane building the SDK's side:
 
@@ -184,7 +187,8 @@ How the opener tells the other end, as settled with the lane building the SDK's 
   SDK keeps the mechanics: the setting's rules as one tested shell, the proof, the budget, the
   rank, the class gate and renewing in the seat.
 
-Left for the other lanes, so that nothing is assumed done:
+Left for the other lanes when this was written, so that nothing was assumed done. The plan does
+not track their progress; the integration branch does:
 
 - **SDK:** the setting, its three values and its shell; the proof with retries; both forms of the
   browser's writable side; renewal at about 80% of the lifetime by a new session in the same

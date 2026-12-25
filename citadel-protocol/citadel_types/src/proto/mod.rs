@@ -18,6 +18,7 @@ mod group_limits;
 mod group_order;
 mod link_estimator;
 mod link_rank;
+mod listener_advert;
 mod nat_class;
 mod offer_strength;
 mod path_decision;
@@ -28,6 +29,7 @@ mod path_policy;
 mod path_policy_error;
 #[cfg(test)]
 mod path_policy_tests;
+mod path_policy_vpn;
 mod path_rank;
 mod path_ranking;
 mod path_selection;
@@ -53,6 +55,7 @@ pub use group_order::{
 };
 pub use link_estimator::{LinkEstimator, LinkSample, PathMeasurement};
 pub use link_rank::{hop_rank, HopCost, LOSS_WEIGHT_MS};
+pub use listener_advert::{AdvertisedListeners, ListenerAdvertError, MAX_ADVERTISED_LISTENERS};
 pub use nat_class::{IpTranslationClass, NatClass, PortTranslationClass};
 pub use offer_strength::{falls_short_of, stronger_offer};
 pub use path_decision::{
@@ -65,6 +68,7 @@ pub use path_policy::{
     PathClass, PathClasses, PathKind, PathPolicy, PathPolicyError, PathRule, MAX_ATTEMPT_TIMEOUT,
     MIN_ATTEMPT_TIMEOUT,
 };
+pub use path_policy_vpn::WORKSPACE_RELAYS;
 pub use path_rank::{rank, Candidate, MeasuredQuality};
 pub use path_ranking::{PathRanking, PathRankingError, RankedPath, TrafficClass};
 pub use path_selection::{PathView, SelectReason, SelectWarning, Selection, Step};

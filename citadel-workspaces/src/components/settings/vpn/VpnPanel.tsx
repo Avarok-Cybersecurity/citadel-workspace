@@ -76,7 +76,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, graph }: VpnPa
       <VpnConsentsGiven given={consentsGiven(view, workspace)} busy={held.saving} onWithdraw={(subject: ConsentSubject): void => held.act(withdrawAction(subject), null)} />
       <VpnPathCard view={view} graph={graph} />
       <VpnRoutingRows settings={view.settings} saving={held.saving} onChange={set} />
-      <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families}
+      <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families} holdSecs={view.kill_switch_hold_secs}
         server={serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer} saving={held.saving} onChange={set} />
       <VpnAdvanced view={view} graph={graph} saving={held.saving} onChange={set} />
       <VpnConsentDialog subject={asking?.subject ?? null} agreeing={held.saving} onAgree={agree} onCancel={(): void => setAsking(null)} />

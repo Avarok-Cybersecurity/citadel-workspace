@@ -6,7 +6,7 @@
  * graph; VpnPanel draws.
  */
 import { useEffect, useState } from 'react';
-import { VPN_UI_MARKER } from '../../../../scripts/vpn-flag.mjs';
+import { VPN_UI_MARKER } from '@/build/vpn-flag.mjs';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { usePermission } from '@/hooks/use-permission';
 import { confirms } from '@/hooks/use-permission-result';

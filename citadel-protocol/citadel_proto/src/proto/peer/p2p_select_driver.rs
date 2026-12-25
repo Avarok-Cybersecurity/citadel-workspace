@@ -23,7 +23,7 @@ use citadel_io::time::Instant;
 use citadel_types::proto::volunteer::bypasses_dwell;
 use citadel_types::proto::{
     PathHealth, PathMeasurement, PathRanking, PathSelector, PathSwitchConfig, PathView, RankedPath,
-    SelectWarning, TrafficClass,
+    SelectReason, SelectWarning, TrafficClass,
 };
 
 use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
@@ -133,7 +133,7 @@ async fn drive(
         let peer_relay = cell.class_gates().on(P2pPath::PeerRelay);
         let now = started.elapsed();
         let mut published = cell.selections();
-        let mut wanted = None;
+        let (mut wanted, mut below_floor) = (None, false);
         let waiting = cell.volunteer_slot().waiting_for_peer();
         for selector in &mut selectors {
             let traffic = selector.traffic();
@@ -160,6 +160,7 @@ async fn drive(
             let mut selection = step.selection;
             if traffic == governing {
                 wanted = step.move_to;
+                below_floor = selection.reason == SelectReason::BelowFloor;
                 let route = others.iter().find(|v| v.path == RankedPath::Volunteer);
                 let srtt = c2s.lock().get();
                 if wanted.is_none() && established_volunteer(&current, pin, route, srtt, &cfg) {
@@ -192,7 +193,7 @@ async fn drive(
             .filter(|_| rested)
         {
             acted = Some(Instant::now());
-            carry_out(&cell, &control, action);
+            carry_out(&cell, &control, action, (status.path, below_floor));
         }
         citadel_io::tokio::select! {
             _ = citadel_io::time::sleep(TICK) => {}
@@ -211,8 +212,12 @@ fn chosen_priority(cell: &P2pPathCell) -> Option<u8> {
         .and_then(|s| s.priority)
 }
 
-fn carry_out(cell: &P2pPathCell, control: &PathControl, action: Move) {
+/// `from`: the path the route leaves, and whether it breached its floor.
+#[cfg_attr(target_family = "wasm", allow(unused_variables))]
+fn carry_out(cell: &P2pPathCell, control: &PathControl, action: Move, from: (P2pPath, bool)) {
     match action {
+        #[cfg(not(target_family = "wasm"))]
+        Move::Sideways(P2pPath::Turn) if from.1 && ipv4_before_relay(cell.move_slot(), from.0) => {}
         Move::Sideways(to) => {
             log::info!(target: "citadel", "[PathSelect] Moving the route to {to:?}, make-before-break");
             cell.move_slot().ask(to);
@@ -227,6 +232,9 @@ fn carry_out(cell: &P2pPathCell, control: &PathControl, action: Move) {
         },
     }
 }
+
+#[cfg(not(target_family = "wasm"))]
+use super::p2p_move_ipv6::ipv4_before_relay;
 
 #[cfg(test)]
 #[path = "p2p_select_driver_tests.rs"]

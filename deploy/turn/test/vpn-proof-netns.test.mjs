@@ -79,3 +79,10 @@ test("coturn's input chain accepts established replies ahead of its drops", () =
   assert.match(input, /policy drop;/);
 });
 
+test("the veth standing in for the tunnel has its IPv6 neighbours pinned: the proof's input drop on the tunnel eats neighbour discovery", () => {
+  // In production the tunnel is a TUN, which has no neighbours. The test's stand-in is a veth: its
+  // IPv6 neighbour discovery is ICMPv6 to the host, which the proof's `iifname <tunnel> drop` input
+  // chain drops (ARP is not inet, so IPv4 resolves), and no IPv6 datagram would ever leave the client.
+  assert.match(script, /ip -n "\$CL" -6 neigh add "\$\{NET6\}1" lladdr "\$\(mac "\$EX" "\$DEVICE"\)" dev c0 nud permanent/);
+  assert.match(script, /ip -n "\$EX" -6 neigh add "\$\{NET6\}2" lladdr "\$\(mac "\$CL" c0\)" dev "\$DEVICE" nud permanent/);
+});

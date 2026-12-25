@@ -2,7 +2,7 @@
  * The VPN's words, one copy each (docs/plans/vpn/10-ui-ux.md). It says "server" and "relay", never
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
-import type { VpnFailureReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
+import type { VpnStuck, VpnFailureReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
 
 export const VPN_COPY = {
   section: 'VPN',
@@ -29,6 +29,7 @@ export const VPN_COPY = {
   protection: 'Protection',
   killSwitch: 'Block internet if the VPN drops',
   killSwitchWhy: 'If the connection to the server drops, nothing leaves this computer until it is back.',
+  killSwitchHold: (limit: string): string => `If Citadel itself stops, blocking ends after ${limit}.`,
   dns: 'DNS',
   dnsGranted: (resolvers: string): string => `The server's: ${resolvers}`,
   dnsNone: 'Shown once connected.',
@@ -60,8 +61,10 @@ export const BLOCKED_COPY = {
   notBuilt: 'This version of the Citadel app has no VPN.',
   needsHelper: 'Citadel needs your permission to manage VPN connections.',
   helperOutdated: 'VPN support needs updating.',
+  helperInUse: 'VPN support is in use by another account on this computer.',
   allow: 'Allow…',
   update: 'Update',
+  retryHelper: 'Try again',
   notOffered: (workspace: string): string => `${workspace} does not offer a VPN server.`,
   notOfferedAdmin: 'Add one in Network settings.',
   openNetwork: 'Open Network',
@@ -95,7 +98,7 @@ export const STATE_COPY = {
 } as const;
 
 export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspace: string) => string>> = {
-  NoLongerOffered: (server: string, workspace: string): string => `${server} is no longer offered by ${workspace}.`,
+  NoLongerOffered: (server: string): string => `${server} is not available right now.`,
   NoDatagramPath: (): string => 'This network blocks the kind of connection the VPN needs.',
   PathTooNarrow: (): string => 'This network cannot carry the VPN\'s packets whole.',
   NotForYou: (server: string): string => `${server} does not serve your account.`,
@@ -127,14 +130,28 @@ export const FAMILIES_COPY = {
   Ipv4WithIpv6Blocked: (server: string): string => `${server} has no IPv6, so this computer's IPv6 is blocked while connected.`,
 } as const;
 
+/** 10 §10.3: what VPN support could not put back after an earlier tunnel. Only Rules leaves the internet blocked. */
+export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
+  Device: 'VPN support could not close its network device. It keeps trying.',
+  Route: 'VPN support could not remove a route. It keeps trying.',
+  Dns: 'VPN support could not put back your DNS settings. It keeps trying.',
+  Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
+  Journal: 'VPN support could not clear its own record. It keeps trying.',
+  Tool: 'VPN support could not run a system tool it needs.',
+};
+
+/** Said after every stuck sentence: the rules live only in the kernel, and the next start undoes rather than holds. */
+export const STUCK_RESTART: string = 'If it stays, restart your computer.';
+
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
-  if (typeof reason === 'object') return BLOCKED_COPY.onElsewhere;
+  if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? `${STUCK_COPY[reason.HelperRecoveryFailed.at]} ${STUCK_RESTART}` : BLOCKED_COPY.onElsewhere;
   switch (reason) {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';
     case 'NotBuilt': return BLOCKED_COPY.notBuilt;
     case 'NoDevice': return BLOCKED_COPY.noDevice;
     case 'NeedsHelper': return BLOCKED_COPY.needsHelper;
+    case 'HelperInUse': return BLOCKED_COPY.helperInUse;
     case 'NotOffered': return BLOCKED_COPY.notOffered(workspace);
     case 'NoConsent': return 'Confirm who will handle your traffic first.';
     case 'BadNetwork': return VPN_COPY.networkInvalid;
@@ -187,8 +204,10 @@ export const ADVERTISE_COPY = {
   order: 'The order breaks ties when choosing.',
   shownTo: 'Shown to: roles with Use VPN.',
   roles: 'Roles',
-  throughRelays: 'Allow VPN through Citadel relays when nothing else connects',
-  throughRelaysWhy: "Uses your plan's relay allowance.",
+  throughRelays: (hosted: boolean): string => `Allow VPN through ${hosted ? "Citadel's" : "this workspace's"} relays when nothing else connects`,
+  throughRelaysWhy: (hosted: boolean): string => (hosted
+    ? "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
+    : "Uses this server's own relay and any TURN servers you added."),
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
   empty: 'No VPN servers have joined this workspace yet.',
   readFailed: 'The VPN servers could not be read.',

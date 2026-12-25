@@ -5,8 +5,10 @@
 
 mod gate;
 mod meter;
+mod refusal;
 mod tag;
 
 pub use gate::{VpnDrop, VpnDrops, VpnRelayGate};
 pub use meter::{Counted, Meter};
+pub use refusal::VpnPathRefusal;
 pub use tag::{forwards, CHANNEL_TUNNEL_VPN, DROPPED_VPN_RELAY_OFF, UDP_CMD_AUX_VPN};

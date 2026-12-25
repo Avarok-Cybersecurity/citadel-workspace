@@ -1,6 +1,7 @@
-//! Wrappers that end the process at the k-th change: real death (abort), so the kernel closes
-//! the device's descriptors as it would for a killed helper. Test code around the real ports,
-//! not a stand-in for them.
+//! Wrappers that end the process at the k-th change: real death (SIGKILL), so the kernel closes
+//! the device's descriptors as it would for a killed helper. Not abort: SIGABRT dumps core, and a
+//! runner's crash collector spent seconds on each of the many deaths. Test code around the real
+//! ports, not a stand-in for them.
 
 use std::cell::Cell;
 use std::io;
@@ -20,9 +21,16 @@ pub fn budget(k: usize) -> Budget {
 
 fn spend(b: &Budget) {
     match b.get() {
-        0 => std::process::abort(),
+        0 => die(),
         n => b.set(n - 1),
     }
+}
+
+pub fn die() -> ! {
+    let _ = std::process::Command::new("kill")
+        .args(["-KILL", &std::process::id().to_string()])
+        .status();
+    std::process::abort()
 }
 
 pub struct Killing<O> {

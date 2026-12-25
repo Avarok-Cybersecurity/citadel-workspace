@@ -89,6 +89,11 @@ impl OutboundUdpSender {
     }
 
     pub(crate) fn queue(&self, cmd_aux: u8, packet: BytesMut) -> Result<(), NetworkError> {
+        if cmd_aux == packet_flags::cmd::aux::udp::VPN {
+            if let Some(refusal) = self.carriage.vpn_refusal() {
+                return Err(error!(ErrorCode::UdpVpnPathDenied, refusal));
+            }
+        }
         // Before it is sent: the task that sends it may be done with it by the next line.
         self.backlog.added();
         self.sender
@@ -105,6 +110,17 @@ impl OutboundUdpSender {
 
     pub(crate) fn backlog(&self) -> Arc<DatagramBacklog> {
         self.backlog.clone()
+    }
+
+    /// Why a VPN-tagged datagram may not be sent now, if it may not (`DatagramCarriage`).
+    #[cfg(any(test, feature = "vpn"))]
+    pub(crate) fn vpn_refusal(&self) -> Option<citadel_types::proto::vpn::VpnPathRefusal> {
+        self.carriage.vpn_refusal()
+    }
+
+    /// Gates this channel's VPN traffic by its peer connection's `path`.
+    pub(crate) fn gate_vpn_by(&self, path: crate::proto::peer::p2p_path::P2pPathCell) {
+        self.carriage.gate_vpn_by(path);
     }
 
     pub fn send_keep_alive(&self) -> bool {
