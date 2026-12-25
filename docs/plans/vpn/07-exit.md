@@ -218,4 +218,7 @@ now. The advertised list only decides who is shown a server; it admits nobody.
   and it revokes only as fast as it expires.
 - **What the server learns:** that this exit is serving this account. It brokered their
   connection, so it already knew the two were connected.
-- A `Named` audience is the operator's own list, and is not checked with the server.
+- A `Named` audience is the operator's own list. It stays with the exit, which admits each
+  account by it, and the offer names nobody: so no one the offer reaches, the workspace server
+  included, learns who else uses the exit, and its digest does not change as people are added.
+  It is not checked with the server.
