@@ -29,7 +29,7 @@ export const VPN_COPY = {
   protection: 'Protection',
   killSwitch: 'Block internet if the VPN drops',
   killSwitchWhy: 'If the connection to the server drops, nothing leaves this computer until it is back.',
-  killSwitchHold: (limit: string, workspace: string): string => `If Citadel itself stops, blocking ends after ${limit}. It also ends if you are signed out because ${workspace} could not be reached.`,
+  killSwitchHold: (limit: string): string => `If Citadel stops or your workspace can't be reached, blocking ends after ${limit}.`,
   dns: 'DNS',
   dnsGranted: (resolvers: string): string => `The server's: ${resolvers}`,
   dnsNone: 'Shown once connected.',
