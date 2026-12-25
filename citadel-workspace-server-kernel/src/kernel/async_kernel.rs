@@ -225,6 +225,9 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     /// What members' `Hello`s say about VPN, and the advertised list sent to them.
     #[cfg(feature = "vpn")]
     vpn_advertiser: crate::kernel::workspace_vpn::issuer::VpnAdvertiser,
+    /// The members the server serves as a VPN exit.
+    #[cfg(feature = "vpn")]
+    vpn_exit: crate::kernel::workspace_vpn::exit::ServerExit,
 }
 
 /// Ends a connection's relayed streams and advertisements with its attribution.
@@ -290,6 +293,8 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             new_features: self.new_features.clone(),
             #[cfg(feature = "vpn")]
             vpn_advertiser: self.vpn_advertiser.clone(),
+            #[cfg(feature = "vpn")]
+            vpn_exit: self.vpn_exit.clone(),
             // RateLimiter::Clone shares the same Arc<Mutex<HashMap>>,
             // which is exactly what we want: every clone of the kernel
             // sees the same per-CID buckets.
@@ -360,6 +365,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             new_features: Default::default(),
             #[cfg(feature = "vpn")]
             vpn_advertiser: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_exit: Default::default(),
         }
     }
 
@@ -650,6 +657,11 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     pub fn server_identity(&self) -> &crate::kernel::server_identity::ServerIdentityHandle {
         &self.server_identity
+    }
+
+    #[cfg(feature = "vpn")]
+    pub(crate) fn vpn_exit(&self) -> &crate::kernel::workspace_vpn::exit::ServerExit {
+        &self.vpn_exit
     }
 
     #[cfg(feature = "vpn")]
@@ -2287,6 +2299,14 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         apps_relay: this.apps_relay.clone(),
                         cid: current_cid,
                     };
+                    // The member's VPN ends join the server's exit, while it serves (vpn/07 §7.8).
+                    #[cfg(feature = "vpn")]
+                    let _vpn_exit = crate::kernel::workspace_vpn::exit::connected(
+                        &this,
+                        current_cid,
+                        &user_id,
+                        connect_success.udp_rx_opt,
+                    );
                     // What pq-oauth consent checks (contract §2.3): this connection, and when
                     // its ConnectSuccess was handled.
                     let connection = crate::kernel::external_apps::ConnectionFacts {

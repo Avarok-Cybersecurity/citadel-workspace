@@ -6,9 +6,9 @@
 
 use super::live::LiveMembers;
 use citadel_identity::ServerKey;
-use citadel_sdk::citadel_negotiation::{Hello, SettingId};
+use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedEntry, AdvertisedList, SignedAdvertisedList, VpnHelloBody,
+    AdvertisedEntry, AdvertisedList, ServerOffer, SignedAdvertisedList, VpnHelloBody,
 };
 use citadel_workspace_types::workspace_vpn::VpnAdvertisePolicy;
 use std::collections::HashMap;
@@ -87,20 +87,30 @@ pub fn sign(list: &AdvertisedList, key: &ServerKey) -> SignedAdvertisedList {
     }
 }
 
-/// The server's `Hello` to one member: roles off (the server itself is no exit here), and the
-/// signed list only for a member that holds `UseVpn`.
-pub fn member_hello(protocol: u32, list: Option<&SignedAdvertisedList>, uses_vpn: bool) -> Hello {
+/// The server's `Hello` to one member holding `UseVpn`: the signed list and, when the server is
+/// itself an exit, its own offer with the `SERVER` role, in one body. Any other member is told
+/// neither, and hears the server's role as off.
+pub fn member_hello(
+    protocol: u32,
+    list: Option<&SignedAdvertisedList>,
+    own: Option<&ServerOffer>,
+    uses_vpn: bool,
+) -> Hello {
     let hello = Hello::new(protocol, Vec::new());
-    match list.filter(|_| uses_vpn) {
-        Some(list) => {
-            let body = VpnHelloBody {
-                offer: None,
-                advertised: Some(list.clone()),
-            };
-            hello.with_body(SettingId::VPN, body.encode())
-        }
-        None => hello,
+    if !uses_vpn || (list.is_none() && own.is_none()) {
+        return hello;
     }
+    let body = VpnHelloBody {
+        offer: own.cloned(),
+        advertised: list.cloned(),
+    };
+    let roles = VpnRoles {
+        relay: false,
+        server: own.is_some(),
+    };
+    hello
+        .with_vpn_roles(roles)
+        .with_body(SettingId::VPN, body.encode())
 }
 
 #[cfg(test)]
