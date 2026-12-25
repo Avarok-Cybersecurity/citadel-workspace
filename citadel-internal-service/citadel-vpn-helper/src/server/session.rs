@@ -11,19 +11,20 @@ use std::time::{Duration, Instant};
 
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
 use citadel_vpn_helper_client::wire::{decode, encode, Notice, Refusal, Request, Response};
+use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 
-use crate::core::route::Gateways;
 use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
 use crate::os::watch::Watch;
 use crate::ports::{JournalStore, Os};
+use crate::server::ear::Ear;
 use crate::server::hangup::hung_up;
 use crate::server::{listen, now, peer};
 use crate::service::Service;
 
-/// The regular look at the network, whatever the OS says of it.
-const WATCH_EVERY: Duration = Duration::from_secs(2);
+/// Between two looks at the clock: a hold's end, a restore to try again.
+const TICK_EVERY: Duration = Duration::from_secs(2);
 /// The least time between two looks: a link that comes up says so many times.
 const LOOK_APART: Duration = Duration::from_millis(250);
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
@@ -74,26 +75,32 @@ where
     J: JournalStore,
 {
     let mut agent: Option<Agent> = None;
-    let mut gateways: Gateways = service.engine.gateways().unwrap_or_default();
-    let watch = Watch::new()?;
+    let mut ear = Ear::new(Watch::new);
     let (mut looked, mut ticked, mut told) = (Instant::now(), Instant::now(), false);
     loop {
         let (new, mut readable, network) = {
             let mut fds = vec![PollFd::new(listener.as_fd(), PollFlags::POLLIN)];
-            fds.push(PollFd::new(watch.as_fd(), PollFlags::POLLIN));
-            if let Some(a) = &agent {
-                fds.push(PollFd::new(a.sock.as_fd(), PollFlags::POLLIN));
-            }
-            poll(
+            fds.extend(
+                agent
+                    .iter()
+                    .map(|a| PollFd::new(a.sock.as_fd(), PollFlags::POLLIN)),
+            );
+            fds.extend(
+                ear.watch()
+                    .map(|w| PollFd::new(w.as_fd(), PollFlags::POLLIN)),
+            );
+            match poll(
                 &mut fds,
                 PollTimeout::from(if told { 250u16 } else { 1000 }),
-            )
-            .map_err(io::Error::from)?;
+            ) {
+                Ok(_) | Err(Errno::EINTR) => {}
+                Err(e) => return Err(e.into()),
+            }
             let ready = |f: &PollFd<'_>| f.revents().is_some_and(|r| !r.is_empty());
             (
                 ready(&fds[0]),
-                fds.get(2).is_some_and(ready),
-                ready(&fds[1]),
+                agent.is_some() && ready(&fds[1]),
+                ear.watch().is_some() && fds.last().is_some_and(ready),
             )
         };
         if new {
@@ -131,28 +138,24 @@ where
             }
         }
         if network {
-            told |= watch.changed()?;
+            told |= ear.heard();
         }
-        if ticked.elapsed() >= WATCH_EVERY {
+        if ticked.elapsed() >= TICK_EVERY {
             ticked = Instant::now();
             service.tick(now());
+            ear.mend();
         }
-        let due = looked.elapsed() >= WATCH_EVERY;
-        if due || (told && looked.elapsed() >= LOOK_APART) {
+        let listening = agent.as_ref().filter(|a| a.greeted);
+        let Some(every) = service.look_every(listening.is_some()) else {
+            told = false;
+            continue;
+        };
+        if looked.elapsed() >= every || (told && looked.elapsed() >= LOOK_APART) {
             (looked, told) = (Instant::now(), false);
-            if let Err(e) = service.engine.follow_network() {
-                log::error!("VPN helper: following the network failed: {e}");
-            }
-            if let Ok(g) = service.engine.gateways() {
-                if g != gateways {
-                    gateways = g;
-                    if let Some(a) = agent.as_ref().filter(|a| a.greeted) {
-                        let _ = send(
-                            &a.sock,
-                            &Response::Notice(Notice::DefaultRouteChanged),
-                            None,
-                        );
-                    }
+            if service.look() {
+                if let Some(a) = listening {
+                    let moved = Response::Notice(Notice::DefaultRouteChanged);
+                    let _ = send(&a.sock, &moved, None);
                 }
             }
         }

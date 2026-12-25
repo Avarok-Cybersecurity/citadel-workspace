@@ -17,6 +17,10 @@ pub struct World {
     pub events: Rc<RefCell<Vec<String>>>,
     /// The routes the network gave the machine: not the helper's, so not in the snapshot.
     pub outside: Rc<RefCell<Vec<crate::core::route::Row>>>,
+    /// Whether the default route has gone to another link.
+    pub moved: Rc<Cell<bool>>,
+    /// How often the machine was asked anything: each is a program started.
+    pub asked: Rc<Cell<usize>>,
     pub fail_on: Rc<RefCell<Option<&'static str>>>,
 }
 
@@ -25,6 +29,10 @@ impl World {
         let w = Self::default();
         *w.machine.borrow_mut() = Machine::booted();
         w
+    }
+
+    pub(crate) fn ask(&self) {
+        self.asked.set(self.asked.get() + 1);
     }
 
     pub(crate) fn spend(&self, what: String) -> io::Result<()> {

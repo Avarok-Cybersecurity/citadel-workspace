@@ -50,6 +50,10 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         }
     }
 
+    pub(crate) fn state(&self) -> Option<&State> {
+        self.journal.as_ref().map(|j| &j.state)
+    }
+
     /// What an unfinished restore could not undo, while it is unfinished.
     pub fn stuck(&self) -> Option<Stuck> {
         self.stuck

@@ -166,16 +166,19 @@ impl Os for FakeOs {
     }
 
     fn gateways(&mut self) -> io::Result<Gateways> {
+        self.world.ask();
+        let dev = if self.world.moved.get() { "en1" } else { "en0" };
         Ok(Gateways {
             v4: Some(Hop {
                 addr: "192.168.1.1".parse().unwrap(),
-                dev: "en0".into(),
+                dev: dev.into(),
             }),
             v6: None,
         })
     }
 
     fn routes(&mut self) -> io::Result<Vec<Row>> {
+        self.world.ask();
         let mut rows = self.world.outside.borrow().clone();
         rows.extend(self.world.machine.borrow().routes.iter().map(|r| match r {
             Route::Tunnel { net, dev } | Route::OnLink { net, dev } => Row {

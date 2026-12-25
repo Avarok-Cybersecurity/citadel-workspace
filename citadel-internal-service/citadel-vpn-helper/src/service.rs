@@ -7,6 +7,7 @@ use std::num::NonZeroU64;
 
 use citadel_vpn_helper_client::wire::{Apply, Refusal, Request, Response, HELPER_PROTOCOL};
 
+use crate::core::route::Gateways;
 use crate::engine::{Engine, Up};
 use crate::ports::{JournalStore, Os};
 
@@ -22,6 +23,8 @@ pub struct Service<O: Os, J: JournalStore> {
     pub engine: Engine<O, J>,
     retry_every: NonZeroU64,
     last_try: u64,
+    /// The default routes at the last look.
+    pub(crate) gateways: Option<Gateways>,
 }
 
 fn secs(d: std::time::Duration) -> u32 {
@@ -35,6 +38,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             engine,
             retry_every,
             last_try: now,
+            gateways: None,
         };
         s.try_recover(now);
         s
@@ -115,7 +119,9 @@ impl<O: Os, J: JournalStore> Service<O, J> {
 
     pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
         self.retry(now);
-        self.engine.apply(apply)
+        let up = self.engine.apply(apply)?;
+        self.gateways = None; // The next look compares with what this apply read.
+        Ok(up)
     }
 
     pub fn stop(&mut self) -> Result<(), Refusal> {

@@ -1,7 +1,6 @@
 //! The kill switch over time (06 §6.5, 12.3): what a vanished agent leaves, and the end of a
 //! hold. Split from engine.rs, which owns the order of the steps.
 
-use std::io;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
@@ -79,11 +78,6 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
                 Ok(None)
             }
         }
-    }
-
-    /// The default routes now, for the route watch (06 §6.7).
-    pub fn gateways(&mut self) -> io::Result<crate::core::route::Gateways> {
-        self.os.gateways()
     }
 
     pub fn holding(&self) -> bool {

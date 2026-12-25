@@ -3,6 +3,7 @@
 
 pub mod args;
 mod authorize;
+mod ear;
 mod hangup;
 mod listen;
 pub mod peer;
