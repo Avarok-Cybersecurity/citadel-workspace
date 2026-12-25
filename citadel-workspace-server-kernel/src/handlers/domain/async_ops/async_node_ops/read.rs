@@ -7,9 +7,22 @@ use crate::handlers::domain::async_ops::node_views::{
 use crate::handlers::domain::server_ops::async_domain_server_ops::AsyncDomainServerOperations;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::{DomainNode, NodeEntityType};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
+    /// The workspace root as a node: its workspace record, its page, and `nodes` beneath it.
+    pub(super) async fn root(
+        &self,
+        nodes: &HashMap<String, DomainNode>,
+    ) -> Result<DomainNode, NetworkError> {
+        let workspace = self
+            .backend_tx_manager
+            .get_workspace(crate::WORKSPACE_ROOT_ID)
+            .await?;
+        let page = self.backend_tx_manager.get_home_page().await?;
+        Ok(workspace_root(workspace, nodes, page))
+    }
+
     pub(super) async fn get_node_impl(
         &self,
         user_id: &str,
@@ -22,15 +35,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
 
         // Handle workspace-root sentinel ID (not stored as a DomainNode)
         if node_id == crate::WORKSPACE_ROOT_ID {
-            let workspace = self
-                .backend_tx_manager
-                .get_workspace(crate::WORKSPACE_ROOT_ID)
-                .await?;
             let nodes = self.backend_tx_manager.get_all_nodes_shared().await?;
-            return Ok(with_live_child_types(
-                workspace_root(workspace, &nodes),
-                &schema,
-            ));
+            return Ok(with_live_child_types(self.root(&nodes).await?, &schema));
         }
 
         let node = self

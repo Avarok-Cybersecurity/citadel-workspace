@@ -10,6 +10,7 @@
 
 import { linkOutage } from '@/lib/reconnect/link-outage';
 import WorkspaceService from '@/lib/workspace-service';
+import { storedHome } from '@/lib/home/stored-home-device';
 import { instanceManager } from '@/lib/multi-instance';
 import { debugLog, errorLog } from '@/lib/debug-config';
 import { reloadRoles } from '@/lib/workspace-roles/roles-store';
@@ -45,6 +46,8 @@ export async function postAuthSetup(
   WorkspaceService.setConnectionId(cid);
   // Whether this server pairs answers with request ids (answers/answer-pairing.ts); until it
   // answers, writes wait for the next answer of their kind, as against an older server.
+  // The same answer says whether it stores a home page, which is then read.
+  storedHome.begin(cid);
   await WorkspaceService.getServerCapabilities();
 
   // Step 2: Load workspace metadata
