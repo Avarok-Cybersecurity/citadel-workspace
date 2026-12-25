@@ -62,7 +62,9 @@ VPN adds to that system exactly:
 ### Which paths carry VPN
 
 Computed in one place, from whether the server is hosted and what the admin chose. No
-configuration file names the class, and a class an operator denies outright stays denied.
+configuration file names the class, and a class an operator denies outright stays denied. A
+server built without the feature places the class nowhere: it does not vouch for VPN, and the
+client's check then closes every path under it.
 
 | Kind of path | Carries VPN |
 |---|---|

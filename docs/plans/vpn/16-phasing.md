@@ -49,6 +49,13 @@ settings' VPN relay bit and limits, and the workspace's advertise policy with it
 Until a shape exists, its control is not mounted in the page: a switch that saves nothing is
 never shown.
 
+**The self-hosted server as an exit** ([07](07-exit.md), section 7.8: the owner's "straight to
+the server") is in this release. The lane that builds the server's list builds it next, on the
+exit table and meter an unattended node uses: one implementation of an exit, not two. Three
+things land together on the server's side of the exchange: its `Hello` says `server`, with its
+offer, to members who hold *Use VPN* and to no one else; the offer and the list travel in one
+body; and an ask from anyone else is refused with a reason, never left unanswered.
+
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
 
@@ -70,6 +77,13 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
 10. Before the hosted server's build turns the feature on: its advertised list is refreshed
     before it expires when no member connects or speaks for a day, by something its host really
     fires.
+
+Item 10 is in this release, with the lane that builds the server's list unless the lead moves
+it: the hosted server's build turns the feature on for advertising, as [09](09-build-flag.md)
+says, once that refresh exists. So a hosted workspace can advertise the Linux exits its members
+run (decision 3); what it lacks in this release is only the relay switch. A server built without
+the feature says so of itself, and its pages say that instead of inviting an admin to add a
+server ([10](10-ui-ux.md), section 10.9).
 
 ### What phase 1 does not include
 

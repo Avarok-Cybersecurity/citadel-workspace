@@ -91,7 +91,9 @@ flowchart LR
   which nodes are advertised. A node the admin did not choose is simply not in the list. There is
   no second enforcement layer.
 - **Who is shown the list.** Members whose workspace role holds a new permission, `UseVpn`. Guests
-  are never shown it. To give two groups different exits, advertise different nodes to each.
+  are never shown it. To give two groups different exits, advertise different nodes to each. A
+  server that is itself an exit holds its own role and offer to the same rule: a member without
+  the permission is told `off`, and an ask from them is refused with a reason.
 - **Relays are not in the list.** A relay is found by the relay system that exists
   ([08](08-relay-and-paths.md)).
 - **When a new list goes out.** When the admin saves, when a node starts or stops offering or its
