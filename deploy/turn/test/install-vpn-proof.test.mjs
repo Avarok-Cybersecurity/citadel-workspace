@@ -5,53 +5,12 @@
  * service of the relay's.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
-import { renderVpnProof } from "../render-vpn-proof.mjs";
-import { fakeProcSys, proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
+import { test } from "node:test";
+import { fakeProcSys } from "./vpn-proof-fixture.mjs";
+import { CLIENT_SCRIPT, inOrder, made, run, said, SCRIPT, staged } from "./vpn-proof-stage.mjs";
 import { stubHost } from "./stub-host.mjs";
-
-const made = [];
-after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const SERVER = new URL("../server/", import.meta.url);
-const SCRIPT = readFileSync(new URL("install-vpn-proof.sh", SERVER), "utf8");
-
-/** setup.sh's staging directory for `id`, with a stand-in binary the staged record pins (or not). */
-function staged(id, { pin = "match", procSys = fakeProcSys(), record } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "vpn-proof-stage-"));
-  const state = mkdtempSync(join(tmpdir(), "vpn-proof-state-"));
-  made.push(dir, state, procSys);
-  for (const [name, text] of Object.entries(renderVpnProof(proofInventory(), id, WORKSPACE))) writeFileSync(join(dir, name), text);
-  for (const name of ["install-vpn-proof.sh", "vpn-proof-sysctl.sh", "put.sh"]) copyFileSync(new URL(name, SERVER), join(dir, name));
-  // Where the host keeps its record and library, moved into a scratch directory; /proc/sys too.
-  const env = readFileSync(join(dir, "vpn-proof.env"), "utf8")
-    .replace("PROC_SYS=/proc/sys", `PROC_SYS=${procSys}`)
-    .replace(/^LIB=.*$/m, `LIB=${state}/lib`)
-    .replace(/^RECORD_DIR=.*$/m, `RECORD_DIR=${state}`);
-  writeFileSync(join(dir, "vpn-proof.env"), env);
-  if (record) writeFileSync(join(state, "sysctl.before"), record);
-  writeFileSync(join(dir, "citadel-vpn-proof-agent"), "a stand-in for the agent\n");
-  const sha = execFileSync("openssl", ["dgst", "-sha256", "-r", join(dir, "citadel-vpn-proof-agent")], { encoding: "utf8" }).split(" ")[0];
-  const release = JSON.parse(readFileSync(new URL("../vpn-proof-release.json", import.meta.url), "utf8"));
-  const sha256 = { match: sha, wrong: "0".repeat(64), unpinned: release.sha256 }[pin];
-  writeFileSync(join(dir, "vpn-proof-release.json"), JSON.stringify({ ...release, version: "0.0.0-test", sha256 }));
-  return { dir, procSys, state };
-}
-
-/** What the script itself says: its lines without the differences it shows of files it would install. */
-const said = (out) => out.split("\n").filter((l) => !/^([-+@ ]|--- |\+\+\+ )/.test(l)).join("\n");
-const run = (dir, host, present, ...args) => spawnSync("bash", [join(dir, "install-vpn-proof.sh"), ...args], { encoding: "utf8", env: host.env(present) });
-const inOrder = (text, ...parts) => {
-  let at = -1;
-  for (const part of parts) {
-    const next = text.indexOf(part, at + 1);
-    assert.ok(next > at, `${part}\n--- not after the previous step in ---\n${text}`);
-    at = next;
-  }
-};
 
 test("the exit's dry run: every file, command and switch, table before accepts, guard before the switch; nothing changes", () => {
   const host = stubHost();
@@ -92,16 +51,6 @@ test("where the kernel forwards IPv6 per device, the dry run changes no host-wid
   assert.doesNotMatch(said(r.stdout), /would set|nft --file vpn-proof-v6-guard/);
 });
 
-test("the relay's dry run opens its port and touches no switch, device or forward", () => {
-  const host = stubHost();
-  made.push(host.bin);
-  const r = run(staged("turn2").dir, host, false, "install", "--dry-run");
-  assert.equal(r.status, 0, r.stderr);
-  assert.doesNotMatch(said(r.stdout), /would record|would set|v6-guard|forwarding/);
-  assert.match(r.stdout, /would run: nft --file vpn-proof-turn\.nft/);
-  assert.deepEqual(host.mutations(), []);
-});
-
 test("an unpinned or a different binary is refused before anything, even in a dry run", () => {
   for (const [pin, why] of [["unpinned", /pins no sha256 \(unpinned\)/], ["wrong", /not the pinned 0{64}/]]) {
     const host = stubHost();
@@ -139,7 +88,7 @@ test("the remove's dry run: stop, accepts out by handle, then the tables and dev
 
 test("it never names a service, timer or file of the relay's, and never flushes a ruleset", () => {
   // Its commands: no comments, no messages.
-  const code = SCRIPT.split("\n")
+  const code = [SCRIPT, CLIENT_SCRIPT].join("\n").split("\n")
     .filter((l) => !/^\s*(#|say |echo |fail )/.test(l))
     .map((l) => l.replace(/\|\| fail ".*"$/, ""))
     .join("\n");

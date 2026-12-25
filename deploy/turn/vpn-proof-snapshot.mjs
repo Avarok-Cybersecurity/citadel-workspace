@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 /** What changes on a healthy host from minute to minute, and so says nothing about the proof. */
 const VOLATILE = [
   [/ counter packets \d+ bytes \d+/g, " counter"],
-  [/ expires [0-9hms.]+/g, ""],
+  [/ expires [0-9a-z.]+/g, ""],
 ];
 
 /** `Map(section => lines)` of a snapshot, each line with its counters and expiries removed. */

@@ -301,11 +301,11 @@ Turning it on, one server at a time:
 ## VPN proof
 
 The pre-deploy proof of the VPN (`docs/plans/vpn/14`): the agent built with `vpn` runs as an exit
-on one relay and as a VPN relay on the other, beside coturn and the edge, for one run, then leaves
-without a trace. Its role, UDP port and the exit's uplink are each server's `vpn_proof` in
-`inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
+on one relay and as a client on the other, beside coturn and the edge, for one run, then leaves
+without a trace. Each server's role, UDP port and uplink are its `vpn_proof` in `inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
 operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
-to render without it. Removing the proof does not need it.
+to render without it. Removing the proof does not need it. The client's public test endpoints are
+the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day).
 
 What makes it a guest, each enforced and tested in `test/`:
 
@@ -317,6 +317,13 @@ What makes it a guest, each enforced and tested in `test/`:
   `inet turn` after it and come out by handle before it. The tunnel skips coturn's `notrack`
   chain and is translated into ports 10000-48999, clear of 3478, 443 and the relay range. A
   reload of coturn's firewall flushes both together: never the accepts without the restrictions.
+- **The client carries only its targets:** host routes to the granted resolvers and
+  `VPN_PROOF_TARGETS`, never a default route and never the host's DNS, so coturn, the edge, SSH
+  and the host's lookups stay on its uplink. Refused when rendering: a private, documentation or
+  relay address (the exit's included). Refused when installing: a target that is the host's own
+  resolver or an SSH peer. Checked once the tunnel is up, and by the run's watch every 30 s. Its
+  tunnel is opened by the proof's own copy of the helper (own unit, socket, journal, callers file
+  naming only the proof's user and agent); the client's agent has no capability at all.
 - **No relay set-up or reboot while it is installed:** `setup.sh relay|wt|reboot` refuse.
 - **Its own drop timer**, never the relay's: five minutes after an install the proof's network
   changes come out again unless a new login got through.
@@ -324,7 +331,10 @@ What makes it a guest, each enforced and tested in `test/`:
   back exactly on removal. IPv6 forwards per device where the kernel can; otherwise host-wide, with
   `accept_ra` 2 on the uplink and the guard `citadel_vpn` renders (`vpn-proof-nft.mjs`, held to
   the Rust text by a test).
-- **The binary** is CI's (`.github/workflows/vpn-proof-release.yml`), pinned in
+- **What a run on two relays cannot show is shown in CI**, in network namespaces: a destination
+  port above 49152 through the exit with coturn's table loaded, failing with either fix out
+  (`test/netns/vpn-proof-exit.sh`).
+- **The binaries** (agent, benchmark, helper) are CI's (`.github/workflows/vpn-proof-release.yml`), pinned in
   `vpn-proof-release.json`; "unpinned" until then, which `setup.sh` refuses.
 
 The run sheet, with its stop conditions, the leak suite and the benchmarks: `vpn-proof-runbook.md`.

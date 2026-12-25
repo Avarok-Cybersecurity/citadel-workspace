@@ -4,6 +4,8 @@
 #
 #   install-vpn-proof.sh install [--dry-run]
 #   install-vpn-proof.sh remove [--dry-run]
+#   install-vpn-proof.sh scope             the client only, read-only: its tunnel carries its targets and
+#                                          nothing the host needs for itself (vpn-proof-run.sh's watch)
 #   install-vpn-proof.sh revert-network    the proof's own drop timer: stops the proof, takes out
 #                                          its rules, its table and its device, restores the switches
 #
@@ -20,17 +22,19 @@ export DRY
 . ./put.sh
 fail() { echo "install-vpn-proof: $*" >&2; exit 1; }
 say() { printf '== %s\n' "$*"; }
-case "$MODE" in install | remove | revert-network) ;; *) fail "install, remove or revert-network [--dry-run], not '$MODE'" ;; esac
+case "$MODE" in install | remove | revert-network | scope) ;; *) fail "install, remove, scope or revert-network [--dry-run], not '$MODE'" ;; esac
 
 ENV=vpn-proof.env
 [ -s "$ENV" ] || fail "no $ENV beside this script: setup.sh renders it"
 grep -qvE '^(#.*|[A-Z][A-Z0-9_]*=[A-Za-z0-9_./:-]*)$' "$ENV" && fail "$ENV holds a line that is not NAME=value"
 # shellcheck source=/dev/null
 . "./$ENV"
-for name in ROLE PORT DEVICE UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS LIB RECORD_DIR BENCH_DEVICE; do
+for name in ROLE PORT DEVICE UPLINK UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
   [ -n "${!name:-}" ] || fail "$ENV sets no $name"
 done
-[ "$ROLE" = relay ] || [ -n "$UPLINK" ] || fail "an exit's $ENV names its UPLINK"
+case "$ROLE" in exit | client) ;; *) fail "$ENV: ROLE is exit or client, not '$ROLE'" ;; esac
+# shellcheck source=vpn-proof-client.sh
+if [ "$ROLE" = client ]; then . ./vpn-proof-client.sh; fi
 RECORD=$RECORD_DIR/sysctl.before
 DROP=citadel-vpn-proof-drop
 switches() { bash ./vpn-proof-sysctl.sh "$PROC_SYS" "$UPLINK" "$@"; }
@@ -51,6 +55,7 @@ drop_table() { if nft list table inet "$1" >/dev/null 2>&1; then act nft delete 
 revert_network() {
   say "the proof stops, and its network changes come out"
   if systemctl cat "$UNIT" >/dev/null 2>&1; then act systemctl stop "$UNIT"; fi
+  if [ "$ROLE" = client ]; then client_revert; fi
   untag
   drop_table "$TABLE"
   if ip link show dev "$BENCH_DEVICE" >/dev/null 2>&1; then act ip link delete dev "$BENCH_DEVICE"; fi
@@ -63,12 +68,15 @@ revert_network() {
 }
 
 if [ "$MODE" = revert-network ]; then revert_network; exit 0; fi
+if [ "$MODE" = scope ]; then [ "$ROLE" = client ] || fail "scope is the client's"; client_scope_ok; exit; fi
 
 if [ "$MODE" = remove ]; then
   revert_network
   say "the proof's files, user and state"
   if drop_pending; then act systemctl stop "$DROP.timer"; fi
-  for path in "/etc/systemd/system/$UNIT.service" "$BINARY" "$ETC" "$STATE" /opt/citadel-vpn-proof; do
+  paths=("/etc/systemd/system/$UNIT.service" "$BINARY" "$ETC" "$STATE" /opt/citadel-vpn-proof)
+  if [ "$ROLE" = client ]; then mapfile -t -O "${#paths[@]}" paths < <(client_paths); fi
+  for path in "${paths[@]}"; do
     if [ -e "$path" ] || [ -L "$path" ]; then act rm -rf "$path"; fi
   done
   act systemctl daemon-reload
@@ -80,12 +88,11 @@ fi
 
 say "what the host must already be"
 nft list table inet turn >/dev/null 2>&1 || fail "coturn's firewall (table inet turn) is not loaded: set the relay up first"
-if [ "$ROLE" = exit ]; then
-  route="$(ip -o -4 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
-  [ "$route" = "$UPLINK" ] || fail "the default route leaves by '$route', not the inventory's uplink '$UPLINK'"
-  route6="$(ip -o -6 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
-  [ -z "$route6" ] || [ "$route6" = "$UPLINK" ] || fail "the IPv6 default route leaves by '$route6', not '$UPLINK'"
-fi
+route="$(ip -o -4 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
+[ "$route" = "$UPLINK" ] || fail "the default route leaves by '$route', not the inventory's uplink '$UPLINK'"
+route6="$(ip -o -6 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
+[ -z "$route6" ] || [ "$route6" = "$UPLINK" ] || fail "the IPv6 default route leaves by '$route6', not '$UPLINK'"
+if [ "$ROLE" = client ]; then client_precheck; fi
 if [ -n "$(ss -Hlun "sport = :$PORT")" ] && ! systemctl is-active --quiet "$UNIT"; then fail "UDP $PORT is taken by something else"; fi
 
 say "the binary, as CI built it"
@@ -105,6 +112,7 @@ else
   fail "no citadel-vpn-proof-agent beside this script: setup.sh brings it"
 fi
 if [ "$(readlink "$BINARY" || true)" != "$HOME_OF/citadel-vpn-proof-agent" ]; then act ln -sfn "$HOME_OF/citadel-vpn-proof-agent" "$BINARY"; RESTART=yes; fi
+if [ "$ROLE" = client ]; then client_install_binary; fi
 # The benchmark (docs/plans/vpn/14 §14.5), pinned the same way, beside the proof's scripts.
 BENCH_SHA256="$(pin bench_sha256)"
 if [ -e tun_profile_bench ]; then
@@ -129,6 +137,7 @@ for file in install-vpn-proof.sh vpn-proof-sysctl.sh put.sh "$ENV" vpn-proof.nft
   if [ -e "$file" ]; then put "$file" "$LIB/$file" 644 root || true; fi
 done
 if [ -e tun_profile_bench ]; then put tun_profile_bench "$LIB/tun_profile_bench" 700 root || true; fi
+if [ "$ROLE" = client ]; then client_install_files; fi
 
 if [ "$ROLE" = exit ]; then
   say "the forwarding switches, recorded before anything changes"
@@ -168,6 +177,8 @@ fi
 
 say "the proof"
 act systemctl daemon-reload
+if [ "$ROLE" = client ]; then client_start; fi
 if [ "$RESTART" = yes ]; then act systemctl restart "$UNIT"; else act systemctl start "$UNIT"; fi
 act systemctl is-active "$UNIT"
+if [ "$ROLE" = client ]; then client_verify; fi
 [ "$DRY" = yes ] || echo "the proof runs; setup.sh keeps its firewall once a new login gets through"

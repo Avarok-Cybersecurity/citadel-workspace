@@ -6,7 +6,7 @@
 #   ./vpn-proof-run.sh window [<ISO time>]   is it (or that time) inside the quiet window? exit 1 if not
 #   ./vpn-proof-run.sh look <dir>            both hosts' dry runs, kept in <dir> to be read
 #   ./vpn-proof-run.sh begin <dir>           steps 0-1: in the window only, after `look`: snapshot both
-#                                            hosts, probe, install the relay then the exit, probe, watch
+#                                            hosts, probe, install the exit then the client, probe, watch
 #   ./vpn-proof-run.sh probe                 the relay probes, IPv4 and IPv6, every server
 #   ./vpn-proof-run.sh end <dir>             steps 8-9: stop the watch, remove from both hosts, snapshot
 #                                            again and compare with step 0, probe; fails loudly on any
@@ -21,12 +21,14 @@
 #                                            tunnel's skip of coturn's notrack, or the proof's port
 #                                            range, and put it back
 #   ./vpn-proof-run.sh watch <dir>           begun by `begin`: every VPN_PROOF.watchSeconds, the probes,
-#                                            both hosts' CPU and the latest TURN check; on any failure
+#                                            both hosts' CPU, the client's routes (the tunnel carries its
+#                                            targets only) and the latest TURN check; on any failure
 #                                            it removes the proof from both hosts itself
 #
 # <dir> keeps snapshots that hold addresses: it must be outside this repository. Needed in the
 # environment: TURN_SECRET_<ID> for every server (probe/cli.mjs), VPN_PROOF_PASSWORD_<ID> for both
-# proof servers and VPN_PROOF_SERVER, the staging workspace (setup.sh). Nothing else may set a relay up meanwhile; setup.sh refuses it.
+# proof servers, VPN_PROOF_SERVER (the staging workspace) and VPN_PROOF_TARGETS (the client's public
+# test endpoints) for setup.sh. Nothing else may set a relay up meanwhile; setup.sh refuses it.
 set -euo pipefail
 cd "$(dirname "$0")"
 fail() { echo "vpn-proof-run: $*" >&2; exit 1; }
@@ -36,15 +38,15 @@ DIR="${2:-}"
 
 limit() { node --input-type=module -e 'import { VPN_PROOF } from "./limits.mjs"; console.log(VPN_PROOF[process.argv[1]])' "$1"; }
 EXIT=""
-RELAY=""
+CLIENT=""
 hosts() {
   local ids
   ids="$(node --input-type=module -e '
 import i from "./inventory.json" with { type: "json" };
 import { proofServers, readVpnProof } from "./vpn-proof-inventory.mjs";
-const { exit, relay } = proofServers(readVpnProof(i));
-console.log(exit.id, relay.id);')" || fail "inventory.json names no VPN proof to run"
-  read -r EXIT RELAY <<<"$ids"
+const { exit, client } = proofServers(readVpnProof(i));
+console.log(exit.id, client.id);')" || fail "inventory.json names no VPN proof to run"
+  read -r EXIT CLIENT <<<"$ids"
 }
 
 in_window() {
@@ -101,11 +103,11 @@ turn_check_ok() {
 teardown() {
   mkdir "$DIR/teardown.lock" 2>/dev/null || { echo "a teardown is already running ($DIR/teardown.lock)"; return 1; }
   local failed=0 id
-  for id in "$EXIT" "$RELAY"; do
+  for id in "$CLIENT" "$EXIT"; do
     say "remove from $id"
     ./setup.sh "$id" vpn-proof --remove || { echo "REMOVING FROM $id FAILED"; failed=1; }
   done
-  for id in "$EXIT" "$RELAY"; do
+  for id in "$EXIT" "$CLIENT"; do
     say "snapshot $id again, and compare with step 0"
     snapshot "$id" after || { echo "no snapshot of $id"; failed=1; continue; }
     node vpn-proof-snapshot.mjs compare "$DIR/$id-before.txt" "$DIR/$id-after.txt" || failed=1
@@ -113,7 +115,7 @@ teardown() {
   say "probe both relays, both families"
   probe || failed=1
   if [ "$failed" = 1 ]; then
-    echo "!!! THE HOSTS ARE NOT AS THEY WERE, OR A RELAY PROBE FAILS: look now (README.md \"VPN proof\") !!!" >&2
+    echo "!!! THE HOSTS ARE NOT AS THEY WERE, OR A CLIENT PROBE FAILS: look now (README.md \"VPN proof\") !!!" >&2
     return 1
   fi
   say "the hosts are as they were before the proof, and both relays answer"
@@ -124,7 +126,7 @@ case "$CMD" in
   probe) probe ;;
   look)
     need_dir
-    for id in "$RELAY" "$EXIT"; do
+    for id in "$CLIENT" "$EXIT"; do
       say "dry run on $id"
       ./setup.sh "$id" vpn-proof --dry-run | tee "$DIR/dry-run-$id.txt"
     done
@@ -133,12 +135,12 @@ case "$CMD" in
   begin)
     need_dir
     in_window || fail "outside the quiet window: the run may not start now"
-    for id in "$RELAY" "$EXIT"; do [ -s "$DIR/dry-run-$id.txt" ] || fail "no dry run of $id in $DIR: ./vpn-proof-run.sh look $DIR first"; done
+    for id in "$CLIENT" "$EXIT"; do [ -s "$DIR/dry-run-$id.txt" ] || fail "no dry run of $id in $DIR: ./vpn-proof-run.sh look $DIR first"; done
     [ ! -e "$DIR/$EXIT-before.txt" ] || fail "$DIR already holds a run: use a new directory"
-    for id in "$EXIT" "$RELAY"; do say "step 0: snapshot $id"; snapshot "$id" before; done
+    for id in "$EXIT" "$CLIENT"; do say "step 0: snapshot $id"; snapshot "$id" before; done
     say "step 0: probe both relays, both families"
     probe || fail "a relay probe fails before anything is installed: nothing was changed"
-    for id in "$RELAY" "$EXIT"; do
+    for id in "$EXIT" "$CLIENT"; do
       say "step 1: install on $id"
       ./setup.sh "$id" vpn-proof || { teardown; fail "installing on $id failed: removed from both"; }
     done
@@ -151,7 +153,7 @@ case "$CMD" in
     need_dir
     [ $# -eq 7 ] || fail "bench <dir> <id> balanced|max on|off <seconds> <size>"
     id="$3"; profile="$4"; offload="$5"; seconds="$6"; size="$7"
-    [ "$id" = "$EXIT" ] || [ "$id" = "$RELAY" ] || fail "$id is not a proof host"
+    [ "$id" = "$EXIT" ] || [ "$id" = "$CLIENT" ] || fail "$id is not a proof host"
     [[ "$profile" =~ ^(balanced|max)$ ]] && [[ "$offload" =~ ^(on|off)$ ]] || fail "balanced|max, then on|off"
     read -r lib dev subnet most cpu mem <<<"$(node --input-type=module -e 'import { VPN_PROOF as p } from "./limits.mjs"; console.log(p.lib, p.bench.device, p.bench.subnet, p.bench.maxSeconds, p.cpuQuota, p.memoryMax)')"
     [[ "$seconds" =~ ^[0-9]+$ ]] && [ "$seconds" -ge 1 ] && [ "$seconds" -le "$most" ] || fail "seconds: 1 to $most"
@@ -164,7 +166,7 @@ case "$CMD" in
   unit)
     need_dir
     [ $# -eq 4 ] && [[ "$4" =~ ^(restart|stop|start)$ ]] || fail "unit <dir> <id> restart|stop|start"
-    [ "$3" = "$EXIT" ] || [ "$3" = "$RELAY" ] || fail "$3 is not a proof host"
+    [ "$3" = "$EXIT" ] || [ "$3" = "$CLIENT" ] || fail "$3 is not a proof host"
     say "$4 the proof's unit on $3"
     on_host "$3" "sudo -n systemctl $4 citadel-vpn-proof; systemctl is-active citadel-vpn-proof || true"
     ;;
@@ -189,7 +191,9 @@ case "$CMD" in
     while [ ! -e "$DIR/stop" ]; do
       reason=""
       probe > "$DIR/probe.last" 2>&1 || reason="relay probe: $(tail -1 "$DIR/probe.last")"
-      for id in "$EXIT" "$RELAY"; do [ -n "$reason" ] || cpu_ok "$id" || reason="CPU on $id"; done
+      for id in "$EXIT" "$CLIENT"; do [ -n "$reason" ] || cpu_ok "$id" || reason="CPU on $id"; done
+      [ -n "$reason" ] || on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh scope" > "$DIR/scope.last" 2>&1 \
+        || reason="the client's routes: $(tail -1 "$DIR/scope.last")"
       [ -n "$reason" ] || turn_check_ok || reason="TURN check"
       if [ -n "$reason" ] && [ ! -e "$DIR/stop" ]; then
         say "STOP: $reason; removing the proof from both hosts"
@@ -198,7 +202,7 @@ case "$CMD" in
         teardown
         exit 1
       fi
-      say "relays answer on both families; CPU under $(limit cpuStopPercent)%"
+      say "relays answer on both families; CPU under $(limit cpuStopPercent)%; the client's tunnel carries its targets only"
       sleep "$every"
     done
     ;;

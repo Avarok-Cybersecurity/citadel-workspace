@@ -8,9 +8,9 @@ import { test } from "node:test";
 const pin = JSON.parse(readFileSync(new URL("../vpn-proof-release.json", import.meta.url), "utf8"));
 const workflow = readFileSync(new URL("../../../.github/workflows/vpn-proof-release.yml", import.meta.url), "utf8");
 
-test("both pinned assets are files the workflow publishes and attests", () => {
+test("every pinned asset is a file the workflow publishes and attests", () => {
   const published = workflow.slice(workflow.indexOf('gh release create "$tag"'));
-  for (const asset of [pin.asset, pin.bench_asset]) {
+  for (const asset of [pin.asset, pin.bench_asset, pin.helper_asset]) {
     assert.ok(published.includes(`dist/${asset} dist/${asset}.sha256`), asset);
     assert.ok(workflow.includes(`dist/${asset}\n`), `${asset} is attested`);
   }
@@ -23,6 +23,6 @@ test("the build has the vpn feature and never self-update; the workflow reads th
 });
 
 test("nothing is pinned until CI has released it, and an unpinned record is the explicit word", () => {
-  for (const field of ["sha256", "bench_sha256"]) assert.ok(pin[field] === "unpinned" || /^[0-9a-f]{64}$/.test(pin[field]), field);
+  for (const field of ["sha256", "bench_sha256", "helper_sha256"]) assert.ok(pin[field] === "unpinned" || /^[0-9a-f]{64}$/.test(pin[field]), field);
   if (pin.sha256 !== "unpinned") assert.match(pin.tag, /^vpn-proof-agent-[0-9a-f]{12}$/);
 });

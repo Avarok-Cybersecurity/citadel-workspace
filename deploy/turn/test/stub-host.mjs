@@ -25,7 +25,11 @@ mutation`,
   "link show dev "*) [ "$STUB_PRESENT" = yes ] && exit 0; exit 1 ;;
   *) mutation ;;
 esac`,
-  ss: "exit 0",
+  // STUB_SSH_PEER: an address with an SSH session to this host.
+  ss: `case "$*" in *"sport = :22"*) [ -n "\${STUB_SSH_PEER:-}" ] && echo "0 0 192.0.2.12:22 \${STUB_SSH_PEER}:51515" ;; esac
+exit 0`,
+  resolvectl: "exit 0",
+  id: `if [ "$1" = -u ] && [ $# = 2 ]; then echo 999; else exec /usr/bin/id "$@"; fi`,
   getent: `[ "$STUB_PRESENT" = yes ] && exit 0; exit 2`,
   systemctl: `case "$1" in
   cat) [ "$STUB_PRESENT" = yes ] && exit 0; exit 1 ;;
@@ -56,7 +60,7 @@ export function stubHost() {
   return {
     bin,
     log,
-    env: (present) => ({ ...process.env, PATH: `${bin}:${process.env.PATH}`, STUB_LOG: log, STUB_PRESENT: present ? "yes" : "no" }),
+    env: (present, extra = {}) => ({ ...process.env, PATH: `${bin}:${process.env.PATH}`, STUB_LOG: log, STUB_PRESENT: present ? "yes" : "no", ...extra }),
     mutations: () => readFileSync(log, "utf8").split("\n").filter((l) => l.startsWith("MUTATION")),
     asked: () => readFileSync(log, "utf8"),
   };

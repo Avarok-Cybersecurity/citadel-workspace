@@ -1,5 +1,6 @@
 # The agent the pre-deploy VPN proof runs on two relays (deploy/turn/README.md "VPN proof",
-# docs/plans/vpn/14): citadel-workspace-internal-service with the `vpn` feature, for x86_64 Linux,
+# docs/plans/vpn/14): citadel-workspace-internal-service with the `vpn` feature, its benchmark, and
+# the client's privileged helper (citadel-vpn-helper), for x86_64 Linux,
 # built here and never on a relay. Dispatched only: there is nothing to build on every push until
 # the proof is scheduled, and a dispatch from a branch builds without publishing.
 #
@@ -48,6 +49,10 @@ jobs:
       - name: Build the benchmark
         working-directory: citadel-protocol
         run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p citadel_tun --example tun_profile_bench
+      # The client's helper, from the agent's own cargo workspace (as validate.yml builds it).
+      - name: Build the helper
+        working-directory: citadel-internal-service
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p citadel-vpn-helper
       - name: Package
         run: |
           set -euo pipefail
@@ -55,10 +60,12 @@ jobs:
           mkdir -p "$out"
           asset="$(jq -r .asset deploy/turn/vpn-proof-release.json)"
           bench="$(jq -r .bench_asset deploy/turn/vpn-proof-release.json)"
+          helper="$(jq -r .helper_asset deploy/turn/vpn-proof-release.json)"
           cp target/x86_64-unknown-linux-gnu/release/citadel-workspace-internal-service "$out/$asset"
           cp citadel-protocol/target/x86_64-unknown-linux-gnu/release/examples/tun_profile_bench "$out/$bench"
+          cp citadel-internal-service/target/x86_64-unknown-linux-gnu/release/citadel-vpn-helper "$out/$helper"
           "$out/$asset" --version
-          (cd "$out" && sha256sum "$asset" > "$asset.sha256" && sha256sum "$bench" > "$bench.sha256")
+          (cd "$out" && for f in "$asset" "$bench" "$helper"; do sha256sum "$f" > "$f.sha256"; done)
           cat "$out"/*.sha256
       - uses: actions/upload-artifact@v4
         with:
@@ -82,12 +89,13 @@ jobs:
           path: dist
       - name: Check the checksum
         working-directory: dist
-        run: sha256sum --check citadel-vpn-proof-agent-x86_64-linux.sha256 tun_profile_bench-x86_64-linux.sha256
+        run: sha256sum --check citadel-vpn-proof-agent-x86_64-linux.sha256 tun_profile_bench-x86_64-linux.sha256 citadel-vpn-proof-helper-x86_64-linux.sha256
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
             dist/citadel-vpn-proof-agent-x86_64-linux
             dist/tun_profile_bench-x86_64-linux
+            dist/citadel-vpn-proof-helper-x86_64-linux
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,5 +108,6 @@ jobs:
           fi
           gh release create "$tag" dist/citadel-vpn-proof-agent-x86_64-linux dist/citadel-vpn-proof-agent-x86_64-linux.sha256 \
             dist/tun_profile_bench-x86_64-linux dist/tun_profile_bench-x86_64-linux.sha256 \
+            dist/citadel-vpn-proof-helper-x86_64-linux dist/citadel-vpn-proof-helper-x86_64-linux.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VPN proof agent $tag" --latest=false --prerelease \
-            --notes "The agent with the vpn feature for the pre-deploy VPN proof only (deploy/turn/README.md \"VPN proof\"), built by vpn-proof-release.yml from $GITHUB_SHA. Pin in deploy/turn/vpn-proof-release.json: tag $tag, sha256 $(cut -d' ' -f1 dist/citadel-vpn-proof-agent-x86_64-linux.sha256), bench_sha256 $(cut -d' ' -f1 dist/tun_profile_bench-x86_64-linux.sha256)."
+            --notes "The agent with the vpn feature for the pre-deploy VPN proof only (deploy/turn/README.md \"VPN proof\"), built by vpn-proof-release.yml from $GITHUB_SHA. Pin in deploy/turn/vpn-proof-release.json: tag $tag, sha256 $(cut -d' ' -f1 dist/citadel-vpn-proof-agent-x86_64-linux.sha256), bench_sha256 $(cut -d' ' -f1 dist/tun_profile_bench-x86_64-linux.sha256), helper_sha256 $(cut -d' ' -f1 dist/citadel-vpn-proof-helper-x86_64-linux.sha256)."

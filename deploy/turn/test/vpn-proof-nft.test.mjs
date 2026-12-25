@@ -22,7 +22,7 @@ function rustGuard(tun) {
     .join("");
 }
 
-const { exit, relay } = proofServers(readVpnProof(proofInventory()));
+const { exit, client } = proofServers(readVpnProof(proofInventory()));
 const servers = proofInventory().servers;
 
 test("the IPv6 guard is citadel_vpn's, byte for byte, under the same table name", () => {
@@ -64,8 +64,8 @@ test("the exit translates both families into ports coturn's notrack rule never m
   assert.match(t, /type nat hook postrouting priority 99;/);
 });
 
-test("the relay's table holds only the agent's own egress limits: it forwards nothing", () => {
-  const t = proofTable(relay, servers);
+test("the client's table holds only the agent's own egress limits: it forwards nothing", () => {
+  const t = proofTable(client, servers);
   assert.doesNotMatch(t, /hook forward|hook input|masquerade|cvpnproof0/);
   assert.match(t, /meta skuid "citadel-vpn-proof" oifname != "lo" ip daddr @denied4 counter drop/);
 });
@@ -80,7 +80,7 @@ test("the accepts in coturn's table are tagged, the reverse forward is replies o
   assert.ok(rules.includes(`add rule inet turn forward iifname "ens3" oifname "cvpnproof0" ct state established,related accept comment "citadel-vpn-proof"`));
   assert.doesNotMatch(r, /flush|delete|policy|drop/);
   assert.ok(rules.includes(`insert rule inet turn input iifname "citunb0" ip saddr 10.97.0.0/24 accept comment "citadel-vpn-proof"`), "the bench's own datagrams");
-  assert.deepEqual(turnRules(relay).split("\n").filter((l) => /rule/.test(l) && !l.startsWith("#")), [
+  assert.deepEqual(turnRules(client).split("\n").filter((l) => /rule/.test(l) && !l.startsWith("#")), [
     `insert rule inet turn input udp dport 7600 accept comment "citadel-vpn-proof"`,
     `insert rule inet turn input iifname "citunb0" ip saddr 10.97.0.0/24 accept comment "citadel-vpn-proof"`,
   ]);

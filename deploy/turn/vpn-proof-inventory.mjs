@@ -3,9 +3,9 @@
  *
  *   "vpn_proof_window": { "from": "HH:MM", "to": "HH:MM" }   UTC; the only hours the run may start
  *   servers[].vpn_proof: false | { "role": "exit", "port": <udp>, "uplink": "<device>" }
- *                              | { "role": "relay", "port": <udp> }
+ *                              | { "role": "client", "port": <udp>, "uplink": "<device>" }
  *
- * A proof has exactly one exit and one relay. Its port is refused anywhere the live relay listens,
+ * A proof has exactly one exit and one client. Its port is refused anywhere the live relay listens,
  * relays, translates or picks its own ephemeral ports (server/sysctl.conf), so a guest can never
  * take a port from coturn or the WebTransport edge.
  *
@@ -17,7 +17,7 @@ import { PORTS, VPN_PROOF, WT } from "./limits.mjs";
 
 const DEVICE = /^[a-z0-9]{1,15}$/;
 const SERVER = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:\d{1,5}$/;
-const FIELDS = { exit: ["role", "port", "uplink"], relay: ["role", "port"] };
+const FIELDS = { exit: ["role", "port", "uplink"], client: ["role", "port", "uplink"] };
 
 /** `[low, high]` of net.ipv4.ip_local_port_range as the relays are given it. */
 export function ephemeralRange() {
@@ -43,24 +43,24 @@ export function refusedPorts() {
 function checkEntry(s) {
   const p = s.vpn_proof;
   if (p === false) return;
-  if (p === null || typeof p !== "object") throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, port[, uplink] }`);
-  if (!(p.role in FIELDS)) throw new Error(`inventory: ${s.id}: vpn_proof.role is exit or relay`);
+  if (p === null || typeof p !== "object") throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, port, uplink }`);
+  if (!(p.role in FIELDS)) throw new Error(`inventory: ${s.id}: vpn_proof.role is exit or client`);
   for (const key of Object.keys(p)) if (!FIELDS[p.role].includes(key)) throw new Error(`inventory: ${s.id}: vpn_proof: unknown field ${key}`);
   const port = p.port;
   const clear = Number.isInteger(port) && port <= 65535 && !refusedPorts().some(([lo, hi]) => lo <= port && port <= hi);
   if (!clear) throw new Error(`inventory: ${s.id}: vpn_proof.port ${port} is not a free UDP port outside the relay's (vpn-proof-inventory.mjs)`);
-  if (p.role === "exit" && !DEVICE.test(p.uplink ?? "")) throw new Error(`inventory: ${s.id}: vpn_proof.uplink is a device name`);
+  if (!DEVICE.test(p.uplink ?? "")) throw new Error(`inventory: ${s.id}: vpn_proof.uplink is a device name`);
 }
 
 /** `inventory`, or an error naming the first proof field that is wrong. */
 export function readVpnProof(inventory) {
   if ("vpn_proof_server" in inventory) throw new Error("inventory: vpn_proof_server is never committed: the operator sets VPN_PROOF_SERVER");
   for (const s of inventory.servers) {
-    if (!("vpn_proof" in s)) throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, port[, uplink] }`);
+    if (!("vpn_proof" in s)) throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, port, uplink }`);
     checkEntry(s);
   }
   const roles = inventory.servers.filter((s) => s.vpn_proof).map((s) => s.vpn_proof.role).sort();
-  if (roles.length > 0 && roles.join() !== "exit,relay") throw new Error("inventory: a VPN proof has one exit and one relay");
+  if (roles.length > 0 && roles.join() !== "client,exit") throw new Error("inventory: a VPN proof has one exit and one client");
   readWindow(inventory);
   return inventory;
 }
@@ -75,7 +75,7 @@ export function readWorkspaceServer(server) {
 
 export const proofUsername = (id) => `vpnproof-${id}`;
 
-/** The two proof servers with their accounts and the accounts each accepts as peers. */
+/** The two proof servers with their accounts; each accepts only the other as a peer. */
 export function proofServers(inventory) {
   const chosen = inventory.servers.filter((s) => s.vpn_proof);
   if (chosen.length === 0) throw new Error("inventory: no server has a vpn_proof role");
@@ -83,9 +83,9 @@ export function proofServers(inventory) {
   const of = (role) => {
     const s = chosen.find((c) => c.vpn_proof.role === role);
     const username = proofUsername(s.id);
-    return { ...s, ...s.vpn_proof, username, peers: [...all.filter((u) => u !== username), VPN_PROOF.macAccount] };
+    return { ...s, ...s.vpn_proof, username, peers: all.filter((u) => u !== username) };
   };
-  return { exit: of("exit"), relay: of("relay") };
+  return { exit: of("exit"), client: of("client") };
 }
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;

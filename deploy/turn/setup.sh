@@ -13,7 +13,8 @@
 #                                 the pre-deploy VPN proof's guest unit on a server whose entry has a
 #                                 vpn_proof role, or its removal (README.md "VPN proof"); the account's
 #                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown, the
-#                                 staging workspace from VPN_PROOF_SERVER (<host>:<port>)
+#                                 staging workspace from VPN_PROOF_SERVER (<host>:<port>), and the
+#                                 client's public test endpoints from VPN_PROOF_TARGETS (a,b,...)
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
 # A server whose entry says "webtransport": true also gets the edge (README.md "WebTransport edge"),
@@ -74,15 +75,21 @@ fetch_edge() { fetch_pinned wt-edge-release.json citadel-wt-edge; }
 # The VPN proof's files (render-vpn-proof.mjs), its scripts, and for an install its binary and
 # the account's password, which goes to the server through the login and is never printed.
 stage_proof() {
+  PROOF_ROLE="$(node -p 'require("./inventory.json").servers.find((s) => s.id === process.argv[1])?.vpn_proof?.role ?? ""' "$ID")"
+  [ -n "$PROOF_ROLE" ] || fail "$ID has no vpn_proof role in inventory.json"
   if [ -n "$REMOVE" ]; then
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --removal
+  elif [ "$PROOF_ROLE" = client ]; then
+    [ -n "${VPN_PROOF_TARGETS:-}" ] || fail "VPN_PROOF_TARGETS is not set to the public test endpoints' addresses (README.md \"VPN proof\")"
+    node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER" --targets "$VPN_PROOF_TARGETS"
   else
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
   fi
-  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
+  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-udp.py server/put.sh vpn-proof-release.json "$LOCAL/files/"
   if [ -z "$REMOVE" ]; then
     fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent
     fetch_pinned vpn-proof-release.json tun_profile_bench bench_
+    if [ "$PROOF_ROLE" = client ]; then fetch_pinned vpn-proof-release.json citadel-vpn-proof-helper helper_; fi
     if [ -z "$DRY_RUN" ]; then
       local name
       name="VPN_PROOF_PASSWORD_$(printf '%s' "$ID" | tr '[:lower:]' '[:upper:]')"

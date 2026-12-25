@@ -70,3 +70,16 @@ test("with the address set, the dry run goes on past the check", () => {
   const { r } = setupWith({ VPN_PROOF_SERVER: WORKSPACE }, false, "vpn-proof", "--dry-run");
   assert.doesNotMatch(r.stderr, /VPN_PROOF_SERVER/);
 });
+
+test("the client's install and dry run need the operator's targets, refused before anything is sent", () => {
+  for (const flags of [[], ["--dry-run"]]) {
+    const host = stubHost();
+    made.push(host.bin);
+    const env = { ...host.env(false), VPN_PROOF_SERVER: WORKSPACE };
+    delete env.VPN_PROOF_TARGETS;
+    const r = spawnSync("bash", [SETUP, "turn2", "vpn-proof", ...flags], { encoding: "utf8", env });
+    assert.equal(r.status, 1, flags.join());
+    assert.match(r.stderr, /VPN_PROOF_TARGETS is not set/);
+    assert.equal(host.asked(), "", flags.join());
+  }
+});
