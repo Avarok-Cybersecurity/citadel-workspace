@@ -11,11 +11,7 @@ use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use citadel_io::time::Instant;
-#[cfg(not(target_family = "wasm"))]
-use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use citadel_io::Mutex;
-#[cfg(not(target_family = "wasm"))]
-use citadel_types::proto::volunteer::frame::TUNNEL_HEADER_LEN;
 use citadel_types::proto::volunteer::frame::{classify, Framed};
 use citadel_types::proto::volunteer::TunnelEnd;
 use citadel_types::proto::volunteer::{
@@ -24,7 +20,7 @@ use citadel_types::proto::volunteer::{
 };
 use citadel_types::proto::{PathClasses, PathMeasurement};
 #[cfg(not(target_family = "wasm"))]
-use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
+use citadel_wire::udp_traversal::peer_relay::TunnelOutlet;
 
 use super::super::driver::DriverInput;
 use super::{HubLeg, VolunteerHub};
@@ -44,11 +40,17 @@ pub(crate) type SharedLeg = Arc<dyn LinkLeg>;
 
 type Legs = Arc<Mutex<HashMap<u64, SharedLeg>>>;
 
+#[cfg(not(target_family = "wasm"))]
+#[path = "hub_endpoint.rs"]
+mod endpoint;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use endpoint::OpenedEnd;
+
 pub(super) struct DataPlane {
-    node: Arc<Mutex<VolunteerNode<HubLeg>>>,
+    pub(super) node: Arc<Mutex<VolunteerNode<HubLeg>>>,
     legs: Legs,
     #[cfg(not(target_family = "wasm"))]
-    endpoints: Mutex<HashMap<TunnelEnd, UnboundedSender<Bytes>>>,
+    endpoints: Mutex<HashMap<TunnelEnd, endpoint::EndInbound>>,
     epoch: Instant,
 }
 
@@ -83,25 +85,6 @@ impl Leg for PlaneLeg {
     }
     fn send(&self, frame: Bytes) -> bool {
         Leg::send(&*self.0, frame)
-    }
-}
-
-/// An endpoint's way to its volunteer: whichever leg the pair has to it now.
-#[cfg(not(target_family = "wasm"))]
-#[derive(Debug)]
-struct ToVolunteer {
-    legs: Legs,
-    volunteer: u64,
-}
-
-#[cfg(not(target_family = "wasm"))]
-impl TunnelOutlet for ToVolunteer {
-    fn send(&self, frame: Bytes) -> std::io::Result<()> {
-        let leg = self.legs.lock().get(&self.volunteer).cloned();
-        match leg {
-            Some(leg) => TunnelOutlet::send(&*leg, frame),
-            None => Err(std::io::Error::from(std::io::ErrorKind::NotConnected)),
-        }
     }
 }
 
@@ -192,51 +175,6 @@ impl VolunteerHub {
             }
             other => log::trace!(target: "citadel", "Tunnel frame from {from} on {tid}: {other:?}"),
         }
-    }
-
-    /// Delivers a tunnel frame to the end this node holds as `(from, tid)`; `false` when it holds
-    /// none, and the frame is the plane's.
-    #[cfg(not(target_family = "wasm"))]
-    fn to_endpoint(&self, from: u64, tid: u32, frame: &Bytes) -> bool {
-        let end = TunnelEnd { peer: from, tid };
-        let inbound = self.plane.endpoints.lock().get(&end).cloned();
-        let Some(tx) = inbound else {
-            return false;
-        };
-        if tx.send(frame.slice(TUNNEL_HEADER_LEN..)).is_err() {
-            // The route over this end is gone (its socket dropped): the end is free again.
-            self.close_endpoint(from, tid);
-        }
-        true
-    }
-
-    /// Becomes the end `tid` of a tunnel `volunteer` forwards: the socket the pair's inner QUIC
-    /// connection runs over. `None` when this node's own table already uses that end.
-    #[cfg(not(target_family = "wasm"))]
-    pub(crate) fn open_endpoint(&self, volunteer: u64, tid: u32) -> Option<PeerRelaySocket> {
-        let end = TunnelEnd {
-            peer: volunteer,
-            tid,
-        };
-        if !self.plane.node.lock().plane_mut().table_mut().reserve(end) {
-            return None;
-        }
-        let (inbound, rx) = unbounded_channel();
-        let _ = self.plane.endpoints.lock().insert(end, inbound);
-        let outlet = Arc::new(ToVolunteer {
-            legs: self.plane.legs.clone(),
-            volunteer,
-        });
-        Some(PeerRelaySocket::new(tid, outlet, rx))
-    }
-
-    /// The tunnel ended: its frames are no longer this node's, and the end is free again.
-    #[cfg(not(target_family = "wasm"))]
-    pub(crate) fn close_endpoint(&self, volunteer: u64, tid: u32) {
-        self.plane.release_end(TunnelEnd {
-            peer: volunteer,
-            tid,
-        });
     }
 }
 

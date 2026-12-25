@@ -47,6 +47,7 @@ pub(crate) struct VolunteerSlot {
     /// The pair's volunteer link, set only when both ends are at the gate: a WebRTC route frames
     /// its datagrams and becomes the pair's leg only while one is here (`webrtc_path::candidate`).
     pub(crate) link: Mutex<Option<super::volunteer::link::VolunteerLink>>,
+    pub(crate) vpn: super::p2p_volunteer_vpn::VolunteerVpnState,
     origin: Instant,
 }
 
@@ -59,6 +60,7 @@ impl Default for VolunteerSlot {
             theirs: Mutex::new(None),
             carrying: Mutex::new(None),
             link: Mutex::new(None),
+            vpn: Default::default(),
             origin: Instant::now(),
         }
     }

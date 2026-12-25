@@ -91,6 +91,7 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
     let is_current = endpoint
         .and_then(|endpoint| endpoint.direct_p2p_remote.as_ref())
         .is_some_and(|remote| remote.route_id == route_id);
+    let cell = endpoint.map(|endpoint| endpoint.p2p_path.clone());
     if let Some(endpoint) = endpoint {
         if is_current {
             let quality = crate::proto::peer::p2p_path_quality::RouteQuality {
@@ -116,11 +117,17 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         }
     }
 
-    if is_current && facts.udp_mode == UdpMode::Enabled {
+    if let (true, UdpMode::Enabled, Some(cell)) = (is_current, facts.udp_mode, cell) {
+        let quic = udp_conn.metered(route_meter);
+        // A route through a volunteer carries VPN only on its own channel (`volunteer_vpn`).
+        let socket = match facts.volunteer_vpn {
+            Some(carrier) => carrier.attach(quic, &cell),
+            None => UdpSplittableTypes::Quic(quic),
+        };
         T::spawn_udp_socket_loader(
             sess.clone(),
             facts.v_conn,
-            UdpSplittableTypes::Quic(udp_conn.metered(route_meter)),
+            socket,
             facts.hole_punched_addr,
             facts.ticket,
             Some(route_id),

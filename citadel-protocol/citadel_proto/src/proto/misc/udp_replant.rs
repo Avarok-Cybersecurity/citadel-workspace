@@ -15,7 +15,7 @@
 use super::datagram_carriage::{DatagramCarriage, DatagramCarrier};
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::{DatagramCitadelSocket, UdpSplittableTypes};
-use super::udp_session_tasks::{listen_udp_port, udp_outbound_sender};
+use super::udp_session_tasks::{admitted, listen_udp_port, udp_outbound_sender};
 use crate::error::NetworkError;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::misc::datagram_backlog::DatagramBacklog;
@@ -59,6 +59,9 @@ pub(crate) fn carrier_of(socket: &UdpSplittableTypes) -> DatagramCarrier {
         UdpSplittableTypes::WebTransport(_) => DatagramCarrier::Link,
         #[cfg(not(target_family = "wasm"))]
         UdpSplittableTypes::Pair(_) => DatagramCarrier::OurRelay,
+        // A route through a volunteer: its path's class gates decide (`P2pPathCell::vpn_refusal`).
+        #[cfg(not(target_family = "wasm"))]
+        UdpSplittableTypes::Volunteer(_) => DatagramCarrier::Link,
         UdpSplittableTypes::WebRtc(_) => DatagramCarrier::Punched,
         UdpSplittableTypes::Stream(_) => DatagramCarrier::Stream,
     }
@@ -102,6 +105,7 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
             .map_err(|err| NetworkError::generic(err.to_string()))?;
         let (writer, reader) = socket.into_split();
         let ip = addr.receive_address.ip();
+        let reader = admitted(reader, carriage.clone());
         let listener = listen_udp_port(session, ip, local.port(), reader, accessor.clone());
         let (d, b) = (dropped.clone(), backlog.clone());
         let sender = udp_outbound_sender(&mut outbound, addr, writer, accessor.clone(), d, b);

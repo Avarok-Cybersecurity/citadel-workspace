@@ -5,6 +5,7 @@ use super::pair::PairDatagrams;
 use super::quic::QuicUdpSocketConnector;
 use super::raw::RawUdpSocketConnector;
 use super::stream_carried::StreamCarried;
+use super::volunteer::VolunteerDatagrams;
 use super::webrtc::RtcDatagrams;
 use super::webtransport::WtDatagrams;
 use super::{DatagramCitadelSocket, UdpSink, UdpStream};
@@ -25,6 +26,8 @@ pub enum UdpSplittableTypes {
     Pair(PairDatagrams),
     /// The reliable stream, while a heal has left a C2S channel no datagram transport.
     Stream(StreamCarried),
+    /// A route through a volunteer's tunnel: its inner connection, and its VPN channel.
+    Volunteer(VolunteerDatagrams),
 }
 
 /// Runs `$body` with `$socket` bound to whichever transport `$this` holds.
@@ -37,6 +40,7 @@ macro_rules! each {
             UdpSplittableTypes::WebTransport($socket) => $body,
             UdpSplittableTypes::Pair($socket) => $body,
             UdpSplittableTypes::Stream($socket) => $body,
+            UdpSplittableTypes::Volunteer($socket) => $body,
         }
     };
 }

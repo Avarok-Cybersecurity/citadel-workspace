@@ -79,6 +79,8 @@ pub(crate) mod volunteer_route_keep;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod volunteer_route_take;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod volunteer_vpn;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod volunteer_wants;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod wrap;
