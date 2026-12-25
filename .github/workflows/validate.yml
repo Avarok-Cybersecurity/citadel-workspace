@@ -2388,6 +2388,11 @@ jobs:
         run: cargo test -p citadel-workspace-server-kernel
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # The kernel's ~220 test binaries, linked again with the feature on below, filled the hosted
+      # runner's disk (ENOSPC, run 51767588852). The plain build's are spent once its step ran.
+      - name: Free the kernel's plain test binaries
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clean -p citadel-workspace-server-kernel
       # The VPN exit, its advertising and its relay choice are tested only with the feature on;
       # without this step those tests compile under clippy and never run.
       - name: Cargo Test - citadel-workspace-server-kernel (vpn)
