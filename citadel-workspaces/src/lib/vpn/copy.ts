@@ -134,7 +134,7 @@ export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
   Settings: 'VPN support could not put back your network settings. It keeps trying.',
   Route: 'VPN support could not put back a route. It keeps trying.',
   Dns: 'VPN support could not put back your DNS settings. It keeps trying.',
-  Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked. Restarting the computer clears them.',
+  Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
 };
 
 /** A refused request, said as what to do. */

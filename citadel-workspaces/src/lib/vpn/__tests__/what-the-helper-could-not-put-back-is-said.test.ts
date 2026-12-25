@@ -23,7 +23,8 @@ describe('what the helper could not put back', () => {
 
   it('only stuck firewall rules say the internet is still blocked', () => {
     expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Rules' } } }))?.sentence)
-      .toBe('VPN support could not remove its firewall rules, so the internet is still blocked. Restarting the computer clears them.');
+      .toBe('VPN support could not remove its firewall rules, so the internet is still blocked.');
+    expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Rules' } } }))?.sentence).not.toMatch(/[Rr]estart/);
     for (const at of STUCK.filter((s: VpnStuck): boolean => s !== 'Rules')) {
       expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at } } }))?.sentence).not.toMatch(/blocked/);
     }
