@@ -763,6 +763,9 @@ pub struct Connection<R: Ratchet> {
     pub(crate) handoff: reconnect::Handoff,
     /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
     pub(crate) hellos: negotiation::Hellos<R>,
+    /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
 }
 
 #[allow(dead_code)]
@@ -866,6 +869,8 @@ impl<R: Ratchet> Connection<R> {
             handoff: reconnect::Handoff::default(),
             // A new session says no roles until its account's choice is read (volunteer::apply).
             hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
+            #[cfg(feature = "vpn")]
+            vpn_taps: Default::default(),
         }
     }
 
@@ -904,6 +909,8 @@ impl<R: Ratchet> Connection<R> {
         remote: Option<PeerRemote<R>>,
         udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
     ) {
+        #[cfg(feature = "vpn")]
+        let udp_rx = udp_rx.map(|rx| vpn::tap_udp::tap_offer(&self.vpn_taps, peer_cid, rx));
         match self.peers.entry(peer_cid) {
             std::collections::hash_map::Entry::Occupied(mut entry) => {
                 let peer = entry.get_mut();
@@ -955,7 +962,7 @@ impl<R: Ratchet> Connection<R> {
         &mut self,
         peer_cid: u64,
         of: media::OfConnection,
-        channel: UdpChannel<R>,
+        #[cfg_attr(not(feature = "vpn"), allow(unused_mut))] mut channel: UdpChannel<R>,
     ) -> bool {
         let session_cid = self.session_cid();
         let Some(peer) = self.peers.get_mut(&peer_cid) else {
@@ -966,6 +973,8 @@ impl<R: Ratchet> Connection<R> {
         if !media::belongs(of, peer.instance) {
             return false;
         }
+        #[cfg(feature = "vpn")]
+        vpn::tap_udp::tap_channel(&self.vpn_taps, peer_cid, &mut channel);
         if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
             let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {

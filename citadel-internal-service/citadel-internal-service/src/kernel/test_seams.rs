@@ -99,3 +99,18 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         self
     }
 }
+
+#[cfg(feature = "vpn")]
+impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// The VPN datagrams waiting for a tunnel on session `cid`'s connection to `peer_cid`
+    /// (kernel/vpn/taps.rs), taken as a tunnel takes them.
+    pub fn take_vpn_datagrams_of(
+        &self,
+        cid: u64,
+        peer_cid: u64,
+    ) -> Option<citadel_sdk::prelude::VpnDatagrams> {
+        let sessions = self.server_connection_map.read();
+        let taken = sessions.get(&cid)?.vpn_taps.lock().follow(peer_cid);
+        taken.map(|(pair, _newer)| pair)
+    }
+}
