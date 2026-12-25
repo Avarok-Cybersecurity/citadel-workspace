@@ -33,6 +33,18 @@ fn hex32(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// A Linux executable's path by Linux rules on every host (the file is parsed wherever the tests
+/// run): absolute, no NUL, and in the one spelling `/proc/<pid>/exe` reports, with no empty, `.`
+/// or `..` component, so a path that could never match is refused rather than kept.
+fn linux_exe_path(value: &str) -> Option<PathBuf> {
+    let rest = value.strip_prefix('/')?;
+    let normal = !value.contains('\0')
+        && rest
+            .split('/')
+            .all(|c| !c.is_empty() && c != "." && c != "..");
+    normal.then(|| PathBuf::from(value))
+}
+
 /// Every line is a known key or a comment: an unknown key is an install that drifted, refused.
 pub fn parse(text: &str) -> Result<Callers, String> {
     let mut c = Callers::default();
@@ -46,9 +58,7 @@ pub fn parse(text: &str) -> Result<Callers, String> {
         let bad = || format!("line {n}: bad {key}");
         match key {
             "linux_user" => c.users.push(value.parse().map_err(|_| bad())?),
-            "linux_agent_path" if Path::new(value).is_absolute() => {
-                c.agent_paths.push(PathBuf::from(value))
-            }
+            "linux_agent_path" => c.agent_paths.push(linux_exe_path(value).ok_or_else(bad)?),
             "linux_agent_sha3_256" => c.agent_digests.push(hex32(value).ok_or_else(bad)?),
             "macos_requirement" if !value.is_empty() && c.requirement.is_none() => {
                 c.requirement = Some(value.to_owned())
@@ -134,6 +144,26 @@ mod tests {
             assert!(parse(bad).is_err(), "{bad}");
         }
         assert_eq!(parse("").unwrap(), Callers::default());
+    }
+
+    /// The file is judged the same on every host: a Linux path by Linux rules, whatever the
+    /// host's own `Path` thinks of it, and only in the one spelling the kernel reports.
+    #[test]
+    fn a_linux_path_is_judged_by_linux_rules_on_every_host() {
+        let c = parse("linux_agent_path=/usr/bin/citadel-agent").unwrap();
+        assert_eq!(c.agent_paths, vec![PathBuf::from("/usr/bin/citadel-agent")]);
+        for bad in [
+            "linux_agent_path=C:\\agent.exe",
+            "linux_agent_path=\\\\server\\agent",
+            "linux_agent_path=/usr/../tmp/agent",
+            "linux_agent_path=/usr/./bin/agent",
+            "linux_agent_path=/usr//bin/agent",
+            "linux_agent_path=/usr/bin/",
+            "linux_agent_path=/",
+            "linux_agent_path=/usr/bin/a\0b",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
         assert!(!admits_linux(
             &Callers::default(),
             0,
