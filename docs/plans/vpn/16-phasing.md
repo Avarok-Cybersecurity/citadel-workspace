@@ -10,8 +10,8 @@ machines and hand checks more than on typing.
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback. Chromium waits until it offers post-quantum key exchange in WebTransport ([15](15-webtransport-datagrams.md), section 15.7) | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 86 (73 to 98) | high: OS integration |
-| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths; connection records on an exit | about 49, in separate tracks, and two options the owner has yet to choose | medium to high |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 95 (82 to 107) | high: OS integration |
+| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks, and two options the owner has yet to choose | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
 The order is the owner's, decided on 2026-12-24: WebTransport datagrams were a phase-2 track in
@@ -42,7 +42,8 @@ change before phase 1 is sized, not after.
 | **Since.** Relays on a hosted workspace | whose relay a route is on, said by the end that allocated it; the gate that reads it; a route that fell to a third party's relay made again on ours; the hosted TURN rule; the wording | about 5, an estimate |
 | **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, and one value behind the word and the `Hello` bit | about 4, an estimate |
 | **Since.** A member's node as an advertised server | the five pieces under "Whom an exit serves" below | 3 to 4, an estimate |
-| | | **86** |
+| **Since.** Connection records | the owner's decision of 2026-12-25 to have them in this release: [19](19-connection-records.md), sized there by lane | about 9, an estimate |
+| | | **95** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
@@ -131,8 +132,7 @@ instead of inviting an admin to add a server ([10](10-ui-ux.md), section 10.9).
 
 Windows. The fallback for networks where no datagram path forms at all. Chains of relays, and a
 separate return path. Peers as exits.
-Phones. The tray row. Exits we operate. Per-app splitting. Connection records on an exit: this
-release's exits keep byte counts only ([07](07-exit.md), section 7.7).
+Phones. The tray row. Exits we operate. Per-app splitting.
 
 ## 16.4 Does it fit the next release?
 
@@ -166,7 +166,6 @@ changes on real connections before any device is opened.
 | Performance | offload defaults, more than one device queue on busy exits | 4 | phase 1's benchmark results |
 | A tunnel that outlasts its workspace server: healing for longer | a lost server link is healed for about a minute today, though the server holds the session for five. Healing for the five keeps every peer connection, tunnels included, through a server that is out of reach and still running. Not through a restart, which refuses the session at once. One policy value; it changes how long every session shows "Reconnecting", so it is a session decision, not a VPN one | about half a day | the owner's decision ([07](07-exit.md), section 7.11) |
 | A tunnel that outlasts its workspace server: a peer connection that outlives its session | the only thing that survives a server restart. SDK core work: the session owns its peer connections, their keys and their teardown. It changes what signing out and removing a member mean for a live pair, so it needs a security review | 10 to 15, an estimate | the owner's decision; a design in the SDK's own document |
-| Connection records on an exit | the operator's choice in decision 10: a record per connection tied to an account, kept for the days the operator chose in a store of the exit's own, with a way for its operator to read it | about 5, an estimate | a design for where they are kept and who may read them |
 
 Chains, a route per direction and the two transport tracks are relay-system and transport work.
 VPN gains from them without changing.

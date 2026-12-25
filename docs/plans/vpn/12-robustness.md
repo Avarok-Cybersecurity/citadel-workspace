@@ -91,6 +91,7 @@ should not have to guess when the internet returns.
 | The exit's queue per client | that client's own outbound datagram queue, 512 | drops the oldest. The exit never waits on one client |
 | VPN frames waiting for a volunteer's leg | the same outbound queue, 512 | drops the oldest; a frame goes on only while the leg is at most half full (08, section 8.1) |
 | An exit's byte counts | two days, in memory | a day is written to the log and forgotten (07, section 7.7) |
+| An exit's connection records | open connections up to the cap per client; on disk, the stated days and the stated size | at the cap the idle one is written early; at the size the exit stops serving (19, section 19.5) |
 | The exit's table | the pool's size, and a client limit | refuses with "full" |
 | Addresses kept for absent clients | one day | freed |
 | The fallback lane, phase 2 | a few dozen packets | drops the new one |
@@ -119,12 +120,14 @@ reason; each helper step, by its kind.
 A gate searches the VPN crates for log calls that take a `Packet` or an address type. The one
 line an exit logs about a member is a day's byte total for an account ([07](07-exit.md), section
 7.7): no address and no time of day. It stays in the exit's own log, and nothing we receive
-carries it.
+carries it. Connection records, where an operator turned them on, are written to files of their
+own on the exit and are not a log; no log line carries one ([19](19-connection-records.md)).
 
 **Who can see what:**
 
 - the person: the VPN section, and the agent's own log;
-- an exit's operator: a day's byte total per account, in the exit's log;
+- an exit's operator: a day's byte total per account, in the exit's log, and the connection
+  records if they turned them on;
 - a relay's owner: the tunnels they carry, as today;
 - us: the opt-in diagnostics that exist receive state changes and refusal reasons, never traffic.
 

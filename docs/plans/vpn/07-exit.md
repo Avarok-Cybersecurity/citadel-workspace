@@ -132,8 +132,8 @@ own (`UseVpn` and the advertised set, section 3.4).
 
 Traffic leaves from the operator's address. Whoever runs the exit is who a complaint reaches.
 
-- **An exit records byte counts per account, and nothing else.** No destinations, no times of
-  connections.
+- **By default an exit records byte counts per account, and nothing else.** No destinations, no
+  times of connections.
 - **What a count is.** The bytes the exit carried for an account in one UTC day, both directions
   together. It is counted in `exec`, where the limit is charged, and only for a packet the limit
   let pass. So a recorded byte is a carried byte, and every host that runs an exit keeps the
@@ -143,11 +143,10 @@ Traffic leaves from the operator's address. Whoever runs the exit is who a compl
   in memory, and nothing on disk. There is no store, no request and no admin view in this
   release: an operator reads the log, and how long a log is kept is theirs. A day's total shows
   which days an account used the exit, and nothing finer.
-- **Connection records are not in this release.** They would hold time, account, destination
-  address and port, and bytes, for a number of days the operator chooses. The start-up file
-  accepts `counts` and nothing else. The offer already has the word for them (`records`), so a
-  later exit can say it and today's client shows it before the switch is turned on: "This
-  server keeps a record of the sites you connect to for 30 days."
+- **Connection records are the operator's switch, off unless turned on.** One record for each
+  connection: its time, account, destination address and port, and bytes, kept for the days the
+  operator states and held by the operator alone. The offer and every grant say so, and a member
+  is shown it before the server is used. All of it is in [19](19-connection-records.md).
 - With counts alone, a complaint cannot be tied to a member. That trade is the operator's, and
   is said in the set-up text.
 - What the offer says is the operator's own statement. The UI words it that way.
