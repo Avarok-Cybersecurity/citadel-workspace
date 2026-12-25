@@ -162,6 +162,10 @@ struct Options {
     /// overrides it. Refused by an agent built without VPN.
     #[arg(long)]
     vpn_startup: Option<PathBuf>,
+    /// Instead of running the start-up file's account, deregister it from its server (it is
+    /// never registered first), then exit: 0 once the server confirmed, 1 with the reason if not.
+    #[arg(long)]
+    vpn_deregister: bool,
 }
 
 impl Options {

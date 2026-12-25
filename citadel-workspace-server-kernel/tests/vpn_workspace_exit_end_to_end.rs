@@ -16,8 +16,9 @@
 mod vpn_members;
 mod vpn_workspace_exit_support;
 
-use citadel_internal_service::vpn_startup::UnattendedVpn;
-use citadel_internal_service::vpn_startup::{Account, ClientRole, Peers, Role, Startup};
+use citadel_internal_service::vpn_startup::{
+    Account, ClientRole, Peers, Role, Startup, Then, UnattendedVpn,
+};
 use citadel_internal_service_test_common::stored_agent::{register_from_store, stored_agent};
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
 use citadel_sdk::citadel_negotiation::VpnRoles;
@@ -120,6 +121,8 @@ fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
         startup,
         password: password(MEMBER),
         egress,
+        then: Then::Run,
+        ended: std::sync::Arc::new(|_| {}),
     }
 }
 

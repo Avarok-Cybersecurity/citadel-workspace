@@ -9,11 +9,11 @@
 
 #[cfg(all(test, feature = "vpn"))]
 mod tests {
-    use crate::common::stored_agent::{register_from_store, stored_agent as agent};
+    use crate::common::unattended::{agent, cid_of, password, register, WAIT};
     use crate::common::{server_info_skip_cert_verification, setup_log, TestService};
     use bytes::BytesMut;
     use citadel_internal_service::vpn_startup::{
-        Account, ClientRole, MachineExit, Peers, Role, Startup, UnattendedVpn,
+        Account, ClientRole, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
     };
     use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
     use citadel_sdk::prelude::*;
@@ -21,33 +21,17 @@ mod tests {
     use citadel_sdk::vpn::Packet;
     use futures::{SinkExt, StreamExt};
     use std::error::Error;
-    use std::net::SocketAddr;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
     use std::time::Duration;
+    use tokio::sync::mpsc::unbounded_channel;
+    use tokio::task::JoinHandle;
     use uuid::Uuid;
 
-    const WAIT: Duration = Duration::from_secs(90);
     const CLIENT: &str = "unattended.client";
     const EXIT: &str = "unattended.exit";
 
-    fn password(username: &str) -> SecBuffer {
-        SecBuffer::from(format!("secret of {username}").into_bytes())
-    }
-
-    async fn register(
-        store: &Path,
-        server: SocketAddr,
-        username: &str,
-    ) -> Result<(), Box<dyn Error>> {
-        register_from_store(store, server, username, password(username)).await
-    }
-
-    fn startup(
-        username: &str,
-        server: SocketAddr,
-        accept: Vec<String>,
-        role: Role,
-    ) -> UnattendedVpn {
+    fn startup(username: &str, server: &str, accept: Vec<String>, role: Role) -> UnattendedVpn {
         let startup = Startup {
             account: Account {
                 server: server.to_string(),
@@ -61,16 +45,10 @@ mod tests {
         UnattendedVpn {
             startup,
             password: password(username),
-            egress: std::sync::Arc::new(MachineExit),
+            egress: Arc::new(MachineExit),
+            then: Then::Run,
+            ended: Arc::new(|_| {}),
         }
-    }
-
-    fn cid_of(service: &TestService, username: &str) -> Option<u64> {
-        let sessions = service.server_connection_map.read();
-        sessions
-            .iter()
-            .find(|(_, conn)| conn.username == username)
-            .map(|(cid, _)| *cid)
     }
 
     /// The pair `service`'s session `me` holds for its one peer connection, once it does.
@@ -98,20 +76,18 @@ mod tests {
         }
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn the_client_reaches_its_exit_by_itself_and_a_frame_crosses_each_way(
-    ) -> Result<(), Box<dyn Error>> {
-        setup_log();
-        let (server, server_addr) = server_info_skip_cert_verification::<StackedRatchet>();
-        tokio::task::spawn(server);
-        let stores = tempfile_dirs();
-        register(&stores.0, server_addr, CLIENT).await?;
-        register(&stores.1, server_addr, EXIT).await?;
-
-        let exit_file = startup(EXIT, server_addr, vec![CLIENT.into()], Role::RelayOnly);
-        let (_, exit, _exit_running) = agent(&stores.1, |s| s.with_vpn_startup(exit_file)).await?;
+    /// The client on `stores.0` naming the exit on `stores.1` and nothing else, as the proof's
+    /// files do: both reach each other through `server`, and a frame crosses each way.
+    async fn reach_and_carry(
+        server: &str,
+        (client_name, exit_name): (&str, &str),
+        stores: &(PathBuf, PathBuf),
+    ) -> Result<[JoinHandle<()>; 2], Box<dyn Error>> {
+        let accept = vec![client_name.to_string()];
+        let exit_file = startup(exit_name, server, accept, Role::RelayOnly);
+        let (_, exit, exit_running) = agent(&stores.1, |s| s.with_vpn_startup(exit_file)).await?;
         let client_role = Role::Client(ClientRole {
-            exit: EXIT.into(),
+            exit: exit_name.into(),
             choices: ClientChoices {
                 send_through: SendThrough::All,
                 local_network: false,
@@ -123,13 +99,14 @@ mod tests {
             // No helper here: the tunnel is not started, and the client's pair stays waiting.
             helper_socket: stores.0.join("no-helper.sock"),
         });
-        let client_file = startup(CLIENT, server_addr, vec![], client_role);
-        let (_, client, _client_running) =
+        let client_file = startup(client_name, server, vec![], client_role);
+        let (_, client, client_running) =
             agent(&stores.0, |s| s.with_vpn_startup(client_file)).await?;
 
-        let (mut exit_in, mut exit_out) = tokio::time::timeout(WAIT, pair_of(&exit, EXIT)).await?;
+        let (mut exit_in, mut exit_out) =
+            tokio::time::timeout(WAIT, pair_of(&exit, exit_name)).await?;
         let (mut client_in, mut client_out) =
-            tokio::time::timeout(WAIT, pair_of(&client, CLIENT)).await?;
+            tokio::time::timeout(WAIT, pair_of(&client, client_name)).await?;
 
         for (from, to, frame) in [
             (&mut client_out, &mut exit_in, "client to exit"),
@@ -148,10 +125,79 @@ mod tests {
             .await??;
             assert_eq!(&arrived.0[..], frame.as_bytes());
         }
+        Ok([client_running, exit_running])
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_client_reaches_its_exit_by_itself_and_a_frame_crosses_each_way(
+    ) -> Result<(), Box<dyn Error>> {
+        setup_log();
+        let (server, server_addr) = server_info_skip_cert_verification::<StackedRatchet>();
+        tokio::task::spawn(server);
+        let stores = tempfile_dirs();
+        register(&stores.0, server_addr, CLIENT).await?;
+        register(&stores.1, server_addr, EXIT).await?;
+        let _running = reach_and_carry(&server_addr.to_string(), (CLIENT, EXIT), &stores).await?;
         Ok(())
     }
 
-    fn tempfile_dirs() -> (std::path::PathBuf, std::path::PathBuf) {
+    /// The whole of the proof's life against a server this build did not make (an older one, or a
+    /// hosted workspace under `wrangler dev`): neither account exists, each is registered once,
+    /// the pair carries, each signs in again with the account it holds, and both are deregistered.
+    ///
+    /// ```text
+    /// CITADEL_VPN_PROOF_SERVER=ws://localhost:8827/acme cargo test --features vpn \
+    ///   --test integration a_server_of_another_build -- --ignored --nocapture
+    /// ```
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a Citadel server at CITADEL_VPN_PROOF_SERVER (host:port, or a ws:// URL)"]
+    async fn a_server_of_another_build_registers_carries_and_deregisters_both(
+    ) -> Result<(), Box<dyn Error>> {
+        setup_log();
+        let server = std::env::var("CITADEL_VPN_PROOF_SERVER")
+            .map_err(|_| "CITADEL_VPN_PROOF_SERVER must name the server")?;
+        let run = &Uuid::new_v4().to_string()[..8];
+        let (client, exit) = (format!("vpnproof-c-{run}"), format!("vpnproof-e-{run}"));
+        let stores = tempfile_dirs();
+        for round in ["registered", "held"] {
+            let running = reach_and_carry(&server, (&client, &exit), &stores).await?;
+            println!("CARRIED each way, both accounts {round}");
+            for agent in running {
+                agent.abort();
+                let _aborted = agent.await;
+            }
+        }
+        for (store, name) in [(&stores.0, &client), (&stores.1, &exit)] {
+            assert_eq!(deregisters(store, &server, name).await?, Ok(()), "{name}");
+            let again = deregisters(store, &server, name).await?;
+            assert!(again.is_err_and(|why| why.contains("holds no account")));
+            println!("DEREGISTERED {name}");
+        }
+        Ok(())
+    }
+
+    /// How the one-shot deregistration of `username` ended.
+    async fn deregisters(
+        store: &Path,
+        server: &str,
+        username: &str,
+    ) -> Result<Result<(), String>, Box<dyn Error>> {
+        let (ended_tx, mut ended) = unbounded_channel();
+        let file = UnattendedVpn {
+            then: Then::Deregister,
+            ended: Arc::new(move |result| {
+                let _ = ended_tx.send(result);
+            }),
+            ..startup(username, server, vec![], Role::RelayOnly)
+        };
+        let (_, _service, running) = agent(store, |s| s.with_vpn_startup(file)).await?;
+        let ended = tokio::time::timeout(WAIT, ended.recv()).await?;
+        running.abort();
+        let _aborted = running.await;
+        ended.ok_or_else(|| "the report was dropped".into())
+    }
+
+    fn tempfile_dirs() -> (PathBuf, PathBuf) {
         let base = std::env::temp_dir().join(format!("citadel-unattended-{}", Uuid::new_v4()));
         (base.join("client"), base.join("exit"))
     }

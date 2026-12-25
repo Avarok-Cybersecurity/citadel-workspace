@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { whySectionIsHidden, type SettingsStanding } from '@/lib/settings/sections';
 
 // An owner of a workspace with no plan (self-hosted, or a host with billing off): every permission, no billing.
-const OWNER_WITHOUT_A_PLAN: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: false };
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: true };
+const OWNER_WITHOUT_A_PLAN: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: false, agentHasVpn: false };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: true, agentHasVpn: false };
 
 describe('a section that is not shown says why, truthfully', () => {
   it('does not tell an administrator to wait for permissions they already have', () => {

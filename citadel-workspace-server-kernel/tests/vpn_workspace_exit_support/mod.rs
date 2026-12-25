@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use citadel_internal_service::vpn_startup::{
-    parse, ExitEgress, ExitRole, ReadyExit, Role, UnattendedVpn,
+    parse, ExitEgress, ExitRole, ReadyExit, Role, Then, UnattendedVpn,
 };
 use citadel_internal_service_test_common::TestService;
 use citadel_sdk::prelude::SecBuffer;
@@ -45,6 +45,8 @@ pub fn exit_file(
         startup,
         password: password(username),
         egress: Arc::new(egress),
+        then: Then::Run,
+        ended: Arc::new(|_| {}),
     }
 }
 
