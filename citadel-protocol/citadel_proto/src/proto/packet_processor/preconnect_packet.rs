@@ -27,21 +27,17 @@
 //! - `UdpHolePuncher`: Handles NAT traversal operations
 //! - `SessionManager`: Tracks active protocol sessions
 
+use crate::proto::misc::c2s_punch::FirstPunch;
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::peer::coordination::COORDINATION_WIRE;
 use crate::proto::session_map::{AdmissionTarget, SessionKey};
 use citadel_crypt::endpoint_crypto_container::AssociatedSecurityLevel;
 use citadel_crypt::ratchets::Ratchet;
-use netbeam::sync::RelativeNodeType;
 
 use crate::constants::HOLE_PUNCH_SYNC_TIME_MULTIPLIER;
 use crate::error::NetworkError;
 use crate::proto::misc::udp_internal_interface::{DatagramCitadelSocket, UdpSplittableTypes};
 use crate::proto::packet::packet_flags::payload_identifiers;
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
-use crate::proto::peer::hole_punch_compat_sink_stream::{
-    CompatStreamKey, ReliableOrderedCompatStream,
-};
 use crate::proto::state_container::StateContainerInner;
 use citadel_types::proto::{UdpMode, VirtualTargetType};
 
@@ -277,7 +273,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         }
                     }
                 }
-                let (stream, new_ratchet) = {
+                let punch = {
                     let mut state_container = inner_mut_state!(session.state_container);
                     if state_container.pre_connect_state.last_stage
                         == packet_flags::cmd::aux::do_preconnect::SYN_ACK
@@ -391,14 +387,12 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                             state_container.pre_connect_state.last_stage =
                                 packet_flags::cmd::aux::do_preconnect::SUCCESS;
 
-                            let stream = ReliableOrderedCompatStream::<R>::new(
+                            FirstPunch::new(
                                 to_primary_stream,
                                 &mut state_container,
-                                C2S_IDENTITY_CID,
-                                CompatStreamKey::Fixed(new_ratchet.clone()),
+                                new_ratchet,
                                 security_level,
-                            );
-                            (stream, new_ratchet)
+                            )
                         } else {
                             const REASON: &str =
                                 "Invalid SYN_ACK Packet received. Bad PSK or keys?";
@@ -411,21 +405,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                 };
 
                 {
-                    let stun_servers = session.stun_servers.clone();
-                    *inner_mut!(session.c2s_punch_ratchet) = Some(new_ratchet.clone());
-                    let udp = T::c2s_hole_punch(
-                        stream,
-                        new_ratchet.clone(),
-                        SecurityLevel::Standard,
-                        C2S_IDENTITY_CID,
-                        stun_servers,
-                        RelativeNodeType::Initiator,
-                        COORDINATION_WIRE,
-                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
-                    )
-                    .await
-                    .ok()
-                    .flatten();
+                    let udp = punch.run(session).await;
                     handle_success_as_receiver(
                         udp,
                         session,
@@ -439,7 +419,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                 log::trace!(target: "citadel", "RECV STAGE 0 PRE_CONNECT PACKET");
 
                 let session_cid = header.session_cid.get();
-                let (ratchet, stream) = {
+                let punch = {
                     let mut state_container = inner_mut_state!(session.state_container);
                     // At this point, the user's static-key identity has been verified. We can now check the online status to ensure no double-logins
                     let ratchet = return_if_none!(
@@ -479,14 +459,12 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                                 "Primary stream not loaded"
                             );
 
-                            let stream = ReliableOrderedCompatStream::<R>::new(
+                            FirstPunch::new(
                                 to_primary_stream,
                                 &mut state_container,
-                                C2S_IDENTITY_CID,
-                                CompatStreamKey::Fixed(ratchet.clone()),
+                                ratchet,
                                 security_level,
-                            );
-                            (ratchet, stream)
+                            )
                         } else {
                             const REASON: &str =
                                 "Invalid STAGE0 Packet received. Bad PSK, keys, or serialization?";
@@ -499,21 +477,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                 };
 
                 {
-                    let stun_servers = session.stun_servers.clone();
-                    *inner_mut!(session.c2s_punch_ratchet) = Some(ratchet.clone());
-                    let udp = T::c2s_hole_punch(
-                        stream,
-                        ratchet.clone(),
-                        SecurityLevel::Standard,
-                        C2S_IDENTITY_CID,
-                        stun_servers,
-                        RelativeNodeType::Receiver,
-                        COORDINATION_WIRE,
-                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
-                    )
-                    .await
-                    .ok()
-                    .flatten();
+                    let udp = punch.run(session).await;
 
                     if udp.is_some() {
                         handle_success_as_receiver(

@@ -99,24 +99,34 @@ impl PlatformOps for NativeIO {
         )))
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn c2s_hole_punch<R: Ratchet>(
+    fn c2s_punch_endpoint<R: Ratchet>(
         stream: ReliableOrderedCompatStream<R>,
+        node_type: RelativeNodeType,
+        wire: netbeam::sync::wire::WireRevision,
+    ) -> impl std::future::Future<Output = Option<NetworkEndpoint>> + ContextRequirements {
+        async move {
+            match NetworkEndpoint::register(node_type, stream, wire).await {
+                Ok(endpoint) => {
+                    log::trace!(target: "citadel", "{node_type:?} created for C2S hole punch");
+                    Some(endpoint)
+                }
+                Err(err) => {
+                    log::warn!(target: "citadel", "The C2S hole punch has no endpoint: {err}");
+                    None
+                }
+            }
+        }
+    }
+
+    fn c2s_hole_punch<R: Ratchet>(
+        endpoint: NetworkEndpoint,
         ratchet: R,
         security_level: SecurityLevel,
         target_cid: u64,
         stun_servers: citadel_wire::stun_servers::StunServers,
-        node_type: RelativeNodeType,
-        wire: netbeam::sync::wire::WireRevision,
         ipv6_head_start: std::time::Duration,
-    ) -> impl std::future::Future<Output = Result<Option<UdpSplittableTypes>, NetworkError>>
-           + ContextRequirements {
+    ) -> impl std::future::Future<Output = Option<UdpSplittableTypes>> + ContextRequirements {
         async move {
-            let endpoint = NetworkEndpoint::register(node_type, stream, wire)
-                .await
-                .map_err(|err| NetworkError::generic(err.to_string()))?;
-            log::trace!(target: "citadel", "{node_type:?} created for C2S hole punch");
-
             let config = generate_hole_punch_crypt_container(ratchet, security_level, target_cid);
 
             // The pre-connect has no stage deadline of its own.
@@ -126,16 +136,16 @@ impl PlatformOps for NativeIO {
                 .await
             {
                 Ok(socket) => {
-                    log::trace!(target: "citadel", "{node_type:?} finished NAT traversal");
+                    log::trace!(target: "citadel", "Finished NAT traversal for the C2S hole punch");
                     let send_addr = socket.addr.send_address;
-                    Ok(Some(UdpSplittableTypes::Raw(RawUdpSocketConnector::new(
+                    Some(UdpSplittableTypes::Raw(RawUdpSocketConnector::new(
                         socket.into_socket(),
                         send_addr,
-                    ))))
+                    )))
                 }
                 Err(err) => {
                     log::warn!(target: "citadel", "Hole punch attempt failed: {err}");
-                    Ok(None)
+                    None
                 }
             }
         }

@@ -41,12 +41,17 @@ use citadel_types::crypto::SecurityLevel;
 use netbeam::reliable_conn::{ConnAddr, ReliableOrderedStreamToTarget};
 use std::net::SocketAddr;
 use std::str::FromStr;
+use std::sync::{Arc, OnceLock};
 
 /// The ratchet a [`ReliableOrderedCompatStream`] seals its packets with. The receiver opens each
 /// packet with the version named in its header, looked up in its own toolset.
 pub(crate) enum CompatStreamKey<R: Ratchet> {
-    /// C2S, during pre-connect: the session's only ratchet.
-    Fixed(R),
+    /// C2S: the pre-connect's only ratchet, then the session's live crypto state once a punch
+    /// after a heal supplies it, for the reason a peer connection's is live.
+    C2s {
+        first: R,
+        live: Arc<OnceLock<PeerSessionCrypto<R>>>,
+    },
     /// P2P: the connection's live crypto state, sealing with its latest usable version. The
     /// coordination stream lives as long as the connection while the application's traffic
     /// rekeys it; a version pinned at creation leaves the receiver's window after
@@ -56,12 +61,16 @@ pub(crate) enum CompatStreamKey<R: Ratchet> {
 
 impl<R: Ratchet> CompatStreamKey<R> {
     fn current(&self) -> std::io::Result<R> {
-        match self {
-            Self::Fixed(ratchet) => Ok(ratchet.clone()),
-            Self::Live(crypto) => crypto
-                .get_ratchet(None)
-                .ok_or_else(|| generic_error("no usable ratchet for the hole-punch stream")),
-        }
+        let crypto = match self {
+            Self::C2s { first, live } => match live.get() {
+                None => return Ok(first.clone()),
+                Some(crypto) => crypto,
+            },
+            Self::Live(crypto) => crypto,
+        };
+        crypto
+            .get_ratchet(None)
+            .ok_or_else(|| generic_error("no usable ratchet for the hole-punch stream"))
     }
 }
 
