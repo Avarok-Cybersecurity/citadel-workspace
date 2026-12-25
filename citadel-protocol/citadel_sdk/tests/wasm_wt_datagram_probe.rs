@@ -1,17 +1,17 @@
-//! A browser's WebTransport against our post-quantum listener, in each browser engine.
+//! A browser's WebTransport against our post-quantum listener (`citadel_wire::pq_tls`), in each
+//! browser engine, each held to what it was measured to do (2026-12-25, Playwright 1.59):
 //!
-//! Every listener of ours admits post-quantum key exchange only (`citadel_wire::pq_tls`). A
-//! browser's WebTransport session offers classical groups alone (Chromium 147 offers X25519,
-//! P-256 and P-384 there, though its TCP TLS and plain HTTP/3 offer X25519MLKEM768), so:
+//! - Chromium (147) offers classical groups alone on WebTransport (X25519, P-256, P-384), though
+//!   its TCP TLS and plain HTTP/3 offer X25519MLKEM768. Its session is refused, promptly, and a
+//!   client with a WebTransport route and its server's WebSocket falls back to the WebSocket as
+//!   soon as WebTransport fails, not after its head start, with no datagram channel there (a
+//!   browser's WebSocket carries none).
+//! - WebKit (26.4) and Firefox (148) offer the hybrid. Their session is admitted, promptly, and
+//!   the client's datagram channel rides the session's own datagrams.
 //!
-//! - the session's handshake is refused, and promptly: the browser says so in well under a second;
-//! - a client with a WebTransport route and its server's WebSocket falls back to the WebSocket as
-//!   soon as WebTransport fails, not after its head start, and has no datagram channel there (a
-//!   browser's WebSocket carries none), so nothing rides the WebTransport session's datagrams.
-//!
-//! The day an engine offers the hybrid on WebTransport, the first test fails for that engine:
-//! that is the signal to measure its datagrams (`engine_takes_wt_datagrams`) before relying on
-//! them.
+//! The engine is read from `navigator.userAgent` by the SDK's own `engine_of`; an engine it does
+//! not name fails the tests rather than taking either arm. The day Chromium offers the hybrid on
+//! WebTransport, its arm fails: the signal that browsers' WebTransport can be turned on for it.
 //!
 //! The server is `wasm_test_server`; the page pins its certificate by the hash the script reads
 //! from it at build time (`CITADEL_WT_CERT_SHA256_HEX`). Run via `ci/wasm-wt-datagram-test.sh`.
@@ -33,14 +33,14 @@ const WEBSOCKET: &str = "ws://127.0.0.1:25522/";
 const WEBTRANSPORT: &str = "https://127.0.0.1:25524/";
 /// Test bound: how long the channel is awaited after connect.
 const UDP_WAIT: Duration = Duration::from_secs(15);
-/// Test bound, not a latency assertion: a refused handshake is answered at once, so a session that
-/// is still pending after this long was not refused.
-const REFUSED_WITHIN: Duration = Duration::from_secs(3);
+/// Test bound, not a latency assertion: a handshake on loopback is answered at once, either way, so
+/// a session still pending after this long was neither refused nor admitted.
+const ANSWERED_WITHIN: Duration = Duration::from_secs(3);
 /// WebTransport's head start over the WebSocket: far longer than the test allows, so the session
-/// can only be up within `FALLS_BACK_WITHIN` if the failed WebTransport handed over at once.
+/// can only be up within `SIGNED_IN_WITHIN` if the failed WebTransport handed over at once.
 const HEAD_START: Duration = Duration::from_secs(600);
-/// Test bound: connect, sign in and report the channel, over the WebSocket.
-const FALLS_BACK_WITHIN: Duration = Duration::from_secs(30);
+/// Test bound: connect, sign in and report the channel.
+const SIGNED_IN_WITHIN: Duration = Duration::from_secs(30);
 
 fn certificate_hash() -> [u8; 32] {
     // Read at build time, as a page has no environment; any other build of the tests runs none.
@@ -52,6 +52,28 @@ fn certificate_hash() -> [u8; 32] {
         *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("a hex hash");
     }
     hash
+}
+
+/// What this page's engine was measured to do with our listener.
+#[derive(Debug, PartialEq)]
+enum Arm {
+    /// Offers no post-quantum group on WebTransport: refused, and falls back to the WebSocket.
+    Refused,
+    /// Offers the hybrid: admitted, and its datagrams ride the session.
+    Admitted,
+}
+
+fn arm() -> Arm {
+    let agent = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
+        .and_then(|navigator| js_sys::Reflect::get(&navigator, &"userAgent".into()))
+        .ok()
+        .and_then(|agent| agent.as_string())
+        .expect("navigator.userAgent");
+    match engine_of(&agent) {
+        BrowserEngine::Chromium => Arm::Refused,
+        BrowserEngine::WebKit | BrowserEngine::Gecko => Arm::Admitted,
+        BrowserEngine::Other => panic!("no measured arm for this engine: {agent}"),
+    }
 }
 
 fn now_ms() -> f64 {
@@ -77,7 +99,7 @@ async fn raw_session() -> (Result<(), String>, f64) {
         .expect("ready")
         .unchecked_into::<js_sys::Promise>();
     let started = now_ms();
-    let bound = citadel_io::time::sleep(REFUSED_WITHIN);
+    let bound = citadel_io::time::sleep(ANSWERED_WITHIN);
     let outcome = futures::future::select(JsFuture::from(ready), Box::pin(bound)).await;
     let took = now_ms() - started;
     let result = match outcome {
@@ -142,43 +164,58 @@ async fn session_channel() -> (Option<(DatagramCarrier, u64)>, f64) {
         .with_webtransport_routes(routes)
         .build(kernel)
         .expect("build client");
-    let ran = citadel_io::time::timeout(FALLS_BACK_WITHIN, client).await;
+    let ran = citadel_io::time::timeout(SIGNED_IN_WITHIN, client).await;
     let took = now_ms() - started;
-    let ran = ran.expect("the session did not fall back to its WebSocket in time");
+    let ran = ran.expect("the session was not signed in in time");
     if let Err(err) = ran {
-        wasm_bindgen::throw_str(&format!("the session over its WebSocket failed: {err:?}"));
+        wasm_bindgen::throw_str(&format!("the session failed: {err:?}"));
     }
     let carrier = seen_rx.await.expect("the session reported its channel");
     (carrier, took)
 }
 
-/// Control: admit a classical group on the test server's WebTransport listener
-/// (`pq_tls::SHARED_LISTENER`) and the session becomes ready.
+/// Controls: admit X25519 on the test server's WebTransport listener (`pq_tls::SHARED_LISTENER`)
+/// and Chromium's session is admitted; drop X25519MLKEM768 from it and WebKit's and Firefox's are
+/// refused.
 #[wasm_bindgen_test]
-async fn a_browser_s_webtransport_is_refused_by_our_post_quantum_listener_at_once() {
+async fn a_browser_s_webtransport_is_answered_by_our_post_quantum_listener_as_its_engine_was_measured(
+) {
+    let arm = arm();
     let (result, took) = raw_session().await;
-    match result {
-        Ok(()) => panic!(
+    if let Err(why) = &result {
+        assert!(
+            !why.contains("still pending"),
+            "neither refused nor admitted within {ANSWERED_WITHIN:?}"
+        );
+    }
+    match (arm, result) {
+        (Arm::Refused, Ok(())) => panic!(
             "this browser's WebTransport now offers a post-quantum group of ours and was admitted: \
              browsers' WebTransport can be turned on for it (owner decision of 2026-12-25, PR #564), \
              so update this test and the plan's decision 11 rather than silencing it"
         ),
-        Err(why) => assert!(
-            !why.contains("still pending"),
-            "neither refused nor admitted within {REFUSED_WITHIN:?}"
-        ),
+        (Arm::Admitted, Err(why)) => {
+            panic!("this engine offered the hybrid when measured, and was refused now: {why}")
+        }
+        (Arm::Refused, Err(_)) | (Arm::Admitted, Ok(())) => {}
     }
-    assert!(took < REFUSED_WITHIN.as_millis() as f64, "took {took} ms");
+    assert!(took < ANSWERED_WITHIN.as_millis() as f64, "took {took} ms");
 }
 
-/// Control: make the race wait out the head start after WebTransport fails
-/// (`route_race::head_start_race`), and the session is not up in time.
+/// Controls: make the race wait out the head start after WebTransport fails
+/// (`route_race::head_start_race`) and Chromium's session is not up in time; take WebKit and Gecko
+/// off `WT_DATAGRAM_ENGINES` and theirs has no datagram channel on the session.
 #[wasm_bindgen_test]
-async fn a_refused_webtransport_hands_over_to_the_websocket_at_once() {
+async fn a_session_signs_in_at_once_and_its_datagrams_go_as_its_engine_was_measured() {
+    let arm = arm();
     let (carrier, took) = session_channel().await;
-    assert!(
-        took < FALLS_BACK_WITHIN.as_millis() as f64,
-        "took {took} ms"
-    );
-    assert_eq!(carrier, None, "a datagram channel over the WebSocket");
+    assert!(took < SIGNED_IN_WITHIN.as_millis() as f64, "took {took} ms");
+    match arm {
+        Arm::Refused => assert_eq!(carrier, None, "a datagram channel over the WebSocket"),
+        Arm::Admitted => assert_eq!(
+            carrier,
+            Some((DatagramCarrier::Link, 0)),
+            "the channel rides the WebTransport session's datagrams"
+        ),
+    }
 }
