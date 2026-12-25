@@ -184,6 +184,7 @@ pub(crate) async fn open_relayed_path(
             route,
             relay,
             renewal,
+            volunteer: None,
         })
     } else {
         let (relayed, nonce, allocators) = match signals.recv().await.at(Signalling)? {
@@ -266,6 +267,7 @@ pub(crate) async fn open_relayed_path(
             route,
             relay,
             renewal,
+            volunteer: None,
         })
     }
 }

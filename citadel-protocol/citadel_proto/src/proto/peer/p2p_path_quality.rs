@@ -100,6 +100,7 @@ impl PathQuality {
     }
 
     /// Every attach from now on.
+    #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
     pub(super) fn subscribe_attaches(&self) -> watch::Receiver<u64> {
         self.attaches.subscribe()
     }

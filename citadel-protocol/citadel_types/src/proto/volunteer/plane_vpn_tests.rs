@@ -112,3 +112,51 @@ fn vpn_frames_over_the_vpn_limit_are_dropped_and_counted_and_others_still_cross(
     };
     assert_eq!(plane.vpn_drops(), drops);
 }
+
+fn ordinary_frame(tid: u32, len: usize) -> BytesMut {
+    let mut out = Vec::new();
+    encode_tunnel(tid, &vec![0; len], &mut out);
+    BytesMut::from(&out[..])
+}
+
+fn big_vpn_frame(tid: u32, len: usize) -> BytesMut {
+    let mut out = Vec::new();
+    encode_tunnel_on(CHANNEL_TUNNEL_VPN, tid, &vec![0; len], &mut out);
+    BytesMut::from(&out[..])
+}
+
+/// Frames of `frame` sent until the plane refuses one as over the ordinary cap; how many crossed.
+fn until_over_cap(plane: &mut ForwardingPlane<Link>, frame: &BytesMut) -> usize {
+    (0..100_000)
+        .find(|_| plane.on_frame(1, frame.clone(), NOW) == PlaneOutcome::OverCap)
+        .expect("the ordinary cap is finite")
+}
+
+#[test]
+fn vpn_frames_cross_with_the_ordinary_limits_exhausted() {
+    let (mut plane, _c, tid) = rig();
+    plane.set_vpn_relay(true, VpnRelayLimits::UNLIMITED, NOW);
+    assert!(until_over_cap(&mut plane, &ordinary_frame(tid, 1200)) > 0);
+    assert_eq!(
+        plane.on_frame(1, big_vpn_frame(tid, 1200), NOW),
+        PlaneOutcome::Forwarded,
+        "a VPN frame is charged to the VPN limits alone"
+    );
+}
+
+#[test]
+fn a_vpn_download_does_not_shed_the_tunnels_chat() {
+    let (mut probe, _, probe_tid) = rig();
+    let budget = until_over_cap(&mut probe, &ordinary_frame(probe_tid, 1200));
+    let (mut plane, _c, tid) = rig();
+    plane.set_vpn_relay(true, VpnRelayLimits::UNLIMITED, NOW);
+    let vpn = big_vpn_frame(tid, 1200);
+    for _ in 0..budget * 2 {
+        assert_eq!(plane.on_frame(1, vpn.clone(), NOW), PlaneOutcome::Forwarded);
+    }
+    assert_eq!(
+        plane.on_frame(1, ordinary_frame(tid, 1200), NOW),
+        PlaneOutcome::Forwarded,
+        "the chat's shares are untouched by VPN bytes"
+    );
+}

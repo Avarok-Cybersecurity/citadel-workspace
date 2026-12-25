@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The gates a stamped plan gives when the admin's switch is `on`: VPN on Direct always, and on
-/// Turn only with the switch (what the server's policy function stamps, 08 §8.3).
+/// Turn and PeerRelay only with the switch (what the server's policy function stamps, 08 §8.3).
 pub(crate) fn gates(switch_on: bool) -> ClassGates {
     let classes = |vpn: bool| match vpn {
         true => PathClasses::of(&PathClass::EVERY),
@@ -28,6 +28,7 @@ pub(crate) fn gates(switch_on: bool) -> ClassGates {
         paths: vec![
             path(PathKind::Direct, classes(true)),
             path(PathKind::Turn, classes(switch_on)),
+            path(PathKind::PeerRelay, classes(switch_on)),
             path(PathKind::ServerRelay, classes(false)),
         ],
         forwarder: None,

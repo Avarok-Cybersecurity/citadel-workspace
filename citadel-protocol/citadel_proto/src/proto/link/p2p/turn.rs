@@ -141,6 +141,8 @@ pub(crate) struct RelayedPath {
     /// Whether this end's allocation is going away (`TurnAllocation::renewal`), when it
     /// allocated one.
     pub(crate) renewal: Option<Renewal>,
+    /// A route through a volunteer: its VPN carriage. `None` on TURN.
+    pub(crate) volunteer: Option<super::volunteer_vpn::VolunteerCarrier>,
 }
 
 /// An allocation's renewal state as it changes: `true` once it is going away.

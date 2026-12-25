@@ -123,7 +123,12 @@ impl<L: Leg> ForwardingPlane<L> {
         if let Err(drop) = admitted {
             return PlaneOutcome::VpnDropped(drop);
         }
-        match self.table.forward(from, frame.len(), now) {
+        // A frame is charged to its own class's limits: a VPN frame to the VPN gate's alone.
+        let forward = match vpn {
+            true => self.table.carry(from, frame.len(), now),
+            false => self.table.forward(from, frame.len(), now),
+        };
+        match forward {
             Forward::To(_) => {}
             Forward::OverCap => return PlaneOutcome::OverCap,
             Forward::Unknown => return PlaneOutcome::Unknown,

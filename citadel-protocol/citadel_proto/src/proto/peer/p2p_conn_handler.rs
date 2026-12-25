@@ -209,6 +209,7 @@ pub(crate) mod native_p2p {
             relay,
             renewal: None,
             volunteer: None, // a campaign's pair is unmanaged: never framed
+            volunteer_vpn: None,
         };
         let wrapped = wrap_p2p_stream(p2p_stream, session_cid, session, kernel_tx, facts)?;
         attach_p2p_stream(wrapped, Attach::Upgrade).map(drop)
