@@ -32,7 +32,7 @@ webrtc = ["citadel_proto/webrtc"]
 # VPN (docs/plans/vpn/09-build-flag.md): `citadel_sdk::vpn`, the pure `citadel_vpn` core, and on
 # native targets `citadel_tun` (the OS packet device on tun-rs, and a Linux exit's egress).
 # Off: the VPN vocabulary only (the tag, the roles in Hello, a relay that drops VPN traffic).
-vpn = ["citadel_proto/vpn", "dep:citadel_vpn", "dep:citadel_tun"]
+vpn = ["citadel_proto/vpn", "dep:citadel_vpn", "dep:citadel_tun", "dep:serde"]
 # Linux-only io_uring inbound UDP backend (no-op on other targets); see citadel_proto's feature.
 io-uring = ["citadel_proto/io-uring"]
 
@@ -89,6 +89,8 @@ anyhow = { workspace = true }
 bytes = { workspace = true }
 citadel_types = { workspace = true }
 citadel_vpn = { workspace = true, optional = true }
+# The exit section a host reads from its own configuration file (vpn::exit_config).
+serde = { workspace = true, features = ["derive"], optional = true }
 citadel_wire = { workspace = true }
 citadel_media = { workspace = true }
 
@@ -108,6 +110,7 @@ http-body-util = { workspace = true }
 embedded-semver = { workspace = true }
 # Real ML-DSA-65 identity keys for the signed P2P key-exchange test.
 ml-dsa = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 # relay_first_peer_channel cuts a direct path at the OS level

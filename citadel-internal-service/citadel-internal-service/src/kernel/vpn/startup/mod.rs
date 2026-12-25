@@ -9,9 +9,9 @@ mod raw;
 pub use super::unattended::UnattendedVpn;
 pub use password::{password, password_file_is_private, PasswordError};
 
-use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
-use citadel_sdk::vpn::citadel_vpn::{ClientChoices, ExitRules, Records};
-use citadel_sdk::vpn::os::Performance;
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_sdk::vpn::citadel_vpn::ClientChoices;
+pub use citadel_sdk::vpn::exit_config::{ExitConfigError, ExitRole};
 use std::path::PathBuf;
 
 /// The only version this agent reads.
@@ -49,20 +49,9 @@ pub struct ClientRole {
     /// The exit's username: a peer this account is registered to.
     pub exit: String,
     pub choices: ClientChoices,
+    pub profile: VpnProfile,
+    pub path: VpnPath,
     pub helper_socket: PathBuf,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExitRole {
-    pub label: String,
-    pub region: Option<String>,
-    pub device: String,
-    pub uplink: String,
-    pub rules: ExitRules,
-    pub limit: ResourceLimit<Bound<u32>>,
-    pub records: Records,
-    pub profile: Performance,
-    pub nft: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +69,9 @@ pub enum StartupError {
         key: &'static str,
         why: String,
     },
+    /// A value of `[exit]` that cannot be used (the SDK's exit section, shared with the
+    /// workspace server).
+    Exit(ExitConfigError),
     /// No `[client]`, `[exit]` or `[relay]`; or both `[client]` and `[exit]`.
     Roles(&'static str),
 }
@@ -94,6 +86,7 @@ impl std::fmt::Display for StartupError {
             ),
             Self::Retired { key, why } => write!(f, "`{key}` is no longer read: {why}"),
             Self::Invalid { key, why } => write!(f, "`{key}` in the VPN start-up file: {why}"),
+            Self::Exit(e) => write!(f, "`exit.{}` in the VPN start-up file: {}", e.key, e.why),
             Self::Roles(why) => write!(f, "the VPN start-up file {why}"),
         }
     }

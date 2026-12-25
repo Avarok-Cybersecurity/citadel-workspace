@@ -70,9 +70,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use citadel_io::tokio;
     use crate::vpn::exec_tests::offer;
     use crate::vpn::mem::{MemSink, Source};
+    use citadel_io::tokio;
     use citadel_tun::{Sysctl, V6Probe};
     use citadel_vpn::{IpNet, MasqueradePorts};
 

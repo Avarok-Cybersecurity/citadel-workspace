@@ -26,4 +26,5 @@ bandwidth_kbps_total = 300000
 bandwidth_kbps_per_peer = "unlimited"
 records = "counts"
 profile = "balanced"
+offload = "off"
 nft = "/usr/sbin/nft"

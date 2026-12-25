@@ -50,6 +50,8 @@ exit = ${JSON.stringify(entry.exitUsername)}
 send_through = ${list(routes)}
 local_network = false
 on_agent_gone = "restore"
+profile = ${JSON.stringify(VPN_PROOF.profile)}
+path = ${JSON.stringify(VPN_PROOF.clientPath)}
 helper_socket = ${JSON.stringify(VPN_PROOF.helper.socket)}
 `;
   }
@@ -70,7 +72,8 @@ masquerade_ports = "${VPN_PROOF.natMin}-${VPN_PROOF.natMax}"
 bandwidth_kbps_total = ${VPN_PROOF.exitKbps}
 bandwidth_kbps_per_peer = "unlimited"
 records = "counts"
-profile = ${JSON.stringify(VPN_PROOF.exitProfile)}
+profile = ${JSON.stringify(VPN_PROOF.profile)}
+offload = ${JSON.stringify(VPN_PROOF.exitOffload)}
 nft = ${JSON.stringify(NFT)}
 `;
 }

@@ -25,6 +25,7 @@ test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the
     'resolvers = ["9.9.9.9", "2620:fe::fe"]',
     "block_private_destinations = true",
     "bandwidth_kbps_total = 300000",
+    'offload = "off"',
     'nft = "/usr/sbin/nft"',
   ]) assert.ok(t.split("\n").includes(line), line);
   assert.doesNotMatch(t, /\[relay\]|\[client\]/);

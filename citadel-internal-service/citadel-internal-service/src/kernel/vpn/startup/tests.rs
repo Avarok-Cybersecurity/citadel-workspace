@@ -2,7 +2,10 @@
 //! to what it renders), and each refusal against one changed line of them.
 
 use super::*;
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_sdk::prelude::volunteer_relay::Bound;
 use citadel_sdk::vpn::citadel_vpn::{IpNet, MasqueradePorts, OnAgentGone, SendThrough};
+use citadel_sdk::vpn::os::{Offload, Performance};
 
 const EXIT: &str = include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit.toml");
 const CLIENT: &str =
@@ -43,6 +46,7 @@ fn the_exit_the_renderer_writes_is_read_whole() {
     assert_eq!(exit.limit.total, Bound::AtMost(300_000));
     assert_eq!(exit.limit.per_peer, Bound::Unlimited);
     assert_eq!(exit.profile, Performance::Balanced);
+    assert_eq!(exit.offload, Offload::Off);
 }
 
 #[test]
@@ -53,6 +57,8 @@ fn the_client_the_renderer_writes_is_read_whole() {
     };
     assert_eq!(client.exit, "vpnproof-turn1");
     assert_eq!(client.choices.on_agent_gone, OnAgentGone::Restore);
+    assert_eq!(client.profile, VpnProfile::Balanced);
+    assert_eq!(client.path, VpnPath::Automatic);
     assert!(!client.choices.local_network);
     let SendThrough::OnlyNetworks(nets) = client.choices.send_through else {
         panic!("everything sent")
@@ -149,7 +155,9 @@ fn each_value_that_parses_but_cannot_be_used_is_refused_by_name() {
         assert!(
             matches!(
                 refused,
-                Err(StartupError::Invalid { .. } | StartupError::Version(2))
+                Err(StartupError::Invalid { .. }
+                    | StartupError::Exit(_)
+                    | StartupError::Version(2))
             ),
             "{to}: {refused:?}"
         );

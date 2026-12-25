@@ -20,6 +20,8 @@ exit = "vpnproof-turn1"
 send_through = ["9.9.9.9/32", "2620:fe::fe/128", "149.112.112.112/32", "2620:fe::9/128"]
 local_network = false
 on_agent_gone = "restore"
+profile = "balanced"
+path = "automatic"
 helper_socket = "${VPN_PROOF.helper.socket}"
 `);
   assert.match(t, /^accept = \["vpnproof-turn1"\]$/m);

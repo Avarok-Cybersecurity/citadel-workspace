@@ -7,6 +7,8 @@ mod ended;
 mod exec;
 #[cfg(unix)]
 mod exit;
+#[cfg(not(target_family = "wasm"))]
+pub mod exit_config;
 mod heal;
 mod link;
 mod read;
