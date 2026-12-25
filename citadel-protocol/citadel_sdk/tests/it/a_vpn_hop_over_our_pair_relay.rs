@@ -98,12 +98,12 @@ mod tests {
         (ends, (handle, first))
     }
 
-    /// Two peers over the server relay, each given its VPN ends on a pair under `policy`; what
-    /// `body` returns runs until both are done.
+    /// Two peers over the server relay, each given its VPN ends on a pair under `policy`; the task
+    /// `body` may leave running (the exit's echo) runs until both are done.
     async fn pair<F, Fut>(policy: PolicySource, life: (u64, u64), body: F)
     where
         F: Fn(usize, HealingEnds<StackedRatchet>) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = tokio::task::JoinHandle<()>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<tokio::task::JoinHandle<()>>> + Send + 'static,
     {
         let seats = on_test_relay();
         let body = Arc::new(body);
@@ -113,7 +113,9 @@ mod tests {
                 let (ends, held) = vpn_ends(&mut conn, seats, policy, life).await;
                 let running = body(me, ends).await;
                 wait_for_peers().await;
-                running.abort();
+                if let Some(running) = running {
+                    running.abort();
+                }
                 drop(held);
             })
         });
@@ -157,10 +159,10 @@ mod tests {
         pair(policy(true), (600, 480), |me, mut ends| async move {
             assert!(ends.1.budget().is_ok(), "peer {me}");
             if me != CLIENT {
-                return echo(ends);
+                return Some(echo(ends));
             }
             assert!(echoes(&mut ends, b"over our relay").await, "no VPN echo");
-            tokio::spawn(async {})
+            None
         })
         .await;
     }
@@ -171,7 +173,7 @@ mod tests {
             assert_eq!(ends.1.budget(), Err(CLOSED), "peer {me}");
             let sent = ends.1.send(Packet(BytesMut::from(&b"anyway"[..]))).await;
             assert!(sent.is_err(), "peer {me}: a refused path took a VPN frame");
-            tokio::spawn(async {})
+            None
         })
         .await;
     }
@@ -185,7 +187,7 @@ mod tests {
             let flip = flip.clone();
             async move {
                 if me != CLIENT {
-                    return echo(ends);
+                    return Some(echo(ends));
                 }
                 assert!(echoes(&mut ends, b"before").await, "no VPN echo before");
                 *flip.lock().unwrap() = policy(false).lock().unwrap().take();
@@ -199,7 +201,7 @@ mod tests {
                     Err(Ended::PathRefused(refusal)) => assert_eq!(refusal, CLOSED),
                     other => panic!("the tunnel did not end as refused: {other:?}"),
                 }
-                tokio::spawn(async {})
+                None
             }
         })
         .await;

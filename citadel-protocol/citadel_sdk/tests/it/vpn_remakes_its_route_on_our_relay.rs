@@ -42,7 +42,8 @@ mod tests {
         path: PathKind::Turn,
     });
 
-    /// Direct disabled, so the pair takes TURN; the admin's switch lets TURN carry VPN.
+    /// Direct disabled, so the pair takes TURN; the admin's switch (`ServerVpnPolicy`, set on the
+    /// workspace node) lets TURN carry VPN.
     fn policy() -> PathPolicy {
         let rules = PathKind::ALL
             .into_iter()
@@ -51,10 +52,7 @@ mod tests {
                 enabled: kind != PathKind::Direct,
                 attempt_timeout: Duration::from_secs(30),
                 cost_weight: 1,
-                classes: match kind == PathKind::Turn {
-                    true => PathClasses::of(&PathClass::EVERY),
-                    false => PathClasses::ALL,
-                },
+                classes: PathClasses::of(&PathClass::EVERY),
             })
             .collect();
         PathPolicy::new(rules, PathClasses::NONE).unwrap()
@@ -83,6 +81,7 @@ mod tests {
         let relay = TurnRelayConfig::new(servers, TurnPolicy::RelayOnly);
         let workspace = server_test_node(EmptyKernel::<StackedRatchet>::default(), |b| {
             let _ = b.with_path_policy(policy());
+            b.vpn_policy().allow_through_relays(true);
         });
         let up = ours.clone();
         run_pair_built(
