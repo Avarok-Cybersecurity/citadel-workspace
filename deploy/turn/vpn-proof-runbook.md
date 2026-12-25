@@ -56,7 +56,7 @@ targets, or a failing TURN check, and the watch removes the proof from both host
 | 4, 5 | the one-relay hop and the relay switched off | not on these hosts: CI's (below) |
 | 6 | the benchmarks, below | every cell recorded; the watch's probes green between runs |
 | 7 | chaos: `./vpn-proof-run.sh unit $RUN turn1 restart`, then `turn2`; on turn2 `systemctl kill citadel-vpn-proof` (the agent gone: on_agent_gone = restore) and `systemctl restart citadel-vpn-proof-helper` | each ends as `docs/plans/vpn/12` says, and after each the watch's scope check is green again or has stopped the run |
-| 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed the client then the exit, and **the before/after comparison of both hosts is empty**, routes and DNS included; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
+| 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed the client then the exit (each deregistering its staging account once its agent stopped, before its store went; a refused deregister fails the removal by name after the host is clean), and **the before/after comparison of both hosts is empty**, routes and DNS included; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
 
 **2a's negative controls**, on the exit, each put back before going on and the step repeated
 green afterwards (`$RUN/controls.log` keeps when):

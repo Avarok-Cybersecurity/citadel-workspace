@@ -35,6 +35,7 @@ exit 0`,
   cat) [ "$STUB_PRESENT" = yes ] && exit 0; exit 1 ;;
   list-timers) exit 0 ;;
   is-active) exit 1 ;;
+  daemon-reload) exit 0 ;;
   *) mutation ;;
 esac`,
   // setup.sh's release download: anything past the guard ends here.

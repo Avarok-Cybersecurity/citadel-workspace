@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { VPN_PROOF } from "./limits.mjs";
 import { readInventory } from "./render.mjs";
-import { ETC, helperUnit, PASSWORD_CREDENTIAL, unit } from "./render-vpn-proof-units.mjs";
+import { deregisterUnit, ETC, helperUnit, PASSWORD_CREDENTIAL, unit } from "./render-vpn-proof-units.mjs";
 import { proofServers, readVpnProof, readWorkspaceServer } from "./vpn-proof-inventory.mjs";
 import { sendThrough } from "./vpn-proof-targets.mjs";
 import { AGENT_TABLE, proofTable, turnRules, V6_GUARD_TABLE, v6ForwardOnlyTunnel } from "./vpn-proof-nft.mjs";
@@ -84,6 +84,8 @@ ROLE=${entry.role}
 DEVICE=${VPN_PROOF.device}
 UPLINK=${entry.uplink}
 UNIT=${VPN_PROOF.unit}
+DEREGISTER_UNIT=${VPN_PROOF.deregisterUnit}
+ACCOUNT=${entry.username}
 USER_NAME=${VPN_PROOF.user}
 BINARY=${VPN_PROOF.binary}
 ETC=${ETC}
@@ -123,6 +125,7 @@ export function renderVpnProof(inventory, id, { workspaceServer, targets }) {
   return {
     "vpn-proof.toml": startupToml(entry, workspaceServer, routes),
     [`${VPN_PROOF.unit}.service`]: unit(entry),
+    [`${VPN_PROOF.deregisterUnit}.service`]: deregisterUnit(entry),
     ...(client ? { [`${VPN_PROOF.helper.unit}.service`]: helperUnit(entry), "vpn-proof-targets.txt": lines(routes.map((r) => r.split("/")[0])), "vpn-proof-keep.txt": lines(valid.servers.flatMap((s) => [s.ipv4, s.ipv6])) } : {}),
     "vpn-proof.env": installEnv(entry),
     "vpn-proof.nft": proofTable(entry, valid.servers),

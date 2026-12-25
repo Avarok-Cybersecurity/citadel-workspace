@@ -68,6 +68,9 @@ export const WT = {
 export const VPN_PROOF = {
   user: "citadel-vpn-proof",
   unit: "citadel-vpn-proof",
+  // Teardown's one run of the agent that deregisters its staging account, and how long it may take.
+  deregisterUnit: "citadel-vpn-proof-deregister",
+  deregisterSeconds: 120,
   binary: "/usr/local/bin/citadel-vpn-proof-agent",
   lib: "/usr/local/lib/citadel-vpn-proof",
   recordDir: "/var/lib/citadel-vpn-proof-setup",
