@@ -73,6 +73,8 @@ already uses.
 | Paused | Paused 4:12 | "VPN and blocking are paused." | Resume now |
 | The server left the list | Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
+| Access removed | Blocked | "{workspace} no longer gives your role VPN access." Reconnecting would not help, so nothing is retried | Turn VPN off |
+| The server could not check access | Reconnecting… | "{server} could not check your access right now." | Turn VPN off |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
 | The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |

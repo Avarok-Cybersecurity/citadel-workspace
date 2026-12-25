@@ -44,6 +44,7 @@ admins choose which servers are advertised. A person chooses which people to tru
 | 23 | **A relay owner carries more than they agreed** | the drop check; their own limits; a sender that leaves the tag off is held to the ordinary relay's limits and consent, which the owner did give | |
 | 24 | **Logs reveal where people go** | [12](12-robustness.md), section 12.5: no destination, address or name is ever logged | |
 | 25 | **A block nobody can lift**: the helper blocks the machine and nothing can stop it | the hold is bounded by a clock no greeting restarts; a failed undo never adds a block; a stop is honoured in every version ([12](12-robustness.md), section 12.3) | if the helper cannot remove its own rules, they stay until it can or the machine restarts |
+| 26 | **A member uses an exit without the permission, or after losing it** | an exit serves only accounts that hold *Use VPN*: the server reads its own roles; a member's exit asks its server before the first grant and every five minutes, and a no ends the stream at once ([07](07-exit.md), section 7.10) | up to five minutes after a revocation on a member's exit, or an hour if that exit cannot reach its server; a server a person offers to people they name is that person's own choice |
 
 ## 11.3 The helper
 
