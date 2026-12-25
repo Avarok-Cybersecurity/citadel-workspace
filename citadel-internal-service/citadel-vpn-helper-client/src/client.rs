@@ -152,6 +152,16 @@ impl HelperClient {
         }
     }
 
+    /// Ends the tunnel and blocks for as long as this connection is open: keep the client, and
+    /// `apply` or `stop` with it. Dropping it is the agent going away.
+    pub fn hold(&mut self) -> Result<(), HelperError> {
+        self.send(&Request::Hold)?;
+        match self.answer()? {
+            (Response::Held, _) => Ok(()),
+            (other, _) => Err(unexpected(other)),
+        }
+    }
+
     /// The next notice. A read timeout is `Unreachable` with `WouldBlock`/`TimedOut`.
     pub fn next_notice(&mut self) -> Result<Notice, HelperError> {
         if !self.queued.is_empty() {
@@ -203,53 +213,5 @@ fn refused(r: Refusal) -> HelperError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_unfinished_restore_is_its_own_error_whatever_was_asked() {
-        let stuck = Refusal::RecoveryFailed { at: Stuck::Rules };
-        assert!(matches!(
-            refused(stuck.clone()),
-            HelperError::RecoveryFailed { at: Stuck::Rules }
-        ));
-        assert!(matches!(
-            unexpected(Response::Refused(stuck)),
-            HelperError::RecoveryFailed { at: Stuck::Rules }
-        ));
-        assert!(matches!(
-            refused(Refusal::Busy),
-            HelperError::Refused(Refusal::Busy)
-        ));
-    }
-
-    #[test]
-    fn a_held_helper_is_busy_not_missing() {
-        assert_eq!(
-            status_of(HelperError::Refused(Refusal::Busy)),
-            HelperStatus::Busy
-        );
-        assert_eq!(
-            status_of(HelperError::RecoveryFailed { at: Stuck::Dns }),
-            HelperStatus::RecoveryFailed { at: Stuck::Dns }
-        );
-        let update = HelperError::NeedsUpdate {
-            helper: 2,
-            agent: 1,
-        };
-        assert_eq!(
-            status_of(update),
-            HelperStatus::NeedsUpdate {
-                helper: 2,
-                agent: 1
-            }
-        );
-        for missing in [
-            HelperError::Refused(Refusal::NotGreeted),
-            HelperError::NoDevice,
-            HelperError::Unreachable(io::Error::from(io::ErrorKind::NotFound)),
-        ] {
-            assert_eq!(status_of(missing), HelperStatus::Missing);
-        }
-    }
-}
+#[path = "client_tests.rs"]
+mod tests;

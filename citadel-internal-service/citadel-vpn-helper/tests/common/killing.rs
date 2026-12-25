@@ -9,7 +9,7 @@ use std::net::IpAddr;
 use std::rc::Rc;
 
 use citadel_vpn_helper::core::journal::{DnsBefore, Journal};
-use citadel_vpn_helper::core::route::{Gateways, Route};
+use citadel_vpn_helper::core::route::{Gateways, Route, Row};
 use citadel_vpn_helper::core::rules::Rules;
 use citadel_vpn_helper::ports::{JournalStore, Opened, Os};
 
@@ -75,6 +75,9 @@ impl<O: Os> Os for Killing<O> {
     }
     fn gateways(&mut self) -> io::Result<Gateways> {
         self.os.gateways()
+    }
+    fn routes(&mut self) -> io::Result<Vec<Row>> {
+        self.os.routes()
     }
     fn read_dns(&mut self, d: &str) -> io::Result<DnsBefore> {
         self.os.read_dns(d)

@@ -6,6 +6,10 @@
 
 pub mod child;
 pub mod killing;
+pub mod lan;
+#[cfg(target_os = "linux")]
+pub mod lan_child;
+pub mod split;
 
 /// A helper process this test started, ended however the test ends (a failed assertion included),
 /// so no helper outlives its test.

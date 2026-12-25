@@ -92,3 +92,36 @@ fn stop_is_honoured_after_another_version_or_no_greeting_at_all() {
         assert!(world.journal.borrow().is_none(), "{greeting:?}");
     }
 }
+
+#[test]
+fn turning_it_off_ends_a_block_that_was_asked_for() {
+    let world = World::new();
+    let clean = world.machine.borrow().clone();
+    let mut s = service(&world);
+    s.handle(hello(HELPER_PROTOCOL), false, 900);
+    let restores = Request::Apply(apply(plan_with(OnAgentGone::Restore, false)));
+    drop(s.handle(restores, true, 900));
+    s.handle(Request::Hold, true, 1000);
+    s.agent_gone(1001);
+    // The agent let go, so the person's "off" comes on a connection of its own.
+    assert_eq!(
+        s.handle(Request::Stop, false, 1010).response,
+        Response::Stopped
+    );
+    assert_eq!(*world.machine.borrow(), clean);
+}
+
+#[test]
+fn with_nothing_up_or_no_greeting_there_is_nothing_to_hold() {
+    let world = World::new();
+    let mut s = service(&world);
+    let refused = |r| Response::Refused(r);
+    assert_eq!(
+        s.handle(Request::Hold, false, 900).response,
+        refused(Refusal::NotGreeted)
+    );
+    assert_eq!(
+        s.handle(Request::Hold, true, 900).response,
+        refused(Refusal::NothingToHold)
+    );
+}

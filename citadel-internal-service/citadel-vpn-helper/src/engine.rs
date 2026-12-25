@@ -6,11 +6,14 @@
 use std::io;
 use std::time::Duration;
 
+use citadel_vpn::IpNet;
 use citadel_vpn_helper_client::wire::Stuck;
 
 use crate::core::journal::{Journal, State};
 use crate::core::recovery::{recovery, Recovery};
+use crate::core::route::{Gateways, Row};
 use crate::core::rules::Rules;
+use crate::engine_hold::OUTSIDE;
 pub use crate::engine_undo::Unrestored;
 use crate::ports::{JournalStore, Os};
 
@@ -20,6 +23,12 @@ pub struct Engine<O: Os, J: JournalStore> {
     pub(crate) journal: Option<Journal>,
     /// What the last restore could not undo; nothing new is applied until a try clears it.
     pub(crate) stuck: Option<Stuck>,
+    /// The tunnel routes added for the network the machine is on, beside the Plan's.
+    pub(crate) covers: Vec<IpNet>,
+    /// The machine's routes at the last look.
+    pub(crate) seen: Option<(Gateways, Vec<Row>)>,
+    /// The last look found nothing left to put right.
+    pub(crate) settled: bool,
 }
 
 /// The device, now in force, for the agent.
@@ -35,6 +44,9 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             store,
             journal: None,
             stuck: None,
+            covers: Vec::new(),
+            seen: None,
+            settled: false,
         }
     }
 
@@ -68,7 +80,12 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             }
             Recovery::Restore => {
                 self.journal = loaded.ok().flatten();
-                self.restore().map(|_| None)
+                let let_out = matches!(&self.journal, Some(j) if matches!(j.state, State::Up | State::Holding { .. }));
+                self.restore()?;
+                if let_out {
+                    log::warn!(target: "citadel", "VPN helper: started after its agent went: {OUTSIDE}");
+                }
+                Ok(None)
             }
             Recovery::Hold(left) => {
                 self.journal = loaded.ok().flatten();
@@ -80,7 +97,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             }
             Recovery::BackToHold(left) => {
                 self.journal = loaded.ok().flatten();
-                self.back_to_hold().map(|_| Some(left))
+                self.back_to_hold()?;
+                if matches!(&self.journal, Some(j) if j.state == State::Blocked) {
+                    self.hold(now)?;
+                }
+                Ok(Some(left))
             }
         }
     }

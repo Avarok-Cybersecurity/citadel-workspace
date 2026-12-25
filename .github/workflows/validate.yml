@@ -4687,9 +4687,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            tests: linux_root linux_service
+            tests: linux_root linux_lan linux_split linux_service
           - os: macos-15
-            tests: macos_root
+            tests: macos_root macos_lan macos_split
     defaults:
       run:
         working-directory: citadel-internal-service

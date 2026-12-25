@@ -24,6 +24,10 @@ pub struct Service<O: Os, J: JournalStore> {
     last_try: u64,
 }
 
+fn secs(d: std::time::Duration) -> u32 {
+    u32::try_from(d.as_secs()).unwrap_or(u32::MAX)
+}
+
 impl<O: Os, J: JournalStore> Service<O, J> {
     /// Recovers once, first thing. A failure is kept and logged, never returned.
     pub fn start(engine: Engine<O, J>, retry_every: NonZeroU64, now: u64) -> Self {
@@ -38,7 +42,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
 
     fn try_recover(&mut self, now: u64) {
         self.last_try = now;
-        match self.engine.recover(now) {
+        match self.engine.again(now) {
             Ok(Some(left)) => {
                 log::info!("VPN helper: holding the rules for {}s more", left.as_secs())
             }
@@ -70,9 +74,10 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 Ok(()) => Response::Stopped,
                 Err(r) => Response::Refused(r),
             }),
-            (Request::Hello { .. }, true) | (Request::Apply(_), false) => {
+            (Request::Hello { .. }, true) | (Request::Apply(_) | Request::Hold, false) => {
                 only(Response::Refused(Refusal::NotGreeted))
             }
+            (Request::Hold, true) => only(self.hold(now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {
                 Ok(up) => Answer {
                     response: Response::Applied { device: up.device },
@@ -103,17 +108,14 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             Some(at) => Response::RecoveryFailed { at },
             None => Response::Welcome {
                 protocol,
-                hold_left_secs: self
-                    .engine
-                    .hold_left(now)
-                    .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX)),
+                hold_left_secs: self.engine.hold_left(now).map(secs),
             },
         }
     }
 
     pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
         self.retry(now);
-        self.engine.apply(apply, now)
+        self.engine.apply(apply)
     }
 
     pub fn stop(&mut self) -> Result<(), Refusal> {
@@ -121,6 +123,24 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             log::error!("VPN helper: stopping failed: {u}");
             Refusal::RecoveryFailed { at: u.at }
         })
+    }
+
+    fn hold(&mut self, now: u64) -> Response {
+        self.retry(now);
+        if let Some(at) = self.engine.stuck() {
+            return Response::Refused(Refusal::RecoveryFailed { at });
+        }
+        match self.engine.agent_blocks() {
+            Ok(true) => {
+                log::info!("VPN helper: blocking while the agent is there");
+                Response::Held
+            }
+            Ok(false) => Response::Refused(Refusal::NothingToHold),
+            Err(u) => {
+                log::error!("VPN helper: blocking failed: {u}");
+                Response::Refused(Refusal::RecoveryFailed { at: u.at })
+            }
+        }
     }
 
     /// The agent's connection closed without a stop.

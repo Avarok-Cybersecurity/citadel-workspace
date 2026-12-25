@@ -5,8 +5,8 @@
 
 use std::io;
 
-use citadel_vpn::{OnAgentGone, Step};
-use citadel_vpn_helper_client::wire::{Apply, Refusal};
+use citadel_vpn::{OnAgentGone, Plan, Step};
+use citadel_vpn_helper_client::wire::{Apply, Refusal, Stuck};
 
 use crate::core::admit::admit;
 use crate::core::journal::{stuck_at, Journal, State};
@@ -18,25 +18,30 @@ fn at_step(i: usize) -> u16 {
     u16::try_from(i).unwrap_or(u16::MAX)
 }
 
+/// Whether `b` is the tunnel `a` already is, but for the local network option.
+fn same_tunnel(a: &Plan, b: &Plan) -> bool {
+    [true, false].iter().any(|l| a.with_local_network(*l) == *b)
+}
+
 impl<O: Os, J: JournalStore> Engine<O, J> {
-    pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
+    pub fn apply(&mut self, apply: Apply) -> Result<Up<O::Handover>, Refusal> {
         admit(&apply)?;
         if let Some(at) = self.stuck {
             return Err(Refusal::RecoveryFailed { at });
         }
         let before = self.journal.as_ref().map(|j| {
-            let same = j.apply.plan == apply.plan;
+            let same = same_tunnel(&j.apply.plan, &apply.plan);
             (j.state.clone(), same, j.apply.plan.on_agent_gone)
         });
         let unfinished = |u: Unrestored| Refusal::RecoveryFailed { at: u.at };
         let held = match before {
             None => None,
-            Some((State::Up, true, _)) => return self.new_carriers(apply.carriers),
+            Some((State::Up, true, _)) => return self.in_place(apply),
             Some((State::Up, false, OnAgentGone::Hold)) => {
-                self.hold(now).map_err(unfinished)?;
+                self.block().map_err(unfinished)?;
                 Some(self.release_held()?)
             }
-            Some((State::Holding { .. }, _, _)) => Some(self.release_held()?),
+            Some((State::Holding { .. } | State::Blocked, _, _)) => Some(self.release_held()?),
             Some(_) => {
                 self.restore().map_err(unfinished)?;
                 None
@@ -62,6 +67,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             log::error!(target: "citadel", "VPN helper: finishing the apply failed: {err}");
             return Err(self.unwind(steps.len().saturating_sub(1)));
         }
+        self.follow_or_say();
         let device = self
             .journal()
             .device
@@ -84,10 +90,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         self.save()
     }
 
-    /// A failed apply goes back to what was in force before it: a hold, or nothing.
+    /// A failed apply goes back to what was in force before it: a block, or nothing.
     fn unwind(&mut self, i: usize) -> Refusal {
         let back = match self.journal().over.is_some() {
-            true => self.back_to_hold(),
+            // Its agent is there, so what it goes back to is that agent's block.
+            true => self.back_to_hold().and_then(|_| self.block()),
             false => self.off(),
         };
         match back {
@@ -107,18 +114,32 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
                 return Err(Refusal::RecoveryFailed { at });
             }
         }
+        if let Err(err) = self.unlink(&held) {
+            log::error!(target: "citadel", "VPN helper: releasing the hold's link routes failed: {err}");
+            let at = Unrestored::of(Stuck::Route, err).at;
+            return Err(Refusal::RecoveryFailed { at });
+        }
         Ok(held)
     }
 
-    fn new_carriers(
-        &mut self,
-        carriers: Vec<std::net::IpAddr>,
-    ) -> Result<Up<O::Handover>, Refusal> {
+    /// The firewall is already in force, so a route table that cannot be read or put right
+    /// blocks traffic and lets none out: said, not fatal.
+    fn follow_or_say(&mut self) {
+        self.settled = false;
+        if let Err(err) = self.follow_network() {
+            log::error!(target: "citadel", "VPN helper: following the network failed: {err}");
+        }
+    }
+
+    /// New carriers, or the local network option switched: the rules are replaced at once and
+    /// the tunnel stays.
+    fn in_place(&mut self, apply: Apply) -> Result<Up<O::Handover>, Refusal> {
         let failed = |_| Refusal::Failed { step: 0 };
-        self.journal_mut().apply.carriers = carriers;
+        self.journal_mut().apply = apply;
         self.save().map_err(failed)?;
         let steps = self.journal().begun;
         self.os.install_rules(&self.rules(steps)).map_err(failed)?;
+        self.follow_or_say();
         let device = self
             .journal()
             .device

@@ -16,12 +16,16 @@ use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 use crate::core::route::Gateways;
 use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
+use crate::os::watch::Watch;
 use crate::ports::{JournalStore, Os};
 use crate::server::hangup::hung_up;
 use crate::server::{listen, now, peer};
 use crate::service::Service;
 
+/// The regular look at the network, whatever the OS says of it.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
+/// The least time between two looks: a link that comes up says so many times.
+const LOOK_APART: Duration = Duration::from_millis(250);
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 
 struct Agent {
@@ -71,16 +75,26 @@ where
 {
     let mut agent: Option<Agent> = None;
     let mut gateways: Gateways = service.engine.gateways().unwrap_or_default();
-    let mut watched = Instant::now();
+    let watch = Watch::new()?;
+    let (mut looked, mut ticked, mut told) = (Instant::now(), Instant::now(), false);
     loop {
-        let (new, mut readable) = {
+        let (new, mut readable, network) = {
             let mut fds = vec![PollFd::new(listener.as_fd(), PollFlags::POLLIN)];
+            fds.push(PollFd::new(watch.as_fd(), PollFlags::POLLIN));
             if let Some(a) = &agent {
                 fds.push(PollFd::new(a.sock.as_fd(), PollFlags::POLLIN));
             }
-            poll(&mut fds, PollTimeout::from(1000u16)).map_err(io::Error::from)?;
+            poll(
+                &mut fds,
+                PollTimeout::from(if told { 250u16 } else { 1000 }),
+            )
+            .map_err(io::Error::from)?;
             let ready = |f: &PollFd<'_>| f.revents().is_some_and(|r| !r.is_empty());
-            (ready(&fds[0]), fds.get(1).is_some_and(ready))
+            (
+                ready(&fds[0]),
+                fds.get(2).is_some_and(ready),
+                ready(&fds[1]),
+            )
         };
         if new {
             let (sock, _) = listener.accept()?;
@@ -116,9 +130,19 @@ where
                 service.agent_gone(now());
             }
         }
-        if watched.elapsed() >= WATCH_EVERY {
-            watched = Instant::now();
+        if network {
+            told |= watch.changed()?;
+        }
+        if ticked.elapsed() >= WATCH_EVERY {
+            ticked = Instant::now();
             service.tick(now());
+        }
+        let due = looked.elapsed() >= WATCH_EVERY;
+        if due || (told && looked.elapsed() >= LOOK_APART) {
+            (looked, told) = (Instant::now(), false);
+            if let Err(e) = service.engine.follow_network() {
+                log::error!("VPN helper: following the network failed: {e}");
+            }
             if let Ok(g) = service.engine.gateways() {
                 if g != gateways {
                     gateways = g;

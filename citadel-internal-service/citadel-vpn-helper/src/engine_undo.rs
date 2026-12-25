@@ -103,21 +103,32 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
                 first.get_or_insert(Unrestored::of(at, err));
             }
         }
+        if let Err(err) = self.unlink(j) {
+            log::error!(target: "citadel", "VPN helper: a route on the local link stays: {err}");
+            first.get_or_insert(Unrestored::of(Stuck::Route, err));
+        }
+        self.forget_network();
         first
     }
 
     /// The kill switch: everything but the rules comes off (the device goes, and its routes with
     /// it), the rules are rendered without the device, and the journal says since when.
     pub(crate) fn hold(&mut self, since_unix: u64) -> Result<(), Unrestored> {
-        let r = self.hold_once(since_unix);
+        let r = self.only_rules(State::Holding { since_unix });
         self.settle(r)
     }
 
-    fn hold_once(&mut self, since_unix: u64) -> Result<(), Unrestored> {
+    /// The same with no clock, while the agent is there to end it.
+    pub(crate) fn block(&mut self) -> Result<(), Unrestored> {
+        let r = self.only_rules(State::Blocked);
+        self.settle(r)
+    }
+
+    fn only_rules(&mut self, state: State) -> Result<(), Unrestored> {
         let Some(j) = self.journal.clone() else {
             return Ok(());
         };
-        self.journal_mut().state = State::Holding { since_unix };
+        self.journal_mut().state = state;
         self.save().map_err(Unrestored::journal)?;
         // A release that fails is logged and owed: an apply over this hold finishes it first.
         let _ = self.undo_all(&j, false);
@@ -147,9 +158,9 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         if let Some(stuck) = self.undo_all(&j, false) {
             return Err(stuck);
         }
-        let since = held.held_since().unwrap_or(0);
+        let state = held.state.clone();
         self.journal = Some(*held);
-        self.hold_once(since)
+        self.only_rules(state)
     }
 
     /// One step of `j` taken back. `rules_too`: false while holding, when the rules stay.

@@ -22,10 +22,29 @@ pub struct Gateways {
     pub v6: Option<Hop>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Route {
-    Tunnel { net: IpNet, dev: String },
-    Exception { net: IpNet, hop: Hop },
+    Tunnel {
+        net: IpNet,
+        dev: String,
+    },
+    Exception {
+        net: IpNet,
+        hop: Hop,
+    },
+    /// Directly on a physical link, beside the machine's own routes.
+    OnLink {
+        net: IpNet,
+        dev: String,
+    },
+}
+
+/// One route of the machine's table, as far as following it needs: which way `net` goes. The
+/// default routes are [`Gateways`], and loopback's are not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub net: IpNet,
+    pub dev: String,
 }
 
 pub fn route_for(net: IpNet, via: Via, device: Option<&str>, gateways: &Gateways) -> Option<Route> {

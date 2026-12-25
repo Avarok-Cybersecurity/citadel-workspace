@@ -20,7 +20,7 @@ fn stuck_start() -> (World, Service<FakeOs, FakeJournal>) {
     let world = World::new();
     let plan = plan_with(OnAgentGone::Restore, false);
     let mut first = Engine::new(FakeOs::new(&world), FakeJournal(world.clone()));
-    drop(first.apply(apply(plan), NOW).unwrap());
+    drop(first.apply(apply(plan)).unwrap());
     drop(first);
     *world.fail_on.borrow_mut() = Some("remove_route");
     let engine = Engine::new(FakeOs::new(&world), FakeJournal(world.clone()));

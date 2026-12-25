@@ -8,7 +8,7 @@ mod common;
 use std::io::BufRead;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use citadel_vpn::OnAgentGone;
+use citadel_vpn::{IpNet, OnAgentGone};
 use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
@@ -48,7 +48,7 @@ fn child() {
             Killing::new(LinuxOs::new().unwrap(), budget.clone()),
             KillingJournal::new(journal, budget),
         );
-        let up = e.apply(plan(gone), now()).expect("applies");
+        let up = e.apply(plan(gone)).expect("applies");
         e.stop().expect("stops");
         drop(up);
         println!("CVH DONE");
@@ -66,7 +66,7 @@ fn child() {
             println!("CVH CLEAN");
         }
         "apply" => {
-            let mut agent = Some(e.apply(plan(gone), now()).expect("applies"));
+            let mut agent = Some(e.apply(plan(gone)).expect("applies"));
             println!("CVH UP");
             for line in std::io::stdin().lock().lines() {
                 match line.unwrap().as_str() {
@@ -200,6 +200,12 @@ fn nft_accepts_every_rendered_table() {
         vec![R::TunnelOnly {
             local_network: false,
         }],
+        vec![R::OnlyByTunnel {
+            networks: vec![
+                IpNet::new("198.51.100.0".parse().unwrap(), 24).unwrap(),
+                IpNet::new("2001:db8:77::".parse().unwrap(), 48).unwrap(),
+            ],
+        }],
     ];
     for rules in all {
         for device in [Some("citvpn0".to_owned()), None] {
@@ -210,6 +216,11 @@ fn nft_accepts_every_rendered_table() {
                     "203.0.113.7".parse().unwrap(),
                     "2001:db8::7".parse().unwrap(),
                 ],
+                reserved: ["10.77.0.0/16", "fd00:77::/64"]
+                    .iter()
+                    .filter_map(|n| n.split_once('/'))
+                    .map(|(a, p)| IpNet::new(a.parse().unwrap(), p.parse().unwrap()).unwrap())
+                    .collect(),
             };
             let table = nft::render(&r).unwrap().unwrap();
             sh(&format!("nft -c -f - <<'EOF'\n{table}\nEOF"));

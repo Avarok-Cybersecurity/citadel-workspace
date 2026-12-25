@@ -1,11 +1,16 @@
 //! `plan` (docs/plans/vpn/06-client-os.md §6.3, §6.5): from the exit's grant, the person's
 //! choices and the machine's own networks, the exact changes to ask the helper for. An overlap
-//! between the granted addresses and a local network is reported before anything changes.
+//! between what the tunnel must carry (its own networks, its resolvers, a split tunnel's chosen
+//! networks) and a local network is reported before anything changes. The local network itself
+//! is never a step: the machine's own connected route reaches it.
 
 use std::net::IpAddr;
 
 use crate::frame::Grant;
+use crate::if_addr::IfAddr;
+use crate::local_net::widest;
 use crate::net::IpNet;
+use crate::overlap::{overlaps, Overlap};
 use crate::plan::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,47 +47,24 @@ fn net(addr: &str, prefix: u8) -> IpNet {
     IpNet::new(addr.parse().expect("literal"), prefix).expect("literal")
 }
 
+/// The prefix of the network a grant's IPv6 address is on (07 §7.3).
+pub(crate) const V6_PREFIX: u8 = 64;
+
+pub(crate) fn network(addr: IpAddr, prefix: u8) -> Result<IpNet, PlanBuildError> {
+    IfAddr::new(addr, prefix)
+        .map(|a| a.network())
+        .map_err(|_| PlanBuildError::NoAddress)
+}
+
 fn is_default(n: &IpNet) -> bool {
     n.prefix() == 0
 }
 
-/// The client's Plan. `local` is the machine's directly attached networks.
-pub fn plan(
+/// The networks the tunnel routes, and whether they are everything.
+pub(crate) fn routes(
     grant: &Grant,
     choices: &ClientChoices,
-    local: &[IpNet],
-) -> Result<Plan, PlanBuildError> {
-    let mut granted_nets = Vec::new();
-    let mut steps = vec![Step::OpenDevice { mtu: grant.mtu }];
-    if let Some((addr, prefix)) = grant.v4 {
-        let pool = IpNet::new(IpAddr::V4(addr), 32).map_err(|_| PlanBuildError::NoAddress)?;
-        granted_nets.push(pool);
-        steps.push(Step::AddAddress {
-            addr: IpAddr::V4(addr),
-            prefix,
-        });
-    }
-    if let Some(addr) = grant.v6 {
-        granted_nets
-            .push(IpNet::new(IpAddr::V6(addr), 128).map_err(|_| PlanBuildError::NoAddress)?);
-        steps.push(Step::AddAddress {
-            addr: IpAddr::V6(addr),
-            prefix: 64,
-        });
-    }
-    if granted_nets.is_empty() {
-        return Err(PlanBuildError::NoAddress);
-    }
-    if !choices.accept_overlap {
-        for granted in &granted_nets {
-            if let Some(l) = local.iter().find(|l| l.overlaps(granted)) {
-                return Err(PlanBuildError::Overlap {
-                    granted: *granted,
-                    local: *l,
-                });
-            }
-        }
-    }
+) -> Result<(Vec<IpNet>, bool), PlanBuildError> {
     let full = grant.routes.iter().any(is_default);
     let routes: Vec<IpNet> = match &choices.send_through {
         SendThrough::All if full => {
@@ -108,16 +90,45 @@ pub fn plan(
         }
     };
     let whole = matches!(choices.send_through, SendThrough::All) && full;
+    Ok((routes, whole))
+}
+
+/// The client's Plan. `local` is the machine's directly attached networks.
+pub fn plan(
+    grant: &Grant,
+    choices: &ClientChoices,
+    local: &[IpNet],
+) -> Result<Plan, PlanBuildError> {
+    let mut steps = vec![Step::OpenDevice { mtu: grant.mtu }];
+    if let Some((addr, prefix)) = grant.v4 {
+        steps.push(Step::AddAddress {
+            addr: IpAddr::V4(addr),
+            prefix,
+        });
+    }
+    if let Some(addr) = grant.v6 {
+        steps.push(Step::AddAddress {
+            addr: IpAddr::V6(addr),
+            prefix: V6_PREFIX,
+        });
+    }
+    if grant.v4.is_none() && grant.v6.is_none() {
+        return Err(PlanBuildError::NoAddress);
+    }
+    if !choices.accept_overlap {
+        if let Some(Overlap { granted, local }) = overlaps(grant, choices, local)?.first() {
+            return Err(PlanBuildError::Overlap {
+                granted: *granted,
+                local: *local,
+            });
+        }
+    }
+    let (routes, whole) = routes(grant, choices)?;
+    let chosen = widest(&routes);
     steps.extend(routes.into_iter().map(|net| Step::AddRoute {
         net,
         via: Via::Tunnel,
     }));
-    if whole && choices.local_network {
-        steps.extend(local.iter().map(|net| Step::AddRoute {
-            net: *net,
-            via: Via::OriginalGateway,
-        }));
-    }
     // A split tunnel never takes over the system's DNS: its lookups would go to the exit's
     // resolver over a route the tunnel does not carry, and the host's own would be blocked.
     if whole && !grant.resolvers.is_empty() {
@@ -134,6 +145,10 @@ pub fn plan(
         }
         steps.push(Step::Firewall(FirewallRule::TunnelOnly {
             local_network: choices.local_network,
+        }));
+    } else {
+        steps.push(Step::Firewall(FirewallRule::OnlyByTunnel {
+            networks: chosen,
         }));
     }
     let plan = Plan {

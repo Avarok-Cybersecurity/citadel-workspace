@@ -9,6 +9,7 @@
 pub mod core;
 pub mod engine;
 mod engine_apply;
+mod engine_follow;
 mod engine_hold;
 mod engine_undo;
 pub mod ports;
@@ -20,7 +21,13 @@ pub mod os;
 pub mod server;
 
 #[cfg(test)]
+mod engine_follow_tests;
+#[cfg(test)]
 mod engine_hold_tests;
+#[cfg(test)]
+mod engine_said_tests;
+#[cfg(test)]
+mod engine_split_tests;
 #[cfg(test)]
 mod engine_stuck_tests;
 #[cfg(test)]
@@ -33,6 +40,8 @@ mod fake_journal;
 mod fake_world;
 #[cfg(test)]
 mod kill_tests;
+#[cfg(test)]
+mod service_block_tests;
 #[cfg(test)]
 mod service_hold_tests;
 #[cfg(test)]

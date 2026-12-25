@@ -23,6 +23,9 @@ pub enum PlanError {
     DnsTwice,
     /// A DNS rule must allow exactly the resolvers the Plan sets.
     DnsRuleMismatch,
+    /// A network a client's tunnel carries that no rule keeps in it: it would leave outside once
+    /// the tunnel is gone, whatever the kill switch says.
+    Unguarded(IpNet),
     /// A step this Plan's role may not take.
     WrongRole,
     TooManyBlockedPorts(usize),
@@ -92,18 +95,45 @@ impl Plan {
                 }
             }
         }
-        match routes > MAX_ROUTES {
-            true => Err(PlanError::TooManyRoutes(routes)),
-            false => Ok(()),
+        if routes > MAX_ROUTES {
+            return Err(PlanError::TooManyRoutes(routes));
         }
+        match self.unguarded() {
+            Some(net) => Err(PlanError::Unguarded(net)),
+            None => Ok(()),
+        }
+    }
+
+    fn unguarded(&self) -> Option<IpNet> {
+        let guards = |net: &IpNet| {
+            self.steps.iter().any(|s| match s {
+                Step::Firewall(FirewallRule::TunnelOnly { .. }) => true,
+                Step::Firewall(FirewallRule::OnlyByTunnel { networks }) => {
+                    networks.iter().any(|n| n.covers(net))
+                }
+                _ => false,
+            })
+        };
+        self.steps.iter().find_map(|s| match s {
+            Step::AddRoute {
+                net,
+                via: Via::Tunnel,
+            } if self.role == PlanRole::Client && !guards(net) => Some(*net),
+            _ => None,
+        })
     }
 
     fn check_rule(&self, rule: &FirewallRule, dns: Option<&Vec<IpAddr>>) -> Result<(), PlanError> {
         match rule {
-            FirewallRule::TunnelOnly { .. } | FirewallRule::RefuseIpv6
+            FirewallRule::TunnelOnly { .. }
+            | FirewallRule::RefuseIpv6
+            | FirewallRule::OnlyByTunnel { .. }
                 if self.role != PlanRole::Client =>
             {
                 Err(PlanError::WrongRole)
+            }
+            FirewallRule::OnlyByTunnel { networks } if networks.len() > MAX_ROUTES => {
+                Err(PlanError::TooManyRoutes(networks.len()))
             }
             FirewallRule::DnsOnlyTo { resolvers } if dns != Some(resolvers) => {
                 Err(PlanError::DnsRuleMismatch)

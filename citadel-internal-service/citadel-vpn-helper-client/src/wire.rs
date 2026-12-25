@@ -27,6 +27,10 @@ pub enum Request {
     /// The person turned the VPN off: undo everything. Honoured from the installed agent whatever
     /// version it greeted with, or before any greeting.
     Stop,
+    /// The tunnel ended and the agent did not: take the device and its routes, and block for as
+    /// long as this connection is open. When it closes, the Plan's `OnAgentGone` decides, and only
+    /// then does its limit start. An `Apply` replaces the block with its tunnel without a gap.
+    Hold,
 }
 
 /// A Plan, and what the helper needs beside it.
@@ -66,6 +70,8 @@ pub enum Response {
     RecoveryFailed {
         at: Stuck,
     },
+    /// The answer to `Hold`: blocking.
+    Held,
 }
 
 /// What a restore could not undo, by kind: the agent names it to the person (10.3), which a
@@ -104,6 +110,8 @@ pub enum Refusal {
     Failed {
         step: u16,
     },
+    /// Nothing is in force, so there is nothing to block with.
+    NothingToHold,
     /// Nothing new is applied while an earlier restore is unfinished.
     RecoveryFailed {
         at: Stuck,

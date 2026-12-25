@@ -35,7 +35,8 @@ pub fn recovery(journal: Result<Option<Journal>, String>, now: u64) -> Recovery 
         Err(_) => return Recovery::Unreadable,
     };
     if let Some(held) = &journal.over {
-        let since = held.held_since().unwrap_or(0);
+        // A block its agent kept starts its clock now: that agent went with the helper.
+        let since = held.held_since().unwrap_or(now);
         return match hold_left(since, held.apply.hold_limit_secs, now) {
             Some(left) => Recovery::BackToHold(left),
             None => Recovery::Restore,
@@ -48,6 +49,9 @@ pub fn recovery(journal: Result<Option<Journal>, String>, now: u64) -> Recovery 
             None => Recovery::Restore,
         },
         (State::Stopping, _) => Recovery::Restore,
+        // The agent may be alive and about to connect again, so its setting for its own end is
+        // not asked: a helper that restarts never opens the network by itself.
+        (State::Blocked, _) => Recovery::Hold(Duration::from_secs(u64::from(limit))),
         // The helper died while the tunnel was up or being built: the agent's connection died
         // with it, so the Plan's choice for a vanished agent applies, from now.
         (_, OnAgentGone::Hold) => Recovery::Hold(Duration::from_secs(u64::from(limit))),

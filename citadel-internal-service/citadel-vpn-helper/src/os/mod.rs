@@ -4,7 +4,9 @@
 
 pub mod journal_file;
 pub mod parse;
+pub mod parse_routes;
 pub mod tool;
+pub mod watch;
 
 #[cfg(target_os = "linux")]
 pub mod linux;

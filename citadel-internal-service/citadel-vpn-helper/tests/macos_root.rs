@@ -1,7 +1,7 @@
 //! The helper on a real Mac, as root (13.6): a real utun, a real route, pf's own parser on every
 //! rendered anchor, the kill-between-steps test, and the caller check on code signatures. A Mac
 //! has no network namespace, so nothing here takes the default route or loads blocking rules: the
-//! Plan routes a documentation network only. Run by the `vpn_helper_root_macos` CI job.
+//! Plan routes a documentation network only. Run by the `vpn-helper` CI job.
 #![cfg(target_os = "macos")]
 
 mod common;
@@ -75,7 +75,7 @@ fn child() {
         Killing::new(MacOs::new().unwrap(), b.clone()),
         KillingJournal::new(journal(), b),
     );
-    let up = e.apply(split(), now()).expect("applies");
+    let up = e.apply(split()).expect("applies");
     e.stop().expect("stops");
     drop(up);
     println!("CVH DONE");
@@ -86,7 +86,7 @@ fn child() {
 fn a_split_plan_applies_on_a_real_utun_and_stops_clean() {
     let before = machine();
     let mut e = Engine::new(MacOs::new().unwrap(), journal());
-    let up = e.apply(split(), now()).unwrap();
+    let up = e.apply(split()).unwrap();
     assert!(up.device.starts_with("utun"));
     assert!(
         sh("netstat -rn -f inet").contains(&up.device),
@@ -141,6 +141,7 @@ fn undoing_a_route_whose_utun_is_gone_succeeds() {
 fn pf_parses_every_rendered_anchor() {
     use citadel_vpn::FirewallRule as R;
     use citadel_vpn_helper::core::{pf, rules::Rules};
+    let net = |a: &str, p| IpNet::new(a.parse().unwrap(), p).unwrap();
     let dns = R::DnsOnlyTo {
         resolvers: vec!["10.77.0.1".parse().unwrap(), "fd00:77::1".parse().unwrap()],
     };
@@ -156,6 +157,9 @@ fn pf_parses_every_rendered_anchor() {
         vec![R::TunnelOnly {
             local_network: false,
         }],
+        vec![R::OnlyByTunnel {
+            networks: vec![net("198.51.100.0", 24), net("2001:db8:77::", 48)],
+        }],
     ] {
         for device in [Some("utun9".to_owned()), None] {
             let r = Rules {
@@ -165,6 +169,7 @@ fn pf_parses_every_rendered_anchor() {
                     "203.0.113.7".parse().unwrap(),
                     "2001:db8::7".parse().unwrap(),
                 ],
+                reserved: vec![net("10.77.0.0", 16), net("fd00:77::", 64)],
             };
             let anchor = pf::render(&r).unwrap().unwrap();
             sh(&format!(
@@ -239,8 +244,6 @@ fn only_the_named_signature_is_answered() {
     raw.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let _ = raw.write_all(&frame);
     let mut buf = [0u8; 8];
-    assert!(
-        raw.read(&mut buf).unwrap() > 0,
-        "and this binary still does"
-    );
+    let answered = raw.read(&mut buf).unwrap() > 0;
+    assert!(answered, "and this binary still does");
 }

@@ -1,4 +1,4 @@
-use citadel_vpn::FirewallRule;
+use citadel_vpn::{FirewallRule, IpNet};
 
 use crate::core::rules::Rules;
 use crate::core::{nft, pf};
@@ -19,6 +19,7 @@ fn rules(device: Option<&str>, all: bool) -> Rules {
             "203.0.113.7".parse().unwrap(),
             "2001:db8::7".parse().unwrap(),
         ],
+        reserved: vec![IpNet::new("10.77.0.0".parse().unwrap(), 16).unwrap()],
     }
 }
 
@@ -33,13 +34,20 @@ fn the_nft_table_allows_only_the_fixed_exceptions_and_the_tunnel() {
             .unwrap_or_else(|| panic!("{needle} in\n{t}"))
     };
     // First match wins, so the order is the policy.
-    assert!(at("oifname \"lo\" accept") < at("th dport { 53, 853 } oifname != \"citvpn0\" drop"));
+    assert!(
+        at("oifname \"lo\" accept")
+            < at("oifname != \"citvpn0\" meta l4proto { tcp, udp } th dport { 53, 853 } drop")
+    );
     assert!(at("ip daddr != { 10.77.0.1 } drop") < at("ip daddr { 203.0.113.7 } accept"));
     // No v6 resolver was granted: every v6 DNS query is dropped.
     at("meta nfproto ipv6 meta l4proto");
     assert!(at("ip6 daddr { 2001:db8::7 } accept") < at("reject with icmpv6 type no-route"));
     assert!(at("reject with icmpv6 type no-route") < at("oifname \"citvpn0\" accept"));
-    assert!(at("oifname \"citvpn0\" accept") < at("reject with icmpx type admin-prohibited"));
+    assert!(at("ip daddr { 10.77.0.0/16 } reject") < at("ip daddr { 10.0.0.0/8, "));
+    let everything_else = lines
+        .iter()
+        .position(|l| *l == "reject with icmpx type admin-prohibited");
+    assert!(Some(at("oifname \"citvpn0\" accept")) < everything_else);
     assert_eq!(lines.last(), Some(&"}"));
     assert_eq!(t.matches('{').count(), t.matches('}').count());
 }
@@ -48,7 +56,7 @@ fn the_nft_table_allows_only_the_fixed_exceptions_and_the_tunnel() {
 fn without_the_device_nothing_but_the_exceptions_leaves() {
     for render in [nft::render, pf::render] {
         let t = render(&rules(None, true)).unwrap().unwrap();
-        assert!(!t.contains("citvpn0"));
+        assert!(!t.contains("citvpn0") && !t.contains("!= \"") && !t.contains("on !"));
         assert!(t.contains("203.0.113.7"));
     }
     let t = nft::render(&rules(None, true)).unwrap().unwrap();
@@ -86,6 +94,7 @@ fn no_rules_is_no_table_and_a_bad_name_is_refused() {
         rules: vec![],
         device: None,
         carriers: vec![],
+        reserved: vec![],
     };
     assert_eq!(nft::render(&none), Ok(None));
     assert_eq!(pf::render(&none), Ok(None));
