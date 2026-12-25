@@ -13,11 +13,13 @@ dependency is compiled. CI proves both states.
 | the drop check's setting and every handler | the setting id and its two capability bits |
 | the helper program and its client | the shapes of four agent messages, one greeting field, one permission |
 | the exit's rule renderer | |
+| the sending of a volunteer's word on VPN relay | the word's message shape, read and never sent |
 
 The right-hand column is vocabulary, not code: numbers and message shapes that a build with the
 feature and a build without it must agree on to talk to each other. A build without the feature
 that receives a VPN-tagged packet drops it, because nothing takes that `cmd_aux` value; that is the
-`off` role, by construction. Its `Hello` never lists the setting.
+`off` role, by construction. Its `Hello` never lists the setting, and as a volunteer it never says
+whether it relays VPN, which every reader takes as off ([08](08-relay-and-paths.md), section 8.2).
 
 Two changes in this plan are **not** behind the flag, because they are not VPN-specific: `Hello`
 may be sent again, and the lane on client-server connections. Both are gated by protocol version,

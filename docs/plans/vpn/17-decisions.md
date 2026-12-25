@@ -136,6 +136,11 @@ of server.
 - B. Connection records on by default, for abuse handling.
 - C. No records ever. An operator then cannot answer a complaint even if they want to.
 
+**As built in this release: counts only.** An exit writes one line a day per account to its own
+log, with the bytes it carried, and keeps nothing else ([07](07-exit.md), section 7.7). The
+operator's option to turn connection records on is not built: no exit can say anything but
+`counts`. It is a track of phase 2 ([16](16-phasing.md), section 16.5).
+
 ## 11. WebTransport datagrams
 
 Not used today ([15](15-webtransport-datagrams.md)).

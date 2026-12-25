@@ -15,6 +15,14 @@ Using a VPN is not a role. Any node can run `read` toward a node whose role is `
 A role is declared **per connection**. A node may be `server` toward one peer and `off` toward
 everyone else. On the wire the role is two bits, `RELAY` and `SERVER`; neither set is `off`.
 
+**What reads `relay`.** The bit is the advertised role: what the agent, the page and the
+workspace server read. It decides nothing about a packet or a route. The SDK decides those by
+the volunteer's own word on its direct leg ([08](08-relay-and-paths.md), section 8.2), because
+the code that forwards and chooses routes cannot see a `Hello`: the lane is the agent's. One
+value feeds both, the SDK's volunteer VPN setting. The agent's `Hello` takes its bit from the
+settings it hands the SDK, not from a second reading of its own record, and a test holds the
+bit and the word equal for every setting.
+
 ## 3.2 One exchange: `Hello`
 
 Of the five things called capabilities (01, section 1.2), exactly one becomes the home of VPN
