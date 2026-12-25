@@ -57,10 +57,10 @@ export function PushNotificationsSection({ cid, io }: { cid: bigint | null; io: 
   const { view, turnOn, turnOff, retry } = usePushNotifications(cid, io);
   return (
     <section aria-labelledby="settings-notify-device" className="space-y-3 rounded-lg border border-border bg-card/40 p-3 sm:p-4" data-testid="settings-push">
-      <h4 id="settings-notify-device" className="flex items-center gap-2 text-sm font-semibold text-foreground">
+      <h3 id="settings-notify-device" className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <BellRing className="h-4 w-4 text-primary-accent" aria-hidden="true" />
         Notifications on this device
-      </h4>
+      </h3>
       <p className="text-sm text-muted-foreground">Be told when a message or an invitation to a group is waiting, even while the app is closed. The notification says only that something new is waiting; open it to see what.</p>
       <Body view={view} turnOn={turnOn} turnOff={turnOff} retry={retry} />
     </section>

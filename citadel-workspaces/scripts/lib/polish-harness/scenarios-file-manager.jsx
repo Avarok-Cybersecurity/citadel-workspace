@@ -92,6 +92,7 @@ export function Screen({ path = '/', view = 'list', selected = [], transfers = f
     <Shell state={state}>
       <div style={{ height: '100dvh', width: '100%' }} className="flex min-w-0 flex-col bg-background" data-testid="fm-screen">
         <FileManagerTopBar
+          documentOpen={false}
           storage={storage} peers={[ADA, GRACE]} peersLoading={false} peerName={isPeer ? storageLabel : null} onOpenStorage={NOTHING}
           recent={recent !== null} onOpenRecent={NOTHING}
           folder={recent !== null ? null : { filterText: filter, onFilterChange: NOTHING, onNewFolder: NOTHING, onUpload: NOTHING, upload: { kind: 'offered' } }}

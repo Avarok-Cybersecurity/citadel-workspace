@@ -35,7 +35,8 @@ import { AVATAR_GROUP_GEOMETRY } from './lib/polish-harness/checks-avatar-group.
 import { NODE_BAR_CHECKS } from './lib/polish-harness/checks-node-bar.mjs';
 import { REPORT_A_BUG_PHONE_CHECKS } from './lib/polish-harness/checks-report-a-bug.mjs';
 import { TYPING_MOUSE_CHECKS, TYPING_PHONE_CHECKS } from './lib/polish-harness/checks-typing-first.mjs';
-import { aFingerReachesEverySwitch, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget } from './lib/polish-harness/checks-tap-reach.mjs';
+import { headingsLeadThroughAPage } from './lib/polish-harness/checks-headings.mjs';
+import { aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget } from './lib/polish-harness/checks-tap-reach.mjs';
 
 const PROFILES = { webkit: [webkit, devices['iPhone 15']], chromium: [chromium, devices['Pixel 7']] };
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',').map((name) => {
@@ -90,7 +91,7 @@ async function sweep(page, origin, label) {
 }
 
 async function chat(page, origin, label, viewport, touch) {
-  const withAFinger = { aFingerReachesEverySwitch, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
+  const withAFinger = { aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, headingsLeadThroughAPage, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
   const withAMouse = { aReadChatReopensOnItsLastMessage: MOBILE_CHAT_CHECKS.aReadChatReopensOnItsLastMessage, messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
   for (const [name, check] of Object.entries(touch ? withAFinger : withAMouse)) {
     const url = (s) => `${origin}/?s=${s}&theme=dark&motion=reduced`;

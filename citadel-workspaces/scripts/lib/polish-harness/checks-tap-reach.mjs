@@ -80,3 +80,34 @@ export async function aMenusEntriesAreTouchTargets({ page, url }) {
   }
   assert.deepEqual(wrong, [], wrong.join(' | '));
 }
+
+/** What a phone lying down leaves above its keyboard: a longer menu must scroll to its last entry there. */
+const SHORT = 180;
+
+export async function aMenuTallerThanTheScreenScrolls({ page, url, viewport }) {
+  await page.setViewportSize({ width: viewport.width, height: SHORT });
+  const wrong = [];
+  try {
+    for (const [scene, what, open] of [
+      ['app-dm', 'More chat actions', () => page.getByRole('button', { name: 'More chat actions' }).press('Enter')],
+      ['file-manager', "a file's menu", () => page.getByTestId('vfs-item-budget.xlsx').click({ button: 'right' })],
+    ]) {
+      await page.goto(url(scene));
+      await open();
+      const menu = page.getByRole('menu').last();
+      await menu.waitFor({ state: 'visible' });
+      await page.waitForTimeout(300);
+      const m = await menu.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const last = [...el.querySelectorAll('[role^="menuitem"]')].at(-1);
+        last.scrollIntoView({ block: 'nearest' });
+        const l = last.getBoundingClientRect();
+        return { needs: el.scrollHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), last: last.textContent.trim(), at: [l.top, l.bottom].map(Math.round), screen: innerHeight };
+      });
+      assert.ok(m.needs > SHORT, `${what}: the menu is ${m.needs}px tall and fits, so this proves nothing`);
+      if (m.top < 0 || m.bottom > m.screen) wrong.push(`${what}: the menu runs from ${m.top} to ${m.bottom} on a ${m.screen}px screen`);
+      if (m.at[0] < 0 || m.at[1] > m.screen) wrong.push(`${what}: "${m.last}" cannot be reached (${m.at.join(' to ')})`);
+    }
+  } finally { await page.setViewportSize(viewport); }
+  assert.deepEqual(wrong, [], wrong.join(' | '));
+}
