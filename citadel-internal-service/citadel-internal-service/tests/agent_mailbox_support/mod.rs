@@ -56,6 +56,12 @@ impl Kept {
             mailbox_keys: Arc::new(MemoryPeerKeyStore::default()),
         }
     }
+
+    /// Whether the stored standings name `cid`.
+    pub async fn standing_of(&self, cid: u64) -> Result<bool, String> {
+        let stored = self.standings.load().await?.unwrap_or_default();
+        Ok(stored.windows(8).any(|number| number == cid.to_le_bytes()))
+    }
 }
 
 /// An identity agent running a device messenger per session, with the binary's values.

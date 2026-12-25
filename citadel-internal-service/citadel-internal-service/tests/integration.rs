@@ -132,6 +132,7 @@ mod agent_conversation_store;
 mod agent_hosted_ilm;
 mod an_accepted_chat_file_is_read_into_the_page;
 mod an_acceptor_can_join_a_group;
+mod an_account_begun_again_on_a_device;
 mod an_account_reports_the_level_it_can_sign_in_at;
 mod an_account_signs_in_after_its_server_restarts;
 mod an_account_with_no_window_is_reachable;
