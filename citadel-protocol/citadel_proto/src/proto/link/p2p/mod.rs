@@ -50,6 +50,8 @@ pub(crate) mod park;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod parked_links;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod relay_remake;
+#[cfg(not(target_family = "wasm"))]
 mod release;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod resume;

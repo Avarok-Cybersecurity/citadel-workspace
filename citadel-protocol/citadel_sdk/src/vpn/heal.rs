@@ -3,9 +3,9 @@
 //! under a running pipeline, which never sees the change. Each restored channel is kept alive
 //! while its datagrams are used: dropping it would stop the route it rides.
 
-use super::link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource};
+use super::link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource, Wants};
 use citadel_io::Mutex;
-use citadel_proto::prelude::{Ratchet, RestoredUdpChannels, UdpChannel};
+use citadel_proto::prelude::{Ratchet, RestoredUdpChannels, UdpChannel, VpnWant};
 use citadel_vpn::Packet;
 use futures::stream::{BoxStream, Stream, StreamExt};
 use futures::Sink;
@@ -104,6 +104,16 @@ where
                 other => return other,
             }
         }
+    }
+}
+
+/// A want that outlives the pairs a heal swaps in: the pairs are channels of one connection, so
+/// the want stays registered on it, and its refusal is read from whichever sink is current.
+impl<K: Wants + Budget + Send + 'static> Wants for HealingSink<K> {
+    fn want(&self) -> VpnWant {
+        let current = self.0.clone();
+        let want = self.0.lock().want();
+        want.reading(Arc::new(move || current.lock().budget().err()))
     }
 }
 

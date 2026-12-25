@@ -207,6 +207,12 @@ pub const LISTENER_ADVERT_SINCE: (u8, u8, u8) = (0, 12, 20);
 /// or later reads, so they are only sent to a pair whose other end is at it.
 pub const PEER_IPV6_MOVE_SINCE: (u8, u8, u8) = (0, 12, 20);
 
+/// The end that allocates a TURN relay says whose it is, ours or a third party's
+/// (`peer::turn_signal`, docs/plans/vpn/08-relay-and-paths.md §8.3): the saying forms are sent
+/// only to a peer at this release or later, and an older peer's relays count as nobody's, so VPN
+/// traffic never crosses them.
+pub const RELAY_CLASS_SINCE: (u8, u8, u8) = (0, 12, 20);
+
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {

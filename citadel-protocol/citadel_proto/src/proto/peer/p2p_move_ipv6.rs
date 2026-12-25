@@ -18,6 +18,10 @@ pub(crate) enum MoveAsk {
     /// Onto a direct route punched over this family alone; asked only of a pair that
     /// `Ipv6Moves::both_read`.
     DirectOver(Family),
+    /// Onto a TURN route made again on our relays alone, from one on a third party's
+    /// (`link::p2p::relay_remake`); asked only of a pair both of whose ends say whose relays a
+    /// route crosses.
+    OurRelay,
 }
 
 /// A browser carries no moves: nothing reads or writes this there.

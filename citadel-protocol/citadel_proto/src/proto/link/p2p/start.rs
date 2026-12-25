@@ -161,6 +161,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             sync_time: self.sync_time,
             cell: self.cell.clone(),
             volunteer: volunteer_link,
+            peer_protocol_version,
             volunteer_route: super::volunteer_route::HeldVolunteerRoute::empty(),
         };
         let clock = self.links.clock().clone();

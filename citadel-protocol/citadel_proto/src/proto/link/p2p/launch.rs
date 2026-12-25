@@ -198,7 +198,7 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
         return None;
     }
     let connection = citadel_link::ConnectionId(channel.connection_id()?.0);
-    super::family_move::read_by_both(&channel.p2p_path_cell(), channel.peer_protocol_version());
+    super::moves::read_by_both(&channel.p2p_path_cell(), channel.peer_protocol_version());
     Some(PendingPair(ManagedPair {
         links: links.clone(),
         session: session.as_weak(),
