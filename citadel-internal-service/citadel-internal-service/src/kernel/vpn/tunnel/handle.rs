@@ -2,11 +2,9 @@
 //! the client's choices.
 
 use citadel_internal_service_types::vpn::{
-    VpnOfferedServer, VpnProfile, VpnSendThrough, VpnServerChoice, VpnServerSource, VpnSettings,
+    VpnFailureReason, VpnOfferedServer, VpnProfile, VpnServerChoice, VpnServerSource, VpnSettings,
 };
-use citadel_sdk::vpn::citadel_vpn::{
-    choose, Choice, ClientChoices, IpNet, OnAgentGone, SendThrough, Want,
-};
+use citadel_sdk::vpn::citadel_vpn::{choose, Choice, ClientChoices, OnAgentGone, Want};
 use tokio::sync::{mpsc, watch};
 
 use super::ask::{Ask, TunnelStatus};
@@ -70,16 +68,11 @@ pub(crate) fn automatic_server(agreed: bool, offered: &[VpnOfferedServer]) -> Op
 }
 
 /// What `settings` ask of the tunnel: the want, the plan's choices and the kill switch.
-pub(crate) fn tunnel_choices(settings: &VpnSettings) -> (Want, ClientChoices, bool) {
-    let send_through = match &settings.send_through {
-        VpnSendThrough::All => SendThrough::All,
-        VpnSendThrough::OnlyNetworks(networks) => SendThrough::OnlyNetworks(
-            networks
-                .iter()
-                .filter_map(|net| IpNet::new(net.addr, net.prefix).ok())
-                .collect(),
-        ),
-    };
+/// Refused, never narrowed, when a chosen network is not one (the store's rule, `store::send_through`).
+pub(crate) fn tunnel_choices(
+    settings: &VpnSettings,
+) -> Result<(Want, ClientChoices, bool), VpnFailureReason> {
+    let send_through = crate::kernel::vpn::store::send_through(&settings.send_through)?;
     let on_agent_gone = if settings.block_when_dropped {
         OnAgentGone::Hold
     } else {
@@ -91,7 +84,7 @@ pub(crate) fn tunnel_choices(settings: &VpnSettings) -> (Want, ClientChoices, bo
         on_agent_gone,
         accept_overlap: false,
     };
-    (Want::Everything, choices, settings.block_when_dropped)
+    Ok((Want::Everything, choices, settings.block_when_dropped))
 }
 
 #[cfg(unix)]
@@ -106,19 +99,23 @@ pub(crate) fn performance(profile: VpnProfile) -> citadel_sdk::vpn::os::Performa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use citadel_internal_service_types::vpn::VpnNetwork;
+    use citadel_internal_service_types::vpn::{VpnNetwork, VpnSendThrough};
+    use citadel_sdk::vpn::citadel_vpn::{IpNet, SendThrough};
 
     #[test]
     fn the_kill_switch_holds_the_rules_and_off_restores_them() {
         let on = VpnSettings::unchosen();
         assert!(on.block_when_dropped);
-        let (_, choices, block) = tunnel_choices(&on);
+        let (_, choices, block) = tunnel_choices(&on).unwrap();
         assert_eq!((choices.on_agent_gone, block), (OnAgentGone::Hold, true));
         let off = VpnSettings {
             block_when_dropped: false,
             ..on
         };
-        assert_eq!(tunnel_choices(&off).1.on_agent_gone, OnAgentGone::Restore);
+        assert_eq!(
+            tunnel_choices(&off).unwrap().1.on_agent_gone,
+            OnAgentGone::Restore
+        );
     }
 
     #[test]
@@ -132,9 +129,33 @@ mod tests {
         };
         let expected = vec![IpNet::new("10.1.0.0".parse().unwrap(), 16).unwrap()];
         assert_eq!(
-            tunnel_choices(&split).1.send_through,
+            tunnel_choices(&split).unwrap().1.send_through,
             SendThrough::OnlyNetworks(expected)
         );
+    }
+
+    /// Control: drop the network that is not one (`.ok()`) and the tunnel starts sending through
+    /// fewer networks than were chosen, or through none.
+    #[test]
+    fn a_chosen_network_that_is_not_one_refuses_the_tunnel_rather_than_shrinking_it() {
+        let chosen = |networks: Vec<VpnNetwork>| VpnSettings {
+            send_through: VpnSendThrough::OnlyNetworks(networks),
+            ..VpnSettings::unchosen()
+        };
+        let good = VpnNetwork {
+            addr: "10.1.0.0".parse().unwrap(),
+            prefix: 16,
+        };
+        let host_bits = VpnNetwork {
+            addr: "10.2.0.1".parse().unwrap(),
+            prefix: 16,
+        };
+        for refused in [chosen(vec![good, host_bits]), chosen(vec![])] {
+            assert_eq!(
+                tunnel_choices(&refused).err(),
+                Some(VpnFailureReason::BadNetwork)
+            );
+        }
     }
 
     #[test]
