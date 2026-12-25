@@ -22,7 +22,7 @@ export const PAIRING_COPY = {
   match: 'Match',
   noMatch: 'Doesn\'t match',
   sealing: 'Approving…',
-  approved: 'Approved. Finish on the new device.',
+  approved: 'Approved. Finish on the new device. If you\'ve ever made a new recovery phrase, some files may not open there.',
   handoverWait: 'Waiting for the new device to finish…',
   handoverWaitNote: 'This device keeps your identity until the new device proves it has taken it over.',
   handedOver: 'Done. The other device is now the primary; this one stays signed in as a certified device.',
@@ -55,7 +55,7 @@ export const PAIRING_COPY = {
   noOtherDevices: 'No other devices yet.',
   revoke: 'Remove',
   revokeTitle: (label: string): string => `Remove "${label}"?`,
-  revokeBody: 'It will no longer be able to sign in, and your contacts will refuse it from their next connection.',
+  revokeBody: 'It will no longer be able to sign in, and your contacts will refuse it from their next connection. If you\'ve ever made a new recovery phrase, some files may not open on your other devices: before you remove it, save copies of the files stored from it.',
   revoked: 'Removed',
   revokedNotPublished: (why: string): string => `Removed here. Your server has not taken the change yet (${why}); contacts still learn it from your next connection.`,
   listFailed: 'Your devices could not be loaded.',
@@ -74,7 +74,7 @@ export const KEPT_COPY = {
 /** Signing in again with this device's own key (device-key-sign-in.ts). */
 export const DEVICE_KEY_COPY = {
   signingIn: (username: string, server: string): string => `Signing in to ${server} as ${username}…`,
-  refused: 'This device can no longer sign in to this account by itself. It may have been removed from the account. Sign in with your password or security key, or ask for it to be added again.',
+  refused: 'This device can no longer sign in to this account by itself. If it was removed from the account, leave it as it is until the next update, and use another device. Otherwise, sign in with your password or security key.',
   failed: (why: string): string => `This device could not sign in by itself: ${why}. Try again, or sign in below.`,
   finishing: 'Signing in…',
 } as const;
@@ -93,7 +93,7 @@ export const STOP_COPY: Record<PairingStop, string> = {
   'no-drop-box': 'This website cannot connect two devices. On the new device, sign in with your password or security key instead.',
   agent: 'The device could not be added.',
   'policy-needs-key': 'Your account signs in with a password and a security key together, so a device cannot be added this way. To add one, change how you sign in under Settings, Security first.',
-  'account-already-here': 'This device already holds an account with that username, so it cannot be added again. Go back and sign in to it with your password or security key. If that account is no longer in use, add this device from another browser instead.',
+  'account-already-here': 'This device already holds an account with that username, so it cannot be added again. If this device was removed from the account, leave it as it is until the next update. Otherwise, go back and sign in with your password or security key.',
   'proof-refused': 'The new device could not prove it took over your identity, so this device keeps it. Start again on both devices.',
   'signed-in-elsewhere': 'This device was added, but your account is signed in on another device right now, and only one device can be signed in at a time. Sign out on the other device, then sign in here.',
 };
