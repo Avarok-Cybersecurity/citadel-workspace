@@ -824,6 +824,11 @@ jobs:
         # On every run: the marker (scripts/terms-date-placeholder.json), while it exists, names the
         # date each terms document states. The gate below refuses it; this keeps it honest meanwhile.
         run: node --test scripts/lib/terms-date-placeholder.test.mjs
+      - name: Cloudflare's TURN ranks as a third party's, and our relays as ours
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # VPN traffic crosses a TURN relay only when it ranks as ours (docs/plans/vpn/08 §8.3,
+        # threat 22): the line is a Rust constant, the ranks live in the tenant and the inventory.
+        run: node --test scripts/lib/relay-class-line.test.mjs && node scripts/check-relay-class-line.mjs
       - name: The terms' effective date is not a placeholder
         # The merge queue only: a branch may carry approved terms whose date is pinned at the
         # version-move step, and its PR checks stay green, but master never receives the placeholder.
