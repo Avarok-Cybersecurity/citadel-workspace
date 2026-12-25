@@ -2,9 +2,8 @@
  * Settings → Network, for admins (10 §10.9): the workspace's nodes that say they are VPN servers,
  * each with who runs it, where (if stated), what it records and whether it is online; per row,
  * "Advertise to members", which is the whole admin policy, and its place in the order; who sees
- * them (roles with Use VPN); and, self-hosted, whether the workspace's own relays may carry VPN
- * traffic when nothing else connects (a hosted workspace's VPN never uses Citadel's relays, so it
- * has no such switch). Saved whole, through the workspace server (lib/vpn/advertise-port.ts).
+ * them (roles with Use VPN); and whether relays may carry VPN traffic when nothing else connects:
+ * Citadel's on a hosted workspace, the workspace's own relay and TURN servers on a self-hosted one. Saved whole, through the workspace server (lib/vpn/advertise-port.ts).
  */
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -59,16 +58,14 @@ function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boo
         : <ul className="m-0 list-none p-0" aria-label={ADVERTISE_COPY.title}>{candidates.map((s: VpnServerCandidate): JSX.Element => <Row key={s.cid.toString()} server={s} policy={policy} saving={saving} onSave={onSave} />)}</ul>}
       {policy.advertised.length > 1 && <p className={`m-0 px-[16px] ${MUTED}`}>{ADVERTISE_COPY.order}</p>}
       <p className="m-0 px-[16px] py-[8px] text-sm">{ADVERTISE_COPY.shownTo} <Link className="font-medium underline underline-offset-2" to={settingsPath('members', true)}>{ADVERTISE_COPY.roles}</Link></p>
-      {hosted
-        ? <p className={`m-0 px-[16px] pb-[12px] ${MUTED}`} data-testid="vpn-hosted-paths">{ADVERTISE_COPY.hostedPaths}</p>
-        : <div className={ROW}>
-          <div className="min-w-0 flex-1 space-y-[2px]">
-            <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays}</Label>
-            <p className={MUTED} id="vpn-through-relays-why">{ADVERTISE_COPY.throughRelaysWhy}</p>
-          </div>
-          <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={policy.allow_citadel_relays} disabled={saving}
-            onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
-        </div>}
+      <div className={ROW}>
+        <div className="min-w-0 flex-1 space-y-[2px]">
+          <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays(hosted)}</Label>
+          <p className={MUTED} id="vpn-through-relays-why">{ADVERTISE_COPY.throughRelaysWhy(hosted)}</p>
+        </div>
+        <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={policy.allow_citadel_relays} disabled={saving}
+          onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
+      </div>
     </>
   );
 }

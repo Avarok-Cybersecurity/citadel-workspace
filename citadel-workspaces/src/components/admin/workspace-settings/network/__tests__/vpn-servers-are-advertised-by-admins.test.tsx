@@ -55,12 +55,16 @@ describe('the VPN servers card', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it("a hosted workspace has no relay switch, and says VPN never uses Citadel's relays", async () => {
-    const { api } = fakeServer({ policy: { advertised: [], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: true });
+  it("a hosted workspace's switch is Citadel's relays, against the plan's allowance, and saves the same field", async () => {
+    const { api, saved } = fakeServer({ policy: { advertised: [], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: true });
     show(api);
-    expect(await screen.findByTestId('vpn-hosted-paths')).toHaveTextContent(
-      "VPN traffic reaches your servers directly, or through members who volunteer to relay. It does not use Citadel's relays.");
-    expect(screen.queryByRole('switch', { name: /relays/ })).toBeNull();
+    const relays: HTMLElement = await screen.findByRole('switch', { name: "Allow VPN through Citadel's relays when nothing else connects" });
+    expect(relays).toBeChecked();
+    expect(relays).toBeEnabled();
+    expect(relays).toHaveAccessibleDescription("Counts against your plan's relay allowance. Cloudflare's relay never carries VPN.");
+    expect(screen.queryByText(/does not use Citadel's relays/)).toBeNull();
+    fireEvent.click(relays);
+    await waitFor((): void => expect(saved).toEqual([{ advertised: [], allow_citadel_relays: false }]));
   });
 
   it('self-hosted, the relay switch names its own relay and TURN servers, shows the saved value and saves the whole policy', async () => {

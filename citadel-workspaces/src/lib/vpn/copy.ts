@@ -204,9 +204,10 @@ export const ADVERTISE_COPY = {
   order: 'The order breaks ties when choosing.',
   shownTo: 'Shown to: roles with Use VPN.',
   roles: 'Roles',
-  throughRelays: "Allow VPN through this workspace's relays when nothing else connects",
-  throughRelaysWhy: "Uses this server's own relay and any TURN servers you added.",
-  hostedPaths: "VPN traffic reaches your servers directly, or through members who volunteer to relay. It does not use Citadel's relays.",
+  throughRelays: (hosted: boolean): string => `Allow VPN through ${hosted ? "Citadel's" : "this workspace's"} relays when nothing else connects`,
+  throughRelaysWhy: (hosted: boolean): string => (hosted
+    ? "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
+    : "Uses this server's own relay and any TURN servers you added."),
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
   empty: 'No VPN servers have joined this workspace yet.',
   readFailed: 'The VPN servers could not be read.',
