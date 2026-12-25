@@ -129,7 +129,7 @@ changes on real connections before any device is opened.
 | Track | Work | Days | Needs |
 |---|---|---|---|
 | Windows | the service, Wintun, filtering-platform rules, MSI component, the runner job | 14 | signed binaries (decision 6) |
-| Networks without UDP | the bounded fallback lane, for a network where no datagram path forms at all. Where an admin allows relays, a TURN relay over TLS already carries VPN in this release | 6 | |
+| Networks without UDP | the bounded fallback lane, for a network where no datagram path forms at all. Where an admin allows relays, a TURN relay over TLS already carries VPN in this release. With the lane, a self-hosted server's own relay may carry VPN where its admin allows; the server's check then has to read the lane's form of a VPN frame too | 6 | |
 | Tray | the VPN row on macOS | 2 | the network row that is in flight, landed |
 | WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | **moved first** by decision 11 |
 | The edge as a datagram relay | relaying between two members' sessions | 8 | **moved first**, with the track above |

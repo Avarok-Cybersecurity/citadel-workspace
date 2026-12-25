@@ -36,9 +36,12 @@ flowchart LR
   hop -.-> read
 ```
 
-A relay here is whatever relays a peer connection today: a volunteer peer, or the workspace server
-when the peers have no other path. The client and the exit still share one connection and one set
-of keys; the relay moves that connection's frames and cannot open them.
+A relay here is a volunteer peer. The client and the exit still share one connection and one set
+of keys; the relay moves that connection's frames and cannot open them. Our own relays, TURN and
+the edge's pairs, carry the same sealed datagrams where an admin allows them, and read nothing at
+all. The workspace server's own relay is not a VPN path in this release: no datagram of a peer
+connection crosses it, and its proxy drops a tagged packet it is handed
+([08](08-relay-and-paths.md), sections 8.1 and 8.3).
 
 ## 4.3 Longer chains and a separate way back
 

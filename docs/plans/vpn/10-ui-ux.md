@@ -168,7 +168,9 @@ One card in the existing card style.
 - The relay switch, off by default, worded by the kind of server
   ([08](08-relay-and-paths.md), section 8.3):
   - self-hosted: "Allow VPN through this workspace's relays when nothing else connects", with
-    the line "Uses this server's own relay and any TURN servers you added";
+    the line "Uses the TURN servers you added." A workspace with none has a switch that would
+    open nothing, so it is not shown; in its place: "Add a TURN server of your own to send VPN
+    through a relay.";
   - hosted: "Allow VPN through Citadel's relays when nothing else connects", with the line
     "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
 - On a hosted workspace the card opens with: "This workspace's own server cannot carry VPN
