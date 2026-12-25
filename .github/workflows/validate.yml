@@ -4503,29 +4503,40 @@ jobs:
   # budgets in seconds. Then the datagram pair end to end: two SDK peers against this edge.
   wt-edge-tests:
     needs: [fast-gates]
-    name: WebTransport edge - tests
+    name: WebTransport edge - tests (${{ matrix.engines }})
     # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
-    # half a minute; the SDK's test binary, built cold for the pair step, is most of this budget.
-    # Headroom, not a target.
+    # half a minute; the SDK's test binaries, built cold for the pair and browser steps, are most
+    # of this budget. Headroom, not a target.
     timeout-minutes: 60
-    # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
-    # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
-    runs-on: ubuntu-24.04
+    # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time. The edge
+    # ships for Linux only (wt-edge-release.yml), so its own tests and the pair step run on Linux;
+    # the macOS leg runs the browser step in WebKit, where Playwright's build is the one Safari
+    # ships.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            engines: chromium firefox
+          - os: macos-15
+            engines: webkit
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
+        if: runner.os == 'Linux'
         uses: ./.github/actions/free-runner-disk
       - id: ready
         uses: ./.github/actions/rust-toolchain
       - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
       # The SDK's datagram pair against this edge, both from this commit
       # (citadel-protocol/citadel_sdk/tests/it/datagram_pair_edge.rs). Ignored where the edge is not
       # built, so it is run here by its exact name, and the step fails unless that one test ran
       # and passed: a rename or a filter that matches nothing cannot pass it.
       - name: The SDK's datagram pair crosses the edge
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
         shell: bash
         run: |
           cargo build --locked --manifest-path deploy/wt-edge/Cargo.toml --bin citadel-wt-edge --example pair_seat_fixture
@@ -4538,6 +4549,50 @@ jobs:
             --ignored --exact datagram_pair_edge::tests::the_unreliable_channel_crosses_the_real_edge \
             2>&1 | tee "$RUNNER_TEMP/pair-edge.log"
           grep -q "^test result: ok. 1 passed; 0 failed" "$RUNNER_TEMP/pair-edge.log"
+      # A hosted workspace's browser path once the edge is switched on (owner decision D1; until
+      # then no browser dials it): this edge, post-quantum only, refuses Chromium, whose
+      # WebTransport offers no post-quantum group, and its clients sign in over the WebSocket at
+      # once; WebKit and Firefox are admitted and relayed. Either way two clients sign in within
+      # 5 s, then chat and run a P2P stream round trip (a call's stand-in). The script reads each
+      # engine's outcome from the edge's log (scripts/test-wt-edge-browser-fallback.sh).
+      - name: Pin wasm-bindgen to the SDK's Cargo.lock
+        id: wasm-bindgen
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        shell: bash
+        run: |
+          version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' citadel-protocol/Cargo.lock)"
+          test -n "$version" || { echo "::error::no wasm-bindgen in citadel-protocol/Cargo.lock"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() && steps.wasm-bindgen.outcome == 'success' }}
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: citadel-protocol/citadel_user/tests/browser/package-lock.json
+      - name: Install the SDK's browser harness
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        working-directory: citadel-protocol/citadel_user/tests/browser
+        run: npm ci
+      - name: Install the engines
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: citadel-protocol/citadel_user/tests/browser
+          browsers: ${{ matrix.engines }}
+      - name: A browser on a hosted workspace's edge route signs in at once, then chats and streams
+        if: ${{ !cancelled() && steps.wasm-bindgen.outcome == 'success' }}
+        shell: bash
+        env:
+          ENGINES: ${{ matrix.engines }}
+        run: |
+          # The SDK's own pin (its rust-toolchain.toml), with the target its page tests build for.
+          (cd citadel-protocol && rustup toolchain install && rustup target add wasm32-unknown-unknown)
+          read -ra engines <<< "$ENGINES"
+          scripts/test-wt-edge-browser-fallback.sh "$GITHUB_WORKSPACE/citadel-protocol/citadel_user/tests/browser/package.json" "${engines[@]}"
 
   # The `vpn` cargo feature, off and on (docs/plans/vpn/09-build-flag.md §9.4), for this repository's
   # own workspaces; the SDK's are checked by its own suite (citadel-protocol/.github/workflows/validate.yml).
