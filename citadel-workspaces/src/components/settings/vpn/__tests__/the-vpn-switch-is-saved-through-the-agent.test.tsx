@@ -7,11 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { VpnPanel } from '../VpnPanel';
+import { KNOWN } from './fake-policy-api';
 import { connectedView, FRANKFURT, offView, SESSION } from '@/lib/vpn/__tests__/vpn-view-fixtures';
 import { fakeVpnAgent, lastSet, notify, signedIn, type Asked } from './fake-vpn-agent';
 
 const panel = (managesNetwork: boolean = false): void => {
-  render(<MemoryRouter><VpnPanel resolveCid={signedIn} workspace="Tidewater Labs" managesNetwork={managesNetwork} graph={null} /></MemoryRouter>);
+  render(<MemoryRouter><VpnPanel resolveCid={signedIn} workspace="Tidewater Labs" managesNetwork={managesNetwork} policyApi={KNOWN} hosted={false} graph={null} /></MemoryRouter>);
 };
 const vpnSwitch = (): HTMLElement => screen.getByRole('switch', { name: 'VPN' });
 

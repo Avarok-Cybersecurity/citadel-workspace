@@ -8,8 +8,9 @@
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
 import { BLOCKED_COPY, STUCK_COPY, STUCK_RESTART } from './copy';
+import { noServerVpnSentence, type ServerVpn } from './server-vpn';
 
-export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update' | 'retry-helper';
+export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update' | 'retry-helper' | 'ask-again';
 
 export interface Blocked {
   sentence: string;
@@ -21,6 +22,10 @@ export interface Blocked {
 export interface AvailabilityInput {
   support: VpnSupport;
   offeredCount: number;
+  /** Whether the workspace's server has VPN at all. */
+  serverVpn: ServerVpn;
+  /** Hosted by Citadel; null while the address is not known. */
+  hosted: boolean | null;
   workspace: string;
   /** Holds ManageNetwork. */
   managesNetwork: boolean;
@@ -30,7 +35,10 @@ export interface AvailabilityInput {
 
 const blocked = (sentence: string, action: BlockedAction | null = null, more: string | null = null): Blocked => ({ sentence, more, action });
 
-export function whyBlocked({ support, offeredCount, workspace, managesNetwork, refusal }: AvailabilityInput): Blocked | null {
+export function whyBlocked({ support, offeredCount, serverVpn, hosted, workspace, managesNetwork, refusal }: AvailabilityInput): Blocked | null {
+  // First: nothing done on this computer makes VPN work with a server that has none.
+  const noServerVpn: string | null = noServerVpnSentence(serverVpn, { hosted, managesNetwork });
+  if (noServerVpn !== null) return blocked(noServerVpn);
   if (support === 'NoDevice') return blocked(BLOCKED_COPY.noDevice, 'get-app');
   if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper, 'allow');
   if (support === 'HelperInUse' || refusal === 'HelperInUse') return blocked(BLOCKED_COPY.helperInUse);
@@ -42,6 +50,9 @@ export function whyBlocked({ support, offeredCount, workspace, managesNetwork, r
     return 'HelperRecoveryFailed' in refusal ? blocked(STUCK_COPY[refusal.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.onElsewhere);
   }
   if (offeredCount === 0) {
+    // An empty list is a fact only once the server has answered.
+    if (serverVpn === 'asking') return blocked(BLOCKED_COPY.asking(workspace));
+    if (serverVpn === 'unanswered') return blocked(BLOCKED_COPY.unanswered(workspace), 'ask-again');
     return managesNetwork
       ? blocked(BLOCKED_COPY.notOffered(workspace), 'open-network', BLOCKED_COPY.notOfferedAdmin)
       : blocked(BLOCKED_COPY.notOffered(workspace));
