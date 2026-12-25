@@ -29,7 +29,9 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     connect_request_id: Uuid,
     admit: impl FnOnce(&mut Connection<R>) -> bool,
 ) -> bool {
-    let (sink, stream, handle) = match crate::kernel::sign_in::open(connected) {
+    let roles = crate::kernel::negotiation::session_roles(&this.server_connection_map, cid);
+    let (sink, stream, handle, server_hello) = match crate::kernel::sign_in::open(connected, roles)
+    {
         Ok(opened) => opened,
         Err(err) => {
             logged(cid, "opening the new link", Err(err));
@@ -46,6 +48,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.instance = instance;
                 conn.client_server_remote = remote.clone();
                 conn.sign_in.handle = handle;
+                conn.hellos.server_link(server_hello);
                 conn.link = LinkState::Up;
                 conn.heal.installed();
                 conn.subscribers.clone()
