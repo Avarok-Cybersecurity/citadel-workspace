@@ -1,0 +1,32 @@
+[package]
+name = "citadel_tun"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "The VPN's OS packet device for the citadel protocol: get_from_os() on tun-rs, and a Linux exit's egress"
+edition = "2021"
+rust-version.workspace = true
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["network-programming"]
+license = "MIT OR Apache-2.0"
+
+# Reached only through citadel_sdk's `vpn` feature, and only on native targets: the SDK declares it
+# under cfg(not(target_family = "wasm")), so a browser build never resolves tun-rs. This is the one
+# crate of the protocol that holds unsafe code (adopting a descriptor the privileged helper opened);
+# citadel_proto forbids it.
+[dependencies]
+citadel_vpn = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true, features = ["std", "executor"] }
+log = { workspace = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tun-rs = { version = "2.8.21", features = ["async", "interruptible"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "time", "net"] }
+
+[[example]]
+name = "tun_profile_bench"
+path = "examples/tun_profile_bench.rs"

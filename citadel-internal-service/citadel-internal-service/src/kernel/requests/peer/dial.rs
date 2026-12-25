@@ -4,6 +4,7 @@
 
 use super::failure_log::{log_connect_failure, log_failure};
 use super::peer_read::spawn_read_stream;
+use crate::kernel::negotiation::{self, Lane};
 use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
 use crate::kernel::requests::peer::turn::set_peer_turn;
 use crate::kernel::session_route::SessionRoute;
@@ -235,6 +236,16 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                         );
                     }
                     info!(target: "citadel", "[PeerConnect] peer {} connected over {:?} (upgrading: {})", peer_cid, path, upgrading);
+                    let says = negotiation::session_says(&this.server_connection_map, cid);
+                    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+                    let mut hello = negotiation::open(
+                        &mut peer_connect_success.channel,
+                        &says,
+                        Lane::Peer(peer_cid),
+                    );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    this.take_datagram_pair(&peer_connect_success.channel, &mut hello)
+                        .await;
                     let (sink, stream) = peer_connect_success.channel.split();
                     let instance = sink.connection_id();
                     let mut path_route = None;
@@ -252,6 +263,7 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                                 peer_connect_success.remote,
                                 udp_rx,
                             );
+                            conn.hellos.peer(peer_cid, hello);
                             connect_stage::reached(cid, peer_cid, ConnectStage::ChannelTaken);
                             info!(target: "citadel", "[PeerConnect] Added peer {} to cid {}'s peers. Total peers: {}", peer_cid, cid, conn.peers.len());
                         } else {
@@ -259,6 +271,8 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                         }
                     }
 
+                    #[cfg(feature = "vpn")]
+                    crate::kernel::negotiation_hear::hear(this, cid, peer_cid);
                     // Objects the account stored with this peer may wait for a re-key.
                     crate::kernel::revfs_seed::resume(this, cid);
                     let pair = (cid, peer_cid);

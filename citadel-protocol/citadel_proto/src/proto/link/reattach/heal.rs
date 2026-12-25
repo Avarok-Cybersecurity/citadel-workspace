@@ -7,11 +7,11 @@
 //! one always did and its application signs in again. Every step is reported to the kernel
 //! ([`super::heal_event`]).
 
-use super::heal_event::{wait_until, HealFailure, HealStep, LinkHealEvent};
+pub(super) use super::heal_event::report;
+use super::heal_event::{wait_until, HealFailure, HealStep};
 use super::ReattachRefusal;
 use crate::proto::link::{ManagedLinks, Millis};
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::node_result::NodeResult;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
@@ -80,23 +80,6 @@ pub(super) fn failed(reason: HealFailure) -> impl FnOnce(NetworkError) -> Failur
     move |err| Failure { reason, err }
 }
 
-/// Tells the session's kernel of one step of the heal. A kernel that is gone has nobody to tell.
-pub(super) fn report<R: Ratchet, T: PlatformOps>(
-    session: &CitadelSession<R, T>,
-    cid: u64,
-    attempt: u32,
-    step: HealStep,
-) {
-    let event = NodeResult::LinkHeal(LinkHealEvent {
-        session_cid: cid,
-        attempt,
-        step,
-    });
-    if session.kernel_tx.unbounded_send(event).is_err() {
-        log::trace!(target: "citadel", "Kernel gone before C2S session {cid}'s heal step could be delivered");
-    }
-}
-
 /// Heals `session`'s dropped path; `Some` is the new stream the session carries on over. Each
 /// failed attempt, and how the heal ended, is reported to the kernel (`NodeResult::LinkHeal`); a
 /// heal stopped on purpose reports nothing more.
@@ -130,6 +113,10 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
     while let Some(at) = due {
         let answered = carried.take().map(|unanswered| unanswered.outcome);
         // A resume sent ahead and refused `SchemeMismatch` goes on as v2 at once (`no_key_yet`).
+        // One whose answer could not be read does not: the server may have refused it, never
+        // seen it, or resumed it by v3, and a server holding the session's resume key refuses v2
+        // as a downgrade, which ends the session. That failure waits out the backoff and the next
+        // attempt resumes by v3 (the server keeps a refusal readable: `write_last_frame`).
         let no_key = matches!(answered, Some(Ok(ReattachRefusal::SchemeMismatch)));
         let outcome = if let (Some(outcome), false) = (answered, no_key) {
             outcome.map(Attempt::RefusedUnsealed)

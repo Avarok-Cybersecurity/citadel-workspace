@@ -94,13 +94,13 @@ fn frames_round_trip_and_appended_fields() {
 
 #[test]
 fn hello_names_what_the_peer_negotiates_in_band() {
-    let hello = Hello {
-        protocol: 3,
-        settings: vec![
+    let hello = Hello::new(
+        3,
+        vec![
             (SettingId::KEY_PROFILE, CapabilityBits::IN_BAND),
             (SettingId::TRANSFER_MODE, CapabilityBits(0)),
         ],
-    };
+    );
     let read = decode::<Hello>(&encode(&hello).expect("encode")).expect("decode");
     assert_eq!(read, hello);
     assert_eq!(

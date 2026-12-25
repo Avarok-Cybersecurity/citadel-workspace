@@ -32,6 +32,15 @@ impl super::platform_ops::PlatformOps for WasmIO {
         let _ = (stream, rebinder);
     }
 
+    fn session_datagrams(
+        stream: &Self::Stream,
+    ) -> Option<super::udp_internal_interface::SessionDatagrams> {
+        let super::wasm_stream::WasmStream::WebTransport(wt) = stream else {
+            return None;
+        };
+        wt.datagrams()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn p2p_hole_punch<R: citadel_crypt::ratchets::Ratchet>(
         session: crate::proto::session::CitadelSession<R, Self>,
@@ -109,7 +118,7 @@ impl super::platform_ops::PlatformOps for WasmIO {
             udp_conn,
             addr,
             ticket,
-            route_id,
+            route_id.map(super::udp_session_loader::PeerLoad::Route),
             tcp_conn_awaiter,
         );
     }

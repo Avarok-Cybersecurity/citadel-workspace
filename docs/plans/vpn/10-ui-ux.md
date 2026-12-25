@@ -1,0 +1,215 @@
+# 10. UI and UX
+
+One switch. Everything else is there for the person who wants it and out of the way of the person
+who does not.
+
+## 10.1 Where it lives
+
+- **Settings → VPN**, a new section in the "You" group, after Privacy and before Volunteer. Shown
+  to a signed-in account. Adding a section is five edits the compiler enforces
+  (`citadel-workspaces/src/lib/settings/sections.ts` and the files that switch over its type), plus
+  the settings harness's lists.
+- **Settings → Volunteer** gains one row: VPN relay.
+- **Settings → Network** (workspace admins holding `ManageNetwork`) gains one card: VPN servers.
+- All copy sits in one `copy` module for the feature, in English, as every feature's does.
+
+It uses the page's existing parts and nothing new: one setting a line with a hairline between
+(`citadel-workspaces/src/styles/settings-page.css`), the `Switch`, the small select, the health
+pill, the recovery notice for errors.
+
+## 10.2 Settings → VPN, top to bottom
+
+| Row | Control | Notes |
+|---|---|---|
+| **VPN** — "Send this computer's internet traffic through {server}." | the switch | the first row; a state pill beside the title |
+| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it records: "Keeps only how much data you use each day", or "Keeps a record of where you connect, for {days} days" ([19](19-connection-records.md), section 19.6) |
+| The path, live | a card with the graph | section 10.5 |
+| *Routing* | | |
+| Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
+| Reach devices on my local network | switch, on | printers, casting |
+| *Protection* | | |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two limits, the helper's hold and the agent's reconnect ([07](07-exit.md), section 7.11), so a test holds them equal |
+| DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
+| IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
+| *Advanced* (a disclosure, closed) | | |
+| Path | Automatic / Direct only / Through {relay} | what the relay system can do today |
+| Performance | Balanced / Maximum throughput | "Maximum throughput uses more processor and battery." |
+
+The section's summary line: "Send your internet traffic through a server your workspace or someone
+you trust provides."
+
+## 10.3 When the switch cannot be used
+
+Disabled, with one sentence under the label and at most one action. Never a dead control.
+
+| Why | What it says | Action |
+|---|---|---|
+| In-page agent only (every phone) | "VPN needs the Citadel app on a computer." | Get the app |
+| The app was built without VPN | "This version of the Citadel app has no VPN." | |
+| The helper is not installed or approved | "Citadel needs your permission to manage VPN connections." | Allow… |
+| Helper and app out of step | "VPN support needs updating." | Update |
+| An earlier tunnel could not be fully undone | One sentence per thing the helper names: "VPN support could not {close its network device / remove a route / put back your DNS settings / clear its own record}. It keeps trying." For its firewall rules: "VPN support could not remove its firewall rules, so the internet is still blocked." For a system tool that would not start: "VPN support could not run a system tool it needs.", with no word about a block. Each is followed by the way out: "If it stays, restart your computer." ([12](12-robustness.md), section 12.3) | Try again |
+| Nothing is offered | "{workspace} does not offer a VPN server." An admin also sees: "Add one in Network settings." | Open Network |
+| The workspace's server was built without VPN | "{workspace}'s server does not offer VPN yet." No hint to add a server: none could be listed. The server says this of itself; the page never infers it from the kind of workspace | |
+| The terms changed | "Accept the updated terms to use VPN." | Review |
+| On through another account | "VPN is on through {other workspace}." | Switch to this one |
+| Windows, before phase 2 | "VPN is coming to Windows." | |
+
+## 10.4 States
+
+One pill, one sentence, one main action. The wording follows the connection states the app
+already uses.
+
+| State | Pill | Sentence | Action |
+|---|---|---|---|
+| Off | | | |
+| Waiting for permission | Waiting | "Approve Citadel in System Settings to continue." | Open System Settings |
+| Connecting | Connecting… | "Connecting to {server}." | Cancel |
+| On | Connected | "Through {server}. {n} ms." | |
+| Path changed | Connected | a quiet line for a few seconds: "Now through {relay}", or "Now direct". No reason is given: the status says which path, not why | |
+| Healing | Reconnecting… | "Reconnecting (attempt 3, next try in 8s). Internet is paused." | Turn VPN off |
+| Changing server | Reconnecting… | "{server} stopped. Trying {next}." | Turn VPN off |
+| Blocked | Blocked | "Internet is blocked until the VPN reconnects." | Turn VPN off · Pause for 5 minutes |
+| Paused | Paused 4:12 | "VPN and blocking are paused." | Resume now |
+| The server left the list | Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
+| Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
+| Access removed | Blocked | "{workspace} no longer gives your role VPN access." Reconnecting would not help, so nothing is retried | Turn VPN off |
+| The server could not check access | Reconnecting… | "{server} could not check your access right now." | Turn VPN off |
+| Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
+| No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
+| The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." Said of a third party's relay and of a volunteer who does not relay VPN alike. The connection is making its route again on one that can, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
+| The pinned relay cannot carry VPN | Reconnecting… | "{relay} does not carry VPN, and Path is set to go through it." Nothing is moved off a path the person pinned; VPN resumes if {relay} starts carrying it | Switch to Automatic · Turn VPN off |
+| Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
+
+**Every action has a request behind it, or it is not shown.**
+
+| Action | Carried by |
+|---|---|
+| The switch, Turn VPN off, Cancel, Try again, Switch to Automatic | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
+| Pause for 5 minutes, Resume now, Continue (past an overlap), Allow…, Open System Settings, Update | one "act" request with a small set of actions. The page cannot open system settings or install anything; the agent does, and on macOS it asks the menu-bar app |
+| Agreeing to a workspace's servers or to a person, withdrawing that, and dismissing "new server" | the same request. The agent records it; the page reads the result in the view |
+| Choose another | nothing: it moves focus to the server select |
+
+Times follow the convention the reconnect row already uses: a retry is a delay from when the notice
+was sent, turned into a clock time when it arrives. A pause is an end time.
+
+State changes are announced once through a polite live region. An error is a recovery notice with
+its plan, never a bare red toast.
+
+## 10.5 The live path
+
+The topology graph that exists, filtered to the VPN connection and laid out left to right:
+
+`You` → `{relay}` (only if there is one, with its VOLUNTEER ribbon) → `{server}` → `Internet`
+
+- Each used link carries its label pill: "Direct · 23 ms", "84 ms".
+- Under the graph, one line: "↑ 1.2 Mbit/s  ↓ 18.4 Mbit/s", in tabular figures.
+- Line colour follows quality: good, fair, poor, as the graph's lines do now. A failed link is
+  drawn failed while the next path connects.
+- **Motion.** Flowing dashes and dots only at the Full motion tier. Lite and Off, and the OS's
+  reduced-motion setting, show the same graph still. Nothing is conveyed by movement alone.
+- **Without sight.** The card has a text equivalent that is always in the page: "You, then Mira's
+  laptop as relay, then Frankfurt, then the internet. 84 milliseconds to the relay. Sending 1.2,
+  receiving 18.4 megabits per second."
+- While off, the card shows the path that would be used, drawn as candidate lines, or one
+  sentence if nothing is offered.
+- The graph library is loaded with the card, not with the page.
+
+## 10.6 First-run permission, per OS
+
+| OS | What the person sees after flipping the switch the first time |
+|---|---|
+| macOS | our row turns into a step: "Allow Citadel to manage VPN connections", with *Open System Settings*. The system shows its own "background item added" notice; in Login Items they turn Citadel Agent on and confirm with Touch ID or their password. The row notices and continues by itself |
+| Linux, `.deb` | the desktop's own password dialog, once: "Authentication is required to let Citadel manage VPN connections" |
+| Linux, AppImage | first, our dialog: "VPN needs a small system service. Install it?", then the same password dialog |
+| Windows | nothing: the installer already placed the service. If the installed version predates it: "Update the Citadel app to use VPN" |
+
+We never show a prompt that the system will not follow with its own, and never tell someone to
+accept a dialog that will not appear.
+
+## 10.7 Consent
+
+Four small dialogs, each shown once per subject. The agent records the answer on the device; the
+page learns from the view whether one is due, and does not find out by trying. Text in
+[03](03-roles-and-capabilities.md), section 3.7.
+
+1. First use of a workspace's servers.
+2. First use of a person as server.
+3. Offering to be a named person's server (not in phase 1's UI).
+4. First use of a server that keeps connection records, and again if it starts to or keeps them
+   for longer. While connected through one, the status says so on a line of its own
+   ([19](19-connection-records.md), section 19.6).
+
+A server the workspace adds later is announced once, "Your workspace added a VPN server", before
+it can ever be picked.
+
+The platform terms move to version 5 in the same release, so members accept once; the terms gate
+that exists does the rest. The what's-new modal gains one slide, with the switch inside it for
+workspaces that offer a server.
+
+## 10.8 Settings → Volunteer: VPN relay
+
+In the General tab, directly under Volunteer Mode, the same row shape:
+
+- **VPN relay**, switch, off. "Also forward VPN traffic for members of this workspace. It is
+  heavier than chat and calls. You cannot read it, and it does not leave from your connection."
+- Disabled while Volunteer Mode is off, with "Turn on Volunteer Mode first."
+- The Network tab shows a second pair of limits, "VPN traffic: in all" and "for any one person",
+  each defaulting to **Unlimited**, chosen as a value, never a blank field.
+- The status block counts VPN tunnels with the others.
+
+## 10.9 Settings → Network: VPN servers (admins)
+
+One card in the existing card style.
+
+- A row per node in the workspace whose own `Hello` says `server`: label, who runs it, region,
+  what it records ("Keeps only how much data each member uses each day", or "Keeps a record of
+  where members connect, for {days} days"), online or not. Read-only: an admin chooses whether
+  to advertise a server, not what it records.
+- Per row: **Advertise to members**, a switch. Off for a node the admin has not chosen. This is
+  the whole admin policy.
+- Order: move up, move down. It is the last tie-break when choosing.
+- "Shown to": roles with *Use VPN*, with a link to roles.
+- The relay switch, off by default, worded by the kind of server
+  ([08](08-relay-and-paths.md), section 8.3):
+  - self-hosted: "Allow VPN through this workspace's relays when nothing else connects", with
+    the line "Uses the TURN servers you added." A workspace with none has a switch that would
+    open nothing, so it is not shown; in its place: "Add a TURN server of your own to send VPN
+    through a relay.";
+  - hosted: "Allow VPN through Citadel's relays when nothing else connects", with the line
+    "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
+- On a hosted workspace the card opens with: "This workspace's own server cannot carry VPN
+  traffic. Add a server you run", and a link to the set-up guide.
+- Empty state: one sentence and that link.
+- Where the server's build has no VPN (an older server, or one built without the feature), the
+  card is one sentence and nothing else: "VPN is not available on this workspace's server yet."
+  No rows and no invitation to add a server, because a server run for it could never be listed.
+  The server's answer says this of its own build; the page does not infer it.
+
+## 10.10 Desktop and phone
+
+| | Desktop | Phone (below 768 px) |
+|---|---|---|
+| Frame | the settings grid: 232 px list, content up to 640 px | the list, or the section with its "Settings" back pill |
+| Switch row | label and sentence left, pill and switch right | the switch stays on the title line; the sentence wraps under |
+| Server select | 240 px, right | full width, under its label |
+| Path card | 640 by about 220 px, nodes in a row | full width, about 200 px; three nodes in a row, four stack two by two; labels never clipped |
+| Networks list | inline rows with remove buttons | the same, each row 44 px |
+| Tap targets | 24 px floor | 44 px for every control but the switch track itself |
+| Advanced | a disclosure | the same |
+
+Checked by the gates that exist: the mobile layout check at 320, 360 and 375 px, the settings
+harness (every control 44 by 44 at phone width, every section through axe), and the 250-line cap.
+
+## 10.11 The tray
+
+A proposal, to align with the change in flight (`feat/tray-network-row`, which adds a Volunteer
+Mode switch and a live traffic row to the macOS panel behind the launch token):
+
+- one more row under it: **VPN**, a switch, with "{server}" or the state beside it;
+- two more token-gated requests of the same family, calling the same handler a window calls;
+- built after that change lands, not alongside it.
+
+Turning the VPN on from a page also raises a native notice, "VPN on through {server}", so a switch
+flipped by a page nobody is looking at is never silent.

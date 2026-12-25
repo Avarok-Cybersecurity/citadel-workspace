@@ -1,0 +1,45 @@
+//! `VpnAct`: what a window asks the agent to do. The consents are the agent's to write; the
+//! tunnel's own actions wait for the tunnel driver.
+
+use citadel_internal_service_types::vpn::{VpnAction, VpnFailureReason};
+
+use super::consents::{self, Consents};
+use super::respond::Context;
+use super::store::StoreError;
+
+/// `consents` after `action`, saved when it changed them.
+pub(crate) async fn apply(
+    cx: &Context<'_>,
+    current: Consents,
+    action: VpnAction,
+) -> Result<Consents, StoreError> {
+    let changed = match action {
+        VpnAction::AgreeWorkspace => {
+            let server = held_server(cx)?;
+            consents::agree_workspace(current, server, cx.workspace_servers)
+        }
+        VpnAction::WithdrawWorkspace => consents::withdraw_workspace(current),
+        VpnAction::AcknowledgeNewServer { cid } => {
+            let server = held_server(cx)?;
+            consents::acknowledge(current, server, cid)
+                .ok_or(StoreError::Refused(VpnFailureReason::NoConsent))?
+        }
+        VpnAction::AgreePerson { cid } => consents::agree_person(current, cid),
+        VpnAction::WithdrawPerson { cid } => consents::withdraw_person(current, cid),
+        // The tunnel's own: asked of it once answered (drive.rs). They change no consent.
+        VpnAction::Pause { .. } | VpnAction::Resume | VpnAction::ContinueDespiteOverlap => {
+            return Ok(current)
+        }
+        // @human-review: preparing the helper (approval in System Settings, an install) is the
+        // menu-bar app's on macOS (10 §10.4); the agent has nothing to ask of it yet.
+        VpnAction::PrepareHelper => return Ok(current),
+    };
+    consents::save(cx.store, &changed).await?;
+    Ok(changed)
+}
+
+/// The server identity a workspace agreement binds to; refused when the agent holds none.
+fn held_server<'a>(cx: &Context<'a>) -> Result<&'a str, StoreError> {
+    cx.server
+        .ok_or(StoreError::Refused(VpnFailureReason::Unavailable))
+}

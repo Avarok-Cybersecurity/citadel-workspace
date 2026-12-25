@@ -36,6 +36,8 @@ This document catalogs all `InternalServiceRequest` variants, their handlers, pu
 | **GetSessions** | `src/kernel/requests/get_sessions.rs` | Query all active sessions | N/A | Read-only diagnostic query |
 | **GetAccountInformation** | `src/kernel/requests/get_account_information.rs` | Get account details | N/A | Read-only query |
 | **ConnectionManagement** | `src/kernel/requests/connection_management.rs` | Manage orphan sessions (claim, disconnect, list) | `ClaimSession`: N/A; `DisconnectOrphanSession`: Removes from `server_connection_map` (line 82, 111) | Specialized cleanup for orphan mode |
+| **GetVpnSettings** | `src/kernel/requests/vpn.rs` | This account's VPN choices on this agent, the tunnel's state, this agent's support and the servers offered (`VpnView`) | N/A | Owned: only a window attached to the session (`NotYourSession` otherwise); an agent built without `vpn` answers `NotBuilt` |
+| **SetVpnSettings** | `src/kernel/requests/vpn.rs` | Replaces the stored VPN choices and applies them at once | N/A | Owned, as GetVpnSettings; an account that never chose has `VpnSettings::unchosen()` (off; kill switch on; Balanced) |
 
 ## Resource Lifecycle Summary
 

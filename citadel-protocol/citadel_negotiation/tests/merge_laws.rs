@@ -2,7 +2,9 @@
 
 mod common;
 
-use citadel_negotiation::settings::{KeyProfile, MediaTransport, MediaTransportKind, TransferMode};
+use citadel_negotiation::settings::{
+    DatagramPair, KeyProfile, MediaTransport, MediaTransportKind, TransferMode,
+};
 use citadel_negotiation::Setting;
 use citadel_types::crypto::SecurityLevel;
 use proptest::prelude::*;
@@ -22,6 +24,15 @@ fn media() -> impl Strategy<Value = MediaTransport> {
 
 fn transfer() -> impl Strategy<Value = TransferMode> {
     prop_oneof![Just(TransferMode::Async), Just(TransferMode::P2p)]
+}
+
+fn datagram_pair() -> impl Strategy<Value = DatagramPair> {
+    prop_oneof![
+        Just(DatagramPair::None),
+        Just(DatagramPair::Wanted),
+        ("[0-9a-f]{32}", "turn[0-9]")
+            .prop_map(|(nonce, relay_id)| DatagramPair::Pair { nonce, relay_id }),
+    ]
 }
 
 /// The laws of an ordered setting: a join semilattice whose join is never weaker than its inputs.
@@ -68,5 +79,15 @@ proptest! {
         prop_assert_eq!(TransferMode::merge(&TransferMode::merge(&a, &b), &c), TransferMode::merge(&a, &TransferMode::merge(&b, &c)));
         prop_assert_eq!(TransferMode::merge(&a, &a), a);
         prop_assert_eq!(TransferMode::is_downgrade(&a, &b), None);
+    }
+
+    /// Unordered: the leader's pair stands, so crossing proposals open one pair, never two.
+    #[test]
+    fn merge_laws_datagram_pair(a in datagram_pair(), b in datagram_pair(), c in datagram_pair()) {
+        prop_assert_eq!(DatagramPair::merge(&a, &b), a.clone());
+        prop_assert_eq!(DatagramPair::merge(&DatagramPair::merge(&a, &b), &c), DatagramPair::merge(&a, &DatagramPair::merge(&b, &c)));
+        prop_assert_eq!(DatagramPair::merge(&a, &a), a.clone());
+        prop_assert_eq!(DatagramPair::is_downgrade(&a, &b), None);
+        prop_assert!(a.is_supported());
     }
 }

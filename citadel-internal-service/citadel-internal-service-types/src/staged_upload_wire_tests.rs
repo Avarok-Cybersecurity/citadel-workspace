@@ -7,7 +7,7 @@ use uuid::Uuid;
 #[test]
 fn this_agent_s_greeting_offers_staged_uploads() {
     let InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false, false)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false, false, None)
     else {
         panic!("not a greeting")
     };
@@ -16,7 +16,7 @@ fn this_agent_s_greeting_offers_staged_uploads() {
 
 fn greeting(native_picker: bool) -> ServiceConnectionAccepted {
     let InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, native_picker, false, false)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, native_picker, false, false, None)
     else {
         panic!("not a greeting")
     };

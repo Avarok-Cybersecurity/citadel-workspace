@@ -23,6 +23,7 @@ const ON: VolunteerSettings = VolunteerSettings {
         enabled: true,
         limits: VolunteerLimits::DEFAULTS,
         help_with_calls: false,
+        ..VolunteerMode::OFF
     },
     relay_use: PeerRelayConsent::Never,
 };

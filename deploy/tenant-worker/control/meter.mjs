@@ -24,6 +24,9 @@ const EMPTY = {
   // brought in, which never cross the object's sockets, and the iHTTP frames the node relayed,
   // which did and are already in bytes_in. Which of them the quota counts is tiers.json's.
   app_egress_bytes: 0, app_relay_ihttp_bytes: 0,
+  // What members' datagram pairs relayed through our WebTransport edges this period, as the edges
+  // measured it (wt/pair-usage.mjs): never crosses the object, so it is set, not added to.
+  wt_pair_bytes: 0,
 };
 
 /** The totals a period's relay quota adds up (tiers.json `metering.relay_quota_fields`). */
@@ -112,6 +115,15 @@ export class Meter {
   turn(bytes) {
     if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error(`TURN usage is a byte count (${JSON.stringify(bytes)})`);
     this.totals.turn_bytes += bytes;
+  }
+
+  /**
+   * The edges' measure of this period's pair bytes, absolute. Never lowered: a total read while a
+   * report was still in flight is behind, never ahead.
+   */
+  wtPairs(bytes) {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error(`pair usage is a byte count (${JSON.stringify(bytes)})`);
+    this.totals.wt_pair_bytes = Math.max(this.totals.wt_pair_bytes, bytes);
   }
 
   /** `bytes` claimed in a TURN report the per-member ceiling refused. */

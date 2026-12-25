@@ -37,4 +37,102 @@ export const WT = {
   upstreamConnectSeconds: 10,
   upstreamPingSeconds: 30,
   probeMaxSeconds: 30,
+  // Datagram pair sides (/p/): their own pool, below maxSessions so a pair never takes the last
+  // workspace session; 400 sides are 200 pairs. A side waits 30 s alone, closes after 120 s with no
+  // datagram (the peers keep alive well inside that), and lasts an hour at most: the Worker's
+  // grant, renewed in place with a fresh token, as TURN credentials are.
+  maxPairSessions: 400,
+  pairWaitSeconds: 30,
+  pairIdleSeconds: 120,
+  pairMaxLifetimeSeconds: 3600,
+  // What the tenant Worker writes into a pairing token. A token only admits the CONNECT (the hour
+  // above is the session's cap), so it lasts ten minutes: a leaked or a removed member's token is
+  // good for no longer. Members ask again from `renewBy` before it, a fifth of the life left. The
+  // rate is per side and direction, ample for a 720p call (about 190,000); the edge enforces the
+  // lower of it and EDGE_BYTES_PER_SECOND.
+  pairTokenSeconds: 600,
+  pairRenewBeforeSeconds: 120,
+  pairBytesPerSecond: 1_000_000,
+  // Datagrams a session may hold unsent before the oldest are dropped: one video keyframe's
+  // fragments (about 30 of 1200 bytes) and no more, instead of QUIC's 1 MiB, which toward a slow
+  // partner is seconds of stale media.
+  datagramSendBufferBytes: 65_536,
+};
+
+/**
+ * The pre-deploy VPN proof (docs/plans/vpn/14; README.md "VPN proof"), a guest on two relays for an
+ * hour: an exit on one, a client on the other. Its UDP port is per server in inventory.json; vpn-proof-inventory.mjs keeps it clear of
+ * everything above. `nat` is where the exit translates its clients' ports: clear of coturn's
+ * listening ports and of its relay range, whose `notrack` rule would otherwise catch the replies.
+ */
+export const VPN_PROOF = {
+  user: "citadel-vpn-proof",
+  unit: "citadel-vpn-proof",
+  // Teardown's one run of the agent that deregisters its staging account, and how long it may take.
+  deregisterUnit: "citadel-vpn-proof-deregister",
+  deregisterSeconds: 120,
+  binary: "/usr/local/bin/citadel-vpn-proof-agent",
+  lib: "/usr/local/lib/citadel-vpn-proof",
+  recordDir: "/var/lib/citadel-vpn-proof-setup",
+  device: "cvpnproof0",
+  table: "citadel_vpn_proof",
+  comment: "citadel-vpn-proof",
+  natMin: 10000,
+  natMax: 48999,
+  v4Pool: "10.77.0.0/24",
+  v6Prefix: "fd43:7661:7072::/64",
+  resolvers: ["9.9.9.9", "2620:fe::fe"],
+  exitKbps: 300_000,
+  // The exit's egress rules (citadel_vpn ExitRules), each written to the start-up file: the agent
+  // reads no default. Its NAT ports are natMin-natMax.
+  exitRules: { blockOutgoingMail: true, blockedPorts: [], newConnectionsPerSecond: 50, trackedConnections: 2000 },
+  // Both roles' device profile (citadel_tun Performance), and the client's path: direct when it
+  // forms, else a relay (the run records which).
+  profile: "balanced",
+  clientPath: "automatic",
+  // The exit's device offload (citadel_tun Offload). Off: what offload gains is one of phase 0's
+  // measurements, taken against this baseline.
+  exitOffload: "off",
+  cpuQuota: "150%",
+  memoryMax: "512M",
+  tasksMax: 512,
+  dropMinutes: 5,
+  // The client's public test endpoints (VPN_PROOF_TARGETS, vpn-proof-targets.mjs), at most this many.
+  maxTargets: 8,
+  // The client's privileged helper (citadel-vpn-helper, packaging/linux), the proof's own copy: its
+  // own unit, socket, journal and callers file. It applies the client's plan; the exit applies its
+  // own in-process and has none. `table` is the helper's (core/nft.rs CLIENT_TABLE), removed if left.
+  helper: {
+    unit: "citadel-vpn-proof-helper",
+    binary: "/usr/local/bin/citadel-vpn-proof-helper",
+    socket: "/run/citadel-vpn-proof-helper/helper.sock",
+    journalDir: "/var/lib/citadel-vpn-proof-helper",
+    callers: "/etc/citadel-vpn-proof/helper-callers",
+    table: "citadel_vpn_client",
+  },
+  // The run's clearance from each proof server's upgrade and reboot hours (inventory.json), the
+  // shortest window it may be given, and how often the run probes the relays while it lasts.
+  clearMinutes: 60,
+  minWindowMinutes: 60,
+  watchSeconds: 30,
+  // After the install, how long the run waits for the client's tunnel (both agents register, sign
+  // in and connect first), how often it looks, and how often it starts a client agent that stopped.
+  tunnelWaitSeconds: 300,
+  tunnelPollSeconds: 15,
+  reviveSeconds: 120,
+  cpuStopPercent: 70,
+  // citadel_tun's tun_profile_bench (docs/plans/vpn/14 §14.5): its own device and subnet, and a
+  // run of at most a minute.
+  bench: { device: "citunb0", subnet: "10.97.0", maxSeconds: 60 },
+  // The agent's required launch settings (citadel-workspace-internal-service --help), headless:
+  // its control socket on loopback, plain ws, never offered to a browser. STUN and the tenant
+  // host suffix are staging's (deploy/profiles/staging.toml), read by render-vpn-proof.mjs.
+  agent: {
+    bind: "127.0.0.1:9360",
+    stateDir: "/var/lib/citadel-vpn-proof",
+    allowedOrigins: "http://127.0.0.1:9360",
+    directPath: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000",
+    identityUnlockIdleSecs: 900,
+    webtransport: "off",
+  },
 };

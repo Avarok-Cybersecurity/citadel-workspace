@@ -18,7 +18,7 @@ export const MARKER = 'citadel-test-surface:';
 
 /** Leading bytes of the formats each kind of binary may have: WASM, or an executable (ELF,
  * Mach-O 64-bit either byte order, PE). */
-const MAGIC = {
+export const MAGIC = {
   wasm: [[0x00, 0x61, 0x73, 0x6d]],
   native: [[0x7f, 0x45, 0x4c, 0x46], [0xcf, 0xfa, 0xed, 0xfe], [0xfe, 0xed, 0xfa, 0xcf], [0x4d, 0x5a]],
 };

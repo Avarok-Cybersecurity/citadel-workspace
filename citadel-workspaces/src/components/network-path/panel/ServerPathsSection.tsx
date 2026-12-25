@@ -7,7 +7,8 @@ import { Fragment } from 'react';
 import { Waypoints } from '@/components/network-path/network-path-icons';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { cn } from '@/lib/utils';
-import { ms, SERVER_PATH_COPY, serverPathFailure, TRANSPORT_COPY, type ServerPathFailure } from '@/lib/network-path/copy';
+import { ms, SERVER_PATH_COPY, serverPathFailure, TRANSPORT_COPY, WT_NOT_IN_BROWSER_WHY, type ServerPathFailure } from '@/lib/network-path/copy';
+import { useWebTransportRefusedHere } from '../use-webtransport-refused-here';
 import type { GraphNode, TopologyGraph } from '@/lib/network-path/model';
 import { serverConnection, type ServerConnectionView, type ServerPathStatus, type ServerPathView } from '@/lib/network-path/server-paths';
 import { SECTION_HEADING } from './panel-styles';
@@ -17,6 +18,7 @@ const TONE: Readonly<Record<ServerPathStatus, string>> = {
   standby: 'bg-surface text-muted-foreground',
   probing: 'bg-surface text-muted-foreground',
   failed: 'bg-destructive/12 text-destructive-emphasis',
+  not_in_browser: 'bg-muted text-muted-foreground',
 };
 const BADGE: string = 'whitespace-nowrap rounded-full px-[6px] text-xs font-semibold leading-[17px]';
 
@@ -46,6 +48,7 @@ function Failed({ failure }: { failure: ServerPathFailure }): JSX.Element {
 }
 
 function Figures({ path }: { path: ServerPathView }): JSX.Element {
+  if (path.status === 'not_in_browser') return <span data-testid="np-server-not-in-browser">{WT_NOT_IN_BROWSER_WHY}</span>;
   if (path.status === 'failed') return <Failed failure={serverPathFailure(path.failure)} />;
   const rtt: string | null = ms(path.metrics.rttMs);
   const figures: string[] = [rtt, path.metrics.lossPct === null ? null : `${path.metrics.lossPct.toFixed(1)}% loss`].filter((f): f is string => f !== null);
@@ -72,7 +75,7 @@ function Row({ path }: { path: ServerPathView }): JSX.Element {
 }
 
 export function ServerPathsSection({ graph }: { graph: TopologyGraph }): JSX.Element | null {
-  const view: ServerConnectionView | null = serverConnection(graph);
+  const view: ServerConnectionView | null = serverConnection(graph, useWebTransportRefusedHere());
   if (view === null || view.paths.length === 0) return null;
   return (
     <section data-testid="np-server-paths" aria-labelledby="np-server-paths-heading">

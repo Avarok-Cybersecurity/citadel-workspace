@@ -26,6 +26,7 @@ pub async fn c2s_connect_endpoint(
     endpoint: &citadel_io::WebSocketEndpoint,
     client_config: &NativeClientConfig,
     verification: citadel_io::CertVerification,
+    ipv6_head_start: Duration,
 ) -> io::Result<GenericNetworkStream> {
     client_config.admits(verification)?;
     if verification.is_required() && !endpoint.is_secure() {
@@ -33,7 +34,7 @@ pub async fn c2s_connect_endpoint(
     }
     citadel_io::time::timeout(
         timeout.unwrap_or(TCP_CONN_TIMEOUT),
-        dial_endpoint(endpoint, client_config),
+        dial_endpoint(endpoint, client_config, ipv6_head_start),
     )
     .await
     .map_err(|_| {
@@ -47,10 +48,18 @@ pub async fn c2s_connect_endpoint(
 async fn dial_endpoint(
     endpoint: &citadel_io::WebSocketEndpoint,
     client_config: &NativeClientConfig,
+    ipv6_head_start: Duration,
 ) -> io::Result<GenericNetworkStream> {
     let host = endpoint.host();
     log::trace!(target: "citadel", "C2S WebSocket connect to {endpoint}");
-    let tcp = citadel_io::tokio::net::TcpStream::connect((host.as_str(), endpoint.port())).await?;
+    // Every address the host resolves to, IPv6 first with its head start (plan 18.3).
+    let addrs = citadel_io::tokio::net::lookup_host((host.as_str(), endpoint.port()))
+        .await?
+        .collect::<Vec<_>>();
+    let (tcp, _) = super::family_race::dial_families(&addrs, ipv6_head_start, |addr| {
+        citadel_io::tokio::net::TcpStream::connect(addr)
+    })
+    .await?;
     citadel_wire::stream_tuning::tune_tcp_stream(&tcp)?;
     let peer_addr = tcp.peer_addr()?;
     let local_addr = tcp.local_addr()?;
@@ -167,6 +176,7 @@ mod tests {
                 &endpoint,
                 &skip_verify,
                 citadel_io::CertVerification::SelfSignedAccepted,
+                citadel_types::proto::NO_IPV6_HEAD_START,
             )
             .await
             .expect("wss dial with verification skipped");
@@ -200,6 +210,7 @@ mod tests {
                 &endpoint,
                 &verifying,
                 citadel_io::CertVerification::Required,
+                citadel_types::proto::NO_IPV6_HEAD_START,
             )
             .await;
             assert!(

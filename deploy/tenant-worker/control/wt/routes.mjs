@@ -9,6 +9,8 @@
  * which is what every member has today.
  */
 import { chooseWebTransportRoute } from "./choose.mjs";
+import { pairBytesFor } from "./pair-usage.mjs";
+import { WtPairs } from "./pairs.mjs";
 import { inventory, webTransportServers, wtProbeUrl, wtSessionUrl, wtUpstream } from "./inventory.mjs";
 
 const DAY_SECONDS = 86400;
@@ -16,7 +18,8 @@ const DAY_SECONDS = 86400;
 export class WtRoutes {
   /**
    * `cfg`: config's `{wtRoutes, edgeSecrets, controlHost}`. `io`: `{nowMs, turnReadings, edgeReadings}`
-   * (turn/health.mjs, wt/status.mjs). `tenant()`: `{tenantId, slug}`, the slug as the socket reached
+   * (turn/health.mjs, wt/status.mjs), and for datagram pairs (`pairs`, pairs.mjs) `relayAllowed` and
+   * `pairUsage` (pair-usage.mjs `WtPairUsageStore`). `tenant()`: `{tenantId, slug}`, the slug as the socket reached
    * it (null before any socket has). `inv` is deploy/turn/inventory.json unless a test names another.
    */
   constructor(cfg, io, tenant, inv = inventory) {
@@ -26,6 +29,22 @@ export class WtRoutes {
     this.io = io;
     this.tenant = tenant;
     this.inv = inv;
+    this.pairs = new WtPairs(cfg, io, tenant, inv);
+  }
+
+  /**
+   * `meter`'s snapshot at `nowMs` with the edges' measure of this tenant's pair bytes in it
+   * (meter.mjs `wtPairs`). Unreadable is logged and leaves the last measure: the allowance then
+   * lags by the bytes since, rather than every relay being refused for a storage fault.
+   */
+  async metered(meter, nowMs) {
+    try {
+      const { start, end } = meter.period;
+      meter.wtPairs(await pairBytesFor(this.io.pairUsage, this.secrets, this.tenant().tenantId, { start, end }, Math.floor(nowMs / 1000)));
+    } catch (e) {
+      console.error(`[wt] pair usage could not be read; the last measure stands: ${e?.message ?? e}`);
+    }
+    return meter.snapshot(nowMs);
   }
 
   /** The route for `memberId`, or null (off, no slug yet, no tenant socket the edges relay to, no edge fit). */

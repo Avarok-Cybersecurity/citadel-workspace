@@ -5,6 +5,7 @@
 //! come out only as a member's relays (`grant`), which only an agent asks for and consumes.
 
 mod citadel_relays;
+pub mod datagram_pair;
 pub mod grant;
 #[cfg(test)]
 mod grant_tests;
@@ -62,6 +63,21 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
     if let Req::WebTransportRoute { tag } = request {
         return web_transport::answer(kernel, actor, *tag).await;
     }
+    if let Req::DatagramPair {
+        tag,
+        peer,
+        nonce,
+        relay_id,
+    } = request
+    {
+        let request = datagram_pair::PairRequest {
+            tag: *tag,
+            peer,
+            nonce,
+            relay_id: relay_id.as_deref(),
+        };
+        return datagram_pair::answer(kernel, actor, request).await;
+    }
     if let Req::CitadelRelays { tag } = request {
         return Ok(citadel_relays::relays_from(
             kernel.ice_servers_for(actor).await,
@@ -95,6 +111,12 @@ pub(crate) fn internal(request: &Req) -> WorkspaceTurnResponse {
             route: None,
             reason: Some(failure.1),
         },
+        Req::DatagramPair { tag, .. } => WorkspaceTurnResponse::DatagramPair {
+            tag: *tag,
+            grant: None,
+            reason: Some(failure.1),
+            refusal: Some(failure.0),
+        },
         Req::List | Req::Add { .. } | Req::Update { .. } | Req::Delete { .. } => refused(failure),
     }
 }
@@ -110,6 +132,7 @@ fn name(request: &Req) -> &'static str {
         Req::TestRelay { .. } => "TestRelay",
         Req::WebTransportRoute { .. } => "WebTransportRoute",
         Req::CitadelRelays { .. } => "CitadelRelays",
+        Req::DatagramPair { .. } => "DatagramPair",
     }
 }
 
@@ -152,7 +175,14 @@ async fn member_relays<R: Ratchet + Send + Sync + 'static>(
         .workspace_turn_servers()
         .await?;
     let enabled = stored.servers.iter().filter(|s| s.enabled);
-    let (grant, failures) = grant::grant(identity.at_rest_key(), enabled, actor, now_s);
+    let citadel_relays = kernel.ice_server_source().is_some();
+    let (grant, failures) = grant::grant(
+        identity.at_rest_key(),
+        enabled,
+        actor,
+        now_s,
+        citadel_relays,
+    );
     report_unopened(&failures);
     Ok(match grant {
         Some(grant) => WorkspaceTurnResponse::Relays {
@@ -183,6 +213,19 @@ pub async fn only_ours<R: Ratchet + Send + Sync + 'static>(
         .workspace_turn_servers()
         .await?;
     Ok(grant::only_ours(&stored.servers))
+}
+
+/// Whether the workspace has a TURN server of its own that is enabled: the one TURN the admin's
+/// "Allow VPN through Citadel relays" can open on a self-hosted server with no Citadel relays.
+pub async fn has_own<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Result<bool, NetworkError> {
+    let stored = kernel
+        .domain_operations
+        .backend_tx_manager
+        .workspace_turn_servers()
+        .await?;
+    Ok(stored.servers.iter().any(|s| s.enabled))
 }
 
 /// A member was removed or banned: every server holding a static pair is flagged, since that

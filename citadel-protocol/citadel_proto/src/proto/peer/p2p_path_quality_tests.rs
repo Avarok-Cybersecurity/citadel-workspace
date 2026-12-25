@@ -21,6 +21,7 @@ fn choice() -> RelayChoice {
             elapsed: Duration::from_millis(31),
             allocated: true,
         }],
+        owner: None,
     }
 }
 

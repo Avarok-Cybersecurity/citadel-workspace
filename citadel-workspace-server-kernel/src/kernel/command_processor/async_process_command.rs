@@ -22,8 +22,8 @@ pub async fn process_command_with_user<R: Ratchet + Send + Sync + 'static>(
     process_command_with_user_and_cid(kernel, command, actor_user_id, None).await
 }
 
-/// Process a command asynchronously with a specific user context and CID for broadcast exclusion
-pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'static>(
+pub use super::process_entry::process_command_with_user_and_cid;
+pub(super) async fn dispatch<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     command: &WorkspaceProtocolRequest,
     actor_user_id: &str,
@@ -1557,6 +1557,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
 
         WorkspaceProtocolRequest::WorkspaceTurn(request) => {
             crate::kernel::workspace_turn::process(kernel, actor_user_id, request).await
+        }
+
+        WorkspaceProtocolRequest::WorkspaceVpn(request) => {
+            crate::kernel::workspace_vpn::process(kernel, actor_user_id, request).await
         }
 
         WorkspaceProtocolRequest::DeleteNode { node_id, cascade } => {

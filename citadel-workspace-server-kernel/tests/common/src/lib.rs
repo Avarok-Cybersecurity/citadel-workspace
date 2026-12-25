@@ -3,6 +3,7 @@ pub mod bans_test_utils;
 pub mod booking_guest_test_utils;
 pub mod chat_attachment_test_utils;
 pub mod chat_document_test_utils;
+pub mod citadel_relays_source;
 pub mod crdt_test_utils;
 pub mod document_picture_test_utils;
 pub mod documents_test_utils;

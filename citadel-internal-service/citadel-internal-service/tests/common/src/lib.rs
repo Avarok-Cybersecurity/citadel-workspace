@@ -16,6 +16,7 @@ pub mod pq_window;
 mod pq_window_bridge;
 pub mod slow_downlink;
 pub mod takeover;
+pub mod unattended;
 /// The session settings a test names when the test is not about them: the SDK's named choice
 /// for a session whose application chooses none.
 pub use citadel_sdk::prelude::default_session_security_settings;

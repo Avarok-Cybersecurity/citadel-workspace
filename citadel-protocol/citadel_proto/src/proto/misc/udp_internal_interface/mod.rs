@@ -2,8 +2,9 @@
 //!
 //! Provides the internal interface for UDP communication in the Citadel Protocol.
 //! Trait definitions are available on all platforms. Concrete transports: QUIC unreliable
-//! datagrams (`quic`), a hole-punched raw socket (`raw`) and an unordered WebRTC channel
-//! (`webrtc`) on native; the browser's own WebRTC channel (`wasm`) there.
+//! datagrams (`quic`), a hole-punched raw socket (`raw`), an unordered WebRTC channel (`webrtc`)
+//! and a WebTransport session's datagrams (`webtransport`) on native; the browser's own WebRTC
+//! channel (`wasm`) and WebTransport datagrams (`wasm_wt`) there.
 
 use crate::error::NetworkError;
 use crate::macros::ContextRequirements;
@@ -53,21 +54,39 @@ pub trait DatagramCitadelSocket: ContextRequirements {
 /// Where a framed route hands the tunnel frames it receives: its pair's volunteer link.
 pub(crate) type TunnelFrames = citadel_io::tokio::sync::mpsc::Sender<Bytes>;
 
+mod browser_datagrams;
+mod stream_carried;
+#[cfg(test)]
+pub(crate) use browser_datagrams::WT_DATAGRAM_ENGINES;
+pub use browser_datagrams::{
+    engine_of, engine_takes_wt_datagrams, BrowserEngine, BROWSER_DATAGRAM_BUDGET,
+};
+pub(crate) use stream_carried::StreamCarried;
 #[cfg(not(target_family = "wasm"))]
 mod native;
+#[cfg(not(target_family = "wasm"))]
+mod pair;
 #[cfg(not(target_family = "wasm"))]
 mod quic;
 #[cfg(not(target_family = "wasm"))]
 mod raw;
+#[cfg(not(target_family = "wasm"))]
+mod volunteer;
 #[cfg(target_family = "wasm")]
 mod wasm;
+#[cfg(target_family = "wasm")]
+mod wasm_wt;
 #[cfg(not(target_family = "wasm"))]
 mod webrtc;
 #[cfg(not(target_family = "wasm"))]
 mod webrtc_framed;
+#[cfg(not(target_family = "wasm"))]
+mod webtransport;
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use native::*;
+#[cfg(not(target_family = "wasm"))]
+pub use pair::PairDatagrams;
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) use quic::loopback;
 #[cfg(not(target_family = "wasm"))]
@@ -77,10 +96,28 @@ pub use quic::QuicUdpSocketConnector;
 #[cfg(not(target_family = "wasm"))]
 pub use raw::RawUdpSocketConnector;
 #[cfg(not(target_family = "wasm"))]
+pub use volunteer::VolunteerDatagrams;
+#[cfg(all(not(target_family = "wasm"), feature = "vpn"))]
+pub(crate) use volunteer::VpnOutlet;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use volunteer::{VpnCarrierDrops, VpnChannelEnd};
+#[cfg(not(target_family = "wasm"))]
 pub use webrtc::RtcDatagrams;
+#[cfg(not(target_family = "wasm"))]
+pub use webtransport::WtDatagrams;
+/// The datagrams of the WebTransport session a stream runs on, before they become a
+/// `UdpSplittableTypes::WebTransport` (held by the session until the pre-connect takes them).
+#[cfg(not(target_family = "wasm"))]
+pub type SessionDatagrams = WtDatagrams;
+#[cfg(target_family = "wasm")]
+pub type SessionDatagrams = wasm_wt::WasmWtDatagrams;
+#[cfg(target_family = "wasm")]
+pub(crate) use wasm_wt::WasmWtDatagrams;
 
 #[cfg(target_family = "wasm")]
 pub(crate) use wasm::*;
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod conformance_tests;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod webtransport_tests;

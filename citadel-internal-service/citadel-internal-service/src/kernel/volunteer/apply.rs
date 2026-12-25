@@ -8,6 +8,7 @@ use citadel_sdk::prelude::{NetworkError, ProtocolRemoteExt, Ratchet};
 
 use super::{events::tunnel_event, settings::node_settings, store};
 use crate::kernel::conversations::kv::HostKv;
+use crate::kernel::negotiation;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use crate::telemetry::{TelemetryMetric, VolunteerRelayReport};
@@ -23,7 +24,12 @@ pub(crate) async fn give<T: IOInterface + Sync, R: Ratchet>(
     settings: VolunteerSettings,
 ) -> Result<(), NetworkError> {
     let node = node_settings(settings).map_err(|why| NetworkError::msg(why.to_string()))?;
-    this.remote().set_volunteer_relay(cid, node, None).await
+    let relay = negotiation::relay(&node.volunteer);
+    this.remote().set_volunteer_relay(cid, node, None).await?;
+    if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
+        conn.hellos.set_relay(relay);
+    }
+    Ok(())
 }
 
 /// After a sign-in: the account's stored choice, given to its new session.

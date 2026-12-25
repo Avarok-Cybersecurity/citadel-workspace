@@ -99,17 +99,32 @@ impl ByteBucket {
         }
     }
 
-    /// Takes `n` bytes; returns how long the caller must wait before sending them.
-    pub fn take(&mut self, n: u64, now: Instant) -> Duration {
+    fn refill(&mut self, now: Instant) {
         let elapsed = now.saturating_duration_since(self.last).as_secs_f64();
         self.last = now;
         self.tokens = (self.tokens + elapsed * self.rate as f64).min(self.burst as f64);
+    }
+
+    /// Takes `n` bytes; returns how long the caller must wait before sending them.
+    pub fn take(&mut self, n: u64, now: Instant) -> Duration {
+        self.refill(now);
         self.tokens -= n as f64;
         if self.tokens >= 0.0 {
             Duration::ZERO
         } else {
             Duration::from_secs_f64(-self.tokens / self.rate as f64)
         }
+    }
+
+    /// Takes `n` bytes if they are there now, and nothing otherwise: for what is dropped rather
+    /// than delayed (a relayed datagram).
+    pub fn try_take(&mut self, n: u64, now: Instant) -> bool {
+        self.refill(now);
+        let there = self.tokens >= n as f64;
+        if there {
+            self.tokens -= n as f64;
+        }
+        there
     }
 }
 
@@ -160,5 +175,16 @@ mod tests {
         let later = t0 + Duration::from_secs(10);
         assert_eq!(bucket.take(500, later), Duration::ZERO);
         assert!(bucket.take(1, later) > Duration::ZERO);
+    }
+
+    #[test]
+    fn a_refused_try_take_costs_nothing_and_the_rate_refills_it() {
+        let t0 = Instant::now();
+        let mut bucket = ByteBucket::new(1000, 1000, t0);
+        assert!(bucket.try_take(600, t0));
+        assert!(!bucket.try_take(600, t0), "only 400 left");
+        assert!(bucket.try_take(400, t0), "the refusal took none");
+        assert!(!bucket.try_take(1, t0));
+        assert!(bucket.try_take(500, t0 + Duration::from_millis(500)));
     }
 }

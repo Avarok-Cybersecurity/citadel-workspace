@@ -130,8 +130,10 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
         &session.client_config,
         dial.verification,
         session.remote_peer,
+        &session.server_listeners.get(),
         dial.endpoint.clone(),
         &session.session_manager.local_rebinder(),
+        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
     )
     .await
     .map_err(failed(HealFailure::Unreachable))?;

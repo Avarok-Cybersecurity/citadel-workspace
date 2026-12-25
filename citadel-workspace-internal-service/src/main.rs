@@ -17,6 +17,9 @@ mod answer_pairing_frames_tests;
 mod app_net;
 mod apps_authority;
 mod browser_transports;
+mod datagram_pair;
+#[cfg(test)]
+mod datagram_pair_tests;
 mod fresh_start;
 mod identity_setup;
 mod legacy_wss_bridge;
@@ -37,6 +40,7 @@ mod telemetry;
 mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
+mod vpn_startup_setup;
 mod web_transport_route;
 #[cfg(test)]
 mod web_transport_route_tests;
@@ -153,6 +157,15 @@ struct Options {
     /// Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
     #[arg(long)]
     webtransport: Option<String>,
+    /// The unattended VPN start-up file: an account the agent signs in to by itself and the role
+    /// it takes (deploy/turn/render-vpn-proof.mjs writes it). INTERNAL_SERVICE_VPN_STARTUP
+    /// overrides it. Refused by an agent built without VPN.
+    #[arg(long)]
+    vpn_startup: Option<PathBuf>,
+    /// Instead of running the start-up file's account, deregister it from its server (it is
+    /// never registered first), then exit: 0 once the server confirmed, 1 with the reason if not.
+    #[arg(long)]
+    vpn_deregister: bool,
 }
 
 impl Options {

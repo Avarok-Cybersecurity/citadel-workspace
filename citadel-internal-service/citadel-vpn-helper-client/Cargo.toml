@@ -1,0 +1,24 @@
+[package]
+name = "citadel-vpn-helper-client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "What the agent and the VPN's privileged helper say to each other (docs/plans/vpn/06-client-os.md §6.1), and the agent's end of it"
+
+# VPN code whatever the feature: a vpnOnly member of scripts/vpn-build-flag.json. The agent's
+# kernel takes it as an optional dependency of its `vpn` feature; the helper links it for the
+# message types. No runtime: blocking std calls the agent wraps in spawn_blocking.
+[dependencies]
+citadel_vpn = { path = "../../citadel-protocol/citadel_vpn" }
+serde = { workspace = true }
+bincode = { version = "1.3.3", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30.1", default-features = false, features = ["socket", "uio"] }
+
+[dev-dependencies]
+proptest = { version = "1.5", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "deny"

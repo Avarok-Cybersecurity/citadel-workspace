@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install Playwright's browsers -- Chromium, and WebKit where a gate drives an iPhone's engine --
+# Install Playwright's browsers -- Chromium, WebKit where a gate drives an iPhone's engine, Firefox where
+# a measurement needs every engine (deploy/wt-edge/browser-datagrams.mjs) --
 # with their system packages: the only `playwright install` in CI.
 #
 # Every workflow step that needs a browser runs this (scripts/check-browser-installs-use-the-
@@ -35,7 +36,7 @@
 # Usage: install-chromium.sh <apt-archive-dir> <browser>...
 #   <apt-archive-dir>: absolute; where apt keeps the packages it downloads. Called only by
 #   .github/actions/install-chromium, which caches it. Unused where there is no apt (macOS).
-#   <browser>: chromium or webkit, at least one, named by the step (the action's `browsers`);
+#   <browser>: chromium, webkit or firefox, at least one, named by the step (the action's `browsers`);
 #   there is no default, so a job never installs an engine nobody asked for, or misses one.
 # Exits 0 once installed; non-zero, saying why, after ATTEMPTS failures.
 set -euo pipefail
@@ -55,8 +56,8 @@ readonly APT_ARCHIVE_DIR=$1
 shift
 for browser in "$@"; do
   case "$browser" in
-    chromium|webkit) ;;
-    *) echo "::error::install-chromium: '$browser' is not a browser this installs (chromium, webkit)" >&2; exit 64 ;;
+    chromium|webkit|firefox) ;;
+    *) echo "::error::install-chromium: '$browser' is not a browser this installs (chromium, webkit, firefox)" >&2; exit 64 ;;
   esac
 done
 readonly BROWSERS=("$@")

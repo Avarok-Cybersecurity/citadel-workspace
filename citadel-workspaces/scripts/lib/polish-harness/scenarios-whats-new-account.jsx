@@ -19,7 +19,7 @@ const LEDGER = `harness-whats-new-shown/${ACCOUNT.cid.toString()}`;
 const OPEN_WORKSPACE = { state: workspaceState({ currentUser: { id: 'alice', username: 'alice', name: 'Alice' }, workspace: { id: 'w', name: 'Bench', metadata: new Uint8Array(), acceptedDomains: [] } }) };
 const limits = { network: { bandwidth_kbps: { total: 5_000, per_peer: 2_000 }, tunnels: { total: 4, per_peer: 3 } } };
 /** @type {import('citadel-internal-service-wasm-client').VolunteerSettings} */
-const OFF = { mode: { enabled: false, limits, help_with_calls: false }, relay_use: 'workspace' };
+const OFF = { mode: { enabled: false, limits, help_with_calls: false, vpn_relay: false, vpn_limits: { bandwidth_kbps: { total: 'Unlimited', per_peer: 'Unlimited' } } }, relay_use: 'workspace' };
 
 /** The kernel's rule, kept where a reload finds it. */
 async function claim() {

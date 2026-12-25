@@ -23,7 +23,7 @@ import { shownSections } from '@/lib/settings/sections';
 import { BRANCH_TURN, fakeTurnServers, OFFICE_TURN, SERVED_LIMITS } from '@/test/turn-servers-fake';
 import { SettingsWorld } from './scenarios-settings.jsx';
 
-const OWNER = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true };
+const OWNER = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, agentHasVpn: false };
 /** @type {import('@/lib/turn-servers/citadel-relays').CitadelRelayView[]} */
 const RELAYS = [
   { label: 'Avarok relay 1', region: 'EU-West', operator: 'citadel', priority: 0 },

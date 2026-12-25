@@ -88,7 +88,7 @@ pub(super) async fn handle<T: IOInterface + Sync, R: Ratchet>(
         // A device's sign-in is never asked the human check (the SDK's `AUTH_DEVICE_START`).
         admission_token: None,
         connect_mode: ConnectMode::Standard { force_login: false },
-        udp_mode: Default::default(),
+        udp_mode: citadel_internal_service_types::SIGN_IN_UDP_MODE,
         keep_alive_timeout: None,
         session_security_settings: dial.security,
         server_password: dial.server_password,

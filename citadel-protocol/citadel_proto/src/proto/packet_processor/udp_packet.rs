@@ -35,6 +35,23 @@ use crate::proto::packet_processor::primary_group_packet::get_resp_target_cid_fr
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 
+/// Whether a channel datagram of this `cmd_aux` is delivered, and if so whether it is a VPN frame:
+/// streaming packets always, VPN frames when this build takes them; keep-alives are not.
+pub(crate) fn delivered(cmd_aux: u8) -> Option<bool> {
+    let vpn = cfg!(feature = "vpn") && cmd_aux == packet_flags::cmd::aux::udp::VPN;
+    (cmd_aux == packet_flags::cmd::aux::udp::STREAM || vpn).then_some(vpn)
+}
+
+/// Whether `packet`, sealed and not yet opened, is tagged VPN. Its header is the AEAD's associated
+/// data, so a tag altered on the way fails to open later: reading it first is only a routing look.
+pub(crate) fn tagged_vpn(packet: &[u8]) -> bool {
+    let (primary, aux) = (
+        packet_flags::cmd::primary::UDP,
+        packet_flags::cmd::aux::udp::VPN,
+    );
+    matches!(packet, [p, a, ..] if *p == primary && *a == aux)
+}
+
 /// This will handle an inbound group packet
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
     level = "trace",
@@ -50,6 +67,7 @@ pub fn process_udp_packet<R: Ratchet, T: PlatformOps>(
     packet: HdpPacket,
     hr_version: u32,
     accessor: &EndpointCryptoAccessor<R>,
+    vpn: bool,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
     let (header, payload, _, _) = packet.decompose();
     let accessor_target = accessor.get_target_cid();
@@ -61,7 +79,13 @@ pub fn process_udp_packet<R: Ratchet, T: PlatformOps>(
                 open_datagram(hr, accessor_target, header.as_ref(), payload)
             {
                 let payload = SecBuffer::from(payload);
-                if state_container.forward_data_to_unordered_channel(peer_cid, payload) {
+                if vpn {
+                    // A VPN frame nobody takes is dropped; the session goes on.
+                    if !state_container.forward_vpn_to_unordered_channel(peer_cid, payload) {
+                        log::trace!(target: "citadel", "Dropping a VPN datagram nothing takes");
+                    }
+                    PrimaryProcessorResult::Void
+                } else if state_container.forward_data_to_unordered_channel(peer_cid, payload) {
                     log::trace!(target: "citadel", "Successfully sent data to unordered channel");
                     PrimaryProcessorResult::Void
                 } else {

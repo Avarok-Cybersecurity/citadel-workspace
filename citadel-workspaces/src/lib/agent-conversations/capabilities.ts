@@ -20,6 +20,8 @@ import { eventEmitter } from '../event-emitter';
 import { createValueStore, type ValueStore } from '../value-store';
 import { agentFacts, readGreetingFacts } from '../agent-update/agent-facts';
 import type { InternalServiceRequest, InternalServiceResponse } from 'citadel-workspace-client-ts';
+import type { VpnSupport } from 'citadel-internal-service-wasm-client';
+import { greetingVpn } from '../vpn/greeting';
 
 /** What the leader's socket offers to declare through. */
 export interface DeclaringClient {
@@ -43,6 +45,8 @@ export interface AgentOffers {
   notesToSelf: boolean;
   /** The agent reads a linked page for its card, and carries cards with messages (`link_previews`; lib/chat/link-card). */
   linkPreviews: boolean;
+  /** The agent's VPN support (`vpn`; lib/vpn/greeting.ts); null from one built without VPN. */
+  vpn: VpnSupport | null;
 }
 
 /** What the leader tells a follower: its agent's capabilities, and `noticesHeard` as it stands. */
@@ -97,7 +101,7 @@ export function watchGreeting(): Greeting {
     observe: (message: unknown): void => {
       const greeting: Record<string, unknown> | undefined = inner(message, 'ServiceConnectionAccepted');
       if (greeting) agentFacts.set(readGreetingFacts(greeting));
-      if (greeting) settle({ supervisesP2p: greetingSupervises(greeting), stagesUploads: greeting.stages_uploads === true, nativePicker: greeting.native_picker === true, takesConsole: greeting.browser_console === true, servesApps: greeting.apps === true, notesToSelf: greeting.notes_to_self === true, linkPreviews: greeting.link_previews === true });
+      if (greeting) settle({ supervisesP2p: greetingSupervises(greeting), stagesUploads: greeting.stages_uploads === true, nativePicker: greeting.native_picker === true, takesConsole: greeting.browser_console === true, servesApps: greeting.apps === true, notesToSelf: greeting.notes_to_self === true, linkPreviews: greeting.link_previews === true, vpn: __VPN__ ? greetingVpn(greeting) : null });
       // The socket's every message passes here; the agent's change of notifier is one.
       const heard: Record<string, unknown> | undefined = inner(message, 'NoticesHeardNotification');
       if (heard) noticesHeard.set(heard.heard === true);
@@ -184,7 +188,7 @@ export function registerCapabilityRoute(r: CapabilityRoute): void {
 export function agentCapabilities(): Promise<AgentOffers> {
   if (decided) return decided;
   // No websocket service in this context (a test, a page without one): no agent offers anything.
-  if (!route) return Promise.resolve({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false });
+  if (!route) return Promise.resolve({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false, vpn: null });
   // The leader's own socket has not declared yet: its answer is the one.
   if (route.isLeader()) return new Promise<AgentOffers>((resolve, reject) => { leaderWaiters.push((a) => a.then(resolve, reject)); });
   const asked: Promise<AgentOffers> = route.askLeader().then(

@@ -12,6 +12,7 @@ fn on(limits: VolunteerLimits, help_with_calls: bool) -> VolunteerMode {
         enabled: true,
         limits,
         help_with_calls,
+        ..VolunteerMode::OFF
     }
 }
 
@@ -90,4 +91,48 @@ fn never_refuses_being_carried() {
     })
     .unwrap();
     assert_eq!(s.use_policy, PeerRelayUse::Never);
+}
+
+#[test]
+fn vpn_relay_and_its_limits_reach_the_config_only_while_volunteering() {
+    use citadel_sdk::prelude::volunteer_relay::{Bound, VpnRelayLimits};
+    let limits = VpnRelayLimits {
+        bandwidth_kbps: ResourceLimit {
+            total: Bound::AtMost(300_000),
+            per_peer: Bound::AtMost(50_000),
+        },
+    };
+    let mode = VolunteerMode {
+        vpn_relay: true,
+        vpn_limits: limits,
+        ..on(VolunteerLimits::DEFAULTS, false)
+    };
+    let c = volunteer_config(mode).unwrap();
+    assert!(c.vpn_relay());
+    assert_eq!(c.vpn_limits(), limits);
+    let off = volunteer_config(VolunteerMode {
+        enabled: false,
+        ..mode
+    })
+    .unwrap();
+    assert!(
+        !off.vpn_relay(),
+        "VPN relay only while Volunteer Mode is on"
+    );
+}
+
+#[test]
+fn a_zero_vpn_limit_is_refused() {
+    use citadel_sdk::prelude::volunteer_relay::{Bound, VpnRelayLimits};
+    let mode = VolunteerMode {
+        vpn_relay: true,
+        vpn_limits: VpnRelayLimits {
+            bandwidth_kbps: ResourceLimit {
+                total: Bound::AtMost(0),
+                per_peer: Bound::Unlimited,
+            },
+        },
+        ..on(VolunteerLimits::DEFAULTS, false)
+    };
+    assert!(volunteer_config(mode).is_err());
 }

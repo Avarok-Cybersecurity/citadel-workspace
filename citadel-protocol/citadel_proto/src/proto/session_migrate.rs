@@ -130,20 +130,25 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         let dial = session.link.dial()?;
         let (config, verification) = (session.client_config.clone(), dial.verification);
         let rebinder = self.local_rebinder();
+        let ipv6_head_start = crate::proto::link::ipv6_head_start(self.link_mode());
         Some(match to {
             MigratePath::Home => Box::new(C2sPathDialer::<T> {
                 config,
                 verification,
                 addr: session.remote_peer,
+                also: session.server_listeners.get(),
                 endpoint: dial.endpoint.clone(),
                 rebinder,
+                ipv6_head_start,
             }),
             MigratePath::To { addr, endpoint } => Box::new(C2sPathDialer::<T> {
                 config,
                 verification,
                 addr,
+                also: Vec::new(),
                 endpoint,
                 rebinder,
+                ipv6_head_start,
             }),
             MigratePath::WebTransport(path) => Box::new(WebTransportPathDialer::<T> {
                 config,

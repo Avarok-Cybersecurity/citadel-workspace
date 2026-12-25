@@ -7,6 +7,7 @@ use crate::agent_process::{hold_store, AgentProcess};
 
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
+use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_sdk::prelude::*;
 use std::error::Error;
@@ -46,11 +47,31 @@ pub async fn spawn_agent_healing_once(
     spawn_agent_linked(store, policy, Some(common::node_settings::heal_once())).await
 }
 
+/// The agent a test reads the state of (`test-seams`).
+pub type KeptAgent = CitadelWorkspaceService<TcpIOInterface, StackedRatchet>;
+
+/// As `spawn_agent_healing_once`, also returning the agent itself.
+pub async fn spawn_agent_healing_once_kept(
+    store: &Path,
+    policy: ReconnectPolicy,
+) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent), Box<dyn Error>> {
+    spawn_agent_kept(store, policy, Some(common::node_settings::heal_once())).await
+}
+
 async fn spawn_agent_linked(
     store: &Path,
     policy: ReconnectPolicy,
     links: Option<LinkManagerMode>,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
+    let (bind, handle, _) = spawn_agent_kept(store, policy, links).await?;
+    Ok((bind, handle))
+}
+
+async fn spawn_agent_kept(
+    store: &Path,
+    policy: ReconnectPolicy,
+    links: Option<LinkManagerMode>,
+) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
     let kernel = CitadelWorkspaceService::<_, StackedRatchet>::new_tcp(
         bind,
@@ -73,10 +94,10 @@ async fn spawn_agent_linked(
     if let Some(links) = links {
         let _ = node.with_link_manager(links);
     }
-    let node = node.build(kernel)?;
+    let node = node.build(kernel.clone())?;
     let handle = tokio::spawn(async move {
         let _ = node.await;
     });
     tokio::time::sleep(Duration::from_millis(500)).await;
-    Ok((bind, handle))
+    Ok((bind, handle, kernel))
 }

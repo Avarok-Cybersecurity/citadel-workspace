@@ -48,6 +48,23 @@ pub fn policy() -> LinkPolicy {
             burst: 8,
             per: Duration::from_secs(60),
         },
+        family: citadel_link::FamilyPolicy {
+            ipv6_head_start: Duration::from_millis(250),
+            bars: citadel_link::PreferenceBars {
+                upgrade_rtt_margin: Duration::from_millis(20),
+                upgrade_max_loss_permille: 10,
+                upgrade_after: 2,
+                fallback_rtt_margin: Duration::from_millis(60),
+                fallback_max_loss_permille: 50,
+                fallback_after: 3,
+                hold_down: Duration::from_secs(600),
+            },
+            sample_every: Duration::from_secs(30),
+            probe_timeout: Duration::from_secs(5),
+            during_call: citadel_link::DuringCall::Wait,
+            max_hold_down: Duration::from_secs(2 * 3600),
+            hold_reset_after: Duration::from_secs(3600),
+        },
         seal_deadline: Duration::from_secs(10),
         probe_interval: None,
         settings_deadline: Duration::from_secs(10),
@@ -56,6 +73,11 @@ pub fn policy() -> LinkPolicy {
             first_wait: Duration::from_secs(5),
             factor: 2,
             max_wait: Duration::from_secs(300),
+        },
+        relay_remake: Backoff {
+            first_wait: Duration::from_secs(30),
+            factor: 2,
+            max_wait: Duration::from_secs(600),
         },
     }
 }

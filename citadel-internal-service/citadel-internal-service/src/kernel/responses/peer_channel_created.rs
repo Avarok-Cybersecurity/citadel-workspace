@@ -1,3 +1,4 @@
+use crate::kernel::negotiation::{self, Lane};
 use crate::kernel::peer_path::{adopt_restored_udp, PathWatch};
 use crate::kernel::requests::peer::peer_read::spawn_read_stream;
 use crate::kernel::session_route::SessionRoute;
@@ -55,6 +56,11 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     info!(target: "citadel", "[PeerChannelCreated] This is the SDK event indicating successful P2P handshake");
 
     // Split the channel into send and receive halves
+    let says = negotiation::session_says(&this.server_connection_map, session_cid);
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    let mut hello = negotiation::open(&mut channel, &says, Lane::Peer(peer_cid));
+    #[cfg(not(target_arch = "wasm32"))]
+    this.take_datagram_pair(&channel, &mut hello).await;
     let (sink, stream) = channel.split();
     let instance = sink.connection_id();
 
@@ -82,6 +88,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         // its UDP transport survive — a blind insert here used to drop the
         // existing entry, whose Drop aborted a mid-call inbound media pump.
         connection.add_peer_connection_channel_only(peer_cid, peer_device, sink, udp_rx);
+        connection.hellos.peer(peer_cid, hello);
         connect_stage::reached(session_cid, peer_cid, ConnectStage::ChannelTaken);
         info!(target: "citadel", "[PeerChannelCreated] {} peer {} to session {} (channel only). Total peers: {}",
             if peer_existed { "Updated" } else { "Added" },
@@ -97,6 +104,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         );
 
         drop(server_connection_map);
+        #[cfg(feature = "vpn")]
+        crate::kernel::negotiation_hear::hear(this, session_cid, peer_cid);
 
         let pair = (session_cid, peer_cid);
         spawn_read_stream(this, route.clone(), stream, pair, instance, None);

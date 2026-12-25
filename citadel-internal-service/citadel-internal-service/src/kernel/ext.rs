@@ -47,6 +47,7 @@ pub trait IOInterfaceExt: IOInterface {
                     cfg!(feature = "native-dialogs"),
                     browser_console,
                     link_previews,
+                    super::requests::vpn_greeting_support(&server_connection_map).await,
                 );
 
                 if let Err(err) = sink_send_payload::<Self>(response, &mut sink).await {

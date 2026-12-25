@@ -52,6 +52,12 @@ pub mod recovery;
 pub mod server_restart;
 #[cfg(all(not(target_family = "wasm"), feature = "localhost-testing"))]
 pub mod transfer;
+#[cfg(all(not(target_family = "wasm"), feature = "localhost-testing"))]
+pub mod wt_datagrams;
+#[cfg(all(not(target_family = "wasm"), feature = "localhost-testing"))]
+pub mod wt_relay;
+#[cfg(all(not(target_family = "wasm"), feature = "localhost-testing"))]
+pub mod wt_route;
 
 use citadel_io::tokio::sync::{Mutex, Semaphore};
 use citadel_sdk::async_trait;

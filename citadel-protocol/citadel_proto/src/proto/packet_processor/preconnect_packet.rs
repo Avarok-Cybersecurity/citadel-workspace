@@ -46,13 +46,16 @@ use crate::proto::state_container::StateContainerInner;
 use citadel_types::proto::{UdpMode, VirtualTargetType};
 
 use super::includes::*;
+use super::preconnect_datagrams::{self, C2sDatagramPath};
 use super::syn_refusal::SynRefusal;
 use crate::prelude::Ticket;
+use crate::proto::misc::session_datagram_probe;
 use crate::proto::node_result::ConnectFail;
 use crate::proto::packet_processor::primary_group_packet::get_orientation_safe_ratchet;
 use crate::proto::session_manager::{CidAdmission, SESSION_ALREADY_CONNECTED};
 use crate::proto::state_subcontainers::preconnect_state_container::UdpChannelSender;
 use crate::proto::version_gate::check_peer_protocol_version;
+use std::sync::atomic::Ordering;
 
 /// Handles preconnect packets. Handles the NAT traversal
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
@@ -155,10 +158,26 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                             let new_session_sec_lvl = transfer.security_level();
                             log::trace!(target: "citadel", "Synchronizing toolsets. UDP mode: {udp_mode:?}. Session security level: {new_session_sec_lvl:?}");
                             let timestamp = session.time_tracker.get_global_time_ns();
+                            let offer = preconnect_datagrams::offer(
+                                udp_mode,
+                                inner!(session.primary_stream_datagrams).is_some(),
+                            );
+                            if preconnect_datagrams::offered(offer) {
+                                let echoer = inner!(session.primary_stream_datagrams)
+                                    .as_ref()
+                                    .map(|datagrams| datagrams.echoer());
+                                if let Some(echoer) = echoer {
+                                    let (stop, stopped) =
+                                        citadel_io::tokio::sync::oneshot::channel();
+                                    *inner_mut!(session.probe_echo) = Some(stop);
+                                    spawn!(session_datagram_probe::echo(echoer, stopped));
+                                }
+                            }
                             let syn_ack = packet_crafter::pre_connect::craft_syn_ack(
                                 &static_aux_ratchet,
                                 transfer,
                                 session.local_nat_type.clone(),
+                                offer,
                                 timestamp,
                                 security_level,
                                 ticket,
@@ -240,6 +259,24 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                     "Session security settings not loaded"
                 );
 
+                // The header is the AEAD's associated data: a forged bit fails validation below,
+                // which ends the session.
+                let on_stream = preconnect_datagrams::carries_on_stream(header.algorithm);
+                session
+                    .c2s_stream_carriage
+                    .store(on_stream, Ordering::Relaxed);
+                // Offered the session's datagrams: they count only once a full-size probe has
+                // crossed them and come back.
+                if preconnect_datagrams::offered(header.algorithm) {
+                    let offered = inner_mut!(session.primary_stream_datagrams).take();
+                    if let Some(datagrams) = offered {
+                        if session_datagram_probe::proven(&datagrams).await {
+                            *inner_mut!(session.primary_stream_datagrams) = Some(datagrams);
+                        } else {
+                            log::warn!(target: "citadel", "The WebTransport session's datagrams did not answer a full-size probe; not using them");
+                        }
+                    }
+                }
                 let (stream, new_ratchet) = {
                     let mut state_container = inner_mut_state!(session.state_container);
                     if state_container.pre_connect_state.last_stage
@@ -282,24 +319,40 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                                 ));
                             }
 
-                            // If already using a QUIC connection for primary stream, use it for UDP directly.
-                            if let Some(quic_conn) =
-                                inner_mut!(session.primary_stream_quic_conn).take()
-                            {
-                                if let Some(udp) =
-                                    T::quic_udp_channel(quic_conn, session.local_bind_addr)
-                                {
-                                    log::trace!(target: "citadel", "Skipping NAT traversal since QUIC is enabled for this session");
-                                    return send_success_as_initiator(
-                                        Some(udp),
-                                        &new_ratchet,
-                                        session,
-                                        security_level,
-                                        session_cid,
-                                        &mut state_container,
-                                        ticket,
-                                    );
+                            // The channel rides the link's own QUIC connection or WebTransport
+                            // session when the policy ranks one first; otherwise the punch.
+                            let carried = preconnect_datagrams::carried_on_link(
+                                inner!(session.primary_stream_quic_conn).is_some(),
+                                preconnect_datagrams::offered(header.algorithm)
+                                    && inner!(session.primary_stream_datagrams).is_some(),
+                            );
+                            let udp = match carried {
+                                Some(C2sDatagramPath::LinkQuic) => {
+                                    inner_mut!(session.primary_stream_quic_conn)
+                                        .take()
+                                        .and_then(|quic| {
+                                            T::quic_udp_channel(quic, session.local_bind_addr)
+                                        })
                                 }
+                                Some(C2sDatagramPath::LinkWebTransport) => {
+                                    inner_mut!(session.primary_stream_datagrams)
+                                        .take()
+                                        .map(UdpSplittableTypes::WebTransport)
+                                }
+                                Some(C2sDatagramPath::HolePunch) | None => None,
+                            };
+                            if let Some(udp) = udp {
+                                log::trace!(target: "citadel", "Skipping NAT traversal: the link carries datagrams ({carried:?})");
+                                return send_success_as_initiator(
+                                    Some(udp),
+                                    carried == Some(C2sDatagramPath::LinkWebTransport),
+                                    &new_ratchet,
+                                    session,
+                                    security_level,
+                                    session_cid,
+                                    &mut state_container,
+                                    ticket,
+                                );
                             }
 
                             let stage0_preconnect_packet =
@@ -329,7 +382,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                             let success_packet = packet_crafter::pre_connect::craft_stage_final(
                                 &new_ratchet,
                                 true,
-                                false,
+                                preconnect_datagrams::success(true, false, on_stream),
                                 timestamp,
                                 security_level,
                                 ticket,
@@ -359,6 +412,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
 
                 {
                     let stun_servers = session.stun_servers.clone();
+                    *inner_mut!(session.c2s_punch_ratchet) = Some(new_ratchet.clone());
                     let udp = T::c2s_hole_punch(
                         stream,
                         new_ratchet.clone(),
@@ -367,6 +421,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         stun_servers,
                         RelativeNodeType::Initiator,
                         COORDINATION_WIRE,
+                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
                     )
                     .await
                     .ok()
@@ -445,6 +500,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
 
                 {
                     let stun_servers = session.stun_servers.clone();
+                    *inner_mut!(session.c2s_punch_ratchet) = Some(ratchet.clone());
                     let udp = T::c2s_hole_punch(
                         stream,
                         ratchet.clone(),
@@ -453,6 +509,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         stun_servers,
                         RelativeNodeType::Receiver,
                         COORDINATION_WIRE,
+                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
                     )
                     .await
                     .ok()
@@ -501,6 +558,8 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                 );
                 let cnac = &(return_if_none!(state_container.cnac.clone(), "Sess CNAC not loaded"));
                 let tcp_only = header.algorithm == payload_identifiers::do_preconnect::TCP_ONLY;
+                // The client has decided: its probes need no more answers.
+                drop(inner_mut!(session.probe_echo).take());
                 let (header, packet, ..) = packet.decompose();
                 if let Some((header, _, ratchet)) = validation::aead::validate(hr, &header, packet)
                 {
@@ -509,6 +568,11 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         state_container.udp_mode = UdpMode::Disabled;
                     }
 
+                    let on_stream = state_container.udp_mode == UdpMode::Enabled
+                        && preconnect_datagrams::carries_on_stream(header.algorithm);
+                    session
+                        .c2s_stream_carriage
+                        .store(on_stream, Ordering::Relaxed);
                     // if we are using tcp_only, skip the rest and go straight to sending the packet
                     if tcp_only {
                         log::warn!(target: "citadel", "Received signal to fall-back to TCP only mode");
@@ -523,7 +587,23 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
 
                     // If using a QUIC connection for primary stream AND UDP mode enabled,
                     // mirror the opposite side and setup a UDP conn internally
-                    if state_container.udp_mode == UdpMode::Enabled {
+                    if state_container.udp_mode == UdpMode::Enabled
+                        && preconnect_datagrams::taken(header.algorithm)
+                    {
+                        // The client took the WebTransport session's datagrams the SYN_ACK
+                        // offered. Without them here (it cannot be offered without them) the
+                        // channel is reported absent rather than awaited.
+                        let udp = inner_mut!(session.primary_stream_datagrams)
+                            .take()
+                            .map(UdpSplittableTypes::WebTransport);
+                        log::trace!(target: "citadel", "[Server/WT-datagrams] Loading ...");
+                        let _ = handle_success_as_receiver(
+                            udp,
+                            session,
+                            header.session_cid.get(),
+                            &mut state_container,
+                        )?;
+                    } else if state_container.udp_mode == UdpMode::Enabled {
                         if let Some(quic_conn) = inner_mut!(session.primary_stream_quic_conn).take()
                         {
                             if let Some(udp) =
@@ -690,8 +770,10 @@ fn begin_connect_process<R: Ratchet, T: PlatformOps>(
     Ok(PrimaryProcessorResult::ReplyToSender(stage0_connect_packet))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn send_success_as_initiator<R: Ratchet, T: PlatformOps>(
     udp_splittable: Option<UdpSplittableTypes>,
+    on_session_datagrams: bool,
     ratchet: &R,
     session: &CitadelSession<R, T>,
     security_level: SecurityLevel,
@@ -699,13 +781,15 @@ fn send_success_as_initiator<R: Ratchet, T: PlatformOps>(
     state_container: &mut StateContainerInner<R>,
     ticket: Ticket,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
-    let tcp_only = udp_splittable.is_none();
+    let on_stream = session.c2s_stream_carriage.load(Ordering::Relaxed);
+    let algorithm =
+        preconnect_datagrams::success(udp_splittable.is_some(), on_session_datagrams, on_stream);
     let _ = handle_success_as_receiver(udp_splittable, session, session_cid, state_container)?;
 
     let success_packet = packet_crafter::pre_connect::craft_stage_final(
         ratchet,
         true,
-        tcp_only,
+        algorithm,
         session.time_tracker.get_global_time_ns(),
         security_level,
         ticket,

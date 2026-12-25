@@ -297,13 +297,22 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                         kernel_ticket,
                                         Some(issued_resume_token),
                                         None,
-                                        session.path_policy.clone(),
+                                        // With the admin's VPN choice: what clients route by.
+                                        session.vpn_policy.policy(session.path_policy.as_ref()),
                                         packet_crafter::do_connect::FinalStatusDetail {
                                             resume_grant: admission.resume_grant,
                                             code: None,
                                             web_endpoint: session.web_endpoint.clone(),
                                             server_id: session.server_id.get(),
                                             resumption,
+                                            listeners: crate::proto::listener_advert::advert_for(
+                                                Some(adjacent_protocol_version),
+                                                session
+                                                    .account_manager
+                                                    .get_misc_settings()
+                                                    .advertised_listeners
+                                                    .as_ref(),
+                                            ),
                                         },
                                     );
 
@@ -324,7 +333,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                     channel: channel.into(),
                                     udp_rx_opt: udp_channel_rx,
                                     session_security_settings,
-                                    path_policy: session.path_policy.clone(),
+                                    path_policy: session.vpn_policy.policy(session.path_policy.as_ref()),
                                     server_id: session.server_id.get(),
                                     resume: None,
                                     resume_max_lifetime_s: None,
@@ -524,6 +533,16 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 .session_manager
                                 .on_connect_success_resume_token(cid, payload.resume_token);
                             session.server_id.set(payload.server_id);
+                            let listeners = crate::proto::listener_advert::taken(
+                                Some(adjacent_protocol_version),
+                                payload.listeners,
+                            );
+                            session.server_listeners.set(
+                                listeners
+                                    .as_ref()
+                                    .map(|advert| advert.addrs().to_vec())
+                                    .unwrap_or_default(),
+                            );
                             if let Err(err) = crate::proto::link::reattach::v3::key::on_success(
                                 session,
                                 payload.resumption,
@@ -554,6 +573,9 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                             let web_endpoint = payload.web_endpoint.clone();
                             //session.session_manager.clear_provisional_tracker(session.kernel_ticket);
                             session.state.set(SessionState::Connected);
+                            // A session on IPv4 whose server advertised IPv6 tries to move there.
+                            #[cfg(not(target_family = "wasm"))]
+                            crate::proto::link::family_upgrade_ports::start(session);
 
                             let success_ack = packet_crafter::do_connect::craft_success_ack(
                                 &ratchet,
@@ -619,6 +641,16 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 reporter.send_to_kernel(connect_success)?;
                                 if let Some(mail) = mail {
                                     reporter.send_to_kernel(mail)?;
+                                }
+                                if let Err(err) =
+                                    crate::proto::misc::server_listener_store::remember(
+                                        &account_manager,
+                                        cid,
+                                        listeners.as_ref(),
+                                    )
+                                    .await
+                                {
+                                    log::warn!(target: "citadel", "{cid}: the server's listener addresses were not kept: {err}");
                                 }
                                 if let Some(url) = web_endpoint {
                                     crate::proto::misc::server_endpoint_store::remember_advertised(

@@ -29,6 +29,11 @@ pub use tenant_host::TenantHostSuffix;
 pub use updater::UpdaterConfig;
 
 pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
+/// The unattended VPN start-up file (`--vpn-startup`): parsed and checked here, read by the binary.
+#[cfg(feature = "vpn")]
+pub mod vpn_startup {
+    pub use crate::kernel::vpn::startup::*;
+}
 pub use kernel::reconnect::policy::{ReconnectPolicy, SERVER_RECONNECT};
 pub use kernel::reconnect::LOG_TARGET as RECONNECT_LOG_TARGET;
 pub use kernel::supervisor::{Backoff, NetworkHints, SupervisorPolicy, AGENT_SUPERVISOR};

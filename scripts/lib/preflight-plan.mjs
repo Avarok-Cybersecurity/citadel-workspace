@@ -25,6 +25,8 @@ export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
   ['scripts/check-production-image.mjs', 'drives a real browser against a built production Docker image'],
   ['scripts/build-cdoc-engine.mjs', 'the committed engine is the Linux x86_64 build, made with tools its job installs'],
   ['scripts/lib/assert-pe-subsystem.mjs', 'inspects the Windows release binary, which only the cross-compile job produces'],
+  ['scripts/check-terms-date-is-not-a-placeholder.mjs', 'fails by design until the version-move step pins the terms date; CI runs it in the merge queue and before publishing; by hand: node scripts/check-terms-date-is-not-a-placeholder.mjs'],
+  ['scripts/check-vpn-ui-bundle-on.mjs', "builds the UI a second time, with CITADEL_VPN=1, after production-build's own build and its generated WASM glue; by hand once the VPN section exists"],
 ]);
 
 /**
@@ -41,6 +43,7 @@ export const NOT_DERIVED = new Map([
   ['Write the UX score to the run summary', "reruns the check the step before it runs (derived as 'run check:ux-score') to write its score for the run"],
   ['The production bundle ships the committed WASM', "judges CI's bundle; a developer's dist/ rightly holds the package they compiled (WASM_PKG_SOURCE=build)"],
   ['The production image ships the committed WASM', 'needs the production image, which only a Docker build makes'],
+  ["A browser on a hosted workspace's edge route signs in at once, then chats and streams", "needs real engines, which the step before it installs, and wasm-bindgen-test-runner of the SDK's Cargo.lock; by hand: scripts/test-wt-edge-browser-fallback.sh <citadel_user/tests/browser/package.json> chromium webkit firefox"],
   ['A peer is heard whatever clock stamped their sound', 'needs the installed Google Chrome and a display for its window, which CI supplies with xvfb; by hand: `npm run check:call-audio` in citadel-workspaces/'],
 ]);
 

@@ -85,6 +85,12 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
     );
 
+    /// The datagrams of the WebTransport session `stream` runs on, sharing that session; `None`
+    /// for any other stream, or a session that takes no datagrams. Every platform says.
+    fn session_datagrams(
+        stream: &Self::Stream,
+    ) -> Option<super::udp_internal_interface::SessionDatagrams>;
+
     /// Create a UDP channel from an existing QUIC connection.
     /// Default: returns `None` (QUIC not available).
     fn quic_udp_channel(conn: Connection, local_addr: SocketAddr) -> Option<UdpSplittableTypes> {
@@ -98,6 +104,7 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
     /// speaking `wire` (see `coordination::COORDINATION_WIRE`).
     /// Returns the resulting UDP interface, or `None` if unavailable.
     /// Default: returns `Ok(None)` (hole punching not available).
+    #[allow(clippy::too_many_arguments)]
     fn c2s_hole_punch<R: Ratchet>(
         stream: ReliableOrderedCompatStream<R>,
         ratchet: R,
@@ -106,6 +113,7 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         stun_servers: citadel_wire::stun_servers::StunServers,
         node_type: RelativeNodeType,
         wire: netbeam::sync::wire::WireRevision,
+        ipv6_head_start: std::time::Duration,
     ) -> impl Future<Output = Result<Option<UdpSplittableTypes>, NetworkError>> + ContextRequirements
     {
         async move {
@@ -117,6 +125,7 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
                 stun_servers,
                 node_type,
                 wire,
+                ipv6_head_start,
             );
             Ok(None)
         }

@@ -26,18 +26,11 @@
 //! - `kernel/mod.rs`: Kernel implementation
 //! - `error.rs`: Error handling
 
-use crate::error::NetworkError;
 use crate::proto::misc::direct_frame_writer::DirectFrameWriter;
-use bytes::Bytes;
-use citadel_io::tokio::io::{AsyncRead, AsyncWrite};
-use citadel_io::tokio_stream::StreamExt;
-use citadel_io::tokio_util::codec::{FramedRead, LengthDelimitedCodec};
-use citadel_io::{error, ErrorCode};
+use citadel_io::tokio::io::AsyncRead;
+use citadel_io::tokio_util::codec::FramedRead;
 use citadel_stream::CitadelStream;
-use futures::SinkExt;
 use primary_frame::{PrimaryFrameDecoder, MAX_PRIMARY_FRAME_LEN};
-use serde::de::DeserializeOwned;
-use serde::Serialize;
 
 pub mod citadel_stream;
 #[cfg(all(test, not(target_family = "wasm")))]
@@ -82,7 +75,11 @@ pub(crate) fn io_error_from_anyhow(
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod accept_loop;
+pub(crate) mod c2s_rearm;
+pub mod datagram_carriage;
 pub(crate) mod early_accept;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod family_race;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod hole_punch_crypt;
 pub mod local_rebind;
@@ -124,6 +121,11 @@ pub(crate) mod native_wt_endpoint;
 mod native_wt_split_settings_tests;
 #[cfg(not(target_family = "wasm"))]
 pub mod net;
+#[cfg(not(target_family = "wasm"))]
+pub mod pair_seat;
+// The SDK's own pair relay, for its tests and the SDK's integration tests; never shipped.
+#[cfg(all(any(test, feature = "localhost-testing"), not(target_family = "wasm")))]
+pub mod pair_test_relay;
 pub(crate) mod platform_ops;
 pub(crate) mod route_race;
 #[cfg(all(test, not(target_family = "wasm")))]
@@ -133,12 +135,16 @@ pub(crate) mod rtc_candidates;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod rtc_candidates_tests;
 pub(crate) mod server_endpoint_store;
+pub(crate) mod server_listener_store;
+pub(crate) mod session_datagram_probe;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance_tests;
 pub(crate) mod threading;
 pub mod udp_internal_interface;
+pub(crate) mod udp_over_stream;
+pub(crate) mod udp_replant;
 pub(crate) mod udp_restored;
 pub(crate) mod udp_session_loader;
 pub(crate) mod udp_session_tasks;
@@ -152,6 +158,7 @@ pub mod ws_ping;
 #[cfg(feature = "lock-profiling")]
 pub mod lock_profiling;
 
+mod one_packet;
 #[cfg(target_family = "wasm")]
 pub mod serverless;
 #[cfg(target_family = "wasm")]
@@ -186,6 +193,9 @@ pub mod wasm_stream;
 pub(crate) mod wasm_stream_dc;
 #[cfg(target_family = "wasm")]
 pub mod wasm_stream_wt;
+#[cfg(target_family = "wasm")]
+pub(crate) mod wasm_wt_dial;
+pub use one_packet::{read_one_packet_as_framed, write_one_packet};
 
 /// The copy-free writer half of a split primary stream (see [`DirectFrameWriter`]).
 pub type PrimaryStreamWriter<S> = DirectFrameWriter<<S as CitadelStream>::WriteHalf>;
@@ -216,36 +226,4 @@ pub fn safe_split_stream<S: CitadelStream>(
     let reader = primary_stream_reader(read_half);
     let writer = DirectFrameWriter::new(write_half);
     (writer, reader)
-}
-
-/// Reads one frame of at most `max_len` bytes from `io` and decodes it as a `D`.
-pub async fn read_one_packet_as_framed<S: AsyncRead + Unpin, D: DeserializeOwned + Serialize>(
-    io: S,
-    max_len: usize,
-) -> Result<(S, D), NetworkError> {
-    let mut framed = FramedRead::new(io, PrimaryFrameDecoder::new(max_len));
-    let packet = framed
-        .next()
-        .await
-        .ok_or_else(|| error!(ErrorCode::FirstPacketUnavailable))??;
-    let deser = citadel_user::serialization::SyncIO::deserialize_from_vector(&packet)
-        .map_err(|err| NetworkError::generic(err.into_string()))?;
-    Ok((framed.into_inner(), deser))
-}
-
-pub async fn write_one_packet<S: AsyncWrite + Unpin, R: Into<Bytes>>(
-    io: S,
-    packet: R,
-) -> Result<S, NetworkError> {
-    let packet = packet.into();
-    let mut framed = LengthDelimitedCodec::builder().new_write(io);
-    framed
-        .send(packet.clone())
-        .await
-        .map_err(|err| NetworkError::generic(err.to_string()))?;
-    // tokio-util 0.7.20 also encodes `&[u8]`, so the item a flush is for must be named.
-    SinkExt::<Bytes>::flush(&mut framed)
-        .await
-        .map_err(|err| NetworkError::generic(err.to_string()))?;
-    Ok(framed.into_inner())
 }

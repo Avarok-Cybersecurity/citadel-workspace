@@ -1,0 +1,176 @@
+use super::*;
+use crate::kernel::workspace_vpn::live::MemberSays;
+use crate::kernel::workspace_vpn::test_offer::exit_hello;
+use citadel_identity::{server_id, verify_vpn_list};
+use citadel_sdk::citadel_negotiation::VpnRoles;
+use citadel_sdk::vpn::citadel_vpn::{accept_list, ListRefusal};
+
+const EXIT: VpnRoles = VpnRoles {
+    relay: false,
+    server: true,
+};
+const NOW: u64 = 1_800_000_000_000;
+
+fn key() -> ServerKey {
+    ServerKey::from_seed(&[9; citadel_identity::SEED_LEN])
+}
+
+/// Members 7 and 8 serve; 9 is connected and says nothing.
+fn live() -> LiveMembers {
+    let mut live = LiveMembers::default();
+    for (cid, label) in [(7, "Frankfurt"), (8, "Oslo")] {
+        let g = live.opened(cid, "op");
+        live.heard(cid, g, MemberSays::from_hello(&exit_hello(EXIT, label)));
+    }
+    live.opened(9, "quiet");
+    live
+}
+
+fn policy(advertised: Vec<u64>) -> VpnAdvertisePolicy {
+    VpnAdvertisePolicy {
+        advertised,
+        allow_citadel_relays: false,
+    }
+}
+
+fn prints(cids: &[u64]) -> HashMap<u64, [u8; 32]> {
+    cids.iter().map(|c| (*c, [*c as u8; 32])).collect()
+}
+
+#[test]
+fn the_list_is_the_admins_choice_in_order_narrowed_to_live_servers() {
+    let live = live();
+    let chosen = listable(&policy(vec![8, 9, 7, 42]), &live);
+    assert_eq!(chosen, vec![8, 7], "9 says nothing, 42 was never heard");
+    let list = build_list(&chosen, &live, &prints(&[7, 8]), [1; 32], 5, NOW);
+    let cids: Vec<u64> = list.entries.iter().map(|e| e.cid).collect();
+    assert_eq!(cids, vec![8, 7]);
+    assert_eq!(list.entries[0].label, "Oslo");
+    assert_eq!(list.entries[0].identity_fingerprint, [8; 32]);
+    assert_eq!(
+        list.entries[0].offer_digest,
+        live.offering(8).unwrap().1.digest()
+    );
+    assert_eq!(
+        list.expires_ms - list.issued_ms,
+        LIST_LIFETIME.as_millis() as u64
+    );
+}
+
+#[test]
+fn a_node_without_a_published_identity_is_left_out() {
+    let live = live();
+    let list = build_list(&[7, 8], &live, &prints(&[7]), [1; 32], 5, NOW);
+    assert_eq!(list.entries.len(), 1);
+    assert_eq!(list.entries[0].cid, 7);
+}
+
+#[test]
+fn a_member_accepts_the_signed_list_under_the_servers_key_and_only_that() {
+    let key = key();
+    let workspace = server_id(key.public_key());
+    let list = build_list(&[7], &live(), &prints(&[7]), workspace, 5, NOW);
+    let signed = sign(&list, &key);
+    let check = |bytes: &[u8], sig: &[u8]| verify_vpn_list(key.public_key(), bytes, sig).is_ok();
+    assert_eq!(
+        accept_list(&signed, workspace, Some(4), NOW, check),
+        Ok(list)
+    );
+
+    let other = ServerKey::from_seed(&[3; citadel_identity::SEED_LEN]);
+    let forged = sign(
+        &build_list(&[7, 8], &live(), &prints(&[7, 8]), workspace, 6, NOW),
+        &other,
+    );
+    let check = |bytes: &[u8], sig: &[u8]| verify_vpn_list(key.public_key(), bytes, sig).is_ok();
+    assert_eq!(
+        accept_list(&forged, workspace, None, NOW, check),
+        Err(ListRefusal::BadSignature)
+    );
+}
+
+#[test]
+fn serials_rise_by_one_from_the_stored_last_whatever_the_clock_says() {
+    assert_eq!(next_serial(None, NOW), NOW);
+    assert_eq!(next_serial(Some(NOW), NOW), NOW + 1);
+    assert_eq!(next_serial(Some(NOW + 50), NOW), NOW + 51);
+    assert_eq!(
+        next_serial(Some(5), NOW),
+        6,
+        "a clock now ahead does not jump the serial"
+    );
+    assert!(REISSUE_EVERY < LIST_LIFETIME);
+}
+
+/// A list idle past the refresh point is sent again on the next thing that happens.
+#[test]
+fn a_list_is_due_again_after_the_refresh_interval_and_not_before() {
+    let every = REISSUE_EVERY.as_millis() as u64;
+    assert!(
+        !reissue_due(None, NOW),
+        "nothing issued: the first issue is not a refresh"
+    );
+    assert!(!reissue_due(Some(NOW), NOW + every - 1));
+    assert!(reissue_due(Some(NOW), NOW + every));
+    assert!(
+        reissue_due(Some(NOW), NOW + 25 * 3_600_000),
+        "a link idle 25 hours"
+    );
+}
+
+/// Guests and any member without `UseVpn` are never sent VPN servers (decision 12).
+#[test]
+fn only_a_member_holding_use_vpn_is_sent_the_list() {
+    let key = key();
+    let signed = sign(
+        &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
+        &key,
+    );
+    let to_member = member_hello(1, Some(&signed), None, true, None);
+    let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!(body.advertised, Some(signed.clone()));
+    assert_eq!(body.offer, None);
+    let to_guest = member_hello(1, Some(&signed), None, false, None);
+    assert_eq!(to_guest.body(SettingId::VPN), None);
+    assert_eq!(to_guest.bodies, None);
+    assert!(to_member.vpn_roles().is_off() && to_guest.vpn_roles().is_off());
+}
+
+/// A self-hosted exit says `server` with its own offer, in the same body as the list, and only
+/// to a member holding `UseVpn` (07 §7.8, 03 §3.4).
+#[test]
+fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
+    let own = crate::kernel::workspace_vpn::test_offer::offer("This workspace");
+    let signed = sign(
+        &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
+        &key(),
+    );
+    let to_member = member_hello(1, Some(&signed), Some(&own), true, None);
+    let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!(body.offer, Some(own.clone()));
+    assert_eq!(body.advertised, Some(signed.clone()));
+    assert_eq!(to_member.vpn_roles(), EXIT);
+
+    let unlisted = member_hello(1, None, Some(&own), true, None);
+    let body = VpnHelloBody::decode(unlisted.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!((body.offer, body.advertised), (Some(own.clone()), None));
+
+    let to_guest = member_hello(1, Some(&signed), Some(&own), false, None);
+    assert_eq!(to_guest.bodies, None);
+    assert!(
+        to_guest.vpn_roles().is_off(),
+        "a guest is not told the server serves"
+    );
+}
+
+/// 07 §7.10: a node that named accounts hears its verdicts, even one that does not hold `UseVpn`
+/// itself, and nothing else rides with them.
+#[test]
+fn a_node_that_asked_hears_its_verdicts_and_only_them() {
+    let verdicts = Verdicts::Each([(9, true)].into());
+    let to_node = member_hello(1, None, None, false, Some(verdicts.clone()));
+    let body = VpnHelloBody::decode(to_node.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!(body.verdicts, Some(verdicts));
+    assert_eq!((body.offer, body.advertised, body.asks), (None, None, None));
+    assert!(to_node.vpn_roles().is_off());
+}

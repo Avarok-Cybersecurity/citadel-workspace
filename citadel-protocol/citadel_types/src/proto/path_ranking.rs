@@ -77,11 +77,11 @@ pub enum TrafficClass {
 }
 
 impl TrafficClass {
-    /// What a policy [`PathClass`] needs: everything but media must arrive, in order.
+    /// What a policy [`PathClass`] needs: everything but media and VPN packets must arrive, in order.
     pub const fn of(class: PathClass) -> Self {
         match class {
             PathClass::Control | PathClass::Msg | PathClass::File => TrafficClass::Reliable,
-            PathClass::Media => TrafficClass::Unreliable,
+            PathClass::Media | PathClass::Vpn => TrafficClass::Unreliable,
         }
     }
 }

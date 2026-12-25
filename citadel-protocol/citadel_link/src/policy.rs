@@ -75,8 +75,13 @@ pub struct LinkPolicy {
     pub loser_redial_wait: Duration,
     /// The wait between attempts to move a link off the server relay onto a P2P route.
     pub rearm: Backoff,
+    /// The wait between attempts to make a route on a third party's relay again on one of ours,
+    /// while something on the connection wants VPN carried (VPN plan 08 §8.3).
+    pub relay_remake: Backoff,
     pub journal: JournalPolicy,
     pub resume: ResumePolicy,
+    /// IPv6 as an upgrade to IPv4: the head start, the bars, the sampling (plan 18).
+    pub family: crate::FamilyPolicy,
 }
 
 /// How many resume attempts one held session may make (THREATS.md §2): `burst` at once, refilled
@@ -103,6 +108,8 @@ pub enum PolicyError {
     AckBeyondJournal,
     /// `resume.burst` of zero: no session could ever resume.
     ZeroResumeBurst,
+    /// The IPv6 upgrade's policy was refused.
+    Family(crate::FamilyPolicyError),
 }
 
 impl Backoff {
@@ -144,6 +151,7 @@ impl LinkPolicy {
     pub fn validate(&self) -> Result<(), PolicyError> {
         self.heal.backoff.validate("heal")?;
         self.rearm.validate("rearm")?;
+        self.relay_remake.validate("relay_remake")?;
         if self.heal.max_attempts == Some(0) {
             return Err(PolicyError::ZeroMaxAttempts);
         }
@@ -173,7 +181,8 @@ impl LinkPolicy {
         if self.resume.burst == 0 {
             return Err(PolicyError::ZeroResumeBurst);
         }
-        nonzero(self.resume.per, PolicyError::ZeroWait("resume.per"))
+        nonzero(self.resume.per, PolicyError::ZeroWait("resume.per"))?;
+        self.family.validate().map_err(PolicyError::Family)
     }
 
     /// The wait before heal attempt `attempt` (1-based) for a side with `role`: the first is

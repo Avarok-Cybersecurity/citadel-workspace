@@ -1,6 +1,8 @@
 //! A real edge on loopback between a real WebTransport client and a real WebSocket server.
 #![allow(dead_code)]
 
+pub mod pair;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -138,6 +140,11 @@ pub fn vars_in(
         ("EDGE_TLS_CERT_FILE", file("cert.pem")),
         ("EDGE_TLS_KEY_FILE", file("key.pem")),
         ("EDGE_PROBE_MAX_SECS", "30".to_string()),
+        ("EDGE_MAX_PAIR_SESSIONS", "4".to_string()),
+        ("EDGE_PAIR_WAIT_SECS", "30".to_string()),
+        ("EDGE_PAIR_IDLE_SECS", "120".to_string()),
+        ("EDGE_PAIR_MAX_LIFETIME_SECS", "3600".to_string()),
+        ("EDGE_DATAGRAM_SEND_BUFFER_BYTES", "65536".to_string()),
         ("EDGE_MAX_SESSIONS", "8".to_string()),
         ("EDGE_MAX_SESSIONS_PER_IP", "8".to_string()),
         ("EDGE_BYTES_PER_SECOND", "100000000".to_string()),

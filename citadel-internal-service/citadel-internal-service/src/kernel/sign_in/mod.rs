@@ -16,6 +16,7 @@ mod reauth_change_resume_tests;
 pub(crate) mod recovery;
 pub(crate) mod window;
 
+use crate::kernel::negotiation::{self, Sent};
 use crate::kernel::p2p_kex::standing::Standing;
 use crate::kernel::reconnect::Reauth;
 use crate::kernel::CitadelWorkspaceService;
@@ -53,24 +54,28 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
     }
 }
 
-/// A new link's send and receive halves, and the connection kept for management.
+/// A new link's send and receive halves, the connection kept for management, and the lane its
+/// Hello went out on.
 pub(crate) type Opened<R> = (
     PeerChannelSendHalf<R>,
     PeerChannelRecvHalf<R>,
     Arc<CitadelClientServerConnection<R>>,
+    Option<Sent<R>>,
 );
 
-/// Splits the SDK's connection, keeping it for management. Its UDP receiver is dropped as
-/// `split()` dropped it.
+/// Says `says` on the SDK's connection, then splits it, keeping it for management. Its UDP
+/// receiver is dropped as `split()` dropped it.
 pub(crate) fn open<R: Ratchet>(
     mut connected: CitadelClientServerConnection<R>,
+    says: &negotiation::Says,
 ) -> Result<Opened<R>, NetworkError> {
     drop(connected.udp_channel_rx.take());
-    let channel = connected
+    let mut channel = connected
         .take_channel()
         .ok_or_else(|| NetworkError::msg("The SDK's connection had no channel"))?;
+    let sent = negotiation::open(&mut channel, says, negotiation::Lane::Server);
     let (sink, stream) = channel.split();
-    Ok((sink, stream, Arc::new(connected)))
+    Ok((sink, stream, Arc::new(connected), sent))
 }
 
 /// What a sign-in that succeeded leaves its session.

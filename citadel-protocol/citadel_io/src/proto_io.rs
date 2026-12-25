@@ -64,12 +64,14 @@ pub trait ProtocolIO: Clone + Send + Sync + 'static {
     /// hostname and path, which a `SocketAddr` cannot carry. `addr` is the address the URL's host
     /// resolved to, kept for the protocol's bookkeeping.
     ///
-    /// Transports without a WebSocket client refuse.
+    /// Transports without a WebSocket client refuse. Where the platform resolves the host
+    /// itself, IPv4 waits `ipv6_head_start` behind IPv6 (plan 18).
     fn connect_endpoint(
         _config: &Self::ClientConfig,
         _addr: Self::Addr,
         endpoint: crate::WebSocketEndpoint,
         _verification: crate::CertVerification,
+        _ipv6_head_start: std::time::Duration,
     ) -> impl Future<Output = io::Result<Self::Stream>> + Send {
         async move {
             Err(io::Error::new(

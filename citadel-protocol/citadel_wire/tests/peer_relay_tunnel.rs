@@ -98,7 +98,10 @@ fn rig(to_c: Volunteer) -> Rig {
         let (payload_tx, payload_rx) = unbounded_channel::<Bytes>();
         tokio::spawn(async move {
             while let Some(frame) = frames_rx.recv().await {
-                if let Framed::Tunnel { tid: got, payload } = classify(&frame) {
+                if let Framed::Tunnel {
+                    tid: got, payload, ..
+                } = classify(&frame)
+                {
                     if got == tid {
                         let _ = payload_tx.send(Bytes::copy_from_slice(payload));
                     }

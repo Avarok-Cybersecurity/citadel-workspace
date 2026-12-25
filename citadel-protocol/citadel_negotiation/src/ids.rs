@@ -50,6 +50,13 @@ impl SettingId {
     pub const APP_SESSION_TERMS: SettingId = SettingId(4);
     /// Reserved: the synchronized.work tier.
     pub const WORK_TIER: SettingId = SettingId(5);
+    /// The VPN roles (docs/plans/vpn/03-roles-and-capabilities.md §3.2): never negotiated in
+    /// band, so `IN_BAND` is never set for it; its bits are [`VpnRoles`](crate::VpnRoles)'.
+    pub const VPN: SettingId = SettingId(6);
+    /// The connection's datagram pair on one of our relays' WebTransport edges: none, or the
+    /// nonce and relay both ends ask their seats with (docs/plans/vpn/15-webtransport-datagrams.md
+    /// §15.6). Merged to the Leader's, which makes the lower CID the one opener.
+    pub const DATAGRAM_PAIR: SettingId = SettingId(7);
 }
 
 /// Who executes an agreed change. One rule for every setting (owner decision D2): the lower CID

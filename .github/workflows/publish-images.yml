@@ -284,6 +284,12 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: The terms' effective date is not a placeholder
+        # The server serves the platform terms and the UI bundles them: neither image is published
+        # while a terms date is still the placeholder pinned at the version-move step. validate.yml
+        # runs this gate in the merge queue only, and is called here as a push, so it is spelled out.
+        run: node scripts/check-terms-date-is-not-a-placeholder.mjs
+
       # Docker Hub as our account before anything pulls: the runner image's own credential is
       # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
       - uses: ./.github/actions/docker-hub-login

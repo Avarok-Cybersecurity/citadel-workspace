@@ -10,6 +10,10 @@ pub mod park;
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod resign;
 #[cfg(all(test, feature = "localhost-testing"))]
+pub mod seat_open;
+#[cfg(all(test, feature = "localhost-testing"))]
+pub mod seat_run;
+#[cfg(all(test, feature = "localhost-testing"))]
 mod stream;
 #[cfg(all(test, feature = "localhost-testing"))]
 pub mod trio;

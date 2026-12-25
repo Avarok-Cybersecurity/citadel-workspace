@@ -169,6 +169,14 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy --workspace --all-targets -- -D warnings
         working-directory: citadel-internal-service
+      # The `vpn` feature's legs (docs/plans/vpn/09-build-flag.md §9.4), over the packages
+      # scripts/vpn-build-flag.json says declare it; a notice and nothing run while none does.
+      - name: Cargo Clippy with vpn - root workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
+      - name: Cargo Clippy with vpn - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
       # ---- The release tools, folded in from their own job (same runner pool, same toolchain).
       # tools/release-sign is its own workspace, so the crate matrices above never build it. The release
       # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
@@ -811,6 +819,21 @@ jobs:
         # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
         # ours naming it; this judges what each lock compiles per release target.
         run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
+      - name: The terms placeholder marker describes the documents
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # On every run: the marker (scripts/terms-date-placeholder.json), while it exists, names the
+        # date each terms document states. The gate below refuses it; this keeps it honest meanwhile.
+        run: node --test scripts/lib/terms-date-placeholder.test.mjs
+      - name: Cloudflare's TURN ranks as a third party's, and our relays as ours
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # VPN traffic crosses a TURN relay only when it ranks as ours (docs/plans/vpn/08 §8.3,
+        # threat 22): the line is a Rust constant, the ranks live in the tenant and the inventory.
+        run: node --test scripts/lib/relay-class-line.test.mjs && node scripts/check-relay-class-line.mjs
+      - name: The terms' effective date is not a placeholder
+        # The merge queue only: a branch may carry approved terms whose date is pinned at the
+        # version-move step, and its PR checks stay green, but master never receives the placeholder.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'merge_group' }}
+        run: node scripts/check-terms-date-is-not-a-placeholder.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
@@ -2382,6 +2405,32 @@ jobs:
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
+  rust-tests-vpn:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    # The server kernel's whole suite again with the `vpn` feature on: its VPN tests compile only
+    # there, and the rest must hold in that build too. A job of its own because linking the ~220
+    # test binaries a second time took 14 of `rust-tests`' 45 minutes (84 s was testing) and ran it
+    # out of time (run 51789578847), after filling its disk (run 51767588852).
+    name: Rust Tests - server kernel (vpn)
+    timeout-minutes: 45
+    # GitHub-hosted for the same reason as `rust-tests`.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      # Read only: rust-tests' dependencies, saved by master.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: root-tests
+          save-if: false
+      - name: Cargo Test - citadel-workspace-server-kernel (vpn)
+        run: cargo test -p citadel-workspace-server-kernel --features vpn
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
   unit-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: Unit Tests
@@ -3548,6 +3597,16 @@ jobs:
       - name: The production bundle ships the committed WASM
         run: ./scripts/check-shipped-wasm-is-the-committed-pkg.mjs --expect client,agent citadel-workspaces/dist
 
+      # The UI's VPN build flag (docs/plans/vpn/09-build-flag.md §9.3): built above with CITADEL_VPN
+      # unset, so off, the bundle must hold no VPN marker. With it on, the VPN section's marker
+      # (citadel-workspaces/src/build/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
+      # builds again with the flag on once a source names the marker, before which nothing could.
+      - name: The bundle built without the VPN flag holds no VPN section
+        run: npm run check:vpn-bundle
+        working-directory: citadel-workspaces
+      - name: The bundle built with the VPN flag holds the VPN section
+        run: node scripts/check-vpn-ui-bundle-on.mjs
+
       - name: Hand the build to the browser gates
         # production-bundle-browser drives Chromium against exactly this dist/; see there.
         uses: actions/upload-artifact@v4
@@ -4316,11 +4375,14 @@ jobs:
   turn-relay-tests:
     needs: [fast-gates]
     name: TURN relay - against a real coturn
-    timeout-minutes: 20
+    # The SDK's test binary, built cold for its coturn step, is most of this budget. Headroom.
+    timeout-minutes: 60
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
       # No npm install, so no setup-node: the runner's own Node runs these.
       - name: coturn, as the servers build it
         run: |
@@ -4334,6 +4396,69 @@ jobs:
           node deploy/turn/render.mjs turn1 "$RUNNER_TEMP/turn1"
           sudo useradd --system turnserver
           sudo nft --check --file "$RUNNER_TEMP/turn1/nftables.conf"
+      # The VPN proof's table and tagged accepts (deploy/turn/vpn-proof-nft.mjs), loaded for real on
+      # top of the relay's, in a network namespace of their own so the runner's own rules are
+      # untouched. Rendered from the tests' inventory, for a documentation-only workspace address.
+      - name: The VPN proof's rules load beside the relay's
+        run: |
+          set -euo pipefail
+          # Every command names itself when it fails: a bare `set -e` exit says nothing in the log.
+          must() { "$@" || { echo "::error::failed (exit $?): $*" >&2; exit 1; }; }
+          inv="$RUNNER_TEMP/proof-inventory.json"
+          fixture() { must node --input-type=module -e "import * as f from './deploy/turn/test/vpn-proof-fixture.mjs'; console.log($1)"; }
+          fixture 'JSON.stringify(f.proofInventory())' > "$inv"
+          targets="$(fixture f.TARGETS)"
+          getent passwd citadel-vpn-proof >/dev/null || must sudo useradd --system citadel-vpn-proof
+          must node deploy/turn/render-vpn-proof.mjs turn1 "$RUNNER_TEMP/proof-turn1" --inventory "$inv" --workspace-server proof.staging.example.net:12349
+          must node deploy/turn/render-vpn-proof.mjs turn2 "$RUNNER_TEMP/proof-turn2" --inventory "$inv" --workspace-server proof.staging.example.net:12349 \
+            --targets "$targets"
+          # One namespace per host, as on the relays: both hosts' tables share a name, so loading the
+          # client's after the exit's in one namespace replaces the exit's (and its masquerade).
+          trap 'for id in turn1 turn2; do sudo ip netns delete "vpn-proof-$id" 2>/dev/null || true; done' EXIT
+          count() { awk -v p="$1" 'index($0, p) { n++ } END { print n + 0 }' "$2"; }
+          for id in turn1 turn2; do
+            ns="vpn-proof-$id" dir="$RUNNER_TEMP/proof-$id"
+            nsnft() { must sudo ip netns exec "$ns" nft "$@"; }
+            must sudo ip netns add "$ns"
+            nsnft --file "$RUNNER_TEMP/turn1/nftables.conf"
+            nsnft --file "$dir/vpn-proof.nft"
+            nsnft --file "$dir/vpn-proof-turn.nft"
+            if [ -e "$dir/vpn-proof-v6-guard.nft" ]; then nsnft --file "$dir/vpn-proof-v6-guard.nft"; fi
+            nsnft -a list table inet turn > "$dir/listed-turn.txt"
+            nsnft list table inet citadel_vpn_proof > "$dir/listed-proof.txt"
+            role="$(sed -n 's/^ROLE=//p' "$dir/vpn-proof.env")"
+            # Counted with awk: a grep count exits 1 at zero, which `set -e` turns into a silent stop.
+            tagged="$(count 'comment "citadel-vpn-proof"' "$dir/listed-turn.txt")"
+            masq="$(count 'masquerade to :10000-48999 fully-random' "$dir/listed-proof.txt")"
+            case "$role" in exit) want_tagged=4 want_masq=2 ;; client) want_tagged=1 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
+            if [ "$tagged" != "$want_tagged" ] || [ "$masq" != "$want_masq" ]; then
+              echo "::error::$id ($role): $tagged tagged accepts in inet turn (want $want_tagged), $masq range masquerades (want $want_masq); as nft lists them:"
+              cat "$dir/listed-turn.txt" "$dir/listed-proof.txt"
+              exit 1
+            fi
+            echo "$id ($role): $tagged tagged accepts in inet turn, $masq range masquerades"
+          done
+      # §14.2.1 on the wire, in namespaces: a tunnelled client's UDP to a destination port above
+      # 49152 leaves the exit translated into the proof's range and its answer comes back, in both
+      # families, with coturn's rendered table loaded. Then each fix is taken out in turn and the
+      # same exchange must fail in both families: the tunnel's skip of coturn's notrack, and the
+      # proof's masquerade into its own range (deploy/turn/test/netns/vpn-proof-exit.sh).
+      - name: The VPN proof's exit translates a high-port exchange, and fails with either fix out
+        run: |
+          set -euo pipefail
+          for mode in pass untracked nat; do
+            sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-exit.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$mode"
+          done
+      # The proof opens no port for the agent's P2P UDP: its direct leg forms only because hole
+      # punching sends from both ends and coturn's established/related accept admits the replies.
+      # With that accept out of both hosts, neither family may go direct
+      # (deploy/turn/test/netns/vpn-proof-direct.sh).
+      - name: The VPN proof's direct leg forms through both hosts' tables with no port opened, and not without the established accept
+        run: |
+          set -euo pipefail
+          for mode in pass noestablished; do
+            sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-direct.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$RUNNER_TEMP/proof-turn2" "$mode"
+          done
       - name: The units are valid
         run: |
           set -euo pipefail
@@ -4349,26 +4474,269 @@ jobs:
         env:
           CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
         run: timeout 10m node --test test/*.test.mjs probe/test/*.test.mjs
+      - id: ready
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/rust-toolchain
+      # The SDK's routes through this coturn (citadel-protocol/citadel_sdk/tests/it): VPN crosses
+      # only our relays, a route on Cloudflare's is made again on ours, and a live route moves
+      # between Direct and TURN. Ignored where no coturn runs, so each is run here by its exact
+      # name, and the step fails unless that one test ran and passed: a rename or a filter that
+      # matches nothing cannot pass it.
+      - name: The SDK's TURN routes against this coturn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        shell: bash
+        env:
+          CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
+        run: |
+          set -euo pipefail
+          cd citadel-protocol
+          # The SDK's own pin (its rust-toolchain.toml), installed by name rather than on first use.
+          rustup toolchain install
+          sdk=(cargo test --locked -p citadel_sdk --features localhost-testing,vpn --test it)
+          "${sdk[@]}" --no-run
+          crosses=vpn_crosses_only_our_relays::tests::vpn_crosses_only_our_relays
+          moves=a_live_route_moves_between_direct_and_turn::tests
+          for name in \
+            "$crosses::case_1_our_relay_with_the_switch_on" \
+            "$crosses::case_2_cloudflare_with_the_switch_on" \
+            "$crosses::case_3_a_relay_said_to_nobody" \
+            "$crosses::case_4_our_relay_with_the_switch_off" \
+            vpn_remakes_its_route_on_our_relay::tests::vpn_remakes_its_route_on_our_relay \
+            "$moves::a_direct_path_below_its_floor_is_left_for_turn" \
+            "$moves::a_drained_direct_path_is_left_for_turn_and_turn_is_kept" \
+            "$moves::a_pair_without_an_agreed_order_moves_nothing" \
+            "$moves::pins_move_the_route_both_ways_and_unpinning_stays"; do
+            log="$RUNNER_TEMP/sdk-turn-${name##*::}.log"
+            "${sdk[@]}" -- --ignored --exact "$name" 2>&1 | tee "$log"
+            grep -q "^test result: ok. 1 passed; 0 failed" "$log" \
+              || { echo "::error::$name did not run and pass"; exit 1; }
+          done
 
   # The WebTransport edge's tests (deploy/wt-edge; linted in `clippy`). They run a real QUIC edge
   # between a WebTransport client and a WebSocket server, on loopback, with handshake and reply
-  # budgets in seconds.
+  # budgets in seconds. Then the datagram pair end to end: two SDK peers against this edge.
   wt-edge-tests:
     needs: [fast-gates]
-    name: WebTransport edge - tests
+    name: WebTransport edge - tests (${{ matrix.engines }})
     # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
-    # half a minute; this is headroom, not a target.
-    timeout-minutes: 20
-    # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
-    # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
+    # half a minute; the SDK's test binaries, built cold for the pair and browser steps, are most
+    # of this budget. Headroom, not a target.
+    timeout-minutes: 60
+    # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time. The edge
+    # ships for Linux only (wt-edge-release.yml), so its own tests and the pair step run on Linux;
+    # the macOS leg runs the browser step in WebKit, where Playwright's build is the one Safari
+    # ships.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            engines: chromium firefox
+          - os: macos-15
+            engines: webkit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/free-runner-disk
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
+      # The SDK's datagram pair against this edge, both from this commit
+      # (citadel-protocol/citadel_sdk/tests/it/datagram_pair_edge.rs). Ignored where the edge is not
+      # built, so it is run here by its exact name, and the step fails unless that one test ran
+      # and passed: a rename or a filter that matches nothing cannot pass it.
+      - name: The SDK's datagram pair crosses the edge
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          cargo build --locked --manifest-path deploy/wt-edge/Cargo.toml --bin citadel-wt-edge --example pair_seat_fixture
+          export CITADEL_WT_EDGE_BIN="$PWD/deploy/wt-edge/target/debug/citadel-wt-edge"
+          export CITADEL_WT_EDGE_FIXTURE="$PWD/deploy/wt-edge/target/debug/examples/pair_seat_fixture"
+          cd citadel-protocol
+          # The SDK's own pin (its rust-toolchain.toml), installed by name rather than on first use.
+          rustup toolchain install
+          cargo test --locked -p citadel_sdk --features localhost-testing --test it -- \
+            --ignored --exact datagram_pair_edge::tests::the_unreliable_channel_crosses_the_real_edge \
+            2>&1 | tee "$RUNNER_TEMP/pair-edge.log"
+          grep -q "^test result: ok. 1 passed; 0 failed" "$RUNNER_TEMP/pair-edge.log"
+      # A hosted workspace's browser path once the edge is switched on (owner decision D1; until
+      # then no browser dials it): this edge, post-quantum only, refuses Chromium, whose
+      # WebTransport offers no post-quantum group, and its clients sign in over the WebSocket at
+      # once; WebKit and Firefox are admitted and relayed. Either way two clients sign in within
+      # 5 s, then chat and run a P2P stream round trip (a call's stand-in). The script reads each
+      # engine's outcome from the edge's log (scripts/test-wt-edge-browser-fallback.sh).
+      - name: Pin wasm-bindgen to the SDK's Cargo.lock
+        id: wasm-bindgen
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        shell: bash
+        run: |
+          version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' citadel-protocol/Cargo.lock)"
+          test -n "$version" || { echo "::error::no wasm-bindgen in citadel-protocol/Cargo.lock"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() && steps.wasm-bindgen.outcome == 'success' }}
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: citadel-protocol/citadel_user/tests/browser/package-lock.json
+      - name: Install the SDK's browser harness
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        working-directory: citadel-protocol/citadel_user/tests/browser
+        run: npm ci
+      - name: Install the engines
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: citadel-protocol/citadel_user/tests/browser
+          browsers: ${{ matrix.engines }}
+      - name: A browser on a hosted workspace's edge route signs in at once, then chats and streams
+        if: ${{ !cancelled() && steps.wasm-bindgen.outcome == 'success' }}
+        shell: bash
+        env:
+          ENGINES: ${{ matrix.engines }}
+        run: |
+          # The SDK's own pin (its rust-toolchain.toml), with the target its page tests build for.
+          (cd citadel-protocol && rustup toolchain install && rustup target add wasm32-unknown-unknown)
+          read -ra engines <<< "$ENGINES"
+          scripts/test-wt-edge-browser-fallback.sh "$GITHUB_WORKSPACE/citadel-protocol/citadel_user/tests/browser/package.json" "${engines[@]}"
+
+  # The `vpn` cargo feature, off and on (docs/plans/vpn/09-build-flag.md §9.4), for this repository's
+  # own workspaces; the SDK's are checked by its own suite (citadel-protocol/.github/workflows/validate.yml).
+  # Which packages declare `vpn` is scripts/vpn-build-flag.json's `declares`, held to Cargo.toml by
+  # the graph step, so each leg below runs over exactly those packages, and says so in a notice
+  # (running nothing) while a workspace has none. With the feature off no VPN crate may be in a
+  # graph; on, the pure crate must be. The release scan, marker absent or present as the build's
+  # features say, runs where the shipped agent is built (scripts/build-agent-unix.sh, -windows.ps1);
+  # here a debug agent with `vpn` must hold it. Its clippy legs are in `clippy`, which every Docker
+  # job waits for; the UI's half is in production-build.
+  # GitHub-hosted: the tests' results depend on wall-clock time.
+  vpn-build-flag:
+    needs: [fast-gates]
+    name: The vpn build flag - graphs, tests, the agent's marker and wasm32, off and on
+    # Each leg compiles only the packages whose features `vpn` changes, over root-tests' dependencies.
+    timeout-minutes: 60
     runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - name: Rust with the wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      # Read only: rust-tests' dependencies, saved by master.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: root-tests
+          save-if: false
+      # The agent's integration tests run one per process, as its own job runs them: some kill every
+      # UDP socket in their process (tests/udp_sockets_support), and refuse under plain `cargo test`.
+      - uses: taiki-e/install-action@nextest
+      - name: The checks' own tests
+        run: node --test citadel-protocol/ci/vpn-build-flag.test.mjs scripts/lib/vpn-ui-flag.test.mjs
+      - name: Dependency graphs, off and on, and the packages that declare vpn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs graph --manifest scripts/vpn-build-flag.json
+      - name: Tests with vpn - root workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . -- cargo test --locked {packages} --features vpn
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: The agent built with vpn holds the VPN marker
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . --only citadel-workspace-internal-service -- bash -c '
+            cargo build --locked -p citadel-workspace-internal-service --bin citadel-workspace-internal-service --features vpn &&
+            node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with vpn target/debug/citadel-workspace-internal-service'
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: Tests with vpn - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo nextest run --locked {packages} --features vpn
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          TMPDIR: ${{ runner.temp }}
+      - name: wasm32 with vpn - the hosted server (deploy/tenant-worker)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace deploy/tenant-worker -- cargo check --locked --target wasm32-unknown-unknown {packages} --features vpn
+
+  vpn-helper:
+    needs: [fast-gates]
+    name: The VPN helper on a real ${{ matrix.os }}, as root - leaks, kill between steps, the caller check
+    # GitHub-hosted, never the shared Mac: these tests take CAP_NET_ADMIN (sudo here) and change the
+    # machine's networking - a device, routes, DNS, an nft table or pf's parser - which only an
+    # ephemeral runner may. The Linux leg works inside network namespaces (tests/common), the macOS
+    # leg routes a documentation network only and loads no blocking rules.
+    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            tests: linux_root linux_service
+          - os: macos-15
+            tests: macos_root
+    defaults:
+      run:
+        working-directory: citadel-internal-service
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
       - id: ready
         uses: ./.github/actions/rust-toolchain
-      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
+      - name: nftables
+        if: runner.os == 'Linux'
+        run: command -v nft || sudo apt-get install -y nftables
+      - name: The helper's pure tests (journal, undo, kill switch, Plan decoder fuzzing)
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --locked -p citadel-vpn-helper -p citadel-vpn-helper-client
+      - name: The helper builds in release
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo build --locked --release -p citadel-vpn-helper
+      # Built as the runner user; only the test binaries run as root, so nothing under target/
+      # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
+      # Each root test runs alone under its own alarm (perl's: macOS has no timeout(1)), so a test
+      # that hangs is killed and named, with whatever it left behind, and every other test's
+      # failure output still reaches the log; any failure or hang fails the step.
+      - name: The root tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 25
+        env:
+          TESTS: ${{ matrix.tests }}
+          PER_TEST_SECS: 300
+        run: |
+          set -euo pipefail
+          failed=""
+          for t in $TESTS; do
+            bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
+              | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
+            test -x "$bin"
+            if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
+            names=$("$bin" --ignored --list --format=terse | sed -n 's/: test$//p')
+            test -n "$names"
+            for name in $names; do
+              status=0
+              sudo perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PER_TEST_SECS" \
+                "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
+              if [ "$status" -ne 0 ]; then
+                if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
+                # Anchored: the test and its children start with the binary; pkill's own sudo does not.
+                sudo pkill -KILL -f "^$bin" || true
+                failed="$failed $t::$name"
+              fi
+            done
+          done
+          if [ -n "$failed" ]; then echo "::error::root tests failed:$failed"; exit 1; fi
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
@@ -4424,6 +4792,7 @@ jobs:
       - wasm-rebuild-diff
       - internal-service-rust-tests
       - rust-tests
+      - rust-tests-vpn
       - windows-agent
       - unix-agents
       - unit-tests
@@ -4436,6 +4805,8 @@ jobs:
       - tenant-worker-tests
       - turn-relay-tests
       - wt-edge-tests
+      - vpn-build-flag
+      - vpn-helper
       - agent-suite
       - ilm-suite
       - sdk-suite

@@ -16,62 +16,17 @@
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
+    use crate::common::wt_route::{closed_tcp_port, free_udp_port, routes_to, webtransport_listen};
     use crate::common::{NodeState, ReconnectionTestKernel};
     use citadel_io::tokio;
-    use citadel_io::{WebSocketEndpoint, WebTransportEndpoint};
+    use citadel_io::WebSocketEndpoint;
     use citadel_sdk::prefabs::server::client_connect_listener::ClientConnectListenerKernel;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::{server_test_node, server_test_node_with_websocket};
     use futures::StreamExt;
-    use std::net::{SocketAddr, TcpListener, UdpSocket};
     use std::sync::Arc;
     use std::time::Duration;
     use uuid::Uuid;
-
-    /// Test values: a keep-alive well inside the idle timeout; a head start short enough that the
-    /// fallback test does not wait the product's seconds.
-    const TIMINGS: WebTransportTimings = WebTransportTimings {
-        keep_alive: Duration::from_secs(1),
-        max_idle: Duration::from_secs(10),
-    };
-    const HEAD_START: Duration = Duration::from_millis(500);
-
-    fn free_udp_port() -> u16 {
-        UdpSocket::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    }
-
-    fn closed_tcp_port() -> u16 {
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    }
-
-    fn webtransport_listen(port: u16) -> WebTransportListen {
-        let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
-        WebTransportListen {
-            addr: SocketAddr::from(([127, 0, 0, 1], port)),
-            certificate_chain_der: vec![cert.cert.der().to_vec()],
-            private_key_pkcs8_der: cert.signing_key.serialize_der(),
-            timings: TIMINGS,
-        }
-    }
-
-    fn routes_to(port: Option<u16>) -> WebTransportRoutes {
-        WebTransportRoutes::new(
-            move |_websocket: &WebSocketEndpoint| {
-                let port = port?;
-                WebTransportEndpoint::parse(&format!("https://127.0.0.1:{port}/acme")).ok()
-            },
-            HEAD_START,
-            TIMINGS,
-        )
-    }
 
     fn echo_server() -> impl NetKernel<StackedRatchet> + 'static {
         ClientConnectListenerKernel::<_, _, StackedRatchet>::new(

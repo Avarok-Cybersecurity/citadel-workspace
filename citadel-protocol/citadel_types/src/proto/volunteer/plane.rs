@@ -10,7 +10,8 @@ use bytes::{Bytes, BytesMut};
 
 use super::frame::{classify, rewrite_tid, Framed};
 use super::{TunnelEnd, TunnelTable};
-use crate::proto::volunteer::Forward;
+use crate::proto::volunteer::{Forward, VpnRelayLimits};
+use crate::proto::vpn::{VpnDrop, VpnDrops, VpnRelayGate};
 
 /// One direct link of the volunteer's, as the plane sends on it.
 pub trait Leg {
@@ -45,12 +46,16 @@ pub enum PlaneOutcome {
     NotTunnel,
     /// The link refused the frame.
     Refused,
+    /// A VPN-tagged frame the VPN gate dropped, with why.
+    VpnDropped(VpnDrop),
 }
 
 /// The tunnel table and the links its tunnels ride.
 pub struct ForwardingPlane<L: Leg> {
     table: TunnelTable,
     legs: HashMap<u64, L>,
+    vpn_relay: bool,
+    vpn_gate: VpnRelayGate,
 }
 
 impl<L: Leg> ForwardingPlane<L> {
@@ -58,7 +63,21 @@ impl<L: Leg> ForwardingPlane<L> {
         Self {
             table,
             legs: HashMap::new(),
+            vpn_relay: false,
+            vpn_gate: VpnRelayGate::new(VpnRelayLimits::UNLIMITED, Duration::ZERO),
         }
+    }
+
+    /// The VPN relay setting and its limits: off until set, and only ever on while volunteering
+    /// is.
+    pub fn set_vpn_relay(&mut self, on: bool, limits: VpnRelayLimits, now: Duration) {
+        self.vpn_relay = on;
+        self.vpn_gate.set_limits(limits, now);
+    }
+
+    /// VPN frames dropped so far, by reason.
+    pub fn vpn_drops(&self) -> VpnDrops {
+        self.vpn_gate.drops()
     }
 
     pub fn table(&self) -> &TunnelTable {
@@ -80,7 +99,7 @@ impl<L: Leg> ForwardingPlane<L> {
     /// Forwards one frame that arrived from `from_peer`. The frame is rewritten in place, so a
     /// forwarded datagram is neither copied nor parsed past its header.
     pub fn on_frame(&mut self, from_peer: u64, mut frame: BytesMut, now: Duration) -> PlaneOutcome {
-        let Framed::Tunnel { tid, .. } = classify(&frame) else {
+        let Framed::Tunnel { tid, vpn, .. } = classify(&frame) else {
             return PlaneOutcome::NotTunnel;
         };
         let from = TunnelEnd {
@@ -97,7 +116,19 @@ impl<L: Leg> ForwardingPlane<L> {
         if held * 2 > most {
             return PlaneOutcome::Shed;
         }
-        match self.table.forward(from, frame.len(), now) {
+        // After the lookup, so a frame for no tunnel never spends the VPN limits.
+        let admitted = self
+            .vpn_gate
+            .admit(vpn, self.vpn_relay, from_peer, frame.len(), now);
+        if let Err(drop) = admitted {
+            return PlaneOutcome::VpnDropped(drop);
+        }
+        // A frame is charged to its own class's limits: a VPN frame to the VPN gate's alone.
+        let forward = match vpn {
+            true => self.table.carry(from, frame.len(), now),
+            false => self.table.forward(from, frame.len(), now),
+        };
+        match forward {
             Forward::To(_) => {}
             Forward::OverCap => return PlaneOutcome::OverCap,
             Forward::Unknown => return PlaneOutcome::Unknown,

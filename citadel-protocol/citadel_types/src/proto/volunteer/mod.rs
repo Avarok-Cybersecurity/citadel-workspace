@@ -15,6 +15,7 @@ mod advert_tests;
 mod attempts;
 #[cfg(test)]
 mod attempts_tests;
+mod bound;
 mod bucket;
 #[cfg(test)]
 mod bucket_tests;
@@ -56,6 +57,8 @@ mod peer_shares;
 mod plane;
 #[cfg(test)]
 mod plane_tests;
+#[cfg(test)]
+mod plane_vpn_tests;
 mod relay_health;
 #[cfg(test)]
 mod relay_health_tests;
@@ -85,6 +88,12 @@ mod volunteer_role_close_tests;
 mod volunteer_role_fixtures;
 #[cfg(test)]
 mod volunteer_role_tests;
+#[cfg(feature = "vpn")]
+mod vpn_role;
+#[cfg(all(test, feature = "vpn"))]
+mod vpn_role_tests;
+#[cfg(all(test, not(feature = "vpn")))]
+mod vpn_word_off_tests;
 
 pub use admission::{
     admit, Admission, LegState, OpenTunnels, TunnelAsk, VolunteerRefusal, WireAnswer,
@@ -93,6 +102,7 @@ pub use advert::{headroom, AdvertBook, AdvertPacer, ADVERT_INTERVAL};
 pub use attempts::{
     AttemptLimiter, ATTEMPT_WINDOW, MAX_ATTEMPTS_PER_TARGET, MAX_PARALLEL_ATTEMPTS,
 };
+pub use bound::{Bound, VpnRelayLimits, VpnRelayLimitsError};
 pub use bucket::TokenBucket;
 pub use candidate::{bypasses_dwell, volunteer_view, TunnelRoute};
 pub use config::{PeerRelayUse, RelayScope, VolunteerConfigError, VolunteerRelayConfig};
@@ -117,3 +127,5 @@ pub use tunnel_types::{
     ClosedTunnel, Forward, TunnelCloseReason, TunnelEnd, TunnelId, TunnelOpenError,
 };
 pub use volunteer_role::{IncomingRequest, RequestView, VolunteerRole, OFFER_TIMEOUT};
+#[cfg(feature = "vpn")]
+pub use vpn_role::{VpnRoleBook, VpnRoleTeller};

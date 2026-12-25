@@ -117,7 +117,7 @@ fn is_internal(request: &Req, answer: &Resp) -> bool {
 fn kind(answer: &Resp) -> Option<Refusal> {
     match answer {
         Resp::Refused { refusal, .. } => Some(*refusal),
-        Resp::Relays { refusal, .. } => *refusal,
+        Resp::Relays { refusal, .. } | Resp::DatagramPair { refusal, .. } => *refusal,
         Resp::Servers { .. } | Resp::WebTransportRoute { .. } => None,
     }
 }

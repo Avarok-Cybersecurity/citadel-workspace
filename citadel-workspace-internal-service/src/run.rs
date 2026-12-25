@@ -52,7 +52,6 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let browser_transfers = BrowserTransferRoot::in_system_temp_dir();
     sweep_stale_browser_transfers(&browser_transfers);
 
-    // Initialize deadlock detector if feature is enabled
     #[cfg(feature = "deadlock-detection")]
     {
         let _ = *DEADLOCK_INIT;
@@ -125,6 +124,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // Hosted workspaces' hosts and the WebTransport setting: last, so the refusals above come first.
     let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
     let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
+    let vpn_startup = crate::vpn_startup_setup::resolve(&opts)?;
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -213,7 +213,6 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // Each identity session signs its P2P key exchanges, and peers' keys are pinned.
     let kex_identity = p2p_kex_setup::kex_identity(&service, &backend_type).await?;
 
-    // Initialize the node builder with StackedRatchet, which is a concrete implementation of the Ratchet trait
     let mut node_builder = NodeBuilder::<StackedRatchet>::default();
     let mut builder = stun_servers
         .apply(&mut node_builder)
@@ -240,6 +239,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
 
     let service = operator_key::applied(identity_setup::applied(service, identity), operator);
     let service = web_transport_route::configured(notice_token::applied(service), web_transport);
+    let service = crate::vpn_startup_setup::applied(service, vpn_startup);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;
     // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.

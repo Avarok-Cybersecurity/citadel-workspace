@@ -56,7 +56,8 @@
       "AppInstallAllowGroupTopics",
       "ManageExternalApps",
       "UseExternalApps",
-      "ManageNetwork"
+      "ManageNetwork",
+      "UseVpn"
     ],
     "position": 65535
   },
@@ -81,7 +82,8 @@
       "ShareSecureLinks",
       "SendWakeNotice",
       "AppInstall",
-      "UseExternalApps"
+      "UseExternalApps",
+      "UseVpn"
     ],
     "position": 200
   },

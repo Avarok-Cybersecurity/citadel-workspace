@@ -61,6 +61,7 @@ use crate::proto::misc;
 use crate::proto::misc::dual_cell::DualCell;
 use crate::proto::misc::dual_late_init::DualLateInit;
 use crate::proto::misc::dual_rwlock::DualRwLock;
+use crate::proto::misc::udp_internal_interface::SessionDatagrams;
 use crate::proto::session_inbound_frame::{handle_frame, InboundContext, InboundFrame};
 use crate::proto::session_resume::HeldSessionResume;
 use crate::proto::session_send::{reject_pending_message, send_ratchet_message};
@@ -316,6 +317,18 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     pub(super) queue_handle: DualLateInit<SessionQueueWorkerHandle<R>>,
     pub(super) peer_only_connect_protocol: DualRwLock<Option<ConnectProtocol>>,
     pub(super) primary_stream_quic_conn: DualRwLock<Option<Connection>>,
+    /// The datagrams of the WebTransport session the current stream runs on, if it has them
+    /// (`packet_processor::preconnect_datagrams`).
+    pub(super) primary_stream_datagrams: DualRwLock<Option<SessionDatagrams>>,
+    /// Set while the C2S datagram channel rides the link, so a heal can move it (`udp_replant`).
+    pub(crate) c2s_datagram_replants: DualRwLock<Option<crate::proto::misc::udp_replant::Replant>>,
+    /// The ratchet both ends punched with in the pre-connect, for a re-punch after a heal.
+    pub(crate) c2s_punch_ratchet: DualRwLock<Option<R>>,
+    /// Both ends agreed in the pre-connect to carry channel datagrams over the stream when no
+    /// datagram transport does (`misc::udp_over_stream`).
+    pub(crate) c2s_stream_carriage: std::sync::atomic::AtomicBool,
+    /// Server: stops answering the client's datagram probes (`session_datagram_probe`).
+    pub(super) probe_echo: DualRwLock<Option<citadel_io::tokio::sync::oneshot::Sender<()>>>,
     pub(super) local_nat_type: NatType,
     pub(super) adjacent_nat_type: DualLateInit<Option<NatType>>,
     pub(super) connect_mode: DualRwLock<Option<ConnectMode>>,
@@ -331,12 +344,20 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// Server side: this server's path policy (see `proto::path_policy`). `None` on a client,
     /// and on a server built without one.
     pub(super) path_policy: Option<citadel_types::proto::PathPolicy>,
+    /// Server side: the admin's VPN switch, as the policy clients are sent reads it.
+    pub(super) vpn_policy: crate::proto::vpn_relay::ServerVpnPolicy,
+    /// Server side: the relay's drop of VPN-tagged packets, shared by every session.
+    pub(super) vpn_relay_drops: crate::proto::vpn_relay::ServerRelayVpnDrops,
     /// Server side: the WebSocket URL browsers reach this server at, told at connect.
     pub(super) web_endpoint: Option<citadel_io::WebSocketEndpoint>,
     /// The identity resume proofs are bound to (`link::ServerId`): on a server, its own, told at
     /// connect; on a client, the one its server told it, kept for the session's life. `None`
     /// on a server that resumes nothing and on a client whose server named none.
     pub(super) server_id: DualRwLock<Option<crate::proto::link::ServerId>>,
+    /// Client side: the addresses the server advertised at connect (`proto::listener_advert`),
+    /// raced beside its own address when a heal or a move home redials it; empty when it
+    /// advertised none.
+    pub(crate) server_listeners: DualRwLock<Vec<SocketAddr>>,
     pub(super) init_time: Instant,
     /// When this login must have connected by: counted from when it began (the client's request,
     /// the server's accept), so the client's passes first.
@@ -469,6 +490,14 @@ pub struct ServerOnlySessionInitSettings {
     /// built without one, such as the server role of a serverless pair, whose peers then plan
     /// their paths themselves.
     pub path_policy: Option<citadel_types::proto::PathPolicy>,
+    /// The admin's VPN switch (see [`ServerVpnPolicy`]); off by default.
+    ///
+    /// [`ServerVpnPolicy`]: crate::proto::vpn_relay::ServerVpnPolicy
+    pub vpn_policy: crate::proto::vpn_relay::ServerVpnPolicy,
+    /// What the relay dropped for being VPN-tagged (see [`ServerRelayVpnDrops`]).
+    ///
+    /// [`ServerRelayVpnDrops`]: crate::proto::vpn_relay::ServerRelayVpnDrops
+    pub vpn_relay_drops: crate::proto::vpn_relay::ServerRelayVpnDrops,
     /// The server's limits (see [`ServerLimits`](crate::proto::server_limits::ServerLimits)).
     /// `None` only on a node built without them, such as the server role of a serverless pair,
     /// which takes its one connection.
@@ -618,6 +647,16 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             .server_only_session_init_settings
             .as_ref()
             .and_then(|settings| settings.path_policy.clone());
+        let (vpn_policy, vpn_relay_drops) = session_init_params
+            .server_only_session_init_settings
+            .as_ref()
+            .map(|settings| {
+                (
+                    settings.vpn_policy.clone(),
+                    settings.vpn_relay_drops.clone(),
+                )
+            })
+            .unwrap_or_default();
         let web_endpoint = session_init_params
             .server_only_session_init_settings
             .as_ref()
@@ -642,6 +681,11 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             hypernode_peer_layer,
             connect_mode: DualRwLock::from(connect_mode),
             primary_stream_quic_conn: DualRwLock::from(None),
+            primary_stream_datagrams: DualRwLock::from(None),
+            c2s_datagram_replants: DualRwLock::from(None),
+            c2s_punch_ratchet: DualRwLock::from(None),
+            probe_echo: DualRwLock::from(None),
+            c2s_stream_carriage: std::sync::atomic::AtomicBool::new(false),
             local_nat_type,
             adjacent_nat_type: DualLateInit::default(),
             do_static_hr_refresh_atexit: true.into(),
@@ -649,6 +693,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             ended_involuntarily: Default::default(),
             device: DualRwLock::from(None),
             server_id: DualRwLock::from(server_id),
+            server_listeners: DualRwLock::from(Vec::new()),
             resume: DualRwLock::from(HeldSessionResume::default()),
             dc_signal_sender: DualRwLock::from(Some(kernel_tx.clone())),
             peer_only_connect_protocol,
@@ -693,6 +738,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             direct_path,
             max_security_level,
             path_policy,
+            vpn_policy,
+            vpn_relay_drops,
             web_endpoint,
             init_time,
             login_deadline,
@@ -2692,11 +2739,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         );
 
         if let Some((header, _)) = packet.parse() {
-            // we only process streaming packets
-            if header.cmd_aux != packet_flags::cmd::aux::udp::STREAM {
-                // discard any keep alives
+            let Some(vpn) = packet_processor::udp_packet::delivered(header.cmd_aux) else {
                 return Ok(());
-            }
+            };
 
             let hr_version = header.entropy_bank_version.get();
             let mut endpoint_cid_info = None;
@@ -2713,7 +2758,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             ) {
                 Some(packet) => {
                     match packet_processor::udp_packet::process_udp_packet(
-                        self, packet, hr_version, accessor,
+                        self, packet, hr_version, accessor, vpn,
                     ) {
                         Ok(PrimaryProcessorResult::Void) => Ok(()),
 

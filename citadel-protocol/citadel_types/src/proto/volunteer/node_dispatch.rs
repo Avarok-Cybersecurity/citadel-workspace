@@ -134,6 +134,16 @@ impl<L: Leg> VolunteerNode<L> {
                 let _ = self.book.observe(from, advert, now);
                 NodeStep::default()
             }
+            #[cfg(feature = "vpn")]
+            VpnRelay { on } => {
+                if dir.at_vpn_tag(from) {
+                    self.vpn_roles.observe(from, on);
+                }
+                NodeStep::default()
+            }
+            // A build without VPN reads no word: its routes have no VPN channel, failing closed.
+            #[cfg(not(feature = "vpn"))]
+            VpnRelay { .. } => NodeStep::default(),
         }
     }
 

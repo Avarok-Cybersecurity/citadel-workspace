@@ -113,14 +113,84 @@ pub enum PeerSupport {
     Legacy,
 }
 
-/// The first frame on a new channel, both ways.
+/// The first frame on a new channel, both ways. It may be sent again: a later `Hello` replaces
+/// the stored one (how a role changed mid-session propagates).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
     pub protocol: u32,
     pub settings: Vec<(SettingId, CapabilityBits)>,
+    /// Per-setting bodies, appended after v1 and read as `None` from an older peer. This crate
+    /// never reads what a body holds, as it never reads a setting's value; see [`Hello::body`].
+    #[serde(default, deserialize_with = "appended_field")]
+    pub bodies: Option<Vec<(SettingId, Vec<u8>)>>,
+}
+
+/// The most bodies one `Hello` may carry.
+pub const MAX_HELLO_BODIES: usize = 8;
+/// The most bytes one body may take.
+pub const MAX_HELLO_BODY_BYTES: usize = 32 * 1024;
+/// The most bytes all of a `Hello`'s bodies may take together.
+pub const MAX_HELLO_BODIES_BYTES: usize = 64 * 1024;
+
+/// Why a received `Hello` was refused: its bodies are past a bound.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum HelloBoundsError {
+    TooManyBodies(usize),
+    BodyTooLarge { setting: SettingId, len: usize },
+    BodiesTooLarge(usize),
 }
 
 impl Hello {
+    /// A `Hello` with no bodies.
+    pub fn new(protocol: u32, settings: Vec<(SettingId, CapabilityBits)>) -> Self {
+        Self {
+            protocol,
+            settings,
+            bodies: None,
+        }
+    }
+
+    /// The body this `Hello` carries for `setting`, if any. The first one wins.
+    pub fn body(&self, setting: SettingId) -> Option<&[u8]> {
+        self.bodies
+            .as_ref()?
+            .iter()
+            .find(|(id, _)| *id == setting)
+            .map(|(_, body)| body.as_slice())
+    }
+
+    /// The bits this `Hello` lists for `setting`; `None` when it does not list it.
+    pub fn bits_for(&self, setting: SettingId) -> Option<CapabilityBits> {
+        self.settings
+            .iter()
+            .find(|(id, _)| *id == setting)
+            .map(|(_, bits)| *bits)
+    }
+
+    /// Checked on receipt, so a peer cannot grow this side's memory with bodies.
+    pub fn check_bounds(&self) -> Result<(), HelloBoundsError> {
+        let Some(bodies) = &self.bodies else {
+            return Ok(());
+        };
+        if bodies.len() > MAX_HELLO_BODIES {
+            return Err(HelloBoundsError::TooManyBodies(bodies.len()));
+        }
+        let mut total = 0usize;
+        for (setting, body) in bodies {
+            if body.len() > MAX_HELLO_BODY_BYTES {
+                return Err(HelloBoundsError::BodyTooLarge {
+                    setting: *setting,
+                    len: body.len(),
+                });
+            }
+            total += body.len();
+        }
+        match total > MAX_HELLO_BODIES_BYTES {
+            true => Err(HelloBoundsError::BodiesTooLarge(total)),
+            false => Ok(()),
+        }
+    }
+
     /// What this Hello says about one setting. A setting it does not list is legacy.
     pub fn support_for(&self, setting: SettingId) -> PeerSupport {
         let in_band = self

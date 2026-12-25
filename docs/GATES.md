@@ -177,6 +177,7 @@ there is judged as sampled and named.
 | `check-production-image.mjs` | Drives a real browser against the real production image. |
 | `check-public-bind-port-is-the-assumed-one.mjs` | Advice to publish the server must name the port the app assumes. |
 | `check-readiness-markers-are-printed.mjs` | A "wait until you see this line" marker must be a line something prints. |
+| `check-relay-class-line.mjs` | Cloudflare's TURN ranks at or above the third-party line, and every relay of ours below it (docs/plans/vpn/08-relay-and-paths.md §8.3, 11-security.md threat 22). |
 | `check-remote-checks-read-the-deployment.mjs` | A script that reaches the production host must read that host's configuration, not a literal it was written next to. |
 | `check-request-paths-do-not-wait-forever.mjs` | A request handler must not await something with no bound. |
 | `check-required-env-is-documented.mjs` | Every value production REQUIRES from `.env` must be in `.env.example`. |
@@ -200,6 +201,7 @@ there is judged as sampled and named.
 | `check-static-assets-are-compressed-well.mjs` | Static assets must be compressed at a level worth the bytes. |
 | `check-storage-keys.mjs` | Fails if the UI reads a storage key nothing ever writes. |
 | `check-sync-image-has-its-scripts.mjs` | Every script sync-wasm-clients.sh runs with node must exist inside the sync image. |
+| `check-terms-date-is-not-a-placeholder.mjs` | Refuses a terms effective date that is still a placeholder (lib/terms-date-placeholder.mjs). |
 | `check-test-waits-read-whose-notification.mjs` | An agent test never takes a notification by its variant alone. |
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
@@ -211,6 +213,8 @@ there is judged as sampled and named.
 | `check-ui-builds-see-the-catalogue.mjs` | Every container that runs the UI's vite config can read the parent files it reads: the app catalogue, and the agent crate's Cargo.toml (its version is /version.json's `agent`). |
 | `check-ui-mounts-serve-cdoc.mjs` | Every file the Citadel Docs runtime and the Calendar load, and every local file the dev UI's build config reaches, is inside a directory the dev UI container mounts. |
 | `check-validation-aggregate-is-complete.mjs` | The "Validation passed" job must depend on every other job in validate.yml, and must run even when one of them fails. |
+| `check-vpn-ui-bundle-on.mjs` | The UI built with the VPN flag on holds the VPN section (docs/plans/vpn/09-build-flag.md §9.4). |
+| `check-vpn-ui-bundle.mjs` | The UI half of the `vpn` build flag (docs/plans/vpn/09-build-flag.md §9.3, §9.4). |
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |
 | `check-wasm-matches-its-source.mjs` | The committed WASM binary must have been built from the committed source. |
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |

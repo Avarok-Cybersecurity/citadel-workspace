@@ -10,8 +10,7 @@ use crate::kernel::{create_client_server_remote, CitadelWorkspaceService, Connec
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{ConnectFailure, InternalServiceResponse};
 use citadel_sdk::prelude::{
-    CitadelClientServerConnection, ProtocolRemoteExt, Ratchet, ResumeCredential, RevfsKey,
-    SecBuffer, SessionScope,
+    CitadelClientServerConnection, Ratchet, ResumeCredential, RevfsKey, SecBuffer, SessionScope,
 };
 use uuid::Uuid;
 
@@ -37,7 +36,9 @@ pub(crate) enum Installed {
     Refused(InternalServiceResponse),
 }
 
-fn failure(cid: u64, request_id: Uuid, message: String) -> InternalServiceResponse {
+use super::connect_install_names::recorded_names;
+
+pub(super) fn failure(cid: u64, request_id: Uuid, message: String) -> InternalServiceResponse {
     InternalServiceResponse::ConnectFailure(ConnectFailure {
         cid,
         message,
@@ -67,7 +68,10 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let request_id = credentials.connect_request_id;
     let cid = conn_success.cid;
     let resumes_under = conn_success.server_id;
-    let (sink, stream, handle) = match pq_sign_in::open(conn_success) {
+    let server_policy = conn_success.path_policy.clone();
+    // Says nothing: a new session says what its account chose, given once read.
+    let says = crate::kernel::negotiation::Says::default();
+    let (sink, stream, handle, server_hello) = match pq_sign_in::open(conn_success, &says) {
         Ok(opened) => opened,
         Err(err) => {
             return Installed::Refused(failure(cid, request_id, err.into_string()));
@@ -79,65 +83,9 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         credentials.session_security_settings,
     );
 
-    // Refused rather than recorded under a placeholder: the session is recorded under this name,
-    // and a placeholder matches no later Connect's guard, which then runs a second SDK connect
-    // against a live session (the ratchet reset the guard prevents).
-    let username = match remote.account_manager().get_username_by_cid(cid).await {
-        Ok(Some(username)) => username,
-        Ok(None) | Err(_) => {
-            citadel_sdk::logging::warn!(
-                target: "citadel",
-                "[Connect] Could not read the username for {}; reporting the connect as \
-                 failed rather than recording the session under a placeholder no later \
-                 request will match",
-                cid
-            );
-            return Installed::Refused(failure(
-                cid,
-                request_id,
-                format!(
-                    "Connected, but could not determine the username for session {}. \
-                     Nothing is recorded under a name that would not match; try again.",
-                    cid
-                ),
-            ));
-        }
-    };
-
-    // Refused rather than reported empty: the UI keys every stored session on
-    // `username@serverAddress`, so an empty one matches nothing and the live session reads as
-    // dead. An account registered to a WebSocket URL is reported under the URL: its CNAC
-    // address is the HTTP edge's, shared by every workspace behind it.
-    let server_address = match remote.server_endpoint(cid).await {
-        Ok(Some(endpoint)) => Ok(Some(endpoint.to_string())),
-        Ok(None) => remote
-            .account_manager()
-            .get_persistence_handler()
-            .get_cnac_by_cid(cid)
-            .await
-            .map(|cnac| cnac.map(|cnac| cnac.get_connect_info().addr.to_string()))
-            .map_err(|err| err.into_string()),
-        Err(err) => Err(err.into_string()),
-    };
-    let server_address = match server_address {
-        Ok(Some(server_address)) => server_address,
-        Ok(None) | Err(_) => {
-            citadel_sdk::logging::warn!(
-                target: "citadel",
-                "[Connect] Could not read the server address for {}; reporting the \
-                 connect as failed rather than under an address nothing matches",
-                cid
-            );
-            return Installed::Refused(failure(
-                cid,
-                request_id,
-                format!(
-                    "Connected, but could not determine the server address for session \
-                     {}. Nothing is recorded under a name that would not match; try again.",
-                    cid
-                ),
-            ));
-        }
+    let (username, server_address) = match recorded_names(remote, cid, request_id).await {
+        Ok(names) => names,
+        Err(refused) => return Installed::Refused(*refused),
     };
 
     // best-effort: the host is informational (a label for the account),
@@ -179,9 +127,11 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         credentials,
         SessionSignIn { handle, scope },
         revfs_key,
+        server_hello,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
     connection_struct.resumes_under = resumes_under;
+    connection_struct.server_policy = server_policy;
     {
         let mut map = this.server_connection_map.write();
         map.insert(cid, connection_struct);
@@ -190,6 +140,8 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         this.signed_out.clear(cid);
     }
     crate::kernel::volunteer::apply::on_sign_in(this, cid);
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::advertised_watch::watch(this, cid);
     let response =
         InternalServiceResponse::ConnectSuccess(citadel_internal_service_types::ConnectSuccess {
             cid,

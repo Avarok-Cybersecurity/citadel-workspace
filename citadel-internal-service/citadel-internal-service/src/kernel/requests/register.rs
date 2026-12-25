@@ -236,7 +236,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 security_key: false,
                 recovery_phrase: None,
                 keep_alive_timeout: None,
-                udp_mode: Default::default(),
+                udp_mode: citadel_internal_service_types::SIGN_IN_UDP_MODE,
                 // The Connect handler sets force_login by origin (requests/connect_mode.rs).
                 connect_mode: ConnectMode::Standard { force_login: false },
                 session_security_settings,

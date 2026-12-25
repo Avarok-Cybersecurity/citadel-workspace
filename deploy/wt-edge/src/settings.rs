@@ -31,6 +31,19 @@ pub struct Limits {
     pub upstream_ping_interval: Duration,
     /// How long a measurement session (`/probe`) may last, whatever it carries.
     pub probe_max: Duration,
+    /// Datagram pair sides (`/p/`) at once: their own pool inside `max_sessions`, and below it,
+    /// so pairs never take the last workspace session.
+    pub max_pair_sessions: usize,
+    /// How long a pair side waits alone, for its partner's first arrival or after it left.
+    pub pair_wait: Duration,
+    /// A pair side through which no datagram passed either way for this long is closed.
+    pub pair_idle: Duration,
+    /// The longest a pair side lasts whatever it carries; a fresh token renews it.
+    pub pair_lifetime: Duration,
+    /// Bytes of datagrams a session may hold unsent before the oldest are dropped. Toward a slow
+    /// partner, everything above one burst is stale media queued: QUIC's default (1 MiB) is
+    /// seconds of it, dropped silently. Endpoint-wide; only pairs and the probe send datagrams.
+    pub datagram_send_buffer: usize,
 }
 
 /// Where the edge's certificate and key are read from, at start and again on SIGHUP.
@@ -51,6 +64,9 @@ pub struct Settings {
     pub edge_id: String,
     /// Shared with the workspaces' ingress: it is what makes the forwarded client address true.
     pub edge_secret: String,
+    /// The secret being replaced, during a rotation only: pairing tokens the Worker minted under it
+    /// stay good until they expire. Never used for anything else.
+    pub previous_edge_secret: Option<String>,
     pub tls: TlsFiles,
     pub limits: Limits,
 }
@@ -88,17 +104,12 @@ impl Settings {
         };
         let seconds = |name: &str| count(name).map(Duration::from_secs);
 
-        let secret_file = get("EDGE_SECRET_FILE")?;
-        let edge_secret = std::fs::read_to_string(&secret_file)
-            .map_err(|e| format!("EDGE_SECRET_FILE {secret_file:?}: {e}"))?
-            .trim()
-            .to_string();
-        if edge_secret.len() < MIN_SECRET_LEN || !edge_secret.bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            return Err(format!(
-                "EDGE_SECRET_FILE holds at least {MIN_SECRET_LEN} hex digits"
-            ));
-        }
+        let edge_secret = read_secret("EDGE_SECRET_FILE", &get("EDGE_SECRET_FILE")?)?;
+        // Named only while the secret is being replaced (deploy/turn README "A new secret").
+        let previous_edge_secret = match var("EDGE_PREVIOUS_SECRET_FILE") {
+            Some(file) => Some(read_secret("EDGE_PREVIOUS_SECRET_FILE", &file)?),
+            None => None,
+        };
         let edge_id = get("EDGE_ID")?;
         if edge_id.len() > 20
             || !edge_id
@@ -123,7 +134,20 @@ impl Settings {
             upstream_connect_timeout: seconds("EDGE_UPSTREAM_CONNECT_TIMEOUT_SECS")?,
             upstream_ping_interval: seconds("EDGE_UPSTREAM_PING_SECS")?,
             probe_max: seconds("EDGE_PROBE_MAX_SECS")?,
+            max_pair_sessions: usize::try_from(count("EDGE_MAX_PAIR_SESSIONS")?)
+                .map_err(|e| e.to_string())?,
+            pair_wait: seconds("EDGE_PAIR_WAIT_SECS")?,
+            pair_idle: seconds("EDGE_PAIR_IDLE_SECS")?,
+            pair_lifetime: seconds("EDGE_PAIR_MAX_LIFETIME_SECS")?,
+            datagram_send_buffer: usize::try_from(count("EDGE_DATAGRAM_SEND_BUFFER_BYTES")?)
+                .map_err(|e| e.to_string())?,
         };
+        if limits.datagram_send_buffer < crate::pair_pump::PAIR_DATAGRAM_MAX {
+            return Err("EDGE_DATAGRAM_SEND_BUFFER_BYTES holds at least one datagram".into());
+        }
+        if limits.max_pair_sessions >= limits.max_sessions {
+            return Err("EDGE_MAX_PAIR_SESSIONS is below EDGE_MAX_SESSIONS".into());
+        }
         if limits.max_sessions_per_ip > limits.max_sessions {
             return Err("EDGE_MAX_SESSIONS_PER_IP is at most EDGE_MAX_SESSIONS".into());
         }
@@ -141,6 +165,7 @@ impl Settings {
             router: Router::new(&get("EDGE_HOST")?, &get("EDGE_UPSTREAM_TEMPLATE")?)?,
             edge_id,
             edge_secret,
+            previous_edge_secret,
             tls: TlsFiles {
                 cert: PathBuf::from(get("EDGE_TLS_CERT_FILE")?),
                 key: PathBuf::from(get("EDGE_TLS_KEY_FILE")?),
@@ -148,4 +173,16 @@ impl Settings {
             limits,
         })
     }
+}
+
+/// The secret in `file`, named by setting `name`: at least `MIN_SECRET_LEN` hex digits.
+fn read_secret(name: &str, file: &str) -> Result<String, String> {
+    let secret = std::fs::read_to_string(file)
+        .map_err(|e| format!("{name} {file:?}: {e}"))?
+        .trim()
+        .to_string();
+    if secret.len() < MIN_SECRET_LEN || !secret.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{name} holds at least {MIN_SECRET_LEN} hex digits"));
+    }
+    Ok(secret)
 }

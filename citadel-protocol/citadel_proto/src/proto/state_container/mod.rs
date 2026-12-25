@@ -178,6 +178,7 @@ pub(crate) mod transfer_pins;
 mod vconn_end;
 pub(crate) mod vconn_park;
 pub(crate) mod virtual_connections;
+mod vpn_channel;
 #[cfg(not(target_family = "wasm"))]
 mod warm_standby;
 pub(crate) use monitoring::server_keep_alive_timeout_ns;
@@ -515,6 +516,9 @@ pub struct EndpointChannelContainer<R: Ratchet> {
 
 pub(crate) struct UnorderedChannelContainer {
     to_channel: UnboundedSender<SecBuffer>,
+    /// Where VPN-tagged datagrams go (`peer::vpn_datagrams`).
+    #[cfg(feature = "vpn")]
+    to_vpn: UnboundedSender<SecBuffer>,
     stopper_tx: citadel_io::tokio::sync::oneshot::Sender<()>,
     /// Lowers the channel's `current` flag however this container goes (replaced by a
     /// restored channel, or removed), so the old receive half's drop knows it no longer
