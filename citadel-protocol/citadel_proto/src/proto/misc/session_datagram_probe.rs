@@ -13,8 +13,41 @@ use crate::proto::packet_processor::preconnect_datagrams::{
 use citadel_io::time::{sleep, timeout, Instant};
 use citadel_io::tokio::sync::oneshot;
 
+/// What one probe found.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Proof {
+    /// The probe came back.
+    Echoed,
+    /// Nothing came back within `PROBE_DEADLINE`.
+    Unanswered,
+    /// The session the datagrams belong to has ended: no probe can cross them again.
+    Closed,
+}
+
 /// The client: whether a full-size probe sent on `datagrams` came back within the deadline.
 pub(crate) async fn proven(datagrams: &SessionDatagrams) -> bool {
+    probe_once(datagrams).await == Proof::Echoed
+}
+
+/// The client after a heal: probes until one comes back, for as long as a server answers probes
+/// after its own adopt, which may come after this end's. Ends at once if the session ends: a
+/// later heal replaced it.
+pub(crate) async fn probe_until_taken(datagrams: SessionDatagrams) -> Option<SessionDatagrams> {
+    let deadline = Instant::now() + PROBE_ECHO_LIMIT;
+    while Instant::now() < deadline {
+        match probe_once(&datagrams).await {
+            Proof::Echoed => return Some(datagrams),
+            Proof::Unanswered => {}
+            Proof::Closed => return None,
+        }
+    }
+    log::warn!(target: "citadel", "The healed link's datagrams did not answer a full-size probe; staying on the stream");
+    None
+}
+
+/// The client: one full-size probe on `datagrams`, resent every `PROBE_INTERVAL` until it comes
+/// back or `PROBE_DEADLINE` passes.
+pub(crate) async fn probe_once(datagrams: &SessionDatagrams) -> Proof {
     let nonce = citadel_io::time::SystemTime::now()
         .duration_since(citadel_io::time::UNIX_EPOCH)
         .map(|since| since.as_nanos() as u64)
@@ -25,16 +58,16 @@ pub(crate) async fn proven(datagrams: &SessionDatagrams) -> bool {
     let mut reading = Box::pin(datagrams.recv_raw());
     loop {
         if !datagrams.send_raw(&probe) {
-            return false;
+            return Proof::Closed;
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return false;
+            return Proof::Unanswered;
         }
         match timeout(PROBE_INTERVAL.min(left), &mut reading).await {
-            Ok(Some(echo)) if echo == probe => return true,
+            Ok(Some(echo)) if echo == probe => return Proof::Echoed,
             Ok(Some(_)) => reading = Box::pin(datagrams.recv_raw()),
-            Ok(None) => return false,
+            Ok(None) => return Proof::Closed,
             Err(_) => {}
         }
     }

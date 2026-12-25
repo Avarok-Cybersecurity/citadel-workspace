@@ -2,7 +2,7 @@
 //! socket with the device it hands over.
 
 use citadel_sdk::prelude::VpnWant;
-use citadel_sdk::vpn::citadel_vpn::IpNet;
+use citadel_sdk::vpn::citadel_vpn::{IfAddr, IpNet};
 use citadel_sdk::vpn::{
     healing, HealingSink, HealingSource, VpnPacketSink, VpnPacketSource, Wants,
 };
@@ -60,30 +60,20 @@ pub(crate) struct Machine {
     pub(crate) carriers: Vec<IpAddr>,
 }
 
-/// The networks `addresses` are on: each non-loopback address's network.
+/// The networks `addresses` are on: each non-loopback address's network. An address whose prefix
+/// is longer than its family allows is said and left out: it is on no network to compare.
 pub(crate) fn networks_of(addresses: &[(IpAddr, u8)]) -> Vec<IpNet> {
     addresses
         .iter()
         .filter(|(addr, _)| !addr.is_loopback())
-        .filter_map(|&(addr, prefix)| IpNet::new(masked(addr, prefix), prefix).ok())
+        .filter_map(|&(addr, prefix)| match IfAddr::new(addr, prefix) {
+            Ok(on) => Some(on.network()),
+            Err(why) => {
+                log::warn!(target: "citadel", "[VPN] the machine reports {addr}/{prefix}: {why}");
+                None
+            }
+        })
         .collect()
-}
-
-fn masked(addr: IpAddr, prefix: u8) -> IpAddr {
-    match addr {
-        IpAddr::V4(v4) => {
-            let mask = u32::MAX
-                .checked_shl(32 - u32::from(prefix.min(32)))
-                .unwrap_or(0);
-            IpAddr::V4((u32::from(v4) & mask).into())
-        }
-        IpAddr::V6(v6) => {
-            let mask = u128::MAX
-                .checked_shl(128 - u32::from(prefix.min(128)))
-                .unwrap_or(0);
-            IpAddr::V6((u128::from(v6) & mask).into())
-        }
-    }
 }
 
 impl Surroundings for Machine {

@@ -59,7 +59,7 @@ pub use sysctl::{Sysctl, V6Probe};
 #[cfg(unix)]
 pub use ends::{OsPacketSink, OsPacketSource};
 #[cfg(unix)]
-pub use exit::{exit_serve, gateway_addresses, ExitServe};
+pub use exit::{exit_serve, gateway_addresses, ExitServe, GatewayError};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use helper_device::{HelperDevice, LINUX_CLIENT_DEVICE};
 #[cfg(target_os = "linux")]

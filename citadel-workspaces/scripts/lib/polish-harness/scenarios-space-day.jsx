@@ -37,6 +37,7 @@ import { treeNode } from './scenarios-screens.jsx';
 import { workspaceState } from './workspace-state';
 import { instanceManager } from '@/lib/multi-instance';
 import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
@@ -178,4 +179,10 @@ function Day({ tab, node: asked, empty }) {
   );
 }
 const q = (name, fallback) => new URLSearchParams(location.search).get(name) ?? fallback;
-export const SPACE_DAY_SCENARIOS = { 'space-day': () => <Day tab={q('tab', 'chat')} node={q('node', 'rel')} empty={q('empty', '0') === '1'} /> };
+/** The workspace's page with the top bar's agent download chip showing, as on a browser running the in-page agent. */
+function WithChip() {
+  agentMode.set('worker');
+  return <Day tab="chat" node="rel" empty={false} />;
+}
+
+export const SPACE_DAY_SCENARIOS = { 'space-day': () => <Day tab={q('tab', 'chat')} node={q('node', 'rel')} empty={q('empty', '0') === '1'} />, 'top-bar-with-chip': WithChip };

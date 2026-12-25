@@ -77,7 +77,7 @@ mod tests {
             let client = client(send_through, gone);
             let settings = client_settings(&client, 42);
             assert_eq!(chosen_server(settings.server), Some(42));
-            let (_, choices, block) = tunnel_choices(&settings);
+            let (_, choices, block) = tunnel_choices(&settings).unwrap();
             assert_eq!(choices, client.choices);
             assert_eq!(block, gone == OnAgentGone::Hold);
         }

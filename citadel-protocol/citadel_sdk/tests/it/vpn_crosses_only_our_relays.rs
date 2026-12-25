@@ -32,8 +32,9 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    /// Direct disabled, so the pair takes TURN; TURN carries Vpn when `switch_on`.
-    fn policy(switch_on: bool) -> PathPolicy {
+    /// Direct disabled, so the pair takes TURN. Whether TURN carries VPN is the admin's switch
+    /// (`ServerVpnPolicy`), which places the `Vpn` class on the policy clients are sent.
+    fn policy() -> PathPolicy {
         let rules = PathKind::ALL
             .into_iter()
             .map(|kind| PathRule {
@@ -41,10 +42,7 @@ mod tests {
                 enabled: kind != PathKind::Direct,
                 attempt_timeout: Duration::from_secs(30),
                 cost_weight: 1,
-                classes: match kind == PathKind::Turn && switch_on {
-                    true => PathClasses::of(&PathClass::EVERY),
-                    false => PathClasses::ALL,
-                },
+                classes: PathClasses::of(&PathClass::EVERY),
             })
             .collect();
         PathPolicy::new(rules, PathClasses::NONE).unwrap()
@@ -92,7 +90,8 @@ mod tests {
             .with_priority(priority);
         let relay = TurnRelayConfig::new(vec![server], TurnPolicy::RelayOnly);
         let workspace = server_test_node(EmptyKernel::<StackedRatchet>::default(), move |b| {
-            let _ = b.with_path_policy(policy(switch_on));
+            let _ = b.with_path_policy(policy());
+            b.vpn_policy().allow_through_relays(switch_on);
         });
         run_pair_built(
             workspace,

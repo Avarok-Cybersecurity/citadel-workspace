@@ -6,7 +6,7 @@
 //! [`driver`] is the one pure decision of this crate: which I/O loop a configuration gets, or why
 //! it cannot have one.
 
-use citadel_vpn::IpNet;
+use citadel_vpn::IfAddr;
 
 /// The IPv6 minimum link MTU, and the VPN device's MTU (citadel_vpn::VPN_MTU).
 pub const MIN_MTU: u16 = citadel_vpn::VPN_MTU;
@@ -38,7 +38,7 @@ pub enum Setup {
     /// Create the device, set its MTU and these addresses, and bring it up: needs CAP_NET_ADMIN
     /// (or root on macOS). On an exit, the addresses are the gateway's own ends
     /// ([`crate::gateway_addresses`]); their prefixes route the whole pool to the device.
-    Configure { addresses: Vec<IpNet> },
+    Configure { addresses: Vec<IfAddr> },
     /// Attach to a persistent device the privileged helper created and gave to this process's
     /// user, with its address, MTU and state already set: no capability needed, and the attaching
     /// call chooses offload (07 §7.8). Linux exits only; clients adopt a descriptor instead.

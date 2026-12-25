@@ -42,7 +42,13 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         );
         (conn.vpn_taps.clone(), route, super::drive::server_key(conn))
     };
-    let (want, choices, block) = tunnel_choices(&settings);
+    let (want, choices, block) = match tunnel_choices(&settings) {
+        Ok(asked) => asked,
+        Err(why) => {
+            log::error!(target: "citadel", "[VPN] the tunnel for {cid} is not started: its settings are refused ({why:?})");
+            return;
+        }
+    };
     let helper = HelperSocket::new(socket, HELPER_CALL_DEADLINE, performance(settings.profile));
     let core = Tunnel::new(want, choices, block);
     let ends = Vetted {
