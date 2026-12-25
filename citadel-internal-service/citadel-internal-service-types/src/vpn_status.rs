@@ -109,6 +109,8 @@ pub enum VpnFailureReason {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
+    /// Another account's agent on this computer holds the helper.
+    HelperInUse,
     /// The helper refuses a new tunnel until it has undone the last one.
     HelperRecoveryFailed {
         at: crate::vpn::VpnStuck,

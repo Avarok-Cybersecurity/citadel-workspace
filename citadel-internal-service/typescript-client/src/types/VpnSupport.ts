@@ -5,4 +5,4 @@ import type { VpnStuck } from "./VpnStuck";
  * What this agent's VPN support is: the greeting's field. Absent (`None`) means the agent was
  * built without VPN.
  */
-export type VpnSupport = "NoDevice" | "NeedsHelper" | { "HelperOutdated": { helper: number, agent: number, } } | "Ready" | { "HelperRecoveryFailed": { at: VpnStuck, } };
+export type VpnSupport = "NoDevice" | "NeedsHelper" | { "HelperOutdated": { helper: number, agent: number, } } | "Ready" | "HelperInUse" | { "HelperRecoveryFailed": { at: VpnStuck, } };

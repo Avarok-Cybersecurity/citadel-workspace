@@ -41,6 +41,13 @@ pub(crate) enum PeerLoad {
     Route(u64),
     /// A datagram pair, which carries only a connection with no direct route
     /// (`datagram_pair::policy`); `carries_vpn` is the admin's word on VPN over our relay.
+    #[cfg_attr(
+        target_family = "wasm",
+        allow(
+            dead_code,
+            reason = "only the native `datagram_pair::attach` builds a pair load"
+        )
+    )]
     Pair { carries_vpn: bool },
 }
 

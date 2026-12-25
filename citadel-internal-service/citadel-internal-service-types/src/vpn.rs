@@ -34,6 +34,9 @@ pub enum VpnSupport {
         agent: u16,
     },
     Ready,
+    /// The helper serves one agent at a time, and another account's agent on this computer
+    /// holds it.
+    HelperInUse,
     /// The helper could not finish undoing an earlier tunnel and keeps trying (12, the failure
     /// table). "Try again" is a new status check.
     HelperRecoveryFailed {
@@ -41,17 +44,23 @@ pub enum VpnSupport {
     },
 }
 
-/// What the helper could not put back. Only `Rules` can leave the internet blocked.
+/// What the helper could not put back, one for each thing it names (06 §6.6). Only `Rules` can
+/// leave the internet blocked.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnStuck {
-    /// The network settings in general: "could not finish putting your network settings back".
-    Settings,
+    /// The tunnel's device or an address on it.
+    Device,
     Route,
+    /// The DNS settings the tunnel replaced.
     Dns,
     /// Its own firewall rules: the internet may still be blocked until it can, or a restart.
     Rules,
+    /// Its record of what to put back could not be read, written or cleared.
+    Journal,
+    /// A system tool the undo needs would not start, so nothing changed: no block is claimed.
+    Tool,
 }
 
 /// Which server handles the traffic.

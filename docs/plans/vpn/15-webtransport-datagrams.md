@@ -142,7 +142,7 @@ The relay between two members, as agreed with that lane:
 | Limits | pairs take at most 400 of the edge's 1,000 sessions, so workspace sessions are never starved and pairs lose first; a byte bucket per session and direction that drops rather than delays; 30 s alone, 120 s idle, 3,600 s at most, each an explicit setting with its own close code; renewal by a fresh token for the same side |
 | Send buffer | small and explicit. The QUIC library's default of 1 MiB would queue seconds of stale media toward a slow partner before dropping any |
 | In the SDK | one more datagram socket. The pair is the peer connection's unreliable channel; it is ranked and gated as our own relay, so VPN-tagged traffic stays off it unless the admin allowed that |
-| Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8) |
+| Default | on once the measurements pass, with the current path as the fallback (decision 11). VPN-tagged traffic stays off it unless an admin allows that (decision 8). A pair follows the path policy's TURN rule ([08](08-relay-and-paths.md), section 8.3), and is on our edge by construction, so nothing has to say whose relay it is |
 
 How a pair is asked for, as reviewed with the lane building the Worker's side:
 

@@ -64,7 +64,8 @@ controller's stand-in that says "no device here"; the hosted server can advertis
 exec. A compile check on wasm32 with `vpn` on holds this.
 
 **Who turns it on.** Release builds of the agent, in `.github/actions/build-agent/action.yml`,
-beside `self-update`, once phase 1's gates pass. The hosted server's build, for advertising. A
+beside `self-update`, once phase 1's gates pass. The hosted server's build, for advertising,
+once its list is refreshed by something its host really fires ([16](16-phasing.md)). A
 developer's plain `cargo build` has it off.
 
 ## 9.3 The UI

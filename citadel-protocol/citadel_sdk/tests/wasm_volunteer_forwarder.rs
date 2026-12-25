@@ -129,7 +129,10 @@ async fn tunnel_frame(channel: &mut RtcChannel) -> (u32, Vec<u8>) {
     loop {
         match channel.events.recv().await.expect("the channel is open") {
             RtcChannelEvent::Message(data) => match classify(&data) {
-                Framed::Tunnel { tid, payload } => return (tid, payload.to_vec()),
+                Framed::Tunnel { tid, payload, vpn } => {
+                    assert!(!vpn, "a plain tunnel frame came back marked as VPN");
+                    return (tid, payload.to_vec());
+                }
                 _ => continue,
             },
             other => panic!("the channel ended: {other:?}"),

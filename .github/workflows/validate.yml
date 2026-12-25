@@ -3563,7 +3563,7 @@ jobs:
 
       # The UI's VPN build flag (docs/plans/vpn/09-build-flag.md §9.3): built above with CITADEL_VPN
       # unset, so off, the bundle must hold no VPN marker. With it on, the VPN section's marker
-      # (citadel-workspaces/scripts/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
+      # (citadel-workspaces/src/build/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
       # builds again with the flag on once a source names the marker, before which nothing could.
       - name: The bundle built without the VPN flag holds no VPN section
         run: npm run check:vpn-bundle
@@ -4497,6 +4497,9 @@ jobs:
         with:
           shared-key: root-tests
           save-if: false
+      # The agent's integration tests run one per process, as its own job runs them: some kill every
+      # UDP socket in their process (tests/udp_sockets_support), and refuse under plain `cargo test`.
+      - uses: taiki-e/install-action@nextest
       - name: The checks' own tests
         run: node --test citadel-protocol/ci/vpn-build-flag.test.mjs scripts/lib/vpn-ui-flag.test.mjs
       - name: Dependency graphs, off and on, and the packages that declare vpn
@@ -4517,7 +4520,7 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
       - name: Tests with vpn - citadel-internal-service workspace
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo test --locked {packages} --features vpn
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo nextest run --locked {packages} --features vpn
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
           TMPDIR: ${{ runner.temp }}
@@ -4561,19 +4564,37 @@ jobs:
         run: cargo build --locked --release -p citadel-vpn-helper
       # Built as the runner user; only the test binaries run as root, so nothing under target/
       # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
+      # Each root test runs alone under its own alarm (perl's: macOS has no timeout(1)), so a test
+      # that hangs is killed and named, with whatever it left behind, and every other test's
+      # failure output still reaches the log; any failure or hang fails the step.
       - name: The root tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 25
         env:
           TESTS: ${{ matrix.tests }}
+          PER_TEST_SECS: 300
         run: |
           set -euo pipefail
+          failed=""
           for t in $TESTS; do
             bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
               | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
             test -x "$bin"
             if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
-            sudo "$bin" --ignored --test-threads=1
+            names=$("$bin" --ignored --list --format=terse | sed -n 's/: test$//p')
+            test -n "$names"
+            for name in $names; do
+              status=0
+              sudo perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PER_TEST_SECS" \
+                "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
+              if [ "$status" -ne 0 ]; then
+                if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
+                sudo pkill -KILL -f "$bin" || true
+                failed="$failed $t::$name"
+              fi
+            done
           done
+          if [ -n "$failed" ]; then echo "::error::root tests failed:$failed"; exit 1; fi
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

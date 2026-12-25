@@ -1,0 +1,147 @@
+//! The answer to `GetVpnSettings`, `SetVpnSettings` and `VpnAct` for a window the ownership gate
+//! let through: the stored choices and consents, checked and saved, with this agent's support and
+//! the tunnel's state. Turning VPN on needs a device: an agent without one refuses `enabled` and
+//! says why. Pure but for the store it is handed.
+
+use citadel_internal_service_types::vpn::{VpnFailureReason, VpnState, VpnStatus};
+use citadel_internal_service_types::{
+    InternalServiceRequest, InternalServiceResponse, VpnFailure, VpnSettings, VpnSupport, VpnView,
+};
+use uuid::Uuid;
+
+use super::consents::{self, Consents};
+use super::store::{self, StoreError};
+use super::{act, KILL_SWITCH_HOLD_SECS};
+use crate::kernel::conversations::kv::ConversationKv;
+
+/// What the answer is made from besides the request.
+pub(crate) struct Context<'a> {
+    pub(crate) store: &'a dyn ConversationKv,
+    pub(crate) support: VpnSupport,
+    /// A kill-switch hold left by a tunnel that ended blocks the internet now.
+    pub(crate) held: bool,
+    /// The workspace server's identity as the agent holds it; `None` when it holds none.
+    pub(crate) server: Option<&'a str>,
+    /// The VPN servers this session's workspace offers it now.
+    pub(crate) workspace_servers: &'a [u64],
+}
+
+/// No tunnel runs yet: off, or blocked by a hold a tunnel left.
+fn idle(held: bool) -> VpnStatus {
+    VpnStatus {
+        state: if held {
+            VpnState::Blocked
+        } else {
+            VpnState::Off
+        },
+        server: None,
+        relay: None,
+        rtt_ms: None,
+        sent_bps: 0,
+        received_bps: 0,
+        resolvers: Vec::new(),
+    }
+}
+
+/// Why `support` cannot turn VPN on, if it cannot.
+fn cannot_enable(support: VpnSupport) -> Option<VpnFailureReason> {
+    match support {
+        VpnSupport::Ready => None,
+        VpnSupport::NoDevice => Some(VpnFailureReason::NoDevice),
+        VpnSupport::NeedsHelper | VpnSupport::HelperOutdated { .. } => {
+            Some(VpnFailureReason::NeedsHelper)
+        }
+        VpnSupport::HelperInUse => Some(VpnFailureReason::HelperInUse),
+        VpnSupport::HelperRecoveryFailed { at } => {
+            Some(VpnFailureReason::HelperRecoveryFailed { at })
+        }
+    }
+}
+
+pub(crate) async fn respond(
+    cx: Context<'_>,
+    request: InternalServiceRequest,
+) -> InternalServiceResponse {
+    let (request_id, cid) = match &request {
+        InternalServiceRequest::GetVpnSettings { request_id, cid }
+        | InternalServiceRequest::SetVpnSettings {
+            request_id, cid, ..
+        }
+        | InternalServiceRequest::VpnAct {
+            request_id, cid, ..
+        } => (*request_id, *cid),
+        _ => unreachable!("dispatched by variant"),
+    };
+    match settle(&cx, request).await {
+        Ok((settings, consents)) => {
+            InternalServiceResponse::VpnSettings(view(&cx, cid, request_id, settings, &consents))
+        }
+        Err(StoreError::Refused(reason)) => failure(cid, request_id, reason),
+        Err(StoreError::Io(why)) => {
+            log::warn!(target: "citadel", "VPN settings for {cid}: {why}");
+            failure(cid, request_id, VpnFailureReason::Unavailable)
+        }
+    }
+}
+
+async fn settle(
+    cx: &Context<'_>,
+    request: InternalServiceRequest,
+) -> Result<(VpnSettings, Consents), StoreError> {
+    let consents = consents::load(cx.store).await?;
+    match request {
+        InternalServiceRequest::SetVpnSettings { settings, .. } => {
+            if settings.enabled {
+                if let Some(reason) = cannot_enable(cx.support) {
+                    return Err(StoreError::Refused(reason));
+                }
+            }
+            store::save(cx.store, &settings, &consents).await?;
+            Ok((settings, consents))
+        }
+        InternalServiceRequest::VpnAct { action, .. } => {
+            let consents = act::apply(cx, consents, action).await?;
+            Ok((store::load(cx.store).await?, consents))
+        }
+        _ => Ok((store::load(cx.store).await?, consents)),
+    }
+}
+
+fn view(
+    cx: &Context<'_>,
+    cid: u64,
+    request_id: Uuid,
+    settings: VpnSettings,
+    consents: &Consents,
+) -> VpnView {
+    VpnView {
+        cid,
+        request_id: Some(request_id),
+        settings,
+        status: idle(cx.held),
+        support: cx.support,
+        // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
+        offered: Vec::new(),
+        workspace_agreed: cx
+            .server
+            .is_some_and(|server| consents.workspace_for(server).is_some()),
+        families: None,
+        kill_switch_hold_secs: KILL_SWITCH_HOLD_SECS,
+    }
+}
+
+pub(crate) fn failure(
+    cid: u64,
+    request_id: Uuid,
+    reason: VpnFailureReason,
+) -> InternalServiceResponse {
+    InternalServiceResponse::VpnSettingsFailure(VpnFailure {
+        cid,
+        request_id: Some(request_id),
+        reason,
+    })
+}
+
+#[cfg(test)]
+#[path = "respond_tests.rs"]
+mod tests;

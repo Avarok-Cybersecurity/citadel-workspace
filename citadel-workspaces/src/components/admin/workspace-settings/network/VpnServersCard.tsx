@@ -2,8 +2,8 @@
  * Settings → Network, for admins (10 §10.9): the workspace's nodes that say they are VPN servers,
  * each with who runs it, where (if stated), what it records and whether it is online; per row,
  * "Advertise to members", which is the whole admin policy, and its place in the order; who sees
- * them (roles with Use VPN); and whether Citadel relays may carry VPN traffic when nothing else
- * connects. Saved whole, through the workspace server (lib/vpn/advertise-port.ts).
+ * them (roles with Use VPN); and whether relays may carry VPN traffic when nothing else connects:
+ * Citadel's on a hosted workspace, the workspace's own relay and TURN servers on a self-hosted one. Saved whole, through the workspace server (lib/vpn/advertise-port.ts).
  */
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -60,10 +60,10 @@ function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boo
       <p className="m-0 px-[16px] py-[8px] text-sm">{ADVERTISE_COPY.shownTo} <Link className="font-medium underline underline-offset-2" to={settingsPath('members', true)}>{ADVERTISE_COPY.roles}</Link></p>
       <div className={ROW}>
         <div className="min-w-0 flex-1 space-y-[2px]">
-          <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays}</Label>
-          <p className={MUTED}>{ADVERTISE_COPY.throughRelaysWhy}</p>
+          <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays(hosted)}</Label>
+          <p className={MUTED} id="vpn-through-relays-why">{ADVERTISE_COPY.throughRelaysWhy(hosted)}</p>
         </div>
-        <Switch id="vpn-through-relays" checked={policy.allow_citadel_relays} disabled={saving}
+        <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={policy.allow_citadel_relays} disabled={saving}
           onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
       </div>
     </>
