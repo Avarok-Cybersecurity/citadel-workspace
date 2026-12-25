@@ -17,6 +17,15 @@ export interface OfficeHeaderSlot {
 
 export const OfficeHeaderSlotContext: Context<OfficeHeaderSlot | null> = createContext<OfficeHeaderSlot | null>(null);
 
+/** Editing the space's page, as the tab row offers it (EditPageButton). */
+export interface PageEdit {
+  start: () => void;
+  /** Why this person cannot edit it now; null when they can. */
+  blocked: string | null;
+  /** The page is being edited: its Cancel and Save stand in the bar instead. */
+  editing: boolean;
+}
+
 /**
  * What the space's bar takes from the page under it, so the bar has one "⋯" and the tab row is only
  * tabs: the element its call buttons stand in, and where the open tab's own actions are handed over.
@@ -29,6 +38,7 @@ export interface OfficeBar {
   apps: HTMLElement | null;
   /** The same apps as "⋯" rows, shown below md (MoreAction `phoneOnly`). */
   setAppActions: (actions: readonly MoreAction[]) => void;
+  edit: PageEdit;
 }
 
 export const OfficeBarContext: Context<OfficeBar | null> = createContext<OfficeBar | null>(null);

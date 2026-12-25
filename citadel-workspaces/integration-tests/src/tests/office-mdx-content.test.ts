@@ -13,7 +13,6 @@
  */
 
 import { Page } from 'playwright';
-import { openSpaceMenu } from '../lib/space-menu.js';
 import {
   sleep,
   createBrowser,
@@ -72,16 +71,13 @@ const HOME_OFFICE = 'General';
 // ============================================================================
 
 /**
- * OfficeLayout renders exactly one button whose accessible name is "Edit".
- * `exact: true` keeps it off "Edit Content" (the edit-mode heading) and off the
- * sidebar's "Edit"/"Edit Node" menu items, which are role=menuitem anyway.
+ * "Edit Page", at the end of the space's tab row while the Page tab is open (EditPageButton).
  */
 const editButton = (page: Page) =>
   page.getByTestId('office-edit-content').first();
 
 /**
- * Edit while it is still permission-gated. It is a row of the space's menu
- * (openSpaceMenu), and a gated row carries aria-disabled="true" and its reason.
+ * Edit Page while it is still permission-gated: it carries aria-disabled="true", and its reason in a tooltip.
  */
 const editButtonGate = (page: Page) =>
   page.locator('[data-testid="office-edit-content"][aria-disabled="true"]').first();
@@ -121,7 +117,6 @@ async function verifyContentArea(page: Page): Promise<boolean> {
 async function findEditButton(page: Page): Promise<boolean> {
   console.log('\n=== Finding Edit Button ===');
 
-  await openSpaceMenu(page);
   const btn = editButton(page);
   const visible = await isVisibleWithin(btn, 10000);
   console.log(`  Edit button visible: ${visible}`);
@@ -262,7 +257,6 @@ async function testSaveAndPersist(page: Page): Promise<{
   // Also re-enter the editor and read the raw source, since the rendered view
   // strips markdown syntax and could hide a partial save.
   let editorContent = '';
-  await openSpaceMenu(page);
   const btn = editButton(page);
   if (await isVisibleWithin(btn, 10000)) {
     if (await editButtonGate(page).isVisible()) {
@@ -354,11 +348,10 @@ async function runTest(): Promise<boolean> {
       await home.evaluate((el: HTMLElement) => el.click());
       console.log(`  Clicked ${HOME_OFFICE} office in sidebar`);
 
-      // Poll for the DisabledWithTooltip gate to disappear, which is how the
+      // Poll for the aria-disabled gate to disappear, which is how the
       // arrival of EditMdx permission shows up in the DOM. These are deliberate
       // point-in-time probes with no timeout argument: `isVisible({ timeout })`
       // ignores the timeout anyway, and the loop is doing the waiting.
-      await openSpaceMenu(page);
       for (let i = 0; i < 30; i++) {
         await sleep(500);
         if (await editButtonGate(page).isVisible()) continue;
