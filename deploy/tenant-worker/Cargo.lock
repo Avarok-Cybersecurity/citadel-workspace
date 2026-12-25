@@ -1209,6 +1209,7 @@ dependencies = [
  "futures",
  "lazy_static",
  "log",
+ "serde",
  "uuid",
 ]
 

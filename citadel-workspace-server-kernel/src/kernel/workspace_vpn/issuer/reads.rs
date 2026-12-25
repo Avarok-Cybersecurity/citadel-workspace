@@ -4,19 +4,26 @@
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_identity::{server_id, MlDsa65Pk};
 use citadel_logging::{debug, warn};
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::Permission;
 use std::collections::HashMap;
+
+/// Whether member `user_id` holds `UseVpn` now.
+pub(crate) async fn holds_use_vpn<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    user_id: &str,
+) -> Result<bool, NetworkError> {
+    kernel
+        .domain_operations
+        .holds_workspace_permission(user_id, Permission::UseVpn)
+        .await
+}
 
 pub(super) async fn uses_vpn<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     user_id: &str,
 ) -> bool {
-    kernel
-        .domain_operations
-        .holds_workspace_permission(user_id, Permission::UseVpn)
-        .await
-        .unwrap_or_else(|err| {
+    holds_use_vpn(kernel, user_id).await.unwrap_or_else(|err| {
             warn!(target: "citadel", "[WorkspaceVpn] UseVpn of {user_id} unreadable, so no list: {err}");
             false
         })

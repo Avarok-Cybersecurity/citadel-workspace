@@ -302,18 +302,18 @@ Turning it on, one server at a time:
 
 The pre-deploy proof of the VPN (`docs/plans/vpn/14`): the agent built with `vpn` runs as an exit
 on one relay and as a client on the other, beside coturn and the edge, for one run, then leaves
-without a trace. Each server's role, UDP port and uplink are its `vpn_proof` in `inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
+without a trace. Each server's role and uplink are its `vpn_proof` in `inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
 operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
 to render without it. Removing the proof does not need it. The client's public test endpoints are
 the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day).
 
 What makes it a guest, each enforced and tested in `test/`:
 
-- **Its own everything:** unit, user, state, device, UDP port (refused anywhere coturn, the edge or
-  the ephemeral range listen), and nftables table. It never names a coturn or edge unit or timer.
+- **Its own everything:** unit, user, state, device and nftables table. It opens no port: its P2P
+  UDP is on one the system chooses, and coturn's established/related accept admits the replies. It never names a coturn or edge unit or timer.
 - **coturn's firewall drops by policy**, and a drop is final, so the proof's own table holds every
   restriction (the tunnel forwards to the uplink only, never inside, to a relay or to the host
-  itself) and is loaded first; four accepts tagged `citadel-vpn-proof` go into the live
+  itself) and is loaded first; the accepts tagged `citadel-vpn-proof` go into the live
   `inet turn` after it and come out by handle before it. The tunnel skips coturn's `notrack`
   chain and is translated into ports 10000-48999, clear of 3478, 443 and the relay range. A
   reload of coturn's firewall flushes both together: never the accepts without the restrictions.

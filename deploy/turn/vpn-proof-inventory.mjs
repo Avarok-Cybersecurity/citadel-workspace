@@ -2,53 +2,29 @@
  * The VPN proof's fields of inventory.json (docs/plans/vpn/14 §14.3; README.md "VPN proof"):
  *
  *   "vpn_proof_window": { "from": "HH:MM", "to": "HH:MM" }   UTC; the only hours the run may start
- *   servers[].vpn_proof: false | { "role": "exit", "port": <udp>, "uplink": "<device>" }
- *                              | { "role": "client", "port": <udp>, "uplink": "<device>" }
+ *   servers[].vpn_proof: false | { "role": "exit", "uplink": "<device>" }
+ *                              | { "role": "client", "uplink": "<device>" }
  *
- * A proof has exactly one exit and one client. Its port is refused anywhere the live relay listens,
- * relays, translates or picks its own ephemeral ports (server/sysctl.conf), so a guest can never
- * take a port from coturn or the WebTransport edge.
+ * A proof has exactly one exit and one client. It has no port of its own: the agent's P2P UDP is on
+ * one the system chooses from the ephemeral range (server/sysctl.conf), which coturn's
+ * established/related accept answers.
  *
  * The staging workspace the proof signs in to is not here (this repository is public): the
  * operator gives it at run time, as VPN_PROOF_SERVER (readWorkspaceServer).
  */
-import { readFileSync } from "node:fs";
-import { PORTS, VPN_PROOF, WT } from "./limits.mjs";
+import { VPN_PROOF } from "./limits.mjs";
 
 const DEVICE = /^[a-z0-9]{1,15}$/;
 const SERVER = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:\d{1,5}$/;
-const FIELDS = { exit: ["role", "port", "uplink"], client: ["role", "port", "uplink"] };
-
-/** `[low, high]` of net.ipv4.ip_local_port_range as the relays are given it. */
-export function ephemeralRange() {
-  const conf = readFileSync(new URL("./server/sysctl.conf", import.meta.url), "utf8");
-  const m = conf.match(/^net\.ipv4\.ip_local_port_range = (\d+) (\d+)$/m);
-  if (!m) throw new Error("server/sysctl.conf sets no net.ipv4.ip_local_port_range");
-  return [Number(m[1]), Number(m[2])];
-}
-
-/** Every `[low, high]` the proof's port may not fall in, each named. */
-export function refusedPorts() {
-  const one = (p) => [p, p];
-  return [
-    [0, 1023],
-    one(PORTS.turn), one(PORTS.turn + 1), one(PORTS.tls), one(PORTS.tls + 1), [5349, 5350],
-    [PORTS.relayMin, PORTS.relayMax],
-    one(WT.port), one(WT.statusPort), one(PORTS.ssh), one(PORTS.acme),
-    ephemeralRange(),
-    [VPN_PROOF.natMin, VPN_PROOF.natMax],
-  ];
-}
+const FIELDS = { exit: ["role", "uplink"], client: ["role", "uplink"] };
 
 function checkEntry(s) {
   const p = s.vpn_proof;
   if (p === false) return;
-  if (p === null || typeof p !== "object") throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, port, uplink }`);
+  if (p === null || typeof p !== "object") throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, uplink }`);
   if (!(p.role in FIELDS)) throw new Error(`inventory: ${s.id}: vpn_proof.role is exit or client`);
+  if ("port" in p) throw new Error(`inventory: ${s.id}: vpn_proof.port is gone: the agent's P2P UDP port is chosen by the system`);
   for (const key of Object.keys(p)) if (!FIELDS[p.role].includes(key)) throw new Error(`inventory: ${s.id}: vpn_proof: unknown field ${key}`);
-  const port = p.port;
-  const clear = Number.isInteger(port) && port <= 65535 && !refusedPorts().some(([lo, hi]) => lo <= port && port <= hi);
-  if (!clear) throw new Error(`inventory: ${s.id}: vpn_proof.port ${port} is not a free UDP port outside the relay's (vpn-proof-inventory.mjs)`);
   if (!DEVICE.test(p.uplink ?? "")) throw new Error(`inventory: ${s.id}: vpn_proof.uplink is a device name`);
 }
 
@@ -56,7 +32,7 @@ function checkEntry(s) {
 export function readVpnProof(inventory) {
   if ("vpn_proof_server" in inventory) throw new Error("inventory: vpn_proof_server is never committed: the operator sets VPN_PROOF_SERVER");
   for (const s of inventory.servers) {
-    if (!("vpn_proof" in s)) throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, port, uplink }`);
+    if (!("vpn_proof" in s)) throw new Error(`inventory: ${s.id}: vpn_proof is false or { role, uplink }`);
     checkEntry(s);
   }
   const roles = inventory.servers.filter((s) => s.vpn_proof).map((s) => s.vpn_proof.role).sort();

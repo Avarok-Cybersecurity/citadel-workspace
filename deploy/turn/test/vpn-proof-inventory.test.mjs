@@ -1,16 +1,10 @@
-/** The VPN proof's inventory fields: its port can never land on a port of the live relay. */
+/** The VPN proof's inventory fields: a role and an uplink per server, and no port of its own. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PORTS, VPN_PROOF, WT } from "../limits.mjs";
-import { ephemeralRange, proofServers, readVpnProof, readWorkspaceServer, refusedPorts } from "../vpn-proof-inventory.mjs";
+import { proofServers, readVpnProof, readWorkspaceServer } from "../vpn-proof-inventory.mjs";
 import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
-
-const withPort = (port, id = "turn1") => {
-  const i = proofInventory();
-  i.servers.find((s) => s.id === id).vpn_proof.port = port;
-  return i;
-};
 
 test("a valid proof inventory names one exit and one client, each with its own account and only the other as a peer", () => {
   const { exit, client } = proofServers(readVpnProof(proofInventory()));
@@ -21,17 +15,10 @@ test("a valid proof inventory names one exit and one client, each with its own a
   assert.deepEqual(client.peers, ["vpnproof-turn1"]);
 });
 
-test("the ephemeral range is read from the sysctl file the relays are given", () => {
-  const conf = readFileSync(new URL("../server/sysctl.conf", import.meta.url), "utf8");
-  assert.match(conf, /^net\.ipv4\.ip_local_port_range = 10240 49151$/m);
-  assert.deepEqual(ephemeralRange(), [10240, 49151]);
-});
-
-test("a port inside coturn's listening ports, its relay range, the edge's or the ephemeral range is refused", () => {
-  const refused = [PORTS.turn, PORTS.turn + 1, PORTS.tls, PORTS.tls + 1, 5349, 5350, PORTS.relayMin, 50000, PORTS.relayMax,
-    WT.port, WT.statusPort, PORTS.ssh, PORTS.acme, 10240, 30000, 49151, VPN_PROOF.natMin, VPN_PROOF.natMax, 80, 1023];
-  for (const port of refused) assert.throws(() => readVpnProof(withPort(port)), /vpn_proof\.port/, String(port));
-  assert.ok(refusedPorts().some(([lo, hi]) => lo <= 49152 && 49152 <= hi));
+test("a proof port, which an earlier inventory had, is refused by name", () => {
+  const i = proofInventory();
+  i.servers[0].vpn_proof.port = 7600;
+  assert.throws(() => readVpnProof(i), /vpn_proof\.port is gone/);
 });
 
 test("the exit's translation range is clear of every port coturn and the edge use", () => {
@@ -49,10 +36,9 @@ test("an inventory that could misconfigure the proof is refused, naming the fiel
     [(i) => delete i.servers[1].vpn_proof.uplink, /uplink/],
     [(i) => (i.servers[0].vpn_proof.extra = 1), /unknown field extra/],
     [(i) => delete i.servers[0].vpn_proof, /vpn_proof is false or/],
-    [(i) => (i.servers[1].vpn_proof = { role: "exit", port: 7601, uplink: "ens3" }), /one exit and one client/],
+    [(i) => (i.servers[1].vpn_proof = { role: "exit", uplink: "ens3" }), /one exit and one client/],
     [(i) => (i.servers[1].vpn_proof = false), /one exit and one client/],
     [(i) => (i.vpn_proof_server = "proof.example.net:12349"), /vpn_proof_server is never committed/],
-    [(i) => (i.servers[0].vpn_proof.port = 7600.5), /vpn_proof\.port/],
   ]) {
     const i = proofInventory();
     change(i);

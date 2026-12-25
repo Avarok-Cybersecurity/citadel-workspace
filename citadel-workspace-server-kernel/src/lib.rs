@@ -971,7 +971,11 @@ pub async fn run_server_on<T: PlatformOps>(
 
     let node_type =
         NodeType::server(bind_address).map_err(|e| NetworkError::generic(e.to_string()))?;
-    NodeBuilder::<StackedRatchet, T>::default()
+    let mut builder = NodeBuilder::<StackedRatchet, T>::default();
+    // The admin's relay switch reaches a hosted node's relay too: hosted, it opens TURN only.
+    #[cfg(feature = "vpn")]
+    kernel.set_vpn_relay(builder.vpn_relay());
+    builder
         .with_node_type(node_type)
         .with_stun_servers(network::builder_list(&network.stun_servers))
         .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)

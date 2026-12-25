@@ -6,6 +6,8 @@
 #[cfg(feature = "vpn")]
 pub mod advertise;
 #[cfg(feature = "vpn")]
+pub mod exit;
+#[cfg(feature = "vpn")]
 pub mod issuer;
 #[cfg(feature = "vpn")]
 pub mod live;
@@ -25,6 +27,10 @@ use citadel_workspace_types::WorkspaceProtocolResponse;
 pub(crate) const NEEDS_PERMISSION: &str =
     "Permission denied: choosing the advertised VPN servers needs ManageNetwork";
 const INTERNAL: &str = "the server could not answer; try again";
+pub(crate) const NOT_BUILT: &str = "this workspace's server was built without VPN";
+
+/// Whether this server was built with VPN. Without it, every request is answered `NotBuilt`.
+const BUILT: bool = cfg!(feature = "vpn");
 
 /// Serialises every read-modify-write of the policy.
 static WORKSPACE_VPN_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -60,6 +66,9 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
         .await?
     {
         return Ok(refused(Refusal::Permission, NEEDS_PERMISSION.into()));
+    }
+    if !BUILT {
+        return Ok(refused(Refusal::NotBuilt, NOT_BUILT.into()));
     }
     let backend = &kernel.domain_operations.backend_tx_manager;
     let candidates = candidates(kernel);

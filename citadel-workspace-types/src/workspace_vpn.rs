@@ -79,6 +79,8 @@ pub enum WorkspaceVpnRefusal {
     Invalid,
     /// The server failed while answering. Logged on the server.
     Internal,
+    /// The workspace's server was built without VPN: it neither advertises nor serves.
+    NotBuilt,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

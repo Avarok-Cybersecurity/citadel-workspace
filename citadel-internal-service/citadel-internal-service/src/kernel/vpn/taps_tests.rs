@@ -41,3 +41,19 @@ fn peers_are_apart() {
     assert_eq!(taps.follow(8).unwrap().0, 2);
     assert_eq!(taps.follow(7).unwrap().0, 1);
 }
+
+#[test]
+fn arrivals_name_each_peer_whose_pair_waits_those_waiting_first() {
+    let mut taps = Taps::default();
+    taps.put(7, 1);
+    let mut arrivals = taps.arrivals();
+    assert_eq!(arrivals.try_recv().unwrap(), 7, "already waiting");
+    let (_, _following) = taps.follow(7).unwrap();
+    taps.put(7, 2);
+    assert!(
+        arrivals.try_recv().is_err(),
+        "a followed peer's pair goes to its follower"
+    );
+    taps.put(8, 3);
+    assert_eq!(arrivals.try_recv().unwrap(), 8);
+}

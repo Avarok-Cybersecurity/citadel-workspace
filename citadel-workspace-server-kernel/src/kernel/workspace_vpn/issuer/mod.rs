@@ -4,10 +4,9 @@
 //! `Hello` (only to a member holding `UseVpn`). A new list, with a higher serial, goes to every
 //! lane on a policy save, a member's change or link end, and every [`REISSUE_EVERY`].
 //!
-//! The server's own role is off and it answers no VPN ask: no server serves yet. When a
-//! self-hosted one becomes an exit (07 §7.8), three things change together: its `Hello` says
-//! `server` with its own offer, to `UseVpn` holders only; that offer rides the same body as
-//! the list (03 §3.4); a responder refuses an ask from a member without `UseVpn`, with a reason.
+//! A self-hosted server that is itself an exit (07 §7.8, `super::exit`) also says `server` with
+//! its own offer, in the same body as the list and to `UseVpn` holders only; its exit refuses an
+//! ask from anyone else. Otherwise its role is off.
 
 use super::advertise::{build_list, listable, member_hello, next_serial, sign, REISSUE_EVERY};
 use super::live::{LiveMembers, MemberSays};
@@ -76,8 +75,8 @@ impl VpnAdvertiser {
         self.state.lock().relay = Some(relay);
     }
 
-    /// Applies the admin's switch to the node's relay (decision 8); the SDK keeps a hosted
-    /// server's relays closed to VPN whatever it says.
+    /// Applies the admin's switch to the node's relay (decision 8); on a hosted server the SDK
+    /// opens only TURN to VPN by it, never the server's own relay.
     pub(crate) fn allow_through_relays(&self, allowed: bool) {
         match &self.state.lock().relay {
             Some(relay) => relay.allow_through_relays(allowed),
@@ -127,7 +126,13 @@ pub async fn issue<R: Ratchet + Send + Sync + 'static>(
         (signed, lanes)
     };
     for (user_id, lane) in lanes {
-        let hello = member_hello(protocol(), Some(&signed), uses_vpn(kernel, &user_id).await);
+        let own = kernel.vpn_exit().offer();
+        let hello = member_hello(
+            protocol(),
+            Some(&signed),
+            own.as_ref(),
+            uses_vpn(kernel, &user_id).await,
+        );
         if let Err(err) = lane.resend(hello) {
             debug!(target: "citadel", "[WorkspaceVpn] list not sent to {user_id}: {err}");
         }
@@ -155,7 +160,13 @@ pub async fn open_lane<R: Ratchet + Send + Sync + 'static>(
         issue_logged(kernel).await;
     }
     let list = advertiser.state.lock().list.clone();
-    let hello = member_hello(protocol(), list.as_ref(), uses_vpn(kernel, user_id).await);
+    let own = kernel.vpn_exit().offer();
+    let hello = member_hello(
+        protocol(),
+        list.as_ref(),
+        own.as_ref(),
+        uses_vpn(kernel, user_id).await,
+    );
     let lane = match channel.open_negotiation(hello) {
         Ok(lane) => lane,
         Err(why) => {
@@ -227,4 +238,5 @@ use schedule::{issue_soon, refresh_due, start_reissuing};
 pub use schedule::{may_change_use_vpn, reissue_soon};
 
 mod reads;
+pub(crate) use reads::holds_use_vpn;
 use reads::{fingerprints, uses_vpn};

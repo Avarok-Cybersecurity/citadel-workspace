@@ -5,7 +5,9 @@ use citadel_sdk::vpn::citadel_vpn::{
     plan, ClientChoices, CloseReason, Grant, PlanBuildError, RefuseReason,
 };
 
-use super::core::{Command, Ending, Event, Phase, Tunnel, MAX_PAUSE_SECS, REOPEN_DELAYS_MS};
+use super::core::{
+    Command, Ending, Event, Phase, Tunnel, VpnPathRefusal, MAX_PAUSE_SECS, REOPEN_DELAYS_MS,
+};
 
 impl Tunnel {
     pub(crate) fn on(&mut self, event: Event) -> Vec<Command> {
@@ -52,7 +54,7 @@ impl Tunnel {
     ) -> (Option<Phase>, Vec<Command>) {
         let stopped = |phase| (Some(phase), vec![Command::Stop]);
         match ending {
-            Ending::Refused(RefuseReason::NotForYou) => {
+            Ending::Refused(RefuseReason::NotForYou) | Ending::Closed(CloseReason::NotForYou) => {
                 stopped(Phase::Stopped(VpnStopReason::NotForYou))
             }
             Ending::Refused(RefuseReason::NotOffered | RefuseReason::Closing)
@@ -65,6 +67,9 @@ impl Tunnel {
             Ending::PathTooNarrow | Ending::Closed(CloseReason::PathTooNarrow) => {
                 stopped(Phase::Stopped(VpnStopReason::PathTooNarrow))
             }
+            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed { .. }) => {
+                stopped(Phase::Stopped(VpnStopReason::RelayRuleClosed))
+            }
             Ending::Closed(CloseReason::Stopped) => stopped(Phase::Off),
             // The pipeline that saw it is spent: ask again under the rules that hold.
             Ending::GrantChanged(_) => {
@@ -72,21 +77,27 @@ impl Tunnel {
                 commands.insert(0, Command::Hold);
                 (next, commands)
             }
-            Ending::Lost => match REOPEN_DELAYS_MS.get(attempt as usize) {
-                Some(&ms) => {
-                    let attempt = attempt + 1;
-                    let waiting = Phase::Waiting {
-                        server,
-                        attempt,
-                        next_ms: ms,
-                    };
-                    (Some(waiting), vec![Command::RetryIn { ms }])
+            // A member's exit could not ask its workspace server: no answer is not a no, so it
+            // is asked again like a lost connection.
+            Ending::Lost
+            | Ending::Refused(RefuseReason::CouldNotCheck)
+            | Ending::Closed(CloseReason::CouldNotCheck) => {
+                match REOPEN_DELAYS_MS.get(attempt as usize) {
+                    Some(&ms) => {
+                        let attempt = attempt + 1;
+                        let waiting = Phase::Waiting {
+                            server,
+                            attempt,
+                            next_ms: ms,
+                        };
+                        (Some(waiting), vec![Command::RetryIn { ms }])
+                    }
+                    None if self.block_when_dropped => {
+                        (Some(Phase::Blocked { server }), vec![Command::Hold])
+                    }
+                    None => stopped(Phase::Off),
                 }
-                None if self.block_when_dropped => {
-                    (Some(Phase::Blocked { server }), vec![Command::Hold])
-                }
-                None => stopped(Phase::Off),
-            },
+            }
         }
     }
 

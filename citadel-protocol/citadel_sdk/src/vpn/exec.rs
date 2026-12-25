@@ -34,13 +34,16 @@ pub struct ExecPolicy {
 }
 
 struct Client<K> {
+    /// Which join this is: a client that joins again replaces its first stream, whose end and
+    /// late packets are then not its own.
+    joined: u64,
     in_audience: bool,
     sink: K,
     reassembler: Reassembler,
     next_id: u16,
 }
 
-type Arrival = (u64, Option<io::Result<Packet>>);
+type Arrival = (u64, u64, Option<io::Result<Packet>>);
 
 /// Runs the exit until the egress ends. A client whose stream ends, or whose sink fails, is
 /// dropped alone; the clients stream ending only stops new clients.
@@ -59,20 +62,23 @@ where
     let mut live: HashMap<u64, Client<K>> = HashMap::new();
     let mut arrivals: SelectAll<BoxStream<'static, Arrival>> = SelectAll::new();
     let mut joining = true;
+    let mut joins: u64 = 0;
     loop {
         citadel_io::tokio::select! {
             client = clients.next(), if joining => match client {
                 None => joining = false,
                 Some(c) => {
                     let cid = c.cid;
-                    let ends = stream::once(async move { (cid, None) });
-                    arrivals.push(c.source.map(move |p| (cid, Some(p))).chain(ends).boxed());
-                    let client = Client { in_audience: c.in_audience, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
+                    joins += 1;
+                    let joined = joins;
+                    let ends = stream::once(async move { (cid, joined, None) });
+                    arrivals.push(c.source.map(move |p| (cid, joined, Some(p))).chain(ends).boxed());
+                    let client = Client { joined, in_audience: c.in_audience, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
                     let _ = live.insert(cid, client);
                 }
             },
-            Some((cid, arrival)) = arrivals.next() => {
-                let Some(client) = live.get_mut(&cid) else { continue };
+            Some((cid, joined, arrival)) = arrivals.next() => {
+                let Some(client) = live.get_mut(&cid).filter(|c| c.joined == joined) else { continue };
                 let frame = match arrival {
                     Some(Ok(packet)) => Frame::decode(packet.0.freeze()),
                     None | Some(Err(_)) => {

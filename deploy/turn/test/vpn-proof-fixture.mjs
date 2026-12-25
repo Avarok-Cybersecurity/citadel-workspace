@@ -25,13 +25,13 @@ export const proofInventory = () => ({
       id: "turn1", host: "turn1.example.net", label: "Relay 1", region: "Test", country: "US", priority: 0,
       ipv4: "192.0.2.11", ipv6: "2001:db8:5:300::11", ipv6_gateway: "2001:db8:5:300::1",
       upgrade_at: "07:00", reboot_at: "08:00", webtransport: true,
-      vpn_proof: { role: "exit", port: 7600, uplink: "ens3" },
+      vpn_proof: { role: "exit", uplink: "ens3" },
     },
     {
       id: "turn2", host: "turn2.example.net", label: "Relay 2", region: "Test", country: "US", priority: 0,
       ipv4: "192.0.2.12", ipv6: "2001:db8:5:300::12", ipv6_gateway: "2001:db8:5:300::1",
       upgrade_at: "09:00", reboot_at: "10:00", webtransport: true,
-      vpn_proof: { role: "client", port: 7600, uplink: "ens3" },
+      vpn_proof: { role: "client", uplink: "ens3" },
     },
   ],
 });

@@ -16,7 +16,6 @@ test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the
     'server = "proof.staging.example.net:12349"',
     'username = "vpnproof-turn1"',
     `password_file = "${PASSWORD_CREDENTIAL}"`,
-    "udp_port = 7600",
     'accept = ["vpnproof-turn2"]',
     "[exit]",
     `device = "${VPN_PROOF.device}"`,
@@ -26,6 +25,7 @@ test("the exit's start-up file: role server, dual-stack, the 300 Mbit/s cap, the
     'resolvers = ["9.9.9.9", "2620:fe::fe"]',
     "block_private_destinations = true",
     "bandwidth_kbps_total = 300000",
+    'offload = "off"',
     'nft = "/usr/sbin/nft"',
   ]) assert.ok(t.split("\n").includes(line), line);
   assert.doesNotMatch(t, /\[relay\]|\[client\]/);
@@ -56,8 +56,8 @@ test("the unit runs as its own user under CPU, memory and task ceilings; only th
 test("only the exit gets the IPv6 guard; each role is told its port and, for the exit, its uplink", () => {
   assert.ok(exitFiles()["vpn-proof-v6-guard.nft"].includes('meta nfproto ipv6 iifname != "cvpnproof0" oifname != "cvpnproof0" drop'));
   assert.equal(clientFiles()["vpn-proof-v6-guard.nft"], undefined);
-  assert.match(exitFiles()["vpn-proof.env"], /^ROLE=exit\nPORT=7600\nDEVICE=cvpnproof0\nUPLINK=ens3$/m);
-  assert.match(clientFiles()["vpn-proof.env"], /^ROLE=client\nPORT=7600\nDEVICE=cvpnproof0\nUPLINK=ens3$/m);
+  assert.match(exitFiles()["vpn-proof.env"], /^ROLE=exit\nDEVICE=cvpnproof0\nUPLINK=ens3$/m);
+  assert.match(clientFiles()["vpn-proof.env"], /^ROLE=client\nDEVICE=cvpnproof0\nUPLINK=ens3$/m);
 });
 
 test("the proof changes nothing the relay is given: render.mjs is the same with and without it", () => {

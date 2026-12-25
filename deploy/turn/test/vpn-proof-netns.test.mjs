@@ -48,8 +48,35 @@ test("each host's rules load in a namespace of its own, and every check there fa
   assert.match(step, /for id in turn1 turn2; do\n\s+ns="vpn-proof-\$id"/);
   assert.doesNotMatch(step, /netns add vpn-proof\n/);
   assert.doesNotMatch(step, /grep -c|\| grep/, "grep exits 1 on no match, which set -e turns into a silent stop");
-  assert.match(step, /exit\) want_tagged=5 want_masq=2 ;; client\) want_tagged=2 want_masq=0/);
+  assert.match(step, /exit\) want_tagged=4 want_masq=2 ;; client\) want_tagged=1 want_masq=0/);
   assert.match(step, /must\(\) \{ "\$@" \|\| \{ echo "::error::failed/);
+});
+
+const direct = readFileSync(new URL("./netns/vpn-proof-direct.sh", import.meta.url), "utf8");
+
+test("CI runs the direct leg with coturn's table as rendered, then with its established accept out", () => {
+  const step = workflow.slice(workflow.indexOf("- name: The VPN proof's direct leg forms"));
+  assert.match(step, /for mode in pass noestablished; do\n\s+sudo env "PATH=\$PATH" deploy\/turn\/test\/netns\/vpn-proof-direct\.sh "\$RUNNER_TEMP\/turn1\/nftables\.conf" "\$RUNNER_TEMP\/proof-turn1" "\$RUNNER_TEMP\/proof-turn2" "\$mode"/);
+  assert.ok(workflow.indexOf("The VPN proof's rules load beside the relay's") < workflow.indexOf("The VPN proof's direct leg forms"), "after the step that renders the files");
+});
+
+test("the direct leg punches from the relays' ephemeral range, and its control must silence both families", () => {
+  assert.match(direct, /PA=\$\(\(EPH_MIN \+ 101\)\) PB=\$\(\(EPH_MIN \+ 202\)\)/);
+  assert.match(direct, /server\/sysctl\.conf/);
+  assert.match(direct, /nft delete rule inet turn input handle "\$handle"/);
+  assert.match(direct, /\[ "\$failed" = 0 \] \|\| fail/);
+  assert.match(direct, /\[ "\$ok" = 0 \] \|\| fail "with the established accept out/);
+  // Each host loads its own role's files, never the other's.
+  assert.match(direct, /for pair in "\$EX \$EXIT_DIR" "\$CL \$CLIENT_DIR"; do/);
+});
+
+test("coturn's input chain accepts established replies ahead of its drops", () => {
+  const conf = readFileSync(new URL("../render.mjs", import.meta.url), "utf8");
+  const input = conf.slice(conf.indexOf("chain input {"), conf.indexOf("chain forward"));
+  const established = input.indexOf("ct state established,related accept");
+  assert.ok(established > 0, "no established/related accept in coturn's input chain");
+  assert.ok(established < input.indexOf("ct state invalid drop"));
+  assert.match(input, /policy drop;/);
 });
 
 test("the veth standing in for the tunnel has its IPv6 neighbours pinned: the proof's input drop on the tunnel eats neighbour discovery", () => {

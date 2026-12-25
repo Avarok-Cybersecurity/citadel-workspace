@@ -73,15 +73,14 @@ test("the client's table holds only the agent's own egress limits: it forwards n
 test("the accepts in coturn's table are tagged, the reverse forward is replies only, and the tunnel skips notrack", () => {
   const r = turnRules(exit);
   const rules = r.split("\n").filter((l) => /^(insert|add) rule/.test(l));
-  assert.equal(rules.length, 5);
+  assert.equal(rules.length, 4);
   for (const rule of rules) assert.match(rule, /^(insert|add) rule inet turn (input|untracked_in|forward) .* accept comment "citadel-vpn-proof"$/);
-  assert.ok(rules.includes(`insert rule inet turn input udp dport 7600 accept comment "citadel-vpn-proof"`));
+  assert.doesNotMatch(r, /dport/, "the proof opens no port: hole punching's replies are established");
   assert.ok(rules.includes(`insert rule inet turn untracked_in iifname "cvpnproof0" accept comment "citadel-vpn-proof"`));
   assert.ok(rules.includes(`add rule inet turn forward iifname "ens3" oifname "cvpnproof0" ct state established,related accept comment "citadel-vpn-proof"`));
   assert.doesNotMatch(r, /flush|delete|policy|drop/);
   assert.ok(rules.includes(`insert rule inet turn input iifname "citunb0" ip saddr 10.97.0.0/24 accept comment "citadel-vpn-proof"`), "the bench's own datagrams");
   assert.deepEqual(turnRules(client).split("\n").filter((l) => /rule/.test(l) && !l.startsWith("#")), [
-    `insert rule inet turn input udp dport 7600 accept comment "citadel-vpn-proof"`,
     `insert rule inet turn input iifname "citunb0" ip saddr 10.97.0.0/24 accept comment "citadel-vpn-proof"`,
   ]);
   assert.notEqual(`${VPN_PROOF.bench.subnet}.0/24`, VPN_PROOF.v4Pool);

@@ -75,7 +75,7 @@ On turn2, for the whole of each moment, capture its physical interface (not the 
 
 with canaries running on turn2 as the proof's user: `curl -4` and `curl -6` to each target,
 `dig @9.9.9.9` and `dig @2620:fe::fe`. Allowed to a target on the physical interface: **nothing**;
-its traffic must appear only as the carrier between turn2 and turn1 on the proof's UDP port.
+its traffic must appear only as the carrier between turn2 and turn1 (direct, or through a relay: record which).
 Everything else on the interface is the relay's own (coturn, the edge, the workspace, address
 configuration) and is not judged. Each of:
 
