@@ -336,8 +336,6 @@ services:
       # What postcss.config.js loads: the Calendar's Tailwind config and the stylesheet split.
       - ./citadel-workspaces/tailwind.calendar.config.ts:/app/tailwind.calendar.config.ts:ro
       - ./citadel-workspaces/scripts/lib/lazy-stylesheet.mjs:/app/scripts/lib/lazy-stylesheet.mjs:ro
-      # What vite.config.ts reads for __VPN__ (the UI's VPN build flag).
-      - ./citadel-workspaces/scripts/vpn-flag.mjs:/app/scripts/vpn-flag.mjs:ro
       - ./citadel-workspaces/components.json:/app/components.json:ro
 
       # CRITICAL: Mount WASM client dependencies (read-only)

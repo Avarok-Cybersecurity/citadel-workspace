@@ -14,7 +14,7 @@ import type { NotificationService } from './lib/notification-service';
 declare global {
   /** Unix seconds at which this build was made; see multi-instance/build-identity.ts. */
   const __BUILD_SEQ__: number;
-  /** Whether this build holds the VPN section (CITADEL_VPN; scripts/vpn-flag.mjs). */
+  /** Whether this build holds the VPN section (CITADEL_VPN; src/build/vpn-flag.mjs). */
   const __VPN__: boolean;
 
   interface Window {

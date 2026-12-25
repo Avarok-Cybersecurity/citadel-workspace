@@ -43,6 +43,7 @@ cleanup() {
 }
 trap cleanup EXIT
 nsx() { local ns="$1"; shift; ip netns exec "$ns" "$@"; }
+mac() { ip -n "$1" -o link show dev "$2" | sed -n 's/.*link\/ether \([0-9a-f:]*\).*/\1/p'; }
 
 for ns in "$CL" "$EX" "$FAR"; do ip netns add "$ns"; ip -n "$ns" link set lo up; done
 ip link add c0 netns "$CL" type veth peer name "$DEVICE" netns "$EX"
@@ -56,6 +57,11 @@ ip -n "$EX" addr add "$UP6/64" dev "$UPLINK" nodad
 ip -n "$FAR" addr add "$FAR4/24" dev f0
 ip -n "$FAR" addr add "$FAR6/64" dev f0 nodad
 ip -n "$CL" link set c0 up; ip -n "$EX" link set "$DEVICE" up; ip -n "$EX" link set "$UPLINK" up; ip -n "$FAR" link set f0 up
+# The tunnel is a TUN in production, with no neighbours; here a veth stands in for it, and the proof's
+# `iifname <tunnel> drop` input chain drops its IPv6 neighbour discovery (ICMPv6 to the exit; ARP is
+# not inet, so IPv4 resolves). Pinned both ways, or no IPv6 datagram leaves the client at all.
+ip -n "$CL" -6 neigh add "${NET6}1" lladdr "$(mac "$EX" "$DEVICE")" dev c0 nud permanent
+ip -n "$EX" -6 neigh add "${NET6}2" lladdr "$(mac "$CL" c0)" dev "$DEVICE" nud permanent
 ip -n "$CL" route add default via "${NET4}1"
 ip -n "$CL" -6 route add default via "${NET6}1"
 # The far end has no route back to the tunnel's addresses: only a translated datagram is answered.

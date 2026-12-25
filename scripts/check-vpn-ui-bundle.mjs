@@ -7,14 +7,14 @@
  *                                                     VPN marker at all if not
 
  * Run it with the CITADEL_VPN the bundle was built with: the flag and the marker come from
- * citadel-workspaces/scripts/vpn-flag.mjs, the scan from citadel-protocol/ci/vpn-build-flag-core.mjs.
+ * citadel-workspaces/src/build/vpn-flag.mjs, the scan from citadel-protocol/ci/vpn-build-flag-core.mjs.
  * A build with the flag on is checked by check-vpn-ui-bundle-on.mjs, once the section exists.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanProblems } from '../citadel-protocol/ci/vpn-build-flag-core.mjs';
-import { VPN_FLAG_ENV, VPN_UI_MARKER, vpnFlag } from '../citadel-workspaces/scripts/vpn-flag.mjs';
+import { VPN_FLAG_ENV, VPN_UI_MARKER, vpnFlag } from '../citadel-workspaces/src/build/vpn-flag.mjs';
 
 export const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs)$/;
 

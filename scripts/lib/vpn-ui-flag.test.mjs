@@ -1,7 +1,7 @@
 // node --test scripts/lib/vpn-ui-flag.test.mjs: the UI's VPN flag and where its section is named.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VPN_UI_MARKER, vpnFlag } from '../../citadel-workspaces/scripts/vpn-flag.mjs';
+import { VPN_UI_MARKER, vpnFlag } from '../../citadel-workspaces/src/build/vpn-flag.mjs';
 import { VPN_MARKER_PREFIX } from '../../citadel-protocol/ci/vpn-build-flag-core.mjs';
 import { sectionFiles } from '../check-vpn-ui-bundle.mjs';
 
