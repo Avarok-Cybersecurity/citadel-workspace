@@ -77,7 +77,7 @@ The body a node with the `SERVER` bit attaches. Small, and enough to choose and 
 | `v4_pool`, `v6_prefix` | the address ranges it grants from |
 | `resolvers` | the DNS servers a client should use while connected |
 | `mtu` | 1280 |
-| `records` | what it keeps: `Counts` or `Connections { days }` |
+| `records` | what it keeps: `Counts`, or `Connections { days }`, which no exit in this release can say ([07](07-exit.md), section 7.7) |
 | `limit` | per member and in total; each may be unlimited |
 | `audience` | `Workspace` or `Named`: whom it serves. `Workspace` is every member who holds *Use VPN* now; `Named` is the people its operator named ([07](07-exit.md), section 7.10) |
 
