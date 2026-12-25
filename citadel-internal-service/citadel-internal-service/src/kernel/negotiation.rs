@@ -124,6 +124,22 @@ impl<R: Ratchet> Hellos<R> {
 
     /// The client-server lane, if the link has one.
     #[cfg_attr(not(feature = "test-seams"), allow(dead_code))]
+    /// Whether the channel with `peer_cid` holds an up datagram pair through our relay.
+    pub(crate) fn pair_up(&self, peer_cid: u64) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        let up = self
+            .peers
+            .get(&peer_cid)
+            .and_then(|sent| sent.pair.as_ref())
+            .is_some_and(|pair| pair.is_up());
+        #[cfg(target_arch = "wasm32")]
+        let up = {
+            let _ = peer_cid;
+            false
+        };
+        up
+    }
+
     pub(crate) fn server_lane(&self) -> Option<&NegotiationLane<R>> {
         self.server.as_ref().map(|sent| &sent.lane)
     }

@@ -11,7 +11,11 @@ fn grant(url: &str) -> PairSeatGrant {
 
 #[test]
 fn a_grant_becomes_the_seat_it_names_and_keeps_its_times() {
-    let seat = granted(grant("https://turn1.wt.avarok.net/p/token")).expect("a seat");
+    let seat = granted(
+        grant("https://turn1.wt.avarok.net/p/token"),
+        WebTransportPathTrust::WebPki,
+    )
+    .expect("a seat");
     assert_eq!(
         (seat.relay_id.as_str(), seat.expires_at, seat.renew_by),
         ("turn1", 600, 480)
@@ -24,7 +28,7 @@ fn a_grant_becomes_the_seat_it_names_and_keeps_its_times() {
 
 #[test]
 fn a_url_that_is_no_seat_is_no_grant() {
-    assert!(granted(grant("not a url")).is_none());
+    assert!(granted(grant("not a url"), WebTransportPathTrust::WebPki).is_none());
 }
 
 #[test]

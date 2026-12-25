@@ -98,6 +98,14 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         }
     }
 
+    /// Whether session `cid`'s channel with `peer_cid` holds an up datagram pair.
+    pub fn pair_up_of(&self, cid: u64, peer_cid: u64) -> bool {
+        let sessions = self.server_connection_map.read();
+        sessions
+            .get(&cid)
+            .is_some_and(|conn| conn.hellos.pair_up(peer_cid))
+    }
+
     /// The lane session `cid`'s channel with `peer_cid` said its Hello on.
     pub fn peer_lane_of(&self, cid: u64, peer_cid: u64) -> Option<NegotiationLane<R>> {
         let sessions = self.server_connection_map.read();

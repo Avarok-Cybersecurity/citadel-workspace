@@ -10,6 +10,7 @@ use crate::proto::session_migrate::WebTransportPathTrust;
 use citadel_io::tokio;
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use wtransport::{Connection, Endpoint, Identity, ServerConfig};
@@ -37,6 +38,7 @@ pub struct TestRelay {
     pub addr: SocketAddr,
     pub trust: WebTransportPathTrust,
     seats: Seats,
+    relayed: Arc<AtomicUsize>,
 }
 
 fn partner_of(seat: &str) -> Option<String> {
@@ -57,6 +59,8 @@ impl TestRelay {
         let addr = endpoint.local_addr().unwrap();
         let seats: Seats = Arc::default();
         let held = seats.clone();
+        let relayed = Arc::new(AtomicUsize::new(0));
+        let counted = relayed.clone();
         tokio::spawn(async move {
             let mut next_id = 0u64;
             loop {
@@ -70,19 +74,33 @@ impl TestRelay {
                     continue;
                 };
                 next_id += 1;
-                tokio::spawn(side(seat, next_id, connection, held.clone(), rules));
+                let side = side(
+                    seat,
+                    next_id,
+                    connection,
+                    held.clone(),
+                    counted.clone(),
+                    rules,
+                );
+                tokio::spawn(side);
             }
         });
         Self {
             addr,
             trust: WebTransportPathTrust::CertificateHashes(vec![hash]),
             seats,
+            relayed,
         }
     }
 
     /// The URL of side `side` of pair `pair`.
     pub fn url(&self, pair: &str, side: u8) -> String {
         format!("https://127.0.0.1:{}/p/{pair}-{side}", self.addr.port())
+    }
+
+    /// How many datagrams have been passed from one side to the other.
+    pub fn relayed(&self) -> usize {
+        self.relayed.load(Ordering::SeqCst)
     }
 
     /// Closes every session with `code`, as an edge's limits do.
@@ -93,7 +111,14 @@ impl TestRelay {
     }
 }
 
-async fn side(seat: String, id: u64, connection: Connection, seats: Seats, rules: RelayRules) {
+async fn side(
+    seat: String,
+    id: u64,
+    connection: Connection,
+    seats: Seats,
+    relayed: Arc<AtomicUsize>,
+    rules: RelayRules,
+) {
     if let Some((_, old)) = seats
         .lock()
         .unwrap()
@@ -123,7 +148,9 @@ async fn side(seat: String, id: u64, connection: Connection, seats: Seats, rules
             continue;
         }
         if let Some(to) = partner_now() {
-            let _ = to.send_datagram(datagram.payload());
+            if to.send_datagram(datagram.payload()).is_ok() {
+                relayed.fetch_add(1, Ordering::SeqCst);
+            }
         }
     }
     let mut table = seats.lock().unwrap();

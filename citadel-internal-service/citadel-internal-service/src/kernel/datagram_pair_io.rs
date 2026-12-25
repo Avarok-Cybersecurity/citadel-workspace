@@ -54,7 +54,7 @@ impl PairIo for AgentPairIo {
             let grant = pairs
                 .ask(cid, link.as_ref(), &peer, &nonce, relay_id.as_deref())
                 .await?;
-            granted(grant)
+            granted(grant, pairs.seat_trust.clone())
         })
     }
 
@@ -63,9 +63,10 @@ impl PairIo for AgentPairIo {
     }
 }
 
-/// The SDK's seat for a grant; `None` for a URL that is not a seat's (never printed).
-pub(crate) fn granted(grant: PairSeatGrant) -> Option<PairGrant> {
-    let seat = PairSeat::new(&grant.url, WebTransportPathTrust::WebPki, PAIR_SEAT_TIMINGS).ok()?;
+/// The SDK's seat for a grant, on an edge showing `trust`'s certificate; `None` for a URL that is
+/// not a seat's (never printed).
+pub(crate) fn granted(grant: PairSeatGrant, trust: WebTransportPathTrust) -> Option<PairGrant> {
+    let seat = PairSeat::new(&grant.url, trust, PAIR_SEAT_TIMINGS).ok()?;
     Some(PairGrant {
         relay_id: grant.relay_id,
         seat,

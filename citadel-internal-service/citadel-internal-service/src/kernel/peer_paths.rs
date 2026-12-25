@@ -3,6 +3,7 @@
 //! (telemetry/turn_ledger). Registered once per connection, where it comes up, on both the
 //! dialling and the accepting side; a session's go when it ends.
 
+use super::requests::media::path_gate::media_rides;
 use super::requests::media::renegotiate::Redial;
 use super::requests::media::wake::Wake;
 use super::CitadelWorkspaceService;
@@ -23,13 +24,13 @@ pub(crate) struct PeerPaths {
 }
 
 impl PeerPaths {
-    /// Whether `cid`'s connection to `peer_cid` can carry a call on its current path; `None`
-    /// without such a connection. Media rides the connection's datagram channel, which only a
-    /// P2P path has: on the server relay there is none, whatever the policy lets the relay carry,
-    /// so a call there waits for a path exactly as one the policy keeps off the relay does.
-    pub(crate) fn carries_media(&self, cid: u64, peer_cid: u64) -> Option<bool> {
+    /// Whether `cid`'s connection to `peer_cid` can carry a call on its current path, given
+    /// whether its datagram pair is `pair_up`; `None` without such a connection
+    /// (requests/media/path_gate.rs `media_rides`).
+    pub(crate) fn carries_media(&self, cid: u64, peer_cid: u64, pair_up: bool) -> Option<bool> {
         self.cells.read().get(&(cid, peer_cid)).map(|cell| {
-            cell.permits(PathClass::Media) && cell.path_of(PathClass::Media) != P2pPath::ServerRelay
+            let path = cell.path_of(PathClass::Media);
+            media_rides(cell.permits(PathClass::Media), path, pair_up)
         })
     }
 
