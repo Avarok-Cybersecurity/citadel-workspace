@@ -29,7 +29,7 @@ export function WorkspaceInitializationDetails({
                             <AlertCircle className="h-5 w-5 text-warning-emphasis flex-shrink-0 mt-0.5" />
                             <div className="text-sm text-warning-emphasis">
                                 <p className="font-semibold">You will become the Workspace Administrator</p>
-                                <p className="mt-1">By entering the workspace password, you will initialize this workspace and receive full administrator privileges including the ability to:</p>
+                                <p className="mt-1">By entering it, you will initialize this workspace and receive full administrator privileges including the ability to:</p>
                                 <ul className="mt-2 list-disc list-inside text-xs space-y-1">
                                     <li>Create and manage spaces</li>
                                     <li>Add and remove users</li>
