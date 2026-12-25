@@ -75,7 +75,8 @@ already uses.
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
-| Only a relay reaches the server | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." The connection is making its route again on one of ours, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
 
 **Every action has a request behind it, or it is not shown.**
@@ -162,14 +163,14 @@ One card in the existing card style.
   the whole admin policy.
 - Order: move up, move down. It is the last tie-break when choosing.
 - "Shown to": roles with *Use VPN*, with a link to roles.
-- On a self-hosted server: "Allow VPN through this workspace's relays when nothing else
-  connects", a switch, off, with the line "Uses this server's own relay and any TURN servers you
-  added."
-- On a hosted workspace that row is not shown: the switch would turn nothing on in this release
-  ([08](08-relay-and-paths.md), section 8.3). In its place, one sentence: "VPN traffic reaches
-  your servers directly, or through members who volunteer to relay. It does not use Citadel's
-  relays." The card still opens with: "This workspace's own server cannot carry VPN traffic. Add
-  a server you run", and a link to the set-up guide.
+- The relay switch, off by default, worded by the kind of server
+  ([08](08-relay-and-paths.md), section 8.3):
+  - self-hosted: "Allow VPN through this workspace's relays when nothing else connects", with
+    the line "Uses this server's own relay and any TURN servers you added";
+  - hosted: "Allow VPN through Citadel's relays when nothing else connects", with the line
+    "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
+- On a hosted workspace the card opens with: "This workspace's own server cannot carry VPN
+  traffic. Add a server you run", and a link to the set-up guide.
 - Empty state: one sentence and that link.
 - Where the server's build has no VPN (an older server, or one built without the feature), the
   card is one sentence and nothing else: "VPN is not available on this workspace's server yet."

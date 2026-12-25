@@ -35,7 +35,9 @@ phone's descriptor, the Windows pipe) must pass it.
 | The tag | a tagged datagram reaches `get_vpn_packets` and nothing else; an untagged one never does |
 | The drop check | both forwarders, setting on and off; the reason reaches both ends |
 | The class gate where VPN is sent | a VPN datagram is refused, typed and unsent, on a TURN route, toward the server's relay and on a pair, when that path's rule lacks the class; it is sent when the rule has it; a route move changes the answer on the next packet; a connection with no stamped plan carries VPN on a direct route and nowhere else |
-| Where the class is placed | direct and volunteer paths always; self-hosted, the admin's switch puts it on TURN and the server's relay; hosted, nothing puts it on either, run with the hosted flag on an ordinary test run; a denied class stays denied |
+| Where the class is placed | direct and volunteer paths always; the admin's switch puts it on TURN on either kind of server, and on the server's own relay only when self-hosted, run with the hosted flag on an ordinary test run; a denied class stays denied; a server built without the feature places it nowhere |
+| Whose relay a route is on | with the switch on, a route on Cloudflare's relay refuses VPN at both ends; so does a relay the other end did not speak for, and a route with an older end that says nothing; a route on one of our relays carries it with the switch on and refuses with it off; a self-hosted server ranks all its own relays as its own |
+| A route made again on ours | our relays unreachable when the route is made and reachable later: a connection that wants VPN moves onto one of ours without dropping and VPN resumes; one that wants none is left where it is; the tries back off, and stop when the want is withdrawn |
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
 | Datagrams after a heal | the client-server datagram channel carries packets again after the link is cut and healed |
 | Egress scope | a bound socket leaves by the physical interface while a default route points elsewhere |
@@ -146,7 +148,8 @@ guards, and the removal is then verified reverted.
 | Feature off has no VPN code | enable the feature in the "off" leg |
 | Hosted server never relays VPN | set the profile's bit on |
 | VPN stays off a relay the policy closed | let the sender skip the class gate |
-| Hosted TURN never carries VPN | let the admin's switch reach a hosted server's TURN rule |
+| A third party's relay never carries VPN | read a relay nobody spoke for as ours; and rank Cloudflare's relay as ours |
+| A route is made again on ours | stop the loop: VPN stays closed on that connection |
 | List signature | accept any signature |
 | Peer check on the helper | connect from an unlisted binary |
 
