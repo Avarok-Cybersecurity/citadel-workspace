@@ -8,12 +8,13 @@ import { describe, expect, it } from 'vitest';
 import { HandoverRefusedError, type AccountRecords, type HandoverPort, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse, type MirrorResult, type MirrorTimer, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
 import { HandoverUnmirroredError, handOverThisPage, handoverFailureText, movedSessions, type PageHandoverSteps } from '../installed-agent-handover';
 import type { Clock, InstalledAgentWriter } from '../installed-agent-writer';
+import { NO_PROOFS } from './no-proofs';
 
 const ALICE: bigint = 7n;
 const INSTALLED_LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 40_000n };
 const RECORDS: AccountRecords = { lease: null, records: [{ key: { KeptSession: { cid: ALICE } }, generation: { lease: 1n, seq: 1n }, bytes: new Uint8Array([1]) }] };
 
-interface Script { log: string[]; signedInAfterPolls: number; refuseImport: boolean; standbyFails: boolean; standbyClosed: string | null; mirrorFails: boolean }
+interface Script { log: string[]; signedInAfterPolls: number; refuseImport: boolean; standbyFails: boolean; standbyClosed: string | null; mirrorFails: boolean; lendsNothing: boolean; movedForGood: number }
 
 function agent(name: string, s: Script): HandoverPort {
   let polls: number = 0;
@@ -21,8 +22,10 @@ function agent(name: string, s: Script): HandoverPort {
     request: async (r: InternalServiceRequest): Promise<InternalServiceResponse> => {
       const kind: string = Object.keys(r)[0] ?? '';
       s.log.push(`${name} ${kind}`);
+      if ('GetWriterLease' in r && name === 'standby') return { WriterLeaseState: { cid: 0n, lease: { ...INSTALLED_LEASE, holder: 'InPageAgent' }, request_id: null } };
       // After the handover's own first mirror, a scheduled one can be made to fail.
       if ('ExportAccountRecords' in r && name === 'installed' && s.mirrorFails && s.log.includes('standby ImportAccountRecords')) throw new Error('the installed agent did not export');
+      if ('ExportAccountRecords' in r && name === 'installed' && s.lendsNothing) return { HandoverFailure: { cid: 0n, reason: 'Store', message: 'to itself', request_id: null, detail: 'NotOnThisSystem' } };
       if ('ExportAccountRecords' in r) return { AccountRecordsExported: { cid: 0n, records: { ...RECORDS, lease: name === 'installed' ? INSTALLED_LEASE : null }, request_id: null } };
       if ('ImportAccountRecords' in r) {
         if (s.refuseImport && name === 'installed') return { HandoverFailure: { cid: 0n, reason: 'TwoWriters', message: 'two writers', request_id: null } };
@@ -95,6 +98,7 @@ function page(s: Script, clock: Clock): Page {
       boundAgent: { request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => bound.request(r) },
       endInPage: async (): Promise<void> => { s.log.push('end in-page'); },
       bindInstalled: async (): Promise<void> => { s.log.push('bind installed'); bound = installed; },
+      proofs: NO_PROOFS, onOwnCopiesGiven: (): void => undefined, watchSignIns: (): (() => void) => (): void => undefined,
       installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values',
       leaseTtlMs: 30_000,
       mirrorEveryMs: 10_000,
@@ -102,7 +106,8 @@ function page(s: Script, clock: Clock): Page {
       clock,
       timer,
       onMirror: (result: MirrorResult): void => { p.outcomes.push(result); },
-      mirroringStopped: (): void => { p.stops += 1; s.log.push('mirroring stopped'); },
+      movedForGood: (): void => { s.movedForGood += 1; },
+      onNothingLent: (): void => undefined, mirroringStopped: (): void => { p.stops += 1; s.log.push('mirroring stopped'); },
       onKeptSessionsBack: (): void => undefined,
       onLeaseRecovered: (): void => undefined,
       watchBinding: (whenBound: () => void, whenLeft: () => void): (() => void) => {
@@ -122,7 +127,7 @@ function fakeClock(): Clock & { slept: number[] } {
   return { slept, now: (): number => now, sleep: async (ms: number): Promise<void> => { slept.push(ms); now += ms; } };
 }
 
-const script = (over: Partial<Script> = {}): Script => ({ log: [], signedInAfterPolls: 0, refuseImport: false, standbyFails: false, standbyClosed: null, mirrorFails: false, ...over });
+const script = (over: Partial<Script> = {}): Script => ({ log: [], signedInAfterPolls: 0, refuseImport: false, standbyFails: false, standbyClosed: null, mirrorFails: false, lendsNothing: false, movedForGood: 0, ...over });
 
 describe('handing this page to the installed agent', () => {
   it('takes the records, ends the in-page agent, binds the installed one, and mirrors into a standby', async () => {
@@ -215,6 +220,22 @@ describe('handing this page to the installed agent', () => {
     expect((error as HandoverRefusedError).reason).toBe('TwoWriters');
     expect(handoverFailureText(error)).toMatch(/nothing was moved/);
     expect(handoverFailureText(new Error('socket closed'))).toMatch(/stopped answering/);
+  });
+});
+
+describe('a handover to an agent that keeps its accounts to itself', () => {
+  it('is a move like any other, said once, and nothing is copied', async () => {
+    const s: Script = script({ lendsNothing: true });
+    const writer: InstalledAgentWriter = await handOverThisPage(page(s, fakeClock()).steps);
+    expect(s.movedForGood).toBe(1);
+    expect(s.log).toContain('installed GetSessions');
+    expect(writer.copyCurrentUntilMs()).toBe(Number(INSTALLED_LEASE.expires_at_ms));
+  });
+
+  it('is not said of one that lends', async () => {
+    const s: Script = script();
+    await handOverThisPage(page(s, fakeClock()).steps);
+    expect(s.movedForGood).toBe(0);
   });
 });
 

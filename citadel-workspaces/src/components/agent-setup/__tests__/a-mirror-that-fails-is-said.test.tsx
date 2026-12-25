@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { WriterLease } from 'citadel-internal-service-wasm-client';
+import { HandoverRefusedError, type MirrorResult, type WriterLease } from 'citadel-internal-service-wasm-client';
 import { createMirrorStatus, type MirrorStatusSource } from '@/lib/mobile-onboarding/mirror-status';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { restartPhase } from '@/lib/agent-update/restart-phase';
@@ -18,6 +18,7 @@ import { Toaster, toast } from 'sonner';
 import { MIRROR_NOTICE_GRACE_MS, MirrorStatusNotice, UPDATE_LANDING_FOR_MS } from '../MirrorStatusNotice';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 40_000n };
+const LANDED: MirrorResult = { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [] };
 const UPDATE: string = "A live update is about to land; your work won't be interrupted. Speed ahead!";
 const PLAIN: string = 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.';
 
@@ -71,6 +72,14 @@ describe('copying the installed agent back into this browser', () => {
     expect(notice()?.textContent).not.toContain(UPDATE);
   });
 
+  it('refused because this page is too old, asks for a reload', () => {
+    const status: MirrorStatusSource = mounted();
+    act((): void => status.report({ error: new HandoverRefusedError('NotAPage', 'reload it', 'PageOutdated') }));
+    wait(MIRROR_NOTICE_GRACE_MS);
+    expect(notice()?.textContent).toContain('Reload the page.');
+    expect(notice()?.textContent).not.toContain('keeps trying');
+  });
+
   it('failing while the agent is being replaced, or the update\'s press runs, says the same', () => {
     const status: MirrorStatusSource = mounted();
     act((): void => restartPhase.set({ kind: 'restarting', target: '0.15.33', from: '0.15.32', deadlineAt: Date.now() + 120_000 }));
@@ -112,7 +121,7 @@ describe('copying the installed agent back into this browser', () => {
     fail(status, 'down');
     wait(MIRROR_NOTICE_GRACE_MS);
     expect(notice()).not.toBeNull();
-    act((): void => status.report({ lease: LEASE }));
+    act((): void => status.report(LANDED));
     expect(notice()).toBeNull();
     fail(status, 'down again');
     expect(notice()).toBeNull();
@@ -130,7 +139,7 @@ describe('copying the installed agent back into this browser', () => {
     expect(notice()).toBeNull();
     fail(status, 'still down');
     expect(notice()).toBeNull();
-    act((): void => { status.report({ lease: LEASE }); status.report({ error: new Error('down again') }); });
+    act((): void => { status.report(LANDED); status.report({ error: new Error('down again') }); });
     wait(MIRROR_NOTICE_GRACE_MS);
     expect(notice()).not.toBeNull();
   });

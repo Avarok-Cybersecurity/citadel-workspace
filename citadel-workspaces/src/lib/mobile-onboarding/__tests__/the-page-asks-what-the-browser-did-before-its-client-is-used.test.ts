@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentTransport, HandoverPort, InPageAgent, InternalServiceRequest, InternalServiceResponse, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
+import { toast } from 'sonner';
 import { letGoOfTheInstalledAgent, openClientOnThisPage, pinTransport, stopWatchingForInstalledAgent, type PageClient } from '../resolve-agent-transport';
 import { mirrorStatus } from '../mirror-status';
 import { agentFacts, readGreetingFacts } from '../../agent-update/agent-facts';
@@ -26,11 +27,12 @@ class AnsweringSocket {
 }
 
 const log: string[] = [];
+let leaseEndsAtMs: bigint = 1n;
 let everUsed: boolean = true;
 let refuses: boolean = false;
 let unreadable: boolean = false;
 let opens: boolean = true;
-const lease = (holder: WriterLease['holder']): WriterLease => ({ holder, generation: 4n, expires_at_ms: 1n });
+const lease = (holder: WriterLease['holder']): WriterLease => ({ holder, generation: 4n, expires_at_ms: leaseEndsAtMs });
 
 async function answer(who: string, r: InternalServiceRequest): Promise<InternalServiceResponse> {
   log.push(`${who} ${Object.keys(r)[0]}`);
@@ -68,7 +70,7 @@ const page: PageClient<{ transport: AgentTransport }> = {
 const opened = (): Promise<{ mode: string }> => openClientOnThisPage([{ id: 'installed-agent', kind: 'websocket', url: 'ws://127.0.0.1:1/' }], page);
 
 beforeEach((): void => {
-  log.length = 0; toasts.length = 0; everUsed = true; refuses = false; unreadable = false; opens = true;
+  log.length = 0; leaseEndsAtMs = 1n; toasts.length = 0; everUsed = true; refuses = false; unreadable = false; opens = true;
   vi.stubGlobal('WebSocket', AnsweringSocket);
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36');
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
@@ -126,6 +128,24 @@ describe('a page that finds the installed agent', () => {
     expect((await opened()).mode).toBe('worker');
     expect(log).toEqual(['open loopback-websocket', 'browser GetWriterLease', 'browser ExportAccountRecords', 'installed ImportAccountRecords', 'standby closed', 'close loopback-websocket', 'open worker']);
     expect(toasts).toEqual(['The Citadel Agent did not take over']);
+  });
+
+  it('says once that the browser’s agent goes on from an old copy, and nothing of one brought up to date just now', async () => {
+    const said: ReturnType<typeof vi.spyOn> = vi.spyOn(toast, 'warning');
+    const goOnInTheBrowser = async (): Promise<void> => {
+      pinTransport(null);
+      await opened();
+      pinTransport('worker');
+      expect((await opened()).mode).toBe('worker');
+    };
+    leaseEndsAtMs = BigInt(Date.now() - 3 * 3_600_000);
+    await goOnInTheBrowser();
+    await opened();
+    expect(said.mock.calls.map((c: unknown[]): unknown => c[0])).toEqual(['The Citadel Agent isn’t running, so Citadel now runs in this browser with a copy of your accounts from 3 hours ago. Newer contacts and messages may be missing.']);
+    said.mockClear();
+    leaseEndsAtMs = BigInt(Date.now() - 1_000);
+    await goOnInTheBrowser();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it('counts the attempts that could not read the browser’s store, and goes on without it once told to', async () => {

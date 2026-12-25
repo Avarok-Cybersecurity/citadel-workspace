@@ -11,6 +11,7 @@ import type { InternalServiceResponse } from '../types/InternalServiceResponse.j
 import type { WriterLease } from '../types/WriterLease.js';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 10_000n };
+const LANDED: MirrorResult = { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [] };
 const SCHEDULE = { firstAfterMs: 5_000, intervalMs: 5_000, leaseTtlMs: 15_000n };
 
 /** A timer the test fires by hand: what is pending, and at what delay. */
@@ -79,7 +80,7 @@ describe('mirror schedule', () => {
         assert.equal(a.asked, 0, 'nothing mirrors before the first interval');
         fire(timer);
         await settle();
-        assert.deepEqual(told, [{ lease: LEASE }]);
+        assert.deepEqual(told, [LANDED]);
         assert.deepEqual(timer.pending.map((p) => p.ms), [5_000]);
     });
 
@@ -120,6 +121,27 @@ describe('mirror schedule', () => {
         assert.equal(told.length, 1);
         assert.ok('error' in told[0]!);
         assert.equal(timer.pending.length, 1);
+    });
+
+    it('comes at once when asked, and after the one under way when asked during it, then at the interval again', async () => {
+        const timer = manualTimer();
+        let release: () => void = () => {};
+        const a = agents({ gate: new Promise<void>((resolve) => { release = resolve; }) });
+        const mirroring = startMirroring(a.installed, a.standby, SCHEDULE, () => {}, timer);
+        mirroring.soon();
+        assert.deepEqual(timer.pending.map((p) => p.ms), [0]);
+        fire(timer);
+        mirroring.soon();
+        assert.equal(timer.pending.length, 0, 'one at a time');
+        release();
+        await settle();
+        assert.deepEqual(timer.pending.map((p) => p.ms), [0]);
+        fire(timer);
+        await settle();
+        assert.deepEqual(timer.pending.map((p) => p.ms), [5_000]);
+        mirroring.stop();
+        mirroring.soon();
+        assert.equal(timer.pending.length, 0);
     });
 
     // Control: make `stop` only set the flag → the pending timer is not cleared.

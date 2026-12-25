@@ -89,6 +89,7 @@ export const AGENT_SETUP_COPY = {
    */
   notCopying: {
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
+    pageOutdated: 'This page is older than the Citadel Agent, so changes are not being copied to this browser. Reload the page.',
     dismissLabel: 'Hide this notice',
   },
   /** When what the browser's own agent did last cannot be read, with the installed one answering. */

@@ -27,6 +27,12 @@ describe('which agent takes the page values', () => {
     expect(await greetedPageValues(createValueStore('t', greeted({ takes_kept_messages: true })), 1, timer.schedule)).toBe('predates-page-values');
   });
 
+  it('gives the file keys only to an agent that lends them in turn', async () => {
+    const timer: ManualTimer = manualTimer();
+    expect(await greetedPageValues(createValueStore('t', greeted({ takes_page_values: true, lends_file_keys: true })), 1, timer.schedule)).toBe('lends-file-keys');
+    expect(await greetedPageValues(createValueStore('t', greeted({ takes_page_values: true, lends_file_keys: 'yes' })), 1, timer.schedule)).toBe('takes-page-values');
+  });
+
   // Control: resolve at once from the facts as they are → the answer is given before the greeting, and this fails.
   it('waits for a greeting not read yet, and answers from it', async () => {
     const timer: ManualTimer = manualTimer();

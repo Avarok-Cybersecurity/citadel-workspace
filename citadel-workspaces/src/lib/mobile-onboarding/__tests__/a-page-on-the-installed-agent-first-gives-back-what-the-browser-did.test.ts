@@ -5,13 +5,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AgentStoreHeldError, HandoverRefusedError, type AccountRecord, type HandoverPort, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse,
+  AgentStoreHeldError, HandoverRefusedError, type AccountProofAnswer, type AccountProofStep, type AccountRecord, type HandoverPort, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse,
   type MirrorTimer, type StandbyAgent, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 import { openAgentClient } from '../open-agent-client';
 import { returnThisPage } from '../return-to-installed-agent';
 import { BrowserStoreUnreadError } from '../unread-browser-store';
 import type { InstalledAgentWriter } from '../installed-agent-writer';
+import { NO_PROOFS } from './no-proofs';
 
 const ALICE: bigint = 7n;
 const lease = (holder: WriterLease['holder'], expires_at_ms: bigint = 40_000n): WriterLease => ({ holder, generation: 4n, expires_at_ms });
@@ -27,15 +28,23 @@ interface Script {
   goesOnWithoutIt: boolean;
   /** The standby holds a kept session's credential. */
   keptCopy: boolean;
+  /** The installed agent copies an account only to a browser that has shown it has it. */
+  takesProofs: boolean;
 }
 const script = (over: Partial<Script> = {}): Script => ({
-  log: [], everUsed: true, held: BROWSERS_WAS_LAST, standby: 'starts', importRefused: false, sessionsUnanswered: false, goesOnWithoutIt: false, keptCopy: false, ...over,
+  log: [], everUsed: true, held: BROWSERS_WAS_LAST, standby: 'starts', importRefused: false, sessionsUnanswered: false, goesOnWithoutIt: false, keptCopy: false, takesProofs: false, ...over,
 });
 
 function port(name: 'standby' | 'installed', s: Script): HandoverPort {
   return {
     request: async (r: InternalServiceRequest): Promise<InternalServiceResponse> => {
       s.log.push(`${name} ${Object.keys(r)[0]}`);
+      if ('AccountProof' in r) {
+        const step: AccountProofStep = r.AccountProof.step;
+        const answer: AccountProofAnswer = step === 'Ask' ? { Challenge: { run: new Uint8Array([1]), number: new Uint8Array([2]), connection: 'c' } }
+          : 'Sign' in step ? { Signed: [{ cid: ALICE, signature: new Uint8Array([3]) }] } : { Proved: { cids: [ALICE] } };
+        return { AccountProof: { cid: 0n, request_id: null, answer } };
+      }
       if ('GetWriterLease' in r) return { WriterLeaseState: { cid: 0n, lease: s.held, request_id: null } };
       const kept: AccountRecord[] = name === 'standby' && s.keptCopy ? [{ key: { KeptSession: { cid: ALICE } }, generation: { lease: 4n, seq: 1n }, bytes: new Uint8Array([1]) }] : [];
       if ('ExportAccountRecords' in r) return { AccountRecordsExported: { cid: 0n, records: { lease: name === 'installed' ? lease('InstalledAgent') : s.held, records: kept }, request_id: null } };
@@ -75,8 +84,9 @@ function page(s: Script): Page {
       inPage, installed: port('installed', s), boundAgent: port('installed', s), leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000,
       goesOnWithoutIt: (): boolean => s.goesOnWithoutIt,
       installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values',
+      proofs: s.takesProofs ? { ...NO_PROOFS, connection: async (): Promise<object> => s } : NO_PROOFS, onOwnCopiesGiven: (): void => undefined, watchSignIns: (): (() => void) => (): void => undefined,
       clock: { now: (): number => 10_000, sleep: async (): Promise<void> => undefined }, timer,
-      onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); }, onKeptSessionsBack: (): void => undefined, onLeaseRecovered: (): void => undefined,
+      onMirror: (): void => undefined, onNothingLent: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); }, onKeptSessionsBack: (): void => undefined, onLeaseRecovered: (): void => undefined,
       watchBinding: (): (() => void) => (): void => undefined,
       notSignedIn: (cids: readonly bigint[]): void => { late.push([...cids]); },
     }),
@@ -116,6 +126,18 @@ describe('a page that opened on the installed agent', () => {
     expect(p.delays).toEqual([0]);
     await p.runMirror();
     expect(s.log.slice(5)).toEqual(['installed ExportAccountRecords', 'standby ImportAccountRecords']);
+  });
+
+  it('shows the agent which accounts it has before the kept sessions go back or anything is copied, once on the connection', async () => {
+    const PROOF: string[] = ['installed AccountProof', 'standby AccountProof', 'installed AccountProof'];
+    const s: Script = script({ held: lease('InstalledAgent'), keptCopy: true, takesProofs: true });
+    const p: Page = page(s);
+    await (await p.back())?.keptSessionsBack();
+    await p.runMirror();
+    expect(s.log).toEqual(['start standby', 'standby GetWriterLease', 'standby ExportAccountRecords', ...PROOF, 'installed ImportAccountRecords', 'installed GetSessions', 'installed ExportAccountRecords', 'standby ImportAccountRecords']);
+    const back: Script = script({ takesProofs: true });
+    await page(back).back();
+    expect(back.log).toEqual(['start standby', 'standby GetWriterLease', 'standby ExportAccountRecords', ...PROOF, 'installed ImportAccountRecords', 'installed GetSessions']);
   });
 
   it('starts nothing in a browser whose agent was never used, and leaves the store of one with no account', async () => {

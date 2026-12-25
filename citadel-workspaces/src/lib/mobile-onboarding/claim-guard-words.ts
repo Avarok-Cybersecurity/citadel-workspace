@@ -15,6 +15,11 @@ export function ageInWords(ms: number): string {
   return 'under a minute';
 }
 
+/** What the person is told as the browser's agent goes on from an old copy by itself (old-copy-said.ts). */
+export function oldCopyRuns(lapsedAgoMs: number): string {
+  return `The Citadel Agent isn’t running, so Citadel now runs in this browser with a copy of your accounts from ${ageInWords(lapsedAgoMs)} ago. Newer contacts and messages may be missing.`;
+}
+
 /** What the person is told beside the take-over button (AGENT_SETUP_COPY.recoverAgent.useBrowser); null when there is nothing to warn of. */
 export function staleCopyWarning(copy: BrowserCopy): string | null {
   if (copy.kind !== 'stale') return null;

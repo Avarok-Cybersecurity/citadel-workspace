@@ -11,6 +11,7 @@ import type { AgentTransport, AgentTransportConfig, HandoverPort, InPageAgent } 
 import { detectDeviceProfile, readDeviceSignals, type DeviceProfile } from './device-profile';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import type { Clock, InstalledAgentWriter } from './installed-agent-writer';
+import { dateTheCopy, sayAnOldCopyRuns } from './old-copy-said';
 import { openAgentClient } from './open-agent-client';
 import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from './transport-choice';
 import { runCandidates, type CandidateRun, type TransportCandidate } from './transport-candidates';
@@ -150,6 +151,7 @@ export async function agentTransportForThisPage(endpoints: readonly AgentEndpoin
   if (config.kind === 'worker' && installedWriter !== null) {
     const writer: InstalledAgentWriter = installedWriter;
     installedWriter = null;
+    dateTheCopy(writer.copyCurrentUntilMs(), PAGE_CLOCK.now());
     await writer.release(PAGE_CLOCK);
     traceConnection('lease-released', 'installed-agent');
   }
@@ -235,6 +237,7 @@ export async function openClientOnThisPage<C>(endpoints: readonly AgentEndpoint[
     traceConnection('client-open', mode);
     if (mode === 'worker' || installedWriter !== null) unreadBrowserStore.storeOpened();
     unreadBrowserStore.attemptEnded(null);
+    if (mode === 'worker') sayAnOldCopyRuns();
   }, (error: unknown): void => {
     traceConnection('client-open', `failed:${errorName(error)}`);
     unreadBrowserStore.attemptEnded(error);

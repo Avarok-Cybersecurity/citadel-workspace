@@ -22,7 +22,7 @@
  */
 export const UPDATE_LANDING_COPY: string = 'A live update is about to land; your work won\'t be interrupted. Speed ahead!';
 
-export type MirrorNotice = 'none' | 'update-landing' | 'not-copying';
+export type MirrorNotice = 'none' | 'update-landing' | 'page-outdated' | 'not-copying';
 
 /** What says an update is in flight (lib/update, lib/agent-update). */
 export interface UpdateInFlightFacts {
@@ -46,6 +46,8 @@ export interface MirrorNoticeFacts {
   readonly updateInFlight: boolean;
   /** The update banner (lib/update/update-surface.ts) is showing: it says the update, so this says nothing. */
   readonly updateBannerShown: boolean;
+  /** The agent answers no page as old as this one: only a reload helps. */
+  readonly pageOutdated: boolean;
   readonly nowMs: number;
   /** How long a failure with no update behind it must last before it is said. */
   readonly graceMs: number;
@@ -58,5 +60,5 @@ export function mirrorNotice(facts: MirrorNoticeFacts): MirrorNotice {
   const lasted: number | null = facts.failingSinceMs === null ? null : facts.nowMs - facts.failingSinceMs;
   if (facts.updateInFlight && (lasted === null || lasted < facts.updateWindowMs)) return 'update-landing';
   if (lasted === null || lasted < facts.graceMs) return 'none';
-  return 'not-copying';
+  return facts.pageOutdated ? 'page-outdated' : 'not-copying';
 }

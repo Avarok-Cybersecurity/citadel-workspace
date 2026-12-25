@@ -17,7 +17,7 @@
  */
 import {
   exportAccountRecords, importAccountRecords, writerLease,
-  type AccountRecords, type AccountRecordsImported, type HandoverPort, type WriterLease,
+  type AccountRecord, type AccountRecords, type AccountRecordsImported, type HandoverPort, type PageValuesTaken, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 
 export type LeaseRecovered =
@@ -26,14 +26,24 @@ export type LeaseRecovered =
   /** The standby only followed: the installed agent took a lease above the one it knew. */
   | { readonly kind: 'lease-taken'; readonly lease: WriterLease };
 
+/** Every account record the browser has, into the installed agent, under a lease it takes above both. */
+export async function giveTheBrowsersRecords(
+  standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint, installedReads: () => Promise<PageValuesTaken>,
+): Promise<AccountRecordsImported> {
+  const all: AccountRecords = await exportAccountRecords(standby, null);
+  // The window's values stay in the browser, which still has them: they are not account records.
+  const records: AccountRecords = { ...all, records: all.records.filter((r: AccountRecord): boolean => r.key !== 'PageValues') };
+  return importAccountRecords(installed, records, { TakeLease: { ttl_ms: leaseTtlMs } }, await installedReads());
+}
+
 /** Throws what either side refuses, or a failed request: nothing is dropped, and the standby keeps all of it. */
-export async function recoverRefusedLease(standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint): Promise<LeaseRecovered> {
+export async function recoverRefusedLease(
+  standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint, installedReads: () => Promise<PageValuesTaken>,
+): Promise<LeaseRecovered> {
   const known: WriterLease | null = await writerLease(standby);
   if (known === null) throw new Error('the standby refused a lease while knowing none');
   if (known.holder === 'InPageAgent') {
-    const records: AccountRecords = await exportAccountRecords(standby, null);
-    // The window's values stay in the browser, which still has them: they are not account records.
-    const taken: AccountRecordsImported = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
+    const taken: AccountRecordsImported = await giveTheBrowsersRecords(standby, installed, leaseTtlMs, installedReads);
     return { kind: 'handed-over', lease: taken.lease, written: taken.written.length };
   }
   const taken: AccountRecordsImported = await importAccountRecords(installed, { lease: known, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');

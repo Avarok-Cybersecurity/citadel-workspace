@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { AccountRecord, HandoverPort, InternalServiceRequest, InternalServiceResponse, MirrorTimer, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
 import { keepMirrored, type Clock, type InstalledAgentWriter } from '../installed-agent-writer';
 import { giveKeptSessionsBack, notRestored, type KeptSessionsBack, type KeptSessionsGiven } from '../kept-sessions-back';
+import { NO_PROOFS } from './no-proofs';
 
 const ALICE: bigint = 7n;
 const BOB: bigint = 9n;
@@ -69,8 +70,9 @@ function page(s: Script): Page {
   let left: () => void = (): void => undefined;
   const standby: StandbyAgent = { request: port('standby', s).request, close: (): void => { s.log.push('close standby'); } } as unknown as StandbyAgent;
   const writer: InstalledAgentWriter = keepMirrored(port('installed', s), standby, LEASE, 10_000, 'nothing-owed', {
+    installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values', proofs: NO_PROOFS, onOwnCopiesGiven: (): void => undefined, watchSignIns: (): (() => void) => (): void => undefined,
     leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000, clock, timer,
-    onMirror: (): void => undefined, mirroringStopped: (): void => undefined,
+    onMirror: (): void => undefined, onNothingLent: (): void => undefined, mirroringStopped: (): void => undefined,
     onKeptSessionsBack: (back: KeptSessionsBack): void => { backs.push(back); },
     onLeaseRecovered: (): void => undefined,
     watchBinding: (b: () => void, l: () => void): (() => void) => { bound = b; left = l; return (): void => undefined; },

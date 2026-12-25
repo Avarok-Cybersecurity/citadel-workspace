@@ -6,9 +6,12 @@
  * Every step goes through a `HandoverPort`: the agent the page's WASM client is bound to (the
  * caller correlates the answer by `request_id`, as for any request), or a `StandbyAgent`.
  */
+import type { AccountRecordKey } from '../types/AccountRecordKey.js';
 import type { AccountRecords } from '../types/AccountRecords.js';
+import type { AccountRecordsExported } from '../types/AccountRecordsExported.js';
 import type { AccountRecordsImported } from '../types/AccountRecordsImported.js';
 import type { HandoverRefusal } from '../types/HandoverRefusal.js';
+import type { HandoverRefusalDetail } from '../types/HandoverRefusalDetail.js';
 import type { InternalServiceRequest } from '../types/InternalServiceRequest.js';
 import type { InternalServiceResponse } from '../types/InternalServiceResponse.js';
 import type { LeaseIntent } from '../types/LeaseIntent.js';
@@ -20,9 +23,9 @@ export interface HandoverPort {
     request(request: InternalServiceRequest): Promise<InternalServiceResponse>;
 }
 
-/** The agent refused a step; `reason` is what the page acts on. */
+/** The agent refused a step; `reason` is what the page acts on, `detail` the finer cause where the agent names one. */
 export class HandoverRefusedError extends Error {
-    constructor(readonly reason: HandoverRefusal, message: string) {
+    constructor(readonly reason: HandoverRefusal, message: string, readonly detail: HandoverRefusalDetail | null) {
         super(message);
         this.name = 'HandoverRefusedError';
     }
@@ -31,8 +34,8 @@ export class HandoverRefusedError extends Error {
 function answer<K extends string>(response: InternalServiceResponse, kind: K): unknown {
     const r = response as Record<string, unknown>;
     if ('HandoverFailure' in r) {
-        const failure = r.HandoverFailure as { reason: HandoverRefusal; message: string };
-        throw new HandoverRefusedError(failure.reason, failure.message);
+        const failure = r.HandoverFailure as { reason: HandoverRefusal; message: string; detail?: HandoverRefusalDetail | null };
+        throw new HandoverRefusedError(failure.reason, failure.message, failure.detail ?? null);
     }
     if (!(kind in r)) throw new Error(`expected ${kind}, got ${Object.keys(r).join(',')}`);
     return r[kind];
@@ -48,23 +51,36 @@ function leaseOf(lease: WriterLease | null | undefined): WriterLease | null {
 
 /**
  * Every record the agent holds, stamped. `renewLeaseForMs` extends its lease when it holds it. The
- * window's values (`PageValues`) are asked for too; `importAccountRecords` leaves them out where
- * the importer cannot read them.
+ * window's values (`PageValues`) and the accounts' file keys (`FileKeys`) are asked for too, and an
+ * agent that lends file keys refuses an asker that does not ask; `importAccountRecords` leaves out
+ * what the importer cannot read.
  */
 export async function exportAccountRecords(port: HandoverPort, renewLeaseForMs: bigint | null): Promise<AccountRecords> {
+    return (await lent(port, renewLeaseForMs)).records;
+}
+
+async function lent(port: HandoverPort, renewLeaseForMs: bigint | null): Promise<AccountRecordsExported> {
     const response = await port.request({
-        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true, with_file_keys: false },
+        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true, with_file_keys: true },
     });
-    const { records } = answer(response, 'AccountRecordsExported') as { records: AccountRecords };
-    return { ...records, lease: leaseOf(records.lease) };
+    const given = answer(response, 'AccountRecordsExported') as AccountRecordsExported;
+    return { ...given, records: { ...given.records, lease: leaseOf(given.records.lease) } };
 }
 
 /**
- * Whether an importer reads the window's values: a standby always does (it is this page's own
- * build); an installed agent says so as it greets (`takes_page_values`). One that does not would
- * refuse the whole set over a kind it cannot read.
+ * Which of the kinds added since the first handover an importer reads, the latest it knows: a
+ * standby reads every one (it is this page's own build); an installed agent says so as it greets
+ * (`takes_page_values`, then `lends_file_keys`). One that does not would refuse the whole set over
+ * a kind it cannot read.
  */
-export type PageValuesTaken = 'takes-page-values' | 'predates-page-values';
+export type PageValuesTaken = 'predates-page-values' | 'takes-page-values' | 'lends-file-keys';
+
+/** The kinds an importer cannot read. */
+const UNREAD_BY: { readonly [K in PageValuesTaken]: readonly AccountRecordKey[] } = {
+    'predates-page-values': ['PageValues', 'FileKeys'],
+    'takes-page-values': ['FileKeys'],
+    'lends-file-keys': [],
+};
 
 export async function importAccountRecords(
     port: HandoverPort,
@@ -72,9 +88,8 @@ export async function importAccountRecords(
     lease: LeaseIntent,
     pageValues: PageValuesTaken,
 ): Promise<AccountRecordsImported> {
-    const records: AccountRecords = pageValues === 'takes-page-values'
-        ? given
-        : { ...given, records: given.records.filter((r) => r.key !== 'PageValues') };
+    const unread = UNREAD_BY[pageValues];
+    const records: AccountRecords = { ...given, records: given.records.filter((r) => !unread.includes(r.key)) };
     const response = await port.request({ ImportAccountRecords: { request_id: crypto.randomUUID(), records, lease } });
     return answer(response, 'AccountRecordsImported') as AccountRecordsImported;
 }
@@ -102,6 +117,8 @@ export interface HandOverSteps {
     installedPageValues(): Promise<PageValuesTaken>;
     /** Starts the in-page agent as a standby over the same store. */
     startStandby(): Promise<HandoverPort>;
+    /** `installed`, shown by `standby` which accounts this browser has before it is asked for any (account-proof.ts). */
+    showing(standby: HandoverPort, installed: HandoverPort): HandoverPort;
     /** How long the installed agent's lease lasts unrenewed; mirror more often than this. */
     readonly leaseTtlMs: bigint;
 }
@@ -110,6 +127,8 @@ export interface HandedOver {
     readonly installed: HandoverPort;
     readonly standby: HandoverPort;
     readonly lease: WriterLease;
+    /** Whether it copies its records back: one that keeps them to itself has the accounts all the same. */
+    readonly lends: boolean;
     /** The records the installed agent took as newer than its own. */
     readonly written: AccountRecordsImported['written'];
 }
@@ -123,10 +142,46 @@ export async function handOverToInstalledAgent(steps: HandOverSteps): Promise<Ha
     const records = await exportAccountRecords(steps.inPage, null);
     await steps.endInPage();
     const installed = await steps.bindInstalled();
-    const { written } = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: steps.leaseTtlMs } }, await steps.installedPageValues());
+    const { written, lease: taken } = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: steps.leaseTtlMs } }, await steps.installedPageValues());
     const standby = await steps.startStandby();
-    const lease = await mirrorInstalledAgent(installed, standby, steps.leaseTtlMs);
-    return { installed, standby, lease, written };
+    const shown = steps.showing(standby, installed);
+    try {
+        const { lease } = await mirrorInstalledAgent(shown, standby, steps.leaseTtlMs);
+        return { installed: shown, standby, lease, lends: true, written };
+    } catch (error) {
+        if (!lendsNothing(error)) throw error;
+        await followAfterGiving(standby, taken);
+        return { installed: shown, standby, lease: taken, lends: false, written };
+    }
+}
+
+/** The installed agent keeps its records to itself on this system: it answers no later copy either. */
+export function lendsNothing(error: unknown): boolean {
+    return error instanceof HandoverRefusedError && error.detail === 'NotOnThisSystem';
+}
+
+/**
+ * The browser gave its accounts to an installed agent that copies nothing back: it follows that
+ * agent's `lease` from the giving, with no records, so its own copy is known to be as old as that.
+ * A browser that follows already is left as it is: its copy is older than `lease`.
+ */
+export async function followAfterGiving(standby: HandoverPort, lease: WriterLease): Promise<void> {
+    if ((await writerLease(standby))?.holder !== 'InPageAgent') return;
+    await importAccountRecords(standby, { lease, records: [] }, 'FollowLease', 'lends-file-keys');
+}
+
+/** One copy of the installed agent's records into the browser. */
+export interface Mirrored {
+    /** The lease it renewed. */
+    readonly lease: WriterLease;
+    /** Accounts the installed agent could not read: not in the copy, and not removed. */
+    readonly leftOut: readonly bigint[];
+    /** Accounts it kept back, since this browser has not shown it has them: likewise. */
+    readonly notProved: readonly bigint[];
+    /** Every account the browser holds after it; null from an agent that does not say. */
+    readonly holds: readonly bigint[] | null;
+    /** Accounts the browser kept its own copy of: it has a recovery root the installed agent lacks. */
+    readonly keptOwn: readonly bigint[];
 }
 
 /**
@@ -139,11 +194,12 @@ export async function mirrorInstalledAgent(
     installed: HandoverPort,
     standby: HandoverPort,
     leaseTtlMs: bigint,
-): Promise<WriterLease> {
-    let records = await exportAccountRecords(installed, leaseTtlMs);
-    if (records.lease === null) {
+): Promise<Mirrored> {
+    let copy = await lent(installed, leaseTtlMs);
+    if (copy.records.lease === null) {
         await importAccountRecords(installed, { lease: null, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
-        records = await exportAccountRecords(installed, leaseTtlMs);
+        copy = await lent(installed, leaseTtlMs);
     }
-    return (await importAccountRecords(standby, records, 'FollowLease', 'takes-page-values')).lease;
+    const { lease, holds, kept_own } = await importAccountRecords(standby, copy.records, 'FollowLease', 'lends-file-keys');
+    return { lease, leftOut: copy.left_out ?? [], notProved: copy.not_proved ?? [], holds: holds ?? null, keptOwn: kept_own ?? [] };
 }
