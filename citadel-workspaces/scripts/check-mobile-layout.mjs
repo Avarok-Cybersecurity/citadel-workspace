@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
+import { offscreenDialogActions } from './lib/dialog-actions.mjs';
 import { AGENT_OPTIONAL_SCREENS, serveSignInIssuer, signInScreens } from './lib/sign-in-world.mjs';
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -234,6 +235,8 @@ async function main() {
         const { overflow, small } = await page.evaluate(measurePage, MIN_TARGET);
         record(`${width}px ${name}: fits the viewport`, overflow <= 0, overflow > 0 ? `${overflow}px of sideways scroll` : '');
         record(`${width}px ${name}: tap targets are at least ${MIN_TARGET}px`, small.length === 0, small.join('; '));
+        const offscreen = await page.evaluate(offscreenDialogActions);
+        record(`${width}px ${name}: a dialog's buttons are on screen`, offscreen.length === 0, offscreen.join('; '));
 
         // Nothing floating may sit on the control you were about to press.
         //

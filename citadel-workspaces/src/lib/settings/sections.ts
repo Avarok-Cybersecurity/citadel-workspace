@@ -67,6 +67,17 @@ export function shownSections(standing: SettingsStanding): SectionInfo[] {
   return SECTIONS.filter((section: SectionInfo): boolean => shows(section.id, standing));
 }
 
+/**
+ * Why a section this person asked for is not shown. An administrator of a workspace with no plan
+ * (self-hosted, or a host with billing off) is told so, not asked to wait for permissions they hold.
+ */
+export function whySectionIsHidden(section: SettingsSection, standing: SettingsStanding, workspaceName: string): string {
+  const label: string = SECTIONS.find((s: SectionInfo): boolean => s.id === section)?.label ?? section;
+  if (!standing.signedIn) return `Sign in to a workspace to change ${label.toLowerCase()}.`;
+  if (section === 'billing' && standing.isAdmin && !standing.offersBilling) return `${workspaceName} has no plan or billing to manage here.`;
+  return `${label} is for people who administer ${workspaceName}. If that is you, it appears once your permissions have loaded.`;
+}
+
 const SIGNED_IN_BASE: string = '/settings';
 const DEVICE_BASE: string = '/device-settings';
 

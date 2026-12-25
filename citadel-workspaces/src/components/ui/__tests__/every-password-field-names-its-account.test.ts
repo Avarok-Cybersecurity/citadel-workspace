@@ -14,7 +14,10 @@ const PASSWORD_INPUT: RegExp = /type=(?:"password"|\{[^}]*["']password["'][^}]*\
 const NAMES_ACCOUNT: RegExp = /<PasswordAccountField\b|autoComplete="username"/;
 
 /** A password field on its own, drawn inside the form of the file that names the account. */
-const DRAWN_BY: Readonly<Record<string, string>> = { 'components/LoginPasswordField.tsx': 'components/Login.tsx' };
+const DRAWN_BY: Readonly<Record<string, string>> = {
+  'components/LoginPasswordField.tsx': 'components/Login.tsx',
+  'components/WorkspaceMasterPasswordField.tsx': 'components/WorkspaceInitializationModal.tsx',
+};
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry): string[] => {

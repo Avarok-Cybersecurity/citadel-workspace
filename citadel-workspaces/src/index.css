@@ -767,6 +767,9 @@ h1, h2, h3, h4, h5, h6 {
    * banner, the agent strip and the pill (PillPlace.tsx). Each publishes its own height; a page pads
    * by this one sum, so none of them can be left out of one page and sit on its header. */
   --page-top-room: calc(var(--offline-banner-height, 0px) + var(--agent-pill-room, 0px));
+  /* The same inside the workspace shell, under its 3.5rem top bar: the page and a notice above it
+   * pad by this, so the pill never sits on a heading or a tab. */
+  --shell-top-room: calc(3.5rem + var(--page-top-room));
 }
 
 @media (pointer: coarse) {

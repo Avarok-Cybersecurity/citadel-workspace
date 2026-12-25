@@ -5,7 +5,8 @@
  * It publishes its height, gaps included, as `--agent-pill-room`. A page with no app header (the
  * first screen, /agent, the legal pages, /device-settings, /sign-in, /create, not-found) pads its
  * top by `--page-top-room` (index.css), which adds it, so the pill takes room in the flow instead of
- * sitting on the page's own header and Back link. Inside the app shell it floats under the top bar.
+ * sitting on the page's own header and Back link. Inside the app shell the page pads by
+ * `--shell-top-room`, which adds it too.
  */
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { usePublishedHeight } from '@/hooks/use-published-height';
