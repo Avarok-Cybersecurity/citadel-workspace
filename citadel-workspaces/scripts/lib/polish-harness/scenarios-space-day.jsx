@@ -182,7 +182,7 @@ const q = (name, fallback) => new URLSearchParams(location.search).get(name) ?? 
 /** The workspace's page with the top bar's agent download chip showing, as on a browser running the in-page agent. */
 function WithChip() {
   agentMode.set('worker');
-  return <Day tab="page" node="root" empty={false} />;
+  return <Day tab="chat" node="rel" empty={false} />;
 }
 
 export const SPACE_DAY_SCENARIOS = { 'space-day': () => <Day tab={q('tab', 'chat')} node={q('node', 'rel')} empty={q('empty', '0') === '1'} />, 'top-bar-with-chip': WithChip };
