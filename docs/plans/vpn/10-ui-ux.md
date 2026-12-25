@@ -48,6 +48,7 @@ Disabled, with one sentence under the label and at most one action. Never a dead
 | The app was built without VPN | "This version of the Citadel app has no VPN." | |
 | The helper is not installed or approved | "Citadel needs your permission to manage VPN connections." | Allow… |
 | Helper and app out of step | "VPN support needs updating." | Update |
+| An earlier tunnel could not be fully undone | "VPN support could not put back {your DNS settings / a route}. It keeps trying." Only when its own firewall rules are what is stuck: "…could not remove its firewall rules, so the internet is still blocked. Restarting the computer clears them." | Try again |
 | Nothing is offered | "{workspace} does not offer a VPN server." An admin also sees: "Add one in Network settings." | Open Network |
 | The terms changed | "Accept the updated terms to use VPN." | Review |
 | On through another account | "VPN is on through {other workspace}." | Switch to this one |
