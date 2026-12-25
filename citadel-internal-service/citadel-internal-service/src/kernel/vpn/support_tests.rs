@@ -60,6 +60,7 @@ fn a_restore_that_could_not_finish_names_where_to_look() {
     for (at, page) in [
         (Stuck::Device, VpnStuck::Settings),
         (Stuck::Journal, VpnStuck::Settings),
+        (Stuck::Tool, VpnStuck::Settings),
         (Stuck::Route, VpnStuck::Route),
         (Stuck::Dns, VpnStuck::Dns),
         (Stuck::Rules, VpnStuck::Rules),

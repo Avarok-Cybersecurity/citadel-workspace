@@ -55,10 +55,11 @@ pub(crate) fn read(
     }
 }
 
-/// Where the page sends the person: the device and the journal are the system's settings.
+/// Where the page sends the person: the device, the journal and a system tool that would not
+/// start are the system's settings. Only `Rules` says the internet may still be blocked.
 fn stuck(at: Stuck) -> VpnStuck {
     match at {
-        Stuck::Device | Stuck::Journal => VpnStuck::Settings,
+        Stuck::Device | Stuck::Journal | Stuck::Tool => VpnStuck::Settings,
         Stuck::Route => VpnStuck::Route,
         Stuck::Dns => VpnStuck::Dns,
         Stuck::Rules => VpnStuck::Rules,
