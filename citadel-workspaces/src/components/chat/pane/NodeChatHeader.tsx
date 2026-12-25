@@ -10,6 +10,7 @@
  */
 import type { RosterEntry } from '@/lib/chat/transport/read-receipts';
 import type { Typist } from '@/lib/chat/transport/chat-transport';
+import { useMemberPresence, type MemberPresence } from '@/hooks/use-member-presence';
 import { typingSentence } from '@/lib/chat/typing/typing-words';
 
 interface NodeChatHeaderProps {
@@ -18,8 +19,9 @@ interface NodeChatHeaderProps {
   documentShown: boolean;
 }
 
-export function rosterSummary(roster: readonly RosterEntry[]): string {
-  const online: number = roster.filter((entry: RosterEntry): boolean => entry.online === true).length;
+/** `presenceOf` is asked now (use-member-presence): a roster keeps no presence, which would be the moment it arrived. */
+export function rosterSummary(roster: readonly RosterEntry[], presenceOf: MemberPresence): string {
+  const online: number = roster.filter((entry: RosterEntry): boolean => presenceOf(entry.username) === true).length;
   return `${roster.length} member${roster.length === 1 ? '' : 's'}, ${online} online`;
 }
 
@@ -30,10 +32,11 @@ function TypingLine({ typed }: { typed: string | null }): JSX.Element {
 
 /** The header's roster and typing line where they stand in a document's title bar: whoever is typing, else the counts. */
 export function NodeChatTitleNote({ roster, typing }: { roster: readonly RosterEntry[] | null; typing: readonly Typist[] }): JSX.Element {
+  const presenceOf: MemberPresence = useMemberPresence();
   const typed: string | null = typingSentence(typing.map((t: Typist): string => t.name));
   return (
     <>
-      {typed === null && roster !== null && <span data-testid="node-chat-roster">{rosterSummary(roster)}</span>}
+      {typed === null && roster !== null && <span data-testid="node-chat-roster">{rosterSummary(roster, presenceOf)}</span>}
       <TypingLine typed={typed} />
     </>
   );

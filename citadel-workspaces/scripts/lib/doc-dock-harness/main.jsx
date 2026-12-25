@@ -59,7 +59,7 @@ if (params.get('motion') === 'lite') document.documentElement.classList.add('lit
 
 /** The app's sidebar is a sheet below 768px (use-mobile.tsx), so the chat is the whole width there. */
 const WITH_SIDEBAR = window.innerWidth >= 768;
-const ROSTER = [{ username: 'me', displayName: 'Me', online: true }, { username: 'ada', displayName: 'Ada Lovelace', online: true }];
+const ROSTER = [{ username: 'me', displayName: 'Me' }, { username: 'ada', displayName: 'Ada Lovelace' }];
 const ROOM_ASKED = params.get('room');
 if (![null, 'engine', 'deep'].includes(ROOM_ASKED)) throw new Error(`?room= must be engine or deep; got '${ROOM_ASKED}'`);
 const DEEP = ROOM_ASKED === 'deep';

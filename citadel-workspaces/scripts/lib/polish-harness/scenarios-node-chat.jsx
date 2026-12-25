@@ -40,9 +40,9 @@ const MESSAGES = [
   }),
 ];
 const ROSTER = [
-  { username: 'me', displayName: 'Me', online: true },
-  { username: 'ada', displayName: 'Ada Lovelace', online: true },
-  { username: 'grace', displayName: 'Grace Hopper', online: false },
+  { username: 'me', displayName: 'Me' },
+  { username: 'ada', displayName: 'Ada Lovelace' },
+  { username: 'grace', displayName: 'Grace Hopper' },
 ];
 // Everyone has read up to g3, so it shows read; g4 is seen by one of two.
 const signals = createChannelSignals();
