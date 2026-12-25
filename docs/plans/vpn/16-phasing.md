@@ -51,7 +51,8 @@ against them while A and B fill them in. F starts on day one with the pure tests
 for two shapes this list first left out, which the UI cannot be wired without: the volunteer
 settings' VPN relay bit and limits, and the workspace's advertise policy with its permission.
 Until a shape exists, its control is not mounted in the page: a switch that saves nothing is
-never shown.
+never shown. Connection records are built the same way, shapes first
+([20](20-connection-records-in-use.md), section 20.7).
 
 **The self-hosted server as an exit** ([07](07-exit.md), section 7.8: the owner's "straight to
 the server") is in this release. The lane that builds the server's list builds it next, on the

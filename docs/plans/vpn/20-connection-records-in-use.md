@@ -1,8 +1,8 @@
 # 20. Connection records: what people see, and how it is proved
 
 The rules are in [19](19-connection-records.md). This file is their surface: the member's
-controls and words, the operator's and the admin's, the notifications, the threats, the tests
-and the size.
+controls and words, the operator's and the admin's, the notifications, the threats, the tests,
+the size and the order it is built in.
 
 ## 20.1 What a member sees
 
@@ -124,3 +124,31 @@ can be made a server from its page.
 
 The client's half leans on one piece of [16](16-phasing.md): the check of a listed server before
 it is used, which is what notices that an offer changed.
+
+## 20.7 The order it is built in
+
+**First, the shapes, in one small commit.** Types with their tests and no behaviour. The lane
+that owns the frames makes it, across the pure crate, the workspace's types and the agent's
+types. From then on every lane builds against the same shapes, in parallel.
+
+| Where | What |
+|---|---|
+| The frames | `ask` with the member's choice and its number; `grant` with the outcome and that number; the new reason in `refuse`, and the two in `close`: records could not be written, and the server's setting changed |
+| The offer | the default, and the days, always stated |
+| The `Hello` bodies | the workspace's setting, to a node; whether it follows, and whether it can write, from a node; the servers that cannot write, to admins |
+| The workspace's requests | setting the default, as a request of its own; what the policy's answer says of each server |
+| The agent's types | the choice, the agreements and what is due, in the view; the two actions; the stop reason; the notice kind |
+| The exit's section | the three keys |
+
+**Then, in parallel:**
+
+- the SDK: the exit's side (recording by the grant, a changed default, a failed write) and the
+  client's (the check, and `read`'s wait);
+- the hosts: the files and the sweep; the workspace's setting, and telling the nodes; saying
+  that an exit cannot write;
+- the agent as a client: the choice and the agreements, the `ask`, the view, the notices;
+- the UI, against the view and the policy's answer. A control is mounted only once its shape
+  and its handler exist ([16](16-phasing.md), section 16.3);
+- the menu-bar app.
+
+**Last, the proof,** which needs all of them.

@@ -25,7 +25,8 @@ section 21.3 here.
 The agent's own reconnect starts when the session ends. When it restores the session, the tunnel
 is opened again with nothing asked of the person: the agent waits for the session, then for its
 connection to the exit, then asks again. It does not run out of tries while the session is still
-being reconnected.
+being reconnected. Once the session is back, an attended tunnel goes on trying to reach its exit
+for up to ten minutes, and then stops with its reason.
 
 ## 21.3 Blocking ends after ten minutes
 
@@ -54,9 +55,10 @@ run here.
   opening.
 - **If the reconnect itself gives up first,** because the server refused the session or never
   answered, the account is signed out, its tunnel stops and the internet returns, as before.
-- **With the kill switch off** there is no block, so there is no limit. Traffic goes out
-  normally from the moment the tunnel stops, as the page says, and the tunnel is opened again
-  whenever the session returns.
+- **With the kill switch off** there is no block, so the wait for the session has no limit.
+  Traffic goes out normally from the moment the tunnel stops, as the page says, and the tunnel
+  is opened again whenever the session returns. Only the try for the exit is bounded, as
+  section 21.2 says.
 
 The limit gives up protection for reachability, as the hold does when Citadel stops: after ten
 minutes a blocked machine has its internet back, unprotected, and says so.
@@ -75,6 +77,7 @@ says so at both moments: when the limit ended the block, and when the tunnel was
 | The session has ended, and the agent is reconnecting | "Reconnecting…", with "Internet is paused." where the kill switch is on, as for any heal ([10](10-ui-ux.md), section 10.4) |
 | The tunnel is back | "Connected", with nothing asked |
 | The limit passed | the state "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." with *Try again*; and a native notice, because traffic now leaves unprotected and nobody may be looking at the page: "**VPN turned off**" · "{workspace} couldn't be reached for {limit}. Blocking has ended." |
+| The session is back, and the exit is not reached in ten minutes | an attended tunnel stops, with the state that says why its server could not be reached |
 | The reconnect gave up | the account is signed out, and says why, as it does today |
 
 The limit's number comes with the settings view. It is not written into the page.

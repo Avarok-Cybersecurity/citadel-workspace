@@ -53,7 +53,7 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [17-decisions.md](17-decisions.md) | The owner's decisions, each with options, the recommendation and the outcome |
 | [18-ipv6.md](18-ipv6.md) | IPv6 as an upgrade to IPv4: a transport rule for the whole stack |
 | [19-connection-records.md](19-connection-records.md) | What an exit records of a connection, who decides, how a member's choice reaches it, where the records are |
-| [20-connection-records-in-use.md](20-connection-records-in-use.md) | The words and switches for records, the notifications, threats, tests and size |
+| [20-connection-records-in-use.md](20-connection-records-in-use.md) | The words and switches for records, the notifications, threats, tests, size and build order |
 | [21-without-the-workspace-server.md](21-without-the-workspace-server.md) | What a tunnel does when its workspace server is lost, and the ten-minute limit on blocking |
 
 ## Summary
