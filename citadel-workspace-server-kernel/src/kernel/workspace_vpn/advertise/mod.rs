@@ -8,7 +8,7 @@ use super::live::LiveMembers;
 use citadel_identity::ServerKey;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedEntry, AdvertisedList, ServerOffer, SignedAdvertisedList, VpnHelloBody,
+    AdvertisedEntry, AdvertisedList, ServerOffer, SignedAdvertisedList, Verdicts, VpnHelloBody,
 };
 use citadel_workspace_types::workspace_vpn::VpnAdvertisePolicy;
 use std::collections::HashMap;
@@ -89,22 +89,28 @@ pub fn sign(list: &AdvertisedList, key: &ServerKey) -> SignedAdvertisedList {
 
 /// The server's `Hello` to one member holding `UseVpn`: the signed list and, when the server is
 /// itself an exit, its own offer with the `SERVER` role, in one body. Any other member is told
-/// neither, and hears the server's role as off.
+/// neither, and hears the server's role as off. A node that named accounts is sent its
+/// `verdicts` whatever it holds itself (07 §7.10).
 pub fn member_hello(
     protocol: u32,
     list: Option<&SignedAdvertisedList>,
     own: Option<&ServerOffer>,
     uses_vpn: bool,
+    verdicts: Option<Verdicts>,
 ) -> Hello {
     let hello = Hello::new(protocol, Vec::new());
-    if !uses_vpn || (list.is_none() && own.is_none()) {
+    let (list, own) = match uses_vpn {
+        true => (list, own),
+        false => (None, None),
+    };
+    if list.is_none() && own.is_none() && verdicts.is_none() {
         return hello;
     }
     let body = VpnHelloBody {
         offer: own.cloned(),
         advertised: list.cloned(),
         asks: None,
-        verdicts: None,
+        verdicts,
     };
     let roles = VpnRoles {
         relay: false,

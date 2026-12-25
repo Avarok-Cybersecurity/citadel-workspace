@@ -126,11 +126,11 @@ fn only_a_member_holding_use_vpn_is_sent_the_list() {
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
         &key,
     );
-    let to_member = member_hello(1, Some(&signed), None, true);
+    let to_member = member_hello(1, Some(&signed), None, true, None);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.advertised, Some(signed.clone()));
     assert_eq!(body.offer, None);
-    let to_guest = member_hello(1, Some(&signed), None, false);
+    let to_guest = member_hello(1, Some(&signed), None, false, None);
     assert_eq!(to_guest.body(SettingId::VPN), None);
     assert_eq!(to_guest.bodies, None);
     assert!(to_member.vpn_roles().is_off() && to_guest.vpn_roles().is_off());
@@ -145,20 +145,32 @@ fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
         &key(),
     );
-    let to_member = member_hello(1, Some(&signed), Some(&own), true);
+    let to_member = member_hello(1, Some(&signed), Some(&own), true, None);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.offer, Some(own.clone()));
     assert_eq!(body.advertised, Some(signed.clone()));
     assert_eq!(to_member.vpn_roles(), EXIT);
 
-    let unlisted = member_hello(1, None, Some(&own), true);
+    let unlisted = member_hello(1, None, Some(&own), true, None);
     let body = VpnHelloBody::decode(unlisted.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!((body.offer, body.advertised), (Some(own.clone()), None));
 
-    let to_guest = member_hello(1, Some(&signed), Some(&own), false);
+    let to_guest = member_hello(1, Some(&signed), Some(&own), false, None);
     assert_eq!(to_guest.bodies, None);
     assert!(
         to_guest.vpn_roles().is_off(),
         "a guest is not told the server serves"
     );
+}
+
+/// 07 §7.10: a node that named accounts hears its verdicts, even one that does not hold `UseVpn`
+/// itself, and nothing else rides with them.
+#[test]
+fn a_node_that_asked_hears_its_verdicts_and_only_them() {
+    let verdicts = Verdicts::Each([(9, true)].into());
+    let to_node = member_hello(1, None, None, false, Some(verdicts.clone()));
+    let body = VpnHelloBody::decode(to_node.body(SettingId::VPN).unwrap()).unwrap();
+    assert_eq!(body.verdicts, Some(verdicts));
+    assert_eq!((body.offer, body.advertised, body.asks), (None, None, None));
+    assert!(to_node.vpn_roles().is_off());
 }

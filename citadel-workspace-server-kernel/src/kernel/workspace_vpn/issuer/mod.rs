@@ -8,7 +8,7 @@
 //! its own offer, in the same body as the list and to `UseVpn` holders only; its exit refuses an
 //! ask from anyone else. Otherwise its role is off.
 
-use super::advertise::{build_list, listable, member_hello, next_serial, sign, REISSUE_EVERY};
+use super::advertise::{build_list, listable, next_serial, sign, REISSUE_EVERY};
 use super::live::{LiveMembers, MemberSays};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_identity::server_id;
@@ -97,12 +97,7 @@ pub async fn issue<R: Ratchet + Send + Sync + 'static>(
         debug!(target: "citadel", "[WorkspaceVpn] no server identity: no VPN list is signed");
         return Ok(());
     };
-    let policy = kernel
-        .domain_operations
-        .backend_tx_manager
-        .workspace_vpn_policy()
-        .await?
-        .unwrap_or_else(VpnAdvertisePolicy::unchosen);
+    let policy = answer::policy(kernel).await?;
     let store = &kernel.domain_operations.backend_tx_manager;
     let advertiser = kernel.vpn_advertiser();
     let chosen = listable(&policy, &advertiser.state.lock().live);
@@ -118,21 +113,15 @@ pub async fn issue<R: Ratchet + Send + Sync + 'static>(
         let signed = sign(&list, identity.key());
         state.list = Some(signed.clone());
         state.issued_ms = Some(now_ms);
-        let lanes: Vec<(String, Arc<dyn HelloLane>)> = state
+        let lanes: Vec<(u64, String, Arc<dyn HelloLane>)> = state
             .lanes
-            .values()
-            .map(|l| (l.user_id.clone(), l.lane.clone()))
+            .iter()
+            .map(|(cid, l)| (*cid, l.user_id.clone(), l.lane.clone()))
             .collect();
         (signed, lanes)
     };
-    for (user_id, lane) in lanes {
-        let own = kernel.vpn_exit().offer();
-        let hello = member_hello(
-            protocol(),
-            Some(&signed),
-            own.as_ref(),
-            uses_vpn(kernel, &user_id).await,
-        );
+    for (cid, user_id, lane) in lanes {
+        let hello = answer::hello_to(kernel, cid, &user_id, Some(&signed), &policy).await;
         if let Err(err) = lane.resend(hello) {
             debug!(target: "citadel", "[WorkspaceVpn] list not sent to {user_id}: {err}");
         }
@@ -160,13 +149,14 @@ pub async fn open_lane<R: Ratchet + Send + Sync + 'static>(
         issue_logged(kernel).await;
     }
     let list = advertiser.state.lock().list.clone();
-    let own = kernel.vpn_exit().offer();
-    let hello = member_hello(
-        protocol(),
-        list.as_ref(),
-        own.as_ref(),
-        uses_vpn(kernel, user_id).await,
-    );
+    let policy = match answer::policy(kernel).await {
+        Ok(policy) => policy,
+        Err(err) => {
+            warn!(target: "citadel", "[WorkspaceVpn] {user_id}: the VPN policy is unreadable: {err}");
+            VpnAdvertisePolicy::unchosen()
+        }
+    };
+    let hello = answer::hello_to(kernel, cid, user_id, list.as_ref(), &policy).await;
     let lane = match channel.open_negotiation(hello) {
         Ok(lane) => lane,
         Err(why) => {
@@ -212,9 +202,21 @@ async fn watch<R: Ratchet + Send + Sync + 'static>(
         seen = count;
         let says = MemberSays::from_hello(&hello);
         debug!(target: "citadel", "[WorkspaceVpn] {cid} says {:?}, offer: {}", says.roles, says.offer.is_some());
-        let changed = advertiser.state.lock().live.heard(cid, generation, says);
+        let named = says.asks.is_some();
+        let (changed, unnamed) = {
+            let mut state = advertiser.state.lock();
+            let before = state.live.asks(cid).is_some();
+            (state.live.heard(cid, generation, says), before && !named)
+        };
         if changed || refresh_due(kernel) {
             issue_soon(kernel);
+        }
+        // Each time it names accounts, even the same ones again (07 §7.10: every five minutes),
+        // and once when it stops naming them.
+        if named || unnamed {
+            if let Err(err) = answer::answer_node(kernel, cid).await {
+                warn!(target: "citadel", "[WorkspaceVpn] {cid} was not answered: {err}");
+            }
         }
     }
     let went_offline = {
@@ -237,6 +239,7 @@ mod schedule;
 use schedule::{issue_soon, refresh_due, start_reissuing};
 pub use schedule::{may_change_use_vpn, reissue_soon};
 
+mod answer;
 mod reads;
+use reads::fingerprints;
 pub(crate) use reads::holds_use_vpn;
-use reads::{fingerprints, uses_vpn};

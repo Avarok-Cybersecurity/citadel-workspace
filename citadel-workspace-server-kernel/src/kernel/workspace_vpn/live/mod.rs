@@ -15,19 +15,22 @@ pub struct MemberSays {
     pub roles: VpnRoles,
     /// Its offer, read only from a `Hello` with the `SERVER` bit: a body without it says nothing.
     pub offer: Option<ServerOffer>,
+    /// The accounts asking to be its exit's peers (07 §7.10), as it named them.
+    pub asks: Option<Vec<u64>>,
 }
 
 impl MemberSays {
     /// Reads `hello`. A body this build cannot read is no offer.
     pub fn from_hello(hello: &Hello) -> Self {
         let roles = hello.vpn_roles();
-        let offer = roles
-            .server
-            .then(|| hello.body(SettingId::VPN))
-            .flatten()
-            .and_then(|body| VpnHelloBody::decode(body).ok())
-            .and_then(|body| body.offer);
-        Self { roles, offer }
+        let body = hello
+            .body(SettingId::VPN)
+            .and_then(|body| VpnHelloBody::decode(body).ok());
+        let (offer, asks) = match body {
+            Some(body) => (body.offer.filter(|_| roles.server), body.asks),
+            None => (None, None),
+        };
+        Self { roles, offer, asks }
     }
 
     fn serves(&self) -> Option<&ServerOffer> {
@@ -90,6 +93,12 @@ impl LiveMembers {
             }
             _ => false,
         }
+    }
+
+    /// The accounts `cid` last named, while its lane is open.
+    pub fn asks(&self, cid: u64) -> Option<&[u64]> {
+        let entry = self.entries.get(&cid).filter(|e| e.online)?;
+        entry.says.asks.as_deref()
     }
 
     /// The offer of `cid` while its lane is open and its `Hello` says `server`.
