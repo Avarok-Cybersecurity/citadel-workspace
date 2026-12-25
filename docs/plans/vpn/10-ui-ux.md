@@ -28,7 +28,8 @@ pill, the recovery notice for errors.
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
 | *Bypass the VPN* | *Local network*, a switch, on; the person's own entries; a field to add one | "Everything goes through the VPN except what is listed here." Shown with "All traffic". The rows, previews, warnings and refusals are in [23](23-bypass-list-in-use.md), section 23.1 |
 | *Protection* | | |
-| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two cases with one number: the helper's hold when Citadel stops, and the limit on blocking when the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3) |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two cases with one number: the helper's hold when Citadel stops, and the limit on blocking when the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3). With "All traffic", and only then, a second line follows, in the approved words: "If only the VPN server can't be reached, blocking stays on until the VPN is back or you turn it off." |
+| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, nothing is sent to the networks above until it is back. Everything else keeps working. It is not protected in this mode, and neither is looking up names." The ten-minute sentence follows it; the sentence about the VPN server alone does not. The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
 | Connection records | a select: *Each server's setting* / *On for me* / *Off for me* | the member's own choice, which comes before any server's default. Its words, and what happens when it changes while connected, are in [20](20-connection-records-in-use.md), section 20.1 |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
@@ -72,18 +73,30 @@ already uses.
 | Changing server | Reconnecting… | "{server} stopped. Trying {next}." | Turn VPN off |
 | Blocked | Blocked | "Internet is blocked until the VPN reconnects." | Turn VPN off · Pause for 5 minutes |
 | Paused | Paused 4:12 | "VPN and blocking are paused." | Resume now |
-| The server left the list | Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
+| The server left the list | Blocked, or Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
 | Access removed | Blocked | "{workspace} no longer gives your role VPN access." Reconnecting would not help, so nothing is retried | Turn VPN off |
 | The server could not check access | Reconnecting… | "{server} could not check your access right now." | Turn VPN off |
 | The server could not write its records | Blocked | "{server} couldn't write its connection records, so it ended your connection." Nothing is retried: the server refuses until it can write again. Under *Automatic* the next server is tried ([19](19-connection-records.md), section 19.8) | Turn records off for me · Choose another · Turn VPN off |
 | The workspace could not be reached | Off | "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." The limit's number comes with the view ([21](21-without-the-workspace-server.md), section 21.3) | Try again |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
-| No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
-| The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| No datagram path | Blocked, or Off | "This network blocks the kind of connection the VPN needs." | Try again |
+| Only a path that cannot carry VPN is left | Reconnecting… | "Only a relay reaches {server} right now, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first. It is a wait, not a refusal: VPN resumes by itself when a path that carries it stands | Choose another · Turn VPN off |
 | The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." Said of a third party's relay and of a volunteer who does not relay VPN alike. The connection is making its route again on one that can, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
 | The pinned relay cannot carry VPN | Reconnecting… | "{relay} does not carry VPN, and Path is set to go through it." Nothing is moved off a path the person pinned; VPN resumes if {relay} starts carrying it | Switch to Automatic · Turn VPN off |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
+| The first start failed | Off | the reason, then "The VPN is off. You are not protected." Nothing is blocked: no rules were in force yet | Try again |
+
+**A tunnel that stopped is blocked, not off.** With the kill switch on, once a tunnel's rules
+were in force, no state above in which the tunnel is not carrying shows *Off*. One that is
+tried again by itself shows *Reconnecting…*. One that needs the person shows *Blocked*, and
+the menu bar panel says "VPN stopped. Blocking internet", or "Blocking your chosen networks"
+with "Only these networks". Each sentence ends "Internet is blocked.", and *Turn VPN off* and
+*Pause for 5 minutes* stand beside the state's own action.
+*Off* is shown only when the person turned
+the VPN off, when the kill switch is off, when the first start failed, and when the ten-minute
+limit ended the block. That last one also raises a native notice
+([24](24-when-blocking-lifts.md)).
 
 **Every action has a request behind it, or it is not shown.**
 

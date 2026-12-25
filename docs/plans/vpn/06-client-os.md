@@ -112,11 +112,16 @@ Two different things, and only the second is a setting.
   Bypassed IPv6 is allowed first, so the refusal does not take the local network with it;
 - that also covers browsers' WebRTC, which otherwise can send from the physical interface.
 
-**When the tunnel ends without the user turning it off (the kill switch, on by default):**
+**When the tunnel stops carrying and the person did not turn it off (the kill switch, on by
+default):**
 
-- the same rules stay; traffic waits; the UI says "Blocked until the VPN reconnects" with two
-  actions, "Turn VPN off" and "Pause for 5 minutes";
-- with the kill switch off, the rules and routes are removed and traffic flows normally.
+- the same rules stay and traffic waits. Three things lift the block and nothing else does:
+  the person turns the VPN off, the person pauses it for five minutes, or the ten-minute limit
+  passes. Every other ending keeps it and says why. The whole rule is in
+  [24](24-when-blocking-lifts.md);
+- with the kill switch off, the rules and routes are removed and traffic flows normally;
+- a first start that fails blocks nothing: the block begins when a tunnel's rules are first in
+  force.
 
 A change of server, a new `Plan` and a restart of the tunnel that fails are all "the tunnel ended
 without the user turning it off". With the kill switch on, the helper passes through the hold for
@@ -132,9 +137,9 @@ addresses; on macOS by those addresses.
 
 | What dies | What happens |
 |---|---|
-| The agent | the helper sees the socket close, and applies the kill-switch choice: hold, or restore |
-| The helper | the OS restarts it; on start it reads its journal and either re-applies or restores, by the same choice |
-| The machine | routes died with the device, and the firewall rules were never persistent; on start the helper re-applies the hold or restores, by the journal, and DNS is put back before anything else |
+| The agent | the helper sees the socket close. With the kill switch on it holds, for ten minutes at most; with it off it restores. Only an unattended machine can choose to restore with the kill switch on ([24](24-when-blocking-lifts.md), section 24.5) |
+| The helper | the OS restarts it; on start it reads its journal. A block is put back for the whole ten minutes, whatever was chosen, or for the time left of a clock that was running; anything else is restored |
+| The machine | routes died with the device, and the firewall rules were never persistent; on start the helper does the same, by the journal, and DNS is put back before anything else |
 | A half-applied `Plan` | each step was journalled first, so restore undoes exactly the steps taken, newest first |
 
 The journal is one small file owned by root, written with a rename. A test kills the helper

@@ -57,6 +57,7 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [21-without-the-workspace-server.md](21-without-the-workspace-server.md) | What a tunnel does when its workspace server is lost, and the ten-minute limit on blocking |
 | [22-bypass-list.md](22-bypass-list.md) | What goes outside the VPN: the bypass list, its built-in *Local network* entry, what a person may add, what wins over it, where bypassed traffic goes |
 | [23-bypass-list-in-use.md](23-bypass-list-in-use.md) | The page and its words for the list, an unattended node's keys, what no exit forwards, sizes |
+| [24-when-blocking-lifts.md](24-when-blocking-lifts.md) | The kill switch's whole rule: the three things that lift a block, what every other ending does, an unattended machine's keys, the two proofs before release |
 
 ## Summary
 
@@ -137,6 +138,8 @@ The owner added directions during planning, and decisions after it. All are fold
 - a block held because the workspace cannot be reached ends after ten minutes
   ([21](21-without-the-workspace-server.md));
 - everything goes through the VPN except a bypass list, whose built-in entry is the local
-  network ([22](22-bypass-list.md)).
+  network ([22](22-bypass-list.md));
+- with the kill switch on, only the person, a pause and the ten-minute limit lift a block
+  ([24](24-when-blocking-lifts.md)).
 
 What that removed from earlier drafts is listed at the end of [02-pipelines.md](02-pipelines.md).

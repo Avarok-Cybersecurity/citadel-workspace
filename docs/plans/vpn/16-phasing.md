@@ -102,7 +102,10 @@ open, each with its owner:
   ([03](03-roles-and-capabilities.md), section 3.1). The lane that owns the agent's `Hello`.
 - A limit on blocking when the workspace cannot be reached
   ([21](21-without-the-workspace-server.md), section 21.3). The plan had the block last as long
-  as the reconnect, which can be an hour. The lane that builds the server as an exit.
+  as the reconnect, which has no ten-minute bound. The lane that builds the server as an exit.
+- What lifts a block ([24](24-when-blocking-lifts.md)). The plan let several endings of a
+  tunnel turn the VPN off, which lifted the block for reasons nobody chose. The same lane
+  writes the one function; the helper lane the hold.
 
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
@@ -126,6 +129,12 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
 10. Before the hosted server's build turns the feature on: its advertised list is refreshed
     before it expires when no member connects or speaks for a day, by something its host really
     fires.
+11. The kill switch proved in CI with everything through the VPN: no ending of a tunnel leaks,
+    and only the person, a pause and the limit lift the block
+    ([24](24-when-blocking-lifts.md), section 24.7).
+12. The run on a real desktop of that section done and recorded, on a machine the owner agreed
+    to: a real sleep and wake, a real change of network, the first-run approval. No automated
+    test covers those three.
 
 Item 10 is in this release, with the lane that builds the server's list unless the lead moves
 it: the hosted server's build turns the feature on for advertising, as [09](09-build-flag.md)

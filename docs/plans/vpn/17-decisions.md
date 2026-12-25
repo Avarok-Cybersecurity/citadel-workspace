@@ -103,6 +103,13 @@ when the tunnel drops without being asked to.
   **Recommended:** a VPN that quietly stops protecting is the failure people do not forgive.
 - B. Off. Traffic continues unprotected, with a notice.
 
+**Further, 2026-12-25: what lifts a block.** With the kill switch on, three things only: the
+person turns the VPN off, the person pauses it for five minutes, or the ten-minute limit
+passes. Every other ending keeps blocking and says why ([24](24-when-blocking-lifts.md)).
+Decided by the owner the same day: while the workspace can be reached and only the VPN server
+cannot, blocking has no time limit. Still open, with the owner: what signing out or removing
+the account does with the VPN on.
+
 ## 8. May VPN traffic use our TURN relays when nothing else connects?
 
 On a network that blocks UDP, a relay over TLS is the path that exists today. It uses our
