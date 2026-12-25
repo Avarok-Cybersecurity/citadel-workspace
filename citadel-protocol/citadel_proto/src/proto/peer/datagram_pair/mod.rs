@@ -14,3 +14,4 @@ pub mod attach;
 pub mod lifetime;
 pub mod policy;
 pub mod probe;
+pub mod shell;
