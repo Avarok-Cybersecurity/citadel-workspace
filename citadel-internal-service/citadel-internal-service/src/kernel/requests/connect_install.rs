@@ -9,7 +9,6 @@ use crate::kernel::sign_in::{self as pq_sign_in, SessionSignIn};
 use crate::kernel::{create_client_server_remote, CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{ConnectFailure, InternalServiceResponse};
-use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::{
     CitadelClientServerConnection, Ratchet, ResumeCredential, RevfsKey, SecBuffer, SessionScope,
 };
@@ -70,8 +69,9 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let cid = conn_success.cid;
     let resumes_under = conn_success.server_id;
     let server_policy = conn_success.path_policy.clone();
-    // Says no roles: a new session's are those its account chose, given once read.
-    let (sink, stream, handle, server_hello) = match pq_sign_in::open(conn_success, VpnRoles::OFF) {
+    // Says nothing: a new session says what its account chose, given once read.
+    let says = crate::kernel::negotiation::Says::default();
+    let (sink, stream, handle, server_hello) = match pq_sign_in::open(conn_success, &says) {
         Ok(opened) => opened,
         Err(err) => {
             return Installed::Refused(failure(cid, request_id, err.into_string()));

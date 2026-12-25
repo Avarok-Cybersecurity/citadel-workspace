@@ -14,9 +14,11 @@ use citadel_sdk::prelude::{default_session_security_settings, Ratchet, SecBuffer
 use std::sync::Arc;
 
 use super::startup::{Role, Startup};
+use crate::kernel::negotiation::ExitSays;
 use crate::kernel::CitadelWorkspaceService;
 use answer::{answer, Acceptance};
 use route::Route;
+use std::collections::BTreeSet;
 
 /// A start-up file and the password its `password_file` held, read by the binary.
 pub struct UnattendedVpn {
@@ -32,20 +34,30 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     }
 }
 
-/// Whether session `cid` is the unattended exit's: the one session that says the server role.
-pub(crate) fn runs_exit<T: IOInterface + Sync, R: Ratchet>(
+/// Says `exit`, or that none runs, on session `me`'s lanes.
+#[cfg(target_os = "linux")]
+fn say_exit<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
-    cid: u64,
-) -> bool {
-    let Some(unattended) = &this.vpn_startup else {
-        return false;
-    };
-    matches!(unattended.startup.role, Role::Exit(_))
-        && this
-            .server_connection_map
-            .read()
-            .get(&cid)
-            .is_some_and(|conn| conn.username == unattended.startup.account.username)
+    me: u64,
+    exit: Option<ExitSays>,
+) {
+    if let Some(conn) = this.server_connection_map.write().get_mut(&me) {
+        conn.hellos.set_exit(exit);
+    }
+}
+
+/// The running exit's users are now `users`: said again to each peer this changes.
+fn say_users<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    me: u64,
+    users: &BTreeSet<u64>,
+) {
+    if let Some(conn) = this.server_connection_map.write().get_mut(&me) {
+        if let Some(exit) = conn.hellos.says().exit.clone() {
+            let users = users.clone();
+            conn.hellos.set_exit(Some(ExitSays { users, ..exit }));
+        }
+    }
 }
 
 /// Called as the agent starts.
@@ -94,11 +106,17 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         Role::Exit(exit) => serve_exit(this, me, exit.clone(), accepted.clone())?,
         Role::RelayOnly => {}
     }
+    let mut users = accepted.lock().cids().clone();
     loop {
         let Some(note) = route.next().await else {
             return Err("the agent dropped the account's route".into());
         };
         let reply = answer(&note, me, &mut accepted.lock(), settings);
+        let now = accepted.lock().cids().clone();
+        if now != users {
+            say_users(this, me, &now);
+            users = now;
+        }
         if let Some(reply) = reply {
             route.tell(reply).await;
         }
@@ -120,6 +138,10 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
         let conn = sessions.get(&me).ok_or("the session ended as it began")?;
         conn.vpn_taps.clone()
     };
+    let users = accepted.lock().cids().clone();
+    let offer = exit.offer(citadel_sdk::vpn::citadel_vpn::Audience::Named);
+    say_exit(this, me, Some(ExitSays { offer, users }));
+    let this = this.clone();
     drop(crate::rt::spawn(async move {
         match exit::serve(&exit, taps, accepted, port).await {
             Ok(ended) => {
@@ -129,6 +151,7 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
                 log::error!(target: "citadel", "[VPN] unattended: the exit did not start: {why}")
             }
         }
+        say_exit(&this, me, None);
     }));
     Ok(())
 }

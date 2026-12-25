@@ -25,6 +25,11 @@ impl Acceptance {
     pub(super) fn accepts(&self, cid: u64) -> bool {
         self.cids.contains(&cid)
     }
+
+    /// The accounts accepted so far.
+    pub(super) fn cids(&self) -> &BTreeSet<u64> {
+        &self.cids
+    }
 }
 
 use citadel_internal_service_types::{
