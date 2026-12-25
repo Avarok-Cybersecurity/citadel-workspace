@@ -22,7 +22,9 @@ pub(crate) type Unattended = std::convert::Infallible;
 /// The file at `path`, its password read, or why the agent cannot start with it.
 #[cfg(feature = "vpn")]
 pub(crate) fn read(path: &Path) -> Result<Unattended, Box<dyn Error>> {
-    use citadel_internal_service::vpn_startup::{parse, password, password_file_is_private, Role};
+    use citadel_internal_service::vpn_startup::{
+        parse, password, password_file_is_private, MachineExit, Role,
+    };
     use citadel_sdk::prelude::SecBuffer;
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("the VPN start-up file {}: {e}", path.display()))?;
@@ -34,7 +36,11 @@ pub(crate) fn read(path: &Path) -> Result<Unattended, Box<dyn Error>> {
     owners_alone(secret, password_file_is_private)?;
     let contents = std::fs::read(secret)?;
     let password = SecBuffer::from(password(&contents)?);
-    Ok(Unattended { startup, password })
+    Ok(Unattended {
+        startup,
+        password,
+        egress: std::sync::Arc::new(MachineExit),
+    })
 }
 
 #[cfg(all(feature = "vpn", unix))]

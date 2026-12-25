@@ -15,7 +15,9 @@ license.workspace = true
 ci-first-party-root = []
 # VPN (docs/plans/vpn/09-build-flag.md): reads members' VPN roles on their client-server lanes and
 # sends them the signed advertised list (vpn/03 §3.4). Off: no lane is opened, nothing is listed.
-vpn = ["citadel_sdk/vpn", "citadel-identity/vpn", "dep:citadel_proto"]
+# The agent's two are its tests' alone (a dev-dependency): an unattended exit against this server
+# (vpn_workspace_exit_end_to_end.rs) and the hook that hands a test a session's VPN ends.
+vpn = ["citadel_sdk/vpn", "citadel-identity/vpn", "dep:citadel_proto", "citadel-internal-service/vpn", "citadel-internal-service/test-seams"]
 
 [[bin]]
 name = "citadel-workspace-server-kernel"

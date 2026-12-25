@@ -16,6 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use crate::production_config::{
+    server_config_toml, shipped_ended_pairs_toml, shipped_mailbox_toml, shipped_wake_toml,
+};
+
 /// `kernel.toml`'s required `stun_servers`, as the SDK's loopback test list: the tests build the
 /// SDK with `localhost-testing`, under which no STUN server is ever contacted.
 pub fn test_stun_servers_toml() -> String {
@@ -64,34 +68,6 @@ macro_rules! test_user {
 }
 
 pub const TEST_CANONICAL_DOMAIN: &str = test_domain!();
-
-/// The shipped kernel.toml's `[mailbox]` table, alone, as TOML.
-pub fn shipped_mailbox_toml() -> String {
-    shipped_table_toml("mailbox")
-}
-
-/// The shipped kernel.toml's `[ended_pairs]` table, alone, as TOML: the server refuses to start
-/// without one.
-pub fn shipped_ended_pairs_toml() -> String {
-    shipped_table_toml("ended_pairs")
-}
-
-/// The shipped kernel.toml's `[wake]` table, alone, as TOML: the server refuses to start without
-/// one.
-pub fn shipped_wake_toml() -> String {
-    shipped_table_toml("wake")
-}
-
-fn shipped_table_toml(table: &str) -> String {
-    let shipped: toml::Value = toml::from_str(include_str!(
-        "../../../../docker/workspace-server/kernel.toml"
-    ))
-    .expect("the shipped kernel.toml parses");
-    let mut only = toml::map::Map::new();
-    only.insert(table.into(), shipped[table].clone());
-    toml::to_string(&toml::Value::Table(only))
-        .unwrap_or_else(|e| panic!("[{table}] serialises: {e}"))
-}
 
 /// `[identity]` for a test server: the test domain, no former ones, discovery by a pinned key,
 /// its key seed in `dir` made the way an operator makes one (`--init-server-key`). Names are
@@ -210,19 +186,8 @@ async fn start_native_server_on(
         std::env::var("WORKSPACE_BIND_ADDR").is_err(),
         "WORKSPACE_BIND_ADDR is set; the server would bind it instead of the test's port"
     );
-    // The shipped `[documents]` limits, after `extra_toml`: a table takes every key after it.
-    let config: ServerConfig = toml::from_str(&format!(
-        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
-        test_stun_servers_toml(),
-        shipped_mailbox_toml(),
-        shipped_ended_pairs_toml(),
-        shipped_wake_toml(),
-        crate::documents_test_utils::shipped_documents_section(),
-        test_path_policy_toml(),
-        TEST_ADVERTISE_TOML,
-        identity
-    ))
-    .expect("config");
+    let config: ServerConfig =
+        toml::from_str(&server_config_toml(addr, tail, identity)).expect("config");
     tokio::spawn(async move {
         let result = match site_verify {
             Some(site_verify) => {

@@ -9,18 +9,13 @@
 
 #[cfg(all(test, feature = "vpn"))]
 mod tests {
-    use crate::common::node_settings::TestNode;
-    use crate::common::{
-        get_free_port, open_localhost_connection, server_info_skip_cert_verification, setup_log,
-        test_launcher, test_stun_servers, test_tenant_hosts, test_transfers, TestService,
-        TEST_SERVER_CERTIFICATE,
-    };
+    use crate::common::stored_agent::{register_from_store, stored_agent as agent};
+    use crate::common::{server_info_skip_cert_verification, setup_log, TestService};
     use bytes::BytesMut;
     use citadel_internal_service::vpn_startup::{
-        Account, ClientRole, Peers, Role, Startup, UnattendedVpn,
+        Account, ClientRole, MachineExit, Peers, Role, Startup, UnattendedVpn,
     };
     use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-    use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
     use citadel_sdk::prelude::*;
     use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
     use citadel_sdk::vpn::Packet;
@@ -39,73 +34,12 @@ mod tests {
         SecBuffer::from(format!("secret of {username}").into_bytes())
     }
 
-    /// An agent on its own filesystem store at `store`, configured by `configure`.
-    async fn agent(
-        store: &Path,
-        configure: impl FnOnce(TestService) -> TestService,
-    ) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
-        let addr: SocketAddr = format!("127.0.0.1:{}", get_free_port()).parse()?;
-        let service = configure(
-            TestService::new_tcp(
-                addr,
-                citadel_internal_service::SERVER_RECONNECT,
-                test_transfers(),
-                test_launcher(),
-                TEST_SERVER_CERTIFICATE,
-                test_tenant_hosts(),
-            )
-            .await?,
-        );
-        let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
-        let node = test_stun_servers()
-            .apply(&mut NodeBuilder::default())
-            .with_direct_path(DirectPathPolicy::CONSERVATIVE)
-            .with_backend(backend.clone())
-            .with_node_type(NodeType::Peer)
-            .with_insecure_skip_cert_verification()
-            // The same vault across the restart: the account registered first opens after.
-            .as_restartable_test_agent(&service, &backend)
-            .build(service.clone())?;
-        let running = tokio::task::spawn(async move {
-            let _ended = node.await;
-        });
-        tokio::time::sleep(Duration::from_millis(1000)).await;
-        Ok((addr, service, running))
-    }
-
-    /// `username` registered from an agent on `store`, which then stops: the account is the
-    /// store's, as an installed agent's is.
     async fn register(
         store: &Path,
         server: SocketAddr,
         username: &str,
     ) -> Result<(), Box<dyn Error>> {
-        let (addr, _service, running) = agent(store, |service| service).await?;
-        let (tx, mut rx) = open_localhost_connection(addr).await?;
-        tx.send(InternalServiceRequest::Register {
-            request_id: Uuid::new_v4(),
-            server_addr: server.to_string(),
-            full_name: username.to_string(),
-            username: username.to_string(),
-            proposed_password: password(username),
-            session_security_settings: default_session_security_settings(),
-            connect_after_register: false,
-            server_password: None,
-            admission_token: None,
-            resume_lifetime_s: None,
-        })?;
-        loop {
-            match tokio::time::timeout(WAIT, rx.recv())
-                .await?
-                .ok_or("closed")?
-            {
-                InternalServiceResponse::RegisterSuccess(_) => break,
-                InternalServiceResponse::ServiceConnectionAccepted(_) => {}
-                other => return Err(format!("{username} was not registered: {other:?}").into()),
-            }
-        }
-        running.abort();
-        Ok(())
+        register_from_store(store, server, username, password(username)).await
     }
 
     fn startup(
@@ -127,6 +61,7 @@ mod tests {
         UnattendedVpn {
             startup,
             password: password(username),
+            egress: std::sync::Arc::new(MachineExit),
         }
     }
 

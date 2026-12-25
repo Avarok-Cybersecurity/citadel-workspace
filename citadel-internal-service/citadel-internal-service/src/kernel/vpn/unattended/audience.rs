@@ -32,7 +32,6 @@ pub(super) fn now_ms() -> u64 {
 }
 
 impl Who {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(super) fn audience(&self) -> Audience {
         match self {
             Self::Named(_) => Audience::Named,
@@ -41,7 +40,6 @@ impl Who {
     }
 
     /// Whether `cid` is served now.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(super) fn serves(&self, cid: u64, now_ms: u64) -> bool {
         match self {
             Self::Named(accepted) => accepted.accepts(cid),

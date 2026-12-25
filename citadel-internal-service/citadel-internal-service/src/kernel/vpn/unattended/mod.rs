@@ -4,8 +4,7 @@
 mod answer;
 mod audience;
 mod choices;
-#[cfg(unix)]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod egress;
 mod exit;
 mod follow;
 mod held;
@@ -27,10 +26,14 @@ use parking_lot::Mutex;
 use route::Route;
 use served::Served;
 
-/// A start-up file and the password its `password_file` held, read by the binary.
+pub use egress::{ExitClient, ExitEgress, MachineExit, ReadyExit};
+
+/// A start-up file, the password its `password_file` held, and where an exit's traffic leaves,
+/// each given by the binary.
 pub struct UnattendedVpn {
     pub startup: Startup,
     pub password: SecBuffer,
+    pub egress: Arc<dyn ExitEgress>,
 }
 
 impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
@@ -42,7 +45,6 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
 }
 
 /// Says `exit`, or that none runs, on session `me`'s lanes.
-#[cfg(target_os = "linux")]
 fn say_exit<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     me: u64,
@@ -123,7 +125,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         Role::Exit(exit) => serve_exit(
             this,
             me,
-            exit.clone(),
+            (exit.clone(), unattended.egress.as_ref()),
             who.clone(),
             (served.clone(), rejoined),
         )?,
@@ -132,17 +134,15 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
     follow::follow(this, (me, settings), &mut route, &who, &served).await
 }
 
-/// The exit, served until its egress ends; the reason is logged.
-#[cfg(target_os = "linux")]
+/// The exit, served through `egress` until it ends; the reason is logged.
 fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     me: u64,
-    exit: super::startup::ExitRole,
+    (exit, egress): (super::startup::ExitRole, &dyn ExitEgress),
     who: Arc<Mutex<Who>>,
     clients: (Served, tokio::sync::mpsc::UnboundedReceiver<served::Client>),
 ) -> Result<(), String> {
-    let port = citadel_sdk::vpn::os::NftEgress::new(exit.nft.clone())
-        .map_err(|why| format!("{}: {why}", exit.nft.display()))?;
+    let ready = egress.ready(&exit)?;
     let taps = {
         let sessions = this.server_connection_map.read();
         let conn = sessions.get(&me).ok_or("the session ended as it began")?;
@@ -157,7 +157,7 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
     let serves = move |peer| who.lock().serves(peer, now_ms());
     let this = this.clone();
     drop(crate::rt::spawn(async move {
-        match exit::serve(&exit, audience, taps, clients, serves, port).await {
+        match exit::serve(audience, taps, clients, serves, ready).await {
             Ok(ended) => {
                 log::error!(target: "citadel", "[VPN] unattended: the exit ended: {ended:?}")
             }
@@ -168,16 +168,4 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
         say_exit(&this, me, None);
     }));
     Ok(())
-}
-
-/// An exit runs on Linux only; the binary refuses the file elsewhere.
-#[cfg(not(target_os = "linux"))]
-fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
-    _this: &CitadelWorkspaceService<T, R>,
-    _me: u64,
-    _exit: super::startup::ExitRole,
-    _who: Arc<Mutex<Who>>,
-    _clients: (Served, tokio::sync::mpsc::UnboundedReceiver<served::Client>),
-) -> Result<(), String> {
-    Err("an exit runs on Linux only".into())
 }
