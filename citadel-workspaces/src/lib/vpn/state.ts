@@ -1,14 +1,28 @@
 /**
  * The switch row's state line (10 §10.4): one pill, one sentence, the actions it offers. Pure.
  *
- * Only actions a request carries are listed: Turn VPN off and Cancel save `enabled: false`, Try
- * again saves `enabled: true` on the person's click, Choose another opens the server select.
- * Pause, Resume, Continue and the helper's step have no request yet, so no state offers them.
+ * Each action is one request: Turn VPN off and Cancel save `enabled: false`, Try again saves
+ * `enabled: true` on the person's click, Choose another opens the server select; Pause, Resume,
+ * Continue and Open System Settings are the agent's `VpnAct` (agentActionFor).
  */
-import type { VpnOfferedServer, VpnState, VpnStatus } from 'citadel-internal-service-wasm-client';
+import type { VpnAction, VpnOfferedServer, VpnState, VpnStatus } from 'citadel-internal-service-wasm-client';
 import { STATE_COPY, STOP_COPY, VPN_COPY } from './copy';
 
-export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again';
+export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again' | 'pause' | 'resume' | 'continue' | 'open-system-settings';
+
+/** 10 §10.4's "Pause for 5 minutes". */
+export const PAUSE_SECONDS: number = 300;
+
+/** The agent action a row action sends; null for one that is a settings change or a focus. */
+export function agentActionFor(action: StateAction): VpnAction | null {
+  switch (action) {
+    case 'pause': return { Pause: { seconds: PAUSE_SECONDS } };
+    case 'resume': return 'Resume';
+    case 'continue': return 'ContinueDespiteOverlap';
+    case 'open-system-settings': return 'PrepareHelper';
+    case 'turn-off': case 'cancel': case 'try-again': case 'choose-another': return null;
+  }
+}
 export type StateTone = 'neutral' | 'good' | 'warn' | 'bad';
 
 export interface StateLine {
@@ -56,7 +70,7 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
       return line(STATE_COPY.reconnecting, 'warn', capital(STATE_COPY.changing(server, serverLabel(offered, state.ChangingServer.next))), ['turn-off']);
     }
     if ('Paused' in state) {
-      return line(STATE_COPY.paused(clock(Math.ceil((ms(state.Paused.until_ms) - ctx.nowMs) / 1000))), 'warn', STATE_COPY.pausedWhy);
+      return line(STATE_COPY.paused(clock(Math.ceil((ms(state.Paused.until_ms) - ctx.nowMs) / 1000))), 'warn', STATE_COPY.pausedWhy, ['resume']);
     }
     const why: string = capital(STOP_COPY[state.Stopped](server, ctx.workspace));
     const retry: boolean = state.Stopped === 'NoDatagramPath' || state.Stopped === 'PathTooNarrow';
@@ -64,12 +78,12 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
   }
   switch (state) {
     case 'Off': return line(null, 'neutral', null);
-    case 'WaitingForPermission': return line(STATE_COPY.waiting, 'warn', STATE_COPY.waitingPermission, ['cancel']);
+    case 'WaitingForPermission': return line(STATE_COPY.waiting, 'warn', STATE_COPY.waitingPermission, ['open-system-settings']);
     case 'Connecting': return line(STATE_COPY.connecting, 'neutral', STATE_COPY.connectingTo(server), ['cancel']);
     case 'Connected': return line(STATE_COPY.connected, 'good', STATE_COPY.through(server, status.rtt_ms));
-    case 'Blocked': return line(STATE_COPY.blocked, 'bad', STATE_COPY.blockedWhy, ['turn-off']);
+    case 'Blocked': return line(STATE_COPY.blocked, 'bad', STATE_COPY.blockedWhy, ['turn-off', 'pause']);
     case 'Limited': return line(STATE_COPY.limited, 'bad', STATE_COPY.limitedWhy(server), ['choose-another']);
-    case 'NetworkNeedsSignIn': return line(STATE_COPY.waiting, 'warn', STATE_COPY.signIn, ['turn-off']);
-    case 'AddressOverlap': return line(null, 'warn', capital(STATE_COPY.overlap(server)), ['cancel']);
+    case 'NetworkNeedsSignIn': return line(STATE_COPY.waiting, 'warn', STATE_COPY.signIn, ['pause']);
+    case 'AddressOverlap': return line(null, 'warn', capital(STATE_COPY.overlap(server)), ['continue', 'cancel']);
   }
 }

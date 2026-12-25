@@ -1,10 +1,11 @@
 /**
- * The agent's side of GetVpnSettings and SetVpnSettings, for the section's tests: every request is
- * recorded and answered as the agent would, with the generated VpnView shape. The real request,
+ * The agent's side of GetVpnSettings, SetVpnSettings and VpnAct, for the section's tests: every
+ * request is recorded and answered as the agent would, with the generated VpnView shape. An act
+ * records what the agent records: consent to the workspace or a person, a new server allowed. The real request,
  * response and notification code runs; only the socket is replaced (registerConversationSender is
  * the seam the app itself installs).
  */
-import type { VpnFailureReason, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
+import type { VpnAction, VpnFailureReason, VpnOfferedServer, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
 import { act } from '@testing-library/react';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -19,6 +20,17 @@ export interface FakeVpnAgent {
   refuseSets?: VpnFailureReason;
   /** What a Set answers with, from the settings it was given; by default the view with them held. */
   onSet?: (settings: VpnSettings, held: VpnView) => VpnView;
+  refuseActs?: VpnFailureReason;
+}
+
+/** What the agent records for an act; the tunnel actions (pause, resume, ...) change nothing here. */
+function recorded(action: VpnAction, held: VpnView): VpnView {
+  const each = (change: (s: VpnOfferedServer) => VpnOfferedServer): VpnView => ({ ...held, offered: held.offered.map(change) });
+  if (action === 'AgreeWorkspace') return { ...held, workspace_agreed: true };
+  if (typeof action !== 'object') return held;
+  if ('AgreePerson' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AgreePerson.cid ? { ...s, agreed: true } : s));
+  if ('AcknowledgeNewServer' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AcknowledgeNewServer.cid ? { ...s, new_since_agreed: false } : s));
+  return held;
 }
 
 export function fakeVpnAgent(opts: FakeVpnAgent): Asked {
@@ -31,6 +43,9 @@ export function fakeVpnAgent(opts: FakeVpnAgent): Asked {
     let answer: Record<string, unknown>;
     if (variant === 'GetVpnSettings') {
       answer = opts.refuseReads !== undefined ? refuse(opts.refuseReads) : { VpnSettings: { ...held, request_id: body.request_id } };
+    } else if (variant === 'VpnAct') {
+      held = opts.refuseActs !== undefined ? held : recorded(body.action as VpnAction, held);
+      answer = opts.refuseActs !== undefined ? refuse(opts.refuseActs) : { VpnSettings: { ...held, request_id: body.request_id } };
     } else if (opts.refuseSets !== undefined) {
       answer = refuse(opts.refuseSets);
     } else {
@@ -46,6 +61,11 @@ export function fakeVpnAgent(opts: FakeVpnAgent): Asked {
 /** The settings the last SetVpnSettings carried. */
 export function lastSet(asked: Asked): VpnSettings | undefined {
   return asked.filter(([v]: [string, Record<string, unknown>]): boolean => v === 'SetVpnSettings').at(-1)?.[1].settings as VpnSettings | undefined;
+}
+
+/** The actions every VpnAct carried, in order. */
+export function acts(asked: Asked): VpnAction[] {
+  return asked.filter(([v]: [string, Record<string, unknown>]): boolean => v === 'VpnAct').map(([, body]: [string, Record<string, unknown>]): VpnAction => body.action as VpnAction);
 }
 
 /** The agent tells every window of the session that the tunnel changed. */

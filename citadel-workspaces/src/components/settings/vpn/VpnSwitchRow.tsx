@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { VpnView } from 'citadel-internal-service-wasm-client';
+import type { VpnAction, VpnView } from 'citadel-internal-service-wasm-client';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ import { settingsPath } from '@/lib/settings/sections';
 import type { TopologyGraph } from '@/lib/network-path/model';
 import { whyBlocked, type Blocked } from '@/lib/vpn/availability';
 import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from '@/lib/vpn/copy';
-import { describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
+import { agentActionFor, describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
 import { relayName } from '@/lib/vpn/path';
 import { SETTING_BLOCK } from '../setting-row';
 import type { VpnHeld } from './use-vpn';
@@ -30,6 +30,7 @@ interface Props {
   graph: TopologyGraph | null;
   onEnabled: (enabled: boolean) => void;
   onChooseAnother: () => void;
+  onAct: (action: VpnAction) => void;
 }
 
 const TONE: Readonly<Record<StateTone, string>> = {
@@ -51,20 +52,28 @@ function useNow(ticking: boolean): number {
   return ticking ? now : Date.now();
 }
 
-function BlockedLine({ blocked }: { blocked: Blocked }): JSX.Element {
+function BlockedLine({ blocked, busy, onAct }: { blocked: Blocked; busy: boolean; onAct: (action: VpnAction) => void }): JSX.Element {
   return (
     <div className="space-y-[2px]" data-testid="vpn-blocked">
       <p className="text-xs text-muted-foreground">{blocked.sentence}</p>
       {blocked.more !== null && <p className="text-xs text-muted-foreground">{blocked.more}</p>}
       {blocked.action === 'get-app' && <a className={LINK} href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">{BLOCKED_COPY.noDeviceAction}</a>}
       {blocked.action === 'open-network' && <Link className={LINK} to={settingsPath('network', true)}>{BLOCKED_COPY.openNetwork}</Link>}
+      {(blocked.action === 'allow' || blocked.action === 'update') && (
+        <Button type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" disabled={busy} onClick={(): void => onAct('PrepareHelper')}>
+          {blocked.action === 'allow' ? BLOCKED_COPY.allow : BLOCKED_COPY.update}
+        </Button>
+      )}
     </div>
   );
 }
 
-const ACTION_LABEL: Readonly<Record<StateAction, string>> = { 'turn-off': ACTION_COPY.turnOff, cancel: ACTION_COPY.cancel, 'choose-another': ACTION_COPY.chooseAnother, 'try-again': ACTION_COPY.tryAgain };
+const ACTION_LABEL: Readonly<Record<StateAction, string>> = {
+  'turn-off': ACTION_COPY.turnOff, cancel: ACTION_COPY.cancel, 'choose-another': ACTION_COPY.chooseAnother, 'try-again': ACTION_COPY.tryAgain,
+  pause: ACTION_COPY.pause, resume: ACTION_COPY.resume, continue: ACTION_COPY.continue, 'open-system-settings': ACTION_COPY.openSystemSettings,
+};
 
-export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onEnabled, onChooseAnother }: Props): JSX.Element {
+export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onEnabled, onChooseAnother, onAct }: Props): JSX.Element {
   const { state } = view.status;
   const counting: boolean = typeof state === 'object' && ('Reconnecting' in state || 'Paused' in state);
   const nowMs: number = useNow(counting);
@@ -76,7 +85,9 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onE
   // Announced once per state, without the ticking figures.
   const announced: string = line.pill === null ? STATE_COPY.announce(STATE_COPY.off, null) : STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
   const act = (action: StateAction): void => {
-    if (action === 'choose-another') onChooseAnother();
+    const agent: VpnAction | null = agentActionFor(action);
+    if (agent !== null) onAct(agent);
+    else if (action === 'choose-another') onChooseAnother();
     else onEnabled(action === 'try-again');
   };
   return (
@@ -90,7 +101,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onE
           <p className="text-xs text-muted-foreground">{VPN_COPY.what(server)}</p>
           {line.sentence !== null && <p className="text-sm text-foreground" data-testid="vpn-sentence">{line.sentence}</p>}
           {held.pathNote !== null && <p className="text-xs text-muted-foreground" data-testid="vpn-path-note">{relayName(graph, held.pathNote.relay)}</p>}
-          {blocked !== null && <BlockedLine blocked={blocked} />}
+          {blocked !== null && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} />}
           {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}
         </div>
         <Switch id="vpn-switch" checked={on} disabled={blocked !== null || held.saving} onCheckedChange={onEnabled} />

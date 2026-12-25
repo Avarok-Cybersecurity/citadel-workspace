@@ -60,6 +60,8 @@ export const BLOCKED_COPY = {
   notBuilt: 'This version of the Citadel app has no VPN.',
   needsHelper: 'Citadel needs your permission to manage VPN connections.',
   helperOutdated: 'VPN support needs updating.',
+  allow: 'Allow…',
+  update: 'Update',
   notOffered: (workspace: string): string => `${workspace} does not offer a VPN server.`,
   notOfferedAdmin: 'Add one in Network settings.',
   openNetwork: 'Open Network',
@@ -105,6 +107,24 @@ export const ACTION_COPY = {
   cancel: 'Cancel',
   chooseAnother: 'Choose another',
   tryAgain: 'Try again',
+  pause: 'Pause for 5 minutes',
+  resume: 'Resume now',
+  continue: 'Continue',
+  openSystemSettings: 'Open System Settings',
+} as const;
+
+/** 10 §10.7: a server the workspace added after this account agreed, announced before it is ever picked. */
+export const NEW_SERVER_COPY = {
+  title: 'Your workspace added a VPN server',
+  allow: (label: string): string => `Allow ${label}`,
+  notYet: 'Not allowed yet',
+} as const;
+
+/** Whether the tunnel carries IPv6 too, once one is up. */
+export const FAMILIES_COPY = {
+  title: 'IPv6',
+  Both: 'Carried through the VPN, like IPv4.',
+  Ipv4WithIpv6Blocked: (server: string): string => `${server} has no IPv6, so this computer's IPv6 is blocked while connected.`,
 } as const;
 
 /** A refused request, said as what to do. */

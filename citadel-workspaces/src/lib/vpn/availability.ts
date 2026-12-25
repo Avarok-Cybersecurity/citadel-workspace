@@ -2,14 +2,14 @@
  * Why the switch cannot be used (10 §10.3): one sentence under the label and at most one action,
  * never a dead control. Null when it can be used. Pure.
  *
- * "Allow…" and "Update" need the agent's helper step, which no request carries yet, so those rows
- * say their sentence with no action. Owed terms need none: the terms gate is already up.
+ * "Allow…" and "Update" ask the agent to prepare its helper (`VpnAct` PrepareHelper), after which
+ * the system shows its own prompt. Owed terms need no action: the terms gate is already up.
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
 import { warnLog } from '@/lib/debug-config';
 import { BLOCKED_COPY } from './copy';
 
-export type BlockedAction = 'get-app' | 'open-network';
+export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update';
 
 export interface Blocked {
   sentence: string;
@@ -32,8 +32,8 @@ const blocked = (sentence: string, action: BlockedAction | null = null, more: st
 
 export function whyBlocked({ support, offeredCount, workspace, managesNetwork, refusal }: AvailabilityInput): Blocked | null {
   if (support === 'NoDevice') return blocked(BLOCKED_COPY.noDevice, 'get-app');
-  if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper);
-  if (typeof support === 'object') return blocked(BLOCKED_COPY.helperOutdated);
+  if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper, 'allow');
+  if (typeof support === 'object') return blocked(BLOCKED_COPY.helperOutdated, 'update');
   if (refusal === 'TermsNotAccepted') return blocked(BLOCKED_COPY.terms);
   if (typeof refusal === 'object' && refusal !== null) return blocked(BLOCKED_COPY.onElsewhere);
   if (offeredCount === 0) {

@@ -48,7 +48,7 @@ describe('Settings → VPN', () => {
     expect(vpnSwitch()).toHaveAttribute('aria-checked', 'false');
   });
 
-  it("follows the session's notifications, and offers Turn VPN off when blocked", async () => {
+  it("follows the session's notifications, and offers Turn VPN off and a pause when blocked", async () => {
     const asked: Asked = fakeVpnAgent({ holds: connectedView() });
     panel();
     await waitFor((): void => expect(screen.getByTestId('vpn-pill')).toHaveTextContent('Connected'));
@@ -57,9 +57,9 @@ describe('Settings → VPN', () => {
     notify(connectedView({ state: 'Blocked' }));
     expect(screen.getByTestId('vpn-pill')).toHaveTextContent('Blocked');
     expect(screen.getByRole('status')).toHaveTextContent('VPN: Blocked. Internet is blocked until the VPN reconnects.');
+    expect(screen.getByRole('button', { name: 'Pause for 5 minutes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Turn VPN off' }));
     await waitFor((): void => expect(lastSet(asked)?.enabled).toBe(false));
-    expect(screen.queryByRole('button', { name: /pause/i })).toBeNull();
   });
 
   it('an in-page agent disables the switch with one sentence and a way to get the app', async () => {

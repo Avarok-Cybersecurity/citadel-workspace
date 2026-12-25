@@ -1,11 +1,12 @@
 /**
- * This account's VPN on this agent: read with `GetVpnSettings`, changed with `SetVpnSettings`, for
+ * This account's VPN on this agent: read with `GetVpnSettings`, changed with `SetVpnSettings` and
+ * acted on with `VpnAct` (pause, resume, continue, the helper's step, consent), for
  * the signed-in session `cid`, which only its own windows may ask about (a window not attached is
- * answered `NotYourSession`). Both are answered with the whole view, or a refusal with its reason;
+ * answered `NotYourSession`). Each is answered with the whole view, or a refusal with its reason;
  * the reason decides what the page says, so a refusal resolves as an answer rather than an error.
  * A timeout or a lost socket still rejects.
  */
-import type { VpnFailureReason, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
+import type { VpnAction, VpnFailureReason, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
 import { requestResponse } from '../websocket/request-response';
 import { answerTo, conversationSender, type RequestSender } from '../agent-conversations/sender';
 import { TIMEOUT } from '../timeout-constants';
@@ -20,7 +21,7 @@ export function vpnAnswerTo(message: Record<string, unknown>, requestId: string)
   return failed === undefined ? undefined : { ok: false, reason: failed.reason as VpnFailureReason };
 }
 
-function ask(variant: 'GetVpnSettings' | 'SetVpnSettings', body: Record<string, unknown>): Promise<VpnAnswer> {
+function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Record<string, unknown>): Promise<VpnAnswer> {
   const send: RequestSender | null = conversationSender();
   if (!send) return Promise.reject(new Error(`${variant}: the websocket service is not ready`));
   const requestId: string = crypto.randomUUID();
@@ -44,6 +45,11 @@ export function readVpn(cid: bigint): Promise<VpnAnswer> {
 /** Saves and applies `settings` at once; resolves with the view the agent then holds. */
 export function saveVpn(cid: bigint, settings: VpnSettings): Promise<VpnAnswer> {
   return ask('SetVpnSettings', { cid, settings });
+}
+
+/** One action; resolves with the view the agent then holds. */
+export function actVpn(cid: bigint, action: VpnAction): Promise<VpnAnswer> {
+  return ask('VpnAct', { cid, action });
 }
 
 /** The view a `VpnNotification` carries for session `cid` (CID-routed); null for anything else. */

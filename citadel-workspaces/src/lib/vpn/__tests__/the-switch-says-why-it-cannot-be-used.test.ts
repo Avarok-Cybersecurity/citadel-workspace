@@ -12,9 +12,9 @@ describe('the switch says why it cannot be used, with at most one action (10 §1
     expect(whyBlocked(input({ support: 'NoDevice' }))).toEqual({ sentence: 'VPN needs the Citadel app on a computer.', more: null, action: 'get-app' });
   });
 
-  it('a helper not yet allowed, or out of step, says so and offers nothing no request carries', () => {
-    expect(whyBlocked(input({ support: 'NeedsHelper' }))).toEqual({ sentence: 'Citadel needs your permission to manage VPN connections.', more: null, action: null });
-    expect(whyBlocked(input({ support: { HelperOutdated: { helper: 1, agent: 2 } } }))).toEqual({ sentence: 'VPN support needs updating.', more: null, action: null });
+  it('a helper not yet allowed offers Allow…, one out of step offers Update (both the agent preparing it)', () => {
+    expect(whyBlocked(input({ support: 'NeedsHelper' }))).toEqual({ sentence: 'Citadel needs your permission to manage VPN connections.', more: null, action: 'allow' });
+    expect(whyBlocked(input({ support: { HelperOutdated: { helper: 1, agent: 2 } } }))).toEqual({ sentence: 'VPN support needs updating.', more: null, action: 'update' });
   });
 
   it('nothing offered: a member is told, an admin is also shown where to add one', () => {

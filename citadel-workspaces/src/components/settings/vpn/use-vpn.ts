@@ -6,10 +6,10 @@
  * for the quiet "Now through …" line.
  */
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { VpnFailureReason, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
+import type { VpnAction, VpnFailureReason, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
 import { eventEmitter } from '@/lib/event-emitter';
 import { describeFailure } from '@/lib/failure-message';
-import { readVpn, saveVpn, vpnNotificationFor, type VpnAnswer } from '@/lib/vpn/requests';
+import { actVpn, readVpn, saveVpn, vpnNotificationFor, type VpnAnswer } from '@/lib/vpn/requests';
 import { VPN_COPY } from '@/lib/vpn/copy';
 
 /** How long "Now through …" stays after the route changes. */
@@ -31,12 +31,20 @@ export interface VpnHeld {
   error: string | null;
   pathNote: PathNote | null;
   update: (next: VpnSettings) => void;
+  /**
+   * Sends one agent action. A refusal or a lost answer reaches `onFailed` like any change; `settled`,
+   * when given, is told whether the agent answered with a view (consent waits on it).
+   */
+  act: (action: VpnAction, settled: ((ok: boolean) => void) | null) => void;
   reread: () => void;
 }
 
+/** A refusal carries its reason; a request that got no answer, its message. `retry` sends it again. */
+export type VpnFailed = (reason: VpnFailureReason | null, message: string | null, retry: () => void) => void;
+
 export function useVpn(
   resolveCid: () => Promise<bigint | null>,
-  onFailed: (reason: VpnFailureReason | null, message: string | null, attempted: VpnSettings) => void,
+  onFailed: VpnFailed,
 ): VpnHeld {
   const [cid, setCid] = useState<bigint | null>(null);
   const [view, setView] = useState<VpnView | null>(null);
@@ -47,15 +55,18 @@ export function useVpn(
   const [pathNote, setPathNote] = useState<PathNote | null>(null);
   const [reads, setReads] = useState<number>(0);
   const relayBefore: MutableRefObject<bigint | null | undefined> = useRef<bigint | null | undefined>(undefined);
+  // The latest view, so a change sent right after an action's answer starts from that answer.
+  const latest: MutableRefObject<VpnView | null> = useRef<VpnView | null>(null);
+  const show: (next: VpnView) => void = useCallback((next: VpnView): void => { latest.current = next; setView(next); }, []);
 
   const take: (next: VpnView) => void = useCallback((next: VpnView): void => {
     const before: bigint | null | undefined = relayBefore.current;
     relayBefore.current = next.status.relay;
     if (before !== undefined && before !== next.status.relay && next.status.state === 'Connected') setPathNote({ relay: next.status.relay });
-    setView(next);
+    show(next);
     setReceivedAt(Date.now());
     setRefusal(null);
-  }, []);
+  }, [show]);
 
   useEffect((): (() => void) => {
     let live: boolean = true;
@@ -90,21 +101,38 @@ export function useVpn(
   }, [pathNote]);
 
   const update: (next: VpnSettings) => void = useCallback((next: VpnSettings): void => {
-    if (cid === null || view === null) return;
-    const before: VpnView = view;
-    setView({ ...view, settings: next });
+    const before: VpnView | null = latest.current;
+    if (cid === null || before === null) return;
+    show({ ...before, settings: next });
     setSaving(true);
+    const retry = (): void => update(next);
     saveVpn(cid, next).then(
       (answer: VpnAnswer): void => {
         if (answer.ok) { take(answer.view); return; }
-        setView(before);
+        show(before);
         setRefusal(answer.reason);
-        onFailed(answer.reason, null, next);
+        onFailed(answer.reason, null, retry);
       },
-      (e: unknown): void => { setView(before); onFailed(null, describeFailure(e, VPN_COPY.failed), next); },
+      (e: unknown): void => { show(before); onFailed(null, describeFailure(e, VPN_COPY.failed), retry); },
     ).finally((): void => setSaving(false));
-  }, [cid, view, take, onFailed]);
+  }, [cid, show, take, onFailed]);
+
+  const act: (action: VpnAction, settled: ((ok: boolean) => void) | null) => void = useCallback((action: VpnAction, settled: ((ok: boolean) => void) | null): void => {
+    if (cid === null) { settled?.(false); return; }
+    setSaving(true);
+    const retry = (): void => act(action, settled);
+    const done = (ok: boolean): void => { setSaving(false); settled?.(ok); };
+    actVpn(cid, action).then(
+      (answer: VpnAnswer): void => {
+        if (answer.ok) { take(answer.view); done(true); return; }
+        setRefusal(answer.reason);
+        onFailed(answer.reason, null, retry);
+        done(false);
+      },
+      (e: unknown): void => { onFailed(null, describeFailure(e, VPN_COPY.failed), retry); done(false); },
+    );
+  }, [cid, take, onFailed]);
 
   const reread: () => void = useCallback((): void => setReads((n: number): number => n + 1), []);
-  return { view, receivedAtMs, refusal, saving, error, pathNote, update, reread };
+  return { view, receivedAtMs, refusal, saving, error, pathNote, update, act, reread };
 }

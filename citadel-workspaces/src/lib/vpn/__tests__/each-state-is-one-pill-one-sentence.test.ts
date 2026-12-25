@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { VpnState } from 'citadel-internal-service-wasm-client';
-import { describeState, type StateContext, type StateLine } from '../state';
+import { agentActionFor, describeState, type StateContext, type StateLine } from '../state';
 import { connectedView, FRANKFURT, LISBON, offView } from './vpn-view-fixtures';
 
 const ctx = (over: Partial<StateContext> = {}): StateContext => ({ workspace: 'Tidewater Labs', nowMs: 1_000_000, receivedAtMs: 1_000_000, ...over });
 const line = (state: VpnState, over: Partial<StateContext> = {}, server: bigint | null = FRANKFURT.cid): StateLine =>
   describeState({ ...connectedView().status, state, server }, connectedView().offered, ctx(over));
+
+describe('each action the row offers is one request', () => {
+  it('Pause is five minutes, Resume, Continue and the system step are agent actions; the rest are settings', () => {
+    expect(agentActionFor('pause')).toEqual({ Pause: { seconds: 300 } });
+    expect(agentActionFor('resume')).toBe('Resume');
+    expect(agentActionFor('continue')).toBe('ContinueDespiteOverlap');
+    expect(agentActionFor('open-system-settings')).toBe('PrepareHelper');
+    for (const a of ['turn-off', 'cancel', 'try-again', 'choose-another'] as const) expect(agentActionFor(a)).toBeNull();
+  });
+});
 
 describe('the VPN switch row says one pill, one sentence and the actions a request carries (10 §10.4)', () => {
   it('Off says nothing at all', () => {
@@ -40,12 +50,12 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     expect(line({ ChangingServer: { next: 777n } }).sentence).toBe('Frankfurt stopped. Trying another server.');
   });
 
-  it('Blocked says internet is blocked and offers Turn VPN off', () => {
-    expect(line('Blocked')).toEqual({ pill: 'Blocked', tone: 'bad', sentence: 'Internet is blocked until the VPN reconnects.', actions: ['turn-off'] });
+  it('Blocked says internet is blocked and offers Turn VPN off and a pause', () => {
+    expect(line('Blocked')).toEqual({ pill: 'Blocked', tone: 'bad', sentence: 'Internet is blocked until the VPN reconnects.', actions: ['turn-off', 'pause'] });
   });
 
   it('Paused counts down in minutes and seconds to the agent\'s Unix time', () => {
-    expect(line({ Paused: { until_ms: 1_252_000n } })).toMatchObject({ pill: 'Paused 4:12', sentence: 'VPN and blocking are paused.' });
+    expect(line({ Paused: { until_ms: 1_252_000n } })).toEqual({ pill: 'Paused 4:12', tone: 'warn', sentence: 'VPN and blocking are paused.', actions: ['resume'] });
     expect(line({ Paused: { until_ms: 999_000n } }).pill).toBe('Paused 0:00');
   });
 
@@ -56,9 +66,9 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
 
   it('Limited, waiting for permission, a sign-in network and an overlap each say their sentence', () => {
     expect(line('Limited')).toMatchObject({ pill: 'Limited', sentence: "You have reached Frankfurt's limit.", actions: ['choose-another'] });
-    expect(line('WaitingForPermission')).toMatchObject({ pill: 'Waiting', sentence: 'Approve Citadel in System Settings to continue.' });
-    expect(line('NetworkNeedsSignIn')).toMatchObject({ pill: 'Waiting', sentence: 'This network needs you to sign in first.' });
-    expect(line('AddressOverlap')).toMatchObject({ sentence: "Frankfurt's addresses overlap with your local network. Some local devices may be unreachable.", actions: ['cancel'] });
+    expect(line('WaitingForPermission')).toMatchObject({ pill: 'Waiting', sentence: 'Approve Citadel in System Settings to continue.', actions: ['open-system-settings'] });
+    expect(line('NetworkNeedsSignIn')).toMatchObject({ pill: 'Waiting', sentence: 'This network needs you to sign in first.', actions: ['pause'] });
+    expect(line('AddressOverlap')).toMatchObject({ sentence: "Frankfurt's addresses overlap with your local network. Some local devices may be unreachable.", actions: ['continue', 'cancel'] });
   });
 
   it('a server not in the offered list, or none, is "a server", never a guessed name', () => {
