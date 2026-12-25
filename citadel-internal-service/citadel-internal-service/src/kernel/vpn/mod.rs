@@ -8,6 +8,7 @@ pub(crate) mod store;
 pub(crate) mod support;
 pub(crate) mod tap_udp;
 pub(crate) mod taps;
+pub(crate) mod tunnel;
 
 /// With the kill switch on, how long the internet stays blocked after Citadel itself stops,
 /// before the helper restores it (12 §12.3; the owner's ten minutes). Sent with every tunnel and
