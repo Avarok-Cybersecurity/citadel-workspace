@@ -13,12 +13,14 @@ const ruleset = readFileSync(new URL("../../../citadel-protocol/citadel_vpn/src/
 const workflow = readFileSync(new URL("../../../.github/workflows/validate.yml", import.meta.url), "utf8");
 
 test("the stand-in for the agent's NAT is citadel_vpn::ruleset's postrouting chain, line for line", () => {
-  const rust = [
-    ruleset.match(/"  chain postrouting \{\{\\n    type nat hook postrouting priority 100;"/)?.[0],
-    ruleset.match(/"    ip saddr \{\}\/\{\} oifname \\"\{uplink\}\\" masquerade"/)?.[0],
-    ruleset.match(/"    ip6 saddr \{\}\/\{\} oifname \\"\{uplink\}\\" masquerade"/)?.[0],
-  ];
-  for (const line of rust) assert.ok(line, "ruleset.rs no longer writes the chain this test mirrors");
+  // With `masquerade_ports = "any"` each pool gets one line: `{from} masquerade`, where `from` is
+  // written once for both families.
+  const head = ruleset.match(/"  chain postrouting \{\{\\n    type nat hook postrouting priority 100;"/)?.[0];
+  const families = /let pools = \[\("ip", rules\.v4_pool\), \("ip6", rules\.v6_prefix\)\];/.test(ruleset);
+  const from = /"\{family\} saddr \{\}\/\{\} oifname \\"\{uplink\}\\""/.test(ruleset);
+  const plain = /writeln!\(w, "    \{from\} masquerade"\)/.test(ruleset);
+  for (const ok of [head, families, from, plain]) assert.ok(ok, "ruleset.rs no longer writes the chain this test mirrors");
+  const rust = [head, ...["ip", "ip6"].map((f) => `"    ${f} saddr {}/{} oifname \\"{uplink}\\" masquerade"`)];
   const asPrintf = (l) => l.slice(1, -1).replaceAll("\\n", "\n").replace("{{", "{").replace("{}/{}", "%s").replaceAll('\\"{uplink}\\"', '"%s"').replaceAll('\\"', '"');
   const standIn = script.match(/printf '(table inet %s \{\\n[^']*)'/)[1].replaceAll("\\n", "\n");
   for (const line of rust) assert.ok(standIn.includes(asPrintf(line)), `${asPrintf(line)}\n--- not in ---\n${standIn}`);

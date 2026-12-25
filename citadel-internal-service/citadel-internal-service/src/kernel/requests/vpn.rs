@@ -30,24 +30,28 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     use crate::kernel::vpn::respond::{respond, Context};
     let (cid, _) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
-    // The server's identity as this session's link holds it: the digest of the key it resumes
-    // under, which an identity account holds to the key it pinned.
-    let server = this
+    use crate::kernel::vpn::drive;
+    let (server, advertised) = this
         .server_connection_map
         .read()
         .get(&cid)
-        .and_then(|conn| conn.resumes_under)
-        .map(|id| hex::encode(id.as_bytes()));
+        .map_or((None, None), |conn| {
+            (drive::server_key(conn), conn.vpn_list.clone())
+        });
+    let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
     let reading = current_reading().await;
     let cx = Context {
         store: &store,
         support: reading.support,
         held: reading.held,
         server: server.as_deref(),
-        // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
-        workspace_servers: &[],
+        workspace_servers: &workspace_servers,
+        tunnel: drive::tunnel_status(this, cid),
+        advertised: advertised.as_ref(),
     };
-    respond(cx, request).await
+    let answer = respond(cx, request.clone()).await;
+    drive::after(this, cid, &request, &answer, reading.support).await;
+    answer
 }
 
 #[cfg(not(feature = "vpn"))]

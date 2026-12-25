@@ -122,8 +122,6 @@ impl<R: Ratchet> Hellos<R> {
         self.peers.get(&peer_cid).map(|sent| &sent.lane)
     }
 
-    /// The client-server lane, if the link has one.
-    #[cfg_attr(not(feature = "test-seams"), allow(dead_code))]
     /// Whether the channel with `peer_cid` holds an up datagram pair through our relay.
     pub(crate) fn pair_up(&self, peer_cid: u64) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
@@ -140,6 +138,8 @@ impl<R: Ratchet> Hellos<R> {
         up
     }
 
+    /// The client-server lane, if the link has one: where the workspace's VPN list arrives.
+    #[cfg_attr(not(any(feature = "test-seams", feature = "vpn")), allow(dead_code))]
     pub(crate) fn server_lane(&self) -> Option<&NegotiationLane<R>> {
         self.server.as_ref().map(|sent| &sent.lane)
     }

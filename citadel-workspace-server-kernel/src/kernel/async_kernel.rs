@@ -222,6 +222,9 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     server_identity: crate::kernel::server_identity::ServerIdentityHandle,
     /// Each account's last shown "What's new" version, shared across clones.
     new_features: crate::kernel::new_features::NewFeaturesLedger,
+    /// What members' `Hello`s say about VPN, and the advertised list sent to them.
+    #[cfg(feature = "vpn")]
+    vpn_advertiser: crate::kernel::workspace_vpn::issuer::VpnAdvertiser,
 }
 
 /// Ends a connection's relayed streams and advertisements with its attribution.
@@ -285,6 +288,8 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             storage_entitlement: self.storage_entitlement.clone(),
             server_identity: self.server_identity.clone(),
             new_features: self.new_features.clone(),
+            #[cfg(feature = "vpn")]
+            vpn_advertiser: self.vpn_advertiser.clone(),
             // RateLimiter::Clone shares the same Arc<Mutex<HashMap>>,
             // which is exactly what we want: every clone of the kernel
             // sees the same per-CID buckets.
@@ -353,6 +358,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             storage_entitlement: None,
             server_identity: None,
             new_features: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_advertiser: Default::default(),
         }
     }
 
@@ -643,6 +650,18 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     pub fn server_identity(&self) -> &crate::kernel::server_identity::ServerIdentityHandle {
         &self.server_identity
+    }
+
+    #[cfg(feature = "vpn")]
+    pub(crate) fn vpn_advertiser(&self) -> &crate::kernel::workspace_vpn::issuer::VpnAdvertiser {
+        &self.vpn_advertiser
+    }
+
+    /// The node's VPN relay (`NodeBuilder::vpn_relay`), whose VPN class the workspace admin's
+    /// "Allow VPN through Citadel relays" sets. Before the node is built.
+    #[cfg(feature = "vpn")]
+    pub fn set_vpn_relay(&self, relay: citadel_sdk::prelude::ServerVpnRelay) {
+        self.vpn_advertiser.set_relay(relay);
     }
 
     /// Set by the server bootstrap: the host's relay-credential minter, or none, in which case
@@ -1872,6 +1891,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
             }
         }
 
+        #[cfg(feature = "vpn")]
+        crate::kernel::workspace_vpn::apply_stored_relay_choice(self).await?;
+
         // Schema version check and migration infrastructure
         if !self.domain_operations.backend_tx_manager.is_test_mode() {
             let backend = &self.domain_operations.backend_tx_manager;
@@ -2236,7 +2258,18 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         info!(target: "citadel", "[ASYNC_KERNEL] User {} added to workspace domain", user_id);
                     }
 
-                    let (mut tx, mut rx) = connect_success.channel.split();
+                    // Before the split: the lane opens on the whole channel (vpn/03 §3.2).
+                    #[cfg_attr(not(feature = "vpn"), allow(unused_mut))]
+                    let mut channel = connect_success.channel;
+                    #[cfg(feature = "vpn")]
+                    crate::kernel::workspace_vpn::issuer::open_lane(
+                        &this,
+                        &mut channel,
+                        user_cid,
+                        &user_id,
+                    )
+                    .await;
+                    let (mut tx, mut rx) = channel.split();
                     let current_cid = user_cid;
 
                     // Attribute this CID to its account for the lifetime of the

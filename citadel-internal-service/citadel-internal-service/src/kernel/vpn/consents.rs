@@ -35,8 +35,6 @@ impl Consents {
     }
 
     /// Whether `cid`, a VPN server of the workspace, came after the account agreed.
-    // Read by the offered rows once the workspace's signed list reaches the agent (step 4).
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn new_since_agreed(&self, server: &str, cid: u64) -> bool {
         self.workspace_for(server)
             .is_some_and(|agreement| !agreement.servers.contains(&cid))

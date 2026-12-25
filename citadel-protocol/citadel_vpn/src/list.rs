@@ -19,6 +19,9 @@ pub struct AdvertisedEntry {
     pub identity_fingerprint: [u8; 32],
     /// [`ServerOffer::digest`](crate::ServerOffer::digest) of the node's offer.
     pub offer_digest: [u8; 32],
+    /// What the node's offer says it keeps, shown before the switch is turned on (07 §7.7). Bound
+    /// by `offer_digest`: a node whose own offer says otherwise is refused (`usable_entry`).
+    pub records: crate::offer::Records,
 }
 
 /// What the admin chose to show, in the admin's order (the last tie-break when choosing).

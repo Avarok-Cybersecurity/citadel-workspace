@@ -9,7 +9,7 @@ use citadel_vpn::{Audience, IpNet, Packet, Records, ServerOffer, Serves, Want, V
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
 
-fn offer() -> ServerOffer {
+pub(super) fn offer() -> ServerOffer {
     ServerOffer {
         label: "test exit".into(),
         region: None,

@@ -2,10 +2,17 @@
 //! agent's reserved keys, and what this agent can do. Compiled only with the `vpn` feature.
 
 pub(crate) mod act;
+pub(crate) mod advertised;
+pub(crate) mod advertised_watch;
 pub(crate) mod consents;
+pub(crate) mod drive;
 pub(crate) mod respond;
+pub(crate) mod start;
 pub(crate) mod store;
 pub(crate) mod support;
+pub(crate) mod tap_udp;
+pub(crate) mod taps;
+pub(crate) mod tunnel;
 
 /// With the kill switch on, how long the internet stays blocked after Citadel itself stops,
 /// before the helper restores it (12 §12.3; the owner's ten minutes). Sent with every tunnel and

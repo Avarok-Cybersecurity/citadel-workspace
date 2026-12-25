@@ -39,18 +39,49 @@ fn ordinary_packets_are_relayed_whatever_the_policy() {
 }
 
 #[test]
-fn a_vpn_packet_needs_the_admins_policy_and_the_feature() {
+fn a_vpn_packet_needs_the_admins_choice_and_the_feature() {
     let relay = ServerVpnRelay::default();
+    assert!(!relay.through_relays(), "off until the admin allows it");
     assert_eq!(relay.admit(VPN, 1, 100, None), Err(VpnDrop::RelayOff));
     assert_eq!(
         relay.admit(VPN, 1, 100, Some(&policy(false))),
         Err(VpnDrop::RelayOff)
     );
-    let allowed = relay.admit(VPN, 1, 100, Some(&policy(true)));
+    relay.allow_through_relays(true);
+    let allowed = relay.admit(VPN, 1, 100, Some(&policy(false)));
     match cfg!(feature = "vpn") {
         true => assert_eq!(allowed, Ok(())),
         false => assert_eq!(allowed, Err(VpnDrop::RelayOff)),
     }
+    relay.allow_through_relays(false);
+    assert_eq!(
+        relay.admit(VPN, 1, 100, Some(&policy(false))),
+        Err(VpnDrop::RelayOff)
+    );
+}
+
+/// Decision 8: with the admin's switch off, an operator's `Vpn` class on the server relay does
+/// not carry VPN; the clients are sent the same answer their datagram pairs read.
+#[test]
+fn the_admins_choice_is_what_relays_and_what_clients_are_sent() {
+    let relay = ServerVpnRelay::default();
+    let base = policy(true);
+    assert_eq!(
+        relay.admit(VPN, 1, 100, Some(&base)),
+        Err(VpnDrop::RelayOff)
+    );
+    assert!(!server_relays_vpn(relay.policy(Some(&base)).as_ref()));
+    let other_session = relay.clone();
+    relay.allow_through_relays(true);
+    let sent = other_session.policy(Some(&policy(false)));
+    let sent_carries = sent.as_ref().is_some_and(|p| {
+        let rule = p.rule(PathKind::ServerRelay);
+        rule.classes.contains(PathClass::Vpn)
+            && p.rule(PathKind::Turn).classes.contains(PathClass::Vpn)
+    });
+    assert!(sent_carries, "every session sees the change: {sent:?}");
+    assert_eq!(server_relays_vpn(sent.as_ref()), cfg!(feature = "vpn"));
+    assert_eq!(relay.policy(None), None);
 }
 
 #[cfg(feature = "vpn")]
@@ -66,9 +97,10 @@ fn the_servers_vpn_limits_are_shared_by_its_sessions() {
     };
     let (one_session, other_session) = {
         let relay = ServerVpnRelay::new(limits);
+        relay.allow_through_relays(true);
         (relay.clone(), relay)
     };
-    let p = Some(policy(true));
+    let p = Some(policy(false));
     assert_eq!(one_session.admit(VPN, 1, 1000, p.as_ref()), Ok(()));
     assert_eq!(
         other_session.admit(VPN, 1, 10, p.as_ref()),

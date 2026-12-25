@@ -1200,6 +1200,9 @@ pub async fn run_server_with_site_verify(
         }
     });
 
+    #[cfg(feature = "vpn")]
+    kernel.set_vpn_relay(builder.vpn_relay());
+
     // Build and await server execution
     builder
         .build(kernel)
