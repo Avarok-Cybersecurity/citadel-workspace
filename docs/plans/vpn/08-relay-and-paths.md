@@ -16,8 +16,9 @@ relay system's, unchanged.
 | A volunteer peer | the tunnel frame's channel byte and tunnel id (`citadel-protocol/citadel_types/src/proto/volunteer/plane.rs:82-108`) | the channel is the VPN one and the setting is off: drop |
 
 Both are the same pure predicate, `forwards(tagged_vpn, vpn_relay)`. A dropped frame is counted
-and reported with the reason "VPN relay is off", through the outcome and the notices the forwarder
-already has, so the two ends are told rather than left sending into silence.
+with its reason, "VPN relay is off". The two ends are not left sending into silence: a volunteer
+tells them when its setting changes (section 8.2), and no end sends the server's relay a VPN
+packet at all.
 
 TURN relays and our edge's datagram pairs read nothing and check nothing. Whether VPN traffic may
 use them is decided where every class's paths are decided (section 8.3), and held by the two
@@ -36,14 +37,17 @@ session, and the workspace's relay allowance, whatever the bytes are.
   The first stops a sender walking past the volunteer's check. The second stops the VPN channel,
   unlimited by default, from carrying calls round the ordinary limit.
 - **When an end sends at all.** Only while the pair's plan gives volunteer paths the class and
-  the volunteer's role says it relays VPN, read live from its `Hello` on that end's own
-  connection with it. Not from the classes granted when the tunnel was admitted: a grant is
-  fixed, so a volunteer that turned VPN relay off would leave both ends sending into its drop
-  while the route looked healthy. The volunteer's own check stays the authority.
+  the volunteer says it relays VPN. The volunteer says so itself (section 8.2), and its last
+  word counts. Not the classes granted when the tunnel was admitted: a grant is fixed, so a
+  volunteer that turned VPN relay off would leave both ends sending into its drop while the
+  route looked healthy. The volunteer's own check stays the authority.
 - **Which limits are charged.** One pair, the frame's own class's (section 8.4).
-- **Room.** VPN frames share each leg with the inner connection that carries the route's
-  reliable traffic. The sender waits for room on the leg, and past half full it is the VPN frame
-  that waits, so a download cannot starve the route's own connection.
+- **Room.** VPN frames share each leg with the route's own connection, which comes first: a VPN
+  frame goes onto a leg only while the leg is at most half full, at an end as at the volunteer.
+  At the sending end a frame that finds it fuller waits, in the datagram queue it would wait in
+  on any other path, so a burst from the device is slowed and not lost. It is dropped and
+  counted only when that queue is full or the leg is gone. The volunteer queues nothing, for
+  anyone: what finds its outgoing leg past half full is dropped there.
 
 ## 8.2 The setting
 
@@ -51,8 +55,17 @@ session, and the workspace's relay allowance, whatever the bytes are.
   "VPN relay" is that bit and nothing more.
 - It is saved in the record the agent already keeps for volunteer settings. A record written
   before the bit existed reads as off; a test holds a record from the current release to prove it.
-- It appears as the `RELAY` bit in the node's `Hello` ([03](03-roles-and-capabilities.md)), so
-  other nodes know before they try.
+- **It is told in two ways, each with its own readers, and both from this one value.**
+  - *The volunteer's word* is what the SDK reads, for everything it decides: whether an end
+    sends, which volunteer is asked for a route, and where a route is made again. It is a
+    control message of the relay system, sent to each direct peer on every change and again
+    every 30 seconds. No word reads as off: a volunteer on an older release, one built without
+    the feature, which never speaks, and one that has not spoken yet. An end that has just
+    restarted may read off for up to 30 seconds.
+  - *The `RELAY` bit of its `Hello`* ([03](03-roles-and-capabilities.md)) is the advertised
+    role: what the agent, the page and the workspace server read. It decides nothing about a
+    packet or a route, because the code that forwards cannot see a `Hello`.
+  - A test holds the two equal for every setting, so neither can say what the other does not.
 - The workspace server's own relay makes the same check, and in this release its answer is
   always no, on every server: no datagram of a peer connection crosses it, so VPN has nothing to
   ride there, and its proxy drops and counts any tagged packet it is handed. **On the hosted
@@ -79,9 +92,8 @@ VPN adds to that system exactly:
 1. **The tag as a traffic class.** `Vpn` joins Control, Msg, File and Media in the class set, and
    the server's path policy says which kinds of path may carry it, as it does for the others.
 2. **The check** of section 8.1.
-3. **One more thing the candidate filter looks at**: a relay whose `Hello` lacks the `RELAY` bit
-   is not tried first for a connection carrying VPN traffic. Without this the design is still
-   correct, because the drop and the existing fail-over handle it; with it, nobody waits.
+3. **A route that cannot carry VPN is left for one that can** (below). The relay system's own
+   fail-over does not do this, as an earlier draft said it would: such a route is a healthy one.
 
 ### Which paths carry VPN
 
@@ -108,9 +120,9 @@ client's check then closes every path under it.
   channel is on, read for every packet as the budget is. A refusal is typed and ends the pipeline
   with a reason; nothing is sent only to be dropped. And where one arrives: a tagged datagram
   that came by a path this end's gate closes is dropped and counted. So one modified client gets
-  nothing across a relay the policy closed. Only two acting together do, and those could always
-  hide VPN inside ordinary traffic. A TURN relay and our edge read nothing, so on them these
-  checks are the only ones there are.
+  nothing across a relay the policy closed; two acting together could always hide VPN in
+  ordinary traffic ([11](11-security.md), threat 27). A TURN relay and our edge read nothing, so
+  on them these checks are the only ones there are.
 - **The relay matters, not only the kind.** One TURN rule covers relays of every owner, and on a
   hosted workspace Cloudflare's is among them, whose terms forbid VPN. So a TURN route carries
   VPN only when the rule has the class and every relay on the route is known to be ours:
@@ -123,17 +135,27 @@ client's check then closes every path under it.
   - everything else is closed: a third party's relay, a relay the other end did not speak for,
     an older end that says nothing. The refusal tells the two apart: the rule is closed, or
     this relay may not carry it.
-- **A route that fell to a third party's relay is made again on ours.** The TURN stage takes our
-  relays first and Cloudflare's only when ours fail. Where a connection that wants VPN ends up
-  on Cloudflare's, its heal loop makes the route again on a relay of ours: beside the old one,
-  moving only once the new one stands, with a growing wait between tries. It stops once the
-  route is ours, or once nothing on the connection wants VPN. Like every move that is not
-  forced, it waits for a call. Until it succeeds VPN is closed on that connection, and the page
-  says so. This is the one move between two TURN relays, and it exists for this case alone.
-
-An earlier draft of this section spoke as if the policy could tell Cloudflare's relay from ours.
-It cannot: the policy names kinds of path, so the route has to say whose relay it is on. The
-owner decided on 2026-12-25 that this is built in this release rather than later.
+- **A route that cannot carry VPN is made again on one that can.** While something on the
+  connection wants VPN and its route refuses it, the heal loop asks for a route that would, when
+  one is at hand: off a third party's TURN relay, off a volunteer who does not relay VPN, and
+  off a relay the admin's switch keeps VPN from, for a volunteer who relays it. The new route is
+  made beside the old one and taken only once it stands, with a growing wait between tries.
+  Until then VPN is closed on that connection, and the page says so.
+  - **Where it goes.** A TURN relay of ours first, where the admin's switch allows. Otherwise
+    the route through a volunteer who relays VPN: when TURN may not carry VPN, or when a relay
+    of ours could not be had. That is the owner's rule for volunteer paths: one is taken by
+    choice only when it measures best, and a path that cannot be had is not a rival. From our
+    relay the selector may still move to such a volunteer on its measure.
+  - **It stops** once the route carries VPN, or once nothing on the connection wants VPN.
+  - **It waits for a call**, like every move that is not forced.
+  - **A pin holds.** It moves nothing off a path the person pinned. The reason says the pin
+    holds the route there.
+  - **Selection does not undo it.** While VPN is wanted and carried, the selector takes no
+    route that would refuse it, however well that route measures. Without this the two would
+    trade the route back and forth, an outage each time.
+  - **Its limit.** The SDK has no move from a volunteer's route to a direct one. Where no relay
+    of ours and no other volunteer may carry VPN, it stays closed on that connection until the
+    route changes, and the page names the relay and the reason.
 
 ## 8.4 "Unlimited" quotas
 
@@ -166,21 +188,20 @@ existing limits, applied to the tagged class:
 | Default path straight to the server | yes | nothing |
 | One relay between client and exit | yes: a volunteer, by automatic choice when it is best, or by pin | two stale lines removed (below) |
 | Paths chosen like normal traffic: shortest, most reliable | yes: it is the same selector | nothing |
-| Fail-over mid-session | yes | nothing |
+| Fail-over mid-session | yes | the heal for a route that cannot carry VPN (8.3) |
 | Several relays in a chain | **no** | relay-system extension A |
 | A different path for the return direction | **no** | relay-system extension B |
 
 **Two stale lines to remove.** The agent refuses a pin to a volunteer path with "no volunteer
 paths exist yet" (`citadel-internal-service/citadel-internal-service/src/kernel/requests/topology.rs:122`),
 and the graph builder draws a volunteer route as a direct edge. Both predate volunteer relaying.
-Fixing them is relay work that VPN's path view depends on.
+VPN's path view and its *Through {relay}* choice depend on their removal.
 
 ### The two extensions, sized, and whose they are
 
 Both belong to the relay system and its design document
-(`docs/plans/network-topology/VOLUNTEER-RELAY.md`). They would serve calls and messages equally.
-They are not VPN work, and VPN needs no change when they land, because a chain is still a relay
-forwarding tagged frames.
+(`docs/plans/network-topology/VOLUNTEER-RELAY.md`), and would serve calls and messages equally.
+VPN needs no change when they land, because a chain is still a relay forwarding tagged frames.
 
 - **A. Chains.** Admission refuses unless both of a volunteer's legs are direct
   (`citadel-protocol/citadel_types/src/proto/volunteer/admission.rs:127-129`). A chain needs a
@@ -224,4 +245,4 @@ builder.
 | Chain set-up messages and a return-path preference as VPN messages | relay-system extensions A and B |
 | VPN relays in the workspace server's advertised list | relays are found peer to peer, as now |
 | A VPN-only topology builder | the snapshot, one more usage value |
-| Hosted quota fields for VPN bytes | none are relayed there |
+| Hosted quota fields for VPN bytes | on our relays they are TURN and pair bytes, counted as today |

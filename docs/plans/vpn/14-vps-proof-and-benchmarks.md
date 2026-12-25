@@ -103,7 +103,8 @@ No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 | 2a | UDP from the Mac to a destination port above 49152, and from a source port above 49152 | both exchanges complete. Each is shown failing once with its fix removed |
 | 3 | Leak suite on the Mac: capture the physical interface while canaries run, through the twelve moments of [13](13-testing.md) section 13.4 | nothing but the allowed traffic on the physical interface |
 | 4 | Pin the path through host 2 | the path card shows the relay; host 2's counters rise; the transfer continues |
-| 5 | Turn VPN relay off on host 2 mid-transfer | frames dropped with the reason; the Mac fails over to direct; the UI says so |
+| 5 | Turn VPN relay off on host 2 mid-transfer, the path still pinned | both ends stop sending, with the reason; the route stays where the pin holds it, and the UI says so. Turned back on, the transfer resumes on the same tunnel |
+| 5a | With VPN allowed on the staging workspace's relays: set Path to Automatic, then turn VPN relay off again | the route is made again on one of our relays and the transfer resumes; the UI names the new path |
 | 6 | Benchmarks, section 14.5 | results recorded; live relay probes green between runs |
 | 7 | Chaos: restart each test unit; kill the Mac's agent with the kill switch on, then off; sleep and wake the Mac; change its network | each ends in the state [12](12-robustness.md) says it should |
 | 8 | Remove from both hosts | |
