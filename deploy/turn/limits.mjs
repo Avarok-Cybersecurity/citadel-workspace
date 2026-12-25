@@ -115,15 +115,37 @@ export const VPN_PROOF = {
   clearMinutes: 60,
   minWindowMinutes: 60,
   watchSeconds: 30,
+  // `begin` needs this much of the window left; the watch ends the run and removes the proof when
+  // only teardownMinutes are, so the hosts are as they were when the window closes.
+  leftMinutes: 90,
+  teardownMinutes: 15,
   // After the install, how long the run waits for the client's tunnel (both agents register, sign
-  // in and connect first), how often it looks, and how often it starts a client agent that stopped.
+  // in and connect first), and how often it looks.
   tunnelWaitSeconds: 300,
   tunnelPollSeconds: 15,
   // How long the exit's install waits for its device, which its agent opens once signed in: the
   // client's agent ends when the exit has no account yet, so the exit's is made first.
   exitUpSeconds: 90,
-  reviveSeconds: 120,
+  // An ended agent is started again this much later, for as long as it is installed. Long enough
+  // that a refused password asks the workspace four times a minute, no more.
+  restartSeconds: 15,
   cpuStopPercent: 70,
+  // The relays carry people's calls (vpn-proof-load.mjs). The baseline taken before anything is
+  // installed is this long and this many probes; a later probe whose middle time is over the worst
+  // of the baseline, AND over timesMedian its median, AND over its median plus plusMs, stops the
+  // run. sampleSeconds apart, a relay port open at both readings is a call. The steps through the
+  // tunnel go up in this order; rate "0" is uncapped, and is skipped while a call is on.
+  load: {
+    minSeconds: 600, minRounds: 10, timesMedian: 1.5, plusMs: 10, sampleSeconds: 10, stepSeconds: 30,
+    steps: [
+      { name: "10M", rate: "10M", streams: 1 },
+      { name: "50M", rate: "50M", streams: 1 },
+      { name: "100M", rate: "100M", streams: 1 },
+      { name: "uncapped", rate: "0", streams: 1 },
+      { name: "uncapped-8-streams", rate: "0", streams: 8 },
+      { name: "uncapped-download", rate: "0", streams: 1, reverse: true },
+    ],
+  },
   // citadel_tun's tun_profile_bench (docs/plans/vpn/14 §14.5): its own device and subnet, and a
   // run of at most a minute.
   bench: { device: "citunb0", subnet: "10.97.0", maxSeconds: 60 },
