@@ -150,14 +150,16 @@ fn the_servers_refusals_and_closes_stop_with_their_reason() {
             Ending::PathTooNarrow,
             VpnState::Stopped(VpnStopReason::PathTooNarrow),
         ),
+        (
+            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
+                path: citadel_sdk::types::proto::PathKind::ServerRelay,
+            }),
+            VpnState::Stopped(VpnStopReason::RelayRuleClosed),
+        ),
         (Ending::Closed(CloseReason::Stopped), VpnState::Off),
         (
             Ending::Closed(CloseReason::NotForYou),
             VpnState::Stopped(VpnStopReason::NotForYou),
-        ),
-        (
-            Ending::PathRefused,
-            VpnState::Stopped(VpnStopReason::NoDatagramPath),
         ),
     ];
     for (ending, state) in cases {

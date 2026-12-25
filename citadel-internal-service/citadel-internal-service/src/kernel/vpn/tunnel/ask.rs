@@ -31,7 +31,7 @@ pub(crate) fn ending(ended: Ended) -> Ending {
         Ended::Closed(reason) => Ending::Closed(reason),
         Ended::GrantChanged(grant) => Ending::GrantChanged(grant),
         Ended::PathTooNarrow { .. } => Ending::PathTooNarrow,
-        Ended::PathRefused(_) => Ending::PathRefused,
+        Ended::PathRefused(refusal) => Ending::PathRefused(refusal),
         Ended::OsEnded | Ended::CitadelEnded | Ended::ServeEnded | Ended::Io(_) => Ending::Lost,
     }
 }

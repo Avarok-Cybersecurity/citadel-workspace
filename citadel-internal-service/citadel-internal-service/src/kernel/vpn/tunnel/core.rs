@@ -3,6 +3,7 @@
 //! owns what happens next and what the page is told.
 
 use citadel_internal_service_types::vpn::{VpnState, VpnStopReason};
+pub(crate) use citadel_sdk::types::proto::vpn::VpnPathRefusal;
 use citadel_sdk::vpn::citadel_vpn::{
     ClientChoices, CloseReason, Grant, IpNet, Plan, PlanBuildError, RefuseReason, Want,
 };
@@ -20,8 +21,8 @@ pub(crate) enum Ending {
     Closed(CloseReason),
     GrantChanged(Grant),
     PathTooNarrow,
-    /// The SDK's path gate carries VPN on no path this route has.
-    PathRefused,
+    /// The only path to the server may not carry VPN traffic: final for that path.
+    PathRefused(VpnPathRefusal),
     /// The device or the connection went away, or I/O failed: worth another attempt.
     Lost,
 }

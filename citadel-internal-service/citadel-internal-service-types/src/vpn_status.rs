@@ -20,6 +20,8 @@ pub enum VpnStopReason {
     PathTooNarrow,
     /// The server refused: not for this account.
     NotForYou,
+    /// Only a relay reaches the server, and the workspace's rules do not let a relay carry VPN.
+    RelayRuleClosed,
 }
 
 /// One pill, one sentence, one action.

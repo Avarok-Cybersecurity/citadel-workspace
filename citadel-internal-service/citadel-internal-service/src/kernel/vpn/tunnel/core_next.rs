@@ -5,7 +5,9 @@ use citadel_sdk::vpn::citadel_vpn::{
     plan, ClientChoices, CloseReason, Grant, PlanBuildError, RefuseReason,
 };
 
-use super::core::{Command, Ending, Event, Phase, Tunnel, MAX_PAUSE_SECS, REOPEN_DELAYS_MS};
+use super::core::{
+    Command, Ending, Event, Phase, Tunnel, VpnPathRefusal, MAX_PAUSE_SECS, REOPEN_DELAYS_MS,
+};
 
 impl Tunnel {
     pub(crate) fn on(&mut self, event: Event) -> Vec<Command> {
@@ -55,7 +57,6 @@ impl Tunnel {
             Ending::Refused(RefuseReason::NotForYou) | Ending::Closed(CloseReason::NotForYou) => {
                 stopped(Phase::Stopped(VpnStopReason::NotForYou))
             }
-            Ending::PathRefused => stopped(Phase::Stopped(VpnStopReason::NoDatagramPath)),
             Ending::Refused(RefuseReason::NotOffered | RefuseReason::Closing)
             | Ending::Closed(CloseReason::NoLongerOffered) => {
                 stopped(Phase::Stopped(VpnStopReason::NoLongerOffered))
@@ -65,6 +66,9 @@ impl Tunnel {
             }
             Ending::PathTooNarrow | Ending::Closed(CloseReason::PathTooNarrow) => {
                 stopped(Phase::Stopped(VpnStopReason::PathTooNarrow))
+            }
+            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed { .. }) => {
+                stopped(Phase::Stopped(VpnStopReason::RelayRuleClosed))
             }
             Ending::Closed(CloseReason::Stopped) => stopped(Phase::Off),
             // The pipeline that saw it is spent: ask again under the rules that hold.

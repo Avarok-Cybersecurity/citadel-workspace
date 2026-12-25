@@ -39,6 +39,7 @@ phone's descriptor, the Windows pipe) must pass it.
 | Whose relay a route is on | with the switch on, a route on Cloudflare's relay refuses VPN at both ends; so does a relay the other end did not speak for, and a route with an older end that says nothing; a route on one of our relays carries it with the switch on and refuses with it off; a self-hosted server ranks all its own relays as its own |
 | A route made again on ours | our relays unreachable when the route is made and reachable later: a connection that wants VPN moves onto one of ours without dropping and VPN resumes; one that wants none is left where it is; the tries back off, and stop when the want is withdrawn |
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
+| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream within one re-check, on the server at once; with the server unreachable, served accounts go on up to the limit and then end, and a new ask is refused with the reason that says so; a node that is not advertised gets no answer and serves nobody |
 | Datagrams after a heal | the client-server datagram channel carries packets again after the link is cut and healed |
 | Egress scope | a bound socket leaves by the physical interface while a default route points elsewhere |
 | IPv6 as an upgrade | the tests of [18](18-ipv6.md), section 18.6, with their negative controls |
@@ -150,6 +151,7 @@ guards, and the removal is then verified reverted.
 | VPN stays off a relay the policy closed | let the sender skip the class gate |
 | A third party's relay never carries VPN | read a relay nobody spoke for as ours; and rank Cloudflare's relay as ours |
 | A route is made again on ours | stop the loop: VPN stays closed on that connection |
+| A revocation reaches a member's exit | skip the re-check |
 | List signature | accept any signature |
 | Peer check on the helper | connect from an unlisted binary |
 
