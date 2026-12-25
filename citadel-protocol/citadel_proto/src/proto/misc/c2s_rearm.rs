@@ -12,19 +12,13 @@
 //! What is not found now is sought again at the next heal: a datagram path that returns is taken
 //! back.
 
+use super::c2s_punch;
 use super::platform_ops::PlatformOps;
 use super::session_datagram_probe::{echo_until_taken, probe_until_taken};
 use super::udp_internal_interface::{SessionDatagrams, StreamCarried, UdpSplittableTypes};
 use super::udp_replant::{Origin, Replant};
-use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
-use crate::proto::peer::coordination::COORDINATION_WIRE;
-use crate::proto::peer::hole_punch_compat_sink_stream::{
-    CompatStreamKey, ReliableOrderedCompatStream,
-};
 use crate::proto::session::{CitadelSession, WeakSession};
 use citadel_crypt::ratchets::Ratchet;
-use citadel_types::crypto::SecurityLevel;
-use netbeam::sync::RelativeNodeType;
 use std::sync::atomic::Ordering;
 
 /// At each stream a session adopts: when it runs a C2S channel that follows its link, seek the
@@ -72,7 +66,7 @@ async fn rearm<R: Ratchet, T: PlatformOps>(
             }
         }
         Origin::Punch => {
-            if let Some(punched) = repunch(&weak).await {
+            if let Some(punched) = c2s_punch::again(&weak).await {
                 send(punched);
             }
         }
@@ -90,60 +84,4 @@ fn stream_carrier<R: Ratchet, T: PlatformOps>(
     let stream = session.to_primary_stream.clone()?;
     let carried = StreamCarried::new(stream, session.local_bind_addr, session.remote_peer);
     Some(UdpSplittableTypes::Stream(carried))
-}
-
-/// A fresh C2S punch over the healed stream: each end runs it at its own adopt, and the
-/// coordination over the stream meets them.
-async fn repunch<R: Ratchet, T: PlatformOps>(
-    weak: &WeakSession<R, T>,
-) -> Option<UdpSplittableTypes> {
-    let (stream, ratchet, stun_servers, node_type, head_start) = {
-        let session = CitadelSession::upgrade_weak(weak)?;
-        let ratchet = inner!(session.c2s_punch_ratchet).clone()?;
-        let to_primary_stream = session.to_primary_stream.clone()?;
-        let mut state_container = inner_mut_state!(session.state_container);
-        let level = state_container
-            .session_security_settings
-            .map(|settings| settings.security_level)?;
-        let crypto = state_container
-            .get_virtual_connection_crypto(C2S_IDENTITY_CID)?
-            .clone();
-        let stream = ReliableOrderedCompatStream::new(
-            to_primary_stream,
-            &mut state_container,
-            C2S_IDENTITY_CID,
-            CompatStreamKey::Live(crypto),
-            level,
-        );
-        let node_type = match session.is_server {
-            true => RelativeNodeType::Receiver,
-            false => RelativeNodeType::Initiator,
-        };
-        let head_start = crate::proto::link::ipv6_head_start(session.session_manager.link_mode());
-        (
-            stream,
-            ratchet,
-            session.stun_servers.clone(),
-            node_type,
-            head_start,
-        )
-    };
-    let punched = T::c2s_hole_punch(
-        stream,
-        ratchet,
-        SecurityLevel::Standard,
-        C2S_IDENTITY_CID,
-        stun_servers,
-        node_type,
-        COORDINATION_WIRE,
-        head_start,
-    )
-    .await;
-    match punched {
-        Ok(Some(socket)) => Some(socket),
-        Ok(None) | Err(_) => {
-            log::warn!(target: "citadel", "The C2S re-punch after a heal failed; staying on the stream");
-            None
-        }
-    }
 }
