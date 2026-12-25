@@ -82,7 +82,7 @@ final class NoticeClient {
 
     func askNetwork() { sendWithToken("NoticeNetworkUsage", [:]) }
 
-    /// The "Network" switch; the agent answers with the counters, through `onNetwork`.
+    /// The Volunteer switch; the agent answers with the counters, through `onNetwork`.
     func setVolunteering(_ enabled: Bool) { sendWithToken("NoticeSetVolunteering", ["enabled": enabled]) }
 
     private func sendWithToken(_ variant: String, _ fields: [String: Any]) {
