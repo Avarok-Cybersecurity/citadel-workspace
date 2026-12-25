@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PORTS, VPN_PROOF, WT } from "../limits.mjs";
 import { proofServers, readVpnProof, readWorkspaceServer } from "../vpn-proof-inventory.mjs";
+import { stagingTenantSuffix } from "../render-vpn-proof-units.mjs";
 import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
 
 test("a valid proof inventory names one exit and one client, each with its own account and only the other as a peer", () => {
@@ -56,6 +57,17 @@ test("the workspace address is the operator's <host>:<port>, and missing is refu
   assert.equal(readWorkspaceServer(WORKSPACE), WORKSPACE);
   for (const bad of [undefined, "", "unset", "proof.example.net", "proof.example.net:70000", "a b:12349"]) {
     assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/);
+  }
+});
+
+// A hosted staging workspace has no port: the agent dials `<org><suffix>` as wss://<host>/ on 443
+// only under the --tenant-host-suffix its unit is given (kernel/server_address.rs). Anything else
+// without a port would be dialled over TCP with none, and production's tenants are never a target.
+test("a hosted staging workspace is its bare host under the unit's tenant suffix, and only that", () => {
+  const suffix = stagingTenantSuffix();
+  assert.equal(readWorkspaceServer(`acme${suffix}`), `acme${suffix}`);
+  for (const bad of [`a.b${suffix}`, suffix.slice(1), `-x${suffix}`, "acme.work.avarok.net", `wss://acme${suffix}/`, `ACME${suffix}`]) {
+    assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/, bad);
   }
 });
 

@@ -8,7 +8,7 @@ What makes the proof a guest on the relays is in README.md, "VPN proof".
 | Needed | From |
 |---|---|
 | `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256`, `helper_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` from `feat/vpn` (`-f publish=true`), pinned as below |
-| `VPN_PROOF_SERVER=<host>:<port>` in the operator's environment, never committed | the staging workspace the two accounts live in (its details are the operator's, in 0600 files) |
+| `VPN_PROOF_SERVER=<org>.staging.avarok.net` (hosted: no port) in the operator's environment, never committed | the staging workspace the two accounts live in (its details are the operator's, in 0600 files) |
 | The accounts `vpnproof-turn1` (the exit) and `vpnproof-turn2` (the client) created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
 | `VPN_PROOF_TARGETS=<a>,<b>,...`: the literal addresses of a public dual-stack iperf3 server and a STUN server on UDP 3478, picked on the day; the granted resolvers are always added | the operator. `setup.sh` refuses private, documentation and relay addresses; the client's install refuses any that is turn2's own resolver or an SSH peer of it |
 | `TURN_SECRET_TURN1`, `TURN_SECRET_TURN2` | the same as for `probe/cli.mjs` |

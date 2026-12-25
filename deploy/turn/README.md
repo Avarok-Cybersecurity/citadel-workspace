@@ -303,7 +303,7 @@ Turning it on, one server at a time:
 The pre-deploy proof of the VPN (`docs/plans/vpn/14`): the agent built with `vpn` runs as an exit
 on one relay and as a client on the other, beside coturn and the edge, for one run, then leaves
 without a trace. Each server's role and uplink are its `vpn_proof` in `inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
-operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
+operator sets `VPN_PROOF_SERVER` (a hosted staging workspace's bare `<org>.staging.avarok.net`, which the agent dials as `wss://<host>/` under its tenant suffix, or a server's `<host>:<port>`) for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
 to render without it. Removing the proof does not need it. The client's public test endpoints are
 the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day).
 
