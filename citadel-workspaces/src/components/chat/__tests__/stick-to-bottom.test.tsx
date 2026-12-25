@@ -76,6 +76,19 @@ describe('a reader at the bottom', () => {
   });
 });
 
+describe('a chat reopened with everything read', () => {
+  it('stays on its last message when the browser scrolls it by itself as a message above grows', () => {
+    // Read off Chromium (live audit D20), in this order: a move that nobody made, then the resize.
+    geometry = { scrollTop: 109, scrollHeight: 742, clientHeight: 633 };
+    render(<Harness items={items('a', 'b')} />);
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    geometry = { scrollTop: 124, scrollHeight: 790, clientHeight: 633 };
+    fireEvent.scroll(screen.getByTestId('viewport'));
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    expect(geometry.scrollTop).toBe(157);
+  });
+});
+
 describe('a list that grew back after the keyboard closed', () => {
   // Read off Safari on an iPhone SE (the driver's watch line): with the keyboard up the list was 38px
   // tall and at its end, scrollTop 740. Closed, it was 264px tall, its end was 514, and Safari left
