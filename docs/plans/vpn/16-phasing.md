@@ -66,6 +66,11 @@ The lane that builds the server's list opens the TURN rule on a hosted server an
 self-hosted server rank all its own relays as its own. The UI lane words the switch for each kind
 of server.
 
+**Whom an exit serves** ([07](07-exit.md), section 7.10) is in this release, with the lane that
+builds the server as an exit, after it: the one request and its handler, and a member's exit
+asking and ending streams. It reuses the streams that lane makes endable for the server's own
+live check.
+
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
 
