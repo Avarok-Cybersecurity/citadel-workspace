@@ -78,14 +78,15 @@ already uses.
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
 | The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
-| The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." The connection is making its route again on one of ours, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
+| The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." Said of a third party's relay and of a volunteer who does not relay VPN alike. The connection is making its route again on one that can, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
+| The pinned relay cannot carry VPN | Reconnecting… | "{relay} does not carry VPN, and Path is set to go through it." Nothing is moved off a path the person pinned; VPN resumes if {relay} starts carrying it | Switch to Automatic · Turn VPN off |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
 
 **Every action has a request behind it, or it is not shown.**
 
 | Action | Carried by |
 |---|---|
-| The switch, Turn VPN off, Cancel, Try again | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
+| The switch, Turn VPN off, Cancel, Try again, Switch to Automatic | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
 | Pause for 5 minutes, Resume now, Continue (past an overlap), Allow…, Open System Settings, Update | one "act" request with a small set of actions. The page cannot open system settings or install anything; the agent does, and on macOS it asks the menu-bar app |
 | Agreeing to a workspace's servers or to a person, withdrawing that, and dismissing "new server" | the same request. The agent records it; the page reads the result in the view |
 | Choose another | nothing: it moves focus to the server select |
@@ -168,7 +169,9 @@ One card in the existing card style.
 - The relay switch, off by default, worded by the kind of server
   ([08](08-relay-and-paths.md), section 8.3):
   - self-hosted: "Allow VPN through this workspace's relays when nothing else connects", with
-    the line "Uses this server's own relay and any TURN servers you added";
+    the line "Uses the TURN servers you added." A workspace with none has a switch that would
+    open nothing, so it is not shown; in its place: "Add a TURN server of your own to send VPN
+    through a relay.";
   - hosted: "Allow VPN through Citadel's relays when nothing else connects", with the line
     "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
 - On a hosted workspace the card opens with: "This workspace's own server cannot carry VPN

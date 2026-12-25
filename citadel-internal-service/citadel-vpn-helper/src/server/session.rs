@@ -17,6 +17,7 @@ use crate::core::route::Gateways;
 use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
 use crate::ports::{JournalStore, Os};
+use crate::server::hangup::hung_up;
 use crate::server::{listen, now, peer};
 use crate::service::Service;
 
@@ -72,7 +73,7 @@ where
     let mut gateways: Gateways = service.engine.gateways().unwrap_or_default();
     let mut watched = Instant::now();
     loop {
-        let (new, readable) = {
+        let (new, mut readable) = {
             let mut fds = vec![PollFd::new(listener.as_fd(), PollFlags::POLLIN)];
             if let Some(a) = &agent {
                 fds.push(PollFd::new(a.sock.as_fd(), PollFlags::POLLIN));
@@ -83,6 +84,12 @@ where
         };
         if new {
             let (sock, _) = listener.accept()?;
+            // Its end is what made it readable: read here, it is not read again below.
+            if agent.as_ref().is_some_and(|a| hung_up(&a.sock)) {
+                agent = None;
+                readable = false;
+                service.agent_gone(now());
+            }
             let admitted = peer::load(callers).and_then(|c| peer::admitted(&sock, &c));
             match (admitted, &agent) {
                 (Ok(true), None) => {

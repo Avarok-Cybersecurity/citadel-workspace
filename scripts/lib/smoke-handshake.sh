@@ -20,25 +20,24 @@
     # here would pass over an expired or wrong-name certificate and leave the same
     # failure to be discovered by users.
     #
-    # Not curl: the agent admits the browser's post-quantum key exchange alone
-    # (docs/plans/aws-lc-rs.md), and curl offers none on most runners.
-    handshake() { # <origin> [--classical] -> first response line, or "refused: <why>"
-      "$PQ_HANDSHAKE" status local.avarok.net "$PORT" "$@"
-    }
-    got="$(handshake http://localhost:5291)"
+    # Through scripts/lib/agent-handshake.sh, the helper the .deb, AppImage, .dmg app and MSI
+    # smokes use too: the agent admits the browser's post-quantum key exchange alone
+    # (docs/plans/aws-lc-rs.md), and this run, which Validate makes, is what proves that helper
+    # can speak it. Agent 0.15.37's package smokes still dialled with curl; only Deploy saw it.
+    got="$("$LIB/agent-handshake.sh" "$PORT" http://localhost:5291)"
     case "$got" in
-      *" 101 "*) echo "  WebSocket handshake from the allowed origin: $got" ;;
+      101) echo "  WebSocket handshake from the allowed origin: $got" ;;
       *) echo "::error::the agent does not speak WebSocket over TLS: handshake from the allowed origin got '${got:-<connection closed>}'. A hosted HTTPS page can only open wss://, so a browser cannot use this binary." >&2
          tail -20 "$WORK/agent.log" >&2; exit 1 ;;
     esac
-    got="$(handshake http://evil.example)"
+    got="$("$LIB/agent-handshake.sh" "$PORT" http://evil.example)"
     case "$got" in
-      *" 403 "*) echo "  handshake from a foreign origin refused: $got" ;;
+      403) echo "  handshake from a foreign origin refused: $got" ;;
       *) echo "::error::the agent accepted (or did not refuse with 403) a handshake from a foreign origin: '${got:-<connection closed>}'. The Origin allowlist is not in this binary." >&2; exit 1 ;;
     esac
     # No classical fallback: a browser without ML-KEM is told to update (the page's connection
     # dialog), and never reaches the agent over a classical key exchange.
-    got="$(handshake http://localhost:5291 --classical)"
+    got="$("$PQ_HANDSHAKE" status local.avarok.net "$PORT" http://localhost:5291 --classical)"
     case "$got" in
       "refused: "*) echo "  a classical-only handshake refused: $got" ;;
       *) echo "::error::the agent completed a handshake with a client offering no post-quantum key exchange: '$got'. Its loopback must admit X25519MLKEM768 alone." >&2; exit 1 ;;

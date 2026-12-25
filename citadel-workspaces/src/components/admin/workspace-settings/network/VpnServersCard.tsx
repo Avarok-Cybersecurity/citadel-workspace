@@ -3,7 +3,9 @@
  * each with who runs it, where (if stated), what it records and whether it is online; per row,
  * "Advertise to members", which is the whole admin policy, and its place in the order; who sees
  * them (roles with Use VPN); and whether relays may carry VPN traffic when nothing else connects:
- * Citadel's on a hosted workspace, the workspace's own relay and TURN servers on a self-hosted one. Saved whole, through the workspace server (lib/vpn/advertise-port.ts).
+ * Citadel's on a hosted workspace, the TURN servers a self-hosted one added (none added, no switch).
+ * Saved whole, through the workspace server (lib/vpn/advertise-port.ts). A server whose build has
+ * no VPN says so, and the card is that one sentence.
  */
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -48,7 +50,7 @@ function Row({ server, policy, saving, onSave }: { server: VpnServerCandidate; p
 }
 
 function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boolean; onSave: (next: VpnAdvertisePolicy) => void }): JSX.Element {
-  const { policy, candidates, hosted } = answer;
+  const { policy, candidates, hosted, own_turn } = answer;
   return (
     <>
       {hosted && <p className={`m-0 px-[16px] pt-[12px] ${MUTED}`} data-testid="vpn-advertise-hosted">{ADVERTISE_COPY.hosted}</p>}
@@ -58,14 +60,16 @@ function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boo
         : <ul className="m-0 list-none p-0" aria-label={ADVERTISE_COPY.title}>{candidates.map((s: VpnServerCandidate): JSX.Element => <Row key={s.cid.toString()} server={s} policy={policy} saving={saving} onSave={onSave} />)}</ul>}
       {policy.advertised.length > 1 && <p className={`m-0 px-[16px] ${MUTED}`}>{ADVERTISE_COPY.order}</p>}
       <p className="m-0 px-[16px] py-[8px] text-sm">{ADVERTISE_COPY.shownTo} <Link className="font-medium underline underline-offset-2" to={settingsPath('members', true)}>{ADVERTISE_COPY.roles}</Link></p>
-      <div className={ROW}>
-        <div className="min-w-0 flex-1 space-y-[2px]">
-          <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays(hosted)}</Label>
-          <p className={MUTED} id="vpn-through-relays-why">{ADVERTISE_COPY.throughRelaysWhy(hosted)}</p>
-        </div>
-        <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={policy.allow_citadel_relays} disabled={saving}
-          onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
-      </div>
+      {!hosted && !own_turn
+        ? <p className={`m-0 px-[16px] pb-[12px] ${MUTED}`} data-testid="vpn-no-own-turn">{ADVERTISE_COPY.noOwnTurn}</p>
+        : <div className={ROW}>
+          <div className="min-w-0 flex-1 space-y-[2px]">
+            <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays(hosted)}</Label>
+            <p className={MUTED} id="vpn-through-relays-why">{ADVERTISE_COPY.throughRelaysWhy(hosted)}</p>
+          </div>
+          <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={policy.allow_citadel_relays} disabled={saving}
+            onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
+        </div>}
     </>
   );
 }
@@ -80,7 +84,9 @@ export function VpnServersCard({ api }: { api: VpnPolicyApi }): JSX.Element {
   return (
     <section className={CARD} aria-labelledby="vpn-advertise-title" data-testid="vpn-advertise-card">
       <div className={CARD_HEAD}><h3 id="vpn-advertise-title" className="m-0 text-base font-semibold">{ADVERTISE_COPY.title}</h3></div>
-      {held.problem !== null
+      {held.notBuilt
+        ? <p className={`m-0 px-[16px] py-[14px] ${MUTED}`} data-testid="vpn-advertise-not-built">{ADVERTISE_COPY.notBuilt}</p>
+        : held.problem !== null
         ? <RecoveryNotice recovery={recovery('panel.unreadable', { retry: async (): Promise<void> => held.reload() })} message={held.problem} />
         : held.answer === undefined
           ? <p role="status" className={`m-0 px-[16px] py-[14px] ${MUTED}`}>{ADVERTISE_COPY.reading}</p>

@@ -13,7 +13,7 @@ import { VpnPolicyRefusedError, vpnPolicyPort, type VpnPolicyAnswer, type VpnWir
 const CID: bigint = 14741090851496596846n;
 const POLICY: string = '{"Response":{"WorkspaceVpn":{"Policy":{"policy":{"advertised":[9001],"allow_citadel_relays":false},'
   + '"candidates":[{"cid":9001,"label":"Frankfurt","operator":"ops","region":"Germany","records":"Counts","online":true},'
-  + '{"cid":9002,"label":"Lisbon","operator":"ops","region":null,"records":{"Connections":{"days":7}},"online":false}],"hosted":false}}}}';
+  + '{"cid":9002,"label":"Lisbon","operator":"ops","region":null,"records":{"Connections":{"days":7}},"online":false}],"hosted":false,"own_turn":true}}}}';
 const REFUSED: string = '{"Response":{"WorkspaceVpn":{"Refused":{"refusal":"Permission","reason":"Only admins can change this."}}}}';
 
 const envelope = (cid: bigint, body: string): Record<string, unknown> =>

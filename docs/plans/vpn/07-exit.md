@@ -117,8 +117,12 @@ One policy per exit. All of it is rendered into the rule file.
 | A list of further blocked ports | empty | the operator's |
 | New connections per client per second, and tracked connections per client | capped | one client cannot exhaust the table |
 | Bandwidth per member and in total | **unlimited**, stated explicitly | the relay's own limit type and token bucket, reused |
-| Blocked accounts | empty | to stop one member without changing the audience |
 | Connections it does not know | answered with a reset | fast fail-over after a change of server |
+
+**Stopping one account** is done through the audience (section 7.10), and there is no separate
+block list. Where the audience is the workspace, an admin takes *Use VPN* from the account: on
+the workspace's server its stream ends at once, and on a member's exit at the next check. Where
+the audience is named people, the operator takes the name off the list the start-up file accepts.
 
 **Different rules for different roles** are not a rule engine. An exit has one policy. An admin
 who wants admins unrestricted and members filtered advertises two exits, and shows each role its
@@ -128,14 +132,24 @@ own (`UseVpn` and the advertised set, section 3.4).
 
 Traffic leaves from the operator's address. Whoever runs the exit is who a complaint reaches.
 
-- **By default an exit records only byte counts per account.** No destinations, no times of
+- **An exit records byte counts per account, and nothing else.** No destinations, no times of
   connections.
-- An operator may turn on **connection records**: time, account, destination address and port,
-  bytes, kept for a number of days they choose. The offer carries that choice (`records`), and
-  the member sees it before turning the switch on: "This server keeps a record of the sites you
-  connect to for 30 days."
-- With records off, a complaint cannot be tied to a member. That trade is the operator's, and is
-  said in the set-up text.
+- **What a count is.** The bytes the exit carried for an account in one UTC day, both directions
+  together. It is counted in `exec`, where the limit is charged, and only for a packet the limit
+  let pass. So a recorded byte is a carried byte, and every host that runs an exit keeps the
+  same record.
+- **Where it goes.** One line a day per account in the exit's own log, written when the day
+  ends and, for the unfinished day, when the exit stops. To write them the exit holds two days
+  in memory, and nothing on disk. There is no store, no request and no admin view in this
+  release: an operator reads the log, and how long a log is kept is theirs. A day's total shows
+  which days an account used the exit, and nothing finer.
+- **Connection records are not in this release.** They would hold time, account, destination
+  address and port, and bytes, for a number of days the operator chooses. The start-up file
+  accepts `counts` and nothing else. The offer already has the word for them (`records`), so a
+  later exit can say it and today's client shows it before the switch is turned on: "This
+  server keeps a record of the sites you connect to for 30 days."
+- With counts alone, a complaint cannot be tied to a member. That trade is the operator's, and
+  is said in the set-up text.
 - What the offer says is the operator's own statement. The UI words it that way.
 
 Decision 10.

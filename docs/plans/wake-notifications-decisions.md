@@ -223,6 +223,48 @@ and WebKit, and goes through the merge queue with `&&`-gated commands.
    - Persistent kinds use `requireInteraction`, high urgency and `setAppBadge`.
    - Clicking goes through the pending-destination store.
    - Tests: T6 and T9, with an unsigned or tampered notice proven to show only the generic text.
+   - **Built (stage 4):**
+     - One display core, `public/wake-seal/wake-display.js`: the worker shows with it and the
+       designer (stage 5) previews with it.
+       - A rule set is kept per server and account on this browser (IndexedDB
+         `citadel-wake-display`) and never sent.
+       - Per kind, it says whether details show and which: the sender's name, the kind, and the
+         account line. Per sender it says mute, allow, or its own choice of what shows.
+       - With no rules kept, the owner's choice applies (sender text D): the sender and the
+         kind. No push carries message text, so no rule can show any.
+       - These show only the generic text: a catch-up, anything unverified, a sender muted
+         here, details turned off, and rules that are not well formed.
+     - The worker shows what `render` returns.
+       - Catch-ups keep the one shared tag; a member's wakes get one tag per sender.
+       - Persistent and Call stay until dismissed (`requireInteraction`) and set the app badge,
+         which a click clears.
+     - Clicking a member's wake opens `/?account=&server=&open=wake:<token>`, from the
+       verified notice's server and account. That is the account link the agent's notices use
+       (3c part 2), so the page keeps the link for that account and resolves it through that
+       account's session. An open app window is navigated there; otherwise one is opened.
+     - check:pwa-push (T9): a member's signed wake shows its sender and kind under its
+       sender's tag and carries its link, and the link opened is kept for its account
+       (Chromium and WebKit). The check now pushes real signed notices as bytes: CDP
+       delivers text only, so a sealed push is dispatched as the `PushEvent` a delivery
+       becomes.
+   - **Built (stage 5, the designer):** Settings → Notifications → "What a notification shows"
+     (`components/settings/WakeDisplaySection.tsx`).
+     - Per kind: details on or off, and which of the sender, the kind and the account line
+       show. Per person: show nothing about them, always show details, or their own choice
+       of what shows; at most `MAX_SENDERS`, as the worker reads.
+     - The preview renders with the worker's own core, loaded from its served file
+       (`lib/push/wake-display.ts`), and with what is kept now. So it shows the generic text
+       while kept rules are unreadable, and says so.
+     - It says what the web cannot do. On phones and in browsers a notification never
+       carries message text, which shows only on desktops running the agent (sender text
+       D). The rules stay on the browser they were set on.
+     - Rules are kept under the server's canonical name (`Workspace.accepted_domains[0]`,
+       now carried into the page's workspace state) and the account's id, which is what a
+       notice names. A server with no identity signs no wakes, and the section says there
+       is nothing to choose.
+     - Tests: unit tests on the real core and its real store over an in-memory IndexedDB.
+       The polish harness runs Chromium and WebKit at 390px and 1280px, light and dark,
+       with axe, over the browser's real IndexedDB.
 5. **Stage 5: the notification designer.**
    - Settings → Notifications.
    - Rule rows per type, with per-sender overrides (show the header, the sender name, the

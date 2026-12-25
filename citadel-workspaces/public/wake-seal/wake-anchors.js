@@ -4,9 +4,10 @@
  * the service worker when it registers the device (src/lib/push/wake-anchor.ts), which keeps them
  * here. A classic script (public/push-sw.js imports it) defining `globalThis.CitadelWakeAnchors`.
  *
- * `verify(seal, anchors, notice, nowMs)` is the only way a push's notice reaches the page: it is
- * the notice if one anchor's key signed it for that anchor's device and it has not expired, and
- * null otherwise (unsigned, forged, another device's, expired, or no anchor at all).
+ * `verify(seal, anchors, notice, nowMs)` is the only way a push's notice reaches the page or the
+ * notification: `{bytes, fields}` (the notice, and what it says as `openNotice` reads it) if one
+ * anchor's key signed it for that anchor's device and it has not expired, and null otherwise
+ * (unsigned, forged, another device's, expired, or no anchor at all).
  *
  * `indexedDbStore(indexedDB)`: `put(deviceId, verifyingKey)`, `remove(deviceId)`, `all()`.
  * `answer(store, data)`: the worker's reply to a page's anchor message, or null if it is not one.
@@ -59,8 +60,8 @@
   function verify(seal, anchors, notice, nowMs) {
     for (var i = 0; i < anchors.length; i++) {
       try {
-        seal.openNotice(anchors[i].verifyingKey, notice, anchors[i].deviceId, nowMs);
-        return notice;
+        var fields = seal.openNotice(anchors[i].verifyingKey, notice, anchors[i].deviceId, nowMs);
+        return { bytes: notice, fields: fields };
       } catch (error) {
         if (!error || error.name !== 'WakeSealError') throw error;
       }

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { VpnAdvertisePolicy, VpnServerCandidate } from 'citadel-workspace-client-ts';
-import type { VpnPolicyAnswer, VpnPolicyApi } from '@/lib/vpn/advertise-port';
+import { VpnPolicyRefusedError, type VpnPolicyAnswer, type VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { VpnServersCard } from '../VpnServersCard';
 
 const FRANKFURT: VpnServerCandidate = { cid: 9001n, label: 'Frankfurt', operator: 'ops@tidewater', region: 'Germany', records: 'Counts', online: true };
@@ -29,7 +29,7 @@ describe('the VPN servers card', () => {
   it('lists each candidate and advertises one through a whole-policy save', async () => {
     const { api, saved } = fakeServer({ policy: { advertised: [FRANKFURT.cid], allow_citadel_relays: false }, candidates: [FRANKFURT, LISBON], hosted: false, own_turn: true });
     show(api);
-    expect(await screen.findByText('Run by ops@tidewater · Germany · Keeps byte counts only')).toBeInTheDocument();
+    expect(await screen.findByText('Run by ops@tidewater · Germany · Keeps only how much data you use each day')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Advertise Frankfurt to members' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('switch', { name: 'Advertise Lisbon to members' }));
     await waitFor((): void => expect(screen.getByRole('switch', { name: 'Advertise Lisbon to members' })).toHaveAttribute('aria-checked', 'true'));
@@ -72,8 +72,45 @@ describe('the VPN servers card', () => {
     show(api);
     const relays: HTMLElement = await screen.findByRole('switch', { name: "Allow VPN through this workspace's relays when nothing else connects" });
     expect(relays).toBeChecked();
-    expect(relays).toHaveAccessibleDescription("Uses this server's own relay and any TURN servers you added.");
+    expect(relays).toHaveAccessibleDescription('Uses the TURN servers you added.');
     fireEvent.click(relays);
     await waitFor((): void => expect(saved).toEqual([{ advertised: [FRANKFURT.cid], allow_citadel_relays: false }]));
+  });
+
+  it('a self-hosted workspace with no TURN server of its own has no relay switch, and says how to get one', async () => {
+    const { api } = fakeServer({ policy: { advertised: [], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: false, own_turn: false });
+    show(api);
+    expect(await screen.findByTestId('vpn-no-own-turn')).toHaveTextContent('Add a TURN server of your own to send VPN through a relay.');
+    expect(screen.queryByRole('switch', { name: /relays/ })).toBeNull();
+  });
+
+  it("a hosted workspace's switch does not depend on TURN servers of its own", async () => {
+    const { api } = fakeServer({ policy: { advertised: [], allow_citadel_relays: false }, candidates: [FRANKFURT], hosted: true, own_turn: false });
+    show(api);
+    expect(await screen.findByRole('switch', { name: "Allow VPN through Citadel's relays when nothing else connects" })).toBeEnabled();
+    expect(screen.queryByTestId('vpn-no-own-turn')).toBeNull();
+  });
+
+  it("a server built without VPN makes the card one sentence: no rows, no invitation, no error", async () => {
+    const api: VpnPolicyApi = {
+      read: async (): Promise<VpnPolicyAnswer> => { throw new VpnPolicyRefusedError('NotBuilt', 'built without vpn'); },
+      save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
+    };
+    show(api);
+    expect(await screen.findByTestId('vpn-advertise-not-built')).toHaveTextContent("VPN is not available on this workspace's server yet.");
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText(/Add a server you run|No VPN servers have joined|Roles/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('built without vpn')).toBeNull();
+  });
+
+  it('any other refusal is still a readable failure with Try again', async () => {
+    const api: VpnPolicyApi = {
+      read: async (): Promise<VpnPolicyAnswer> => { throw new VpnPolicyRefusedError('Internal', 'the store failed'); },
+      save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
+    };
+    show(api);
+    expect(await screen.findByText(/the store failed/)).toBeInTheDocument();
+    expect(screen.queryByTestId('vpn-advertise-not-built')).toBeNull();
   });
 });

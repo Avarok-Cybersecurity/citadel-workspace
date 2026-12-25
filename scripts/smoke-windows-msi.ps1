@@ -38,11 +38,16 @@ function StopAgent {
   Get-Process citadel-agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
   if (-not (WaitFor { -not (Listening) } 15)) { Fail "stopping the agent left port $port open" }
 }
+# Through scripts/lib/agent-handshake.sh, as every other smoke: the agent admits the browser's
+# post-quantum key exchange alone, and curl.exe offers none (agent 0.15.37's release was blocked on
+# it). Git's bash, named by path: `bash` alone may be WSL's, which has no cargo.
+$gitBash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+if (-not (Test-Path $gitBash)) { throw "no Git bash at $gitBash, which scripts/lib/agent-handshake.sh runs in" }
+$agentHandshake = (Join-Path $root 'scripts/lib/agent-handshake.sh') -replace '\\', '/'
 function Handshake([string]$from) {
-  & curl.exe -s -o NUL -w '%{http_code}' --max-time 5 --ssl-revoke-best-effort `
-    --resolve "local.avarok.net:${port}:127.0.0.1" -H 'Connection: Upgrade' -H 'Upgrade: websocket' `
-    -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' `
-    -H "Origin: $from" "https://local.avarok.net:${port}/"
+  $got = & $gitBash $agentHandshake $port $from
+  if ($LASTEXITCODE -ne 0) { Fail "scripts/lib/agent-handshake.sh exited $LASTEXITCODE" }
+  return ($got -join "`n").Trim()
 }
 function Msiexec([string]$args_) {
   # Not -Wait, which also waits for descendants: the agent the install starts would hang it.

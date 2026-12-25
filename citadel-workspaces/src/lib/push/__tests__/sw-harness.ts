@@ -17,12 +17,14 @@ import { expect } from 'vitest';
 import { WAKE_KEY_MESSAGE_TYPE } from '../wake-key';
 import { WAKE_ANCHOR_MESSAGE_TYPE } from '../wake-anchor';
 import { PUSH_LIFECYCLE_DB } from '../lifecycle-store';
+import { memoryIndexedDB } from './memory-indexeddb';
 
 export const ORIGIN: string = 'https://work.avarok.net';
 const PUBLIC: string = resolve(__dirname, '../../../../public');
 export const SEAL_BYTES: Uint8Array = readFileSync(resolve(PUBLIC, 'wake-seal/wake_seal.wasm'));
 
-export interface Shown { title: string; options: { body: string; tag: string; renotify: boolean; data: { notice: string | null } } }
+export interface WakeOpen { account: string; server: string; token: string }
+export interface Shown { title: string; options: { body: string; tag: string; renotify: boolean; requireInteraction: boolean; data: { notice: string | null; open: WakeOpen | null } } }
 export interface FakeEvent {
   data?: { arrayBuffer: () => ArrayBuffer } | { type: string; [field: string]: unknown } | null;
   notification?: { data: unknown; close: () => void };
@@ -34,7 +36,7 @@ export interface FakeEvent {
 }
 /** What `pushManager.subscribe` was asked with. */
 export interface SubscribeOptions { userVisibleOnly: boolean; applicationServerKey: ArrayBuffer | Uint8Array }
-export interface FakeWindow { url: string; posted: unknown[]; focused: number; postMessage: (m: unknown) => void; focus: () => Promise<void> }
+export interface FakeWindow { url: string; posted: unknown[]; focused: number; navigated: string[]; postMessage: (m: unknown) => void; focus: () => Promise<void>; navigate: (url: string) => Promise<FakeWindow> }
 export type Fired = Omit<FakeEvent, 'waitUntil'>;
 export interface StoredRecord { publicKey: Uint8Array; wrapKey: CryptoKey; iv: Uint8Array; wrappedSecret: Uint8Array }
 export interface WakeSeal {
@@ -58,49 +60,10 @@ export interface FakeWorker {
   trust: (deviceId: string, verifyingKey: Uint8Array) => Promise<unknown>;
   /** The anchor database. */
   anchors: Map<string, unknown>;
-}
-
-/** An IndexedDB with one store per database, enough for device-wake-key.js, wake-anchors.js and push-sw.js. */
-function memoryIndexedDB(databases: Map<string, Map<string, unknown>>): unknown {
-  const settle = (r: Record<string, unknown>, run: () => unknown): Record<string, unknown> => {
-    queueMicrotask(() => {
-      try {
-        r.result = run();
-        (r.onsuccess as (() => void) | undefined)?.();
-      } catch (error: unknown) {
-        r.error = error;
-        (r.onerror as (() => void) | undefined)?.();
-      }
-    });
-    return r;
-  };
-  type Store = {
-    get: (key: string) => unknown; getAll: () => unknown; getAllKeys: () => unknown;
-    add: (value: unknown, key: string) => unknown; put: (value: unknown, key: string) => unknown; delete: (key: string) => unknown;
-  };
-  const storeOver = (stored: Map<string, unknown>): Store => ({
-    get: (key: string): unknown => settle({}, () => stored.get(key)),
-    getAll: (): unknown => settle({}, () => [...stored.values()]),
-    getAllKeys: (): unknown => settle({}, () => [...stored.keys()]),
-    add: (value: unknown, key: string): unknown => settle({}, () => {
-      if (stored.has(key)) throw Object.assign(new Error('Key already exists'), { name: 'ConstraintError' });
-      stored.set(key, value);
-      return key;
-    }),
-    put: (value: unknown, key: string): unknown => settle({}, () => { stored.set(key, value); return key; }),
-    delete: (key: string): unknown => settle({}, () => { stored.delete(key); }),
-  });
-  return {
-    open: (name: string): unknown => {
-      const stored: Map<string, unknown> = databases.get(name) ?? new Map();
-      databases.set(name, stored);
-      const store: Store = storeOver(stored);
-      const db: { createObjectStore: () => void; transaction: () => unknown } = { createObjectStore: (): void => undefined, transaction: (): unknown => ({ objectStore: (): unknown => store }) };
-      const r: Record<string, unknown> = { result: db };
-      queueMicrotask(() => (r.onupgradeneeded as (() => void) | undefined)?.());
-      return settle(r, () => db);
-    },
-  };
+  /** The display rules database (wake-display.js). */
+  rules: Map<string, unknown>;
+  /** Every `setAppBadge` (+1) and `clearAppBadge` (-1), in order. */
+  badges: number[];
 }
 
 export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> = new Map(), lifecycle: Map<string, unknown> = new Map()): FakeWorker {
@@ -110,7 +73,9 @@ export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> 
   const warnings: string[] = [];
   const subscribed: SubscribeOptions[] = [];
   const anchors: Map<string, unknown> = new Map();
-  const databases: Map<string, Map<string, unknown>> = new Map([['citadel-push', stored], [PUSH_LIFECYCLE_DB, lifecycle], ['citadel-wake-anchors', anchors]]);
+  const rules: Map<string, unknown> = new Map();
+  const badges: number[] = [];
+  const databases: Map<string, Map<string, unknown>> = new Map([['citadel-push', stored], [PUSH_LIFECYCLE_DB, lifecycle], ['citadel-wake-anchors', anchors], ['citadel-wake-display', rules]]);
   const scope: Record<string, unknown> = {
     btoa: (s: string): string => Buffer.from(s, 'binary').toString('base64'),
     atob: (s: string): string => Buffer.from(s, 'base64').toString('binary'),
@@ -132,6 +97,11 @@ export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> 
       openWindow: async (url: string): Promise<void> => { opened.push(url); },
     },
     URL,
+    URLSearchParams,
+    navigator: {
+      setAppBadge: async (): Promise<void> => { badges.push(1); },
+      clearAppBadge: async (): Promise<void> => { badges.push(-1); },
+    },
   };
   scope.self = scope;
   const context: object = createContext(scope);
@@ -157,7 +127,7 @@ export function worker(windows: FakeWindow[] = [], stored: Map<string, unknown> 
     await fire('message', { data, ports: [{ postMessage: (m: unknown): void => { answers.push(m); } }] });
     return answers[0];
   };
-  return { fire, shown, opened, warnings, stored, lifecycle, subscribed, askWakeKey, trust, anchors };
+  return { fire, shown, opened, warnings, stored, lifecycle, subscribed, askWakeKey, trust, anchors, rules, badges };
 }
 
 /** The tenant's half: the same loader and binary, in this realm, to seal test notices. */
@@ -191,6 +161,11 @@ export async function sealedPush(publicKey: Uint8Array, notice: Uint8Array): Pro
   return { data: payload(seal.seal(publicKey, notice, crypto.getRandomValues(new Uint8Array(seal.SEAL_RANDOM_LEN)))) };
 }
 export const appWindow = (url: string): FakeWindow => {
-  const w: FakeWindow = { url, posted: [], focused: 0, postMessage: (m: unknown): void => { w.posted.push(m); }, focus: async (): Promise<void> => { w.focused += 1; } };
+  const w: FakeWindow = {
+    url, posted: [], focused: 0, navigated: [],
+    postMessage: (m: unknown): void => { w.posted.push(m); },
+    focus: async (): Promise<void> => { w.focused += 1; },
+    navigate: async (to: string): Promise<FakeWindow> => { w.navigated.push(to); return w; },
+  };
   return w;
 };

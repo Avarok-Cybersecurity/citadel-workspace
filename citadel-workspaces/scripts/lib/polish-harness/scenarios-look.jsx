@@ -49,7 +49,7 @@ function RingingCall() {
 const STATE = workspaceState({
   members: { me: { id: 'me', username: 'me', displayName: 'Me', isOnline: true, banned: false, createdAt: 0, updatedAt: 0 } },
   currentUser: { id: 'me', username: 'me', name: 'Me' },
-  workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
+  workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array(), acceptedDomains: [] },
 });
 const ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING };
 

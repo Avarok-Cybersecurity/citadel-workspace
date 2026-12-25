@@ -10,8 +10,8 @@ machines and hand checks more than on typing.
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 78 (65 to 90) | high: OS integration |
-| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks | medium to high |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 82 (69 to 94) | high: OS integration |
+| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths; connection records on an exit | about 49, in separate tracks | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
 The order is the owner's, decided on 2026-12-24: WebTransport datagrams were a phase-2 track in
@@ -40,7 +40,8 @@ change before phase 1 is sized, not after.
 | **E. UI** | Settings → VPN with every state; the path card; the Volunteer row and limits; the admin card; consent dialogs; terms 5; the what's-new slide | 8 |
 | **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |
 | **Since.** Relays on a hosted workspace | whose relay a route is on, said by the end that allocated it; the gate that reads it; a route that fell to a third party's relay made again on ours; the hosted TURN rule; the wording | about 5, an estimate |
-| | | **78** |
+| **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, and one value behind the word and the `Hello` bit | about 4, an estimate |
+| | | **82** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
@@ -70,6 +71,21 @@ of server.
 builds the server as an exit, after it: the one request and its handler, and a member's exit
 asking and ending streams. It reuses the streams that lane makes endable for the server's own
 live check.
+
+**Found while the lanes built, and in this release.** Four things this plan had wrong or had left
+open, each with its owner:
+
+- A volunteer's own word on whether it relays VPN; a VPN frame waiting for a volunteer's leg;
+  and the heal for any route that refuses VPN while one that would carry it is at hand, with
+  its guards ([08](08-relay-and-paths.md), sections 8.1 to 8.3). The SDK lane that builds the
+  datagram pair.
+- `read` waiting for room before it takes the next packet from the device
+  ([04](04-data-path.md), section 4.8). Both ends of that were built and the pipeline between
+  them never waited. The lane that owns the pipelines.
+- What an exit records ([07](07-exit.md), section 7.7): the plan never said where a count goes.
+  The lane that builds the server as an exit; an unattended exit gets it through the same `exec`.
+- One value behind a volunteer's word and its `Hello` bit, and the test that holds them equal
+  ([03](03-roles-and-capabilities.md), section 3.1). The lane that owns the agent's `Hello`.
 
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
@@ -104,7 +120,8 @@ instead of inviting an admin to add a server ([10](10-ui-ux.md), section 10.9).
 
 Windows. The fallback for networks where no datagram path forms at all. Chains of relays, and a
 separate return path. Peers as exits.
-Phones. The tray row. Exits we operate. Per-app splitting.
+Phones. The tray row. Exits we operate. Per-app splitting. Connection records on an exit: this
+release's exits keep byte counts only ([07](07-exit.md), section 7.7).
 
 ## 16.4 Does it fit the next release?
 
@@ -129,15 +146,17 @@ changes on real connections before any device is opened.
 | Track | Work | Days | Needs |
 |---|---|---|---|
 | Windows | the service, Wintun, filtering-platform rules, MSI component, the runner job | 14 | signed binaries (decision 6) |
-| Networks without UDP | the bounded fallback lane, for a network where no datagram path forms at all. Where an admin allows relays, a TURN relay over TLS already carries VPN in this release | 6 | |
+| Networks without UDP | the bounded fallback lane, for a network where no datagram path forms at all. Where an admin allows relays, a TURN relay over TLS already carries VPN in this release. With the lane, a self-hosted server's own relay may carry VPN where its admin allows; the server's check then has to read the lane's form of a VPN frame too | 6 | |
 | Tray | the VPN row on macOS | 2 | the network row that is in flight, landed |
 | WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | **moved first** by decision 11 |
 | The edge as a datagram relay | relaying between two members' sessions | 8 | **moved first**, with the track above |
 | Relay chains | extension A of [08](08-relay-and-paths.md) | 12 | a design in the relay system's own document |
 | A route per direction | extension B | 8 | the same |
 | Performance | offload defaults, more than one device queue on busy exits | 4 | phase 1's benchmark results |
+| Connection records on an exit | the operator's choice in decision 10: a record per connection tied to an account, kept for the days the operator chose in a store of the exit's own, with a way for its operator to read it | about 5, an estimate | a design for where they are kept and who may read them |
 
-The last four are relay-system and transport work. VPN gains from them without changing.
+Chains, a route per direction and the two transport tracks are relay-system and transport work.
+VPN gains from them without changing.
 
 ## 16.6 Phase 3
 

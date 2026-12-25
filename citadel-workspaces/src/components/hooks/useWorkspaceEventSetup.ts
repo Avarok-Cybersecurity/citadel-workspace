@@ -80,7 +80,8 @@ export function useWorkspaceEventSetup({ setState }: UseWorkspaceEventSetupProps
             // The type file argues this at length because the opposite once
             // broke something: `getWorkspaceLogo` tested `metadata.logo` on a
             // byte array, so every workspace fell back to initials.
-            metadata: rawMetadata as WorkspaceMetadataBytes | undefined
+            metadata: rawMetadata as WorkspaceMetadataBytes | undefined,
+            acceptedDomains: payload.workspace.acceptedDomains,
           },
           loading: { ...prev.loading, workspace: false },
           needsWorkspaceInitialization: !isInitialized,
@@ -92,7 +93,7 @@ export function useWorkspaceEventSetup({ setState }: UseWorkspaceEventSetupProps
         broadcastChannelService.broadcastStateSync({
           type: 'workspace',
           data: {
-            workspace: { id: payload.workspace.id, name: payload.workspace.name, description: payload.workspace.description, metadata: parsedMetadata ?? undefined },
+            workspace: { id: payload.workspace.id, name: payload.workspace.name, description: payload.workspace.description, metadata: parsedMetadata ?? undefined, acceptedDomains: payload.workspace.acceptedDomains },
             loading: { workspace: false },
             needsWorkspaceInitialization: !isInitialized,
           }

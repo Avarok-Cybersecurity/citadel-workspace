@@ -7,8 +7,10 @@
 3. **Nothing is unbounded.** Every queue has a size and a rule for when it is full.
 4. **No wait without a limit.** Asking for a grant, the helper's answer, a peer connect: each has
    a stated deadline and a stated reason when it passes.
-5. **One source of each fact.** The role is in `Hello`. The limits are in the volunteer settings.
-   The state the UI shows is the pipeline's own, published once.
+5. **One source of each fact.** A server's role is in its `Hello`. Whether a volunteer relays VPN
+   is one setting: its check reads it, its word reports it and its `Hello` advertises it. The
+   limits are in the volunteer settings. The state the UI shows is the pipeline's own, published
+   once.
 6. **A fallback never looks like the real thing.** An unmeasured path says "not measured". A held
    connection says "blocked". A relay's refusal says why.
 
@@ -24,7 +26,8 @@
 | The exit stops answering | no grant refresh for 60 s | `read` ends with "server not answering"; choose again | "Trying {next}" |
 | The exit turns its role off | its `Hello`, and its refusals | `read` ends with "stopped offering"; choose again | "{server} stopped. Trying {next}" |
 | The admin stops advertising it | a new signed list | the same | "No longer offered by {workspace}" |
-| A relay turns VPN relay off, or dies | dropped frames; the path selector | the existing fail-over to the standby or another path | "Using another path", briefly |
+| A volunteer turns VPN relay off | its word, within a second | both ends stop sending, with the reason; the heal loop asks for a route that carries VPN ([08](08-relay-and-paths.md), section 8.3); a pinned route stays, and says so | "The relay that reaches {server} right now cannot carry VPN" |
+| A relay dies | the path selector | the existing fail-over to the standby or another path | "Using another path", briefly |
 | The path narrows | the live budget | packets are split from the next one on | nothing |
 | The path cannot carry datagrams at all | no datagram channel | phase 1: stop with the reason. Phase 2: the bounded fallback | "This network blocks…" |
 | The network changes: Wi-Fi to cable, sleep, wake | the helper's route watch; the supervisor | sockets rebound; rules refreshed; heal | "Reconnecting…" for a moment |
@@ -84,7 +87,9 @@ should not have to guess when the internet returns.
 | `read` reading from the device | waits for `room()` | the OS's own device queue fills, and TCP inside slows down |
 | Inbound queue before the device | 1024 packets | drops the new one |
 | Reassembly | 64 packets, 2 s | discards the oldest |
-| The exit's queue per client | 256 packets | drops the new one |
+| The exit's queue per client | that client's own outbound datagram queue, 512 | drops the oldest. The exit never waits on one client |
+| VPN frames waiting for a volunteer's leg | the same outbound queue, 512 | drops the oldest; a frame goes on only while the leg is at most half full (08, section 8.1) |
+| An exit's byte counts | two days, in memory | a day is written to the log and forgotten (07, section 7.7) |
 | The exit's table | the pool's size, and a client limit | refuses with "full" |
 | Addresses kept for absent clients | one day | freed |
 | The fallback lane, phase 2 | a few dozen packets | drops the new one |
@@ -110,14 +115,15 @@ reason; each helper step, by its kind.
 - a client's granted address beside its account;
 - the physical network's addresses, name or resolvers.
 
-A gate searches the VPN crates for log calls that take a `Packet` or an address type. An exit that
-keeps connection records does so in its own store, by its operator's choice, shown to members;
-that is not logging.
+A gate searches the VPN crates for log calls that take a `Packet` or an address type. The one
+line an exit logs about a member is a day's byte total for an account ([07](07-exit.md), section
+7.7): no address and no time of day. It stays in the exit's own log, and nothing we receive
+carries it.
 
 **Who can see what:**
 
 - the person: the VPN section, and the agent's own log;
-- an exit's operator: counts per account, and their own records if they turned them on;
+- an exit's operator: a day's byte total per account, in the exit's log;
 - a relay's owner: the tunnels they carry, as today;
 - us: the opt-in diagnostics that exist receive state changes and refusal reasons, never traffic.
 
