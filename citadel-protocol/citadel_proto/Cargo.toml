@@ -42,6 +42,8 @@ localhost-testing = [
     "citadel_wire/localhost-testing",
     "citadel_user/localhost-testing",
     "tracing",
+    # The SDK's own pair relay (`misc::pair_test_relay`) makes its certificate.
+    "wtransport/self-signed",
 ]
 localhost-testing-assert-no-proxy = ["localhost-testing"]
 # The NAT lab only (docs/plans/network-topology/VOLUNTEER-RELAY.md, VR6): this build claims the

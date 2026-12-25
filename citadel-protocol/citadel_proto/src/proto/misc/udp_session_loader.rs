@@ -30,15 +30,39 @@ pub(crate) fn may_load(built_for: u64, current: Option<u64>) -> bool {
     current == Some(built_for)
 }
 
-/// `route_id`: the peer route the channel is carried by, which must still be its connection's
-/// current route when the channel is handed over (`may_load`); `None` for the C2S channel.
+/// What carries a peer channel, which decides whether it may be handed to the connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(
+    variant_size_differences,
+    reason = "a 16-byte value passed by copy; boxing would only add an allocation"
+)]
+pub(crate) enum PeerLoad {
+    /// The peer route with this id (`may_load`).
+    Route(u64),
+    /// A datagram pair, which carries only a connection with no direct route
+    /// (`datagram_pair::policy`); `carries_vpn` is the admin's word on VPN over our relay.
+    Pair { carries_vpn: bool },
+}
+
+impl PeerLoad {
+    /// Whether the channel goes to a connection whose direct route is `current` now.
+    pub(crate) fn admits(self, current: Option<u64>) -> bool {
+        match self {
+            Self::Route(built_for) => may_load(built_for, current),
+            Self::Pair { .. } => crate::proto::peer::datagram_pair::policy::pair_may_carry(current),
+        }
+    }
+}
+
+/// `peer`: what carries a peer channel, which must still be allowed to carry it when the channel
+/// is handed over (`PeerLoad::admits`); `None` for the C2S channel.
 pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
     this: CitadelSession<R, T>,
     v_target: VirtualTargetType,
     udp_conn: UdpSplittableTypes,
     addr: TargettedSocketAddr,
     ticket: Ticket,
-    route_id: Option<u64>,
+    peer: Option<PeerLoad>,
     tcp_conn_awaiter: Option<citadel_io::tokio::sync::oneshot::Receiver<()>>,
 ) {
     let this_weak = this.as_weak();
@@ -58,6 +82,9 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
             let max_datagram_len = udp_conn.max_datagram_len()?;
             let carrier = udp_replant::carrier_of(&udp_conn);
             let carriage = Arc::new(DatagramCarriage::new(carrier, max_datagram_len));
+            if let Some(PeerLoad::Pair { carries_vpn }) = peer {
+                carriage.set_our_relay_carries_vpn(carries_vpn);
+            }
             let dropped = Arc::new(AtomicU64::new(0));
 
             let (outbound_sender_tx, outbound_sender_rx) = unbounded();
@@ -133,16 +160,15 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                     peer_cid: target_cid,
                 } => {
                     let mut state_container = inner_mut_state!(sess.state_container);
-                    let built_for =
-                        route_id.ok_or_else(|| error!(ErrorCode::UdpInvalidVirtualTarget))?;
+                    let load = peer.ok_or_else(|| error!(ErrorCode::UdpInvalidVirtualTarget))?;
                     let current = state_container
                         .active_virtual_connections
                         .get(&target_cid)
                         .and_then(|vconn| vconn.endpoint_container.as_ref())
                         .and_then(|endpoint| endpoint.direct_p2p_remote.as_ref())
                         .map(|remote| remote.route_id);
-                    if !may_load(built_for, current) {
-                        log::info!(target: "citadel", "The UDP channel of route {built_for} to peer {target_cid} is not loaded: the connection is on {current:?}");
+                    if !load.admits(current) {
+                        log::info!(target: "citadel", "The UDP channel of {load:?} to peer {target_cid} is not loaded: the connection is on {current:?}");
                         return Ok(());
                     }
                     if let Some(channel) = state_container

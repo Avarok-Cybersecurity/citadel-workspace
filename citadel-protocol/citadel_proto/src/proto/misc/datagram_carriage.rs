@@ -2,7 +2,7 @@
 //! that follows its link across heals (`udp_replant`) moves between carriers, and its size limit
 //! moves with it.
 
-use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
 /// What a datagram channel's datagrams travel on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +15,8 @@ pub enum DatagramCarrier {
     Stream,
     /// Nothing yet: a heal has taken the last carrier, and what is sent is dropped and counted.
     Nothing,
+    /// A datagram pair on one of our relays' edges (`udp_internal_interface::PairDatagrams`).
+    OurRelay,
 }
 
 impl DatagramCarrier {
@@ -23,6 +25,7 @@ impl DatagramCarrier {
             0 => Self::Link,
             1 => Self::Punched,
             2 => Self::Stream,
+            4 => Self::OurRelay,
             _ => Self::Nothing,
         }
     }
@@ -33,6 +36,7 @@ impl DatagramCarrier {
             Self::Punched => 1,
             Self::Stream => 2,
             Self::Nothing => 3,
+            Self::OurRelay => 4,
         }
     }
 }
@@ -42,6 +46,9 @@ pub(crate) struct DatagramCarriage {
     carrier: AtomicU8,
     max_datagram_len: AtomicUsize,
     moves: AtomicU64,
+    /// Whether VPN-tagged datagrams may ride our relay (`datagram_pair::pair_carries_vpn`).
+    /// Read only while the carrier is [`DatagramCarrier::OurRelay`].
+    our_relay_carries_vpn: AtomicBool,
 }
 
 impl DatagramCarriage {
@@ -50,7 +57,20 @@ impl DatagramCarriage {
             carrier: AtomicU8::new(carrier.as_u8()),
             max_datagram_len: AtomicUsize::new(max_datagram_len),
             moves: AtomicU64::new(0),
+            our_relay_carries_vpn: AtomicBool::new(false),
         }
+    }
+
+    /// Says whether VPN-tagged datagrams may ride our relay, should the channel be on it.
+    pub(crate) fn set_our_relay_carries_vpn(&self, carries: bool) {
+        self.our_relay_carries_vpn.store(carries, Ordering::Relaxed);
+    }
+
+    /// Whether a VPN-tagged datagram may go on the carrier the channel is on now: anywhere but
+    /// our relay, and there only when the admin allowed it (decision 8).
+    pub(crate) fn carries_vpn(&self) -> bool {
+        self.carrier() != DatagramCarrier::OurRelay
+            || self.our_relay_carries_vpn.load(Ordering::Relaxed)
     }
 
     /// The channel moved onto `carrier`, whose datagrams are at most `max_datagram_len`.
@@ -95,5 +115,17 @@ mod tests {
         assert_eq!(carriage.carrier(), DatagramCarrier::Stream);
         assert_eq!(carriage.max_datagram_len(), 65_507);
         assert_eq!(carriage.moves(), 1);
+    }
+
+    #[test]
+    fn our_relay_carries_vpn_only_when_allowed_and_other_carriers_always() {
+        let carriage = DatagramCarriage::new(DatagramCarrier::OurRelay, 1200);
+        assert_eq!(carriage.carrier(), DatagramCarrier::OurRelay);
+        assert!(!carriage.carries_vpn(), "off unless the admin allowed it");
+        carriage.set_our_relay_carries_vpn(true);
+        assert!(carriage.carries_vpn());
+        carriage.set_our_relay_carries_vpn(false);
+        carriage.moved(DatagramCarrier::Punched, 1200);
+        assert!(carriage.carries_vpn(), "a direct path is not our relay");
     }
 }

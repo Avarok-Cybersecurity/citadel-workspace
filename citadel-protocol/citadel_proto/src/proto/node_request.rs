@@ -236,6 +236,9 @@ pub enum NodeRequest {
     MigrateSession(MigrateSession),
     /// Aborts an in-flight connect by the ticket that requested it
     AbortLink(AbortLink),
+    /// Carries a peer connection's unreliable channel on a proven datagram pair seat
+    #[cfg(not(target_family = "wasm"))]
+    AttachDatagramPair(crate::proto::peer::datagram_pair::attach::AttachDatagramPair),
     /// Returns a list of connected sessions
     GetActiveSessions,
     /// shutdown signal

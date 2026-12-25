@@ -124,6 +124,7 @@ pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_handoff;
 pub mod web_transport;
+pub mod datagram_pairs;
 pub mod workspace_relays;
 pub(crate) use tick_updater::spawn_tick_updater;
 
@@ -239,6 +240,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
     /// set `WebTransportUpgrade::Measure`; `None` asks nothing and dials nothing.
     pub(crate) web_transport: Option<Arc<web_transport::WebTransportStandby>>,
+    /// The agent's questions for datagram pair seats, whose answers no window ever sees
+    /// (kernel/datagram_pairs); `None` until the binary supplies the codec.
+    pub(crate) datagram_pairs: Option<Arc<datagram_pairs::DatagramPairs>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -327,6 +331,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             citadel_relays: self.citadel_relays.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
+            datagram_pairs: self.datagram_pairs.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -410,6 +415,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
                 topology::relay_ips::RELAY_IP_TIMING,
             )),
             web_transport: None,
+            datagram_pairs: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),
