@@ -35,6 +35,7 @@ fn config_naming(content_dir: Option<&str>) -> ServerConfig {
         mailbox: None,
         ended_pairs: None,
         wake: None,
+        advertise: None,
     }
 }
 
