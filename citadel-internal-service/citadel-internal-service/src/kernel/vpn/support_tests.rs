@@ -79,5 +79,5 @@ fn a_busy_helper_is_ready_only_for_the_tunnel_holding_it() {
         read(DeviceSource::Helper, true, || HelperStatus::Busy).support,
         VpnSupport::Ready
     );
-    assert_eq!(helper(HelperStatus::Busy).support, VpnSupport::NeedsHelper);
+    assert_eq!(helper(HelperStatus::Busy).support, VpnSupport::HelperInUse);
 }

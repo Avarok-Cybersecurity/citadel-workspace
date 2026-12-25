@@ -34,6 +34,9 @@ pub enum VpnSupport {
         agent: u16,
     },
     Ready,
+    /// The helper serves one agent at a time, and another account's agent on this computer
+    /// holds it.
+    HelperInUse,
     /// The helper could not finish undoing an earlier tunnel and keeps trying (12, the failure
     /// table). "Try again" is a new status check.
     HelperRecoveryFailed {

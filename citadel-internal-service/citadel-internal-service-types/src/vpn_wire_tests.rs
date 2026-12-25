@@ -158,3 +158,15 @@ fn what_the_helper_could_not_put_back_round_trips() {
         );
     }
 }
+
+#[test]
+fn a_helper_another_account_holds_is_named_on_the_wire() {
+    assert_eq!(
+        serde_json::to_string(&VpnSupport::HelperInUse).unwrap(),
+        "\"HelperInUse\""
+    );
+    assert_eq!(
+        serde_json::to_string(&VpnFailureReason::HelperInUse).unwrap(),
+        "\"HelperInUse\""
+    );
+}

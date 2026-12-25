@@ -41,9 +41,7 @@ pub(crate) fn read(
                 unheld(VpnSupport::HelperOutdated { helper, agent })
             }
             HelperStatus::Busy if ours_holds => unheld(VpnSupport::Ready),
-            // Another agent on this machine holds it, and the helper serves one at a time.
-            // @human-review: no page variant says "another Citadel agent is using VPN".
-            HelperStatus::Busy => unheld(VpnSupport::NeedsHelper),
+            HelperStatus::Busy => unheld(VpnSupport::HelperInUse),
             HelperStatus::RecoveryFailed { at } => {
                 unheld(VpnSupport::HelperRecoveryFailed { at: stuck(at) })
             }

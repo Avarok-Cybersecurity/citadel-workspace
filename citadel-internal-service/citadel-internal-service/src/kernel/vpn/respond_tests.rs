@@ -110,6 +110,7 @@ async fn turning_vpn_on_without_a_device_is_refused_and_nothing_is_stored() {
             },
             VpnFailureReason::NeedsHelper,
         ),
+        (VpnSupport::HelperInUse, VpnFailureReason::HelperInUse),
         (
             VpnSupport::HelperRecoveryFailed {
                 at: VpnStuck::Rules,

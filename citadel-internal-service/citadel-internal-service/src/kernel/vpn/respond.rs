@@ -51,6 +51,7 @@ fn cannot_enable(support: VpnSupport) -> Option<VpnFailureReason> {
         VpnSupport::NeedsHelper | VpnSupport::HelperOutdated { .. } => {
             Some(VpnFailureReason::NeedsHelper)
         }
+        VpnSupport::HelperInUse => Some(VpnFailureReason::HelperInUse),
         VpnSupport::HelperRecoveryFailed { at } => {
             Some(VpnFailureReason::HelperRecoveryFailed { at })
         }
