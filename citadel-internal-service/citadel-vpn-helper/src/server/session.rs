@@ -53,8 +53,12 @@ pub fn serve(
     let mut service = Service::start(engine, recovery_retry, now());
     let listener = listen::listener(socket)?;
     log::info!("VPN helper: listening");
-    run(&mut service, &listener, callers)
+    let admit = |sock: &UnixStream| peer::load(callers).and_then(|c| peer::admitted(sock, &c));
+    run(&mut service, &listener, &admit)
 }
+
+/// Whether a connection is the installed agent, checked before a byte is read.
+pub(crate) type Admit<'a> = &'a dyn Fn(&UnixStream) -> io::Result<bool>;
 
 fn send(
     sock: &UnixStream,
@@ -64,7 +68,11 @@ fn send(
     write_frame(sock, &encode(r), fd)
 }
 
-fn run<O, J>(service: &mut Service<O, J>, listener: &UnixListener, callers: &Path) -> io::Result<()>
+pub(crate) fn run<O, J>(
+    service: &mut Service<O, J>,
+    listener: &UnixListener,
+    admit: Admit<'_>,
+) -> io::Result<()>
 where
     O: Os<Handover = std::os::fd::OwnedFd>,
     J: JournalStore,
@@ -90,7 +98,7 @@ where
                 readable = false;
                 service.agent_gone(now());
             }
-            let admitted = peer::load(callers).and_then(|c| peer::admitted(&sock, &c));
+            let admitted = admit(&sock);
             match (admitted, &agent) {
                 (Ok(true), None) => {
                     sock.set_read_timeout(Some(ANSWER_WITHIN))?;

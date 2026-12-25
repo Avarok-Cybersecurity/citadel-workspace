@@ -13,6 +13,12 @@ description = "The VPN's privileged helper (docs/plans/vpn/06-client-os.md): app
 name = "citadel-vpn-helper"
 path = "src/main.rs"
 
+[features]
+# The helper's service over an in-memory machine whose device is a socket pair, for the agent's
+# end-to-end tests: it changes nothing on the machine and admits any caller of this user. Never in
+# a shipped build: scripts/check-no-test-features-shipped.mjs refuses one that enables it.
+fake-os = []
+
 [dependencies]
 citadel_vpn = { path = "../../citadel-protocol/citadel_vpn" }
 citadel-vpn-helper-client = { workspace = true }

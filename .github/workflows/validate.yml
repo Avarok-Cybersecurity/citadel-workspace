@@ -4631,6 +4631,9 @@ jobs:
       - name: The helper's pure tests (journal, undo, kill switch, Plan decoder fuzzing)
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test --locked -p citadel-vpn-helper -p citadel-vpn-helper-client
+      - name: The helper's service over the recorded machine (fake-os, the agent's e2e harness)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --locked -p citadel-vpn-helper --features fake-os --test fake_os
       - name: The helper builds in release
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo build --locked --release -p citadel-vpn-helper
