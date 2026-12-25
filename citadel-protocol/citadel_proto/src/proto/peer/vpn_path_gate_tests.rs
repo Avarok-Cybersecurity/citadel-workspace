@@ -1,51 +1,8 @@
 use super::*;
-use crate::proto::peer::class_gates::ClassGates;
 use crate::proto::peer::p2p_path::P2pRoute;
-use crate::proto::peer::p2p_path_quality::RouteQuality;
-use citadel_types::proto::{EffectivePlan, PathClasses, PathKind, PlannedPath};
-use citadel_wire::udp_traversal::turn_relay::RelayChoice;
-use std::time::Duration;
+use crate::proto::peer::vpn_route_fixtures::{gates, on_turn};
+use citadel_types::proto::PathKind;
 use RelayClass::{Ours, ThirdParty};
-
-/// The gates a stamped plan gives when the admin's switch is `on`: VPN on Direct always, and on
-/// Turn only with the switch (what the server's policy function stamps, 08 §8.3).
-fn gates(switch_on: bool) -> ClassGates {
-    let classes = |vpn: bool| match vpn {
-        true => PathClasses::of(&PathClass::EVERY),
-        false => PathClasses::ALL,
-    };
-    let path = |kind, classes| PlannedPath {
-        kind,
-        attempt_timeout: Duration::from_secs(5),
-        classes,
-    };
-    ClassGates::from_plan(&EffectivePlan {
-        paths: vec![
-            path(PathKind::Direct, classes(true)),
-            path(PathKind::Turn, classes(switch_on)),
-            path(PathKind::ServerRelay, classes(false)),
-        ],
-        forwarder: None,
-    })
-}
-
-/// A connection on a TURN route whose relays are `owner`'s, under `gates`.
-fn on_turn(owner: Option<RelayClass>, gates: ClassGates) -> P2pPathCell {
-    let cell = P2pPathCell::server_relayed();
-    cell.set_gates(gates);
-    let quality = RouteQuality {
-        relay: RelayChoice {
-            owner,
-            ..RelayChoice::default()
-        },
-        rtt: None,
-    };
-    let route = P2pRoute::Turn {
-        relayed_both: false,
-    };
-    cell.set_attached(route, quality);
-    cell
-}
 
 const NOT_OURS: Option<VpnPathRefusal> = Some(VpnPathRefusal::RelayNotOurs {
     path: PathKind::Turn,

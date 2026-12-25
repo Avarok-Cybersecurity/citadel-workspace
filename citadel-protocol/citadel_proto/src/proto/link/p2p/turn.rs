@@ -11,12 +11,16 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::turn_relay::{RelayChoice, TurnRelayConfig};
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
+use super::context::{tls_of, P2pLinkContext};
+use super::failure::link_failure;
+use super::moves::Relays;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_conn_handler::native_p2p::handle_p2p_stream;
 use crate::proto::peer::p2p_outcome::{AtStage, StageError, StageFailure};
 use crate::proto::peer::p2p_path::P2pRoute;
+use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::quic_binding::QuicBinding;
 use crate::proto::peer::turn_p2p::open_relayed_path;
@@ -78,6 +82,27 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
 
 /// The TURN stage's QUIC connection, confirmed with the peer (`quic_binding`): a connection
 /// whose ends see different certificates is refused here, before anything is attached.
+/// Opens the Turn stage of `ctx`'s pair on the relays `relays` allows: the newest credentials
+/// the application set for the peer (`stage_turn`), bound to the pair's session by `binding`.
+pub(crate) async fn open_turn_stage<R: Ratchet, T: PlatformOps>(
+    ctx: &P2pLinkContext<R, T>,
+    session: CitadelSession<R, T>,
+    binding: &QuicBinding,
+    relays: Relays,
+) -> Result<RelayedPath, citadel_link::StageFailure> {
+    use citadel_link::StageFailure as Failure;
+    let config = stage_turn(&session, ctx.peer_cid, ctx.turn.as_ref())
+        .map(|config| relays.apply(config))
+        .ok_or(Failure::NotConfigured)?;
+    let tls = tls_of(&session).ok_or(Failure::Unsupported)?;
+    drop(session);
+    let (app, nat) = (&ctx.app, &ctx.peer_nat_info);
+    let (local, peer, version) = (ctx.local_cid, ctx.peer_cid, ctx.peer_protocol_version);
+    open_bound_relayed_path(app, &config, local, peer, nat, tls, binding, version)
+        .await
+        .map_err(link_failure)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn open_bound_relayed_path(
     app: &NetworkEndpoint,

@@ -69,6 +69,12 @@ impl DatagramCarriage {
         }
     }
 
+    /// The peer connection's path cell, when this channel is one's.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn path(&self) -> Option<&P2pPathCell> {
+        self.path.get()
+    }
+
     /// Gates VPN traffic by `path`'s classes from now on: the peer connection's own path cell.
     pub(crate) fn gate_vpn_by(&self, path: P2pPathCell) {
         let _ = self.path.set(path);

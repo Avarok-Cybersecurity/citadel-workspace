@@ -28,5 +28,5 @@ pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
 pub use ended::Ended;
 pub use exec::{exec, ClientStream, ExecPolicy};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
-pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource};
+pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource, Wants};
 pub use read::{open, read};

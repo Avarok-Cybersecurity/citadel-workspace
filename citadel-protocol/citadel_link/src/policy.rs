@@ -75,6 +75,9 @@ pub struct LinkPolicy {
     pub loser_redial_wait: Duration,
     /// The wait between attempts to move a link off the server relay onto a P2P route.
     pub rearm: Backoff,
+    /// The wait between attempts to make a route on a third party's relay again on one of ours,
+    /// while something on the connection wants VPN carried (VPN plan 08 §8.3).
+    pub relay_remake: Backoff,
     pub journal: JournalPolicy,
     pub resume: ResumePolicy,
     /// IPv6 as an upgrade to IPv4: the head start, the bars, the sampling (plan 18).
@@ -148,6 +151,7 @@ impl LinkPolicy {
     pub fn validate(&self) -> Result<(), PolicyError> {
         self.heal.backoff.validate("heal")?;
         self.rearm.validate("rearm")?;
+        self.relay_remake.validate("relay_remake")?;
         if self.heal.max_attempts == Some(0) {
             return Err(PolicyError::ZeroMaxAttempts);
         }

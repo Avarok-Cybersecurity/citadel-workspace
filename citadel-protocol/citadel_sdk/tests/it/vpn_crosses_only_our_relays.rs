@@ -26,6 +26,7 @@ mod tests {
     use citadel_sdk::prelude::*;
     use citadel_sdk::remote_ext::results::PeerConnectSuccess;
     use citadel_sdk::test_common::{server_test_node, wait_for_peers};
+    use citadel_sdk::vpn::{get_vpn_packets, healing, VpnPacketSink, VpnPacketSource, Wants};
     use citadel_types::proto::vpn::VpnPathRefusal;
     use rstest::rstest;
     use std::sync::Arc;
@@ -57,6 +58,8 @@ mod tests {
         LinkManagerMode::production().unwrap()
     }
 
+    /// Test bound: how long the pair's datagram channel is awaited.
+    const UDP_WAIT: Duration = Duration::from_secs(10);
     const OURS: u8 = 0;
     const CLOUDFLARE: u8 = RankedPath::THIRD_PARTY_RELAY_PRIORITY;
     const CARRIED: Option<VpnPathRefusal> = None;
@@ -95,7 +98,7 @@ mod tests {
             workspace,
             Some(relay),
             UdpMode::Enabled,
-            Arc::new(move |me, conn: PeerConnectSuccess<StackedRatchet>| {
+            Arc::new(move |me, mut conn: PeerConnectSuccess<StackedRatchet>| {
                 let saw = saw.clone();
                 Box::pin(async move {
                     let cell = conn.channel.p2p_path_cell();
@@ -104,7 +107,21 @@ mod tests {
                         P2pPath::Turn,
                         "peer {me}"
                     );
-                    saw.lock().unwrap().push(cell.vpn_refusal());
+                    let refusal = cell.vpn_refusal();
+                    saw.lock().unwrap().push(refusal);
+                    // A tunnel reads the same through the want it holds, on the pair's ends and
+                    // on ends that follow its heals.
+                    let udp_rx = conn.udp_channel_rx.take().expect("UDP mode is enabled");
+                    let mut udp = tokio::time::timeout(UDP_WAIT, udp_rx)
+                        .await
+                        .expect("no datagram channel")
+                        .expect("dropped");
+                    let (source, sink) = get_vpn_packets(&mut udp).expect("VPN ends");
+                    assert_eq!(sink.want().refusal(), refusal, "peer {me}: the pair's want");
+                    let later = futures::stream::pending::<(VpnPacketSource, VpnPacketSink, ())>();
+                    let (_source, healing_sink) = healing(source, sink, later);
+                    let want = healing_sink.want();
+                    assert_eq!(want.refusal(), refusal, "peer {me}: the healing want");
                     wait_for_peers().await;
                 })
             }),

@@ -18,13 +18,13 @@ use super::context::{tls_of, P2pLinkContext};
 use super::direct::{open_direct_path, DirectStage, Families};
 use super::failure::link_failure;
 use super::handles::{OpenedRoute, P2pChannel, P2pPath, P2pSeal, P2pTarget};
+use super::moves::Relays;
 use super::resume::join_stage;
-use super::turn::open_bound_relayed_path;
+use super::turn::open_turn_stage;
 use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::hole_punch_crypt::generate_hole_punch_crypt_container;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
-use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::quic_binding::{seen, QuicBinding};
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
@@ -75,7 +75,8 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         ctx.cell.resume_upgrading();
         let sync_time = self.meet(trigger, at).await?;
         let families = Families::Both.of_pair(ctx.cell.move_slot().ipv6());
-        self.open_stage(stage, sync_time, families).await
+        self.open_stage(stage, sync_time, families, Relays::Any)
+            .await
     }
 
     /// Opens one P2P stage both ends begin at `sync_time`: the punch, over `families`, or the
@@ -86,6 +87,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         stage: TimedStage,
         sync_time: Instant,
         families: Option<Families>,
+        relays: Relays,
     ) -> Result<OpenedRoute, PathFailure> {
         let ctx = &self.ctx;
         let at = stage.stage;
@@ -126,22 +128,9 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
             }
             PathStage::Turn => {
                 let session = self.session(at)?;
-                let config = stage_turn(&session, ctx.peer_cid, ctx.turn.as_ref())
-                    .ok_or(failed(at, StageFailure::NotConfigured))?;
-                let tls = tls_of(&session).ok_or(failed(at, StageFailure::Unsupported))?;
-                drop(session);
-                let relayed = open_bound_relayed_path(
-                    &ctx.app,
-                    &config,
-                    ctx.local_cid,
-                    ctx.peer_cid,
-                    &ctx.peer_nat_info,
-                    tls,
-                    &binding,
-                    ctx.peer_protocol_version,
-                )
-                .await
-                .map_err(|e| failed(at, link_failure(e)))?;
+                let relayed = open_turn_stage(ctx, session, &binding, relays)
+                    .await
+                    .map_err(|failure| failed(at, failure))?;
                 join_stage(ctx, seen(local, &relayed.stream), self.clock.now(), at).await?;
                 Ok(OpenedRoute::Turn(relayed))
             }

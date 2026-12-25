@@ -35,9 +35,44 @@ fn free_port() -> u16 {
     }
 }
 
+/// The ports a coturn listens on, chosen before it starts: a credential can name a relay that is
+/// not up yet, and comes up later ([`Coturn::start_on`]).
+#[derive(Copy, Clone, Debug)]
+pub struct CoturnPorts {
+    pub port: u16,
+    pub tls_port: u16,
+}
+
+impl CoturnPorts {
+    pub fn free() -> Self {
+        Self {
+            port: free_port(),
+            tls_port: free_port(),
+        }
+    }
+
+    pub fn url(&self, transport: &str) -> String {
+        url(transport, self.port, self.tls_port)
+    }
+}
+
+fn url(transport: &str, port: u16, tls_port: u16) -> String {
+    match transport {
+        "udp" => format!("turn:127.0.0.1:{port}?transport=udp"),
+        "tcp" => format!("turn:127.0.0.1:{port}?transport=tcp"),
+        "tls" => format!("turns:localhost:{tls_port}?transport=tcp"),
+        other => panic!("unknown transport {other}"),
+    }
+}
+
 impl Coturn {
     /// `max_lifetime` caps allocation lifetimes, so refresh can be exercised in seconds.
     pub fn start(max_lifetime: Duration) -> Self {
+        Self::start_on(CoturnPorts::free(), max_lifetime)
+    }
+
+    /// [`Self::start`] on ports chosen before, e.g. those a credential already names.
+    pub fn start_on(ports: CoturnPorts, max_lifetime: Duration) -> Self {
         let bin = which_turnserver();
         let dir = std::env::temp_dir().join(format!("citadel-coturn-{}", uuid_like()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -45,7 +80,7 @@ impl Coturn {
         let (cert_path, key_path) = (dir.join("cert.pem"), dir.join("key.pem"));
         std::fs::write(&cert_path, cert.cert.pem()).unwrap();
         std::fs::write(&key_path, cert.signing_key.serialize_pem()).unwrap();
-        let (port, tls_port) = (free_port(), free_port());
+        let CoturnPorts { port, tls_port } = ports;
         let relay_base = 40000 + (port % 2000) * 10;
         // citadel_logging's panic hook exits the process, so Drop never runs on a failed test;
         // a shell watchdog kills turnserver once the test process is gone (or on SIGTERM).
@@ -102,12 +137,7 @@ impl Coturn {
     }
 
     pub fn url(&self, transport: &str) -> String {
-        match transport {
-            "udp" => format!("turn:127.0.0.1:{}?transport=udp", self.port),
-            "tcp" => format!("turn:127.0.0.1:{}?transport=tcp", self.port),
-            "tls" => format!("turns:localhost:{}?transport=tcp", self.tls_port),
-            other => panic!("unknown transport {other}"),
-        }
+        url(transport, self.port, self.tls_port)
     }
 
     /// Trusts exactly this server's self-signed certificate (test-only).

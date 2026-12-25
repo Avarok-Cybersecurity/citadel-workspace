@@ -74,6 +74,11 @@ pub fn policy() -> LinkPolicy {
             factor: 2,
             max_wait: Duration::from_secs(300),
         },
+        relay_remake: Backoff {
+            first_wait: Duration::from_secs(30),
+            factor: 2,
+            max_wait: Duration::from_secs(600),
+        },
     }
 }
 
