@@ -93,7 +93,9 @@ export function proofTable(entry, servers) {
 }
 
 /**
- * The accepts in coturn's live table, each tagged. The client needs its port only. The exit also
+ * The accepts in coturn's live table, each tagged. Neither role opens a port: the agent's P2P UDP
+ * is on a port the system chooses, and hole punching sends from both ends first, so coturn's own
+ * `ct state established,related accept` admits the replies. The exit also
  * forwards between its tunnel and the uplink (replies only, inward), and takes the tunnel's
  * packets out of `untracked_in`, whose notrack on UDP ports PORTS.turn and the relay range would
  * otherwise keep them from being translated.
@@ -102,7 +104,6 @@ export function turnRules(entry) {
   const tag = `comment "${VPN_PROOF.comment}"`;
   // The bench's device delivers its own datagrams to a local socket (tun_profile_bench).
   const rules = [
-    `insert rule inet turn input udp dport ${entry.port} accept ${tag}`,
     `insert rule inet turn input iifname "${device(VPN_PROOF.bench.device)}" ip saddr ${VPN_PROOF.bench.subnet}.0/24 accept ${tag}`,
   ];
   if (entry.role === "exit") {

@@ -1033,6 +1033,7 @@ dependencies = [
  "sigstore-verify",
  "tempfile",
  "tokio",
+ "toml",
  "tracing-log",
  "tracing-subscriber",
  "uuid",

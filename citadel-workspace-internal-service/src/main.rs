@@ -37,6 +37,7 @@ mod telemetry;
 mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
+mod vpn_startup_setup;
 mod web_transport_route;
 #[cfg(test)]
 mod web_transport_route_tests;
@@ -153,6 +154,11 @@ struct Options {
     /// Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
     #[arg(long)]
     webtransport: Option<String>,
+    /// The unattended VPN start-up file: an account the agent signs in to by itself and the role
+    /// it takes (deploy/turn/render-vpn-proof.mjs writes it). INTERNAL_SERVICE_VPN_STARTUP
+    /// overrides it. Refused by an agent built without VPN.
+    #[arg(long)]
+    vpn_startup: Option<PathBuf>,
 }
 
 impl Options {

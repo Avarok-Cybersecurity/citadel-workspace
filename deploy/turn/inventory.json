@@ -1,5 +1,5 @@
 {
-  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together. label, region and country (ISO 3166-1 alpha-2, shown as a flag) are what a member's app shows for a call relayed through that server, beside the host its TURN URLs name; priority ranks it against other relays a member is given (lower is preferred; Cloudflare's is 10 in deploy/tenant-worker/control/turn/cloudflare.mjs), so ours are chosen unless measurably slower. webtransport turns on the WebTransport edge on that server (deploy/wt-edge, README.md \"WebTransport edge\"): it answers at <id>.<wt_domain> on UDP 443, relays sessions to wt_upstream with {org} filled in, reports its load to wt_status_url every minute, and posts the bytes its datagram pairs relayed, by workspace tag, to wt_pair_usage_url, which counts them against the workspace's relay allowance. vpn_proof is the pre-deploy VPN proof's role on that server (false, or exit or client, each with its own UDP port and its uplink device), and vpn_proof_window the only UTC hours its run may start (README.md \"VPN proof\", deploy/turn/vpn-proof-inventory.mjs).",
+  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together. label, region and country (ISO 3166-1 alpha-2, shown as a flag) are what a member's app shows for a call relayed through that server, beside the host its TURN URLs name; priority ranks it against other relays a member is given (lower is preferred; Cloudflare's is 10 in deploy/tenant-worker/control/turn/cloudflare.mjs), so ours are chosen unless measurably slower. webtransport turns on the WebTransport edge on that server (deploy/wt-edge, README.md \"WebTransport edge\"): it answers at <id>.<wt_domain> on UDP 443, relays sessions to wt_upstream with {org} filled in, reports its load to wt_status_url every minute, and posts the bytes its datagram pairs relayed, by workspace tag, to wt_pair_usage_url, which counts them against the workspace's relay allowance. vpn_proof is the pre-deploy VPN proof's role on that server (false, or exit or client, each with its uplink device), and vpn_proof_window the only UTC hours its run may start (README.md \"VPN proof\", deploy/turn/vpn-proof-inventory.mjs).",
   "realm": "turn.avarok.net",
   "usage_url": "https://work.avarok.net/api/turn-usage",
   "wt_domain": "wt.avarok.net",
@@ -21,7 +21,7 @@
       "upgrade_at": "07:00",
       "reboot_at": "08:00",
       "webtransport": true,
-      "vpn_proof": { "role": "exit", "port": 7600, "uplink": "ens3" }
+      "vpn_proof": { "role": "exit", "uplink": "ens3" }
     },
     {
       "id": "turn2",
@@ -36,7 +36,7 @@
       "upgrade_at": "09:00",
       "reboot_at": "10:00",
       "webtransport": true,
-      "vpn_proof": { "role": "client", "port": 7600, "uplink": "ens3" }
+      "vpn_proof": { "role": "client", "uplink": "ens3" }
     }
   ]
 }

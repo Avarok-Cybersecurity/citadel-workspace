@@ -238,6 +238,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// Citadel's relays as the agent asks for them itself (kernel/citadel_relays); `None` dials
     /// with a window's relays alone.
     pub(crate) citadel_relays: Option<Arc<citadel_relays::CitadelRelays>>,
+    /// The unattended VPN start-up file's account and role, when the binary was given one.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_startup: Option<Arc<vpn::unattended::UnattendedVpn>>,
     /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
     pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
@@ -329,6 +332,8 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
             citadel_relays: self.citadel_relays.clone(),
+            #[cfg(feature = "vpn")]
+            vpn_startup: self.vpn_startup.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
             app_sessions: self.app_sessions.clone(),
@@ -409,6 +414,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             identity: None,
             workspace_relays: None,
             citadel_relays: None,
+            #[cfg(feature = "vpn")]
+            vpn_startup: None,
             relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
                 Arc::new(topology::relay_ips::SystemResolver),
                 topology::relay_ips::RELAY_IP_TIMING,
@@ -1100,6 +1107,8 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
 
     async fn on_start(&self) -> Result<(), NetworkError> {
         self.was_away().await;
+        #[cfg(feature = "vpn")]
+        vpn::unattended::start(self);
         let this = self.clone();
         let remote = self.remote.clone().ok_or_else(|| {
             NetworkError::msg("Kernel remote not initialized when on_start called")

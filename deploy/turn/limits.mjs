@@ -80,6 +80,10 @@ export const VPN_PROOF = {
   v6Prefix: "fd43:7661:7072::/64",
   resolvers: ["9.9.9.9", "2620:fe::fe"],
   exitKbps: 300_000,
+  // The exit's egress rules (citadel_vpn ExitRules), each written to the start-up file: the agent
+  // reads no default. Its NAT ports are natMin-natMax.
+  exitRules: { blockOutgoingMail: true, blockedPorts: [], newConnectionsPerSecond: 50, trackedConnections: 2000 },
+  exitProfile: "balanced",
   cpuQuota: "150%",
   memoryMax: "512M",
   tasksMax: 512,
