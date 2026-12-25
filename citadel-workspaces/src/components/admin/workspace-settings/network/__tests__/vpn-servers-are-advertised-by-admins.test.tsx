@@ -29,7 +29,7 @@ describe('the VPN servers card', () => {
   it('lists each candidate and advertises one through a whole-policy save', async () => {
     const { api, saved } = fakeServer({ policy: { advertised: [FRANKFURT.cid], allow_citadel_relays: false }, candidates: [FRANKFURT, LISBON], hosted: false, own_turn: true });
     show(api);
-    expect(await screen.findByText('Run by ops@tidewater · Germany · Keeps byte counts only')).toBeInTheDocument();
+    expect(await screen.findByText('Run by ops@tidewater · Germany · Keeps only how much data you use each day')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Advertise Frankfurt to members' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('switch', { name: 'Advertise Lisbon to members' }));
     await waitFor((): void => expect(screen.getByRole('switch', { name: 'Advertise Lisbon to members' })).toHaveAttribute('aria-checked', 'true'));
