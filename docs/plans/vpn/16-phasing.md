@@ -10,7 +10,7 @@ machines and hand checks more than on typing.
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback. Chromium waits until it offers post-quantum key exchange in WebTransport ([15](15-webtransport-datagrams.md), section 15.7) | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 107 (94 to 119) | high: OS integration |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 118 (104 to 131) | high: OS integration |
 | **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks, and two options the owner has yet to choose | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
@@ -43,7 +43,8 @@ change before phase 1 is sized, not after.
 | **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, one value behind the word and the `Hello` bit, and the limit on blocking without the workspace | about 5, an estimate |
 | **Since.** A member's node as an advertised server | the five pieces under "Whom an exit serves" below | 3 to 4, an estimate |
 | **Since.** Connection records | the owner's rulings of 2026-12-25: in this release; then the operator's default with each member's override, the switches in the page, the notifications, and the account a node tells ([19](19-connection-records.md)). Sized by lane in [20](20-connection-records-in-use.md), section 20.6 | about 20, an estimate |
-| | | **107** |
+| **Since.** The bypass list | the owner's decision of 2026-12-25: everything goes through the VPN except a list, whose built-in entry is the local network ([22](22-bypass-list.md)). Sized by lane in [23](23-bypass-list-in-use.md), section 23.5 | about 10.5 |
+| | | **about 118** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
@@ -101,7 +102,10 @@ open, each with its owner:
   ([03](03-roles-and-capabilities.md), section 3.1). The lane that owns the agent's `Hello`.
 - A limit on blocking when the workspace cannot be reached
   ([21](21-without-the-workspace-server.md), section 21.3). The plan had the block last as long
-  as the reconnect, which can be an hour. The lane that builds the server as an exit.
+  as the reconnect, which has no ten-minute bound. The lane that builds the server as an exit.
+- What lifts a block ([24](24-when-blocking-lifts.md)). The plan let several endings of a
+  tunnel turn the VPN off, which lifted the block for reasons nobody chose. The same lane
+  writes the one function; the helper lane the hold.
 
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
@@ -125,6 +129,12 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
 10. Before the hosted server's build turns the feature on: its advertised list is refreshed
     before it expires when no member connects or speaks for a day, by something its host really
     fires.
+11. The kill switch proved in CI with everything through the VPN: no ending of a tunnel leaks,
+    and only the person, a pause and the limit lift the block
+    ([24](24-when-blocking-lifts.md), section 24.7).
+12. The run on a real desktop of that section done and recorded, on a machine the owner agreed
+    to: a real sleep and wake, a real change of network, the first-run approval. No automated
+    test covers those three.
 
 Item 10 is in this release, with the lane that builds the server's list unless the lead moves
 it: the hosted server's build turns the feature on for advertising, as [09](09-build-flag.md)

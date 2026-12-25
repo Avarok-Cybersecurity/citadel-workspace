@@ -103,6 +103,13 @@ when the tunnel drops without being asked to.
   **Recommended:** a VPN that quietly stops protecting is the failure people do not forgive.
 - B. Off. Traffic continues unprotected, with a notice.
 
+**Further, 2026-12-25: what lifts a block.** With the kill switch on, three things only: the
+person turns the VPN off, the person pauses it for five minutes, or the ten-minute limit
+passes. Every other ending keeps blocking and says why ([24](24-when-blocking-lifts.md)).
+Decided by the owner the same day: while the workspace can be reached and only the VPN server
+cannot, blocking has no time limit. Still open, with the owner: what signing out or removing
+the account does with the VPN on.
+
 ## 8. May VPN traffic use our TURN relays when nothing else connects?
 
 On a network that blocks UDP, a relay over TLS is the path that exists today. It uses our
@@ -197,6 +204,14 @@ Recommended together; any one can be changed without touching the rest.
   "Block internet if the VPN drops".
 - **Not claimed.** The UI never says "anonymous".
 
+## Decided after approval: what goes outside the VPN
+
+The owner, 2026-12-25: "everything gets absorbed by default, except those that are defined."
+So there is a bypass list, and "Reach devices on my local network" became its built-in entry:
+every private range, connected or not, on by default. A person adds addresses and networks of
+their own, public ones too, each as wide as a /8 or a /16 at most. Nobody else can add one. What
+the tunnel needs, and DNS, always win over it ([22](22-bypass-list.md)).
+
 ## Consequences worth knowing, not decisions
 
 - An admin cannot stop two members from tunnelling through each other: the admin's control is the
@@ -220,3 +235,7 @@ Recommended together; any one can be changed without touching the rest.
   told of a failed write.
 - Citadel's own connections stay outside the tunnel, so a person you call directly still sees
   your address unless the call is relayed.
+- With *Local network* on, a private address that is not on the network a machine joined goes
+  to that network's router. The page says so, and turning the entry off is one step.
+- No exit forwards to a cloud's metadata address, whatever its operator opened
+  ([23](23-bypass-list-in-use.md), section 23.4).

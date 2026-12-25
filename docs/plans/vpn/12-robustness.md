@@ -16,9 +16,13 @@
 
 ## 12.2 Failure modes
 
+Where a row says a tunnel stops or ends, it stops carrying. With the kill switch on the block
+stays, whatever the reason: only the person, a pause and the ten-minute limit lift it
+([24](24-when-blocking-lifts.md)).
+
 | What fails | Noticed by | What happens | The person sees |
 |---|---|---|---|
-| The agent process | the helper: its socket closes | hold or restore, by the kill-switch setting | "Blocked", or normal internet |
+| The agent process | the helper: its socket closes | with the kill switch on the helper holds, for ten minutes at most; with it off it restores. Quitting, being stopped by the system and an update are not a turn-off ([24](24-when-blocking-lifts.md), section 24.3) | "Blocked", or normal internet |
 | The helper process | the agent: its socket closes; the OS restarts the helper | the helper replays its journal; `read` ends and is started again | "Reconnecting…" |
 | The device is removed underneath us | `get_from_os`'s source ends with an error | `read` ends; one restart; then stop with the reason | "The VPN device was removed" with *Turn on again* |
 | The link to the workspace server drops | the existing supervisor | the existing heal, for about a minute; a peer connection is untouched while it lasts | "Reconnecting (attempt n…)" |
@@ -33,8 +37,9 @@
 | The path cannot carry datagrams at all | no datagram channel | phase 1: stop with the reason. Phase 2: the bounded fallback | "This network blocks…" |
 | The network changes: Wi-Fi to cable, sleep, wake | the helper's route watch; the supervisor | sockets rebound; rules refreshed; heal | "Reconnecting…" for a moment |
 | A sign-in page network | the OS's own signal | wait; offer the timed pause | "This network needs you to sign in" |
-| Another VPN takes the default route | the route watch | the overlap notice; ours can run inside it | a notice with two choices |
-| Granted addresses overlap the local network | the pure `plan`, before anything changes | nothing is changed until the person chooses | the overlap notice |
+| Another VPN is in use | the helper, by the kind of its interface | with all traffic through ours, its traffic is carried by ours or blocked; the person is told, and can add its range to the bypass list ([06](06-client-os.md), section 6.7) | a notice naming it |
+| The default gateway changes | the helper's route watch | the bypass list's routes are replaced to follow it; the firewall never opened meanwhile ([22](22-bypass-list.md), section 22.6) | nothing |
+| What the tunnel must carry overlaps a network the machine is on | the pure `plan`, before anything changes | nothing is changed until the person chooses; an unattended node answers from its start-up file | the overlap notice |
 | The exit's address pool is full | `opening` | a refusal with that reason | "{server} is full" |
 | A limit is reached | `count` | packets over it are dropped; one notice per minute at most | "Limited" |
 | An exit cannot write a connection record, or its records reach their size | the writer's answer | it ends each tunnel it was recording and refuses new ones that would be recorded, until a write succeeds; members who are not recorded are served as before; the operator is told once ([19](19-connection-records.md), section 19.8) | "{server} couldn't write its connection records, so it ended your connection." |
@@ -42,10 +47,10 @@
 | A member changes their choice about records while connected | the next `ask`, sent at once | the grant says the new outcome and the tunnel stays up; turning records off, `read` takes nothing from the device until the grant confirms ([19](19-connection-records.md), section 19.4) | the status line follows the grant |
 | The exit's egress queue is full | the bounded queue | new packets dropped and counted | slower, never stuck |
 | Helper and agent versions differ | their greeting | the switch stays off; a block the helper holds can still be turned off | "VPN support needs updating" |
-| The agent updates itself while connected | the updater's swap | the helper holds by the kill-switch setting; the new agent reconnects and takes the device back | "Reconnecting…" |
+| The agent updates itself while connected | the updater's swap | the helper holds; the new agent greets, asks for the block and inherits the time left; the clock ends when its session is back or its tunnel is applied | "Reconnecting…" |
 | The agent returns to a helper that is holding | the helper's greeting | the agent shows the block and starts the tunnel again, or the person turns it off | "Blocked" with *Turn VPN off* |
 | An undo fails | the helper | the rules follow what the person chose (06, section 6.6); the journal is kept and the undo tried again; a restart clears what is left | "VPN support could not put back {what}", and "If it stays, restart your computer" |
-| The machine loses power | next boot | routes were never persistent; the helper puts DNS back first thing, then holds or restores by its journal | nothing, or "Blocked" until the agent is back |
+| The machine loses power | next boot | routes were never persistent; the helper puts DNS back first thing, then blocks again for the limit or restores, by its journal | nothing, or "Blocked" until the agent is back |
 | Clock jumps | not relied on | deadlines use a monotonic clock; a list's expiry has slack and is re-sent well before it | nothing |
 | Two accounts want the tunnel | the agent: one device per machine | the second is asked whether to take over | "VPN is on through {other}" |
 
@@ -54,9 +59,10 @@
 What the helper does on start, before accepting a connection:
 
 1. Read the journal. Empty: nothing was changed; go on.
-2. If the last record is "hold": re-apply the blocking rules and wait for the agent, up to the
-   limit the agent set with the `Plan`, then restore. A machine is never left blocked for ever
-   with no agent.
+2. If the last record is "hold": re-apply the blocking rules and wait for the agent, for the
+   whole limit the agent set with the `Plan`, whatever the machine chose for an agent that
+   stops, or for the time left of a clock that was running; then restore. A machine is never
+   left blocked for ever with no agent.
 3. Otherwise restore, newest change first: firewall rules, DNS, any exception routes.
 4. Remove a stale device if one of ours is left.
 5. Truncate the journal.
@@ -66,9 +72,13 @@ Every step is safe to repeat. The kill-between-steps test proves it.
 Four rules keep "never blocked for ever" true:
 
 - **The hold's clock starts when a tunnel that was up loses its agent,** or when the helper
-  restarts over one. Nothing restarts it but a tunnel coming up: not a connection that opens and
-  closes (the agent's own status check is one), not a greeting in another version, not a start
-  that failed, which returns to the hold with the clock it had.
+  restarts over one. While an agent is connected and no clock is running, a block it asked for
+  has none: the agent's own rules decide ([24](24-when-blocking-lifts.md)). A running clock is
+  not stopped or set back by a connection that opens and closes (the agent's own status check
+  is one), by a greeting in this version or another, by an agent that asks for the block
+  again, or by a start that failed, which returns to the hold with the clock it had. An agent
+  that starts again inherits the time left. The clock ends early only when the agent reports
+  that the workspace session is really back, when a new tunnel is applied, or on a turn-off.
 - **A failed undo never adds a block.** The rules follow why the helper is undoing
   ([06](06-client-os.md), section 6.6).
 - **The helper does not exit over a failure.** It keeps listening, names what is stuck when the

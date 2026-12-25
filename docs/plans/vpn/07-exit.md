@@ -111,7 +111,8 @@ One policy per exit. All of it is rendered into the rule file.
 
 | Rule | Default | Why |
 |---|---|---|
-| Private, link-local, loopback and multicast destinations, including the cloud metadata address | blocked | a client must not reach the exit's own network through it |
+| Private, loopback and multicast destinations | blocked | a client must not reach the exit's own network through it |
+| Link-local destinations and the cloud metadata addresses | blocked, and not the operator's to open | an operator who opens private destinations never means their cloud's credentials ([23](23-bypass-list-in-use.md), section 23.4) |
 | The exit host's own services, except the granted resolver | blocked | the tunnel is not a way into the machine |
 | Outgoing mail (TCP 25) | blocked | the commonest abuse of any exit |
 | A list of further blocked ports | empty | the operator's |

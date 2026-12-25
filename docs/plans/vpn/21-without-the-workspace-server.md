@@ -28,7 +28,9 @@ connection to the exit, then asks again. It does not run out of tries while the 
 being reconnected. Once the session is back, an attended tunnel goes on trying to reach its exit
 for up to ten minutes, and then stops with its reason. With the kill switch on it is then
 blocked, as the person chose. It is not stuck there: when its connection to the exit comes
-back, a blocked tunnel that the member still wants on tries again by itself.
+back, a blocked tunnel that the member still wants on tries again by itself. A block held for
+this reason has no end time: the ten minutes of section 21.3 are for the workspace out of
+reach ([24](24-when-blocking-lifts.md), section 24.1).
 
 ## 21.3 Blocking ends after ten minutes
 
@@ -36,9 +38,10 @@ With the kill switch on, the block is in force from the moment the tunnel stops 
 agent is alive and holds it. The helper's own hold is for an agent that is gone, and does not
 run here.
 
-- **The block lasts ten minutes at most.** Inside them the tunnel comes back by itself. At the
-  limit the tunnel goes off, the machine is put back as turning the VPN off puts it, the
-  internet returns, and the person is told why.
+- **The block ends when the workspace has been out of reach for ten minutes without a break.**
+  Inside them the tunnel comes back by itself. At the limit the tunnel goes off, the machine is
+  put back as turning the VPN off puts it, the internet returns, and the person is told why.
+  It is one of the three things that lift a block ([24](24-when-blocking-lifts.md)).
 - **Counted from the later of two moments:** when the tunnel stopped carrying, and when the
   workspace was lost, which is the session's end less the time its link was healed for. For a
   tunnel lost with its server, that is when the block began. A block that began earlier for
@@ -48,24 +51,23 @@ run here.
   exit is blocked for that reason, with no limit, as the kill switch says.
 - **After the limit the person turns the VPN on again.** It does not come back by itself, even
   when the session does.
-- **Why a limit of its own.** The reconnect does not always stop at ten minutes. A server that
-  never saw the link die still holds the old session and refuses a new one, and the agent then
-  goes on trying for up to about an hour. Without this limit the machine would be blocked for
-  all of it, and the owner's line would be false.
+- **Why a limit of its own.** The agent's reconnect has limits of its own, and they can be
+  longer. The block does not wait for them, or the owner's line would be false.
 - **One number.** The limit is the time after which the agent gives up on a server it cannot
   reach. The helper's hold is that value too, taken from it and written nowhere else. So the
   line under the kill switch speaks for both cases with one number, and the page takes it from
   the settings view.
-- **A second loss does not start the clock again.** If the session returns and is lost again
-  before the tunnel is up, the first deadline stands. Blocking for want of the workspace never
-  adds up to more than ten minutes for one tunnel that was lost. The deadline is dropped when
-  the tunnel carries again, or stops for a reason of its own (section 21.2); a later loss is
-  then counted afresh.
+- **A session that really comes back clears the deadline, and the next loss starts a new
+  one.** Back means restored and answering, not an attempt. So each absence is bounded at ten
+  minutes and their sum is not: a workspace that comes and goes can keep a machine blocked for
+  longer in all. The deadline is also dropped when the tunnel carries again.
 - **A machine that slept.** A timer can stand still while the machine sleeps. So the deadline is
   a time, and it is read again when the session returns: past it, the tunnel goes off instead of
   opening.
-- **If the reconnect itself gives up first,** because the server refused the session or never
-  answered, the account is signed out, its tunnel stops and the internet returns, as before.
+- **If the agent gives up on the session first** and signs the account out, that is not a
+  turn-off. The block stays until the ten minutes have passed, and then lifts with the notice.
+  What the person's own sign-out does, with the VPN on, is still open
+  ([24](24-when-blocking-lifts.md), section 24.3).
 - **With the kill switch off** there is no block, so the wait for the session has no limit.
   Traffic goes out normally from the moment the tunnel stops, as the page says, and the tunnel
   is opened again whenever the session returns. Only the try for the exit is bounded, as
@@ -91,7 +93,7 @@ tries at its cap: nobody is there to press *Try again*.
 | The tunnel is back | "Connected", with nothing asked |
 | The limit passed | the state "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." with *Try again*; and a native notice, because traffic now leaves unprotected and nobody may be looking at the page: "**VPN turned off**" · "{workspace} couldn't be reached for {limit}. Blocking has ended." |
 | The session is back, and the exit is not reached in ten minutes | an attended tunnel stops, with the state that says why its server could not be reached. With the kill switch on it is blocked, and tries again by itself when its connection to the exit returns |
-| The reconnect gave up | the account is signed out, and says why, as it does today |
+| The agent gave up on the session | the account is signed out, and says why, as it does today. The block stays until the limit, and then the row "The limit passed" applies |
 
 The limit's number comes with the settings view. It is not written into the page.
 
