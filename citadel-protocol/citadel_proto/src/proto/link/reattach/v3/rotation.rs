@@ -138,7 +138,7 @@ fn apply<R: Ratchet, T: PlatformOps>(
                 return;
             }
         };
-        client.advance(next.n, link);
+        client.follow(next.n, link);
     }
     let ack = Carried::Context(next.n);
     if let Err(err) = send(session, Some(ratchet), RESUME_CHALLENGE_ACK, ack) {

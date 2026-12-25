@@ -88,19 +88,19 @@ async fn answered<R: Ratchet, T: PlatformOps>(
 ) -> Result<Answered<T>, NetworkError> {
     let journal = client_journal_live(session)
         .map_err(|reason| refused(format!("the session cannot migrate: {reason:?}")))?;
-    let link = session
-        .link
-        .resume()
-        .as_ref()
-        .map(|held| (held.n, held.link));
-    let link = link.ok_or_else(|| refused("the server issued this session no resumption"))?;
-    let attempt = session.link.next_attempt();
+    let (attempt, n, c) = match session.link.resume().as_mut() {
+        Some(held) if held.redialling() => {
+            return Err(refused("the session is healing its path"));
+        }
+        Some(held) => held.ask(ResumeMode::Migrate, || session.link.next_attempt()),
+        None => return Err(refused("the server issued this session no resumption")),
+    };
     let made = resume_frame_over(
         session,
         token,
         attempt,
         &journal,
-        link,
+        (n, c),
         ResumeMode::Migrate,
         false,
     );
@@ -125,7 +125,7 @@ async fn answered<R: Ratchet, T: PlatformOps>(
     };
     let resumed = open_resumed(&ratchet, &sealed, &b)
         .ok_or_else(|| refused("the migrate's answer did not open for this attempt and path"))?;
-    let next = link.1.next_under(b.epoch + 1, &resumed.next_r, &ratchet)?;
+    let next = c.next_under(b.epoch + 1, &resumed.next_r, &ratchet)?;
     let confirm = encode_confirm(&seal_confirm(&ratchet, b.attempt, &resumed.confirm_nonce)?)?;
     session.link.hold_migrate_ratchet(b.attempt, ratchet);
     let (done, moved) = oneshot::channel();

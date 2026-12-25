@@ -80,7 +80,12 @@ pub(super) async fn reattach_once<R: Ratchet, T: PlatformOps>(
                 log::info!(target: "citadel", "C2S session {cid} reattached at ratchet version {} (sealed under {})", reattached.latest_version, frame.binding.ratchet_version);
             }
             Ok(match client_resumes(session, reattached.received) {
-                Ok(()) => Attempt::Reattached(stream),
+                Ok(()) => {
+                    if let Some(held) = session.link.resume().as_mut() {
+                        held.reattached();
+                    }
+                    Attempt::Reattached(stream)
+                }
                 Err(reason) => Attempt::Refused(reason),
             })
         }

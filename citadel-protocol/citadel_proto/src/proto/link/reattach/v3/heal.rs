@@ -25,6 +25,17 @@ fn sends_ahead<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) -> bo
     zero_rtt_with(inner_state!(session.state_container).adjacent_protocol_version)
 }
 
+/// Why an answer to a resume a later one replaced is dropped.
+pub(crate) const SUPERSEDED: &str = "a later resume of the session replaced this one";
+
+/// The link `b` answered, while its answer is still the one waited for.
+pub(crate) fn answered_link<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    b: &ResumeBinding,
+) -> Option<Challenge> {
+    session.link.resume().as_ref()?.answered(b)
+}
+
 fn local(why: &'static str) -> Failure {
     failed(HealFailure::Local)(NetworkError::msg(why))
 }
@@ -34,15 +45,14 @@ fn local(why: &'static str) -> Failure {
 fn resume_frame<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     token: &ResumeToken,
-    attempt: u64,
     journal: &crate::proto::link::journal::resume::ClientJournal,
     ahead: bool,
 ) -> Result<(Resume, R), Failure> {
-    let (n, c) = session
+    let (attempt, n, c) = session
         .link
         .resume()
-        .as_ref()
-        .map(|held| (held.n, held.link))
+        .as_mut()
+        .map(|held| held.ask(ResumeMode::Redial, || session.link.next_attempt()))
         .ok_or_else(|| local("the session holds no resumption"))?;
     resume_frame_over(
         session,
@@ -122,9 +132,8 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
         Ok(journal) => journal,
         Err(reason) => return Ok(Attempt::Refused(reason)),
     };
-    let attempt = session.link.next_attempt();
     let ahead = sends_ahead(session);
-    let (frame, ratchet) = resume_frame(session, token, attempt, &journal, ahead)?;
+    let (frame, ratchet) = resume_frame(session, token, &journal, ahead)?;
     let b = frame.binding;
     let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
         &session.client_config,
@@ -165,21 +174,16 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
     if let Err(reason) = client_resumes(session, resumed.received) {
         return Ok(Attempt::Refused(reason));
     }
-    let next = {
-        let resume = session.link.resume();
-        let held = resume
-            .as_ref()
-            .ok_or_else(|| local("the session holds no resumption"))?;
-        held.link
-            .next_under(b.epoch + 1, &resumed.next_r, &ratchet)
-            .map_err(failed(HealFailure::Local))?
-    };
+    let next = answered_link(session, &b)
+        .ok_or_else(|| local(SUPERSEDED))?
+        .next_under(b.epoch + 1, &resumed.next_r, &ratchet)
+        .map_err(failed(HealFailure::Local))?;
     let confirm = seal_confirm(&ratchet, b.attempt, &resumed.confirm_nonce)
         .and_then(|sealed| encode_confirm(&sealed))
         .map_err(failed(HealFailure::Local))?;
     write_frame(&mut stream, &confirm).await.map_err(broke)?;
     if let Some(held) = session.link.resume().as_mut() {
-        held.advance(b.epoch + 1, next);
+        held.advance(&b, next);
     }
     log::info!(target: "citadel", "{} resumed at ratchet version {}; its chain is at link {}", b.link, resumed.latest_version, b.epoch + 1);
     Ok(Attempt::Reattached(stream))

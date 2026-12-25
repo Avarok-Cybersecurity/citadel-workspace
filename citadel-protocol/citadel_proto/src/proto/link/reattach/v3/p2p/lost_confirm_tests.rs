@@ -117,8 +117,9 @@ fn the_remembered_link_expires() {
 #[test]
 fn the_committed_lookahead_is_consumed_like_any_link() {
     let (ends, mut initiator, mut responder) = paired();
-    let first = open_path(&mut initiator, &ends.initiator.0, None, path(1)).unwrap();
+    // First, as the end waits only for the answer to the resume it made last.
     let over_0 = open_path(&mut initiator, &ends.initiator.0, None, path(9)).unwrap();
+    let first = open_path(&mut initiator, &ends.initiator.0, None, path(1)).unwrap();
     let a = answered(&ends, &mut responder, &first, T0).unwrap();
     let _lost = resumed(&mut initiator, &ends.initiator.0, &first, &a.sealed).unwrap();
     let ends_of = (&ends, &mut initiator, &mut responder);

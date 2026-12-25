@@ -8,6 +8,7 @@
 
 use super::answer::{open_resumed, seal_confirm, ResumeAnswer};
 use super::frame::{decode_answer, decode_confirm, encode_confirm};
+use super::heal::{answered_link, SUPERSEDED};
 use super::wire::ResumeBinding;
 use crate::constants::{protocol_version_at_least, SWAP_SINCE};
 use crate::proto::link::reattach::frame::read_frame;
@@ -127,15 +128,10 @@ where
             err,
         })
     };
-    let next = {
-        let resume = session.link.resume();
-        let held = resume
-            .as_ref()
-            .ok_or_else(|| failed(HealFailure::Local, "the session holds no resumption"))?;
-        held.link
-            .next_under(b.epoch + 1, &resumed.next_r, &ratchet)
-            .map_err(local)?
-    };
+    let next = answered_link(session, b)
+        .ok_or_else(|| failed(HealFailure::Local, SUPERSEDED))?
+        .next_under(b.epoch + 1, &resumed.next_r, &ratchet)
+        .map_err(local)?;
     let confirm = seal_confirm(&ratchet, b.attempt, &resumed.confirm_nonce)
         .and_then(|sealed| encode_confirm(&sealed))
         .map_err(local)?;
@@ -146,7 +142,7 @@ where
         .send_raw_frame(confirm)
         .map_err(|err| failed(HealFailure::Local, err.to_string()))?;
     if let Some(held) = session.link.resume().as_mut() {
-        held.advance(b.epoch + 1, next);
+        held.advance(b, next);
     }
     Ok(())
 }
