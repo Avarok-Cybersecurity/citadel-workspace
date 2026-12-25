@@ -25,6 +25,7 @@ export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
   ['scripts/check-production-image.mjs', 'drives a real browser against a built production Docker image'],
   ['scripts/build-cdoc-engine.mjs', 'the committed engine is the Linux x86_64 build, made with tools its job installs'],
   ['scripts/lib/assert-pe-subsystem.mjs', 'inspects the Windows release binary, which only the cross-compile job produces'],
+  ['scripts/check-terms-date-is-not-a-placeholder.mjs', 'fails by design until the version-move step pins the terms date; CI runs it in the merge queue and before publishing; by hand: node scripts/check-terms-date-is-not-a-placeholder.mjs'],
   ['scripts/check-vpn-ui-bundle-on.mjs', "builds the UI a second time, with CITADEL_VPN=1, after production-build's own build and its generated WASM glue; by hand once the VPN section exists"],
 ]);
 
