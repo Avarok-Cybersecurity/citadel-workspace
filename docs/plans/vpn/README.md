@@ -52,6 +52,7 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [16-phasing.md](16-phasing.md) | Phases, effort, risk, what fits the next release |
 | [17-decisions.md](17-decisions.md) | The owner's decisions, each with options, the recommendation and the outcome |
 | [18-ipv6.md](18-ipv6.md) | IPv6 as an upgrade to IPv4: a transport rule for the whole stack |
+| [19-connection-records.md](19-connection-records.md) | What an exit's operator may record, for how long, where, and what a member is shown |
 
 ## Summary
 
@@ -69,7 +70,7 @@ Start with [02-pipelines.md](02-pipelines.md).
    longer than one relay and split forward and return paths are extensions of that system.
 9. WebTransport carries only a reliable stream today. Datagrams on it are the first piece of
    work, approved to go ahead of the tunnel.
-10. Phase 1 is about 86 agent-days, three weeks with four lanes. It merges behind the `vpn`
+10. Phase 1 is about 95 agent-days, three weeks with four lanes. It merges behind the `vpn`
     feature and ships when its leak, crash and security gates pass.
 
 ## Decisions, approved
@@ -97,8 +98,8 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
 9. **Terms.** **Bump the platform terms to version 5 in the same release**, as version 4 did for
    volunteer relaying.
 10. **What an exit records.** **Byte counts per member only; no destinations** unless the exit's
-    operator turns connection records on, which members are then shown. This release builds the
-    counts only: an operator cannot yet turn connection records on.
+    operator turns connection records on, which members are then shown. Both are in this
+    release ([19](19-connection-records.md)).
 11. **WebTransport datagrams.** **First, ahead of everything else. They replace the current path
     for unreliable traffic: on by default, with a fallback, once the measurements pass.** The
     recommendation had been a follow-up track. Since 2026-12-25 Chromium is left out: it gets no

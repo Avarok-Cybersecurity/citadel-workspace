@@ -22,13 +22,13 @@ pill, the recovery notice for errors.
 | Row | Control | Notes |
 |---|---|---|
 | **VPN** — "Send this computer's internet traffic through {server}." | the switch | the first row; a state pill beside the title |
-| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it records: "Keeps only how much data you use each day" |
+| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it records: "Keeps only how much data you use each day", or "Keeps a record of where you connect, for {days} days" ([19](19-connection-records.md), section 19.6) |
 | The path, live | a card with the graph | section 10.5 |
 | *Routing* | | |
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
 | Reach devices on my local network | switch, on | printers, casting |
 | *Protection* | | |
-| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If Citadel itself stops, blocking ends after {limit}." The limit is ten minutes and comes with the settings view. Blocking also ends when the account is signed out because {workspace} could not be reached: the reconnect row that exists counts toward that, and the VPN stops with the account ([07](07-exit.md), section 7.11) |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two limits, the helper's hold and the agent's reconnect ([07](07-exit.md), section 7.11), so a test holds them equal |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
 | *Advanced* (a disclosure, closed) | | |
@@ -130,13 +130,16 @@ accept a dialog that will not appear.
 
 ## 10.7 Consent
 
-Three small dialogs, each shown once per subject. The agent records the answer on the device; the
+Four small dialogs, each shown once per subject. The agent records the answer on the device; the
 page learns from the view whether one is due, and does not find out by trying. Text in
 [03](03-roles-and-capabilities.md), section 3.7.
 
 1. First use of a workspace's servers.
 2. First use of a person as server.
 3. Offering to be a named person's server (not in phase 1's UI).
+4. First use of a server that keeps connection records, and again if it starts to or keeps them
+   for longer. While connected through one, the status says so on a line of its own
+   ([19](19-connection-records.md), section 19.6).
 
 A server the workspace adds later is announced once, "Your workspace added a VPN server", before
 it can ever be picked.
@@ -161,7 +164,9 @@ In the General tab, directly under Volunteer Mode, the same row shape:
 One card in the existing card style.
 
 - A row per node in the workspace whose own `Hello` says `server`: label, who runs it, region,
-  what it records ("Keeps only how much data each member uses each day"), online or not.
+  what it records ("Keeps only how much data each member uses each day", or "Keeps a record of
+  where members connect, for {days} days"), online or not. Read-only: an admin chooses whether
+  to advertise a server, not what it records.
 - Per row: **Advertise to members**, a switch. Off for a node the admin has not chosen. This is
   the whole admin policy.
 - Order: move up, move down. It is the last tie-break when choosing.
