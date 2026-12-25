@@ -158,7 +158,11 @@ async fn session_channel() -> (Option<(DatagramCarrier, u64)>, f64) {
 async fn a_browser_s_webtransport_is_refused_by_our_post_quantum_listener_at_once() {
     let (result, took) = raw_session().await;
     match result {
-        Ok(()) => panic!("the browser's WebTransport was admitted: it offered a group of ours"),
+        Ok(()) => panic!(
+            "this browser's WebTransport now offers a post-quantum group of ours and was admitted: \
+             browsers' WebTransport can be turned on for it (owner decision of 2026-12-25, PR #564), \
+             so update this test and the plan's decision 11 rather than silencing it"
+        ),
         Err(why) => assert!(
             !why.contains("still pending"),
             "neither refused nor admitted within {REFUSED_WITHIN:?}"
