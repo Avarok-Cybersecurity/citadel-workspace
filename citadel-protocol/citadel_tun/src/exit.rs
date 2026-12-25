@@ -2,7 +2,7 @@
 //! configured as a gateway, and the kernel's forwarding and NAT from the rendered ruleset. The
 //! kernel does the routing; this file only wires the pieces and their order.
 
-use citadel_vpn::{ExitRules, IpNet, Serve};
+use citadel_vpn::{ExitRules, IfAddr, IpNet, Serve};
 use std::io;
 use std::net::IpAddr;
 
@@ -26,20 +26,62 @@ impl Serve for ExitServe {
     }
 }
 
+/// A pool the gateway cannot take its own address in.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum GatewayError {
+    /// The v4 pool has no host 1.
+    NoV4Host(IpNet),
+    /// The v6 prefix is not a /64.
+    V6NotA64(IpNet),
+}
+
+impl std::fmt::Display for GatewayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoV4Host(pool) => {
+                write!(f, "the v4 pool {pool:?} has no address for the gateway")
+            }
+            Self::V6NotA64(prefix) => write!(f, "the v6 prefix {prefix:?} is not a /64"),
+        }
+    }
+}
+
+impl std::error::Error for GatewayError {}
+
+impl From<GatewayError> for io::Error {
+    fn from(e: GatewayError) -> Self {
+        io::Error::new(io::ErrorKind::InvalidInput, e)
+    }
+}
+
 /// The gateway device's own addresses: host 1 of the v4 pool (citadel_vpn's `ExitTable` grants
 /// from host 2) and interface 1 of the v6 /64, each with the pool's prefix, so the kernel routes
 /// the whole pool to the device.
-pub fn gateway_addresses(rules: &ExitRules) -> Vec<IpNet> {
+pub fn gateway_addresses(rules: &ExitRules) -> Result<Vec<IfAddr>, GatewayError> {
+    let gateway = |addr: IpAddr, pool: IpNet| {
+        IfAddr::new(addr, pool.prefix()).expect("an address of the pool's family fits its prefix")
+    };
     let v4 = rules
         .v4_pool
-        .and_then(|p| Some((IpAddr::V4(p.v4_host(1)?), p.prefix())));
+        .map(|p| {
+            Ok(gateway(
+                p.v4_host(1).ok_or(GatewayError::NoV4Host(p))?.into(),
+                p,
+            ))
+        })
+        .transpose()?;
     let v6 = rules
         .v6_prefix
-        .and_then(|p| Some((IpAddr::V6(p.v6_with_interface(1)?), p.prefix())));
-    v4.into_iter()
-        .chain(v6)
-        .filter_map(|(a, prefix)| IpNet::new(a, prefix).ok())
-        .collect()
+        .map(|p| {
+            Ok(gateway(
+                p.v6_with_interface(1)
+                    .ok_or(GatewayError::V6NotA64(p))?
+                    .into(),
+                p,
+            ))
+        })
+        .transpose()?;
+    Ok(v4.into_iter().chain(v6).collect())
 }
 
 /// Opens the gateway device named `tun`, then switches on forwarding and installs the egress
@@ -63,3 +105,7 @@ pub fn exit_serve<P: EgressPort>(
         watch,
     ))
 }
+
+#[cfg(test)]
+#[path = "exit_tests.rs"]
+mod tests;

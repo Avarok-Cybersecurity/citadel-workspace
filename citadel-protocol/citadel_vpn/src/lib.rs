@@ -22,6 +22,7 @@ mod fragment_tests;
 pub mod frame;
 #[cfg(test)]
 mod frame_tests;
+pub mod if_addr;
 pub mod ip;
 pub mod list;
 pub mod net;
@@ -45,6 +46,7 @@ pub use exit::{AdmitRefusal, ExitTable};
 pub use exit_records::{ExitRecords, MemberDay};
 pub use fragment::{outbound, OutboundError, Reassembler};
 pub use frame::{CloseReason, Frame, FrameError, Grant, RefuseReason, Want};
+pub use if_addr::IfAddr;
 pub use list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
 pub use net::{IpNet, IpNetError};
 pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};

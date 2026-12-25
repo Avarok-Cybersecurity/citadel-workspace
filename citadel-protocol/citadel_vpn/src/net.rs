@@ -30,7 +30,7 @@ impl std::fmt::Display for IpNetError {
     }
 }
 
-const fn width(addr: &IpAddr) -> u8 {
+pub(crate) const fn width(addr: &IpAddr) -> u8 {
     match addr {
         IpAddr::V4(_) => 32,
         IpAddr::V6(_) => 128,
@@ -63,6 +63,17 @@ impl IpNet {
             return Err(IpNetError::HostBitsSet);
         }
         Ok(Self { addr, prefix })
+    }
+
+    /// The network of `addr/prefix` for a prefix already checked against `addr`'s family
+    /// ([`crate::IfAddr::network`]): the host bits are cleared.
+    pub(crate) fn masked(addr: IpAddr, prefix: u8) -> Self {
+        let keep = !host_mask(prefix, width(&addr));
+        let addr = match addr {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::from((bits(&addr) & keep) as u32)),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::from(bits(&addr) & keep)),
+        };
+        Self { addr, prefix }
     }
 
     pub fn addr(&self) -> IpAddr {

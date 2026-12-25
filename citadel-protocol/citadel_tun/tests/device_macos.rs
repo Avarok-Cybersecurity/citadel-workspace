@@ -9,7 +9,7 @@
 mod common;
 
 use citadel_tun::*;
-use citadel_vpn::{IpNet, Packet};
+use citadel_vpn::{IfAddr, Packet};
 use common::{next_udp_to, udp};
 use futures::{SinkExt, StreamExt};
 use std::net::{Ipv4Addr, UdpSocket};
@@ -28,7 +28,7 @@ async fn both_profiles_carry_packets_both_ways_on_a_utun() {
             device: DeviceSource::Open(OpenDevice {
                 name: format!("utun{}", 90 + i),
                 setup: Setup::Configure {
-                    addresses: vec![IpNet::new(me.into(), 24).unwrap()],
+                    addresses: vec![IfAddr::new(me.into(), 24).unwrap()],
                 },
             }),
             mtu: MIN_MTU,

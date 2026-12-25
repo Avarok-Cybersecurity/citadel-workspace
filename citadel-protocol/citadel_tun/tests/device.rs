@@ -9,7 +9,7 @@
 mod common;
 
 use citadel_tun::*;
-use citadel_vpn::{ExitRules, IpNet, Packet};
+use citadel_vpn::{ExitRules, IfAddr, IpNet, Packet};
 use common::{next_udp_to, udp};
 use futures::{SinkExt, StreamExt};
 use std::net::{Ipv4Addr, UdpSocket};
@@ -28,7 +28,7 @@ fn device(i: u8, profile: Performance, offload: Offload) -> OsPackets {
         device: DeviceSource::Open(OpenDevice {
             name: format!("citunt{i}"),
             setup: Setup::Configure {
-                addresses: vec![IpNet::new(Ipv4Addr::new(10, 99, i, 1).into(), 24).unwrap()],
+                addresses: vec![IfAddr::new(Ipv4Addr::new(10, 99, i, 1).into(), 24).unwrap()],
             },
         }),
         mtu: MIN_MTU,
@@ -125,7 +125,7 @@ async fn an_exit_installs_its_table_and_its_guard_takes_everything_back() {
         device: DeviceSource::Open(OpenDevice {
             name: "citunx".into(),
             setup: Setup::Configure {
-                addresses: gateway_addresses(&rules),
+                addresses: gateway_addresses(&rules).unwrap(),
             },
         }),
         mtu: MIN_MTU,
@@ -166,7 +166,7 @@ async fn a_dual_stack_exit_starts_only_where_v6_forwards_and_writes_nothing_host
         device: DeviceSource::Open(OpenDevice {
             name: "citunx6".into(),
             setup: Setup::Configure {
-                addresses: gateway_addresses(&rules),
+                addresses: gateway_addresses(&rules).unwrap(),
             },
         }),
         mtu: MIN_MTU,
