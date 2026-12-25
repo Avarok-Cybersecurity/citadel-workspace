@@ -26,7 +26,8 @@
 #                                            it removes the proof from both hosts itself
 #
 # <dir> keeps snapshots that hold addresses: it must be outside this repository. Needed in the
-# environment: TURN_SECRET_<ID> for every server (probe/cli.mjs), VPN_PROOF_PASSWORD_<ID> for both
+# environment: VPN_PROOF_SECRETS, the directory vpn-proof-secrets.sh copied the relays' TURN secrets
+# into (teardown deletes them, however it ends), VPN_PROOF_PASSWORD_<ID> for both
 # proof servers, VPN_PROOF_SERVER (the staging workspace) and VPN_PROOF_TARGETS (the client's public
 # test endpoints) for setup.sh. Nothing else may set a relay up meanwhile; setup.sh refuses it.
 set -euo pipefail
@@ -81,7 +82,7 @@ probe() {
   local family
   for family in "" --ipv6; do
     # shellcheck disable=SC2086 # empty means IPv4
-    node probe/cli.mjs relay $family || { echo "the relay probe${family:+ ($family)} failed"; return 1; }
+    ./vpn-proof-secrets.sh probe "${VPN_PROOF_SECRETS:?the directory vpn-proof-secrets.sh copied into}" relay $family || { echo "the relay probe${family:+ ($family)} failed"; return 1; }
   done
 }
 
@@ -138,6 +139,7 @@ teardown() {
   done
   say "probe both relays, both families"
   probe || failed=1
+  ./vpn-proof-secrets.sh delete "$VPN_PROOF_SECRETS" || failed=1
   if [ "$failed" = 1 ]; then
     echo "!!! THE HOSTS ARE NOT AS THEY WERE, OR A CLIENT PROBE FAILS: look now (README.md \"VPN proof\") !!!" >&2
     return 1
@@ -150,6 +152,7 @@ case "$CMD" in
   probe) probe ;;
   look)
     need_dir
+    ./vpn-proof-path.sh | tee "$DIR/path.txt"
     for id in "$CLIENT" "$EXIT"; do
       say "dry run on $id"
       ./setup.sh "$id" vpn-proof --dry-run | tee "$DIR/dry-run-$id.txt"
@@ -163,7 +166,7 @@ case "$CMD" in
     [ ! -e "$DIR/$EXIT-before.txt" ] || fail "$DIR already holds a run: use a new directory"
     for id in "$EXIT" "$CLIENT"; do say "step 0: snapshot $id"; snapshot "$id" before; done
     say "step 0: probe both relays, both families"
-    probe || fail "a relay probe fails before anything is installed: nothing was changed"
+    probe || { ./vpn-proof-secrets.sh delete "$VPN_PROOF_SECRETS"; fail "a relay probe fails before anything is installed: nothing was changed"; }
     for id in "$EXIT" "$CLIENT"; do
       say "step 1: install on $id"
       ./setup.sh "$id" vpn-proof || { teardown; fail "installing on $id failed: removed from both"; }
