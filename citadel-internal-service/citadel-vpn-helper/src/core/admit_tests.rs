@@ -26,6 +26,7 @@ fn an_exits_plan_is_not_this_helpers_to_apply() {
                 blocked_ports: vec![],
                 new_connections_per_second: 50,
                 tracked_connections: 2000,
+                masquerade_ports: citadel_vpn::MasqueradePorts::Any,
             }),
         ],
     };

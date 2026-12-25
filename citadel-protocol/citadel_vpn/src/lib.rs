@@ -46,7 +46,8 @@ pub use net::{IpNet, IpNetError};
 pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
 pub use opening::{Opening, OpeningEvent, OpeningState};
 pub use plan::{
-    ExitRules, FirewallRule, OnAgentGone, Plan, PlanRole, Step, Undo, Via, PLAN_VERSION,
+    ExitRules, FirewallRule, MasqueradePorts, OnAgentGone, Plan, PlanRole, Step, Undo, Via,
+    PLAN_VERSION,
 };
 pub use plan_build::{plan, ClientChoices, PlanBuildError, SendThrough};
 pub use plan_check::PlanError;

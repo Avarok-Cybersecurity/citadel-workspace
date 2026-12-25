@@ -86,5 +86,6 @@ pub(crate) fn rules(v6: bool) -> ExitRules {
         blocked_ports: vec![],
         new_connections_per_second: 50,
         tracked_connections: 2000,
+        masquerade_ports: citadel_vpn::MasqueradePorts::Any,
     }
 }
