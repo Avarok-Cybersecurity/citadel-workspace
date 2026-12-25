@@ -1,0 +1,29 @@
+# Whether pf on macOS recognises a socket by the group it was made under (vpn plan 06 6.4): the
+# macOS design for the agent's own connections stands on it, so it is answered before that is built.
+name: VPN - pf recognises a passed socket
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [vpn/pf-group]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpn-pf-group-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pf-group:
+    name: A socket made under a reserved group, on ${{ matrix.os }}
+    # GitHub-hosted, never the shared Mac: it turns pf on and loads an anchor, as root.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo /usr/bin/python3 citadel-internal-service/citadel-vpn-helper/tests/macos_pf_group.py
