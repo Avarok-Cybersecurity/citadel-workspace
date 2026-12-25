@@ -89,6 +89,9 @@ Moments 10 to 12 run with the kill switch on: the rules must never be off betwee
 - Make each undo fail in turn, after "off", after a hold runs out and after a first start fails:
   the rules are off, the journal is kept, the greeting names what is stuck, and the next try
   clears it. Remove each undo's target first: the undo counts as done.
+- Make the removal of the rules fail, then start the helper afresh over the same journal with
+  nothing in the kernel, as after a restart: it holds nothing, and the journal clears. The same
+  for a first start that failed under the kill switch and could not be undone: it is not held.
 - Greet a holding helper a hundred times, and once in another version: the end of the hold does
   not move, and a stop from that other version lifts it.
 - Kill the agent mid-transfer with the kill switch on, then off.
@@ -133,6 +136,7 @@ guards, and the removal is then verified reverted.
 | No gap between two tunnels | restore before a new `Plan` instead of holding |
 | The hold's bound | restart its clock whenever a connection closes |
 | Off is never a block | install the hold form when an undo fails |
+| A restart ends a stuck undo | leave a start that failed unmarked, so the next start holds it |
 | Forged source dropped | skip `admit` |
 | VPN relay off drops | make `forwards` return true |
 | Fragment reassembly | return the first fragment as the packet |

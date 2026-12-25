@@ -150,6 +150,12 @@ for ever, and "Turn VPN off" is itself an undo. If the rules themselves are what
 they stay because they must, and the agent says so. An undo whose target is already gone counts as
 done, which leaves only failures that trying again can clear.
 
+**A restart is always a way out of a stuck undo.** The rules live only in the kernel: the helper
+writes them, and any reference to them, nowhere that survives a restart. And a journal that is
+being undone says so before its first undo, whatever began it: a stop, a hold that ran out, a
+start that failed. So the next start undoes it again and holds nothing. The helper puts rules
+back at start only for a hold still inside its limit.
+
 ## 6.7 Sleep, wake and changing networks
 
 Managed links already heal the client-server connection, and the existing supervisor already
