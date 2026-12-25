@@ -5,6 +5,7 @@
 
 use crate::constants::{protocol_version_at_least, LISTENER_ADVERT_SINCE};
 use citadel_types::proto::AdvertisedListeners;
+#[cfg(not(target_family = "wasm"))]
 use std::net::SocketAddr;
 
 /// What a server sends a client at `client_version`: its advertisement, or nothing to a client
@@ -29,6 +30,7 @@ pub(crate) fn taken(
 
 /// The addresses a bare-address dial races: the server's own `addr` first, then each advertised
 /// one it is not already, so a race never dials one address twice. The race orders the families.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn dial_set(addr: SocketAddr, advertised: &[SocketAddr]) -> Vec<SocketAddr> {
     let mut set = vec![addr];
     set.extend(advertised.iter().filter(|other| **other != addr));

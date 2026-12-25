@@ -3,7 +3,9 @@
 //! phases (seal, deliver) still run inside the session; they move here as the stream swap lands
 //! (lane L1 report, design gap 2).
 
+#[cfg(not(target_family = "wasm"))]
 use crate::proto::listener_advert::dial_set;
+#[cfg(not(target_family = "wasm"))]
 use crate::proto::misc::family_race::dial_families;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -41,6 +43,13 @@ impl<T: PlatformOps> C2sEstablisher<T> {
                 let addr = T::from_socket_addr(server);
                 T::connect_endpoint(config, addr, endpoint, verification, ipv6_head_start).await
             }
+            // A browser has no race to run: it dials the address it was given.
+            #[cfg(target_family = "wasm")]
+            None => {
+                let _ = also;
+                T::connect(config, T::from_socket_addr(server), verification).await
+            }
+            #[cfg(not(target_family = "wasm"))]
             None => {
                 let addrs = dial_set(server, also);
                 dial_families(&addrs, ipv6_head_start, |addr| {
