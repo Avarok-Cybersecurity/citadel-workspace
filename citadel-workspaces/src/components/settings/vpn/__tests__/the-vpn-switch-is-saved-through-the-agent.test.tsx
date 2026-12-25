@@ -67,7 +67,7 @@ describe('Settings → VPN', () => {
     panel();
     await waitFor((): void => expect(screen.getByText('VPN needs the Citadel app on a computer.')).toBeInTheDocument());
     expect(vpnSwitch()).toBeDisabled();
-    expect(screen.getByRole('link', { name: 'Get the app' })).toHaveAttribute('href', expect.stringContaining('/releases/latest'));
+    expect(screen.getByRole('link', { name: 'Get the app (opens in a new tab)' })).toHaveAttribute('href', expect.stringContaining('/releases/latest'));
   });
 
   it('nothing offered: an admin is led to Network settings', async () => {
