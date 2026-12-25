@@ -28,16 +28,19 @@ pub struct WebTransportRouteCodecJson;
 
 /// The agent asking over this codec and measuring with the native prober, when `upgrade` says
 /// to measure or to move onto the path; `Off` leaves the service without either, so nothing is
-/// asked or dialled.
+/// asked or dialled. The edge's datagram pair answers are read off the link whatever `upgrade`
+/// says: each carries a credential, which never reaches a window (crate::datagram_pair).
 pub fn configured<T: IOInterface, R: Ratchet>(
     service: CitadelWorkspaceService<T, R>,
     upgrade: WebTransportUpgrade,
 ) -> CitadelWorkspaceService<T, R> {
-    service.with_web_transport(
-        upgrade,
-        Arc::new(WebTransportRouteCodecJson),
-        Arc::new(NativeProber),
-    )
+    service
+        .with_web_transport(
+            upgrade,
+            Arc::new(WebTransportRouteCodecJson),
+            Arc::new(NativeProber),
+        )
+        .with_datagram_pairs(Box::new(crate::datagram_pair::DatagramPairCodecJson))
 }
 
 fn route(route: wire::WebTransportRoute) -> WebTransportRoute {
