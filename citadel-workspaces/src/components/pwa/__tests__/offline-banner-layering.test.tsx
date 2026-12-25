@@ -28,29 +28,33 @@ function zIndex(className: string): number {
   const bracketed: RegExpMatchArray | null = className.match(/z-\[(\d+)\]/);
   if (bracketed) return Number(bracketed[1]);
   const plain: RegExpMatchArray | null = className.match(/z-(\d+)/);
-  return plain ? Number(plain[1]) : 0;
+  if (plain) return Number(plain[1]);
+  throw new Error(`no z-index in "${className}"`);
+}
+
+/** The z-index of the class string `pattern` finds in `file`. One it no longer finds is said, not read as 0. */
+function zIndexIn(file: string, pattern: RegExp): number {
+  const found: string | undefined = src(file).match(pattern)?.[0];
+  if (found === undefined) throw new Error(`not found: ${file} has nothing like ${pattern}`);
+  return zIndex(found);
 }
 
 const banner: string = src('components/pwa/OfflineBanner.tsx');
 // Matched on `fixed inset-x-0`, not on the offset. The offset is now
 // `top-[var(--app-header-height,0px)]` so the banner sits below the header where
-// there is one and at the top of the header-less landing page — and pinning this
-// regex to `top-14` meant a correct change to the offset silently zeroed the
-// z-index it extracts, which is the failure mode this whole file guards against.
-const bannerZ: number = zIndex(banner.match(/'fixed inset-x-0 [^']*'/)?.[0] ?? '');
+// there is one and at the top of the header-less landing page.
+const bannerZ: number = zIndexIn('components/pwa/OfflineBanner.tsx', /'fixed inset-x-0 [^']*'/);
 
 describe('offline banner layering', () => {
   it('outranks the opaque workspace loader', () => {
-    const loader: string = src('components/ui/workspace-loader-ui.tsx');
-    const loaderZ: number = zIndex(loader.match(/fixed inset-0[^"]*/)?.[0] ?? '');
+    const loaderZ: number = zIndexIn('components/ui/workspace-loader-ui.tsx', /fixed inset-0[^"]*/);
 
     expect(loaderZ).toBeGreaterThan(0);
     expect(bannerZ).toBeGreaterThan(loaderZ);
   });
 
   it('outranks the blocking LoadingModal', () => {
-    const modal: string = src('components/LoadingModal.tsx');
-    const modalZ: number = zIndex(modal.match(/fixed inset-0 z-\S+/)?.[0] ?? '');
+    const modalZ: number = zIndexIn('components/LoadingModal.tsx', /fixed inset-0 z-\S+/);
 
     expect(modalZ).toBeGreaterThan(0);
     expect(bannerZ).toBeGreaterThan(modalZ);
@@ -60,14 +64,13 @@ describe('offline banner layering', () => {
     // A strip over an open drawer or a just-tapped tooltip hid the thing tapped (the phone, 2026-12).
     const opened: Record<string, RegExp> = {
       'ui/sheet.tsx': /"fixed z-\S+ gap-4/, 'ui/dialog.tsx': /"fixed left-\[50%\] top-\[\S+\] z-\S+/, 'ui/alert-dialog.tsx': /"fixed left-\[50%\] top-\[50%\] z-\S+/,
-      'ui/popover.tsx': /"z-\S+ w-72/, 'ui/tooltip.tsx': /"z-\S+ overflow-hidden/, 'ui/dropdown-menu.tsx': /"z-\S+ min-w-\[8rem\] overflow-hidden rounded-md border border-border/,
+      'ui/popover.tsx': /"z-\S+ w-72/, 'ui/tooltip.tsx': /"z-\S+ overflow-hidden/, 'ui/dropdown-menu.tsx': /"z-\S+ [^"]*rounded-md border border-border/,
     };
     for (const [file, pattern] of Object.entries(opened)) {
-      const z: number = zIndex(src(`components/${file}`).match(pattern)?.[0] ?? '');
-      expect(z, file).toBeGreaterThan(bannerZ);
+      expect(zIndexIn(`components/${file}`, pattern), file).toBeGreaterThan(bannerZ);
     }
     // A ringing call stays answerable over anything open.
-    const call: number = zIndex(src('components/call/IncomingCallCard.tsx').match(/fixed inset-x-3 top-16 z-\S+/)?.[0] ?? '');
+    const call: number = zIndexIn('components/call/IncomingCallCard.tsx', /fixed inset-x-3 top-16 z-\S+/);
     expect(call).toBeGreaterThan(zIndex('z-overlay'));
   });
 
@@ -91,11 +94,10 @@ describe('offline banner layering', () => {
   });
 });
 
-describe('the extracted z-index is real', () => {
-  it('found a z-index at all', () => {
-    // Without this, a change to the banner's class string that stops the regex
-    // matching turns every comparison above into `0 > n` — which fails, loudly,
-    // but for the wrong reason. This says which.
-    expect(bannerZ).toBeGreaterThan(0);
+describe('reading a z-index out of a file', () => {
+  it('fails by name when what it looks for is not there', () => {
+    // Read as 0, a class string that was only reworded looked like a menu under the banner.
+    expect(() => zIndexIn('components/ui/dropdown-menu.tsx', /"z-\S+ no-such-class/)).toThrow('not found: components/ui/dropdown-menu.tsx');
+    expect(() => zIndex('fixed inset-0')).toThrow('no z-index');
   });
 });
