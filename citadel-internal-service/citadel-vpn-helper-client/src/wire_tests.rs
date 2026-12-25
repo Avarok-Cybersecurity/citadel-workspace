@@ -101,3 +101,24 @@ proptest! {
         }
     }
 }
+
+/// Hello and Stop (and their answers Update and Stopped) are the bytes every version of the agent
+/// and the helper still understand: an agent that updated past its helper can always stop it.
+#[test]
+fn the_words_every_version_shares_never_change_shape() {
+    let pinned: [(Vec<u8>, &[u8]); 4] = [
+        (
+            encode(&Request::Hello { protocol: 1 }),
+            &[0, 0, 0, 6, 0, 0, 0, 0, 1, 0],
+        ),
+        (encode(&Request::Stop), &[0, 0, 0, 4, 2, 0, 0, 0]),
+        (
+            encode(&Response::Update { helper: 1 }),
+            &[0, 0, 0, 6, 1, 0, 0, 0, 1, 0],
+        ),
+        (encode(&Response::Stopped), &[0, 0, 0, 4, 3, 0, 0, 0]),
+    ];
+    for (bytes, want) in pinned {
+        assert_eq!(bytes, want);
+    }
+}

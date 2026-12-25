@@ -11,7 +11,7 @@ mod client;
 pub mod fdpass;
 
 pub use status::{judge, HelperStatus};
-pub use wire::{Apply, Notice, Refusal, Request, Response, HELPER_PROTOCOL};
+pub use wire::{Apply, Notice, Refusal, Request, Response, Stuck, HELPER_PROTOCOL};
 
 #[cfg(unix)]
 pub use client::{status, Applied, HelperClient, HelperError};

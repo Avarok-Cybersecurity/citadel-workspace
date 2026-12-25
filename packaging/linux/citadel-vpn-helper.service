@@ -1,6 +1,7 @@
 # The VPN's privileged helper (docs/plans/vpn/06-client-os.md §6.2, 11-security.md §11.3).
 # Started at boot, not on demand: it replays its journal before anything else (12.3), so a machine
-# that lost power mid-change is put back at the next boot. Every path is named on the command line.
+# that lost power mid-change is put back at the next boot. Every path is named on the command line,
+# and how often a restore that could not finish is tried again.
 [Unit]
 Description=Citadel VPN helper (applies the agent's VPN plan and puts the machine back)
 After=network-pre.target
@@ -8,7 +9,7 @@ Wants=network-pre.target
 
 [Service]
 Type=simple
-ExecStart=/usr/libexec/citadel-agent/citadel-vpn-helper serve --socket /run/citadel-vpn-helper/helper.sock --journal-dir /var/lib/citadel-vpn-helper --callers /etc/citadel-vpn-helper/callers
+ExecStart=/usr/libexec/citadel-agent/citadel-vpn-helper serve --socket /run/citadel-vpn-helper/helper.sock --journal-dir /var/lib/citadel-vpn-helper --callers /etc/citadel-vpn-helper/callers --recovery-retry-secs 30
 RuntimeDirectory=citadel-vpn-helper
 RuntimeDirectoryMode=0755
 StateDirectory=citadel-vpn-helper

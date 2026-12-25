@@ -1,16 +1,16 @@
 //! The service loop: one thread owns the engine. It waits on the listener and the agent's
-//! connection together, watches the default route, and ends a hold when its time is up.
+//! connection together, watches the default route, ends a hold when its time is up, and tries an
+//! unfinished restore again on schedule. Nothing a restore does ends this loop.
 
 use std::io;
+use std::num::NonZeroU64;
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
-use citadel_vpn_helper_client::wire::{
-    decode, encode, Notice, Refusal, Request, Response, HELPER_PROTOCOL,
-};
+use citadel_vpn_helper_client::wire::{decode, encode, Notice, Refusal, Request, Response};
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 
 use crate::core::route::Gateways;
@@ -18,6 +18,7 @@ use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
 use crate::ports::{JournalStore, Os};
 use crate::server::{listen, now, peer};
+use crate::service::Service;
 
 const WATCH_EVERY: Duration = Duration::from_secs(2);
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
@@ -37,17 +38,21 @@ fn machine() -> io::Result<crate::os::macos::MacOs> {
     crate::os::macos::MacOs::new()
 }
 
-pub fn serve(socket: &Path, journal_dir: &Path, callers: &Path) -> io::Result<()> {
+pub fn serve(
+    socket: &Path,
+    journal_dir: &Path,
+    callers: &Path,
+    recovery_retry: NonZeroU64,
+) -> io::Result<()> {
     // launchd has no StateDirectory: the helper makes its own, root's alone.
     std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
         .create(journal_dir)?;
-    let mut engine = Engine::new(machine()?, FileJournal::open(journal_dir)?);
-    if let Some(left) = engine.recover(now())? {
-        log::info!("VPN helper: holding the rules for {}s more", left.as_secs());
-    }
+    let engine = Engine::new(machine()?, FileJournal::open(journal_dir)?);
+    // Recovery first (12.3); a failure is kept and reported to the agent, not fatal.
+    let mut service = Service::start(engine, recovery_retry, now());
     let listener = listen::listener(socket)?;
     log::info!("VPN helper: listening");
-    run(&mut engine, &listener, callers)
+    run(&mut service, &listener, callers)
 }
 
 fn send(
@@ -58,13 +63,13 @@ fn send(
     write_frame(sock, &encode(r), fd)
 }
 
-fn run<O, J>(engine: &mut Engine<O, J>, listener: &UnixListener, callers: &Path) -> io::Result<()>
+fn run<O, J>(service: &mut Service<O, J>, listener: &UnixListener, callers: &Path) -> io::Result<()>
 where
     O: Os<Handover = std::os::fd::OwnedFd>,
     J: JournalStore,
 {
     let mut agent: Option<Agent> = None;
-    let mut gateways: Gateways = engine.gateways().unwrap_or_default();
+    let mut gateways: Gateways = service.engine.gateways().unwrap_or_default();
     let mut watched = Instant::now();
     loop {
         let (new, readable) = {
@@ -99,20 +104,15 @@ where
         }
         if readable {
             let a = agent.as_mut().expect("polled");
-            if handle(engine, a).is_err() {
+            if handle(service, a).is_err() {
                 agent = None;
-                if let Some(left) = engine.agent_gone(now())? {
-                    log::info!(
-                        "VPN helper: the agent went; holding for {}s",
-                        left.as_secs()
-                    );
-                }
+                service.agent_gone(now());
             }
         }
         if watched.elapsed() >= WATCH_EVERY {
             watched = Instant::now();
-            let _ = engine.tick(now())?;
-            if let Ok(g) = engine.gateways() {
+            service.tick(now());
+            if let Ok(g) = service.engine.gateways() {
                 if g != gateways {
                     gateways = g;
                     if let Some(a) = agent.as_ref().filter(|a| a.greeted) {
@@ -129,7 +129,7 @@ where
 }
 
 /// One request. An error ends the agent's connection.
-fn handle<O, J>(engine: &mut Engine<O, J>, a: &mut Agent) -> io::Result<()>
+fn handle<O, J>(service: &mut Service<O, J>, a: &mut Agent) -> io::Result<()>
 where
     O: Os<Handover = std::os::fd::OwnedFd>,
     J: JournalStore,
@@ -143,37 +143,11 @@ where
     }
     let request: Request =
         decode(&body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{e:?}")))?;
-    let refuse = |sock: &UnixStream, r| send(sock, &Response::Refused(r), None);
-    match (request, a.greeted) {
-        (Request::Hello { protocol }, false) if protocol == HELPER_PROTOCOL => {
-            a.greeted = true;
-            send(&a.sock, &Response::Welcome { protocol }, None)
-        }
-        (Request::Hello { .. }, false) => {
-            send(
-                &a.sock,
-                &Response::Update {
-                    helper: HELPER_PROTOCOL,
-                },
-                None,
-            )?;
-            Err(io::Error::other("another version"))
-        }
-        (_, false) | (Request::Hello { .. }, true) => refuse(&a.sock, Refusal::NotGreeted),
-        (Request::Apply(apply), true) => match engine.apply(apply) {
-            Ok(up) => send(
-                &a.sock,
-                &Response::Applied { device: up.device },
-                Some(up.handover.as_fd()),
-            ),
-            Err(r) => refuse(&a.sock, r),
-        },
-        (Request::Stop, true) => match engine.stop() {
-            Ok(()) => send(&a.sock, &Response::Stopped, None),
-            Err(e) => {
-                log::error!("VPN helper: stopping failed: {e}");
-                refuse(&a.sock, Refusal::Failed { step: 0 })
-            }
-        },
-    }
+    let answer = service.handle(request, a.greeted, now());
+    a.greeted = answer.greeted;
+    send(
+        &a.sock,
+        &answer.response,
+        answer.handover.as_ref().map(|h| h.as_fd()),
+    )
 }
