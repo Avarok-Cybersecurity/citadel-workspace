@@ -37,7 +37,12 @@ pub(crate) fn ending(ended: Ended) -> Ending {
         Ended::PathRefused(VpnPathRefusal::RelayNotOurs { .. }) => {
             Ending::Retry(VpnRetryReason::RelayMayNotCarry)
         }
-        Ended::PathRefused(refusal) => Ending::PathRefused(refusal),
+        Ended::PathRefused(VpnPathRefusal::VolunteerNotRelaying { .. }) => {
+            Ending::Retry(VpnRetryReason::VolunteerNotRelaying)
+        }
+        Ended::PathRefused(refusal @ VpnPathRefusal::RelayNotAllowed { .. }) => {
+            Ending::PathRefused(refusal)
+        }
         Ended::OsEnded | Ended::CitadelEnded | Ended::ServeEnded | Ended::Io(_) => Ending::Lost,
     }
 }
@@ -48,12 +53,19 @@ mod tests {
     use citadel_sdk::types::proto::PathKind;
 
     #[test]
-    fn a_relay_that_is_not_ours_is_waited_out_and_a_closed_rule_stops() {
+    fn relays_that_may_not_carry_now_are_waited_out_and_a_closed_rule_stops() {
         let path = PathKind::Turn;
         let not_ours = ending(Ended::PathRefused(VpnPathRefusal::RelayNotOurs { path }));
         assert!(matches!(
             not_ours,
             Ending::Retry(VpnRetryReason::RelayMayNotCarry)
+        ));
+        let off = ending(Ended::PathRefused(VpnPathRefusal::VolunteerNotRelaying {
+            path,
+        }));
+        assert!(matches!(
+            off,
+            Ending::Retry(VpnRetryReason::VolunteerNotRelaying)
         ));
         let closed = ending(Ended::PathRefused(VpnPathRefusal::RelayNotAllowed { path }));
         assert!(matches!(closed, Ending::PathRefused(_)));

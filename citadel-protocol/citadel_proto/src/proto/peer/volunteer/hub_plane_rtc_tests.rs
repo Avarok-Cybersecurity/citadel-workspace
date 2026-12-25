@@ -63,8 +63,14 @@ async fn a_pair_s_own_quic_runs_through_a_volunteer_over_webrtc_legs() {
         let (a, b, c) = (hub(&w.a, A), hub(&w.b, B), hub(&w.c, C));
         let _ab = link((A, &a), (B, &b));
         let _bc = link((B, &b), (C, &c));
-        let at_a = a.open_endpoint(B, w.ready.tid).expect("A's end is free");
-        let at_c = c.open_endpoint(B, w.accepted.tid).expect("C's end is free");
+        let at_a = a
+            .open_endpoint(B, w.ready.tid, None)
+            .expect("A's end is free")
+            .socket;
+        let at_c = c
+            .open_endpoint(B, w.accepted.tid, None)
+            .expect("C's end is free")
+            .socket;
 
         let mtu = inner_mtu(RTC_LEG_DATAGRAM, RTC_LEG_DATAGRAM).unwrap();
         let (id_a, id_c) = (

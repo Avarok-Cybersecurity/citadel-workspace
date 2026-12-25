@@ -49,9 +49,60 @@ fn the_route_moving_changes_the_answer_for_the_next_packet() {
 #[test]
 fn a_closed_rule_is_told_apart_from_a_relay_that_is_not_ours() {
     for on in [P2pPath::Direct, P2pPath::ServerRelay, P2pPath::PeerRelay] {
-        assert_eq!(vpn_refusal(true, on, None), None, "{on:?} reads no owner");
+        assert_eq!(
+            vpn_refusal(true, on, None, RELAYS),
+            None,
+            "{on:?} reads no owner"
+        );
         let closed = VpnPathRefusal::RelayNotAllowed { path: on.kind() };
-        assert_eq!(vpn_refusal(false, on, Some(Ours)), Some(closed));
+        assert_eq!(vpn_refusal(false, on, Some(Ours), RELAYS), Some(closed));
     }
-    assert_eq!(vpn_refusal(false, P2pPath::Turn, Some(ThirdParty)), CLOSED);
+    let turn = vpn_refusal(false, P2pPath::Turn, Some(ThirdParty), RELAYS);
+    assert_eq!(turn, CLOSED);
+}
+
+const RELAYS: VolunteerVpn = VolunteerVpn::Relays;
+
+#[test]
+fn a_volunteers_route_carries_vpn_only_on_its_channel_while_the_volunteer_relays_it() {
+    let declines = Some(VpnPathRefusal::VolunteerNotRelaying {
+        path: PathKind::PeerRelay,
+    });
+    let on = P2pPath::PeerRelay;
+    assert_eq!(
+        vpn_refusal(true, on, None, VolunteerVpn::NoChannel),
+        declines,
+        "an older one"
+    );
+    assert_eq!(
+        vpn_refusal(true, on, None, VolunteerVpn::Declined),
+        declines,
+        "its word is off"
+    );
+    assert_eq!(vpn_refusal(true, on, None, RELAYS), None);
+    for other in [P2pPath::Direct, P2pPath::ServerRelay] {
+        assert_eq!(
+            vpn_refusal(true, other, None, VolunteerVpn::NoChannel),
+            None,
+            "{other:?}"
+        );
+    }
+}
+
+#[test]
+fn the_volunteers_word_changes_the_answer_for_the_next_packet() {
+    let cell = on_turn(Some(Ours), gates(true));
+    cell.set(P2pRoute::PeerRelay);
+    let declines = Some(VpnPathRefusal::VolunteerNotRelaying {
+        path: PathKind::PeerRelay,
+    });
+    assert_eq!(
+        cell.vpn_refusal(),
+        declines,
+        "no channel until a route says so"
+    );
+    cell.set_volunteer_vpn(VolunteerVpn::Relays);
+    assert_eq!(cell.vpn_refusal(), None);
+    cell.set_volunteer_vpn(VolunteerVpn::Declined);
+    assert_eq!(cell.vpn_refusal(), declines);
 }

@@ -11,6 +11,7 @@ use super::{
     AdvertBook, AdvertPacer, AttemptAsk, AttemptRefusal, ForwardingPlane, Leg, LegState,
     NodeSettings, NodeStep, Outbound, PeerDirectory, RequesterRole, TargetRole, TunnelCloseReason,
     TunnelEnd, TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent, VolunteerRole,
+    VpnRoleBook, VpnRoleTeller,
 };
 
 #[path = "node_dispatch.rs"]
@@ -24,6 +25,8 @@ pub struct VolunteerNode<L: Leg> {
     requester: RequesterRole,
     pacer: AdvertPacer,
     book: AdvertBook,
+    vpn_teller: VpnRoleTeller,
+    vpn_roles: VpnRoleBook,
 }
 
 impl<L: Leg> VolunteerNode<L> {
@@ -40,6 +43,8 @@ impl<L: Leg> VolunteerNode<L> {
             requester: RequesterRole::default(),
             pacer: AdvertPacer::default(),
             book: AdvertBook::default(),
+            vpn_teller: VpnRoleTeller::default(),
+            vpn_roles: VpnRoleBook::default(),
         }
     }
 
@@ -181,6 +186,30 @@ impl<L: Leg> VolunteerNode<L> {
         let open = self.plane.table_mut().len();
         let advert = self.pacer.next(peer, &self.settings.volunteer, open, now)?;
         Some(Outbound::now(peer, VolunteerControl::Advert(advert)))
+    }
+}
+
+impl<L: Leg> VolunteerNode<L> {
+    /// What this node tells `peer` of its VPN relay now, if anything: only to a direct peer at
+    /// the VPN tag's version (`VpnRoleTeller`).
+    pub fn vpn_role_for(
+        &mut self,
+        dir: &impl PeerDirectory,
+        peer: u64,
+        now: Duration,
+    ) -> Option<Outbound> {
+        if !dir.at_vpn_tag(peer) || dir.leg(peer) != LegState::Direct {
+            return None;
+        }
+        let on = self
+            .vpn_teller
+            .next(peer, self.settings.volunteer.vpn_relay(), now)?;
+        Some(Outbound::now(peer, VolunteerControl::VpnRelay { on }))
+    }
+
+    /// Whether `volunteer` relays VPN frames now, by its last word (`VpnRoleBook`).
+    pub fn vpn_relays(&self, volunteer: u64) -> bool {
+        self.vpn_roles.relays(volunteer)
     }
 }
 

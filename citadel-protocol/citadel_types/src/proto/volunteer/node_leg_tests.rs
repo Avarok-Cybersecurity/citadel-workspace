@@ -77,6 +77,9 @@ impl PeerDirectory for SizedButRelayed<'_> {
     fn at_gate(&self, peer: u64) -> bool {
         self.0.at_gate(peer)
     }
+    fn at_vpn_tag(&self, peer: u64) -> bool {
+        self.0.at_vpn_tag(peer)
+    }
     fn leg(&self, peer: u64) -> LegState {
         self.0.leg(peer)
     }

@@ -14,6 +14,10 @@ pub enum VpnPathRefusal {
     /// The policy lets `path` carry VPN traffic, but the route's relay may not: a third party's,
     /// one its allocator did not speak for, or one an older end allocated.
     RelayNotOurs { path: PathKind },
+    /// The policy lets `path` carry VPN traffic, but the volunteer forwarding the route does not
+    /// relay it: it says it does not, has said nothing, or it or an end is older than the
+    /// release whose tunnels carry VPN frames on their own channel.
+    VolunteerNotRelaying { path: PathKind },
 }
 
 impl std::fmt::Display for VpnPathRefusal {
@@ -27,6 +31,9 @@ impl std::fmt::Display for VpnPathRefusal {
             ),
             Self::RelayNotOurs { .. } => f.write_str(
                 "only a relay reaches this server, and this connection's relay may not carry VPN traffic",
+            ),
+            Self::VolunteerNotRelaying { .. } => f.write_str(
+                "only a volunteer's relay reaches this server, and that volunteer does not relay VPN traffic",
             ),
         }
     }

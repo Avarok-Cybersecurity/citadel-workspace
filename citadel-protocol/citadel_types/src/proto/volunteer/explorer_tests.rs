@@ -31,6 +31,9 @@ impl PeerDirectory for View {
     fn at_gate(&self, peer: u64) -> bool {
         self.peers.get(&peer).is_some_and(|p| p.2)
     }
+    fn at_vpn_tag(&self, peer: u64) -> bool {
+        self.at_gate(peer)
+    }
     fn leg(&self, peer: u64) -> LegState {
         self.peers.get(&peer).map_or(LegState::NotMyPeer, |p| p.0)
     }
