@@ -53,7 +53,7 @@ function world(detail: HandoverRefusalDetail): World {
     installedPageValues: async (): Promise<'lends-file-keys'> => 'lends-file-keys',
     proofs: NO_PROOFS,
     onMirror: (r: MirrorResult): void => { if ('error' in r) w.failures += 1; },
-    onNothingLent: (failed: unknown): void => { expect(failed).toBeNull(); w.refusals += 1; },
+    onNothingLent: (currentUntilMs: number, failed: unknown): void => { expect([currentUntilMs, failed]).toEqual([Number(LEASE.expires_at_ms), null]); w.refusals += 1; },
     mirroringStopped: (): void => { w.stopped += 1; },
     onKeptSessionsBack: (): void => undefined, onLeaseRecovered: (): void => undefined, onOwnCopiesGiven: (): void => undefined,
     watchBinding: (bound: () => void): (() => void) => { w.rebind = bound; return (): void => undefined; },

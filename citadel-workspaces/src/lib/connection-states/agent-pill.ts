@@ -21,6 +21,7 @@ export type AgentPill = 'reconnecting' | 'updating' | 'connected' | 'down' | 'pr
 
 /** The dialog's "not reachable" title too (connection-states.ts): one sentence for one condition. */
 export const NOT_REACHABLE_TITLE: string = 'Can’t reach Citadel Agent';
+export const NOT_REACHABLE_SENTENCE: string = 'Open Citadel Agent on this computer, then try again.';
 
 /** The pill's words, as approved. Here rather than with the dialog's states: the pill is on every page. */
 export const AGENT_PILL_COPY = {

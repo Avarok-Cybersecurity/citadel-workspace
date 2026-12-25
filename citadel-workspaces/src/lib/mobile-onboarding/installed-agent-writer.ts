@@ -35,8 +35,8 @@ export interface MirrorSteps {
   readonly proofs: ProofSteps;
   /** Each mirror's outcome, failures included: the next one tries again; the lease bounds the loss. */
   onMirror(result: MirrorResult): void;
-  /** The installed agent keeps its accounts to itself: no copy is asked for until it is bound again. `failed`: this browser could not note since when its own is old. */
-  onNothingLent(failed: unknown): void;
+  /** The installed agent keeps its accounts to itself: no copy is asked for until it is bound again. This browser's was current until `currentUntilMs`; `failed`: its store could not note that. */
+  onNothingLent(currentUntilMs: number, failed: unknown): void;
   /** Mirroring stopped (a transport change, or the installed agent released): no outcome is due. */
   mirroringStopped(): void;
   /** Each giving back of the kept sessions (keepMirrored), failures included. */
@@ -129,7 +129,8 @@ export function keepMirrored(
         if ('error' in result && lendsNothing(result.error)) {
           lent = false;
           stopMirroring();
-          return void followAfterGiving(standby, lease).then((): void => steps.onNothingLent(null), steps.onNothingLent);
+          return void followAfterGiving(standby, lease).then(
+            (): void => steps.onNothingLent(currentUntilMs, null), (failed: unknown): void => steps.onNothingLent(currentUntilMs, failed));
         }
         steps.onMirror(result);
         if ('lease' in result) {

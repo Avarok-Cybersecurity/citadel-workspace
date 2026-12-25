@@ -3,15 +3,21 @@
  * answer (installed-agent-evidence.ts), and what they chose. Read by the connection dialog (its menu-bar-recovery state);
  * written by the page's transport choice (resolve-agent-transport.ts).
  *
- * `choseTheBrowser` lasts for the page's life: the next choice starts the in-page agent.
+ * `choseTheBrowser` lasts for the page's life, or until the accounts are given to an installed agent
+ * for good (given-copy.ts): the next choice starts the in-page agent.
  */
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
+import { NOT_REACHABLE_SENTENCE, NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { tellLoopbackAsk } from '@/lib/loopback-ask/loopback-ask';
 import type { BrowserCopy } from './claim-guard';
 import type { LoopbackProbe } from './transport-choice';
 
-export type RecoveryState = 'none' | 'needed';
+/**
+ * `needed`: the browser refused the dial, so the agent may well run. `waiting`: it is away, and this
+ * browser's copy is not to go on by itself (given-copy.ts); the page keeps dialling.
+ */
+export type RecoveryState = 'none' | 'needed' | 'waiting';
 
 export const installedAgentRecovery: ValueStore<RecoveryState> = createValueStore<RecoveryState>('installed-agent-recovery', 'none');
 
@@ -30,15 +36,19 @@ export function personChoseTheBrowser(): boolean {
 export function chooseTheBrowser(): void {
   const copy: BrowserCopy = browserCopyAge.get();
   // Never quiet: the takeover from a stale copy is what replaces newer records with older ones.
-  if (copy.kind === 'stale') console.error(`[handover] this browser's agent was chosen over a copy last brought up to date ${Math.round(copy.lapsedAgoMs / 60_000)} minutes ago`);
+  if (copy.kind === 'stale' || copy.kind === 'given') console.error(`[handover] this browser's agent was chosen over a copy last brought up to date ${Math.round(copy.lapsedAgoMs / 60_000)} minutes ago`);
   choseTheBrowser = true;
   installedAgentRecovery.set('none');
+}
+
+export function theChoiceIsSpent(): void {
+  choseTheBrowser = false;
 }
 
 /** Thrown by the transport choice instead of starting the in-page agent unasked; `probe`: why nothing answered. */
 export class InstalledAgentUnreachableError extends Error {
   constructor(readonly probe: LoopbackProbe) {
-    super(`${AGENT_SETUP_COPY.recoverAgent.title}: ${AGENT_SETUP_COPY.recoverAgent.sentence}`);
+    super(probe === 'silent' ? `${NOT_REACHABLE_TITLE}: ${NOT_REACHABLE_SENTENCE}` : `${AGENT_SETUP_COPY.recoverAgent.title}: ${AGENT_SETUP_COPY.recoverAgent.sentence}`);
     this.name = 'InstalledAgentUnreachableError';
   }
 }
@@ -61,5 +71,5 @@ export class AgentRestartingError extends Error {
  */
 export function recoveryNeeded(error: InstalledAgentUnreachableError): void {
   if (error.probe === 'permission-not-asked') tellLoopbackAsk({ kind: 'not-asked' });
-  installedAgentRecovery.set('needed');
+  installedAgentRecovery.set(error.probe === 'silent' ? 'waiting' : 'needed');
 }

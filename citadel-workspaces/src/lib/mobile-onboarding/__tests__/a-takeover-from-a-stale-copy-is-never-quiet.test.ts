@@ -6,7 +6,7 @@
  * wrote, warns of nothing. Pure, but for the recorded console in the last case.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_COPY_STALE_AFTER_MS, browserCopy, type BrowserCopy, type CopyDating } from '../claim-guard';
+import { BROWSER_COPY_STALE_AFTER_MS, browserCopy, givenBrowserCopy, type BrowserCopy, type CopyDating } from '../claim-guard';
 import { ageInWords, staleCopyWarning } from '../claim-guard-words';
 import { browserCopyAge, chooseTheBrowser } from '../installed-agent-recovery';
 
@@ -49,6 +49,12 @@ describe('taking the accounts over from the browser\'s copy', () => {
     expect(staleCopyWarning(STALE)).toBe('This browser’s copy of your accounts was last brought up to date 21 days ago. Contacts and messages from the Citadel Agent since then are not in it, and could be replaced by it.');
   });
 
+  it('from a copy the browser gave away, says so however new it is, and what it would replace', () => {
+    expect(staleCopyWarning(givenBrowserCopy(NOW - 3 * DAY, NOW))).toBe('This browser’s copy of your accounts is from 3 days ago. Contacts and messages added since then are missing from it. If the Citadel Agent comes back, this copy replaces its accounts, and contacts added since then can be lost.');
+    // The lease it was dated by may still run.
+    expect(staleCopyWarning(givenBrowserCopy(NOW + 30_000, NOW))).toContain('is from under a minute ago');
+  });
+
   it('from a fresh or undated copy, warns of nothing', () => {
     expect(staleCopyWarning({ kind: 'fresh' })).toBeNull();
     expect(staleCopyWarning({ kind: 'unknown' })).toBeNull();
@@ -63,5 +69,8 @@ describe('taking the accounts over from the browser\'s copy', () => {
     chooseTheBrowser();
     expect(logged).toHaveBeenCalledTimes(1);
     expect(String(logged.mock.calls[0][0])).toContain(`${21 * 24 * 60} minutes ago`);
+    browserCopyAge.set({ kind: 'given', lapsedAgoMs: 0 });
+    chooseTheBrowser();
+    expect(logged).toHaveBeenCalledTimes(2);
   });
 });

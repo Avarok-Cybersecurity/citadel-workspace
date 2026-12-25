@@ -59,6 +59,7 @@ interface Page {
   mirror: () => Promise<void>;
   late: bigint[][];
   outcomes: MirrorResult[];
+  nothingLent: number[];
   timer: HandTimer;
   /** The page's client leaves the installed agent (any transport change), or binds to it again. */
   leave: () => void;
@@ -79,6 +80,7 @@ function page(s: Script, clock: Clock): Page {
   const p: Page = {
     late: [],
     outcomes: [],
+    nothingLent: [],
     timer,
     stops: 0,
     mirror: async (): Promise<void> => {
@@ -107,7 +109,7 @@ function page(s: Script, clock: Clock): Page {
       timer,
       onMirror: (result: MirrorResult): void => { p.outcomes.push(result); },
       movedForGood: (): void => { s.movedForGood += 1; },
-      onNothingLent: (): void => undefined, mirroringStopped: (): void => { p.stops += 1; s.log.push('mirroring stopped'); },
+      onNothingLent: (currentUntilMs: number): void => { p.nothingLent.push(currentUntilMs); }, mirroringStopped: (): void => { p.stops += 1; s.log.push('mirroring stopped'); },
       onKeptSessionsBack: (): void => undefined,
       onLeaseRecovered: (): void => undefined,
       watchBinding: (whenBound: () => void, whenLeft: () => void): (() => void) => {
@@ -226,8 +228,12 @@ describe('handing this page to the installed agent', () => {
 describe('a handover to an agent that keeps its accounts to itself', () => {
   it('is a move like any other, said once, and nothing is copied', async () => {
     const s: Script = script({ lendsNothing: true });
-    const writer: InstalledAgentWriter = await handOverThisPage(page(s, fakeClock()).steps);
+    const p: Page = page(s, fakeClock());
+    const writer: InstalledAgentWriter = await handOverThisPage(p.steps);
     expect(s.movedForGood).toBe(1);
+    expect(p.timer.intervals, 'the page notes it at once').toEqual([0]);
+    await p.mirror();
+    expect(p.nothingLent).toEqual([Number(INSTALLED_LEASE.expires_at_ms)]);
     expect(s.log).toContain('installed GetSessions');
     expect(writer.copyCurrentUntilMs()).toBe(Number(INSTALLED_LEASE.expires_at_ms));
   });

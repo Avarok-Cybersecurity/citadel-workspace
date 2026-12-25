@@ -10,6 +10,7 @@ import type { StoredSession } from '@/types/session-types';
 import type { SignInSteps } from '../mobile-onboarding/installed-agent-handover';
 import type { MirrorSteps, OwnCopiesGiven } from '../mobile-onboarding/installed-agent-writer';
 import { IN_PAGE_AGENT, MIRROR_INSTALLED_AGENT_EVERY_MS } from '../mobile-onboarding/in-page-agent';
+import { accountsGivenForGood, accountsNoLongerGiven } from '../mobile-onboarding/given-copy';
 import { mirrorStatus } from '../mobile-onboarding/mirror-status';
 import { PAGE_CLOCK } from '../mobile-onboarding/resolve-agent-transport';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
@@ -68,6 +69,7 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
   onMirror: (result: MirrorResult): void => {
     mirrorStatus.report(result);
     if ('lease' in result) {
+      accountsNoLongerGiven();
       traceConnectionChange('mirror', mirroredToken(result));
       return saysLeftOut(result);
     }
@@ -75,7 +77,8 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
     console.error('The Citadel Agent’s changes could not be copied to this browser:', result.error);
     traceConnectionChange('mirror', mirrorFailureToken(result.error));
   },
-  onNothingLent: (failed: unknown): void => {
+  onNothingLent: (currentUntilMs: number, failed: unknown): void => {
+    accountsGivenForGood(currentUntilMs);
     if (failed !== null) console.error('[handover] this browser could not note since when its copy is old:', failed);
     traceConnectionChange('mirror', 'nothing-lent');
   },

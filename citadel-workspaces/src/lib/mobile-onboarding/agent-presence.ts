@@ -8,7 +8,9 @@
  * browser. Where the page knows a desktop agent lives here (installed-agent-evidence.ts) and it
  * stops answering:
  * - silence, the agent not running, is waited out for a short grace (a restart or a blip returns
- *   within it), dialling it again meanwhile; then the in-page agent starts, and the page says so;
+ *   within it), dialling it again meanwhile; then the in-page agent starts, and the page says so.
+ *   Not where that agent copied nothing back (given-copy.ts): the page keeps dialling, and the
+ *   browser's old copy is the person's to choose;
  * - a refusal by the browser (a permission denied or still to be asked, loopback not allowed from
  *   this page) is not silence: the agent may be running, and a takeover from it cannot hold
  *   (memory: takeover-bounce-resumed-from), so the person is asked, as before;
@@ -16,7 +18,7 @@
  *   (installed-agent-watch.ts, installed-agent-handover.ts).
  * Each outage gets a grace of its own, measured from its first silent dial.
  */
-import type { UnansweredDecision } from './installed-agent-evidence';
+import type { UnansweredEvidence } from './installed-agent-evidence';
 import type { LoopbackProbe } from './transport-choice';
 import type { ReadyTransport } from './transport-readiness';
 
@@ -109,14 +111,15 @@ export type UnansweredVerdict =
  * already hold that dial (nextPresence): a silent one without it is a caller's mistake.
  */
 export function verdictWhenUnanswered(
-  p: AgentPresence, installed: Exclude<Dialled, 'answers'>, evidence: UnansweredDecision, nowMs: number, t: PresenceTiming,
+  p: AgentPresence, installed: Exclude<Dialled, 'answers'>, evidence: UnansweredEvidence, nowMs: number, t: PresenceTiming,
 ): UnansweredVerdict {
   if (evidence === 'start-in-page-agent') return { kind: 'start-in-page-agent', afterGrace: false };
   if (installed !== 'silent') return { kind: 'ask-the-person' };
+  const goesOn: boolean = evidence !== 'never-by-itself';
   // Already running Citadel itself, for this outage: its own agent is being opened again.
-  if (p.kind === 'browser') return { kind: 'start-in-page-agent', afterGrace: false };
+  if (p.kind === 'browser') return goesOn ? { kind: 'start-in-page-agent', afterGrace: false } : { kind: 'ask-the-person' };
   if (p.kind !== 'installed-silent') throw new Error(`a silent installed agent was not recorded before the verdict (presence: ${p.kind})`);
   const left: number = p.sinceMs + (p.afterLoss ? t.graceAfterLossMs : t.graceAtLoadMs) - nowMs;
-  if (left <= 0) return { kind: 'start-in-page-agent', afterGrace: true };
+  if (left <= 0) return goesOn ? { kind: 'start-in-page-agent', afterGrace: true } : { kind: 'ask-the-person' };
   return { kind: 'wait', ms: Math.min(left, t.redialEveryMs) };
 }

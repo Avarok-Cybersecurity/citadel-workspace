@@ -78,8 +78,10 @@ export async function handOverThisPage(steps: PageHandoverSteps): Promise<Instal
   });
   if (!handed.lends) steps.movedForGood();
   await untilSignedIn(handed.installed, handed.written, steps);
+  // One that keeps them to itself says so again, and the writer notes it (given-copy.ts): now, not a mirror's wait later.
+  const firstAfterMs: number = handed.lends ? steps.mirrorEveryMs : 0;
   // Started above: the library answers only once it has. The compiler cannot see a closure assign.
-  return keepMirrored(handed.installed, standby as unknown as StandbyAgent, handed.lease, steps.mirrorEveryMs, 'nothing-owed', steps);
+  return keepMirrored(handed.installed, standby as unknown as StandbyAgent, handed.lease, firstAfterMs, 'nothing-owed', steps);
 }
 
 /** What a person is told where the agent took the accounts and copies nothing back. */

@@ -25,6 +25,7 @@ const STATES = {
   'conn-permission-denied': { title: 'Allow access to Citadel Agent', sentence: 'Chrome is blocking this site from apps on this device.', primary: 'Reload page', path: 'Site settings›Local network access›Allow' },
   'conn-in-page-stopped': { title: 'Citadel stopped in this tab', sentence: 'Reload the page to start it again.', primary: 'Reload' },
   'conn-menu-bar-recovery': { title: 'Open Citadel from the menu bar', sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.', primary: 'Try again' },
+  'conn-agent-away': { title: 'Can’t reach Citadel Agent', sentence: 'Open Citadel Agent on this computer, then try again.', primary: 'Try again' },
   'conn-no-agent-device': { title: 'Open Citadel on a computer', sentence: 'Citadel Agent runs on Mac, Windows and Linux; there’s nothing to install on a phone.', primary: 'Copy link' },
 };
 
@@ -194,6 +195,23 @@ const reportCheck = async ({ page, url, viewport }) => {
 };
 Object.defineProperty(reportCheck, 'name', { value: 'dialog conn-report' });
 
+/** "Other options" opened: what running from an old copy costs, whole, inside a dialog that does not scroll. */
+const otherOptionsCheck = async ({ page, url, viewport }) => {
+  await page.goto(url('conn-agent-away'));
+  const dialog = page.locator(DIALOG);
+  await dialog.getByText('Other options').click();
+  const cost = dialog.getByTestId('connection-stale-copy');
+  await cost.waitFor({ state: 'visible' });
+  await settled(page);
+  assert.match(await cost.innerText(), /is from 3 days ago\. Contacts and messages added since then are missing from it\. If the Citadel Agent comes back, this copy replaces its accounts, and contacts added since then can be lost\.$/);
+  const use = await dialog.getByTestId('connection-use-browser').boundingBox();
+  assert.ok(use.height >= (viewport.width < 640 ? 44 : 24), `the choice is ${use.height}px tall`);
+  assert.deepEqual(await page.evaluate(clippedUnder, DIALOG), [], 'text in the dialog is clipped');
+  assert.deepEqual(await page.evaluate(textOutside, DIALOG), [], 'text runs outside the dialog');
+  await shoot(page, 'conn-agent-away-opened', viewport);
+};
+Object.defineProperty(otherOptionsCheck, 'name', { value: 'dialog conn-agent-away opened' });
+
 /** The ×s on the working prompt and blocked pills: inside the pill, a real target, and each puts its pill away. */
 const dismissCheck = (scenario, pillId, xId) => {
   const check = async ({ page, url }) => {
@@ -215,6 +233,7 @@ const dismissCheck = (scenario, pillId, xId) => {
 
 export const CONNECTION_CHECKS = {
   'dialog conn-report': reportCheck,
+  'dialog conn-agent-away opened': otherOptionsCheck,
   'pill pill-prompt-working dismissed': dismissCheck('pill-prompt-working', 'agent-prompt-pill', 'agent-prompt-dismiss'),
   'pill pill-blocked dismissed': dismissCheck('pill-blocked', 'agent-blocked-pill', 'agent-blocked-dismiss'),
   ...Object.fromEntries(Object.entries(STATES).map(([s, want]) => [`dialog ${s}`, dialogCheck(s, want)])),
