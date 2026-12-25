@@ -4564,19 +4564,37 @@ jobs:
         run: cargo build --locked --release -p citadel-vpn-helper
       # Built as the runner user; only the test binaries run as root, so nothing under target/
       # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
+      # Each root test runs alone under its own alarm (perl's: macOS has no timeout(1)), so a test
+      # that hangs is killed and named, with whatever it left behind, and every other test's
+      # failure output still reaches the log; any failure or hang fails the step.
       - name: The root tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 25
         env:
           TESTS: ${{ matrix.tests }}
+          PER_TEST_SECS: 300
         run: |
           set -euo pipefail
+          failed=""
           for t in $TESTS; do
             bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
               | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
             test -x "$bin"
             if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
-            sudo "$bin" --ignored --test-threads=1
+            names=$("$bin" --ignored --list --format=terse | sed -n 's/: test$//p')
+            test -n "$names"
+            for name in $names; do
+              status=0
+              sudo perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PER_TEST_SECS" \
+                "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
+              if [ "$status" -ne 0 ]; then
+                if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
+                sudo pkill -KILL -f "$bin" || true
+                failed="$failed $t::$name"
+              fi
+            done
           done
+          if [ -n "$failed" ]; then echo "::error::root tests failed:$failed"; exit 1; fi
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

@@ -22,11 +22,14 @@ fn linux_no_device(output: &str, dev: &str) -> bool {
     any_line(output, |l| l == gone)
 }
 
-/// Linux `ip addr del`: the device is gone, or the address is no longer on it.
+/// Linux `ip addr del`: the device is gone, or the address is no longer on it, in the errno's
+/// words or, from a kernel that explains its refusal, in the kernel's own.
 pub fn linux_address_gone(dev: &str, output: &str) -> bool {
     linux_no_device(output, dev)
         || any_line(output, |l| {
             l == "RTNETLINK answers: Cannot assign requested address"
+                || l == "Error: ipv4: Address not found."
+                || l == "Error: ipv6: address not found."
         })
 }
 
