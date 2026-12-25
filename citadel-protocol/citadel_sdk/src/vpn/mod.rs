@@ -5,6 +5,8 @@
 
 mod ended;
 mod exec;
+#[cfg(unix)]
+mod exit;
 mod heal;
 mod link;
 mod read;
@@ -27,6 +29,8 @@ pub use citadel_vpn;
 pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
 pub use ended::Ended;
 pub use exec::{exec, ClientStream, ExecPolicy};
+#[cfg(unix)]
+pub use exit::{serve_exit, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
 pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource};
 pub use read::{open, read};
