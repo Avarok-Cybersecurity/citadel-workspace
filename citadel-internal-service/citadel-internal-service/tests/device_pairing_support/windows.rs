@@ -13,6 +13,11 @@ pub async fn manage_connection(
     end: &mut End,
     command: ConfigCommand,
 ) -> Result<(), Box<dyn Error>> {
+    token_of(end, command).await.map(|_token| ())
+}
+
+/// `manage_connection`, and the token the answer carries; empty where it carries none.
+pub async fn token_of(end: &mut End, command: ConfigCommand) -> Result<Vec<u8>, Box<dyn Error>> {
     let request_id = Uuid::new_v4();
     let request = InternalServiceRequest::ConnectionManagement {
         request_id,
@@ -23,10 +28,10 @@ pub async fn manage_connection(
         InternalServiceResponse::ConnectionManagementSuccess(s)
             if s.request_id == Some(request_id) =>
         {
-            Some(Ok(()))
+            Some(Ok(Vec::new()))
         }
         InternalServiceResponse::SessionAttached(s) if s.request_id == Some(request_id) => {
-            Some(Ok(()))
+            Some(Ok(s.token))
         }
         InternalServiceResponse::ConnectionManagementFailure(f)
             if f.request_id == Some(request_id) =>

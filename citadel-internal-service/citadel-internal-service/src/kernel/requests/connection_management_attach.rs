@@ -56,10 +56,6 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
             format!("Session {session_cid} not found"),
         )
     };
-    let earned = match &proof {
-        AttachProof::Token(_) => Earned::Token,
-        AttachProof::Password(_) => Earned::Secret,
-    };
     // Judged with no lock held: the server may be asked, and it may ask for a key.
     let token = match proof {
         AttachProof::Token(token) => Some(token),
@@ -87,20 +83,22 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         }
     };
 
-    let (subscribers, token, displaced) = {
+    let (subscribers, token, earned, displaced) = {
         let mut map = this.server_connection_map.write();
         // Removed during the await (logout or deregister landed first).
         let Some(conn) = map.get_mut(&session_cid) else {
             return Some(not_found());
         };
-        let token = match token {
-            Some(token) if conn.attach_tokens.admits(&token) => token,
-            Some(_) => {
-                let error = TOKEN_REFUSED.to_string();
-                return Some(refusal(session_cid, request_id, conn_id, error));
-            }
-            None => match conn.attach_tokens.mint() {
-                Some(token) => token,
+        let (token, earned) = match token {
+            Some(token) => match conn.attach_tokens.admits(&token) {
+                Some(signed_in) => (token, signed_in.then_some(Earned::Token)),
+                None => {
+                    let error = TOKEN_REFUSED.to_string();
+                    return Some(refusal(session_cid, request_id, conn_id, error));
+                }
+            },
+            None => match conn.attach_tokens.mint(true) {
+                Some(token) => (token, Some(Earned::Secret)),
                 None => {
                     let error = "The agent could not create a session token".to_string();
                     return Some(refusal(session_cid, request_id, conn_id, error));
@@ -117,10 +115,12 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
                 Vec::new()
             }
         };
-        (subscribers, token, displaced)
+        (subscribers, token, earned, displaced)
     };
 
-    this.account_proofs.earned(conn_id, session_cid, earned);
+    if let Some(earned) = earned {
+        this.account_proofs.earned(conn_id, session_cid, earned);
+    }
     // Kept, as a claim keeps it, so a later drop of this connection preserves sessions.
     this.orphan_sessions.write().insert(conn_id, true);
     if subscribers.members().len() > 1 || !displaced.is_empty() {

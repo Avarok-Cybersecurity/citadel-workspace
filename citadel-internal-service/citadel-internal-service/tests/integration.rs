@@ -92,6 +92,7 @@ mod a_give_up_nobody_heard_is_reported;
 mod a_group_invite_waits_for_a_closed_tab;
 mod a_group_passes_on_and_holds_mail;
 mod a_handed_over_account_is_sealed_again_here;
+mod a_held_sessions_token_is_as_good_as_its_window;
 mod a_key_protected_session_resumes_after_its_server_restarts;
 mod a_large_file_kept_for_a_peer_opens_after_an_update;
 mod a_left_group_can_be_joined_again;

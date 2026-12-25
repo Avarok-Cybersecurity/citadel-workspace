@@ -11,6 +11,7 @@
 //! what a page from before this request expects.
 
 use crate::kernel::requests::connection_management::refusal;
+use crate::kernel::requests::signed_in::signed_in_here;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -29,6 +30,7 @@ pub(super) fn hold_session<T: IOInterface, R: Ratchet>(
     request_id: Uuid,
     session_cid: u64,
 ) -> Option<HandledRequestResult> {
+    let signed_in = signed_in_here(this, conn_id, session_cid);
     let held = {
         let mut map = this.server_connection_map.write();
         let attached = map
@@ -36,7 +38,7 @@ pub(super) fn hold_session<T: IOInterface, R: Ratchet>(
             .filter(|conn| conn.subscribers.members().contains(&conn_id));
         attached.map(|conn| {
             let primary = conn.subscribers.primary() == Some(conn_id);
-            (conn.attach_tokens.hold(), primary)
+            (conn.attach_tokens.hold(signed_in), primary)
         })
     };
     let error = match held {
