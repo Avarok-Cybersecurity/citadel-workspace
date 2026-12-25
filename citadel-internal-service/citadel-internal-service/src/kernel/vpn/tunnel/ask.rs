@@ -11,11 +11,18 @@ use super::core::Ending;
 /// What a window asks of the tunnel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ask {
-    TurnOn { server: u64 },
+    TurnOn {
+        server: u64,
+    },
     TurnOff,
-    Pause { seconds: u32 },
+    Pause {
+        seconds: u32,
+    },
     Resume,
     Continue,
+    /// Not a window's: the agent's reconnect, as the session leaves and comes back.
+    SessionAway,
+    SessionBack,
 }
 
 /// What the page is told of the tunnel.

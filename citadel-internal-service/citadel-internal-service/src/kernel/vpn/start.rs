@@ -20,7 +20,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     settings: VpnSettings,
     address: &str,
 ) {
-    use super::tunnel::agent_ports::{Machine, TapEnds, Vetted};
+    use super::tunnel::agent_ports::{Machine, Reaching, TapEnds, Vetted};
     use super::tunnel::ask::Ask;
     use super::tunnel::core::Tunnel;
     use super::tunnel::handle::{performance, tunnel_choices, TunnelHandle};
@@ -51,8 +51,13 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     };
     let helper = HelperSocket::new(socket, HELPER_CALL_DEADLINE, performance(settings.profile));
     let core = Tunnel::new(want, choices, block);
+    // The account's supervisor dials the peers it wants; the tunnel's server is one of them.
+    this.supervise(cid);
     let ends = Vetted {
-        ends: TapEnds(taps),
+        ends: Reaching {
+            ends: TapEnds(taps),
+            reach: reach(this.supervisors.clone(), cid),
+        },
         vet: vet(this.server_connection_map.clone(), cid),
     };
     let (asks, status) =
@@ -67,6 +72,29 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         route,
     ));
     super::drive::install(this, cid, TunnelHandle::new(settings, asks, status));
+}
+
+/// How long a tunnel's want of its server holds: renewed at every take that finds no ends, which
+/// the tunnel's own retries repeat.
+#[cfg(unix)]
+const REACH_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Session `cid`'s supervisor told the tunnel wants `server` reached.
+#[cfg(unix)]
+fn reach(
+    supervisors: std::sync::Arc<crate::kernel::supervisor::Supervisors>,
+    cid: u64,
+) -> Box<dyn Fn(u64) + Send> {
+    use crate::kernel::supervisor::Signal;
+    Box::new(move |server| {
+        supervisors.signal(
+            cid,
+            Signal::Interest {
+                peer: server,
+                ttl: REACH_FOR,
+            },
+        )
+    })
 }
 
 /// The check session `cid` makes before it uses a server: the list and what the node said and

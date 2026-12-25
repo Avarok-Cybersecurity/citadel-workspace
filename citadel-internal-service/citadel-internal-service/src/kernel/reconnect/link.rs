@@ -54,6 +54,11 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.hellos.server_link(server_hello);
                 conn.server_policy = server_policy;
                 conn.link = LinkState::Up;
+                #[cfg(feature = "vpn")]
+                crate::kernel::vpn::drive::session(
+                    conn,
+                    crate::kernel::vpn::tunnel::ask::Ask::SessionBack,
+                );
                 conn.heal.installed();
                 conn.subscribers.clone()
             }),

@@ -54,6 +54,31 @@ impl<E: CitadelEnds> CitadelEnds for Vetted<E> {
     }
 }
 
+/// A server's ends, and while there are none, the server asked for: `reach` tells the one dialer
+/// (the account's supervisor) the tunnel wants that peer, so it is dialled once the session can.
+pub(crate) struct Reaching<E> {
+    pub(crate) ends: E,
+    pub(crate) reach: Box<dyn Fn(u64) + Send>,
+}
+
+impl<E: CitadelEnds> CitadelEnds for Reaching<E> {
+    type Source = E::Source;
+    type Sink = E::Sink;
+    type Want = E::Want;
+
+    fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
+        let taken = self.ends.take(server);
+        if matches!(taken, Err(NotTaken::NotYet)) {
+            (self.reach)(server);
+        }
+        taken
+    }
+
+    fn want(sink: &Self::Sink) -> Self::Want {
+        E::want(sink)
+    }
+}
+
 /// The machine the agent runs on.
 pub(crate) struct Machine {
     /// The agent's own servers and relays, resolved when the tunnel started.

@@ -114,6 +114,8 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             },
             Ask::Resume => Event::Resume,
             Ask::Continue => Event::Continue,
+            Ask::SessionAway => Event::SessionAway,
+            Ask::SessionBack => Event::SessionBack,
         }
     }
 
@@ -164,6 +166,9 @@ mod run;
 mod want;
 use want::HeldWant;
 
+#[cfg(test)]
+#[path = "shell_away_tests.rs"]
+mod away_tests;
 #[cfg(test)]
 #[path = "shell_fakes.rs"]
 mod fakes;

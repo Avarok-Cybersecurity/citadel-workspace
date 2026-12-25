@@ -106,6 +106,14 @@ pub(crate) async fn set<T: IOInterface + Sync, R: Ratchet>(
     }
 }
 
+/// Tells session `conn`'s tunnel, if one runs, that the session left (`SessionAway`) or came
+/// back (`SessionBack`): called by the agent's reconnect as it marks the session.
+pub(crate) fn session<R: Ratchet>(conn: &crate::kernel::Connection<R>, ask: Ask) {
+    if let Some(tunnel) = conn.vpn_tunnel.as_ref() {
+        tunnel.ask(ask);
+    }
+}
+
 /// The tunnel `handle` installs for session `cid`, unless the session is gone.
 pub(crate) fn install<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
