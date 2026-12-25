@@ -108,7 +108,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         &self,
         cid: u64,
         peer_cid: u64,
-    ) -> Option<citadel_sdk::prelude::VpnDatagrams> {
+    ) -> Option<crate::kernel::vpn::tap_udp::VpnPair> {
         let sessions = self.server_connection_map.read();
         let taken = sessions.get(&cid)?.vpn_taps.lock().follow(peer_cid);
         taken.map(|(pair, _newer)| pair)

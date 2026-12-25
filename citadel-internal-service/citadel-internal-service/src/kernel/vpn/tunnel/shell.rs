@@ -91,6 +91,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     None => break,
                 },
                 Some((generation, note)) = notes.recv() => {
+                    // Aborts stop most stale notes; this drops one sent just before its abort.
                     if generation != self.generation {
                         continue;
                     }

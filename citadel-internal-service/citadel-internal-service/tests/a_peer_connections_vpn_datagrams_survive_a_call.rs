@@ -14,6 +14,8 @@ mod tests {
     };
     use bytes::BytesMut;
     use citadel_sdk::prelude::*;
+    use citadel_sdk::vpn::Packet;
+    use futures::{SinkExt, StreamExt};
     use std::error::Error;
     use std::sync::Arc;
     use std::time::Duration;
@@ -72,25 +74,25 @@ mod tests {
         };
         let at_a = tokio::time::timeout(WAIT, taken(cid_a, cid_b)).await?;
         let at_b = tokio::time::timeout(WAIT, taken(cid_b, cid_a)).await?;
-        let (mut a_in, mut b_in) = (at_a.inbound, at_b.inbound);
+        let ((mut a_in, mut a_out), (mut b_in, mut b_out)) = (at_a, at_b);
 
         // The frames go on repeating: a datagram can be lost before the path settles.
         for (from, to, frame) in [
-            (&at_a.outbound, &mut b_in, "a to b"),
-            (&at_b.outbound, &mut a_in, "b to a"),
+            (&mut a_out, &mut b_in, "a to b"),
+            (&mut b_out, &mut a_in, "b to a"),
         ] {
             let arrived = tokio::time::timeout(WAIT, async {
                 loop {
-                    from.send(BytesMut::from(frame.as_bytes()))?;
+                    from.send(Packet(BytesMut::from(frame.as_bytes()))).await?;
                     if let Ok(Some(got)) =
-                        tokio::time::timeout(Duration::from_millis(200), to.recv()).await
+                        tokio::time::timeout(Duration::from_millis(200), to.next()).await
                     {
-                        return Ok::<_, Box<dyn Error>>(got);
+                        return Ok::<_, Box<dyn Error>>(got?);
                     }
                 }
             })
             .await??;
-            assert_eq!(arrived.as_ref(), frame.as_bytes());
+            assert_eq!(&arrived.0[..], frame.as_bytes());
         }
 
         let opened = open_media_with(&a.0, &mut a.1, cid_a, cid_b, None, WAIT).await;

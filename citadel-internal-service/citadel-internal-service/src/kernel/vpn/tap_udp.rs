@@ -1,19 +1,23 @@
 //! Where the taps meet the SDK: a UDP channel's VPN datagrams are taken as it arrives, and the
 //! channel goes on to media unchanged.
 
-use citadel_sdk::prelude::{Ratchet, UdpChannel, VpnDatagrams};
+use citadel_sdk::prelude::{Ratchet, UdpChannel};
+use citadel_sdk::vpn::{get_vpn_packets, VpnPacketSink, VpnPacketSource};
 use std::sync::Arc;
 use tokio::sync::oneshot::{self, Receiver as OneshotReceiver};
 
 use super::taps::Taps;
 
 /// A session's taps, shared with the tasks that wait for offered channels.
-pub(crate) type VpnTaps = Arc<parking_lot::Mutex<Taps<VpnDatagrams>>>;
+pub(crate) type VpnTaps = Arc<parking_lot::Mutex<Taps<VpnPair>>>;
+
+/// A connection's VPN datagrams as the pipelines take them.
+pub(crate) type VpnPair = (VpnPacketSource, VpnPacketSink);
 
 /// Takes `channel`'s VPN datagrams for `peer`'s tap. A channel whose were taken already gives
 /// none and changes nothing.
 pub(crate) fn tap_channel<R: Ratchet>(taps: &VpnTaps, peer: u64, channel: &mut UdpChannel<R>) {
-    if let Some(pair) = channel.take_vpn_datagrams() {
+    if let Some(pair) = get_vpn_packets(channel) {
         taps.lock().put(peer, pair);
     }
 }

@@ -766,6 +766,9 @@ pub struct Connection<R: Ratchet> {
     /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
+    /// The account's tunnel, while one runs. Dropped with the session, it puts everything back.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_tunnel: Option<vpn::tunnel::handle::TunnelHandle>,
 }
 
 #[allow(dead_code)]
@@ -871,6 +874,8 @@ impl<R: Ratchet> Connection<R> {
             hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
             #[cfg(feature = "vpn")]
             vpn_taps: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_tunnel: None,
         }
     }
 
