@@ -24,6 +24,11 @@ struct PanelView: View {
             if model.notificationsOff { NotificationsOffRow(perform: model.perform); Hairline() }
             AgentFooter(model: model).frame(height: PanelMetrics.footer)
             SearchField(text: $model.search).frame(height: PanelMetrics.search)
+            if let network = model.network {
+                Hairline()
+                NetworkUsageRow(row: network).frame(height: PanelMetrics.usage)
+                NetworkSwitchRow(row: network, perform: model.perform).frame(height: PanelMetrics.networkSwitch)
+            }
         }
         .background(Color.panel)
         .accessibilityIdentifier(PanelMetrics.identifier)

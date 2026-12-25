@@ -1,7 +1,9 @@
-//! The notice plane's requests (kernel/notices): the native app subscribing
-//! and muting with its launch token, and a window saying what it shows.
+//! The notice plane's requests (kernel/notices): the native app subscribing,
+//! muting and reading its network row (requests/tray_network) with its launch
+//! token, and a window saying what it shows.
 
 use crate::kernel::requests::connection_management::refusal;
+use crate::kernel::requests::tray_network;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::supervisor::Signal;
 use crate::kernel::CitadelWorkspaceService;
@@ -26,6 +28,10 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let (request_id, token) = match &request {
         InternalServiceRequest::NoticeSubscribe { request_id, token }
         | InternalServiceRequest::NoticeSetMuted {
+            request_id, token, ..
+        }
+        | InternalServiceRequest::NoticeNetworkUsage { request_id, token }
+        | InternalServiceRequest::NoticeSetVolunteering {
             request_id, token, ..
         } => (*request_id, token),
         _ => return None,
@@ -54,6 +60,14 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 return Some(HandledRequestResult { response, uuid });
             }
             this.rows_changed();
+        }
+        InternalServiceRequest::NoticeNetworkUsage { .. } => {
+            let response = tray_network::answer(this, request_id, None).await;
+            return Some(HandledRequestResult { response, uuid });
+        }
+        InternalServiceRequest::NoticeSetVolunteering { enabled, .. } => {
+            let response = tray_network::answer(this, request_id, Some(enabled)).await;
+            return Some(HandledRequestResult { response, uuid });
         }
         _ => return None,
     }

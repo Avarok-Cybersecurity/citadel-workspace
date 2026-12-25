@@ -14,6 +14,7 @@ use citadel_types::proto::volunteer::{Leg, NodeSettings, PeerRelayUse, Volunteer
 use super::driver::{ControlSink, Driver, DriverInput, VolunteerReport};
 use super::facts::{LivePeers, TrustedNodeCheck};
 use super::hub_tunnels::TunnelNotices;
+use crate::proto::traffic::NodeTraffic;
 
 /// Whether this build can be a tunnel's end. A browser cannot: an end runs the pair's own QUIC
 /// connection over the tunnel, and a browser has no QUIC endpoint, so it only ever forwards.
@@ -60,6 +61,8 @@ pub(crate) struct VolunteerHub {
     plane: Arc<plane::DataPlane>,
     /// The tunnel end this session holds towards each peer.
     pub(crate) tunnels: Arc<TunnelNotices>,
+    /// The node's counters: what this hub forwards for others is counted there.
+    traffic: NodeTraffic,
 }
 
 impl VolunteerHub {
@@ -68,6 +71,7 @@ impl VolunteerHub {
         settings: NodeSettings,
         trusted: Option<TrustedNodeCheck>,
         report: ReportSink,
+        traffic: NodeTraffic,
     ) -> Arc<Self> {
         let epoch = Instant::now();
         let node: VolunteerNode<HubLeg> = VolunteerNode::new(settings, epoch.elapsed());
@@ -104,6 +108,7 @@ impl VolunteerHub {
             peers,
             plane,
             tunnels,
+            traffic,
         })
     }
 
@@ -131,9 +136,24 @@ impl VolunteerHub {
 #[derive(Default)]
 pub(crate) struct VolunteerHubs {
     slots: Mutex<HashMap<u64, watch::Sender<Option<Arc<VolunteerHub>>>>>,
+    /// Where every hub counts what it forwards: the node's own counters.
+    traffic: NodeTraffic,
 }
 
 impl VolunteerHubs {
+    /// Hubs whose forwarding counts in `traffic`.
+    pub(crate) fn counting_into(traffic: NodeTraffic) -> Self {
+        Self {
+            slots: Mutex::default(),
+            traffic,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn traffic(&self) -> &NodeTraffic {
+        &self.traffic
+    }
+
     /// The session's hub, now or once the application gives it settings.
     pub(crate) fn subscribe(&self, session_cid: u64) -> watch::Receiver<Option<Arc<VolunteerHub>>> {
         self.slot(session_cid).subscribe()
@@ -156,7 +176,12 @@ impl VolunteerHubs {
                 hub.input(DriverInput::Settings(settings));
             }
             None => {
-                let _ = slot.send_replace(Some(VolunteerHub::start(settings, trusted, report)));
+                let _ = slot.send_replace(Some(VolunteerHub::start(
+                    settings,
+                    trusted,
+                    report,
+                    self.traffic.clone(),
+                )));
             }
         }
     }

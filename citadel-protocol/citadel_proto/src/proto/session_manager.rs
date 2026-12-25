@@ -291,6 +291,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .managed()
             .filter(|_| local_node_type.is_server())
             .map(crate::proto::link::reattach::v3::admission::ResumeHolds::of_node);
+        let traffic = crate::proto::traffic::NodeTraffic::default();
         let inner = HdpSessionManagerInner {
             #[cfg(not(target_family = "wasm"))]
             parked_links: Default::default(),
@@ -320,9 +321,11 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             ended_sessions: EndedSessions::default(),
             started: Instant::now(),
             local_rebinder: LocalRebinder::new(),
-            traffic: Default::default(),
+            traffic: traffic.clone(),
             link_mode,
-            volunteer_hubs: Default::default(),
+            volunteer_hubs: std::sync::Arc::new(
+                crate::proto::peer::volunteer::hubs::VolunteerHubs::counting_into(traffic),
+            ),
             direct_transports,
             server_load,
             reattach_holds,
