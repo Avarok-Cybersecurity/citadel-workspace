@@ -4,9 +4,11 @@ use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
 use citadel_sdk::vpn::exit_config::parse_cidr;
 use std::path::Path;
 
-use super::raw::{RawClient, RawFile, RawOnAgentGone, RawPath, RawProfile};
-use super::{Account, ClientRole, Role, Startup, StartupError, STARTUP_VERSION};
+use super::raw::{RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile};
+use super::STARTUP_VERSION;
+use super::{Account, ClientRole, Peers, Role, Startup, StartupError, WorkspaceChecks};
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use std::time::Duration;
 
 /// Keys an earlier format had: named, with why, rather than refused as unknown.
 pub(super) fn retired(file: &toml::Table) -> Result<(), StartupError> {
@@ -83,6 +85,37 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
     })
 }
 
+fn peers(raw: RawPeers, role: &Role) -> Result<Peers, StartupError> {
+    match (raw.accept, raw.workspace) {
+        (Some(_), Some(_)) => Err(invalid("peers", "names both accept and [peers.workspace]")),
+        (None, None) => Err(invalid(
+            "peers",
+            "names neither accept nor [peers.workspace]",
+        )),
+        (Some(accept), None) => Ok(Peers::Named(accept)),
+        (None, Some(_)) if !matches!(role, Role::Exit(_)) => Err(invalid(
+            "peers.workspace",
+            "is the audience of an [exit] only",
+        )),
+        (None, Some(w)) => {
+            if w.restate_every_secs == 0 {
+                return Err(invalid(
+                    "peers.workspace.restate_every_secs",
+                    "must be above 0",
+                ));
+            }
+            if w.verdict_good_for_secs <= w.restate_every_secs {
+                let why = "must be above restate_every_secs, or verdicts lapse between namings";
+                return Err(invalid("peers.workspace.verdict_good_for_secs", why));
+            }
+            Ok(Peers::Workspace(WorkspaceChecks {
+                restate_every: Duration::from_secs(w.restate_every_secs),
+                good_for: Duration::from_secs(w.verdict_good_for_secs),
+            }))
+        }
+    }
+}
+
 pub(super) fn file(raw: RawFile) -> Result<Startup, StartupError> {
     if raw.version != STARTUP_VERSION {
         return Err(StartupError::Version(raw.version));
@@ -103,7 +136,7 @@ pub(super) fn file(raw: RawFile) -> Result<Startup, StartupError> {
             username: raw.account.username,
             password_file: raw.account.password_file,
         },
-        accept: raw.peers.accept,
+        peers: peers(raw.peers, &role)?,
         role,
         vpn_relay: raw.relay.map(|r| r.vpn_relay),
     })

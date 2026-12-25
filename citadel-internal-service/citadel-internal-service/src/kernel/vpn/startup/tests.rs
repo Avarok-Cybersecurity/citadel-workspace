@@ -25,7 +25,10 @@ fn swapped(text: &str, from: &str, to: &str) -> String {
 fn the_exit_the_renderer_writes_is_read_whole() {
     let startup = parse(EXIT).unwrap();
     assert_eq!(startup.account.username, "vpnproof-turn1");
-    assert_eq!(startup.accept, vec!["vpnproof-turn2".to_string()]);
+    assert_eq!(
+        startup.peers,
+        Peers::Named(vec!["vpnproof-turn2".to_string()])
+    );
     assert_eq!(startup.vpn_relay, None);
     let Role::Exit(exit) = startup.role else {
         panic!("not an exit")
@@ -179,4 +182,50 @@ fn a_file_names_one_role() {
         (startup.role, startup.vpn_relay),
         (Role::RelayOnly, Some(true))
     );
+}
+
+const NAMED: &str = "[peers]\naccept = [\"vpnproof-turn2\"]\n";
+
+fn workspace(restate: u64, good_for: u64) -> String {
+    format!(
+        "[peers.workspace]\nrestate_every_secs = {restate}\nverdict_good_for_secs = {good_for}\n"
+    )
+}
+
+/// 07 §7.10: an exit may serve the workspace, with the two times required in the file.
+#[test]
+fn an_exit_may_serve_the_workspace_with_both_times_given() {
+    let startup = parse(&swapped(EXIT, NAMED, &workspace(300, 3600))).unwrap();
+    let checks = WorkspaceChecks {
+        restate_every: std::time::Duration::from_secs(300),
+        good_for: std::time::Duration::from_secs(3600),
+    };
+    assert_eq!(startup.peers, Peers::Workspace(checks));
+    let missing = "[peers.workspace]\nrestate_every_secs = 300\n";
+    assert!(matches!(
+        parse(&swapped(EXIT, NAMED, missing)),
+        Err(StartupError::Syntax(_))
+    ));
+}
+
+#[test]
+fn a_workspace_audience_that_cannot_work_is_refused_by_name() {
+    let both = format!("{NAMED}{}", workspace(300, 3600));
+    let refused = |text: &str| match parse(text) {
+        Err(StartupError::Invalid { key, .. }) => key,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(refused(&swapped(EXIT, NAMED, &both)), "peers");
+    assert_eq!(refused(&swapped(EXIT, NAMED, "[peers]\n")), "peers");
+    assert_eq!(
+        refused(&swapped(EXIT, NAMED, &workspace(0, 3600))),
+        "peers.workspace.restate_every_secs"
+    );
+    assert_eq!(
+        refused(&swapped(EXIT, NAMED, &workspace(300, 300))),
+        "peers.workspace.verdict_good_for_secs"
+    );
+    let named_exit = "[peers]\naccept = [\"vpnproof-turn1\"]\n";
+    let client = swapped(CLIENT, named_exit, &workspace(300, 3600));
+    assert_eq!(refused(&client), "peers.workspace");
 }

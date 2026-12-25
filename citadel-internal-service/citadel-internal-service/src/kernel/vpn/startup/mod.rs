@@ -20,11 +20,29 @@ pub const STARTUP_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Startup {
     pub account: Account,
-    /// The usernames whose peer requests are accepted.
-    pub accept: Vec<String>,
+    /// Whose peer requests are accepted.
+    pub peers: Peers,
     pub role: Role,
     /// Whether this node forwards other members' VPN; absent leaves its volunteer choice alone.
     pub vpn_relay: Option<bool>,
+}
+
+/// Whose peer requests are accepted, and so whom an exit serves (07 §7.10).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Peers {
+    /// These usernames: the operator's own list, never checked with the server.
+    Named(Vec<String>),
+    /// Every member the workspace server says holds Use VPN now. Only an exit's audience.
+    Workspace(WorkspaceChecks),
+}
+
+/// A workspace audience's two times, required in the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceChecks {
+    /// How often the accounts are named to the server again, bounding a change the exit missed.
+    pub restate_every: std::time::Duration,
+    /// How long a verdict stays good without the server answering.
+    pub good_for: std::time::Duration,
 }
 
 #[derive(Debug, Clone, PartialEq)]

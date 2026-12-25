@@ -6,9 +6,9 @@ use super::advertised::{accepted, check, last_serial};
 use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_sdk::citadel_negotiation::Hello;
+use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::prelude::Ratchet;
-use citadel_sdk::vpn::citadel_vpn::AdvertisedList;
+use citadel_sdk::vpn::citadel_vpn::{AdvertisedList, Verdicts, VpnHelloBody};
 
 const LOG: &str = "citadel";
 
@@ -33,9 +33,18 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
             let list = take(&this, cid, &hello).await;
             if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
                 conn.vpn_list = list;
+                if let Some(verdicts) = verdicts(&hello) {
+                    conn.vpn_verdicts.send_replace(Some(verdicts));
+                }
             }
         }
     }));
+}
+
+/// The verdicts the server's `hello` carries on the accounts this session named.
+fn verdicts(hello: &Hello) -> Option<Verdicts> {
+    let body = hello.body(SettingId::VPN)?;
+    VpnHelloBody::decode(body).ok()?.verdicts
 }
 
 /// The list in `hello` this session accepts, recording its serial.

@@ -40,6 +40,9 @@ pub(crate) struct ExitSays {
     pub(crate) offer: ServerOffer,
     /// The peers who may use it now.
     pub(crate) users: BTreeSet<u64>,
+    /// For a workspace audience, the accounts the workspace server is asked about (07 §7.10):
+    /// named to it alone, never to a peer.
+    pub(crate) asks: Option<Vec<u64>>,
 }
 
 impl Says {
@@ -74,18 +77,22 @@ impl Says {
         false
     }
 
-    /// The offer as the VPN body; a body an earlier `Hello` carried is emptied when the offer is
-    /// no longer said.
+    /// The offer as the VPN body, with the accounts asked about on the server's lane; a body an
+    /// earlier `Hello` carried is emptied when neither is said any more.
     #[cfg(feature = "vpn")]
     fn with_offer(&self, hello: Hello, lane: Lane) -> Hello {
         let offer = self.offer_for(lane);
-        if offer.is_none() && hello.body(SettingId::VPN).is_none() {
+        let asks = match lane {
+            Lane::Server => self.exit.as_ref().and_then(|exit| exit.asks.clone()),
+            Lane::Peer(_) => None,
+        };
+        if offer.is_none() && asks.is_none() && hello.body(SettingId::VPN).is_none() {
             return hello;
         }
         let body = VpnHelloBody {
             offer: offer.cloned(),
             advertised: None,
-            asks: None,
+            asks,
             verdicts: None,
         };
         hello.with_body(SettingId::VPN, body.encode())

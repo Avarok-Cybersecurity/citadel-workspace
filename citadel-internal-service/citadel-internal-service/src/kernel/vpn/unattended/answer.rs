@@ -40,58 +40,81 @@ use citadel_sdk::prelude::{SessionSecuritySettings, UdpMode};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
-/// The request that answers `note` for session `me`, if it asks for one.
-pub(super) fn answer(
-    note: &InternalServiceResponse,
-    me: u64,
-    accepted: &mut Acceptance,
-    settings: SessionSecuritySettings,
-) -> Option<InternalServiceRequest> {
-    let request_id = Uuid::new_v4();
+/// What a peer asks of the unattended account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asked {
+    Register,
+    Connect,
+}
+
+/// The peer `note` asks session `me` about, what it asks, and its username when the note says.
+pub(super) fn asked(note: &InternalServiceResponse, me: u64) -> Option<(u64, Asked, Option<&str>)> {
     match note {
         InternalServiceResponse::PeerRegisterNotification(PeerRegisterNotification {
             cid,
             peer_cid,
             peer_username,
             ..
-        }) if *cid == me => Some({
-            accepted.learn(*peer_cid, peer_username);
-            match accepted.accepts(*peer_cid) {
-                true => InternalServiceRequest::PeerRegister {
-                    request_id,
-                    cid: me,
-                    peer_cid: *peer_cid,
-                    session_security_settings: settings,
-                    connect_after_register: false,
-                    peer_session_password: None,
-                },
-                false => InternalServiceRequest::PeerRegisterRespond {
-                    request_id,
-                    cid: me,
-                    peer_cid: *peer_cid,
-                    accept: false,
-                },
-            }
-        }),
+        }) if *cid == me => Some((*peer_cid, Asked::Register, Some(peer_username.as_str()))),
         InternalServiceResponse::PeerConnectNotification(PeerConnectNotification {
             cid,
             peer_cid,
             answered_by_agent: false,
             ..
-        }) if *cid == me => Some(match accepted.accepts(*peer_cid) {
-            true => connect(me, *peer_cid, settings),
-            false => InternalServiceRequest::PeerConnectAccept {
-                request_id,
-                cid: me,
-                peer_cid: *peer_cid,
-                accept: false,
-                udp_mode: UdpMode::Disabled,
-                session_security_settings: settings,
-                peer_session_password: None,
-                turn: None,
-            },
-        }),
+        }) if *cid == me => Some((*peer_cid, Asked::Connect, None)),
         _ => None,
+    }
+}
+
+/// The request that answers `note` for session `me`, if it asks for one: by the file's names.
+pub(super) fn answer(
+    note: &InternalServiceResponse,
+    me: u64,
+    accepted: &mut Acceptance,
+    settings: SessionSecuritySettings,
+) -> Option<InternalServiceRequest> {
+    let (peer, what, username) = asked(note, me)?;
+    if let Some(username) = username {
+        accepted.learn(peer, username);
+    }
+    Some(reply(what, me, peer, accepted.accepts(peer), settings))
+}
+
+/// Session `me`'s answer to `peer`, which asked `what`.
+pub(super) fn reply(
+    what: Asked,
+    me: u64,
+    peer: u64,
+    accept: bool,
+    settings: SessionSecuritySettings,
+) -> InternalServiceRequest {
+    let request_id = Uuid::new_v4();
+    match (what, accept) {
+        (Asked::Register, true) => InternalServiceRequest::PeerRegister {
+            request_id,
+            cid: me,
+            peer_cid: peer,
+            session_security_settings: settings,
+            connect_after_register: false,
+            peer_session_password: None,
+        },
+        (Asked::Register, false) => InternalServiceRequest::PeerRegisterRespond {
+            request_id,
+            cid: me,
+            peer_cid: peer,
+            accept: false,
+        },
+        (Asked::Connect, true) => connect(me, peer, settings),
+        (Asked::Connect, false) => InternalServiceRequest::PeerConnectAccept {
+            request_id,
+            cid: me,
+            peer_cid: peer,
+            accept: false,
+            udp_mode: UdpMode::Disabled,
+            session_security_settings: settings,
+            peer_session_password: None,
+            turn: None,
+        },
     }
 }
 

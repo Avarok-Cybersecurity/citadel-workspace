@@ -17,7 +17,7 @@ mod tests {
     };
     use bytes::BytesMut;
     use citadel_internal_service::vpn_startup::{
-        Account, ClientRole, Role, Startup, UnattendedVpn,
+        Account, ClientRole, Peers, Role, Startup, UnattendedVpn,
     };
     use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
     use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
@@ -120,7 +120,7 @@ mod tests {
                 username: username.to_string(),
                 password_file: "/unused/the-test-passes-the-password".into(),
             },
-            accept,
+            peers: Peers::Named(accept),
             role,
             vpn_relay: Some(false),
         };

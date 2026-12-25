@@ -29,6 +29,7 @@ fn exit(users: &[u64]) -> Says {
         exit: Some(ExitSays {
             offer: offer(),
             users: users.iter().copied().collect(),
+            asks: None,
         }),
     }
 }
@@ -117,4 +118,35 @@ fn accepting_a_peer_is_said_again_to_that_peer_alone() {
         .again(&to_bob, Lane::Peer(BOB))
         .expect("said again to Bob");
     assert!(again.vpn_roles().server);
+}
+
+fn said_asks(hello: &Hello) -> Option<Vec<u64>> {
+    hello
+        .body(SettingId::VPN)
+        .map(|body| VpnHelloBody::decode(body).unwrap())
+        .and_then(|body| body.asks)
+}
+
+/// 07 §7.10: the accounts asked about are named to the workspace server and to nobody else, not
+/// even a peer who may use the exit.
+#[test]
+fn the_accounts_asked_about_are_named_to_the_workspace_server_alone() {
+    let mut says = exit(&[ALICE]);
+    if let Some(exit) = says.exit.as_mut() {
+        exit.asks = Some(vec![ALICE, BOB]);
+    }
+    let to_server = says.onto(base(), Lane::Server);
+    assert_eq!(said_asks(&to_server), Some(vec![ALICE, BOB]));
+    for peer in [ALICE, BOB] {
+        let to_peer = says.onto(base(), Lane::Peer(peer));
+        assert_eq!(
+            said_asks(&to_peer),
+            None,
+            "peer {peer:x} heard who uses the exit"
+        );
+    }
+    assert_eq!(
+        said_offer(&says.onto(base(), Lane::Peer(ALICE))),
+        Some(offer())
+    );
 }
