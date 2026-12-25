@@ -75,8 +75,8 @@ impl ChildProc {
         std::thread::spawn(move || {
             for line in stdout.lines() {
                 let Ok(line) = line else { return };
-                if let Some(word) = line.trim().strip_prefix("CVH ") {
-                    if tx.send(word.to_owned()).is_err() {
+                if let Some((_, word)) = line.split_once("CVH ") {
+                    if tx.send(word.trim().to_owned()).is_err() {
                         return;
                     }
                 }
@@ -90,8 +90,9 @@ impl ChildProc {
         }
     }
 
-    /// The next protocol line (`CVH <word>`), skipping the test harness's own output; `EOF` once
-    /// the child has closed its output.
+    /// The next protocol word (`CVH <word>`, wherever it starts on its line: the first shares
+    /// the harness's `test child ... `), skipping the harness's own output; `EOF` once the child
+    /// has closed its output.
     pub fn line(&mut self) -> String {
         match self.lines.recv_timeout(CHILD_WAIT) {
             Ok(word) => word,
@@ -149,6 +150,17 @@ mod tests {
         let started = Instant::now();
         c.wait();
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    /// With one test thread libtest prints `test child ... ` before the test runs, so under
+    /// --nocapture the child's first word shares that line.
+    #[test]
+    fn a_word_after_the_harness_line_is_read() {
+        let mut c = sh("printf 'running 1 test\\ntest child ... CVH UP\\nCVH HELD\\n'");
+        assert_eq!(c.line(), "UP");
+        assert_eq!(c.line(), "HELD");
+        assert_eq!(c.line(), "EOF");
+        c.wait();
     }
 
     #[test]

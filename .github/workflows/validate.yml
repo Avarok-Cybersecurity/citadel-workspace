@@ -4589,7 +4589,8 @@ jobs:
                 "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
               if [ "$status" -ne 0 ]; then
                 if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
-                sudo pkill -KILL -f "$bin" || true
+                # Anchored: the test and its children start with the binary; pkill's own sudo does not.
+                sudo pkill -KILL -f "^$bin" || true
                 failed="$failed $t::$name"
               fi
             done
