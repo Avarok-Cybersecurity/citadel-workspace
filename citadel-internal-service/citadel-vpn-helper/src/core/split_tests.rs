@@ -66,3 +66,26 @@ fn what_pf_remembers_of_the_tunnel_holds_only_in_the_tunnel() {
     }
     assert_eq!(seen, 2, "DNS and everything else");
 }
+
+/// A chosen network inside the built-in local network ranges stays the tunnel's, in whichever
+/// mode the two rules meet, and the rest of the local network is reached as before.
+#[test]
+fn a_chosen_network_wins_over_the_local_network_entry() {
+    let office = IpNet::new("10.5.0.0".parse().unwrap(), 16).unwrap();
+    let only = FirewallRule::OnlyByTunnel {
+        networks: vec![office],
+    };
+    let lan = FirewallRule::TunnelOnly {
+        local_network: true,
+    };
+    for device in [Some("tun7"), None] {
+        for all in [vec![only.clone()], vec![only.clone(), lan.clone()]] {
+            let mut r = rules(device);
+            r.rules = all;
+            assert!(!leaves(&r, "eth0", "10.5.3.4", 443), "{r:?}");
+            for beside in ["10.6.3.4", "192.168.1.20"] {
+                assert!(leaves(&r, "eth0", beside, 443), "{beside} {r:?}");
+            }
+        }
+    }
+}

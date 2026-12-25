@@ -12,7 +12,8 @@ use crate::core::rules::{local_texts, texts, Rules};
 pub const ANCHOR: &str = "com.apple/250.CitadelVPN";
 
 /// A state made in the tunnel holds only there. pf's default matches a state on any interface, so
-/// a connection begun in the tunnel could go on outside it once the device is gone.
+/// a connection begun in the tunnel could go on outside it once the device is gone. Closed from
+/// reading pf's rules; the leak itself was never reproduced.
 const IN_TUNNEL: &str = "keep state (if-bound)";
 
 /// pf's address families, and whether each is IPv4.
