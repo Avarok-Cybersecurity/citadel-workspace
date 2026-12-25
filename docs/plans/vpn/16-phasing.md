@@ -11,7 +11,7 @@ machines and hand checks more than on typing.
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
 | **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 82 (69 to 94) | high: OS integration |
-| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks | medium to high |
+| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths; connection records on an exit | about 49, in separate tracks | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
 The order is the owner's, decided on 2026-12-24: WebTransport datagrams were a phase-2 track in
