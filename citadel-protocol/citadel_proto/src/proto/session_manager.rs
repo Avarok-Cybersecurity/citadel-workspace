@@ -196,6 +196,8 @@ pub struct HdpSessionManagerInner<R: Ratchet, T: PlatformOps> {
     resume_tokens: ResumeTokens,
     /// Server side: each CID's last ended session's resume token, for admission's grace.
     ended_sessions: EndedSessions,
+    /// Server side: whose earlier connections a recovery turned away (see `recovered_accounts`).
+    pub(crate) recovered: crate::proto::recovered_accounts::RecoveredAccounts,
     /// When this node started: a session live when the previous run stopped ended by then
     /// (see `session_resume_store`).
     started: Instant,
@@ -319,6 +321,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             disconnect_tracker: DisconnectSignalTracker::new(),
             resume_tokens: ResumeTokens::default(),
             ended_sessions: EndedSessions::default(),
+            recovered: Default::default(),
             started: Instant::now(),
             local_rebinder: LocalRebinder::new(),
             traffic: traffic.clone(),
@@ -1745,6 +1748,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         let session_cid = admitted_as.cid;
         let mut this = inner_mut!(self);
         if let Some((_, stopper, session)) = this.provisional_connections.remove(key) {
+            if this.recovered.predates(session_cid, session.began) {
+                return false;
+            }
             session.admitted.set(true);
             session.device.set(Some(admitted_as.device));
             this.hypernode_peer_layer

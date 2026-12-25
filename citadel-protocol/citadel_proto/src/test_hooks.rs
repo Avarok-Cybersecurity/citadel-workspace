@@ -45,6 +45,8 @@ mod slow;
 pub use slow::*;
 #[path = "test_hooks_reads.rs"]
 pub mod reads;
+#[path = "test_hooks_recovery.rs"]
+pub mod recovery;
 #[path = "test_hooks_stale_disconnect.rs"]
 pub mod stale_disconnect;
 

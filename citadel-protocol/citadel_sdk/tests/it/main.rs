@@ -187,6 +187,8 @@ mod pq_device_enrolment;
 mod pq_device_revocations_reach_the_server_app;
 mod pq_recovery;
 mod pq_recovery_manage;
+mod pq_recovery_overtakes_a_request;
+mod pq_recovery_replaces_the_identity;
 mod pq_resume_credential;
 mod pq_resume_refusals;
 mod pq_sign_in;
