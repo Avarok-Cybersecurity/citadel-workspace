@@ -94,7 +94,8 @@ flowchart LR
 ```
 
 - **How the server learns the candidates.** Every node's `Hello` reaches it on that node's own
-  client-server connection. Nothing new is asked of them.
+  client-server connection, and a node that runs an exit says `server` there, with its offer.
+  Nothing new is asked of them.
 - **Admin policy is applied here and nowhere else.** The admin, holding `ManageNetwork`, chooses
   which nodes are advertised. A node the admin did not choose is simply not in the list. There is
   no second enforcement layer.
@@ -133,6 +134,12 @@ And before using an entry:
 A mismatch refuses the entry, with a reason a person can act on: "This server's details changed.
 Ask your workspace admin."
 
+**To whom a node says `server`.** Per connection, as section 3.1 says, and with its offer each
+time. To its workspace server always, so that an admin can advertise it. To a peer only once that
+peer may use it: for named people that is being on the list, and for the workspace it is the
+server's yes ([07](07-exit.md), section 7.10). Every other peer hears `off`. Checks 4 and 5 read
+what the node said on the client's own connection with it.
+
 ## 3.5 Peers choosing for themselves
 
 Between two ordinary peers each still chooses its own role and says so in its `Hello` on their
@@ -140,6 +147,8 @@ connection. One may use the other as a relay or a server if both agree. This is 
 workspace server's list: the server does not see a peer connection's `Hello`.
 
 - A peer offers `server` only to people it names. "Everyone I am connected to" is not an option.
+- The agent reads each peer's own `Hello` for this. A peer whose `Hello` to you says `server`
+  with an offer is a person who shares their connection with you.
 - A peer's `relay` bit is the Volunteer → VPN relay switch, and applies to whoever the existing
   volunteer scope already covers.
 
