@@ -20,7 +20,12 @@ async fn channel(token: Option<DisconnectToken>) -> UdpChannel<StackedRatchet> {
         addr,
         false,
         SecurityLevel::Standard,
-        1200,
+        Arc::new(
+            crate::proto::misc::datagram_carriage::DatagramCarriage::new(
+                crate::proto::misc::datagram_carriage::DatagramCarrier::Punched,
+                1200,
+            ),
+        ),
         Arc::new(AtomicU64::new(0)),
     );
     let (_datagrams, rx) = citadel_io::tokio::sync::mpsc::unbounded_channel();

@@ -55,6 +55,7 @@ use crate::proto::packet_processor::primary_group_packet::get_orientation_safe_r
 use crate::proto::session_manager::{CidAdmission, SESSION_ALREADY_CONNECTED};
 use crate::proto::state_subcontainers::preconnect_state_container::UdpChannelSender;
 use crate::proto::version_gate::check_peer_protocol_version;
+use std::sync::atomic::Ordering;
 
 /// Handles preconnect packets. Handles the NAT traversal
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
@@ -258,6 +259,12 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                     "Session security settings not loaded"
                 );
 
+                // The header is the AEAD's associated data: a forged bit fails validation below,
+                // which ends the session.
+                let on_stream = preconnect_datagrams::carries_on_stream(header.algorithm);
+                session
+                    .c2s_stream_carriage
+                    .store(on_stream, Ordering::Relaxed);
                 // Offered the session's datagrams: they count only once a full-size probe has
                 // crossed them and come back.
                 if preconnect_datagrams::offered(header.algorithm) {
@@ -375,7 +382,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                             let success_packet = packet_crafter::pre_connect::craft_stage_final(
                                 &new_ratchet,
                                 true,
-                                preconnect_datagrams::success(true, false),
+                                preconnect_datagrams::success(true, false, on_stream),
                                 timestamp,
                                 security_level,
                                 ticket,
@@ -405,6 +412,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
 
                 {
                     let stun_servers = session.stun_servers.clone();
+                    *inner_mut!(session.c2s_punch_ratchet) = Some(new_ratchet.clone());
                     let udp = T::c2s_hole_punch(
                         stream,
                         new_ratchet.clone(),
@@ -413,6 +421,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         stun_servers,
                         RelativeNodeType::Initiator,
                         COORDINATION_WIRE,
+                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
                     )
                     .await
                     .ok()
@@ -491,6 +500,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
 
                 {
                     let stun_servers = session.stun_servers.clone();
+                    *inner_mut!(session.c2s_punch_ratchet) = Some(ratchet.clone());
                     let udp = T::c2s_hole_punch(
                         stream,
                         ratchet.clone(),
@@ -499,6 +509,7 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         stun_servers,
                         RelativeNodeType::Receiver,
                         COORDINATION_WIRE,
+                        crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
                     )
                     .await
                     .ok()
@@ -557,6 +568,11 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         state_container.udp_mode = UdpMode::Disabled;
                     }
 
+                    let on_stream = state_container.udp_mode == UdpMode::Enabled
+                        && preconnect_datagrams::carries_on_stream(header.algorithm);
+                    session
+                        .c2s_stream_carriage
+                        .store(on_stream, Ordering::Relaxed);
                     // if we are using tcp_only, skip the rest and go straight to sending the packet
                     if tcp_only {
                         log::warn!(target: "citadel", "Received signal to fall-back to TCP only mode");
@@ -765,7 +781,9 @@ fn send_success_as_initiator<R: Ratchet, T: PlatformOps>(
     state_container: &mut StateContainerInner<R>,
     ticket: Ticket,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
-    let algorithm = preconnect_datagrams::success(udp_splittable.is_some(), on_session_datagrams);
+    let on_stream = session.c2s_stream_carriage.load(Ordering::Relaxed);
+    let algorithm =
+        preconnect_datagrams::success(udp_splittable.is_some(), on_session_datagrams, on_stream);
     let _ = handle_success_as_receiver(udp_splittable, session, session_cid, state_container)?;
 
     let success_packet = packet_crafter::pre_connect::craft_stage_final(

@@ -55,7 +55,11 @@ pub trait DatagramCitadelSocket: ContextRequirements {
 pub(crate) type TunnelFrames = citadel_io::tokio::sync::mpsc::Sender<Bytes>;
 
 mod browser_datagrams;
-pub use browser_datagrams::{BrowserEngine, BROWSER_DATAGRAM_BUDGET};
+mod stream_carried;
+pub use browser_datagrams::{engine_takes_wt_datagrams, BROWSER_DATAGRAM_BUDGET};
+#[cfg(test)]
+pub(crate) use browser_datagrams::{BrowserEngine, WT_DATAGRAM_ENGINES};
+pub(crate) use stream_carried::StreamCarried;
 #[cfg(not(target_family = "wasm"))]
 mod native;
 #[cfg(not(target_family = "wasm"))]

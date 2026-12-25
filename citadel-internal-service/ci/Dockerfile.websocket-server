@@ -43,6 +43,8 @@ COPY citadel-app-sdk-types ./citadel-app-sdk-types
 COPY citadel-app-abi-inspect ./citadel-app-abi-inspect
 COPY citadel-multipath ./citadel-multipath
 COPY citadel-kem-seal ./citadel-kem-seal
+COPY citadel-vpn-helper ./citadel-vpn-helper
+COPY citadel-vpn-helper-client ./citadel-vpn-helper-client
 COPY intersession-layer-messaging ./intersession-layer-messaging
 COPY service ./service
 

@@ -45,6 +45,7 @@ mod chat_attachments_tests;
 pub mod chat_documents;
 #[cfg(test)]
 mod chat_documents_tests;
+pub mod datagram_pair;
 /// The build script's cross-workspace dependency rule, here so it can be tested.
 ///
 /// The parent and the agent are separate cargo workspaces with separate lock

@@ -12,13 +12,38 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use citadel_link::{Backoff, FlapPolicy, HealPolicy, JournalPolicy, LinkPolicy, ResumePolicy};
+use citadel_link::{
+    Backoff, DuringCall, FamilyPolicy, FlapPolicy, HealPolicy, JournalPolicy, LinkPolicy,
+    PreferenceBars, ResumePolicy,
+};
 
 use super::{LinkManagerMode, ManagedLinks, ManagedLinksError, RuntimeClock};
 
 const fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
+
+/// IPv6 as an upgrade to IPv4 (plan 18). IPv6 dials and punches 250 ms ahead of IPv4 (RFC 8305's
+/// connection attempt delay), so a network whose IPv6 goes nowhere costs a quarter second. A link
+/// on IPv4 samples its IPv6 candidate every 30 s and moves once it is within 20 ms and 1% loss
+/// twice running; 60 ms or 5% three times running sends it back for ten minutes: the bars of the
+/// agent's WebTransport upgrade, the same motion on another axis. No move while a call holds the
+/// route.
+pub const PRODUCTION_FAMILY_POLICY: FamilyPolicy = FamilyPolicy {
+    ipv6_head_start: Duration::from_millis(250),
+    bars: PreferenceBars {
+        upgrade_rtt_margin: Duration::from_millis(20),
+        upgrade_max_loss_permille: 10,
+        upgrade_after: 2,
+        fallback_rtt_margin: Duration::from_millis(60),
+        fallback_max_loss_permille: 50,
+        fallback_after: 3,
+        hold_down: secs(600),
+    },
+    sample_every: secs(30),
+    probe_timeout: secs(5),
+    during_call: DuringCall::Wait,
+};
 
 /// Every bound of a production link.
 pub const PRODUCTION_LINK_POLICY: LinkPolicy = LinkPolicy {
@@ -61,6 +86,7 @@ pub const PRODUCTION_LINK_POLICY: LinkPolicy = LinkPolicy {
         burst: 8,
         per: secs(60),
     },
+    family: PRODUCTION_FAMILY_POLICY,
 };
 
 impl LinkManagerMode {

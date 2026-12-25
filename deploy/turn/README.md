@@ -51,6 +51,7 @@ keys. That is symmetric, so a quantum computer does not break it.
 | `server/` | what is installed there |
 | `probe/cli.mjs` | checks the servers from outside, by relaying through them |
 | `test/` | the rendered configuration against a real coturn |
+| `render-vpn-proof.mjs`, `vpn-proof-*.mjs`, `vpn-proof-run.sh` | the pre-deploy VPN proof, a guest for an hour ("VPN proof") |
 
 `inventory.json` is what exists; `TURN_POOL` in `deploy/tenant-worker/wrangler.toml` is what members
 are given.
@@ -180,6 +181,23 @@ An hour after that workflow has passed, every old credential has expired:
     ssh ubuntu@<address> 'sudo rm /etc/turn/secret.previous'
     ./setup.sh <id> relay
 
+The edge's secret (`/etc/wt-edge/secret`) is replaced the same way. While
+`/etc/wt-edge/secret.previous` exists, `setup.sh` installs a drop-in that loads it as the edge's
+second key (`EDGE_PREVIOUS_SECRET_FILE`), so datagram-pair tokens the Worker minted before it holds
+the new secret still connect; once the file is gone, the next `setup.sh` removes the drop-in. Only
+pair tokens take the previous secret: the heartbeat and the forwarded client address use the new one
+at once, so they are refused until `turn-secrets.yml` has given the Worker the new secret.
+
+    ssh ubuntu@<address> 'sudo sh -c "umask 077; cp /etc/wt-edge/secret /etc/wt-edge/secret.previous; openssl rand -hex 32 > /etc/wt-edge/secret"'
+    ./setup.sh <id> relay
+    ./share-secret.sh <id> --edge && gh workflow run turn-secrets.yml
+
+Once that workflow has passed and a pair token's lifetime (`WT.pairTokenSeconds` in `limits.mjs`)
+has gone by, no token under the old secret is left:
+
+    ssh ubuntu@<address> 'sudo rm /etc/wt-edge/secret.previous'
+    ./setup.sh <id> relay
+
 ## A new coturn
 
 We build our own, because Ubuntu's is version 4.6.1, years behind on security fixes. The daily check
@@ -226,9 +244,14 @@ the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
   certificate; `wt-cert.timer` installs it daily if it is for this key and name, from a public
   authority, and later than the one in place, then reloads the edge without dropping a session.
   Until then a placeholder lets it start, and the Worker sends nobody to it.
-- **Heartbeat:** `wt-status.timer` posts the edge's load and readiness every minute to `wt_status_url`,
-  signed with the edge secret. A server not heard from, not ready, nearly full, or failing its TURN
-  check is not chosen.
+- **Heartbeat:** `wt-status.timer` posts the edge's load, its pair pool's and its readiness every
+  minute to `wt_status_url`, signed with the edge secret. A server not heard from, not ready, nearly
+  full, or failing its TURN check is not chosen; one whose pair pool is nearly full is not chosen to
+  open a pair.
+- **Pair usage:** the same timer then posts the bytes the edge's datagram pairs relayed since its
+  last report, by workspace tag, to `wt_pair_usage_url`. The Worker counts them against the
+  workspace's relay allowance (`wt_pair_bytes`). A report is written down before it is sent and kept
+  until accepted; what the edge counted after the last report is lost if the edge restarts first.
 - **Check before changing:** `node plan.mjs <id> --inventory <copy with webtransport on>` here, then
   `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
 - **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
@@ -274,3 +297,45 @@ Turning it on, one server at a time:
    The Worker answers a heartbeat on the new deploy at once; a workspace's object answers a session, and
    one with members online keeps its previous code and relay list for up to 5 minutes after a deploy,
    refusing the new relay with 403 `edge-unauthenticated` until it restarts on the new version.
+
+## VPN proof
+
+The pre-deploy proof of the VPN (`docs/plans/vpn/14`): the agent built with `vpn` runs as an exit
+on one relay and as a client on the other, beside coturn and the edge, for one run, then leaves
+without a trace. Each server's role, UDP port and uplink are its `vpn_proof` in `inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
+operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
+to render without it. Removing the proof does not need it. The client's public test endpoints are
+the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day).
+
+What makes it a guest, each enforced and tested in `test/`:
+
+- **Its own everything:** unit, user, state, device, UDP port (refused anywhere coturn, the edge or
+  the ephemeral range listen), and nftables table. It never names a coturn or edge unit or timer.
+- **coturn's firewall drops by policy**, and a drop is final, so the proof's own table holds every
+  restriction (the tunnel forwards to the uplink only, never inside, to a relay or to the host
+  itself) and is loaded first; four accepts tagged `citadel-vpn-proof` go into the live
+  `inet turn` after it and come out by handle before it. The tunnel skips coturn's `notrack`
+  chain and is translated into ports 10000-48999, clear of 3478, 443 and the relay range. A
+  reload of coturn's firewall flushes both together: never the accepts without the restrictions.
+- **The client carries only its targets:** host routes to the granted resolvers and
+  `VPN_PROOF_TARGETS`, never a default route and never the host's DNS, so coturn, the edge, SSH
+  and the host's lookups stay on its uplink. Refused when rendering: a private, documentation or
+  relay address (the exit's included). Refused when installing: a target that is the host's own
+  resolver or an SSH peer. Checked once the tunnel is up, and by the run's watch every 30 s. Its
+  tunnel is opened by the proof's own copy of the helper (own unit, socket, journal, callers file
+  naming only the proof's user and agent); the client's agent has no capability at all.
+- **No relay set-up or reboot while it is installed:** `setup.sh relay|wt|reboot` refuse.
+- **Its own drop timer**, never the relay's: five minutes after an install the proof's network
+  changes come out again unless a new login got through.
+- **Every forwarding and router-advertisement switch is recorded before anything changes** and put
+  back exactly on removal. IPv6 forwards per device where the kernel can; otherwise host-wide, with
+  `accept_ra` 2 on the uplink and the guard `citadel_vpn` renders (`vpn-proof-nft.mjs`, held to
+  the Rust text by a test).
+- **What a run on two relays cannot show is shown in CI**, in network namespaces: a destination
+  port above 49152 through the exit with coturn's table loaded, failing with either fix out
+  (`test/netns/vpn-proof-exit.sh`).
+- **The binaries** (agent, benchmark, helper) are CI's (`.github/workflows/vpn-proof-release.yml`), pinned in
+  `vpn-proof-release.json`; "unpinned" until then, which `setup.sh` refuses.
+
+The run sheet, with its stop conditions, the leak suite and the benchmarks: `vpn-proof-runbook.md`.
+

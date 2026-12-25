@@ -101,6 +101,8 @@ async fn relay(
         &upstream,
         &settings.upstream_client,
         settings.upstream_verification,
+        // An edge holds no link policy: both families at once.
+        citadel_types::proto::NO_IPV6_HEAD_START,
     )
     .await?;
     citadel_io::tokio::io::copy_bidirectional(&mut client, &mut server)

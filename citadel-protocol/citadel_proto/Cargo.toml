@@ -38,6 +38,7 @@ vpn = []
 # kernels, restricted sandboxes). No effect on non-Linux/WASM targets — a harmless no-op there.
 io-uring = ["citadel_io/io-uring"]
 localhost-testing = [
+    "citadel_io/localhost-testing",
     "citadel_wire/localhost-testing",
     "citadel_user/localhost-testing",
     "tracing",

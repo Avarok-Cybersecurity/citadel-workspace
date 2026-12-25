@@ -38,6 +38,7 @@ pub(crate) struct C2sPathDialer<T: PlatformOps> {
     pub(crate) addr: SocketAddr,
     pub(crate) endpoint: Option<WebSocketEndpoint>,
     pub(crate) rebinder: LocalRebinder,
+    pub(crate) ipv6_head_start: std::time::Duration,
 }
 
 impl<T: PlatformOps> PathDialer<T> for C2sPathDialer<T> {
@@ -51,9 +52,16 @@ impl<T: PlatformOps> PathDialer<T> for C2sPathDialer<T> {
     fn dial(&self) -> Dialing<T> {
         let (config, verification) = (self.config.clone(), self.verification);
         let (addr, endpoint, rebinder) = (self.addr, self.endpoint.clone(), self.rebinder.clone());
+        let head_start = self.ipv6_head_start;
         Box::pin(async move {
-            let opened =
-                C2sEstablisher::<T>::open_path(&config, verification, addr, endpoint, &rebinder);
+            let opened = C2sEstablisher::<T>::open_path(
+                &config,
+                verification,
+                addr,
+                endpoint,
+                &rebinder,
+                head_start,
+            );
             opened.await.map(|C2sPath { stream, .. }| stream)
         })
     }

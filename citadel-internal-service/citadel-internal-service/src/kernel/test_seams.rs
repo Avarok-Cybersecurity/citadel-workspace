@@ -4,6 +4,7 @@
 
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
+use citadel_proto::prelude::NegotiationLane;
 use citadel_sdk::prelude::{P2pPathStatus, Ratchet};
 use futures::future::BoxFuture;
 use futures::FutureExt;
@@ -74,6 +75,20 @@ impl Seams {
         if let Some(seam) = &self.dial {
             seam.before_answer(cid, peer_cid, path).await;
         }
+    }
+}
+
+impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// The lane session `cid`'s client-server link said its Hello on (kernel/negotiation.rs).
+    pub fn server_lane_of(&self, cid: u64) -> Option<NegotiationLane<R>> {
+        let sessions = self.server_connection_map.read();
+        sessions.get(&cid)?.hellos.server_lane().cloned()
+    }
+
+    /// The lane session `cid`'s channel with `peer_cid` said its Hello on.
+    pub fn peer_lane_of(&self, cid: u64, peer_cid: u64) -> Option<NegotiationLane<R>> {
+        let sessions = self.server_connection_map.read();
+        sessions.get(&cid)?.hellos.peer_lane(peer_cid).cloned()
     }
 }
 

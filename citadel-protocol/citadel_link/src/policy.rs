@@ -77,6 +77,8 @@ pub struct LinkPolicy {
     pub rearm: Backoff,
     pub journal: JournalPolicy,
     pub resume: ResumePolicy,
+    /// IPv6 as an upgrade to IPv4: the head start, the bars, the sampling (plan 18).
+    pub family: crate::FamilyPolicy,
 }
 
 /// How many resume attempts one held session may make (THREATS.md §2): `burst` at once, refilled
@@ -103,6 +105,8 @@ pub enum PolicyError {
     AckBeyondJournal,
     /// `resume.burst` of zero: no session could ever resume.
     ZeroResumeBurst,
+    /// The IPv6 upgrade's policy was refused.
+    Family(crate::FamilyPolicyError),
 }
 
 impl Backoff {
@@ -173,7 +177,8 @@ impl LinkPolicy {
         if self.resume.burst == 0 {
             return Err(PolicyError::ZeroResumeBurst);
         }
-        nonzero(self.resume.per, PolicyError::ZeroWait("resume.per"))
+        nonzero(self.resume.per, PolicyError::ZeroWait("resume.per"))?;
+        self.family.validate().map_err(PolicyError::Family)
     }
 
     /// The wait before heal attempt `attempt` (1-based) for a side with `role`: the first is

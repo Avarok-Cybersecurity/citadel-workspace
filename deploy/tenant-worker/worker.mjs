@@ -15,7 +15,7 @@ import { DurableObject } from "cloudflare:workers";
 import { dispatch, ioFor, tenantFor } from "./control/dispatch.mjs";
 import { config, isWebSocketUpgrade, json, required, socketOriginRefused, turnConfig, upgradeRequired } from "./control/http.mjs";
 import { IceMinter } from "./control/ice.mjs";
-import { clientAddress, WtEdgeHealthStore, WtRoutes } from "./control/wt/index.mjs";
+import { clientAddress, WtEdgeHealthStore, WtPairUsageStore, WtRoutes } from "./control/wt/index.mjs";
 import { TurnHealthStore } from "./control/turn/health.mjs";
 import { Provisioning } from "./control/provisioning.mjs";
 import { Meter, periodAt, relayBytes } from "./control/meter.mjs";
@@ -69,13 +69,13 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.identity = new TenantIdentity(ctx.storage, { random: crypto, kernelConfig: () => this.provisioning.kernelConfig(), wasm: () => (this.wasm ??= newInstance()) });
     // Relay credentials for GetIceServers (control/ice.mjs), gated on the plan and this period's relay.
     const health = new TurnHealthStore(env.CONTROL_DB);
-    this.ice = new IceMinter(turnConfig(env), { fetch: (url, init) => fetch(url, init), nowMs: Date.now, readings: () => health.readings() }, () => {
+    this.ice = new IceMinter(turnConfig(env), { fetch: (url, init) => fetch(url, init), nowMs: Date.now, readings: () => health.readings() }, async () => {
       const now = Date.now();
       this.#roll(now);
-      return { tenantId: this.provisioning.tenantId(), limits: enforcedEntitlements(this.provisioning.summary().entitlements), bytesIn: relayBytes(this.meter.snapshot(now)) };
+      return { tenantId: this.provisioning.tenantId(), limits: enforcedEntitlements(this.provisioning.summary().entitlements), bytesIn: relayBytes(await this.wt.metered(this.meter, now)) };
     });
-    // The relay WebTransport edge a member's agent measures (control/wt/routes.mjs): same health, plus each edge's heartbeat.
-    this.wt = new WtRoutes(config(env), { nowMs: Date.now, turnReadings: () => health.readings(), edgeReadings: () => new WtEdgeHealthStore(env.CONTROL_DB).readings() }, () => ({ tenantId: this.provisioning.tenantId(), slug: this.signIn.tenant }));
+    // The relay WebTransport edge a member's agent measures, and its datagram pairs (control/wt/routes.mjs): same health, each edge's heartbeat, the relay allowance.
+    this.wt = new WtRoutes(config(env), { nowMs: Date.now, turnReadings: () => health.readings(), edgeReadings: () => new WtEdgeHealthStore(env.CONTROL_DB).readings(), relayAllowed: () => this.ice.allowed(), pairUsage: new WtPairUsageStore(env.CONTROL_DB) }, () => ({ tenantId: this.provisioning.tenantId(), slug: this.signIn.tenant }));
     // The purge alarm, support reads and the grant mirror (control/tenant-telemetry.mjs).
     this.telemetry = new TenantTelemetry(ctx.storage, {
       server: () => this.#running(), tenantId: () => this.provisioning.tenantId(), grants: new SupportStore(env.CONTROL_DB),
@@ -204,7 +204,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.server = startNode(this.wasm, this.env, {
       config: this.provisioning.kernelConfig(),
       storage: this.storage(),
-      ice: { mint: (memberId) => this.ice.mint(memberId), wtRoute: (memberId) => this.wt.route(memberId) },
+      ice: { mint: (memberId) => this.ice.mint(memberId), wtRoute: (memberId) => this.wt.route(memberId), pair: (request) => this.wt.pairs.mint(request) },
       signIn: this.signIn,
       grants: this.telemetry.grantHost(),
       plan: () => enforcedEntitlements(this.provisioning.summary().entitlements),

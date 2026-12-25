@@ -2,3 +2,4 @@
 export { clientAddress } from "./edge-address.mjs";
 export { WtRoutes } from "./routes.mjs";
 export { WtEdgeHealthStore } from "./status.mjs";
+export { WtPairUsageStore } from "./pair-usage.mjs";

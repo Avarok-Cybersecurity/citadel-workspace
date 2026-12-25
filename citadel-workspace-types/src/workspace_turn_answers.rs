@@ -1,7 +1,10 @@
-//! What a `WorkspaceTurn` answer says besides the servers: why a request was refused, as a kind
+//! Every `WorkspaceTurn` answer (`WorkspaceTurnResponse`), and what one says besides the servers: why a request was refused, as a kind
 //! a client can branch on, and the limits a draft is checked against, as data, so a client reads
 //! them from the server rather than restating the constants.
 
+use crate::datagram_pair::DatagramPairGrant;
+use crate::web_transport_route::WebTransportRoute;
+use crate::workspace_turn::{WorkspaceRelayGrant, WorkspaceTurnServer};
 use crate::workspace_turn::{
     MAX_TURN_LABEL_CHARS, MAX_TURN_PASSWORD_CHARS, MAX_TURN_REGION_CHARS,
     MAX_TURN_REST_LIFETIME_SECS, MAX_TURN_SHARED_SECRET_CHARS, MAX_TURN_URLS,
@@ -73,4 +76,44 @@ impl WorkspaceTurnLimits {
             max_username_chars: count(MAX_TURN_USERNAME_CHARS),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum WorkspaceTurnResponse {
+    /// The list, with the limits a draft is checked against.
+    Servers {
+        servers: Vec<WorkspaceTurnServer>,
+        limits: WorkspaceTurnLimits,
+    },
+    /// For an agent; carries credentials, so an agent never forwards it to a window. `None`
+    /// with `reason` and `refusal` when there is nothing for this account, or the server failed.
+    Relays {
+        #[ts(type = "bigint")]
+        tag: u64,
+        grant: Option<WorkspaceRelayGrant>,
+        reason: Option<String>,
+        refusal: Option<WorkspaceTurnRefusal>,
+    },
+    /// `None` when no relay offers WebTransport to this member now; `reason` says why.
+    WebTransportRoute {
+        #[ts(type = "bigint")]
+        tag: u64,
+        route: Option<WebTransportRoute>,
+        reason: Option<String>,
+    },
+    /// For an agent; its grant carries a credential (the URL), so an agent never forwards it to a
+    /// window. `None` with `reason` and `refusal` when there is no pair for this request.
+    DatagramPair {
+        #[ts(type = "bigint")]
+        tag: u64,
+        grant: Option<DatagramPairGrant>,
+        reason: Option<String>,
+        refusal: Option<WorkspaceTurnRefusal>,
+    },
+    /// Every failed admin request, including the server's own failures (`Internal`).
+    Refused {
+        reason: String,
+        refusal: WorkspaceTurnRefusal,
+    },
 }

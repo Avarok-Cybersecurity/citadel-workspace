@@ -22,6 +22,7 @@ use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_connector::io_interface::websockets::WebSocketInterface;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::*;
+use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::logging::{error, warn};
 use citadel_sdk::prefabs::ClientServerRemote;
 use citadel_sdk::prelude::remote_specialization::PeerRemote;
@@ -95,6 +96,7 @@ mod hosted_records;
 pub mod mailbox_keys;
 pub(crate) mod membership;
 mod membership_hosting;
+pub(crate) mod negotiation;
 pub mod notices;
 pub mod p2p_kex;
 pub(crate) mod pairing;
@@ -757,6 +759,8 @@ pub struct Connection<R: Ratchet> {
     /// See kernel/reconnect/instance.rs.
     pub(crate) instance: reconnect::instance::Instance,
     pub(crate) handoff: reconnect::Handoff,
+    /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
+    pub(crate) hellos: negotiation::Hellos<R>,
 }
 
 #[allow(dead_code)]
@@ -825,6 +829,7 @@ impl<R: Ratchet> Connection<R> {
         reconnect: reconnect::Credentials,
         sign_in: sign_in::SessionSignIn<R>,
         revfs_key: citadel_sdk::prelude::RevfsKey,
+        server_hello: Option<negotiation::Sent<R>>,
     ) -> Self {
         Connection {
             peers: HashMap::new(),
@@ -857,6 +862,8 @@ impl<R: Ratchet> Connection<R> {
             link: reconnect::LinkState::Up,
             heal: reconnect::heal::Heal::default(),
             handoff: reconnect::Handoff::default(),
+            // A new session says no roles until its account's choice is read (volunteer::apply).
+            hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
         }
     }
 

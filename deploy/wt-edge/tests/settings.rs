@@ -71,3 +71,39 @@ fn pairs_may_not_take_every_session() {
         7
     );
 }
+
+#[test]
+fn a_previous_secret_is_read_when_named_and_checked_like_the_current_one() {
+    let dir = scratch();
+    let vars = vars_in(&dir, 1, &[]);
+    let read = |vars: &std::collections::HashMap<String, String>| {
+        Settings::from_vars(|n| vars.get(n).cloned())
+    };
+    assert_eq!(
+        read(&vars).unwrap().previous_edge_secret,
+        None,
+        "absent: no rotation"
+    );
+
+    let file = dir.join("secret.previous").to_string_lossy().into_owned();
+    let named = vars_in(&dir, 1, &[("EDGE_PREVIOUS_SECRET_FILE", &file)]);
+    assert!(
+        read(&named)
+            .unwrap_err()
+            .contains("EDGE_PREVIOUS_SECRET_FILE"),
+        "named but missing"
+    );
+    std::fs::write(&file, "abc123").unwrap();
+    assert!(
+        read(&named)
+            .unwrap_err()
+            .contains("EDGE_PREVIOUS_SECRET_FILE"),
+        "too short"
+    );
+    let previous = "f".repeat(64);
+    std::fs::write(&file, format!("{previous}\n")).unwrap();
+    assert_eq!(
+        read(&named).unwrap().previous_edge_secret.as_deref(),
+        Some(previous.as_str())
+    );
+}

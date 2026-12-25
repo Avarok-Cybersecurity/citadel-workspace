@@ -8,6 +8,7 @@ use citadel_sdk::prelude::{NetworkError, ProtocolRemoteExt, Ratchet};
 
 use super::{events::tunnel_event, settings::node_settings, store};
 use crate::kernel::conversations::kv::HostKv;
+use crate::kernel::negotiation;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use crate::telemetry::{TelemetryMetric, VolunteerRelayReport};
@@ -23,7 +24,14 @@ pub(crate) async fn give<T: IOInterface + Sync, R: Ratchet>(
     settings: VolunteerSettings,
 ) -> Result<(), NetworkError> {
     let node = node_settings(settings).map_err(|why| NetworkError::msg(why.to_string()))?;
-    this.remote().set_volunteer_relay(cid, node, None).await
+    this.remote().set_volunteer_relay(cid, node, None).await?;
+    // @human-review: no session runs an exit until the start-up file's `[exit]` is read (vpn
+    // lane step 5); until then the server role is never said.
+    let roles = negotiation::roles(&settings.mode, false);
+    if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
+        conn.hellos.set_roles(roles);
+    }
+    Ok(())
 }
 
 /// After a sign-in: the account's stored choice, given to its new session.

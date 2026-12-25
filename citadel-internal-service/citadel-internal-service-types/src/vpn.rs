@@ -34,6 +34,24 @@ pub enum VpnSupport {
         agent: u16,
     },
     Ready,
+    /// The helper could not finish undoing an earlier tunnel and keeps trying (12, the failure
+    /// table). "Try again" is a new status check.
+    HelperRecoveryFailed {
+        at: VpnStuck,
+    },
+}
+
+/// What the helper could not put back. Only `Rules` can leave the internet blocked.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum VpnStuck {
+    /// The network settings in general: "could not finish putting your network settings back".
+    Settings,
+    Route,
+    Dns,
+    /// Its own firewall rules: the internet may still be blocked until it can, or a restart.
+    Rules,
 }
 
 /// Which server handles the traffic.
@@ -186,6 +204,9 @@ pub struct VpnView {
     pub workspace_agreed: bool,
     /// Which address families the tunnel carries, once one is up; `None` when none is.
     pub families: Option<VpnFamilies>,
+    /// With the kill switch on, how long the internet stays blocked after Citadel itself stops,
+    /// before the helper restores it: what the agent sends with every tunnel.
+    pub kill_switch_hold_secs: u32,
 }
 
 /// The failure answer to any of the three requests.

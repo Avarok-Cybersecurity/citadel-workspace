@@ -73,3 +73,23 @@ test("openssl writes a new private key owner-only, whatever the umask", () => {
   rmSync(dir, { recursive: true, force: true });
   assert.equal(mode, 0o600);
 });
+
+const DROP_IN = "/etc/systemd/system/wt-edge.service.d/previous-secret.conf";
+
+test("during a rotation the previous secret is loaded, and otherwise not", { skip: process.getuid?.() === 0 && "run as root, a real step would succeed" }, () => {
+  const settled = dryRun(staged());
+  assert.equal(settled.status, 0, settled.stderr);
+  assert.ok(!settled.stdout.includes(DROP_IN), settled.stdout);
+
+  // The drop-in names where the previous secret is; staged here at a file this user can make.
+  const dir = staged();
+  const previous = join(dir, "secret.previous");
+  writeFileSync(previous, `${"f".repeat(64)}\n`);
+  const dropIn = join(dir, "wt-edge-previous-secret.conf");
+  writeFileSync(dropIn, readFileSync(dropIn, "utf8").replaceAll("/etc/wt-edge/secret.previous", previous));
+  const rotating = dryRun(dir);
+  assert.equal(rotating.status, 0, rotating.stderr);
+  assert.ok(rotating.stdout.includes(`would update ${DROP_IN}`), rotating.stdout);
+  assert.ok(rotating.stdout.includes("would run: systemctl restart wt-edge"), rotating.stdout);
+  assert.ok(!rotating.stdout.includes("f".repeat(64)), "the secret is never shown");
+});

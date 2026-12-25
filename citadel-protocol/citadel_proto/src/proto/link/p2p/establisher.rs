@@ -112,7 +112,10 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                         .map_err(|_| failed(at, StageFailure::Unsupported))?,
                     tls,
                     binding,
-                    budget: PunchBudget::within_stage(stage.timeout),
+                    budget: PunchBudget::within_stage(
+                        stage.timeout,
+                        super::super::ipv6_head_start(session.session_manager.link_mode()),
+                    ),
                 };
                 drop(session);
                 let direct = open_direct_path(direct)

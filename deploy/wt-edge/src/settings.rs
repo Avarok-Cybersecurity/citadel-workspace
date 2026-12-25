@@ -64,6 +64,9 @@ pub struct Settings {
     pub edge_id: String,
     /// Shared with the workspaces' ingress: it is what makes the forwarded client address true.
     pub edge_secret: String,
+    /// The secret being replaced, during a rotation only: pairing tokens the Worker minted under it
+    /// stay good until they expire. Never used for anything else.
+    pub previous_edge_secret: Option<String>,
     pub tls: TlsFiles,
     pub limits: Limits,
 }
@@ -101,17 +104,12 @@ impl Settings {
         };
         let seconds = |name: &str| count(name).map(Duration::from_secs);
 
-        let secret_file = get("EDGE_SECRET_FILE")?;
-        let edge_secret = std::fs::read_to_string(&secret_file)
-            .map_err(|e| format!("EDGE_SECRET_FILE {secret_file:?}: {e}"))?
-            .trim()
-            .to_string();
-        if edge_secret.len() < MIN_SECRET_LEN || !edge_secret.bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            return Err(format!(
-                "EDGE_SECRET_FILE holds at least {MIN_SECRET_LEN} hex digits"
-            ));
-        }
+        let edge_secret = read_secret("EDGE_SECRET_FILE", &get("EDGE_SECRET_FILE")?)?;
+        // Named only while the secret is being replaced (deploy/turn README "A new secret").
+        let previous_edge_secret = match var("EDGE_PREVIOUS_SECRET_FILE") {
+            Some(file) => Some(read_secret("EDGE_PREVIOUS_SECRET_FILE", &file)?),
+            None => None,
+        };
         let edge_id = get("EDGE_ID")?;
         if edge_id.len() > 20
             || !edge_id
@@ -167,6 +165,7 @@ impl Settings {
             router: Router::new(&get("EDGE_HOST")?, &get("EDGE_UPSTREAM_TEMPLATE")?)?,
             edge_id,
             edge_secret,
+            previous_edge_secret,
             tls: TlsFiles {
                 cert: PathBuf::from(get("EDGE_TLS_CERT_FILE")?),
                 key: PathBuf::from(get("EDGE_TLS_KEY_FILE")?),
@@ -174,4 +173,16 @@ impl Settings {
             limits,
         })
     }
+}
+
+/// The secret in `file`, named by setting `name`: at least `MIN_SECRET_LEN` hex digits.
+fn read_secret(name: &str, file: &str) -> Result<String, String> {
+    let secret = std::fs::read_to_string(file)
+        .map_err(|e| format!("{name} {file:?}: {e}"))?
+        .trim()
+        .to_string();
+    if secret.len() < MIN_SECRET_LEN || !secret.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{name} holds at least {MIN_SECRET_LEN} hex digits"));
+    }
+    Ok(secret)
 }

@@ -277,6 +277,8 @@ pub(crate) mod native_p2p {
         let relay_session_cid = session_cid.clone();
         let relay_nat_info = peer_nat_info;
         let relay_tls = client_config.clone();
+        let ipv6_head_start =
+            crate::proto::link::ipv6_head_start(session.session_manager.link_mode());
 
         let process = move |punch_budget: PunchBudget| async move {
             if !session_alive.alive() {
@@ -320,7 +322,7 @@ pub(crate) mod native_p2p {
         let mut direct = steps
             .iter()
             .find(|s| matches!(s.step, PlanStep::Direct))
-            .map(|s| process(PunchBudget::within_stage(s.timeout)));
+            .map(|s| process(PunchBudget::within_stage(s.timeout, ipv6_head_start)));
         let mut stages = Vec::with_capacity(steps.len());
         let mut route = None;
         if !steps.iter().any(|s| matches!(s.step, PlanStep::Direct)) {

@@ -134,3 +134,24 @@ async fn reflexive_addr_becomes_candidate() {
         "observed reflexive candidate must be pinged, got: {candidates:?}"
     );
 }
+
+/// A mapped candidate travels over IPv4: it is the IPv4 socket's, never a rival of IPv6 on the
+/// IPv6 socket (plan 18, IPv6 first).
+#[tokio::test]
+async fn a_mapped_candidate_is_punched_from_the_ipv4_socket() {
+    let peer_mapped = addr("[::ffff:10.0.0.2]:41000");
+    let peer_v6 = addr("[2001:db8::2]:41001");
+    let config = HolePunchConfig::new(
+        &untranslated_peer(),
+        &[peer_mapped, peer_v6],
+        &[],
+        dual_stack_sockets().await,
+    )
+    .unwrap();
+
+    let sets = candidates_per_socket(config);
+    let (v6_set, v4_set) = (&sets[0], &sets[1]);
+    assert!(v6_set.contains(&peer_v6), "{v6_set:?}");
+    assert!(!v6_set.contains(&peer_mapped), "{v6_set:?}");
+    assert!(v4_set.contains(&addr("10.0.0.2:41000")), "{v4_set:?}");
+}

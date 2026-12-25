@@ -10,6 +10,7 @@ use strum::VariantNames;
 use ts_rs::TS;
 use uuid::Uuid;
 
+mod address_family;
 mod ended_pair;
 mod group_delivery;
 mod group_end;
@@ -42,6 +43,7 @@ pub use ended_pair::{EndedBy, EndedPair, EndedPairRetention, Retained};
 pub mod volunteer;
 mod volunteer_rule;
 pub mod vpn;
+pub use address_family::{Family, NO_IPV6_HEAD_START};
 pub use group_delivery::{GroupDelivery, NotDelivered, NotRelayed};
 pub use group_end::{GroupEndReason, GroupStateSource};
 pub use group_limits::{GroupMessageLimits, GroupMessageLimitsError, GroupMessageRefusal};

@@ -25,6 +25,9 @@ net = []
 # Linux-only io_uring inbound-UDP backend. Off by default; the unsafe ring code lives here behind this
 # feature. On non-Linux targets the deps resolve to nothing, so enabling it is a harmless no-op.
 io-uring = ["dep:io-uring", "dep:libc"]
+# Test-only surface: a WebTransport route that pins a self-signed certificate by its hash. Never in a
+# shipped build, whose certificates are never classical ones of our own.
+localhost-testing = []
 
 [dependencies]
 citadel_io_macros = { workspace = true }
