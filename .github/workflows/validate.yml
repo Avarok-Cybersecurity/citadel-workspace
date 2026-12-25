@@ -3563,7 +3563,7 @@ jobs:
 
       # The UI's VPN build flag (docs/plans/vpn/09-build-flag.md §9.3): built above with CITADEL_VPN
       # unset, so off, the bundle must hold no VPN marker. With it on, the VPN section's marker
-      # (citadel-workspaces/scripts/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
+      # (citadel-workspaces/src/build/vpn-flag.mjs) must be in some chunk: check-vpn-ui-bundle-on.mjs
       # builds again with the flag on once a source names the marker, before which nothing could.
       - name: The bundle built without the VPN flag holds no VPN section
         run: npm run check:vpn-bundle
