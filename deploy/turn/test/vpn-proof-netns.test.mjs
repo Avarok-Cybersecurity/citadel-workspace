@@ -39,3 +39,13 @@ test("it sends from a port coturn marks untracked to one above 49152, and each c
   assert.match(script, /nft flush chain inet "\$TABLE" postrouting/);
   assert.match(script, /"\$port" -le "\$NAT_MAX"/);
 });
+
+test("each host's rules load in a namespace of its own, and every check there fails by name", () => {
+  const step = workflow.slice(workflow.indexOf("- name: The VPN proof's rules load beside the relay's"), workflow.indexOf("- name: The VPN proof's exit translates"));
+  // Both hosts' tables are called citadel_vpn_proof: in one namespace the second replaces the first.
+  assert.match(step, /for id in turn1 turn2; do\n\s+ns="vpn-proof-\$id"/);
+  assert.doesNotMatch(step, /netns add vpn-proof\n/);
+  assert.doesNotMatch(step, /grep -c|\| grep/, "grep exits 1 on no match, which set -e turns into a silent stop");
+  assert.match(step, /exit\) want_tagged=5 want_masq=2 ;; client\) want_tagged=2 want_masq=0/);
+  assert.match(step, /must\(\) \{ "\$@" \|\| \{ echo "::error::failed/);
+});

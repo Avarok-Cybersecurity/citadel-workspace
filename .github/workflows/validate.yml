@@ -4353,23 +4353,42 @@ jobs:
       - name: The VPN proof's rules load beside the relay's
         run: |
           set -euo pipefail
+          # Every command names itself when it fails: a bare `set -e` exit says nothing in the log.
+          must() { "$@" || { echo "::error::failed (exit $?): $*" >&2; exit 1; }; }
           inv="$RUNNER_TEMP/proof-inventory.json"
-          node --input-type=module -e 'import { proofInventory } from "./deploy/turn/test/vpn-proof-fixture.mjs"; console.log(JSON.stringify(proofInventory()))' > "$inv"
-          sudo useradd --system citadel-vpn-proof
-          node deploy/turn/render-vpn-proof.mjs turn1 "$RUNNER_TEMP/proof-turn1" --inventory "$inv" --workspace-server proof.staging.example.net:12349
-          node deploy/turn/render-vpn-proof.mjs turn2 "$RUNNER_TEMP/proof-turn2" --inventory "$inv" --workspace-server proof.staging.example.net:12349 \
-            --targets "$(node --input-type=module -e 'import { TARGETS } from "./deploy/turn/test/vpn-proof-fixture.mjs"; console.log(TARGETS)')"
-          sudo ip netns add vpn-proof
-          sudo ip netns exec vpn-proof nft --file "$RUNNER_TEMP/turn1/nftables.conf"
+          fixture() { must node --input-type=module -e "import * as f from './deploy/turn/test/vpn-proof-fixture.mjs'; console.log($1)"; }
+          fixture 'JSON.stringify(f.proofInventory())' > "$inv"
+          targets="$(fixture f.TARGETS)"
+          getent passwd citadel-vpn-proof >/dev/null || must sudo useradd --system citadel-vpn-proof
+          must node deploy/turn/render-vpn-proof.mjs turn1 "$RUNNER_TEMP/proof-turn1" --inventory "$inv" --workspace-server proof.staging.example.net:12349
+          must node deploy/turn/render-vpn-proof.mjs turn2 "$RUNNER_TEMP/proof-turn2" --inventory "$inv" --workspace-server proof.staging.example.net:12349 \
+            --targets "$targets"
+          # One namespace per host, as on the relays: both hosts' tables share a name, so loading the
+          # client's after the exit's in one namespace replaces the exit's (and its masquerade).
+          trap 'for id in turn1 turn2; do sudo ip netns delete "vpn-proof-$id" 2>/dev/null || true; done' EXIT
+          count() { awk -v p="$1" 'index($0, p) { n++ } END { print n + 0 }' "$2"; }
           for id in turn1 turn2; do
-            sudo ip netns exec vpn-proof nft --file "$RUNNER_TEMP/proof-$id/vpn-proof.nft"
-            sudo ip netns exec vpn-proof nft --file "$RUNNER_TEMP/proof-$id/vpn-proof-turn.nft"
+            ns="vpn-proof-$id" dir="$RUNNER_TEMP/proof-$id"
+            nsnft() { must sudo ip netns exec "$ns" nft "$@"; }
+            must sudo ip netns add "$ns"
+            nsnft --file "$RUNNER_TEMP/turn1/nftables.conf"
+            nsnft --file "$dir/vpn-proof.nft"
+            nsnft --file "$dir/vpn-proof-turn.nft"
+            if [ -e "$dir/vpn-proof-v6-guard.nft" ]; then nsnft --file "$dir/vpn-proof-v6-guard.nft"; fi
+            nsnft -a list table inet turn > "$dir/listed-turn.txt"
+            nsnft list table inet citadel_vpn_proof > "$dir/listed-proof.txt"
+            role="$(sed -n 's/^ROLE=//p' "$dir/vpn-proof.env")"
+            # Counted with awk: a grep count exits 1 at zero, which `set -e` turns into a silent stop.
+            tagged="$(count 'comment "citadel-vpn-proof"' "$dir/listed-turn.txt")"
+            masq="$(count 'masquerade to :10000-48999 fully-random' "$dir/listed-proof.txt")"
+            case "$role" in exit) want_tagged=5 want_masq=2 ;; client) want_tagged=2 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
+            if [ "$tagged" != "$want_tagged" ] || [ "$masq" != "$want_masq" ]; then
+              echo "::error::$id ($role): $tagged tagged accepts in inet turn (want $want_tagged), $masq range masquerades (want $want_masq); as nft lists them:"
+              cat "$dir/listed-turn.txt" "$dir/listed-proof.txt"
+              exit 1
+            fi
+            echo "$id ($role): $tagged tagged accepts in inet turn, $masq range masquerades"
           done
-          sudo ip netns exec vpn-proof nft --file "$RUNNER_TEMP/proof-turn1/vpn-proof-v6-guard.nft"
-          tagged="$(sudo ip netns exec vpn-proof nft -a list table inet turn | grep -c 'comment "citadel-vpn-proof"')"
-          [ "$tagged" = 7 ] || { echo "::error::expected 7 tagged accepts in inet turn, found $tagged"; exit 1; }
-          sudo ip netns exec vpn-proof nft list table inet citadel_vpn_proof | grep -F 'masquerade to :10000-48999 fully-random'
-          sudo ip netns delete vpn-proof
       # §14.2.1 on the wire, in namespaces: a tunnelled client's UDP to a destination port above
       # 49152 leaves the exit translated into the proof's range and its answer comes back, in both
       # families, with coturn's rendered table loaded. Then each fix is taken out in turn and the

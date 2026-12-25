@@ -28,7 +28,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ "$ROLE" = exit ] || fail "$DIR is not an exit's"
 read -r POOL PREFIX NAT_MIN NAT_MAX < <(node --input-type=module -e '
   const { VPN_PROOF: p } = await import(process.argv[1]);
-  console.log(p.v4Pool, p.v6Prefix, p.natMin, p.natMax);' "$HERE/../../limits.mjs")
+  console.log(p.v4Pool, p.v6Prefix, p.natMin, p.natMax);' "$HERE/../../limits.mjs") || fail "could not read the proof's pool, prefix and port range from limits.mjs"
 [[ "$POOL" =~ ^([0-9]+\.[0-9]+\.[0-9]+\.)0/24$ ]] || fail "the pool $POOL is not a /24"
 NET4="${BASH_REMATCH[1]}"
 [[ "$PREFIX" =~ ^([0-9a-f:]+::)/64$ ]] || fail "the prefix $PREFIX is not a /64 ending in ::"
