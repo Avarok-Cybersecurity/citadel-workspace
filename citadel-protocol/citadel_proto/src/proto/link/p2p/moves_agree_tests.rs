@@ -143,21 +143,25 @@ fn the_ipv6_legs_leave_the_older_legs_wire_form_alone() {
     }
 }
 
-/// A pair whose IPv4 NATs cannot be punched punches IPv6 alone, held or not; otherwise a hold
-/// narrows a punch of both to IPv4. Control: drop the `ipv4_closed` arm of `of_pair` and the
-/// first assertion fails.
+/// A pair whose IPv4 NATs cannot be punched punches IPv6 alone, and nothing while IPv6 is held:
+/// its direct stage ends at once. Otherwise a hold narrows a punch of both to IPv4. Control: drop
+/// the `if held => None` arm of `of_pair` and the second assertion fails.
 #[test]
 fn a_direct_punch_follows_the_pair_s_verdict_and_hold() {
     use crate::proto::peer::p2p_move_ipv6::Ipv6Moves;
     let closed = Ipv6Moves::default();
     closed.set_plan(true, false, true);
-    assert_eq!(Families::Both.of_pair(&closed), Families::Ipv6Only);
+    assert_eq!(Families::Both.of_pair(&closed), Some(Families::Ipv6Only));
     closed.publish_hold(true);
-    assert_eq!(Families::Both.of_pair(&closed), Families::Ipv6Only);
+    assert_eq!(
+        Families::Both.of_pair(&closed),
+        None,
+        "punched the held family"
+    );
     let open = Ipv6Moves::default();
     open.set_plan(true, true, true);
-    assert_eq!(Families::Both.of_pair(&open), Families::Both);
+    assert_eq!(Families::Both.of_pair(&open), Some(Families::Both));
     open.publish_hold(true);
-    assert_eq!(Families::Both.of_pair(&open), Families::Ipv4Only);
-    assert_eq!(Families::Ipv6Only.of_pair(&open), Families::Ipv6Only);
+    assert_eq!(Families::Both.of_pair(&open), Some(Families::Ipv4Only));
+    assert_eq!(Families::Ipv6Only.of_pair(&open), Some(Families::Ipv6Only));
 }
