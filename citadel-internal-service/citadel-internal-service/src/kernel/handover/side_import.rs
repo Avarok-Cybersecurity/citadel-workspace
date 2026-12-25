@@ -90,15 +90,14 @@ impl HandoverSide {
         let lease = self.lease_after(manifest.lease, incoming.lease, intent, now_ms)?;
         let adds = self.me == LeaseHolder::InstalledAgent;
         let stored = self.stored().await?;
-        let unread = match adds {
-            true => self.held_unread(&incoming.records, &stored).await?,
-            false => BTreeSet::new(),
-        };
-        let shown = self.shown(reach, &incoming.records, &stored, &unread);
-        manifest.note_own_changes(self.me, &stored);
+        let known = self
+            .known(&manifest, &incoming.records, &stored, reach)
+            .await?;
+        let shown = &known.shown;
+        self.note_own_changes(&mut manifest, &stored);
         let mut written = match adds {
             true => {
-                self.add_keys(&mut manifest, &incoming.records, &shown)
+                self.add_keys(&mut manifest, &incoming.records, shown)
                     .await?
             }
             false => Vec::new(),
@@ -106,15 +105,14 @@ impl HandoverSide {
         let mut newer = manifest.newer(&incoming.records, &stored);
         newer.sort_by_key(|record| record.key);
         let chosen = match adds {
-            true => self.choose(&manifest, &stored, &newer, &shown, &unread, now_ms)?,
+            true => self.choose(&manifest, &stored, &newer, &known, now_ms)?,
             false => following(&manifest, &incoming.records, &stored, newer)?,
         };
-        self.keep_superseded(&manifest, &incoming, mirror, &shown)
+        self.keep_superseded(&manifest, &incoming, mirror, shown)
             .await?;
-        self.keep_unsent(&chosen, &shown).await?;
-        for record in &chosen.keep {
-            manifest.forget(record.key);
-        }
+        self.keep_unsent(&chosen, shown).await?;
+        let kept = chosen.keep.iter();
+        kept.for_each(|one| manifest.forget(one.key));
         let total = chosen.write.len();
         let (mut unwritten, mut kept_own) = (Vec::new(), chosen.unreadable);
         for record in &chosen.write {
@@ -155,6 +153,10 @@ impl HandoverSide {
             self.may_be_behind().await?;
         }
         manifest.lease = Some(lease);
+        manifest.ended_under(lease, &known.wrote, &stored);
+        if !chosen.keep.is_empty() {
+            self.note_own_changes(&mut manifest, &self.stored().await?);
+        }
         if mirror {
             let copy = Copy {
                 from_the_writer: lease.holder != self.me,

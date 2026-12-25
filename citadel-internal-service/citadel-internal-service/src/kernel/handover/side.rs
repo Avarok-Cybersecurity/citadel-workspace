@@ -134,14 +134,15 @@ impl HandoverSide {
         for port in &self.ports {
             left_out.extend(port.unreadable());
         }
+        // Every account that is here in any state: what is of all of them is lent with all shown.
+        let running = self.ports.iter().flat_map(|port| port.signed_in());
+        let held: BTreeSet<u64> = accounts_among(&stored)
+            .chain(left_out.iter().copied())
+            .chain(running)
+            .collect();
         stored.retain(|key, _| account_of(*key).is_none_or(|cid| !left_out.contains(&cid)));
-        let held: BTreeSet<u64> = accounts_among(&stored).collect();
         let lost = |key: AccountRecordKey| {
-            account_of(key).is_some_and(|cid| left_out.contains(&cid))
-                || self
-                    .ports
-                    .iter()
-                    .any(|port| port.owns(key) && port.absent_but_not_removed(key))
+            account_of(key).is_some_and(|cid| left_out.contains(&cid)) || self.lost(key)
         };
         let records =
             manifest
@@ -159,7 +160,8 @@ impl HandoverSide {
         if handed && manifest.lease.is_some_and(|held| held.holder == self.me) {
             self.may_be_behind().await?;
         }
-        let (records, not_proved) = narrowed(records, &held, reach)?;
+        let (records, mut not_proved) = narrowed(records, &held, reach)?;
+        not_proved.retain(|cid| !left_out.contains(cid));
         Ok(Given {
             records: AccountRecords {
                 lease: manifest.lease,

@@ -46,6 +46,8 @@ pub(crate) struct AccountsPort<R: Ratchet> {
     pub roots: Arc<RootsPort>,
     /// The accounts the last read of the store could not read (unreadable.rs).
     pub unreadable: parking_lot::Mutex<BTreeSet<u64>>,
+    /// The accounts whose own version stays here, each already named in the log for it.
+    pub said: parking_lot::Mutex<BTreeSet<u64>>,
     /// Where another version of an account is kept; a browser keeps none.
     pub set_by: Option<Arc<SetBy>>,
     /// What is remembered of each account beside its record; by the installed agent only.
@@ -103,7 +105,10 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             return None;
         };
         match RootsInRecord::<R>::read(cid, bytes.to_vec()) {
-            Ok(incoming) => self.roots.keeps_own(cid, &incoming.entries).await,
+            Ok(incoming) => match self.roots.keeps_own(cid, &incoming.entries).await {
+                Some(why) => Some(why),
+                None => self.keeps_what_only_it_has(cid, &incoming).await,
+            },
             Err((_, why)) => Some(format!("the incoming record does not read: {why}")),
         }
     }

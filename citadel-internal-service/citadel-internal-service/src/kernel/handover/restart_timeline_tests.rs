@@ -6,7 +6,6 @@
 //! inside an account is kept by `adopt_account_record` on its own
 //! (citadel_user/tests/an_adopted_record_keeps_the_peers_the_store_holds.rs).
 
-use crate::kernel::handover::ports::RecordPort;
 use crate::kernel::handover::side::tests::{held, put, side, MapPort, ALICE, TTL};
 use crate::kernel::handover::side::HandoverSide;
 use citadel_internal_service_types::AccountRecordKey;
@@ -37,7 +36,7 @@ async fn weeks_ago() -> ((HandoverSide, Arc<MapPort>), (HandoverSide, Arc<MapPor
 /// The agent stops and starts: its sessions are in memory alone, so none comes back with it
 /// (`restart_tests.rs` has the same with a port that says so).
 async fn restarts(agent: &HandoverSide, store: &MapPort) {
-    let _gone = store.write(SESSION, None).await.unwrap();
+    store.loses(SESSION);
     agent.restarted(BACK).await.unwrap();
 }
 

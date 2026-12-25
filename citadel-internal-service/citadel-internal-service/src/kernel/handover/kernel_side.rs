@@ -43,6 +43,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 conversations: Some(self.conversations.clone()),
                 roots: roots.clone(),
                 unreadable: Default::default(),
+                said: Default::default(),
                 set_by: Some(self.set_by.clone()),
                 known: Some(self.known_accounts.clone()),
             }),

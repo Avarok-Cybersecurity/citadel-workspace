@@ -44,13 +44,15 @@ pub(crate) struct Here<'a> {
     pub unreadable: &'a BTreeSet<u64>,
     /// The accounts the asker has shown it has: before, or by the records themselves.
     pub shown: &'a BTreeSet<u64>,
+    /// What it changed or ended since any copy was made (side_take.rs `wrote_since`).
+    pub wrote: &'a BTreeSet<AccountRecordKey>,
     pub lease: Option<WriterLease>,
     pub now_ms: u64,
 }
 
 impl Here<'_> {
     /// Whether another agent may have gone on with the accounts: this one's lease ran out, or it
-    /// followed another's.
+    /// followed another's. What this one wrote after that all the same is in `wrote`.
     fn stopped_writing(&self) -> bool {
         self.lease.is_some_and(|held| {
             held.holder != citadel_internal_service_types::LeaseHolder::InstalledAgent
@@ -82,12 +84,14 @@ pub(crate) struct Taking {
     pub unreadable: Vec<u64>,
 }
 
-/// `newer`: the incoming records newer than this agent's, in import order. `same`: whether two
-/// records are of the same account at the same server, signed in to the same way.
+/// Whether two records are of the same account at the same server, signed in to the same way.
+type Same<'a> = dyn Fn(u64, &[u8], &[u8]) -> Result<bool, Refusal> + 'a;
+
+/// `newer`: the incoming records newer than this agent's, in import order.
 pub(crate) fn taking(
     here: &Here,
     newer: &[&AccountRecord],
-    same: &dyn Fn(u64, &[u8], &[u8]) -> Result<bool, Refusal>,
+    same: &Same,
 ) -> Result<Taking, Refused> {
     let mut taking = Taking::default();
     let mut taken = BTreeSet::new();
@@ -118,10 +122,11 @@ pub(crate) fn taking(
             // session back, which nobody judges.
             AccountRecordKey::KeptSession { cid } => {
                 let judged = theirs.is_some() || here.shown.contains(&cid);
-                taken.contains(&cid) || here.has(cid) && own.is_none() && judged
+                let ended = own.is_none() && here.wrote.contains(&record.key);
+                !ended && (taken.contains(&cid) || here.has(cid) && own.is_none() && judged)
             }
             AccountRecordKey::Identity => takes_identity(own, theirs)? && here.all_shown(),
-            AccountRecordKey::PageValues => here.all_shown(),
+            AccountRecordKey::PageValues => here.all_shown() && !here.wrote.contains(&record.key),
             // Added before anything is compared (side_import.rs `add_keys`).
             AccountRecordKey::RevfsVault | AccountRecordKey::FileKeys => continue,
             AccountRecordKey::PeerPins | AccountRecordKey::DeviceStandings => {
@@ -141,26 +146,24 @@ pub(crate) fn taking(
         };
         match take {
             true => taking.write.push((*record).clone()),
+            // Its end is what the next copy says.
+            false if own.is_none() && here.wrote.contains(&record.key) => {}
             false => taking.keep.push((*record).clone()),
         }
     }
     Ok(taking)
 }
 
-fn may_take(
-    here: &Here,
-    cid: u64,
-    theirs: Option<&[u8]>,
-    same: &dyn Fn(u64, &[u8], &[u8]) -> Result<bool, Refusal>,
-) -> Result<bool, Refused> {
+fn may_take(here: &Here, cid: u64, theirs: Option<&[u8]>, same: &Same) -> Result<bool, Refused> {
     let Some(theirs) = theirs else {
         return Ok(false);
     };
     if here.unreadable.contains(&cid) {
         return Ok(false);
     }
+    let wrote = here.wrote.contains(&AccountRecordKey::Account { cid });
     let Some(own) = here.stored.get(&AccountRecordKey::Account { cid }) else {
-        return Ok(true);
+        return Ok(!wrote);
     };
     if own == theirs {
         return Ok(true);
@@ -170,7 +173,7 @@ fn may_take(
     }
     // Refused whole rather than passed over: the other record may be the only one with that key.
     match same(cid, own, theirs)? {
-        true => Ok(true),
+        true => Ok(!wrote),
         false => Err(Refused::about(
             HandoverRefusalDetail::AccountDiffers,
             format!("account {cid} here has another signing key, server or sign-in"),

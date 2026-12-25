@@ -3,12 +3,13 @@
 //! newer. Pure; the manifest is kept as JSON beside the records (`store.rs`).
 
 use super::lease::writing_generation;
+use super::ports::Stored;
 use citadel_internal_service_types::{
     AccountRecord, AccountRecordKey, LeaseHolder, RecordGeneration, WriterLease,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A record's digest, `None` for a removal.
 pub(crate) type RecordDigest = Option<[u8; 32]>;
@@ -48,17 +49,9 @@ impl Manifest {
     /// Every record as stored now, each with its generation. A record that changed (or
     /// appeared, or went) since it was stamped is stamped anew when `me` is the writer, and
     /// refused when it is not. A removal is kept as a stamp with no digest, so it is exported.
-    pub(crate) fn stamp(
-        &mut self,
-        me: LeaseHolder,
-        stored: BTreeMap<AccountRecordKey, Vec<u8>>,
-    ) -> Result<Vec<AccountRecord>, TwoWriters> {
-        self.stamp_for_export(me, stored, &|_key| false)
-    }
-
-    /// `stamp`, except that a kept session `lost` says a restart took (held in memory, never ended
-    /// in this process) keeps its stamp and is left out: the other agent's copy is the only one,
-    /// and it is what gives the session back. Mirrors `note_own_changes` on the import side.
+    /// One `lost` names (a kept session a restart took, held in memory and never ended in this
+    /// process; an account left out) keeps its stamp and is left out: the other agent's copy is
+    /// what gives it back. Mirrors `note_own_changes` on the import side.
     pub(crate) fn stamp_for_export(
         &mut self,
         me: LeaseHolder,
@@ -78,7 +71,7 @@ impl Manifest {
         });
         let keys: Vec<AccountRecordKey> = stamps.keys().chain(stored.keys()).copied().collect();
         let mut records = Vec::new();
-        for key in keys.into_iter().collect::<std::collections::BTreeSet<_>>() {
+        for key in keys.into_iter().collect::<BTreeSet<_>>() {
             let bytes = stored.get(&key);
             let now = digest(bytes.map(Vec::as_slice));
             let generation = match stamps.get(&key) {
@@ -115,17 +108,19 @@ impl Manifest {
     /// records are weighed against it: unstamped, a change would pass for as old as the record it
     /// replaced. A kept session that is gone stays as it was stamped, since the installed agent
     /// has those in memory alone and is given them again (`newer`); so does a vault it no longer
-    /// sends, whose stamp says that it left (`has`).
+    /// sends, whose stamp says that it left (`has`), and what `lost` says did not end, such as an
+    /// account that does not read now: stamped as gone, the next copy would remove it elsewhere.
     pub(crate) fn note_own_changes(
         &mut self,
         me: LeaseHolder,
         stored: &BTreeMap<AccountRecordKey, Vec<u8>>,
+        lost: &dyn Fn(AccountRecordKey) -> bool,
     ) {
         if !self.lease.is_some_and(|held| held.holder == me) {
             return;
         }
         let before = self.stamps();
-        if self.stamp(me, stored.clone()).is_err() {
+        if self.stamp_for_export(me, stored.clone(), lost).is_err() {
             return;
         }
         let mut stamps = self.stamps();
@@ -150,6 +145,34 @@ impl Manifest {
             });
         }
         self.set_stamps(stamps);
+    }
+
+    /// The records that are not as they were stamped, those that are gone among them.
+    pub(super) fn changed(&self, stored: &Stored) -> BTreeSet<AccountRecordKey> {
+        let stamps = self.stamps();
+        let keys = stamps.keys().chain(stored.keys()).copied();
+        keys.filter(|key| {
+            let stamped = stamps.get(key).and_then(|stamp| stamp.digest);
+            stamped != digest(stored.get(key).map(Vec::as_slice))
+        })
+        .collect()
+    }
+
+    /// What of `wrote` ended here ended under `lease`: after anything a browser did with its copy
+    /// before the lease was taken, and before anything it does later.
+    pub(super) fn ended_under(
+        &mut self,
+        lease: WriterLease,
+        wrote: &BTreeSet<AccountRecordKey>,
+        stored: &Stored,
+    ) {
+        let generation = RecordGeneration {
+            lease: lease.generation,
+            seq: 0,
+        };
+        for key in wrote.iter().filter(|key| !stored.contains_key(key)) {
+            self.written(*key, generation, None);
+        }
     }
 
     /// `key` was sent or received since it was last forgotten.

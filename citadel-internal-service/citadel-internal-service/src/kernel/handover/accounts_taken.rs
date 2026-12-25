@@ -10,11 +10,12 @@ use super::roots_in_record::RootsInRecord;
 use super::servers_word::{keep_own_word, Web};
 use super::set_by::Version;
 use super::takeover::{NO_PEER, VALUES};
+use super::unsent_superseded::{missing, outbound};
 use super::Refusal;
 use crate::kernel::conversations::window_inbox::WINDOW_INBOX_LIMITS;
 use crate::kernel::ilm::rising::exclusive;
 use crate::kernel::server_host;
-use citadel_internal_service_types::AccountRecordKey;
+use citadel_internal_service_types::{AccountRecordKey, LeaseHolder};
 use citadel_sdk::logging::{error, info, warn};
 use citadel_sdk::prelude::Ratchet;
 
@@ -44,6 +45,52 @@ impl<R: Ratchet> AccountsPort<R> {
             }
         }
         Ok(())
+    }
+
+    /// Why a browser keeps an account it signed in to by itself, under a signing key of its own: it
+    /// has something the installed agent's copy does not, and that agent takes nothing of an
+    /// account with another key. Named in the log once.
+    pub(super) async fn keeps_what_only_it_has(
+        &self,
+        cid: u64,
+        incoming: &RootsInRecord<R>,
+    ) -> Option<String> {
+        if self.me == LeaseHolder::InstalledAgent {
+            return None;
+        }
+        let why = match self.only_here(cid, incoming).await {
+            Ok(false) => {
+                let _said = self.said.lock().remove(&cid);
+                return None;
+            }
+            Ok(true) => "it was signed in to here by itself, and has something the installed agent's copy does not".to_string(),
+            Err((_, why)) => format!("it could not be compared: {why}"),
+        };
+        if self.said.lock().insert(cid) {
+            warn!(target: "citadel", "[HANDOVER] this browser keeps its own version of account {cid}: {why}");
+        }
+        Some(why)
+    }
+
+    async fn only_here(&self, cid: u64, incoming: &RootsInRecord<R>) -> Result<bool, Refusal> {
+        let own = self.backend.stored_account_record(cid).await;
+        let Some(own) = own.map_err(store_error)? else {
+            return Ok(false);
+        };
+        let own = RootsInRecord::<R>::read(cid, own)?;
+        if own.known().key == incoming.known().key {
+            return Ok(false);
+        }
+        let (here, theirs) = (own.values(), incoming.values());
+        let found = merged(cid, &here, &theirs);
+        let frames = waiting(&theirs)?;
+        let unsent = missing(cid, outbound(cid, &here), &outbound(cid, &theirs));
+        Ok(!found.add.is_empty()
+            || !found.left.is_empty()
+            || !unsent.is_empty()
+            || waiting(&here)?
+                .iter()
+                .any(|(_, frame)| !frames.iter().any(|(_, theirs)| theirs == frame)))
     }
 
     /// Remembers what each account here says of itself (known_accounts.rs).

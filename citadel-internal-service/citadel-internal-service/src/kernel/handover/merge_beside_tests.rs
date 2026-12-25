@@ -67,6 +67,7 @@ async fn what_was_written_here_since_stays_when_the_browsers_version_is_taken() 
     let (installed, browser) = both().await;
     ordinary(&installed, 9).await;
     ordinary(&browser, 1).await;
+    installed.side.restarted(LATER).await.unwrap();
     let _lease = browser.side.claim(LATER, TTL).await.unwrap();
     let taken = installed
         .takes(given(&browser, LATER + 1).await, LATER + 1)

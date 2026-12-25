@@ -81,6 +81,7 @@ impl Standby {
                     conversations: None,
                     roots: roots.clone(),
                     unreadable: Default::default(),
+                    said: Default::default(),
                     set_by: None,
                     known: None,
                 }),

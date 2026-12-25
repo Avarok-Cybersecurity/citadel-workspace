@@ -7,7 +7,8 @@ use super::reach::{only_keys, Reach};
 use super::side::{accounts_among, HandoverSide};
 use super::take_rules::{taking, Here, Refused, Taking};
 use super::Refusal;
-use citadel_internal_service_types::{AccountRecord, AccountRecordKey};
+use citadel_internal_service_types::{AccountRecord, AccountRecordKey, LeaseHolder};
+use citadel_sdk::logging::warn;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -20,16 +21,74 @@ fn always_added(key: AccountRecordKey) -> bool {
     )
 }
 
+/// What this agent knows of the accounts in an import before it writes any (take_rules.rs `Here`).
+pub(super) struct Known {
+    unread: BTreeSet<u64>,
+    pub(super) shown: BTreeSet<u64>,
+    pub(super) wrote: BTreeSet<AccountRecordKey>,
+}
+
 impl HandoverSide {
+    pub(super) async fn known(
+        &self,
+        manifest: &Manifest,
+        records: &[AccountRecord],
+        stored: &Stored,
+        reach: &Reach,
+    ) -> Result<Known, Refusal> {
+        let unread = match self.me {
+            LeaseHolder::InstalledAgent => self.held_unread(records, stored).await?,
+            LeaseHolder::InPageAgent => BTreeSet::new(),
+        };
+        let wrote = self.wrote_since(manifest, stored);
+        let shown = self.shown(reach, records, stored, &unread, &wrote);
+        Ok(Known {
+            unread,
+            shown,
+            wrote,
+        })
+    }
+
+    /// `key` is not here, and did not end here.
+    pub(super) fn lost(&self, key: AccountRecordKey) -> bool {
+        let mut owners = self.ports.iter().filter(|port| port.owns(key));
+        owners.any(|port| port.absent_but_not_removed(key))
+    }
+
+    pub(super) fn note_own_changes(&self, manifest: &mut Manifest, stored: &Stored) {
+        manifest.note_own_changes(self.me, stored, &|key| self.lost(key));
+    }
+
+    /// What this agent changed or ended itself since it was last sent, received or stamped: no copy
+    /// a browser goes on from has it. Of the records that take each other's place.
+    fn wrote_since(&self, manifest: &Manifest, stored: &Stored) -> BTreeSet<AccountRecordKey> {
+        let mine = manifest.lease.is_some_and(|held| held.holder == self.me);
+        if !mine || self.me != LeaseHolder::InstalledAgent {
+            return BTreeSet::new();
+        }
+        let mut wrote = manifest.changed(stored);
+        wrote.retain(|key| {
+            let replaced = matches!(
+                key,
+                AccountRecordKey::Account { .. }
+                    | AccountRecordKey::KeptSession { .. }
+                    | AccountRecordKey::PageValues
+            );
+            replaced && (stored.contains_key(key) || !self.lost(*key))
+        });
+        wrote
+    }
+
     /// The accounts the records come from someone who has: `reach` has them, the record here is the
     /// same or has the same signing key, which only a copy of the account holds, or there is none
     /// here and nothing says it is another's (recognised.rs).
-    pub(super) fn shown(
+    fn shown(
         &self,
         reach: &Reach,
         records: &[AccountRecord],
         stored: &Stored,
         unreadable: &BTreeSet<u64>,
+        wrote: &BTreeSet<AccountRecordKey>,
     ) -> BTreeSet<u64> {
         let held = accounts_among(stored).chain(unreadable.iter().copied());
         let mut shown: BTreeSet<u64> = held.filter(|cid| reach.has(*cid)).collect();
@@ -40,7 +99,7 @@ impl HandoverSide {
             };
             let same = match (stored.get(&record.key), self.port(record.key)) {
                 (Some(own), Some(port)) => own == theirs || port.same_key(own, theirs),
-                (None, _) => !unreadable.contains(&cid),
+                (None, _) => !unreadable.contains(&cid) && !wrote.contains(&record.key),
                 (Some(_), None) => false,
             };
             if same {
@@ -99,14 +158,14 @@ impl HandoverSide {
         manifest: &Manifest,
         stored: &Stored,
         newer: &[&AccountRecord],
-        shown: &BTreeSet<u64>,
-        unreadable: &BTreeSet<u64>,
+        known: &Known,
         now_ms: u64,
     ) -> Result<Taking, Refused> {
         let here = Here {
             stored,
-            unreadable,
-            shown,
+            unreadable: &known.unread,
+            shown: &known.shown,
+            wrote: &known.wrote,
             lease: manifest.lease,
             now_ms,
         };
@@ -137,6 +196,8 @@ impl HandoverSide {
             if shown.contains(&cid) && !chosen.unreadable.contains(&cid) {
                 port.superseded(record.key, bytes.clone()).await?;
                 port.passed_over(record.key, bytes).await?;
+            } else if !chosen.unreadable.contains(&cid) {
+                warn!(target: "citadel", "[HANDOVER] account {cid}: the browser's version has another signing key and is not taken. Both stay as they are");
             }
         }
         Ok(())

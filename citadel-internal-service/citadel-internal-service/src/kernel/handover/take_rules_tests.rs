@@ -36,6 +36,7 @@ fn choose(
         stored: &stored,
         unreadable: &BTreeSet::new(),
         shown: &BTreeSet::from([HELD]),
+        wrote: &BTreeSet::new(),
         lease,
         now_ms: NOW,
     };
@@ -120,6 +121,7 @@ fn an_account_that_cannot_be_read_here_is_kept_and_named() {
         stored: &Stored::new(),
         unreadable: &BTreeSet::from([HELD]),
         shown: &BTreeSet::new(),
+        wrote: &BTreeSet::new(),
         lease: lease(InstalledAgent, NOW),
         now_ms: NOW,
     };
@@ -135,6 +137,7 @@ fn choose_unshown(records: &[AccountRecord]) -> (Vec<AccountRecordKey>, Vec<Acco
         stored: &Stored::from([(Account { cid: HELD }, b"own".to_vec())]),
         unreadable: &BTreeSet::new(),
         shown: &BTreeSet::new(),
+        wrote: &BTreeSet::new(),
         lease: lease(InstalledAgent, NOW + 1),
         now_ms: NOW,
     };
@@ -185,6 +188,7 @@ mod identity {
             stored: &stored,
             unreadable: &BTreeSet::new(),
             shown: &BTreeSet::from([HELD]),
+            wrote: &BTreeSet::new(),
             lease: None,
             now_ms: NOW,
         };

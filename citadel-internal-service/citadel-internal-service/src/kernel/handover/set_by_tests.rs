@@ -151,6 +151,7 @@ async fn the_record_another_replaced_stays_until_the_account_signed_in() {
     for now in [LATER, 3 * LATER] {
         let _lease = browser.side.claim(now, TTL).await.unwrap();
         writes(&browser, &format!("in the browser at {now}")).await;
+        installed.side.restarted(now).await.unwrap();
         let records = given(&browser, now + 1).await;
         let taken = installed.takes(records, now + 1).await;
         assert!(taken.written.contains(&KEY));

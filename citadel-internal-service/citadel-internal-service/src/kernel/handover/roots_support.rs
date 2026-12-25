@@ -93,7 +93,12 @@ pub(super) struct Agent {
 }
 
 pub(super) async fn agent(me: LeaseHolder) -> Agent {
-    let manager = AccountManager::<R, R>::new(BackendType::InMemory, None, None, None)
+    agent_over(me, BackendType::InMemory).await
+}
+
+/// An agent whose accounts are the ones in `store`.
+pub(super) async fn agent_over(me: LeaseHolder, store: BackendType) -> Agent {
+    let manager = AccountManager::<R, R>::new(store, None, None, None)
         .await
         .unwrap();
     let accounts = manager.get_persistence_handler().clone();
@@ -124,6 +129,7 @@ pub(super) async fn agent(me: LeaseHolder) -> Agent {
                 conversations: None,
                 roots: roots.clone(),
                 unreadable: Default::default(),
+                said: Default::default(),
                 set_by: (me == LeaseHolder::InstalledAgent).then(|| set_by.clone()),
                 known: (me == LeaseHolder::InstalledAgent).then(|| known.clone()),
             }),

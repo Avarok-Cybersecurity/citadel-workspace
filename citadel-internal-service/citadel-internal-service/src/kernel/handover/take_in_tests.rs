@@ -210,5 +210,11 @@ async fn what_is_lent_grows_with_what_is_shown_and_nothing_goes_missing() {
 #[path = "several_accounts_tests.rs"]
 mod several_accounts;
 
+#[path = "own_key_tests.rs"]
+mod own_key;
+
+#[path = "ran_on_tests.rs"]
+mod ran_on;
+
 #[path = "standing_kept_tests.rs"]
 mod standing_kept;

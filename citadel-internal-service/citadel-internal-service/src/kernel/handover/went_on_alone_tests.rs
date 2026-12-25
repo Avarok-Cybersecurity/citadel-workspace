@@ -118,7 +118,7 @@ async fn a_session_the_agent_lost_in_a_restart_is_given_to_it_again() {
     let handed = browser.export(None, 2_000).await.unwrap();
     agent.import(handed.clone(), TAKE, 2_000).await.unwrap();
 
-    agent_store.write(session, None).await.unwrap();
+    agent_store.loses(session);
     let (_, written) = agent.import(handed, TAKE, 3_000).await.unwrap();
     assert_eq!(written, vec![session]);
 }

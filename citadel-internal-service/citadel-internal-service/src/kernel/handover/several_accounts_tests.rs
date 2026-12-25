@@ -68,7 +68,7 @@ async fn what_shows_two_accounts_leaves_the_third_as_it_is_on_both_sides() {
     assert!(!installed.opens_files_of(BOB, 9).await);
 }
 
-async fn queues(agent: &Agent, id: u64, text: &[u8]) {
+pub(super) async fn queues(agent: &Agent, id: u64, text: &[u8]) {
     let (key, row) = said(id, text);
     let put = agent
         .accounts
@@ -76,7 +76,7 @@ async fn queues(agent: &Agent, id: u64, text: &[u8]) {
     let _none = put.await.unwrap();
 }
 
-async fn queued(agent: &Agent) -> Vec<Vec<u8>> {
+pub(super) async fn queued(agent: &Agent) -> Vec<Vec<u8>> {
     let values = agent
         .accounts
         .get_byte_map_values_by_key(ALICE, NO_PEER, VALUES);
@@ -93,8 +93,9 @@ async fn what_both_still_had_to_send_is_sent_whichever_record_is_kept() {
         queues(&installed, 1, b"from the agent").await;
         queues(&browser, 1, b"from the browser").await;
         let given = browser.went_on(ALICE).await;
-        if agent_runs {
-            let _renewed = installed.lend(LAPSED).await.unwrap();
+        match agent_runs {
+            true => drop(installed.lend(LAPSED).await.unwrap()),
+            false => installed.side.restarted(LAPSED + 1).await.unwrap(),
         }
         let taken = installed.takes(given, LAPSED + 2).await;
         assert_eq!(taken.written.contains(&KEY), !agent_runs);
