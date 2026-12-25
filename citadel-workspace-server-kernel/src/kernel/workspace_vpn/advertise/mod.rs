@@ -103,6 +103,8 @@ pub fn member_hello(
     let body = VpnHelloBody {
         offer: own.cloned(),
         advertised: list.cloned(),
+        asks: None,
+        verdicts: None,
     };
     let roles = VpnRoles {
         relay: false,

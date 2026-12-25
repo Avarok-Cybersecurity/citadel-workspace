@@ -85,6 +85,8 @@ impl Says {
         let body = VpnHelloBody {
             offer: offer.cloned(),
             advertised: None,
+            asks: None,
+            verdicts: None,
         };
         hello.with_body(SettingId::VPN, body.encode())
     }

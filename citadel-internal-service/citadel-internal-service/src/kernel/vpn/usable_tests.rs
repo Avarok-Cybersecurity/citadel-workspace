@@ -53,6 +53,8 @@ fn hello(server: bool, offer: Option<ServerOffer>) -> Hello {
     let body = VpnHelloBody {
         offer,
         advertised: None,
+        asks: None,
+        verdicts: None,
     };
     Hello::new(1, Vec::new())
         .with_vpn_roles(roles)

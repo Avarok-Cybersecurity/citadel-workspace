@@ -73,6 +73,13 @@ impl ServerOffer {
 pub struct VpnHelloBody {
     pub offer: Option<ServerOffer>,
     pub advertised: Option<SignedAdvertisedList>,
+    /// A member's exit to its workspace server only: the accounts asking to be its peers
+    /// (07 §7.10). Never in a `Hello` to a peer.
+    #[serde(default, deserialize_with = "crate::member_query::appended")]
+    pub asks: Option<Vec<u64>>,
+    /// The workspace server to a node that asked: its verdicts.
+    #[serde(default, deserialize_with = "crate::member_query::appended")]
+    pub verdicts: Option<crate::member_query::Verdicts>,
 }
 
 impl VpnHelloBody {
@@ -113,6 +120,8 @@ mod tests {
         let body = VpnHelloBody {
             offer: Some(sample_offer()),
             advertised: None,
+            asks: None,
+            verdicts: None,
         };
         assert_eq!(VpnHelloBody::decode(&body.encode()), Ok(body));
         assert!(VpnHelloBody::decode(&[0xff; 7]).is_err());
