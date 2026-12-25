@@ -29,10 +29,11 @@ vi.mock('@/lib/websocket-service', async () => {
   return {
     websocketService: {
       // As the one sender of a claim does (websocket/session-management.ts): a refusal passes `joinHeld`.
-      claimSession: async (cid: bigint): Promise<void> => {
-        if (!h.held) return;
+      claimSession: async (cid: bigint): Promise<{ success: boolean; joinedWithToken?: boolean }> => {
+        if (!h.held) return { success: true };
         const { joinHeld } = await import('../held-session');
         await joinHeld(cid, new Error(`Session ${cid} is held: it is joined with its token or by signing in (not orphaned)`));
+        return { success: true, joinedWithToken: true };
       },
       sendRequest: async (request: Record<string, unknown>): Promise<void> => {
         const body: { request_id: string; management_command: Command } = request.ConnectionManagement as { request_id: string; management_command: Command };
@@ -63,6 +64,16 @@ describe('a held session that no connection has', () => {
     await rememberJoin(browserJoinTokens, 7n, Uint8Array.from(TOKEN));
     expect(await claimSessionForThisTab(7n)).toEqual({ status: 'claimed' });
     expect(h.commands[0]).toEqual({ AttachSession: { session_cid: 7n, proof: { Token: TOKEN }, security_key: false } });
+  });
+
+  // The agent keeps a few tokens per session, oldest out: a load that asked for one each time
+  // would push out the token another browser, with a store of its own, comes back with.
+  it('asks for no further token, however often the page loads', async () => {
+    await rememberJoin(browserJoinTokens, 7n, Uint8Array.from(TOKEN));
+    for (let load: number = 0; load < 9; load++) expect(await claimSessionForThisTab(7n)).toEqual({ status: 'claimed' });
+    await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 20); });
+    expect(h.commands.filter((command: Command): boolean => 'HoldSession' in command)).toEqual([]);
+    expect(h.commands).toHaveLength(9);
   });
 
   it('is offered for sign-in to a browser that kept no token, and nothing is sent', async () => {

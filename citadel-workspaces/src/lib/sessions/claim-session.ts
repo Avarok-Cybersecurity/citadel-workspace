@@ -96,9 +96,11 @@ async function holdClaimed(cid: bigint): Promise<void> {
  */
 export async function claimSessionForThisTab(cid: bigint): Promise<ClaimOutcome> {
   try {
-    await websocketService.claimSession(cid, true);
+    const claim: { joinedWithToken?: boolean } = (await websocketService.claimSession(cid, true)) as { joinedWithToken?: boolean };
     debugLog('ClaimSession', `Claimed ${cid} (was orphaned)`);
-    const _holding: Promise<void> = holdClaimed(cid);
+    // A session that came by its token is held already, and the token is still good: asking for
+    // another at every load would push out the tokens other browsers kept.
+    if (!claim?.joinedWithToken) { const _holding: Promise<void> = holdClaimed(cid); }
     return { status: 'claimed' };
   } catch (error: unknown) {
     if (isHeldForItsToken(error)) {
