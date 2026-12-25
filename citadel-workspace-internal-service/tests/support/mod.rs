@@ -83,13 +83,14 @@ pub fn without_stun(args: Vec<String>) -> Vec<String> {
 }
 
 /// The settings CI exports for its stack; a test that runs the binary decides them itself.
-const AGENT_ENV: [&str; 6] = [
+const AGENT_ENV: [&str; 7] = [
     "INTERNAL_SERVICE_ALLOWED_ORIGINS",
     "INTERNAL_SERVICE_STUN_SERVERS",
     "INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS",
     "INTERNAL_SERVICE_DIRECT_PATH",
     "INTERNAL_SERVICE_TENANT_HOST_SUFFIX",
     "INTERNAL_SERVICE_WEBTRANSPORT",
+    "INTERNAL_SERVICE_VPN_STARTUP",
 ];
 
 /// This test process without any of `AGENT_ENV`, for a test whose agent production code

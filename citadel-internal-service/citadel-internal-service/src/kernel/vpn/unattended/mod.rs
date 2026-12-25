@@ -1,6 +1,7 @@
 //! The unattended VPN agent: the account the start-up file names, signed in by the agent itself
 //! through the same handlers a window's requests take, and the role it runs.
 
+mod account;
 mod answer;
 mod audience;
 mod choices;
@@ -31,7 +32,22 @@ use served::Served;
 pub struct UnattendedVpn {
     pub startup: Startup,
     pub password: SecBuffer,
+    pub then: Then,
+    /// Told how the account's run, or its deregistration, ended: the binary ends the process.
+    pub ended: Ended,
 }
+
+/// What the agent does with the start-up file's account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    /// Sign in (registering the account first when this agent holds none) and run its role.
+    Run,
+    /// Sign in, never registering, and deregister the account: a teardown's one-shot.
+    Deregister,
+}
+
+/// Called once, with why the run or the deregistration ended, or `Ok` when a deregistration did.
+pub type Ended = Arc<dyn Fn(Result<(), String>) + Send + Sync>;
 
 impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// Run the start-up file's account and role once the agent starts.
@@ -79,10 +95,20 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
     let this = this.clone();
     drop(crate::rt::spawn(async move {
         let account = &unattended.startup.account;
-        log::info!(target: "citadel", "[VPN] unattended: {} on {}", account.username, account.server);
-        if let Err(why) = run(&this, &unattended).await {
-            log::error!(target: "citadel", "[VPN] unattended: {why}; this account's VPN does not run");
+        log::info!(target: "citadel", "[VPN] unattended: {} on {} ({:?})", account.username, account.server, unattended.then);
+        let ended = match unattended.then {
+            Then::Run => run(&this, &unattended).await,
+            Then::Deregister => deregister(&this, &unattended).await,
+        };
+        match &ended {
+            Ok(()) => {
+                log::info!(target: "citadel", "[VPN] unattended: {} {:?} ended", account.username, unattended.then)
+            }
+            Err(why) => {
+                log::error!(target: "citadel", "[VPN] unattended: {} {:?} ended: {why}", account.username, unattended.then)
+            }
         }
+        (unattended.ended)(ended);
     }));
 }
 
@@ -93,7 +119,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
     let startup = &unattended.startup;
     let settings = default_session_security_settings();
     let mut route = Route::open(this);
-    let me = peers::sign_in(&mut route, startup, unattended.password.clone()).await?;
+    let me = account::sign_in(&mut route, startup, unattended.password.clone()).await?;
     let everyone = peers::everyone(&mut route, me).await?;
     let who = Arc::new(Mutex::new(match &startup.peers {
         Peers::Named(names) => {
@@ -130,6 +156,14 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         Role::RelayOnly => {}
     }
     follow::follow(this, (me, settings), &mut route, &who, &served).await
+}
+
+async fn deregister<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    unattended: &UnattendedVpn,
+) -> Result<(), String> {
+    let mut route = Route::open(this);
+    account::deregister(&mut route, &unattended.startup, unattended.password.clone()).await
 }
 
 /// The exit, served until its egress ends; the reason is logged.

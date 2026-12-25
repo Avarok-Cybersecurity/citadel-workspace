@@ -1,6 +1,9 @@
 //! The unattended VPN start-up file: env (`INTERNAL_SERVICE_VPN_STARTUP`) over CLI
 //! (`--vpn-startup`), read and checked before anything is bound, so a launch check refuses a file
-//! the agent could not run. Its password file must be the owner's alone.
+//! the agent could not run. Its password file must be the owner's alone. However the account's
+//! run or its deregistration (`--vpn-deregister`) ends, the process ends with it: 0 only for a
+//! confirmed deregistration, 1 with the reason otherwise, so a failed sign-in or registration
+//! stops the agent rather than leaving it up without its VPN.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -18,23 +21,49 @@ pub(crate) fn path_of(env: Option<&str>, cli: Option<&Path>) -> Option<PathBuf> 
 pub(crate) type Unattended = citadel_internal_service::vpn_startup::UnattendedVpn;
 #[cfg(not(feature = "vpn"))]
 pub(crate) type Unattended = std::convert::Infallible;
+#[cfg(feature = "vpn")]
+use citadel_internal_service::vpn_startup::Then;
+/// What `--vpn-deregister` asks of an agent built without VPN: nothing it could do.
+#[cfg(not(feature = "vpn"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Then {
+    Run,
+    Deregister,
+}
+
+/// The process's end once the account's run or deregistration has ended.
+#[cfg(feature = "vpn")]
+fn ends_the_process() -> citadel_internal_service::vpn_startup::Ended {
+    std::sync::Arc::new(|ended: Result<(), String>| match ended {
+        Ok(()) => std::process::exit(0),
+        Err(why) => {
+            eprintln!("Error: the VPN start-up account: {why}");
+            std::process::exit(1)
+        }
+    })
+}
 
 /// The file at `path`, its password read, or why the agent cannot start with it.
 #[cfg(feature = "vpn")]
-pub(crate) fn read(path: &Path) -> Result<Unattended, Box<dyn Error>> {
+pub(crate) fn read(path: &Path, then: Then) -> Result<Unattended, Box<dyn Error>> {
     use citadel_internal_service::vpn_startup::{parse, password, password_file_is_private, Role};
     use citadel_sdk::prelude::SecBuffer;
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("the VPN start-up file {}: {e}", path.display()))?;
     let startup = parse(&text)?;
-    if matches!(startup.role, Role::Exit(_)) && !cfg!(target_os = "linux") {
+    if then == Then::Run && matches!(startup.role, Role::Exit(_)) && !cfg!(target_os = "linux") {
         return Err("an exit runs on Linux only: its egress is nftables".into());
     }
     let secret = &startup.account.password_file;
     owners_alone(secret, password_file_is_private)?;
     let contents = std::fs::read(secret)?;
     let password = SecBuffer::from(password(&contents)?);
-    Ok(Unattended { startup, password })
+    Ok(Unattended {
+        startup,
+        password,
+        then,
+        ended: ends_the_process(),
+    })
 }
 
 #[cfg(all(feature = "vpn", unix))]
@@ -65,12 +94,21 @@ fn owners_alone(secret: &Path, _: fn(u32) -> bool) -> Result<(), Box<dyn Error>>
     .into())
 }
 
-/// The start-up file the environment or `cli` names, read; `None` when neither names one.
-pub(crate) fn resolve(cli: Option<&Path>) -> Result<Option<Unattended>, Box<dyn Error>> {
+/// The start-up file the environment or the command line names, read for what the command line
+/// asks of it; `None` when neither names one.
+pub(crate) fn resolve(opts: &crate::Options) -> Result<Option<Unattended>, Box<dyn Error>> {
     let env = std::env::var(VPN_STARTUP_ENV).ok();
-    path_of(env.as_deref(), cli)
-        .map(|path| read(&path))
-        .transpose()
+    let then = match opts.vpn_deregister {
+        true => Then::Deregister,
+        false => Then::Run,
+    };
+    match path_of(env.as_deref(), opts.vpn_startup.as_deref()) {
+        Some(path) => read(&path, then).map(Some),
+        None if then == Then::Deregister => {
+            Err("--vpn-deregister needs the start-up file whose account it deregisters".into())
+        }
+        None => Ok(None),
+    }
 }
 
 /// The service, told to run the file's account and role once it starts.
@@ -99,7 +137,7 @@ pub(crate) fn applied<S>(service: S, unattended: Option<Unattended>) -> S {
 
 /// An agent built without VPN refuses a start-up file rather than ignore it.
 #[cfg(not(feature = "vpn"))]
-pub(crate) fn read(path: &Path) -> Result<Unattended, Box<dyn Error>> {
+pub(crate) fn read(path: &Path, _: Then) -> Result<Unattended, Box<dyn Error>> {
     Err(format!(
         "{} names a VPN start-up file, and this agent was built without VPN",
         path.display()
@@ -134,10 +172,13 @@ mod tests {
         let file = dir.path().join("vpn-proof.toml");
         std::fs::write(&file, sample.replace(at, secret.to_str().unwrap())).unwrap();
         std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let refused = read(&file).err().expect("read by others").to_string();
+        let refused = read(&file, Then::Run)
+            .err()
+            .expect("read by others")
+            .to_string();
         assert!(refused.contains("may be read by others"), "{refused}");
         std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let unattended = read(&file).unwrap();
+        let unattended = read(&file, Then::Run).unwrap();
         assert_eq!(unattended.password.as_ref(), b"proof pass");
         assert_eq!(unattended.startup.account.username, "vpnproof-turn2");
     }

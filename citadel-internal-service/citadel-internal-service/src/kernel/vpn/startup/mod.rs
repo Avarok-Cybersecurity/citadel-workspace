@@ -6,7 +6,7 @@ mod check;
 mod password;
 mod raw;
 
-pub use super::unattended::UnattendedVpn;
+pub use super::unattended::{Ended, Then, UnattendedVpn};
 pub use password::{password, password_file_is_private, PasswordError};
 
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
