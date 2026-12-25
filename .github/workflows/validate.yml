@@ -2388,18 +2388,6 @@ jobs:
         run: cargo test -p citadel-workspace-server-kernel
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      # The kernel's ~220 test binaries, linked again with the feature on below, filled the hosted
-      # runner's disk (ENOSPC, run 51767588852). The plain build's are spent once its step ran.
-      - name: Free the kernel's plain test binaries
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo clean -p citadel-workspace-server-kernel
-      # The VPN exit, its advertising and its relay choice are tested only with the feature on;
-      # without this step those tests compile under clippy and never run.
-      - name: Cargo Test - citadel-workspace-server-kernel (vpn)
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo test -p citadel-workspace-server-kernel --features vpn
-        env:
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
       - name: Cargo Test - citadel-workspace-executor
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p citadel-workspace-executor
@@ -2414,6 +2402,32 @@ jobs:
       - name: Cargo Test - citadel-wake-notice
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p citadel-wake-notice
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+  rust-tests-vpn:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    # The server kernel's whole suite again with the `vpn` feature on: its VPN tests compile only
+    # there, and the rest must hold in that build too. A job of its own because linking the ~220
+    # test binaries a second time took 14 of `rust-tests`' 45 minutes (84 s was testing) and ran it
+    # out of time (run 51789578847), after filling its disk (run 51767588852).
+    name: Rust Tests - server kernel (vpn)
+    timeout-minutes: 45
+    # GitHub-hosted for the same reason as `rust-tests`.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      # Read only: rust-tests' dependencies, saved by master.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: root-tests
+          save-if: false
+      - name: Cargo Test - citadel-workspace-server-kernel (vpn)
+        run: cargo test -p citadel-workspace-server-kernel --features vpn
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
@@ -4778,6 +4792,7 @@ jobs:
       - wasm-rebuild-diff
       - internal-service-rust-tests
       - rust-tests
+      - rust-tests-vpn
       - windows-agent
       - unix-agents
       - unit-tests
