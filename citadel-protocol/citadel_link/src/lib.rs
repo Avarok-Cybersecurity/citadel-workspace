@@ -15,6 +15,7 @@ pub mod decision;
 mod establisher;
 pub mod event;
 pub mod family;
+pub mod family_upgrade;
 mod kind;
 pub mod outbox;
 pub mod path;
@@ -43,6 +44,7 @@ pub use event::{
     PathAttemptOutcome, SealRefusal, ShutdownReason,
 };
 pub use family::{DuringCall, Family, FamilyPolicy, FamilyPolicyError};
+pub use family_upgrade::{FamilyUpgrade, Move as FamilyMove};
 pub use kind::{
     Cid, ConnectionId, Epoch, Incarnation, LinkKind, Millis, Role, RouteId, SettingId, Ticket,
 };
