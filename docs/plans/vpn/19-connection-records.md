@@ -1,16 +1,27 @@
 # 19. Connection records
 
-Decision 10, as the owner ruled it on 2026-12-25: connection records are in this release, as an
-on/off setting that is off unless turned on. Two things are fixed with it. Members are shown the
-setting before they use a server, as the terms already say. And the records are held by the
-exit's operator only, for a time the operator states, never by Avarok.
+Decision 10, as the owner ruled it on 2026-12-25, in two parts.
 
-An exit that does not turn them on keeps what it kept before: a day's byte total per account
-([07](07-exit.md), section 7.7).
+**First:** connection records are in this release, off unless turned on. Members are shown the
+setting before they use a server, as the terms already say. The records are held by the exit's
+operator only, for a time the operator states, never by Avarok.
+
+**Then, in the owner's words:** "Like usual, the server operator sets the default rule for the
+workspace, then, each user can override it." And when a record cannot be written: "Stop
+serving/stop the connection, both users get a proper error message/notification."
+
+**And on whether an operator may refuse a member's records:** "No, members decide."
+
+**One release.** All of this ships with the rest of the VPN, in the one integration pull
+request, 564, and the one release. No part of connection records waits for a later one.
+
+An exit that records nothing for a member keeps what it kept before: a day's byte total per
+account ([07](07-exit.md), section 7.7). What people see, the threats, the tests and the size are
+in [20](20-connection-records-in-use.md).
 
 ## 19.1 What a record holds
 
-One record for each connection a member makes through the exit.
+One record for each connection a recorded member makes through the exit.
 
 | Field | What it is |
 |---|---|
@@ -23,53 +34,150 @@ One record for each connection a member makes through the exit.
 **Never in a record:** a name or a DNS query; anything the member sent or received; the member's
 own address, real or granted, and its port; the path the connection took.
 
-**What it cannot tell.** The exit translates addresses in the kernel, so the port a destination
-saw is not known to the code that records. Where several members were connected to one
-destination at one moment, a complaint that names only that destination and time cannot be tied
-to one of them.
+**What it cannot tell.** The exit translates addresses in the kernel, and the port a destination
+saw is not recorded: the owner's ruling, so the data stays minimal. Where several members were
+connected to one destination at one moment, a complaint that names only that destination and
+time cannot be tied to one of them.
 
 ## 19.2 What counts as a connection
 
 - **The key.** The protocol, the member's address and port, and the destination's address and
   port. Both directions belong to one connection.
-- **It starts** with its first packet that the exit lets pass, and **ends** when nothing has
-  crossed for two minutes, when the member's tunnel ends, or when the exit stops. The two minutes
-  are one named value for every exit: what a record means does not vary by operator. Protocol
-  flags are not read.
+- **It starts** with its first packet that the exit lets pass while the member is recorded, and
+  **ends** when nothing has crossed for two minutes, when the member's tunnel ends, when the
+  member stops being recorded, or when the exit stops. The two minutes are one named value for
+  every exit: what a record means does not vary by operator. Protocol flags are not read.
 - **A day is complete when it ends.** A connection still open when the UTC day turns is written
   for that day and carried on as a new record, so each day's file can be kept and deleted whole.
 - **Only what was carried.** A packet the exit refused, or one over the limit, is in no record.
-  A day's records for an account add up to that account's byte total for the day.
+  A recorded member's records for a day add up to that account's byte total for the day.
 - **Bounded.** A member's open connections are tracked up to the exit's own cap on connections
   per client. At the cap the one idle longest is ended early and written: nothing is dropped
   unrecorded. A connection open when the exit is killed is lost from its last write on.
-- **What is read.** With records off the exit reads the two addresses of a packet and nothing
-  else, as before. With records on it also reads the protocol and the two ports.
+- **What is read.** For a member who is not recorded the exit reads the two addresses of a
+  packet and nothing else, as before. For one who is, it also reads the protocol and the ports.
 
 It is counted where the byte totals are, in `exec`, by a pure transform. So every host that runs
 an exit keeps the same records, and nothing privileged is added.
 
-## 19.3 Who turns it on, and for whom
+## 19.3 Who decides: the operator's default, then the member
 
-- **The exit's operator**, in the exit's own configuration, beside every other statement of its
-  offer. Off is the value the documented example writes. Turning it on needs two more values:
-  the days a record is kept, and the most the records may take on disk.
-- **For the whole exit.** While it is on, every connection of every member through that exit is
-  recorded. There is no list of members to record, and a member cannot switch it: a member's
-  choice is which server to use, made after being shown.
-- **Stated for each tunnel.** The offer says it, so the workspace's list and the server's row
-  say it. The grant says it again for the tunnel it opens, and a client brings a tunnel up only
-  if the grant says what the member agreed to for that server. So the setting a member was
-  shown is the setting of the connection they use.
-- **A change is never silent.** The setting is read when the exit starts. Turning it on, or
-  keeping records for longer, changes the offer: a running tunnel ends, and the member is asked
-  again before the server is used (section 19.6).
+| Who | Sets | Where |
+|---|---|---|
+| The exit's operator | the exit's **default**: on or off. Off unless turned on | the admin's card, for every exit that follows the workspace; or the exit's own configuration (section 19.5) |
+| Each member | their **own choice**, for their own connections through every server: *Each server's setting*, *On for me* or *Off for me* | Settings → VPN |
 
-This reads the owner's "per connection" as: one record per connection, one switch per exit, and
-one statement per tunnel. If it meant that an operator may record one member and not another,
-that is a small addition on the same parts, and it is not built unless asked for.
+- **The member's choice comes first.** *Off for me*: no record of that member, even where the
+  default is on. *On for me*: their connections are recorded even where it is off. An account
+  that never chose has *Each server's setting*.
+- **Per member, so two members of one exit can differ.** There is no list of members an operator
+  records: the default is for everyone who did not choose.
+- **The operator always states two more things:** the days a record is kept, from 1 to 365, and
+  the most the records may take on disk. A member can turn records on at any exit, and an
+  operator cannot refuse them: the owner's ruling. So every exit states both, whatever its
+  default, and its operator is told so before it starts
+  ([20](20-connection-records-in-use.md), section 20.2).
+- **One choice per account, not one per server.** A member who wants records at one server and
+  not at another changes it when they change server. A choice per server is a small addition.
 
-## 19.4 How long, and how it ends
+## 19.4 How the choice reaches the exit, and what the grant says
+
+- **The offer** says the default and the days. So the workspace's list and each server's row can
+  say, before anything connects, what that server would keep of this member.
+- **Every `ask` carries the member's choice:** when a tunnel opens, every twenty seconds after,
+  and at once when the choice changes ([04](04-data-path.md), section 4.4). Nothing else carries
+  it. An exit holds it only in the grant of an open tunnel, and the workspace server is never
+  told it.
+- **In order.** An `ask` also carries a number that rises each time the choice changes, and the
+  grant repeats it. An exit answers an `ask` older than the last it took with the grant it
+  holds, so a datagram that arrives late cannot undo a change. The client takes a grant as its
+  answer only when the number is its own. The agent keeps the number with the choice, so it
+  never goes back for a new tunnel or a new start, and the exit drops it with the tunnel.
+- **The grant states the outcome for this tunnel:** byte counts only, or connection records and
+  the days. The exit takes the member's choice where one was made, and its default otherwise.
+- **The exit records by the grant.** An account's packets are recorded exactly while the grant
+  the exit holds for that account says so. One table decides who is served and who is recorded.
+- **The client checks the grant.** A tunnel is used only while its grant says no more than the
+  member chose and agreed to: counts only for a member who chose *Off for me*, and never more
+  days than they agreed to for that server. A grant that says more ends the tunnel, with the
+  reason. So what a member was shown is what the connection they use does.
+
+**Agreement.** Before a grant may say records for a member, by the server's default or by the
+member's own choice, the member is shown what that server keeps and for how long, once per
+server ([20](20-connection-records-in-use.md), section 20.1). The agent holds the days agreed
+to, and they follow a server down and never up: fewer days, or none, lower what it holds, and
+any rise needs the member again. Choosing *Off for me* clears every agreement. The agent
+records each one, as it records every consent; the page never does. The choice is changed by
+its own action too, never saved with the other settings: a window holding an older copy cannot
+turn records back on. Both are kept by the agent on each computer: on another one a member
+starts from *Each server's setting*, and is asked again before anything is recorded.
+
+**An unattended client** has nobody to ask. Its start-up file says its choice and the most days
+it agrees to. A grant that says more is not used, and its log says why.
+
+### The member changes it while connected
+
+The tunnel stays up: the device, the addresses and the routes are untouched.
+
+| Change | What happens |
+|---|---|
+| To *Off for me* | the agent asks again at once. From that moment `read` takes nothing from the device until a grant says counts only, so nothing sent after the change can be recorded. The exit, on that ask, ends the member's open records there and writes them |
+| To *On for me* | the confirmation for the server in use comes first, and the choice is saved only if the member agrees. Then the agent asks again, and the exit records from the first packet after that ask |
+| To *Each server's setting* | whichever of the two the server's default makes it |
+
+- **Nothing reaches back.** What was recorded stays for its stated time. What was not is never
+  added.
+- **The status follows the grant,** never the control: it says "recording" until a grant says
+  otherwise.
+- **No answer** is the silent exit of [12](12-robustness.md), section 12.2: the tunnel ends, and
+  with the kill switch on the block holds.
+
+### The operator changes the default while members are connected
+
+Only members who have *Each server's setting* are touched.
+
+- **Turned off:** the exit stops recording them at once and sends each its new grant.
+- **Turned on, or kept for longer:** the exit records nobody new by itself. It closes those
+  tunnels, with the reason, and each member is shown the server's new statement before a packet
+  is recorded under it.
+
+## 19.5 Where the operator sets the default: the page, or the file
+
+An exit is set up by a file in this release: a self-hosted workspace server's own, or an
+unattended node's start-up file ([07](07-exit.md), section 7.8). None has a window. So the
+page's switch is the workspace's, on the admin's card, and each exit's file says whether it
+follows it. The exit section states three things about records, each required, as every key of
+that section is.
+
+| Key | Value |
+|---|---|
+| The default | `workspace`: follow the workspace's setting. Or `on` or `off`: this exit's own |
+| The days | 1 to 365 |
+| The most on disk | a size |
+
+- **The workspace's setting** is one switch on the admin's card, for an admin holding
+  `ManageNetwork`: the owner's "default rule for the workspace". It is off until an admin turns
+  it on. The server keeps it beside its VPN policy, on a hosted workspace too: it is a setting,
+  never a record. It is set by a request of its own, never saved with the rest of the policy,
+  so an admin's window holding an older copy cannot turn records back on.
+- **Who follows it:** every exit of the workspace whose file says `workspace`: the workspace
+  server's own, and a member's node, advertised or not. The server tells each node that says
+  `server` to it, in the `Hello` body that carries its verdicts, and again when the setting
+  changes. Until a node is told, its default is off. Each node says beside its offer whether it
+  follows, so the card can show which servers do.
+- **The file wins where it speaks.** `on` or `off` fixes that exit's default, whatever the
+  workspace's setting is. The card shows it with "Set in its own configuration" and cannot
+  change it. This is how an exit that must not follow the workspace is set. The page decides
+  only what a file hands it.
+- **The days and the size are always the file's.** The card shows each server's days and does
+  not change them: a longer time is a new promise to every member, and the disk is the
+  machine's. Either changes when the exit is started again, which ends its tunnels anyway.
+- **An exit's log says at each start which is in force,** and again when it is told a change.
+  The documented example writes `workspace`.
+- **An operator who is not an admin sets the file.** Every exit is started from one, on a
+  machine with no page, so there is no window to hold a switch of the operator's own.
+
+## 19.6 How long, and how it ends
 
 - **The operator states the days**, from 1 to 365, and the offer carries the number.
 - **The exit deletes by itself.** One file a day; a day's file is deleted once it is older than
@@ -77,10 +185,11 @@ that is a small addition on the same parts, and it is not built unless asked for
   operator remembering.
 - **A shorter time takes effect at the next sweep. A longer one never reaches back:** each file
   carries the days in force when it was begun, and is deleted by the shorter of that and today's.
-- **Turned off, recording stops at once.** What was recorded is kept for the time it was
-  recorded under and then deleted; the exit goes on sweeping while a file remains.
+- **Turned off, recording stops at once,** by the operator for everyone who follows the server,
+  or by a member for themselves. What was recorded is kept for the time it was recorded under
+  and then deleted; the exit goes on sweeping while a file remains.
 
-## 19.5 Where they are, who reads them, how they leave
+## 19.7 Where they are, who reads them, how they leave
 
 - **On the exit's own disk**, in a folder of its own inside the exit's data folder, readable by
   the exit's user and nobody else. Not in the workspace's store, not in a log, not in anything
@@ -95,73 +204,42 @@ that is a small addition on the same parts, and it is not built unless asked for
   is responsible for them under the terms.
 - **Not encrypted by us.** The file's permissions protect it, and whatever the operator's disk
   does. Stated, not hidden.
-- **Bounded on disk.** At the stated size the exit stops granting and ends its tunnels, with a
-  reason, and says so in its log. A write that fails does the same. An exit that says it records
-  does not serve what it cannot record; an operator who would rather serve turns records off.
 
-## 19.6 What a member sees
+## 19.8 When a record cannot be written
 
-| When | What |
+A write fails, or the records reach the size the operator allowed.
+
+- **The exit stops what it cannot record.** It ends each tunnel it was recording, with the
+  reason, and refuses an ask that would be recorded, until a write succeeds. A member who is not
+  recorded is served as before: nothing of theirs was to be written.
+- **Nothing is dropped quietly.** Records not yet written wait in memory, bounded by the
+  connections that were open, and are written when the file takes writes again. The exit tries
+  each minute, and at each ask that would be recorded. If it stops first they are lost, and its
+  log says how many.
+- **The member is told.** The tunnel ends with a reason of its own: a state in the page and a
+  notification ([20](20-connection-records-in-use.md), section 20.3). Under *Automatic* the
+  agent moves to the next server it may use. A chosen server stays stopped until it can write
+  again, or until the member turns records off for themselves. With the kill switch on the
+  block holds meanwhile.
+- **The operator is told,** once for each failure, not once for each connection:
+
+| Exit | Who is told, and how |
 |---|---|
-| Choosing a server | every row says what the server keeps. With records: "Keeps a record of where you connect, for {days} days" |
-| The first time such a server is chosen | a confirmation, once per server: "**{server} keeps a record of where you connect.** For each connection it records the time, the address and port you connected to, and how much data passed. It does not record what you sent. The record stays with whoever runs {server}, for {days} days. Citadel does not hold it." *Use {server}* · *Choose another* |
-| Automatic choice | a server that keeps records is never picked until the member has agreed to it |
-| While connected | one line in the status, always shown: "Recording where you connect · kept {days} days" |
-| The server turns records on, or keeps them longer | the tunnel ends, and before it is used again: "**{server} now keeps a record of where you connect, for {days} days.**" *Keep using it* · *Choose another*. With the kill switch on the block holds meanwhile |
-| The server turns records off, or keeps them for less | nothing is asked; the row and the status line change |
+| The workspace server | its log; and every admin holding `ManageNetwork`: the card shows it while it lasts, and each admin's agent raises a notification, with no window open |
+| A member's node, advertised or not | its log; and the account its start-up file names as the one who runs it, through the workspace server. The node says it in its `Hello` to the server, in the body its offer travels in |
+| A node the workspace advertises | every admin holding `ManageNetwork` too, as for the workspace server. One who is also the account the node names is told once |
 
-The agent records each agreement, with the days agreed to, as it records every other consent.
-The page never does.
-
-## 19.7 What the operator and the admin see
-
-- **The operator** has the exit's configuration and its files. The set-up text beside the
-  setting says what is recorded, where the files are, that they hold members' personal data,
-  and that keeping them lawfully is the operator's.
-- **The admin's card** shows what each server keeps, in the same words turned round: "Keeps a
-  record of where members connect, for {days} days". It is read-only: an admin chooses whether
-  to advertise a server, not what the server records.
-- Neither has a switch in the page. An exit's policy has one home, its configuration; a second
-  one in the page would be a second source for the offer.
-
-## 19.8 Threats
-
-| Threat | Answer | What remains |
-|---|---|---|
-| **Someone other than the operator reads the records** | owner-only files in the exit's own folder; no request, page, API, log line or diagnostic carries one | whoever controls the exit's machine or its backups reads them; they are not encrypted by us |
-| **Records outlive the time stated** | the exit deletes each day's file itself; a longer time never reaches back | an operator can copy files elsewhere. The statement is the operator's own |
-| **Records are turned on without members knowing** | the setting is part of the offer and of every grant: a running tunnel ends, a member is asked again, and such a server is never chosen automatically | an operator can record outside our software, as on any exit |
-| **A record names the wrong member** | the account is the one the source address was granted to, already checked; bytes are the limit's own | members at one destination at one moment cannot be told apart by a complaint naming only the destination |
-| **Records fill the disk** | bounded by the connection caps and a stated size; at the bound the exit stops serving | an operator who sets the bound too low stops their own exit |
-| **Records reach Avarok** | no exit runs on anything of ours, and nothing sends a record anywhere | none found |
-
-## 19.9 Tests, each with a negative control
-
-| What | Proved |
-|---|---|
-| The transform | every carried packet belongs to exactly one record; a day's records add up to the day's byte total; a connection ends after its idle time and at the day's turn; at the cap the idle one is written, not dropped; ports are read through IPv6's extension headers, and a fragment without them is port 0 |
-| What is read | with records off, nothing but the two addresses is read |
-| The files | owner-only; one a day; a first line with the version and the days; no file at all with records off |
-| Deletion | with a driven clock: kept for exactly the days; a longer time does not extend an old file; a shorter one shortens; turned off, files still age out |
-| The bound | at the stated size, and on a failed write, the exit stops granting and ends its tunnels with the reason |
-| The statement | the offer and the grant say records exactly when the configuration does; a grant that says more than the member agreed to is not brought up |
-| The member | never chosen automatically before agreement; the confirmation the first time; turned on mid-use, the tunnel ends and asks; turned off, nothing is asked; the status line while connected |
-| Nowhere else | no log line, request or diagnostic carries a destination; the hosted server refuses to be an exit |
-
-Controls: record before the limit; skip the day's turn; drop at the cap; never sweep; extend an
-old file; serve on a failed write; bring up a grant that says more; pick such a server
-automatically; write a destination to the log.
-
-## 19.10 Size, by lane
-
-| Lane | Work | Days |
-|---|---|---|
-| SDK | the transform and the reading of ports; the record and its text form; the port out of `exec`; the configuration's three values; the offer and the grant | about 3 |
-| Agent and server, as hosts | the files, their permissions, the daily sweep and the bound; both hosts on one adapter; the proof's renderer | about 2.5 |
-| Agent, as a client | agreement per server with its days; never automatic; ending a tunnel whose statement changed; what the view carries | about 1.5 |
-| UI | the rows, the confirmation, the status line, the changed notice, the admin's card; tests and geometry | about 1.5 |
-| Proof | the end-to-end run and the review of what is read and written | about 0.5 |
-| | | **about 9** |
-
-The client's half leans on one piece of [16](16-phasing.md): the check of a listed server before
-it is used, which is what notices that an offer changed.
+- **The account a node tells** is named in its start-up file, by username. It is required, with
+  no default, and it must be a contact of the node. Until the server says it can be told, the
+  node does not start as an exit. A running exit is never stopped by that answer changing
+  ([20](20-connection-records-in-use.md), section 20.3).
+- **How they hear.** The server says it in its `Hello` to each of them, as it sends members the
+  list. So one who connects later still learns of a failure that is standing. What is said is
+  the server, since when, why, and how many connections ended. Never whose.
+- **Notifications use the agent's notice path:** shown by the menu-bar app where there is one,
+  and by the page where there is none. None is raised while the account's own window is in
+  front, which shows it already. A muted account still gets these, as it still gets a call:
+  they are rare, and each says that something stopped.
+- **An exit is a Linux machine with no window and no tray,** so it can raise no notification of
+  its own. That is why a node tells the account its file names, and an advertised one the
+  workspace's admins too: their agents can.

@@ -52,7 +52,9 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [16-phasing.md](16-phasing.md) | Phases, effort, risk, what fits the next release |
 | [17-decisions.md](17-decisions.md) | The owner's decisions, each with options, the recommendation and the outcome |
 | [18-ipv6.md](18-ipv6.md) | IPv6 as an upgrade to IPv4: a transport rule for the whole stack |
-| [19-connection-records.md](19-connection-records.md) | What an exit's operator may record, for how long, where, and what a member is shown |
+| [19-connection-records.md](19-connection-records.md) | What an exit records of a connection, who decides, how a member's choice reaches it, where the records are |
+| [20-connection-records-in-use.md](20-connection-records-in-use.md) | The words and switches for records, the notifications, threats, tests, size and build order |
+| [21-without-the-workspace-server.md](21-without-the-workspace-server.md) | What a tunnel does when its workspace server is lost, and the ten-minute limit on blocking |
 
 ## Summary
 
@@ -70,7 +72,7 @@ Start with [02-pipelines.md](02-pipelines.md).
    longer than one relay and split forward and return paths are extensions of that system.
 9. WebTransport carries only a reliable stream today. Datagrams on it are the first piece of
    work, approved to go ahead of the tunnel.
-10. Phase 1 is about 95 agent-days, three weeks with four lanes. It merges behind the `vpn`
+10. Phase 1 is about 107 agent-days, about four weeks with four lanes. It merges behind the `vpn`
     feature and ships when its leak, crash and security gates pass.
 
 ## Decisions, approved
@@ -91,15 +93,17 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
 6. **Windows.** A system service and Wintun need signed binaries. **Turn code signing on first;
    Windows follows in phase 2.**
 7. **Kill switch default.** **On**: if the tunnel drops, traffic waits instead of leaking. Decided
-   since: if Citadel itself stops, the block ends after **ten minutes**.
+   since: if Citadel itself stops, or the workspace cannot be reached, the block ends after
+   **ten minutes**.
 8. **VPN through our TURN relays when nothing else connects.** **No by default; an admin may
    allow it, counted against the relay allowance.** On a hosted workspace only relays known to be
    ours carry it, never Cloudflare's (17, decision 8).
 9. **Terms.** **Bump the platform terms to version 5 in the same release**, as version 4 did for
    volunteer relaying.
-10. **What an exit records.** **Byte counts per member only; no destinations** unless the exit's
-    operator turns connection records on, which members are then shown. Both are in this
-    release ([19](19-connection-records.md)).
+10. **What an exit records.** **Byte counts per member only; no destinations** unless
+    connection records are on. Decided since: the exit's operator sets the default, each member
+    can turn them on or off for their own connections, and all of it is in this release
+    ([19](19-connection-records.md)).
 11. **WebTransport datagrams.** **First, ahead of everything else. They replace the current path
     for unreliable traffic: on by default, with a fallback, once the measurements pass.** The
     recommendation had been a follow-up track. Since 2026-12-25 Chromium is left out: it gets no
@@ -125,6 +129,10 @@ The owner added directions during planning, and decisions after it. All are fold
 - during a call the address family changes only when the link must be replaced anyway
   ([18](18-ipv6.md), section 18.4);
 - on a hosted workspace an admin may allow VPN through relays in this release, on relays known to
-  be ours only ([08](08-relay-and-paths.md), section 8.3).
+  be ours only ([08](08-relay-and-paths.md), section 8.3);
+- connection records are in this release, by the operator's default and each member's own choice
+  ([19](19-connection-records.md));
+- a block held because the workspace cannot be reached ends after ten minutes
+  ([21](21-without-the-workspace-server.md)).
 
 What that removed from earlier drafts is listed at the end of [02-pipelines.md](02-pipelines.md).
