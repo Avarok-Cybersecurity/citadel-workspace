@@ -1,10 +1,11 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AgentSetup } from '@/components/agent-setup/AgentSetup';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { StepHeading } from './StepHeading';
+import { holdOneTimeSecret } from '@/lib/onboarding/one-time-secret-on-screen';
 
 export interface ClaimStepProps {
   readonly workspaceHost: string;
@@ -26,6 +27,8 @@ function groupClaimCode(code: string): string {
 function ClaimCodePanel({ claimCode, onStored }: { readonly claimCode: string; readonly onStored: () => void }): JSX.Element {
   const [copy, setCopy] = useState<CopyState>('idle');
   const [stored, setStored] = useState<boolean>(false);
+  // On screen and not yet stored: leaving would lose it (one-time-secret-on-screen.ts).
+  useEffect((): (() => void) => holdOneTimeSecret(), []);
 
   const copyCode = async (): Promise<void> => {
     try {

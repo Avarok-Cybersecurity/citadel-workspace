@@ -1,4 +1,5 @@
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
+import { STEP_DIALOG_BODY, STEP_DIALOG_CARD, STEP_DIALOG_OVERLAY } from "@/components/ui/step-dialog-layout";
 import { DEFAULT_SECURITY_SETTINGS } from './security-settings-defaults';
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ArrowRight } from "lucide-react";
@@ -102,9 +103,9 @@ export const SecuritySettings = ({
   const { ref: dialogRef, dialogProps } = useDialogOverlay({ label: 'Security settings', onDismiss: onBack });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto" ref={dialogRef} {...dialogProps}>
+    <div className={STEP_DIALOG_OVERLAY} ref={dialogRef} {...dialogProps}>
       <div className="w-full max-w-xl">
-        <Card className="bg-background border-border shadow-2xl shadow-black/40">
+        <Card className={`${STEP_DIALOG_CARD} bg-background border-border shadow-2xl shadow-black/40`}>
           <CardHeader className="pb-4">
             {!isFromLogin && (
               <RegistrationStepIndicator currentStep={2} />
@@ -115,7 +116,7 @@ export const SecuritySettings = ({
             </p>
           </CardHeader>
 
-          <CardContent className="space-y-5 max-h-[calc(100dvh-16rem)] overflow-y-auto scrollbar-visible">
+          <CardContent className={`${STEP_DIALOG_BODY} space-y-5 scrollbar-visible`}>
             <SecurityLevelSelect
               value={settings.securityLevel}
               onChange={(value) => handleSettingChange('securityLevel', value as SecurityLevel)}
