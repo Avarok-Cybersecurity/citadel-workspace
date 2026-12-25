@@ -28,7 +28,7 @@ pill, the recovery notice for errors.
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
 | Reach devices on my local network | switch, on | printers, casting |
 | *Protection* | | |
-| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If Citadel itself stops, blocking ends after {limit}." The limit is ten minutes and comes with the settings view |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If Citadel itself stops, blocking ends after {limit}." The limit is ten minutes and comes with the settings view. Blocking also ends when the account is signed out because {workspace} could not be reached: the reconnect row that exists counts toward that, and the VPN stops with the account ([07](07-exit.md), section 7.11) |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
 | *Advanced* (a disclosure, closed) | | |

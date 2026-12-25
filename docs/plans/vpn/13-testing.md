@@ -43,7 +43,8 @@ phone's descriptor, the Windows pipe) must pass it.
 | A route made again where VPN can cross | our relays unreachable when the route is made and reachable later: a connection that wants VPN moves onto one of ours without dropping and VPN resumes; one that wants none is left where it is; the tries back off, and stop when the want is withdrawn. A route whose volunteer does not relay VPN is made again on our relay where the switch allows, and otherwise through a volunteer who does; after a try on our relay fails, the next takes that volunteer. A connection on a relay the admin's switch keeps VPN from moves to the route through a volunteer who relays it, and stays where it is when there is none. With VPN wanted and carried, a better-measuring route that would refuse it is not taken, and is once nothing wants VPN. A pinned route is not moved, and the reason says so |
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
 | What an exit records | a packet the limit passed is counted once, with the limit's own length; a refused one and one over the limit are not; a day with traffic followed by a silent day still gets its lines; a clean stop writes the unfinished day; each day is written once; the line holds a day, an account and a total, and nothing else |
-| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream at once, on the server and on a member's exit whose link to the server is up; with the server unreachable, served accounts go on up to the limit and then end, and a new ask is refused with the reason that says so; a node that is not advertised is told so, learns nothing about any account, and serves nobody; the accounts an exit names are in its `Hello` to the server and in no `Hello` to a peer; a list over the cap is refused whole; a `Workspace` exit accepts a peer on the server's yes and no other; a `Named` offer lists nobody, and its digest is the same before and after a person is added |
+| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream at once, on the server and on a member's exit whose link to the server is up; a server that holds the link and leaves two namings unanswered ends the stream with the reason that says so, and a new ask is refused the same way; a node that is not advertised is told so, learns nothing about any account, and serves nobody; the accounts an exit names are in its `Hello` to the server and in no `Hello` to a peer; a list over the cap is refused whole; a `Workspace` exit accepts a peer on the server's yes and no other; a `Named` offer lists nobody, and its digest is the same before and after a person is added |
+| A tunnel after its workspace server is lost | the server killed and started again within two minutes: the agent's reconnect restores the session, the tunnel through a member's exit is opened again with no action, and with the kill switch on nothing leaves outside it meanwhile; left down past the reconnect's ten minutes, the account is signed out, the tunnel stops and the internet returns |
 | A listed server is checked before use | a node whose proven identity is not the entry's, whose own `Hello` does not say `server`, or whose offer differs from the entry's digest is refused, each for its own reason; a node that matches is used |
 | A role is per connection | an exit says `server`, with its offer, to its workspace server and to a peer that may use it, and `off` to every other peer; a peer whose own `Hello` says `server` with an offer is listed under people, and no other is |
 | `read` waits for room | with the link not draining, `read` takes no further packet from the device, and takes again when room returns; `exec` never waits on one client |
@@ -87,9 +88,10 @@ network when that option is on. **Anything else fails the test**, in each of the
 9. the exit stops answering;
 10. fail-over to another exit;
 11. a new `Plan` over a running tunnel, after a setting changed;
-12. the agent returns to a helper that is holding.
+12. the agent returns to a helper that is holding;
+13. the workspace server is lost and returns, with a tunnel through a member's exit.
 
-Moments 10 to 12 run with the kill switch on: the rules must never be off between two tunnels.
+Moments 10 to 13 run with the kill switch on: the rules must never be off between two tunnels.
 
 ## 13.5 Chaos
 
@@ -162,6 +164,7 @@ guards, and the removal is then verified reverted.
 | A route is made again on ours | stop the loop: VPN stays closed on that connection |
 | Selection does not undo the heal | let the selector take a held route that would refuse VPN |
 | A pin holds | let the heal loop ask while the path is pinned |
+| A tunnel comes back after its server | stop trying when the tries run out: it stays blocked for ever; and restore during the gap: a canary leaks |
 | A burst waits for a volunteer's leg | report the sink ready always: frames are lost |
 | `read` waits for room | remove the wait: it keeps taking from the device |
 | The word and the advertised bit agree | take the `Hello` bit from a second reading of the record |

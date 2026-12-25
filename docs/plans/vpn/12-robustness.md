@@ -21,7 +21,8 @@
 | The agent process | the helper: its socket closes | hold or restore, by the kill-switch setting | "Blocked", or normal internet |
 | The helper process | the agent: its socket closes; the OS restarts the helper | the helper replays its journal; `read` ends and is started again | "Reconnecting…" |
 | The device is removed underneath us | `get_from_os`'s source ends with an error | `read` ends; one restart; then stop with the reason | "The VPN device was removed" with *Turn on again* |
-| The link to the workspace server drops | the existing supervisor | the existing heal; a peer connection to an exit is re-established by the existing logic | "Reconnecting (attempt n…)" |
+| The link to the workspace server drops | the existing supervisor | the existing heal, for about a minute; a peer connection is untouched while it lasts | "Reconnecting (attempt n…)" |
+| The workspace server is out of reach for over a minute, or restarts | the heal gives up, or is refused at once | the session ends and every peer connection with it, a tunnel through a member's exit included. The agent reconnects for up to ten minutes and opens the tunnel again when the session is back, with nothing asked of the person. If it gives up, the account is signed out, the tunnel stops and the internet returns ([07](07-exit.md), section 7.11) | "Reconnecting (attempt n…). Internet is paused." |
 | The datagram channel is gone after a heal | `get_vpn_packets` ends | on a peer connection the channel follows the route, as today; on a client-server connection it is restored by the fix this plan lists (01, gap 4) | "Reconnecting…" |
 | The exit stops answering | no grant refresh for 60 s | `read` ends with "server not answering"; choose again | "Trying {next}" |
 | The exit turns its role off | its `Hello`, and its refusals | `read` ends with "stopped offering"; choose again | "{server} stopped. Trying {next}" |
