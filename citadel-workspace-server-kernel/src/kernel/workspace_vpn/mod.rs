@@ -101,6 +101,7 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
         candidates: vpn_candidate_rows(&policy, candidates),
         policy,
         hosted: HOSTED,
+        own_turn: crate::kernel::workspace_turn::has_own(kernel).await?,
     })
 }
 

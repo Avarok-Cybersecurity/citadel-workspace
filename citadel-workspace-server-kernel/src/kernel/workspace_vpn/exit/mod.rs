@@ -1,17 +1,18 @@
 //! The self-hosted workspace server as a VPN exit (docs/plans/vpn/07 §7.8, §7.10): whom it
 //! serves. A member's VPN ends are admitted with whether it holds `UseVpn` now, read when its
 //! stream is built; the exit refuses the asks of anyone else (`NotForYou`). A command that can
-//! change who holds `UseVpn` has every served member read again, and a member who lost it is
-//! ended at once, told `NotForYou`. Revocation is the SDK's one registry ([`ExitClients`]).
+//! change who holds `UseVpn` has every connected member read again: one who lost it is ended at
+//! once, told `NotForYou`, and one who gained it is joined again from the same ends. Both are the
+//! SDK's one registry ([`ExitClients`]).
 
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::workspace_vpn::issuer::holds_use_vpn;
 use citadel_logging::warn;
 use citadel_sdk::prelude::Ratchet;
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, ServerOffer};
-use citadel_sdk::vpn::{Budget, ClientStream, ExitClients, PacketSink, PacketSource};
-use citadel_sdk::vpn::{Revocable, SharedSink};
-use futures::channel::mpsc::UnboundedSender;
+use citadel_sdk::vpn::{Admitted, Budget, ClientStream, ExitClients, PacketSink, PacketSource};
+use citadel_sdk::vpn::{Lease, SharedSink};
+use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use parking_lot::Mutex;
 use std::sync::Arc;
 
@@ -25,13 +26,16 @@ pub type ExitSource = Box<dyn PacketSource>;
 pub trait ExitSink: PacketSink + Budget {}
 impl<T: PacketSink + Budget> ExitSink for T {}
 
-/// One admitted member, as the exit's `exec` takes it.
-pub type ExitClient = ClientStream<Revocable<ExitSource>, SharedSink<Box<dyn ExitSink>>>;
+/// One join of a member, as the exit's `exec` takes it.
+pub type ExitClient = ClientStream<Lease<ExitSource>, SharedSink<Box<dyn ExitSink>>>;
+
+/// Held for as long as the member's connection lasts: dropping it forgets the member.
+pub type ExitAdmitted = Admitted<ExitSource, Box<dyn ExitSink>, String>;
 
 /// The exit's clients and, while it serves, its offer; shared by every clone of the kernel.
 #[derive(Clone, Default)]
 pub struct ServerExit {
-    clients: ExitClients<Box<dyn ExitSink>, String>,
+    clients: ExitClients<ExitSource, Box<dyn ExitSink>, String>,
     offer: Arc<Mutex<Option<ServerOffer>>>,
     /// Where admitted members go to the running exit; `None` when it serves nobody.
     serving: Arc<Mutex<Option<UnboundedSender<ExitClient>>>>,
@@ -46,6 +50,15 @@ impl ServerExit {
     fn serving(&self) -> Option<UnboundedSender<ExitClient>> {
         self.serving.lock().clone()
     }
+
+    /// Starts serving as `offer`: members who connect from now on join, and the clients the
+    /// running exit takes come out of the receiver.
+    pub fn serve(&self, offer: ServerOffer) -> UnboundedReceiver<ExitClient> {
+        let (joins, clients) = unbounded();
+        *self.serving.lock() = Some(joins);
+        *self.offer.lock() = Some(offer);
+        clients
+    }
 }
 
 /// Admits member `user_id`'s VPN ends on session `cid`, in the audience only while it holds
@@ -56,7 +69,7 @@ pub async fn admit<R: Ratchet + Send + Sync + 'static>(
     user_id: &str,
     source: ExitSource,
     sink: Box<dyn ExitSink>,
-) -> ExitClient {
+) -> (ExitClient, ExitAdmitted) {
     let in_audience = holds_use_vpn(kernel, user_id).await.unwrap_or_else(|err| {
         warn!(target: "citadel", "[WorkspaceVpn] UseVpn of {user_id} unreadable; the exit refuses it: {err}");
         false
@@ -67,10 +80,12 @@ pub async fn admit<R: Ratchet + Send + Sync + 'static>(
         .admit(cid, user_id.to_string(), in_audience, source, sink)
 }
 
-/// Reads `UseVpn` again for every member the exit serves, and ends each that lost it. A member
-/// whose permission cannot be read now keeps its stream until a read answers.
+/// Reads `UseVpn` again for every member connected to the exit: ends each served one that lost
+/// it, and joins again each outside one that gained it. A member whose permission cannot be read
+/// now stays as it is until a read answers.
 pub async fn recheck<R: Ratchet + Send + Sync + 'static>(kernel: &AsyncWorkspaceServerKernel<R>) {
-    let clients = &kernel.vpn_exit().clients;
+    let exit = kernel.vpn_exit();
+    let clients = &exit.clients;
     for (cid, user_id) in clients.audience() {
         match holds_use_vpn(kernel, &user_id).await {
             Ok(true) => {}
@@ -79,6 +94,19 @@ pub async fn recheck<R: Ratchet + Send + Sync + 'static>(kernel: &AsyncWorkspace
             }
             Err(err) => {
                 warn!(target: "citadel", "[WorkspaceVpn] UseVpn of {user_id} unreadable; its stream stays: {err}")
+            }
+        }
+    }
+    let Some(serving) = exit.serving() else {
+        return;
+    };
+    for (cid, user_id) in clients.outside() {
+        if !matches!(holds_use_vpn(kernel, &user_id).await, Ok(true)) {
+            continue;
+        }
+        if let Some(client) = clients.readmit(cid) {
+            if serving.unbounded_send(client).is_err() {
+                return;
             }
         }
     }

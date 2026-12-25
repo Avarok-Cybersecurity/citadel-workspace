@@ -14,7 +14,7 @@ use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_identity::server_id;
 use citadel_logging::{debug, warn};
 use citadel_sdk::citadel_negotiation::Hello;
-use citadel_sdk::prelude::{NegotiationLane, NetworkError, PeerChannel, Ratchet, ServerVpnRelay};
+use citadel_sdk::prelude::{NegotiationLane, NetworkError, PeerChannel, Ratchet, ServerVpnPolicy};
 use citadel_sdk::vpn::citadel_vpn::SignedAdvertisedList;
 use citadel_workspace_types::workspace_vpn::{VpnAdvertisePolicy, VpnServerCandidate};
 use parking_lot::Mutex;
@@ -48,8 +48,8 @@ struct State {
     reissuing: bool,
     /// An issue is waiting out [`COALESCE`]; later changes ride it.
     pending: bool,
-    /// The node's relay, whose VPN class the admin's choice sets; none before the node is built.
-    relay: Option<ServerVpnRelay>,
+    /// The node's VPN switch, which the admin's choice sets; none before the node is built.
+    policy: Option<ServerVpnPolicy>,
 }
 
 /// One per server, shared by every clone of the kernel.
@@ -71,17 +71,17 @@ impl VpnAdvertiser {
         self.state.lock().live.candidates()
     }
 
-    pub(crate) fn set_relay(&self, relay: ServerVpnRelay) {
-        self.state.lock().relay = Some(relay);
+    pub(crate) fn set_policy(&self, policy: ServerVpnPolicy) {
+        self.state.lock().policy = Some(policy);
     }
 
-    /// Applies the admin's switch to the node's relay (decision 8); on a hosted server the SDK
-    /// opens only TURN to VPN by it, never the server's own relay.
+    /// Applies the admin's switch to the policy the node's clients are sent (decision 8): it
+    /// opens TURN to VPN, never the server's own relay, which drops every VPN packet.
     pub(crate) fn allow_through_relays(&self, allowed: bool) {
-        match &self.state.lock().relay {
-            Some(relay) => relay.allow_through_relays(allowed),
+        match &self.state.lock().policy {
+            Some(policy) => policy.allow_through_relays(allowed),
             None => {
-                debug!(target: "citadel", "[WorkspaceVpn] no relay yet; VPN through relays stays off")
+                debug!(target: "citadel", "[WorkspaceVpn] no node yet; VPN through relays stays off")
             }
         }
     }

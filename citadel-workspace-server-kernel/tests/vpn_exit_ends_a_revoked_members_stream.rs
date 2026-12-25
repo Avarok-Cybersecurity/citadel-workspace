@@ -1,14 +1,19 @@
 //! The workspace server as a VPN exit serves a member only while it holds `UseVpn`
-//! (docs/plans/vpn/07 §7.10): whether it does is read when the member's stream is built, and a
-//! role change that takes it away ends the live stream at once, telling the member why.
+//! (docs/plans/vpn/07 §7.10): whether it does is read when the member's stream is built, a role
+//! change that takes it away ends the live stream at once, telling the member why, and one that
+//! gives it joins the member again from the same connection.
 //!
-//! Control: drop the `exit::recheck` call from `command_processor::process_entry` → the demoted
-//! member's stream stays open and the first test goes red.
+//! Controls: drop the `exit::recheck` call from `command_processor::process_entry` → the demoted
+//! member's stream stays open and the first test goes red; drop the re-admission loop from
+//! `exit::recheck` → the promoted guest is never joined and the last test goes red.
 #![cfg(feature = "vpn")]
 
-use citadel_sdk::vpn::citadel_vpn::{CloseReason, Frame, Packet};
+use citadel_sdk::vpn::citadel_vpn::{
+    Audience, CloseReason, Frame, IpNet, Packet, Records, ServerOffer, Serves,
+};
 use citadel_sdk::vpn::Budget;
 use citadel_sdk::vpn::VpnPathRefusal;
+use citadel_types::proto::volunteer::{Bound, ResourceLimit};
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
 use citadel_workspace_server_kernel::kernel::workspace_vpn::exit::{self, ExitSource};
 use citadel_workspace_types::WorkspaceProtocolRequest;
@@ -48,9 +53,11 @@ impl Sink<Packet> for MemSink {
 
 struct Member {
     /// Kept so the member's source stays open until the exit ends it.
-    _sends: UnboundedSender<io::Result<Packet>>,
+    sends: UnboundedSender<io::Result<Packet>>,
     hears: UnboundedReceiver<Packet>,
     stream: exit::ExitClient,
+    /// The member's connection, still there.
+    _admitted: exit::ExitAdmitted,
 }
 
 async fn connect(
@@ -61,11 +68,12 @@ async fn connect(
     let (sends, source) = unbounded::<io::Result<Packet>>();
     let (tx, hears) = unbounded();
     let source: ExitSource = Box::new(source);
-    let stream = exit::admit(kernel, cid, user_id, source, Box::new(MemSink(tx))).await;
+    let (stream, admitted) = exit::admit(kernel, cid, user_id, source, Box::new(MemSink(tx))).await;
     Member {
-        _sends: sends,
+        sends,
         hears,
         stream,
+        _admitted: admitted,
     }
 }
 
@@ -121,4 +129,52 @@ async fn a_guest_is_admitted_outside_the_audience_and_a_kept_member_stays() {
     let quiet = tokio::time::timeout(Duration::from_secs(2), bob.stream.source.next()).await;
     assert!(quiet.is_err(), "bob's stream stays open: {quiet:?}");
     assert!(bob.hears.try_recv().is_err(), "bob is told nothing");
+}
+
+/// A guest made a member mid-session is joined again from the same connection, in the audience:
+/// what it sends next reaches the running exit through the new join.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_guest_promoted_mid_session_is_joined_again_in_the_audience() {
+    let kernel = turn_kernel().await;
+    enrol(&kernel, "olive", OWNER_ROLE_ID).await;
+    enrol(&kernel, "gus", GUEST_ROLE_ID).await;
+    let mut joins = kernel.vpn_exit().serve(offer());
+    let mut gus = connect(&kernel, 8, "gus").await;
+    assert!(!gus.stream.in_audience);
+
+    set_role(&kernel, "gus", MEMBER_ROLE_ID).await;
+
+    let joined = tokio::time::timeout(Duration::from_secs(5), joins.next()).await;
+    let mut joined = joined.expect("joined again").expect("a client");
+    assert_eq!((joined.cid, joined.in_audience), (8, true));
+    let ended = tokio::time::timeout(Duration::from_secs(5), gus.stream.source.next()).await;
+    assert!(
+        matches!(ended, Ok(None)),
+        "the refused join ends: {ended:?}"
+    );
+    let packet = Packet(Default::default());
+    gus.sends.unbounded_send(Ok(packet)).unwrap();
+    let read = tokio::time::timeout(Duration::from_secs(5), joined.source.next()).await;
+    assert!(
+        matches!(read, Ok(Some(Ok(_)))),
+        "read on the new join: {read:?}"
+    );
+}
+
+fn offer() -> ServerOffer {
+    ServerOffer {
+        label: "the office".into(),
+        region: None,
+        serves: Serves::Internet,
+        v4_pool: Some(IpNet::new("10.77.0.0".parse().unwrap(), 16).unwrap()),
+        v6_prefix: None,
+        resolvers: vec!["9.9.9.9".parse().unwrap()],
+        mtu: 1280,
+        records: Records::Counts,
+        limit: ResourceLimit {
+            total: Bound::Unlimited,
+            per_peer: Bound::Unlimited,
+        },
+        audience: Audience::Workspace,
+    }
 }

@@ -1910,7 +1910,7 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                 &mut kep,
                 sender_protocol_version,
             );
-            let policy = session.vpn_relay.policy(session.path_policy.as_ref());
+            let policy = session.vpn_policy.policy(session.path_policy.as_ref());
             let path = kex_path::stamp(policy.as_ref(), path, || {
                 let target = route_end(
                     &inner_state!(session.state_container).active_virtual_connections,

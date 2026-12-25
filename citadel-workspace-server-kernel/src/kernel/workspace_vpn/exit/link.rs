@@ -1,6 +1,6 @@
 //! A member's session joining the exit: its UDP channel's VPN ends become one client of the
-//! exit, admitted with whether the member holds `UseVpn` now. The channel lives as long as the
-//! connection's [`ExitLink`]; a server that serves nobody leaves the channel alone.
+//! exit, admitted with whether the member holds `UseVpn` now. The channel and the admission live
+//! as long as the connection's [`ExitLink`]; a server that serves nobody leaves the channel alone.
 
 use super::{admit, ExitClient};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
@@ -60,14 +60,14 @@ async fn join<R: Ratchet + Send + Sync + 'static>(
     let Some((source, sink)) = get_vpn_packets(&mut udp) else {
         return;
     };
-    let client = admit(kernel, cid, user_id, Box::new(source), Box::new(sink)).await;
+    let (client, admitted) = admit(kernel, cid, user_id, Box::new(source), Box::new(sink)).await;
     {
         let mut slot = kept.lock();
         // The connection ended while the channel was on its way.
         if Arc::strong_count(&kept) == 1 {
             return;
         }
-        *slot = Some(Box::new(udp));
+        *slot = Some(Box::new((udp, admitted)));
     }
     if serving.unbounded_send(client).is_err() {
         debug!(target: "citadel", "[WorkspaceVpn] the exit stopped before {user_id} joined");
