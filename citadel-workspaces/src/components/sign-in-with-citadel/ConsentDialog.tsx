@@ -17,6 +17,8 @@ export interface ConsentDialogProps {
   displayName: string;
   clientId: string;
   device: string;
+  /** The machine the link names, when it names one. */
+  machine: string | null;
   words: readonly [string, string, string];
   idFp: string;
   busy: boolean;
@@ -27,7 +29,7 @@ export interface ConsentDialogProps {
 }
 
 export function ConsentDialog(props: ConsentDialogProps): JSX.Element {
-  const { displayName, clientId, device, words, idFp, busy, error, onApprove, onCancel } = props;
+  const { displayName, clientId, device, machine, words, idFp, busy, error, onApprove, onCancel } = props;
   const [password, setPassword] = useState<string>('');
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -47,6 +49,12 @@ export function ConsentDialog(props: ConsentDialogProps): JSX.Element {
           <dd className="break-words" data-testid="sign-in-consent-client">{displayName} <span className="text-muted-foreground">({clientId})</span></dd>
           <dt className="text-muted-foreground">Device</dt>
           <dd className="break-words" data-testid="sign-in-consent-device">{device}</dd>
+          {machine !== null && (
+            <>
+              <dt className="text-muted-foreground">Signs in</dt>
+              <dd className="break-words" data-testid="sign-in-consent-machine">{machine} <span className="text-muted-foreground">(the name in the link)</span></dd>
+            </>
+          )}
         </dl>
         <section aria-labelledby="sign-in-match-title" className="rounded-md border border-border p-3">
           <h3 id="sign-in-match-title" className="mb-1 text-sm text-muted-foreground">Match words</h3>

@@ -4,6 +4,7 @@
  */
 import { AlertTriangle, Download, Loader2 } from 'lucide-react';
 import { AgentSetup } from '@/components/agent-setup/AgentSetup';
+import { OtherComputer } from '@/components/sign-in-with-citadel/OtherComputer';
 import { Button } from '@/components/ui/button';
 import { explain, type Explanation } from '@/lib/sign-in-with-citadel/messages';
 
@@ -16,17 +17,16 @@ export function Busy({ label, testId }: { label: string; testId: string }): JSX.
   );
 }
 
-/** No agent answered: the one install component, and Retry. Nothing has been sent to the issuer. */
-export function NoAgentScreen({ onRetry }: { onRetry: () => void }): JSX.Element {
+/** No agent answered: where to open the link instead, Retry, and the one install component. Nothing has been sent to the issuer. */
+export function NoAgentScreen({ href, onRetry }: { href: string; onRetry: () => void }): JSX.Element {
   return (
     <section aria-labelledby="sign-in-no-agent-title" className="space-y-4" data-testid="sign-in-no-agent">
+      <OtherComputer href={href} found="No Citadel Agent answered on this computer." />
       <div className="flex items-start gap-3">
         <Download className="mt-0.5 h-5 w-5 shrink-0 text-primary-accent" aria-hidden="true" />
         <div>
-          <h2 id="sign-in-no-agent-title" className="text-lg font-semibold">Install the Citadel Agent</h2>
-          <p className="text-sm text-muted-foreground">
-            Your Citadel identity lives in the Citadel Agent on this computer, and none answered. Install it or start it, then press Retry.
-          </p>
+          <h2 id="sign-in-no-agent-title" className="text-lg font-semibold">Is this that computer, or your first time here?</h2>
+          <p className="text-sm text-muted-foreground">Start the Citadel Agent, or install it below, then press Retry.</p>
         </div>
       </div>
       <Button type="button" onClick={onRetry} data-testid="sign-in-retry">Retry</Button>

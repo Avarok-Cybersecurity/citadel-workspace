@@ -8,6 +8,7 @@
   "agent": "/agent",
   "operator": "/operator",
   "signIn": "/sign-in",
+  "signInShort": "/s",
   "deviceSettings": "/device-settings",
   "deviceSettingsSection": "/device-settings/:section",
   "workspace": "/workspace",

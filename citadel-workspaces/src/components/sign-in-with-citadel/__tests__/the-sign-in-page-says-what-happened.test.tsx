@@ -123,7 +123,8 @@ describe('no agent', () => {
     const { ports, calls } = fakePorts({ status: null });
     show(ports);
     const screenEl: HTMLElement = await screen.findByTestId('sign-in-no-agent');
-    expect(within(screenEl).getByRole('heading', { name: 'Install the Citadel Agent' })).toBeInTheDocument();
+    expect(within(screenEl).getByRole('heading', { name: 'Open this link on the computer that holds your identity' })).toBeInTheDocument();
+    expect(within(screenEl).getByTestId('sign-in-link-field')).toHaveValue(`${window.location.origin}/sign-in${search(LINK)}`);
     expect(within(screenEl).getByTestId('sign-in-retry')).toBeInTheDocument();
     expect(within(screenEl).getByTestId('agent-setup')).toBeInTheDocument();
     expect(calls.begin).toEqual([]);
