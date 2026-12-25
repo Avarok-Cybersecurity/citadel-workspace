@@ -239,6 +239,7 @@ The exit's own cap is 300 Mbit/s, so no figure above it is expected.
 |---|---|---|
 | A destination port in 49152-65535 through the exit | no public service listens there | CI, `test/netns/vpn-proof-exit.sh`: with coturn's rendered table, the exchange leaves translated into 10000-48999 and comes back, both families; fails with the notrack skip out, and with the proof's range out |
 | The one-relay hop, and the VPN relay switched off mid-transfer | the proof has two hosts, an exit and a client | a namespace test of three vpn-built agents (client, relay, exit): not yet written, since it needs the agent with `vpn` in CI |
+| A tunnel over our own coturn relays, when no direct path forms | two reasons, each enough: the proof's server names no relay (`TURN_POOL` is empty), and an unattended agent never asks for one (its peer connections say `turn: None`) | **not covered**, and a server with relays would not cover it: the agent has to ask first |
 | **The main kill switch**: everything through the VPN, held by firewall rules, with the agent alive or dead | it would cut a relay off; the client here sends named networks only, which have no firewall rule | **not covered live.** A namespace test in CI, before release |
 | UDP loss at set rates (`iperf3 -u`) | public servers refuse or limit it | not shown: recorded as not covered |
 | Throughput near the 300 Mbit/s cap | a public server is shared and often slower | recorded with the server's own baseline beside it |
