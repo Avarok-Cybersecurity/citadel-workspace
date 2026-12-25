@@ -819,6 +819,16 @@ jobs:
         # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
         # ours naming it; this judges what each lock compiles per release target.
         run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
+      - name: The terms placeholder marker describes the documents
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # On every run: the marker (scripts/terms-date-placeholder.json), while it exists, names the
+        # date each terms document states. The gate below refuses it; this keeps it honest meanwhile.
+        run: node --test scripts/lib/terms-date-placeholder.test.mjs
+      - name: The terms' effective date is not a placeholder
+        # The merge queue only: a branch may carry approved terms whose date is pinned at the
+        # version-move step, and its PR checks stay green, but master never receives the placeholder.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'merge_group' }}
+        run: node scripts/check-terms-date-is-not-a-placeholder.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs

@@ -32,7 +32,13 @@ describe('the leader\'s answer to a follower', () => {
     await new FakeAgent().greet('older');
     expect(await answer()).toEqual({ supervisesP2p: false, noticesHeard: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false, vpn: null, appNotices: false });
   });
-  it("passes on the agent's VPN support as the greeting said it, and none from an agent without it", async (): Promise<void> => {
+  it.runIf(!__VPN__)('in a build without VPN, passes on no VPN support whatever the greeting said', async (): Promise<void> => {
+    const greeting: ReturnType<typeof watchGreeting> = watchGreeting();
+    greeting.observe({ ServiceConnectionAccepted: { cid: 0n, request_id: null, vpn: 'Ready' } });
+    await declareOnLeaderSocket(answeringSocket(), greeting);
+    expect(await answer()).toMatchObject({ vpn: null });
+  });
+  it.runIf(__VPN__)("passes on the agent's VPN support as the greeting said it, and none from an agent without it", async (): Promise<void> => {
     const greeting: ReturnType<typeof watchGreeting> = watchGreeting();
     greeting.observe({ ServiceConnectionAccepted: { cid: 0n, request_id: null, vpn: { HelperOutdated: { helper: 1, agent: 2 } } } });
     await declareOnLeaderSocket(answeringSocket(), greeting);
