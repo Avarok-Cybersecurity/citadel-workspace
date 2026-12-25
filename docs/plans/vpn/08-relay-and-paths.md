@@ -12,15 +12,19 @@ relay system's, unchanged.
 
 | Forwarder | Reads today | The check |
 |---|---|---|
-| The workspace server relaying between two peers | the packet header, including `cmd_primary` and `cmd_aux`, to route by `target_cid` (`citadel-protocol/citadel_proto/src/proto/packet_processor/raw_primary_packet.rs:231-241`) | `cmd_aux` is the VPN value and the setting is off: drop |
+| The workspace server relaying between two peers | the packet header, including `cmd_primary` and `cmd_aux`, to route by `target_cid` (`citadel-protocol/citadel_proto/src/proto/packet_processor/raw_primary_packet.rs:231-241`) | `cmd_aux` is the VPN value: drop and count. In this release always, on every server: no datagram of a peer connection crosses the server's relay, so there is nothing for an admin to allow |
 | A volunteer peer | the tunnel frame's channel byte and tunnel id (`citadel-protocol/citadel_types/src/proto/volunteer/plane.rs:82-108`) | the channel is the VPN one and the setting is off: drop |
 
 Both are the same pure predicate, `forwards(tagged_vpn, vpn_relay)`. A dropped frame is counted
 and reported with the reason "VPN relay is off", through the outcome and the notices the forwarder
 already has, so the two ends are told rather than left sending into silence.
 
-TURN relays read nothing and cannot check anything. Whether VPN traffic may use them is decided
-where every class's paths are decided (section 8.3).
+TURN relays and our edge's datagram pairs read nothing and check nothing. Whether VPN traffic may
+use them is decided where every class's paths are decided (section 8.3), and held by the two
+ends. A check at our edge was considered and refused: a relay that cannot read a packet can only
+read a tag the sender chose to set, so it would stop only a sender honest enough to tag, whom the
+sender's own check has already stopped. What bounds the edge is what it has: its rate limit a
+session, and the workspace's relay allowance, whatever the bytes are.
 
 **On a volunteer's route** the check rests on five things:
 
@@ -49,9 +53,10 @@ where every class's paths are decided (section 8.3).
   before the bit existed reads as off; a test holds a record from the current release to prove it.
 - It appears as the `RELAY` bit in the node's `Hello` ([03](03-roles-and-capabilities.md)), so
   other nodes know before they try.
-- The workspace server's own relay makes the same check. Its bit is the admin's choice of section
-  8.3, not a second switch. **On the hosted server it is fixed off,** whatever was chosen, and a
-  test asserts it on every run: its host's terms forbid VPN service.
+- The workspace server's own relay makes the same check, and in this release its answer is
+  always no, on every server: no datagram of a peer connection crosses it, so VPN has nothing to
+  ride there, and its proxy drops and counts any tagged packet it is handed. **On the hosted
+  server that is also how its host's terms are kept,** and a test asserts it on every run.
 - VPN relay can only be on while Volunteer Mode is on. Turning Volunteer Mode off turns both off.
 
 ## 8.3 What the existing relay system already gives VPN traffic
@@ -90,19 +95,22 @@ client's check then closes every path under it.
 | Direct | always |
 | Through a volunteer | always, where that volunteer's own switch is on (8.2) |
 | A TURN relay | when the admin allows it, and only on a relay known to be ours |
-| The workspace server's own relay | self-hosted: when the admin allows it. Hosted: never |
+| The workspace server's own relay | never in this release. Once there is a fallback for a network with no datagram path, a self-hosted server's may, where its admin allows. A hosted server's never |
 | A datagram pair on our edge | when the admin allows it: it follows the TURN rule, and is ours by construction |
 
 - **The admin's switch** (decision 8) is one choice: VPN may cross the relays this workspace
-  provides, when nothing else connects. On a self-hosted server those are its own relay and the
-  TURN servers its admins added. On a hosted workspace they are Citadel's own TURN hosts, any
-  TURN server the workspace's admins ranked ahead of them, and the edge's pairs; what crosses
-  Citadel's counts against the plan's relay allowance. The hosted server's own relay is its
-  host's, and never among them.
-- **The client enforces it, where a VPN datagram is sent:** the class gate of the path the
-  channel is on, read for every packet as the budget is. A TURN relay reads nothing, so that
-  check is the only one there is. A refusal is typed and ends the pipeline with a reason;
-  nothing is sent only to be dropped.
+  provides, when nothing else connects. On a self-hosted server those are the TURN servers its
+  admins added. On a hosted workspace they are Citadel's own TURN hosts, any TURN server the
+  workspace's admins ranked ahead of them, and the edge's pairs; what crosses Citadel's counts
+  against the plan's relay allowance. The server's own relay is among them on neither: it carries
+  no datagrams between members in this release, and a hosted server's is its host's besides.
+- **The two ends enforce it.** Where a VPN datagram is sent: the class gate of the path the
+  channel is on, read for every packet as the budget is. A refusal is typed and ends the pipeline
+  with a reason; nothing is sent only to be dropped. And where one arrives: a tagged datagram
+  that came by a path this end's gate closes is dropped and counted. So one modified client gets
+  nothing across a relay the policy closed. Only two acting together do, and those could always
+  hide VPN inside ordinary traffic. A TURN relay and our edge read nothing, so on them these
+  checks are the only ones there are.
 - **The relay matters, not only the kind.** One TURN rule covers relays of every owner, and on a
   hosted workspace Cloudflare's is among them, whose terms forbid VPN. So a TURN route carries
   VPN only when the rule has the class and every relay on the route is known to be ours:
