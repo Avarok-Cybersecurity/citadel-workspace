@@ -76,6 +76,14 @@ pub const PRODUCTION_LINK_POLICY: LinkPolicy = LinkPolicy {
         factor: 2,
         max_wait: secs(300),
     },
+    // A route on Cloudflare's relay that VPN wants is made again on ours after 30 s, then each
+    // failure doubles the wait, up to 10 minutes: an outage of ours costs a handful of attempts
+    // an hour, while the route on Cloudflare keeps carrying everything else.
+    relay_remake: Backoff {
+        first_wait: secs(30),
+        factor: 2,
+        max_wait: secs(600),
+    },
     // Acknowledged every 64 frames, the journal holds what is in flight: far below its bounds
     // unless the other end stops reading. 8192 frames or 32 MiB, whichever comes first, is a few
     // seconds of a fast transfer; past it a dropped session signs in afresh, as a legacy one does.

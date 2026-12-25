@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use super::super::direct::Families;
 use crate::proto::peer::p2p_move_ipv6::MoveAsk;
 use crate::proto::peer::p2p_path::P2pPath;
-use citadel_types::proto::Family;
+use citadel_types::proto::{Family, RelayClass};
+use citadel_wire::udp_traversal::turn_relay::{TurnRelayConfig, TurnServerCredential};
 
 /// A path as the two ends name it to each other.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
@@ -28,6 +29,9 @@ pub(crate) enum Leg {
     /// No move of this end's own, and it holds IPv6 back: the other end's ask cannot move it
     /// onto IPv6.
     HoldsIpv6,
+    /// A TURN route made again on our relays alone, asked for from one on a third party's
+    /// (`relay_remake`). Only ever asked for, and only between two ends at `RELAY_CLASS_SINCE`.
+    TurnOurs,
 }
 
 impl Leg {
@@ -46,6 +50,7 @@ impl Leg {
             MoveAsk::To(path) => Leg::of(path),
             MoveAsk::DirectOver(Family::V6) => Leg::DirectIpv6,
             MoveAsk::DirectOver(Family::V4) => Leg::DirectIpv4,
+            MoveAsk::OurRelay => Leg::TurnOurs,
         }
     }
 
@@ -68,12 +73,35 @@ pub(crate) struct Terms {
     pub(crate) on: Leg,
 }
 
-/// The move both ends agreed: the stage that opens the new route, and the families a direct
-/// one punches.
+/// The move both ends agreed: the stage that opens the new route, the families a direct one
+/// punches, and the relays a TURN one may use.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Agreed {
     pub(crate) stage: PathStage,
     pub(crate) families: Families,
+    pub(crate) relays: Relays,
+}
+
+/// The TURN servers a stage may allocate on.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Relays {
+    /// Every usable server, ranked as the node prefers.
+    Any,
+    /// Only those ranking as ours (`RelayClass::of_priority`): a route made again off a third
+    /// party's relay never lands on one.
+    Ours,
+}
+
+impl Relays {
+    /// `config` keeping only the servers this allows.
+    pub(crate) fn apply(self, mut config: TurnRelayConfig) -> TurnRelayConfig {
+        if self == Relays::Ours {
+            let ours =
+                |s: &TurnServerCredential| RelayClass::of_priority(s.priority) == RelayClass::Ours;
+            config.servers.retain(ours);
+        }
+        config
+    }
 }
 
 /// The move both ends make, computed alike on each: `leads` is whether this end leads the pair
@@ -85,6 +113,10 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<Agreed> {
         return None;
     }
     let holds = |leg: Option<Leg>| matches!(leg, Some(Leg::HoldsIpv6 | Leg::DirectIpv4));
+    let relays = |to: Leg| match to {
+        Leg::TurnOurs => Relays::Ours,
+        _ => Relays::Any,
+    };
     let held = holds(mine.to) || holds(theirs.to);
     let (first, second) = match leads {
         true => (mine.to, theirs.to),
@@ -107,7 +139,13 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<Agreed> {
         (Leg::Turn, Leg::PeerRelay) => (PathStage::PeerRelay, Families::Both),
         // A direct route punched again over IPv6 alone, replacing the one on IPv4.
         (Leg::Direct, Leg::DirectIpv6) => (PathStage::Direct, Families::Ipv6Only),
+        // A TURN route made again on our relays alone (`relay_remake`).
+        (Leg::Turn, Leg::TurnOurs) => (PathStage::Turn, Families::Both),
         _ => return None,
     };
-    Some(Agreed { stage, families })
+    Some(Agreed {
+        stage,
+        families,
+        relays: relays(to),
+    })
 }

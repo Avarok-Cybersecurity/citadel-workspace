@@ -242,6 +242,8 @@ impl Drop for CampaignEndGuard {
 
 #[path = "p2p_path_route.rs"]
 mod route;
+#[path = "p2p_route_changes.rs"]
+pub(crate) mod route_changes;
 
 #[cfg(test)]
 #[path = "p2p_path_tests.rs"]

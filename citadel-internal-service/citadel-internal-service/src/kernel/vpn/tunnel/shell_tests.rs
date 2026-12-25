@@ -8,6 +8,7 @@ use citadel_sdk::vpn::citadel_vpn::{ClientChoices, Frame, OnAgentGone, SendThrou
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
 use std::net::Ipv4Addr;
+use std::time::Duration;
 
 struct Rig {
     asks: mpsc::UnboundedSender<Ask>,

@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use citadel_io::time::Instant;
+use citadel_io::tokio::sync::watch;
 use citadel_io::Mutex;
 #[cfg(not(target_family = "wasm"))]
 use citadel_types::proto::LinkSample;
@@ -27,6 +28,7 @@ impl RouteQuality {
         relay: RelayChoice {
             relay: None,
             samples: Vec::new(),
+            owner: None,
         },
         rtt: None,
     };
@@ -37,6 +39,9 @@ pub(crate) struct PathQuality {
     state: Mutex<RouteState>,
     /// The estimate's clock: readings are timed from here.
     origin: Instant,
+    /// How many routes attached: a route replaced by another of the same kind (a TURN route made
+    /// again on another relay) changes no status, so what reads the route's relay waits on this.
+    attaches: watch::Sender<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -57,6 +62,7 @@ impl Default for PathQuality {
         Self {
             state: Mutex::default(),
             origin: Instant::now(),
+            attaches: watch::Sender::new(0),
         }
     }
 }
@@ -89,6 +95,13 @@ impl PathQuality {
         state.max_datagram = None;
         state.webrtc = webrtc;
         state.epoch = state.epoch.wrapping_add(1);
+        drop(state);
+        self.attaches.send_modify(|n| *n = n.wrapping_add(1));
+    }
+
+    /// Every attach from now on.
+    pub(super) fn subscribe_attaches(&self) -> watch::Receiver<u64> {
+        self.attaches.subscribe()
     }
 
     /// How far the estimate's clock has run.
@@ -102,6 +115,12 @@ impl P2pPathCell {
     /// `None` off TURN, when the peer allocated, or when the server was given no name.
     pub fn relay(&self) -> Option<TurnRelayIdentity> {
         self.quality().state.lock().relay.relay.clone()
+    }
+
+    /// Whose relays the current TURN route crosses, as the ends that allocated them said; `None`
+    /// off TURN and when nobody spoke for them (`RelayChoice::owner`).
+    pub(crate) fn relay_owner(&self) -> Option<citadel_types::proto::RelayClass> {
+        self.quality().state.lock().relay.owner
     }
 
     /// How long each relay took to allocate in the race that chose the current TURN route: kept

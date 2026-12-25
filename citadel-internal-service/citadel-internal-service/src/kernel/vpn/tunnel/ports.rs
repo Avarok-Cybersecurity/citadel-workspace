@@ -1,8 +1,10 @@
 //! What the tunnel's shell does its I/O through: the helper, the connection's VPN datagrams and
 //! what it reads of the machine. The agent's are real; a test's are in memory.
 
+use citadel_sdk::prelude::VpnWant;
 use citadel_sdk::vpn::citadel_vpn::{IpNet, Plan};
 use citadel_sdk::vpn::{Budget, PacketSink, PacketSource};
+use futures::future::BoxFuture;
 use std::net::IpAddr;
 
 /// The device the helper opened, adopted: its packets and whatever must live as long.
@@ -27,7 +29,23 @@ pub(crate) trait Helper: Send + 'static {
 pub(crate) trait CitadelEnds: Send + 'static {
     type Source: PacketSource + 'static;
     type Sink: PacketSink + Budget + 'static;
+    type Want: Carried;
     fn take(&mut self, server: u64) -> Option<(Self::Source, Self::Sink)>;
+    /// The tunnel's want of VPN on the connection `sink` sends on, held while it uses or waits
+    /// on it.
+    fn want(sink: &Self::Sink) -> Self::Want;
+}
+
+/// A held want of VPN on a connection (`citadel_sdk::vpn::Wants`).
+pub(crate) trait Carried: Send + 'static {
+    /// Returns once the connection's path may carry VPN traffic.
+    fn carried(&mut self) -> BoxFuture<'_, ()>;
+}
+
+impl Carried for VpnWant {
+    fn carried(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(VpnWant::carried(self))
+    }
 }
 
 /// What the shell reads of the machine.

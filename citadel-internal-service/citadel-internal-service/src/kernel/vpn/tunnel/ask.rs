@@ -1,7 +1,8 @@
 //! What a window asks of a tunnel and what it is told, and how a pipeline's end reads to the
 //! decisions.
 
-use citadel_internal_service_types::vpn::VpnState;
+use citadel_internal_service_types::vpn::{VpnRetryReason, VpnState};
+use citadel_sdk::types::proto::vpn::VpnPathRefusal;
 use citadel_sdk::vpn::Ended;
 use std::net::IpAddr;
 
@@ -31,7 +32,30 @@ pub(crate) fn ending(ended: Ended) -> Ending {
         Ended::Closed(reason) => Ending::Closed(reason),
         Ended::GrantChanged(grant) => Ending::GrantChanged(grant),
         Ended::PathTooNarrow { .. } => Ending::PathTooNarrow,
+        // The connection makes the route again on a relay that may carry VPN; the shell reopens
+        // as soon as it does (`VpnWant::carried`), or at the next wait.
+        Ended::PathRefused(VpnPathRefusal::RelayNotOurs { .. }) => {
+            Ending::Retry(VpnRetryReason::RelayMayNotCarry)
+        }
         Ended::PathRefused(refusal) => Ending::PathRefused(refusal),
         Ended::OsEnded | Ended::CitadelEnded | Ended::ServeEnded | Ended::Io(_) => Ending::Lost,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use citadel_sdk::types::proto::PathKind;
+
+    #[test]
+    fn a_relay_that_is_not_ours_is_waited_out_and_a_closed_rule_stops() {
+        let path = PathKind::Turn;
+        let not_ours = ending(Ended::PathRefused(VpnPathRefusal::RelayNotOurs { path }));
+        assert!(matches!(
+            not_ours,
+            Ending::Retry(VpnRetryReason::RelayMayNotCarry)
+        ));
+        let closed = ending(Ended::PathRefused(VpnPathRefusal::RelayNotAllowed { path }));
+        assert!(matches!(closed, Ending::PathRefused(_)));
     }
 }

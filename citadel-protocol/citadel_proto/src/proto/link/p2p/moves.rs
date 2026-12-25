@@ -39,7 +39,7 @@ use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::{PATH_MOVE, PATH_MOVE_STEP};
 use crate::proto::peer::p2p_conn_handler::{next_route_id, DirectP2PRemote};
-use crate::proto::peer::p2p_path::P2pPath;
+use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::peer::pair_role;
 use crate::proto::peer::route_move;
 use crate::proto::session::CitadelSession;
@@ -49,7 +49,7 @@ mod agreement;
 #[path = "moves_keep.rs"]
 mod keep;
 
-pub(crate) use agreement::{agree, Agreed, Leg, Terms};
+pub(crate) use agreement::{agree, Agreed, Leg, Relays, Terms};
 
 /// The settings a pair's moves run with, fixed for its connection.
 pub(crate) struct MoveSettings {
@@ -103,12 +103,19 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
         _ = moving => {}
         _ = keep::release_when_idle(establisher.ctx.clone()) => {}
         _ = super::family_move::carry(establisher.ctx.clone()) => {}
+        _ = super::relay_remake::carry(establisher.ctx.clone()) => {}
     }
     std::future::pending().await
 }
 
+/// Records at launch which asks the pair's other end, at `peer_version`, reads.
+pub(crate) fn read_by_both(cell: &P2pPathCell, peer_version: Option<u32>) {
+    super::family_move::read_by_both(cell, peer_version);
+    super::relay_remake::read_by_both(cell, peer_version);
+}
+
 /// Whether this end tells the other it holds IPv6: only an end at `PEER_IPV6_MOVE_SINCE` reads it.
-fn names_hold(cell: &crate::proto::peer::p2p_path::P2pPathCell) -> bool {
+fn names_hold(cell: &P2pPathCell) -> bool {
     let ipv6 = cell.move_slot().ipv6();
     ipv6.both_read() && ipv6.ipv6_held()
 }
@@ -116,7 +123,11 @@ fn names_hold(cell: &crate::proto::peer::p2p_path::P2pPathCell) -> bool {
 /// Opens the agreed stage and moves the route onto it; the route it left, when it moved.
 async fn move_once<R: Ratchet, T: PlatformOps>(
     establisher: &P2pEstablisher<R, T>,
-    Agreed { stage, families }: Agreed,
+    Agreed {
+        stage,
+        families,
+        relays,
+    }: Agreed,
     from: Leg,
     settings: &MoveSettings,
 ) -> Option<DirectP2PRemote> {
@@ -127,7 +138,7 @@ async fn move_once<R: Ratchet, T: PlatformOps>(
         timeout: P2P_STAGE_TIMEOUT,
     };
     let opened = citadel_io::tokio::select! {
-        opened = establisher.open_stage(timed, Instant::now(), families.of_pair(ctx.cell.move_slot().ipv6())) => opened,
+        opened = establisher.open_stage(timed, Instant::now(), families.of_pair(ctx.cell.move_slot().ipv6()), relays) => opened,
         _ = keep::leaves(ctx.cell.clone(), from) => {
             log::info!(target: "citadel", "The route to peer {} left {from:?} during a move; abandoned", ctx.peer_cid);
             return None;
@@ -190,7 +201,7 @@ fn from_path(leg: Leg) -> Option<P2pPath> {
         Leg::Direct | Leg::DirectIpv6 | Leg::DirectIpv4 => Some(P2pPath::Direct),
         Leg::Turn => Some(P2pPath::Turn),
         Leg::PeerRelay => Some(P2pPath::PeerRelay),
-        Leg::ServerRelay | Leg::HoldsIpv6 => None,
+        Leg::ServerRelay | Leg::HoldsIpv6 | Leg::TurnOurs => None,
     }
 }
 

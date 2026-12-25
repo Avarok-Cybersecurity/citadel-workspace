@@ -4,7 +4,7 @@
 
 use crate::proto::peer::p2p_path::P2pPathCell;
 use citadel_types::proto::vpn::VpnPathRefusal;
-use citadel_types::proto::{PathClass, PathKind};
+use citadel_types::proto::PathKind;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
@@ -69,6 +69,12 @@ impl DatagramCarriage {
         }
     }
 
+    /// The peer connection's path cell, when this channel is one's.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn path(&self) -> Option<&P2pPathCell> {
+        self.path.get()
+    }
+
     /// Gates VPN traffic by `path`'s classes from now on: the peer connection's own path cell.
     pub(crate) fn gate_vpn_by(&self, path: P2pPathCell) {
         let _ = self.path.set(path);
@@ -80,19 +86,16 @@ impl DatagramCarriage {
     }
 
     /// Why a VPN-tagged datagram may not go on the channel now, if it may not. On our relay the
-    /// admin's word on the Turn path decides (`pair_carries_vpn`); on any other carrier, the class
-    /// gate of the path the connection is on (docs/plans/vpn/08-relay-and-paths.md §8.3).
+    /// admin's word on the Turn path decides (`pair_carries_vpn`); on any other carrier, the path
+    /// the connection is on, its class gate and on TURN whose relays it crosses
+    /// (`P2pPathCell::vpn_refusal`, docs/plans/vpn/08-relay-and-paths.md §8.3).
     pub(crate) fn vpn_refusal(&self) -> Option<VpnPathRefusal> {
         let path = match self.carrier() {
             DatagramCarrier::OurRelay => {
                 let carries = self.our_relay_carries_vpn.load(Ordering::Relaxed);
                 (!carries).then_some(PathKind::Turn)
             }
-            _ => {
-                let cell = self.path.get()?;
-                let on = cell.path_of(PathClass::Vpn);
-                (!cell.class_gates().permits(on, PathClass::Vpn)).then(|| on.kind())
-            }
+            _ => return self.path.get()?.vpn_refusal(),
         };
         path.map(|path| VpnPathRefusal::RelayNotAllowed { path })
     }
