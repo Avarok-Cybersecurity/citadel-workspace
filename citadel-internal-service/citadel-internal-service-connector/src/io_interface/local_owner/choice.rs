@@ -94,4 +94,21 @@ mod tests {
             assert!(refused.contains(CONNECTION_OWNER_ENV), "{refused}");
         }
     }
+
+    /// The two that ask do so where there is a lookup, and only there.
+    #[test]
+    fn only_a_check_that_asks_says_so() {
+        let there_is_a_lookup = cfg!(any(target_os = "linux", target_os = "macos"));
+        for (choice, asks) in [
+            (ConnectionOwner::SameUser, there_is_a_lookup),
+            (ConnectionOwner::SameUserStrict, there_is_a_lookup),
+            (ConnectionOwner::AnyUser, false),
+        ] {
+            assert_eq!(
+                choice.check().unwrap().asks_the_system(),
+                asks,
+                "{choice:?}"
+            );
+        }
+    }
 }

@@ -114,8 +114,8 @@ without it, because an agent that accepts any origin can be driven by any page
 the user happens to visit. Pass `*` on a development box only.
 
 `INTERNAL_SERVICE_CONNECTION_OWNER`. Not one of the five: the compose files set it to
-`any-user`. The agent otherwise takes connections only from programs run by its own user, and in
-these containers the page's proxy runs as another. With your own compose file, add
+`any-user`. The agent otherwise checks which user of its computer a connection comes from and
+refuses one it finds to be another user's, and in these containers the page's proxy is one. With your own compose file, add
 `INTERNAL_SERVICE_CONNECTION_OWNER=any-user` to the agent's environment; an agent installed on a
 computer must not have it.
 

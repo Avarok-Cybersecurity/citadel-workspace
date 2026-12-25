@@ -21,7 +21,7 @@ mod macos;
 mod macos_socket;
 mod refusal_log;
 
-pub use check::{ConnectionOwners, OwnerCheck, CHECKED_ON_THIS_SYSTEM};
+pub use check::{ConnectionOwners, OwnerCheck};
 pub use choice::{ConnectionOwner, CONNECTION_OWNER_ENV, CONNECTION_OWNER_FLAG};
 pub use refusal_log::OWNER_LOG_TARGET;
 

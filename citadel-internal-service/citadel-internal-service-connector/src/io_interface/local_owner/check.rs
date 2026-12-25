@@ -9,9 +9,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
-/// Whether this build asks the system at all. Windows has no lookup yet.
-pub const CHECKED_ON_THIS_SYSTEM: bool = cfg!(any(target_os = "linux", target_os = "macos"));
-
 /// The operating system's side.
 pub trait ConnectionOwners: Send + 'static {
     /// The owners of the sockets at each connection's far end, in the order asked. One read
@@ -114,6 +111,12 @@ impl OwnerCheck {
             mode: Mode::SameUser { reader, mine },
             log: Arc::default(),
         })
+    }
+
+    /// Whether connections are checked at all: not under `any-user`, nor on a system without a
+    /// lookup (Windows).
+    pub fn asks_the_system(&self) -> bool {
+        matches!(self.mode, Mode::SameUser { .. })
     }
 
     /// Whether `connection` may go on; a refusal is written down here.

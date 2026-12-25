@@ -5,7 +5,7 @@
 #   two-users.sh <agent binary> <bundled released_page.ts> <results dir>
 #
 # For a disposable CI machine: it makes a second user at the start and removes it at the end. The
-# runner's user runs the agent, on ports picked here. Control: the same second user is served by an
+# runner's user runs the agent, on ports picked here. At the end the same second user is served by an
 # agent told to take any user's connections, so a refusal is the rule's and not the test's.
 set -uo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "two-users.sh makes a user: run it on a CI machine"; exit 2; }
@@ -113,12 +113,12 @@ want "strict, first user, firefox, bridge" served "$(field "$SEEN" result bridge
 $MAC && wt=refused || wt=served
 want "strict, first user, firefox, webtransport" "$wt" "$(field "$SEEN" result webtransport)"
 
-say "== control: an agent told to take any user's connections"
+say "== an agent told to take any user's connections"
 start_agent any-user --connection-owner any-user
 second="$(as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" "$ORIGIN")"
-for way in native bridge; do want "control, second user, $way" served "$(field "$second" $way)"; done
+for way in native bridge; do want "any-user, second user, $way" served "$(field "$second" $way)"; done
 browse second firefox
-for way in webtransport bridge; do want "control, second user, firefox, $way" served "$(field "$SEEN" result $way)"; done
+for way in webtransport bridge; do want "any-user, second user, firefox, $way" served "$(field "$SEEN" result $way)"; done
 wrong="$(as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" https://elsewhere.example)"
 want "any-user still refuses another origin" refused "$(field "$wrong" bridge)"
 

@@ -39,6 +39,8 @@ mod identity;
 #[allow(dead_code)]
 mod mailbox_support;
 #[allow(dead_code)]
+mod many_accounts_support;
+#[allow(dead_code)]
 #[path = "device_pairing_support/mod.rs"]
 mod pairing;
 #[allow(dead_code)]
@@ -168,6 +170,7 @@ mod multi_window_attach;
 mod multi_window_deregister;
 mod multi_window_fan_out;
 mod native_notices;
+mod one_agent_serves_many_accounts_at_once;
 mod only_the_agent_writes_conversation_records;
 mod orphan_sessions;
 mod over_websocket_endpoint;
