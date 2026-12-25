@@ -25,6 +25,8 @@ mod engine_follow_tests;
 #[cfg(test)]
 mod engine_hold_tests;
 #[cfg(test)]
+mod engine_said_tests;
+#[cfg(test)]
 mod engine_split_tests;
 #[cfg(test)]
 mod engine_stuck_tests;
@@ -38,6 +40,8 @@ mod fake_journal;
 mod fake_world;
 #[cfg(test)]
 mod kill_tests;
+#[cfg(test)]
+mod service_block_tests;
 #[cfg(test)]
 mod service_hold_tests;
 #[cfg(test)]

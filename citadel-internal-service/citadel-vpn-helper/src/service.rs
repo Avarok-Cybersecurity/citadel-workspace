@@ -42,7 +42,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
 
     fn try_recover(&mut self, now: u64) {
         self.last_try = now;
-        match self.engine.recover(now) {
+        match self.engine.again(now) {
             Ok(Some(left)) => {
                 log::info!("VPN helper: holding the rules for {}s more", left.as_secs())
             }
@@ -115,7 +115,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
 
     pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
         self.retry(now);
-        self.engine.apply(apply, now)
+        self.engine.apply(apply)
     }
 
     pub fn stop(&mut self) -> Result<(), Refusal> {
@@ -126,14 +126,16 @@ impl<O: Os, J: JournalStore> Service<O, J> {
     }
 
     fn hold(&mut self, now: u64) -> Response {
-        match self.engine.hold_now(now) {
-            Ok(Some(left)) => {
-                log::info!("VPN helper: asked to block for {}s", left.as_secs());
-                Response::Held {
-                    left_secs: secs(left),
-                }
+        self.retry(now);
+        if let Some(at) = self.engine.stuck() {
+            return Response::Refused(Refusal::RecoveryFailed { at });
+        }
+        match self.engine.agent_blocks() {
+            Ok(true) => {
+                log::info!("VPN helper: blocking while the agent is there");
+                Response::Held
             }
-            Ok(None) => Response::Refused(Refusal::NothingToHold),
+            Ok(false) => Response::Refused(Refusal::NothingToHold),
             Err(u) => {
                 log::error!("VPN helper: blocking failed: {u}");
                 Response::Refused(Refusal::RecoveryFailed { at: u.at })

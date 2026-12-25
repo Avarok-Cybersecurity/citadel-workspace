@@ -152,13 +152,12 @@ impl HelperClient {
         }
     }
 
-    /// Blocks from now, whatever the Plan says of an agent that goes. Returns how long. Only once
-    /// this succeeds may the client be dropped: a Plan that restores would otherwise lift the
-    /// block then.
-    pub fn hold(&mut self) -> Result<Duration, HelperError> {
+    /// Ends the tunnel and blocks for as long as this connection is open: keep the client, and
+    /// `apply` or `stop` with it. Dropping it is the agent going away.
+    pub fn hold(&mut self) -> Result<(), HelperError> {
         self.send(&Request::Hold)?;
         match self.answer()? {
-            (Response::Held { left_secs }, _) => Ok(Duration::from_secs(u64::from(left_secs))),
+            (Response::Held, _) => Ok(()),
             (other, _) => Err(unexpected(other)),
         }
     }

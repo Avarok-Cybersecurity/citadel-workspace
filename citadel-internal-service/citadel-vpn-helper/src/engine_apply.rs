@@ -24,7 +24,7 @@ fn same_tunnel(a: &Plan, b: &Plan) -> bool {
 }
 
 impl<O: Os, J: JournalStore> Engine<O, J> {
-    pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
+    pub fn apply(&mut self, apply: Apply) -> Result<Up<O::Handover>, Refusal> {
         admit(&apply)?;
         if let Some(at) = self.stuck {
             return Err(Refusal::RecoveryFailed { at });
@@ -38,10 +38,10 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             None => None,
             Some((State::Up, true, _)) => return self.in_place(apply),
             Some((State::Up, false, OnAgentGone::Hold)) => {
-                self.hold(now).map_err(unfinished)?;
+                self.block().map_err(unfinished)?;
                 Some(self.release_held()?)
             }
-            Some((State::Holding { .. }, _, _)) => Some(self.release_held()?),
+            Some((State::Holding { .. } | State::Blocked, _, _)) => Some(self.release_held()?),
             Some(_) => {
                 self.restore().map_err(unfinished)?;
                 None
@@ -90,10 +90,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         self.save()
     }
 
-    /// A failed apply goes back to what was in force before it: a hold, or nothing.
+    /// A failed apply goes back to what was in force before it: a block, or nothing.
     fn unwind(&mut self, i: usize) -> Refusal {
         let back = match self.journal().over.is_some() {
-            true => self.back_to_hold(),
+            // Its agent is there, so what it goes back to is that agent's block.
+            true => self.back_to_hold().and_then(|_| self.block()),
             false => self.off(),
         };
         match back {

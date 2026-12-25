@@ -73,7 +73,7 @@ pub fn drive(role: &str, journal: &str) {
             println!("CVH {}", word(e.holding()));
         }
         "up" => {
-            let mut agent = Some(e.apply(apply(gone), now()).expect("applies"));
+            let mut agent = Some(e.apply(apply(gone)).expect("applies"));
             println!("CVH UP");
             for line in std::io::stdin().lock().lines() {
                 match line.unwrap().as_str() {

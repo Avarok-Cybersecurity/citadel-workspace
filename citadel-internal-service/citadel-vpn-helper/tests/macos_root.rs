@@ -75,7 +75,7 @@ fn child() {
         Killing::new(MacOs::new().unwrap(), b.clone()),
         KillingJournal::new(journal(), b),
     );
-    let up = e.apply(split(), now()).expect("applies");
+    let up = e.apply(split()).expect("applies");
     e.stop().expect("stops");
     drop(up);
     println!("CVH DONE");
@@ -86,7 +86,7 @@ fn child() {
 fn a_split_plan_applies_on_a_real_utun_and_stops_clean() {
     let before = machine();
     let mut e = Engine::new(MacOs::new().unwrap(), journal());
-    let up = e.apply(split(), now()).unwrap();
+    let up = e.apply(split()).unwrap();
     assert!(up.device.starts_with("utun"));
     assert!(
         sh("netstat -rn -f inet").contains(&up.device),

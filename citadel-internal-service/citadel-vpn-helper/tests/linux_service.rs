@@ -117,30 +117,23 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     teardown();
 }
 
-/// A Plan that restores when its agent goes: asked to hold first, it blocks; without a word, it
-/// lets traffic out.
+/// A Plan that restores when its agent goes: asked to block, it blocks past its limit while the
+/// agent is there; once the agent goes, with a block or a tunnel, it lets traffic out.
 #[test]
 #[ignore]
-fn an_agent_that_asks_first_leaves_a_block_behind_and_one_that_just_goes_does_not() {
+fn a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides() {
     setup();
     let before = snapshot();
     let _helper = start_helper(&this_binary_may_call());
     let apply = plan(OnAgentGone::Restore);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
-    let up = |client: &mut HelperClient| {
-        let hold = Duration::from_secs(30);
-        client.apply(&apply.plan, apply.carriers.clone(), hold)
-    };
+    let limit = Duration::from_secs(3);
+    let up = |client: &mut HelperClient| client.apply(&apply.plan, apply.carriers.clone(), limit);
     let device = up(&mut client).unwrap();
-    assert_eq!(client.hold().unwrap(), Duration::from_secs(30));
-    drop((client, device));
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(canary(), (0, 1), "asked first: it blocks");
-    HelperClient::stop_any_version(&socket(), WAIT).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(snapshot(), before, "turned off");
-
-    let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
+    client.hold().unwrap();
+    drop(device);
+    std::thread::sleep(limit * 3);
+    assert_eq!(canary(), (0, 1), "the agent is there: it blocks");
     let device = up(&mut client).unwrap();
     assert_eq!(canary(), (0, 1), "up");
     drop((client, device));

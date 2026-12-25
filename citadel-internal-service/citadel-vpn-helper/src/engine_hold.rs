@@ -15,18 +15,18 @@ use crate::ports::{JournalStore, Os};
 pub(crate) const OUTSIDE: &str = "traffic now leaves outside the VPN";
 
 impl<O: Os, J: JournalStore> Engine<O, J> {
-    /// An agent's connection closed without a stop. Only a tunnel that was up and lost its agent
-    /// starts the kill switch's clock; a connection that only greeted, asked for status or spoke
-    /// another version changes nothing, so it can never keep a machine blocked by coming and
-    /// going. Returns how long the rules hold.
+    /// An agent's connection closed without a stop. Only an agent that had a tunnel up, or a
+    /// block of its own, starts the kill switch's clock; a connection that only greeted, asked for
+    /// status or spoke another version changes nothing, so it can never keep a machine blocked by
+    /// coming and going. Returns how long the rules hold.
     pub fn agent_gone(&mut self, now: u64) -> Result<Option<Duration>, Unrestored> {
-        let Some((up, gone, limit)) = self.journal.as_ref().map(|j| {
-            let up = j.state == State::Up;
-            (up, j.apply.plan.on_agent_gone, j.apply.hold_limit_secs)
+        let Some((its, gone)) = self.journal.as_ref().map(|j| {
+            let its = matches!(j.state, State::Up | State::Blocked);
+            (its, j.apply.plan.on_agent_gone)
         }) else {
             return Ok(None);
         };
-        match (up, gone) {
+        match (its, gone) {
             (true, OnAgentGone::Restore) => {
                 self.restore()?;
                 log::warn!(target: "citadel", "VPN helper: the agent is gone: {OUTSIDE}");
@@ -34,20 +34,29 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             }
             (true, OnAgentGone::Hold) => {
                 self.hold(now)?;
-                Ok(Some(Duration::from_secs(u64::from(limit))))
+                Ok(self.hold_left(now))
             }
             (false, _) => Ok(self.hold_left(now)),
         }
     }
 
-    /// The agent asks to block before it lets go, for a reason that is not its own end: held now,
-    /// whatever the Plan says of an agent that goes. A hold in force keeps its clock. `None` when
-    /// nothing is up.
-    pub fn hold_now(&mut self, now: u64) -> Result<Option<Duration>, Unrestored> {
-        if matches!(&self.journal, Some(j) if j.state == State::Up) {
-            self.hold(now)?;
+    /// The agent's tunnel ended and the agent has not: block for as long as it is connected. A
+    /// hold that was running out becomes its block too. Whether there was anything to block with.
+    pub fn agent_blocks(&mut self) -> Result<bool, Unrestored> {
+        match self.journal.as_ref().map(|j| &j.state) {
+            Some(State::Up | State::Holding { .. }) => self.block().map(|_| true),
+            Some(State::Blocked) => Ok(true),
+            _ => Ok(false),
         }
-        Ok(self.hold_left(now))
+    }
+
+    /// An unfinished try again. A block its agent still keeps is finished as that; anything else
+    /// is what a start would do.
+    pub fn again(&mut self, now: u64) -> Result<Option<Duration>, Unrestored> {
+        match &self.journal {
+            Some(j) if j.state == State::Blocked => self.block().map(|_| None),
+            _ => self.recover(now),
+        }
     }
 
     /// Ends a hold whose time ran out. Returns what is left when it has not.

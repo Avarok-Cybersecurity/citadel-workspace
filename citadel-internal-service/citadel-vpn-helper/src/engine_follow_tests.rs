@@ -8,8 +8,6 @@ use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, World};
 use crate::test_plan::{apply, plan_with};
 
-const NOW: u64 = 900;
-
 fn net(s: &str) -> IpNet {
     let (a, p) = s.split_once('/').unwrap();
     IpNet::new(a.parse().unwrap(), p.parse().unwrap()).unwrap()
@@ -49,9 +47,7 @@ fn a_public_local_network_goes_through_the_tunnel_from_the_start_and_after_a_cha
     let world = World::new();
     join(&world, &["192.168.1.0/24", "8.8.8.0/24"]);
     let mut e = engine(&world);
-    let _up = e
-        .apply(apply(plan_with(OnAgentGone::Hold, false)), NOW)
-        .unwrap();
+    let _up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
     assert!(in_tunnel(&world, "8.8.8.0/25") && in_tunnel(&world, "8.8.8.128/25"));
     assert!(
         !in_tunnel(&world, "192.168.1.0/25"),
@@ -80,9 +76,7 @@ fn a_public_local_network_goes_through_the_tunnel_from_the_start_and_after_a_cha
 fn multicast_routes_come_back_with_the_link() {
     let world = World::new();
     let mut e = engine(&world);
-    let _up = e
-        .apply(apply(plan_with(OnAgentGone::Hold, false)), NOW)
-        .unwrap();
+    let _up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
     assert_eq!(on_link(&world), 3);
     world
         .machine
@@ -97,9 +91,7 @@ fn multicast_routes_come_back_with_the_link() {
 fn a_route_that_cannot_be_added_stops_nothing() {
     let world = World::new();
     let mut e = engine(&world);
-    let _up = e
-        .apply(apply(plan_with(OnAgentGone::Hold, false)), NOW)
-        .unwrap();
+    let _up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
     join(&world, &["8.8.8.0/24"]);
     *world.fail_on.borrow_mut() = Some("add_route");
     assert!(e.follow_network().unwrap());
@@ -113,7 +105,7 @@ fn the_option_switches_on_the_tunnel_that_is_up() {
     let world = World::new();
     let mut e = engine(&world);
     let on = plan_with(OnAgentGone::Hold, false);
-    let first = e.apply(apply(on.clone()), NOW).unwrap();
+    let first = e.apply(apply(on.clone())).unwrap();
     let allowed = |w: &World| {
         let rules = w.machine.borrow().rules.clone().unwrap();
         rules.contains("192.168.0.0/16")
@@ -121,7 +113,7 @@ fn the_option_switches_on_the_tunnel_that_is_up() {
     assert!(allowed(&world));
     for want in [false, true] {
         world.events.borrow_mut().clear();
-        let up = e.apply(apply(on.with_local_network(want)), NOW).unwrap();
+        let up = e.apply(apply(on.with_local_network(want))).unwrap();
         assert_eq!(up.device, first.device);
         assert_eq!(
             (allowed(&world), on_link(&world)),
@@ -134,7 +126,7 @@ fn the_option_switches_on_the_tunnel_that_is_up() {
         }
     }
     // Off and dropped: the hold keeps the answer.
-    e.apply(apply(on.with_local_network(false)), NOW).unwrap();
+    e.apply(apply(on.with_local_network(false))).unwrap();
     e.agent_gone(1000).unwrap();
     assert!(!allowed(&world) && e.holding());
 }

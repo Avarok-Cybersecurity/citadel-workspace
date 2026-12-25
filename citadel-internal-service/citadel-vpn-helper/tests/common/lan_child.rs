@@ -48,7 +48,7 @@ pub fn drive() {
         a
     };
     let watch = Watch::new().unwrap();
-    let up = e.apply(ask(true), NOW).expect("applies");
+    let up = e.apply(ask(true)).expect("applies");
     let mut tun = Some(std::fs::File::from(up.handover as OwnedFd));
     println!("CVH UP");
     for line in std::io::stdin().lock().lines() {
@@ -72,7 +72,7 @@ pub fn drive() {
                 "FOLLOWED".into()
             }
             ("local", on) => {
-                e.apply(ask(on == "on"), NOW).expect("switches");
+                e.apply(ask(on == "on")).expect("switches");
                 "SWITCHED".into()
             }
             ("gone", _) => {

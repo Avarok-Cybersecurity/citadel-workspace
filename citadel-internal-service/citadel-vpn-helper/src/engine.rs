@@ -97,7 +97,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             }
             Recovery::BackToHold(left) => {
                 self.journal = loaded.ok().flatten();
-                self.back_to_hold().map(|_| Some(left))
+                self.back_to_hold()?;
+                if matches!(&self.journal, Some(j) if j.state == State::Blocked) {
+                    self.hold(now)?;
+                }
+                Ok(Some(left))
             }
         }
     }

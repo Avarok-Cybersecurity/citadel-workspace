@@ -71,7 +71,7 @@ fn assert_only_the_chosen_wait(world: &World, what: &str) {
 fn chosen_networks_leave_only_by_the_tunnel_up_and_while_held() {
     let world = World::new();
     let mut e = engine(&world);
-    let _up = e.apply(apply(chosen(OnAgentGone::Hold)), 900).unwrap();
+    let _up = e.apply(apply(chosen(OnAgentGone::Hold))).unwrap();
     assert_only_the_chosen_wait(&world, "up");
     for to in CHOSEN {
         assert!(leaves(&world, "citvpn0", to, 443), "{to} in the tunnel");
@@ -90,7 +90,7 @@ fn chosen_networks_leave_only_by_the_tunnel_up_and_while_held() {
 fn with_the_kill_switch_off_the_chosen_networks_are_let_go_with_the_agent() {
     let world = World::new();
     let mut e = engine(&world);
-    let _up = e.apply(apply(chosen(OnAgentGone::Restore)), 900).unwrap();
+    let _up = e.apply(apply(chosen(OnAgentGone::Restore))).unwrap();
     assert_only_the_chosen_wait(&world, "up");
     assert_eq!(e.agent_gone(1000).unwrap(), None);
     assert!(world.machine.borrow().rules.is_none());
@@ -116,12 +116,12 @@ fn a_new_plan_over_a_held_split_never_opens_a_gap() {
         for k in 0.. {
             let world = World::new();
             let mut e = engine(&world);
-            let _up = e.apply(apply(chosen(OnAgentGone::Hold)), 900).unwrap();
+            let _up = e.apply(apply(chosen(OnAgentGone::Hold))).unwrap();
             e.agent_gone(1000).unwrap();
             world.events.borrow_mut().clear();
             world.budget.set(Some(k));
             let done = catch_unwind(AssertUnwindSafe(|| {
-                drop(e.apply(apply(new.clone()), 1100));
+                drop(e.apply(apply(new.clone())));
             }))
             .is_ok();
             world.budget.set(None);

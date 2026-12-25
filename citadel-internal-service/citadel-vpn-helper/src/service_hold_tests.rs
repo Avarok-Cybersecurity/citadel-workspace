@@ -93,42 +93,6 @@ fn stop_is_honoured_after_another_version_or_no_greeting_at_all() {
     }
 }
 
-/// Each way the agent's connection ends, against each answer to an agent that goes: only an agent
-/// that goes without a word is let out by `Restore`.
-#[test]
-fn asked_to_hold_first_it_blocks_whatever_the_plan_says_of_an_agent_that_goes() {
-    for gone in [OnAgentGone::Hold, OnAgentGone::Restore] {
-        for asked in [true, false] {
-            let world = World::new();
-            let mut s = service(&world);
-            s.handle(hello(HELPER_PROTOCOL), false, 900);
-            drop(s.handle(Request::Apply(apply(plan_with(gone, false))), true, 900));
-            if asked {
-                for (at, left_secs) in [(1000, 300), (1050, 250)] {
-                    let held = Response::Held { left_secs };
-                    assert_eq!(s.handle(Request::Hold, true, at).response, held);
-                }
-            }
-            s.agent_gone(1100);
-            let blocks = asked || gone == OnAgentGone::Hold;
-            let blocked = || world.machine.borrow().rules.is_some();
-            assert_eq!(blocked(), blocks, "{gone:?} asked={asked}");
-            if !blocks {
-                continue;
-            }
-            // Its clock began when it was asked, not when the agent then went.
-            let end = if asked { 1300 } else { 1400 };
-            // Across a restart of the helper too.
-            let engine = Engine::new(FakeOs::new(&world), FakeJournal(world.clone()));
-            let mut s = Service::start(engine, NonZeroU64::new(EVERY).unwrap(), 1150);
-            s.tick(end - 1);
-            assert!(blocked(), "{gone:?} asked={asked}");
-            s.tick(end);
-            assert!(!blocked(), "{gone:?} asked={asked}: ten minutes at most");
-        }
-    }
-}
-
 #[test]
 fn turning_it_off_ends_a_block_that_was_asked_for() {
     let world = World::new();

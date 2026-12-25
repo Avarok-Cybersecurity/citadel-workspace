@@ -34,6 +34,9 @@ pub enum State {
     Holding { since_unix: u64 },
     /// The person turned it off: whatever stops this, the next start restores.
     Stopping,
+    /// The tunnel is gone and its agent is not: only the rules remain, with no end of their own
+    /// while that agent is connected.
+    Blocked,
 }
 
 /// The resolver settings a `SetDns` replaced.
@@ -75,7 +78,7 @@ pub struct Journal {
     pub on_link: Vec<Route>,
     /// The hold this apply was begun over, until the apply is up: its table stays in force until
     /// this Plan's own rules replace it, and a failure or a crash returns to it, with its own
-    /// start and limit (06 §6.6). Always a `Holding` journal with nothing over it.
+    /// start and limit (06 §6.6). Always a `Holding` or `Blocked` journal with nothing over it.
     pub over: Option<Box<Journal>>,
 }
 
@@ -116,7 +119,8 @@ impl Journal {
         }
     }
 
-    /// When a hold in this journal began: its own, or the one it was applied over.
+    /// When a hold in this journal began: its own, or the one it was applied over. A block its
+    /// agent keeps has no clock.
     pub fn held_since(&self) -> Option<u64> {
         match (&self.state, &self.over) {
             (State::Holding { since_unix }, _) => Some(*since_unix),
@@ -141,7 +145,8 @@ impl Journal {
             return Err("more steps begun than the plan has".into());
         }
         if let Some(held) = &journal.over {
-            let one_hold = matches!(held.state, State::Holding { .. }) && held.over.is_none();
+            let blocks = matches!(held.state, State::Holding { .. } | State::Blocked);
+            let one_hold = blocks && held.over.is_none();
             if journal.state != State::Applying || !one_hold {
                 return Err("an apply over anything but one hold".into());
             }

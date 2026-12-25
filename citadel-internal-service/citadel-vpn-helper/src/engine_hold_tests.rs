@@ -49,10 +49,7 @@ fn never_removed(world: &World, what: &str) {
 /// A kill-switch tunnel up, its agent gone at 1000: held, with 300 s.
 fn held_at_1000(world: &World) -> E {
     let mut e = engine(world);
-    drop(
-        e.apply(apply(plan_with(OnAgentGone::Hold, false)), 900)
-            .unwrap(),
-    );
+    drop(e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap());
     assert_eq!(e.agent_gone(1000).unwrap(), Some(Duration::from_secs(300)));
     e
 }
@@ -62,46 +59,40 @@ fn a_new_plan_over_a_tunnel_with_the_kill_switch_never_opens_a_gap() {
     for fails in [None, Some("add_route")] {
         let world = World::new();
         let mut e = engine(&world);
-        drop(
-            e.apply(apply(plan_with(OnAgentGone::Hold, false)), 900)
-                .unwrap(),
-        );
+        drop(e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap());
         world.events.borrow_mut().clear();
         *world.fail_on.borrow_mut() = fails;
         let other = apply(plan_with(OnAgentGone::Hold, true));
-        let r = e.apply(other, 1000);
+        let r = e.apply(other);
         never_removed(&world, &format!("{fails:?}"));
         match fails {
             None => assert!(r.is_ok() && !e.holding()),
             Some(_) => {
                 assert!(matches!(r, Err(Refusal::Failed { .. })), "{:?}", r.err());
                 assert_held(&world, "the fail-over failed");
-                assert_eq!(
-                    e.hold_left(1000),
-                    Some(Duration::from_secs(300)),
-                    "from now"
-                );
+                assert_eq!(e.hold_left(1000), None, "no clock while the agent is there");
             }
         }
     }
 }
 
 #[test]
-fn a_failed_apply_over_a_hold_goes_back_to_it_with_its_own_clock() {
+fn a_failed_apply_over_a_hold_blocks_until_its_agent_goes() {
     for gone in [OnAgentGone::Hold, OnAgentGone::Restore] {
         let world = World::new();
         let mut e = held_at_1000(&world);
         world.events.borrow_mut().clear();
         *world.fail_on.borrow_mut() = Some("add_route");
-        let r = e.apply(apply(plan_with(gone, true)), 1100);
+        let r = e.apply(apply(plan_with(gone, true)));
         assert!(matches!(r, Err(Refusal::Failed { .. })), "{gone:?}");
         never_removed(&world, &format!("{gone:?}"));
         assert_held(&world, &format!("{gone:?}"));
-        assert!(e.holding());
+        assert_eq!(e.tick(9000).unwrap(), None, "{gone:?}");
+        assert_held(&world, &format!("{gone:?}, long after"));
         assert_eq!(
-            e.hold_left(1100),
-            Some(Duration::from_secs(200)),
-            "{gone:?}"
+            e.agent_gone(9000).unwrap(),
+            Some(Duration::from_secs(300)),
+            "{gone:?}: the held Plan's own answer"
         );
         assert!(
             machine(&world).devices.is_empty(),
@@ -125,7 +116,7 @@ fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
         let done = catch_unwind(AssertUnwindSafe(|| {
             let mut e = engine(&world);
             e.recover(1050).unwrap();
-            let up = e.apply(apply(plan_with(OnAgentGone::Restore, true)), 1100);
+            let up = e.apply(apply(plan_with(OnAgentGone::Restore, true)));
             drop(up);
         }))
         .is_ok();
@@ -175,14 +166,12 @@ fn a_release_the_hold_still_owes_is_finished_before_anything_is_begun_over_it() 
     let mut e = held_at_1000(&world);
     world.events.borrow_mut().clear();
     *world.fail_on.borrow_mut() = Some("restore_dns");
-    let r = e.apply(apply(plan_with(OnAgentGone::Hold, false)), 1100);
+    let r = e.apply(apply(plan_with(OnAgentGone::Hold, false)));
     let at = citadel_vpn_helper_client::wire::Stuck::Dns;
     assert_eq!(r.err(), Some(Refusal::RecoveryFailed { at }));
     assert!(e.holding(), "the hold stays");
     assert_held(&world, "refused over an owed release");
     assert!(machine(&world).devices.is_empty(), "nothing was begun");
     *world.fail_on.borrow_mut() = None;
-    assert!(e
-        .apply(apply(plan_with(OnAgentGone::Hold, false)), 1100)
-        .is_ok());
+    assert!(e.apply(apply(plan_with(OnAgentGone::Hold, false))).is_ok());
 }

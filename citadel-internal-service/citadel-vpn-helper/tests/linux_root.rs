@@ -48,7 +48,7 @@ fn child() {
             Killing::new(LinuxOs::new().unwrap(), budget.clone()),
             KillingJournal::new(journal, budget),
         );
-        let up = e.apply(plan(gone), now()).expect("applies");
+        let up = e.apply(plan(gone)).expect("applies");
         e.stop().expect("stops");
         drop(up);
         println!("CVH DONE");
@@ -66,7 +66,7 @@ fn child() {
             println!("CVH CLEAN");
         }
         "apply" => {
-            let mut agent = Some(e.apply(plan(gone), now()).expect("applies"));
+            let mut agent = Some(e.apply(plan(gone)).expect("applies"));
             println!("CVH UP");
             for line in std::io::stdin().lock().lines() {
                 match line.unwrap().as_str() {
