@@ -1,8 +1,11 @@
 //! The agent's own ports: the session's taps, the machine it runs on, and (on Unix) the helper's
 //! socket with the device it hands over.
 
+use citadel_sdk::prelude::VpnWant;
 use citadel_sdk::vpn::citadel_vpn::IpNet;
-use citadel_sdk::vpn::{healing, HealingSink, HealingSource, VpnPacketSink, VpnPacketSource};
+use citadel_sdk::vpn::{
+    healing, HealingSink, HealingSource, VpnPacketSink, VpnPacketSource, Wants,
+};
 use std::net::IpAddr;
 
 use super::ports::{CitadelEnds, Surroundings};
@@ -14,6 +17,7 @@ pub(crate) struct TapEnds(pub(crate) VpnTaps);
 impl CitadelEnds for TapEnds {
     type Source = HealingSource<VpnPacketSource, VpnPacketSink, ()>;
     type Sink = HealingSink<VpnPacketSink>;
+    type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Option<(Self::Source, Self::Sink)> {
         let ((source, sink), newer) = self.0.lock().follow(server)?;
@@ -22,6 +26,10 @@ impl CitadelEnds for TapEnds {
             Some(((source, sink, ()), newer))
         });
         Some(healing(source, sink, newer))
+    }
+
+    fn want(sink: &Self::Sink) -> VpnWant {
+        sink.want()
     }
 }
 

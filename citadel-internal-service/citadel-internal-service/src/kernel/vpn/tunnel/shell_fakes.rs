@@ -1,7 +1,7 @@
 //! The in-memory ends and the recording helper the shell's tests run against.
 
 use super::*;
-use crate::kernel::vpn::tunnel::ports::Device;
+use crate::kernel::vpn::tunnel::ports::{Carried, Device};
 use bytes::BytesMut;
 use citadel_sdk::vpn::citadel_vpn::{Frame, IpNet, Packet, Plan};
 use citadel_sdk::vpn::Budget;
@@ -11,6 +11,7 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 pub(super) const EXIT: u64 = 9;
 pub(super) const ME: [u8; 4] = [10, 77, 0, 5];
@@ -63,9 +64,22 @@ pub(super) struct OneExit(pub(super) Option<(Source, MemSink)>);
 impl CitadelEnds for OneExit {
     type Source = Source;
     type Sink = MemSink;
+    type Want = NeverCarried;
     fn take(&mut self, server: u64) -> Option<(Source, MemSink)> {
         assert_eq!(server, EXIT);
         self.0.take()
+    }
+    fn want(_: &MemSink) -> NeverCarried {
+        NeverCarried
+    }
+}
+
+/// A want whose path never comes to carry VPN: every wait keeps its delay.
+pub(super) struct NeverCarried;
+
+impl Carried for NeverCarried {
+    fn carried(&mut self) -> futures::future::BoxFuture<'_, ()> {
+        Box::pin(std::future::pending())
     }
 }
 

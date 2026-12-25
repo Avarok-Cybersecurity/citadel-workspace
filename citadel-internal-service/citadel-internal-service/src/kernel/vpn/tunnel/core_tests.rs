@@ -88,7 +88,8 @@ fn a_lost_tunnel_is_tried_again_with_growing_waits_then_the_kill_switch_decides(
                 t.state(),
                 VpnState::Reconnecting {
                     attempt,
-                    next_try_ms: ms
+                    next_try_ms: ms,
+                    because: None,
                 }
             );
             assert!(matches!(t.on(Event::RetryDue)[..], [Command::Open { .. }]));
@@ -237,3 +238,6 @@ fn a_changed_grant_is_asked_for_again_while_the_rules_hold() {
     );
     assert_eq!(t.state(), VpnState::Connecting);
 }
+
+#[path = "core_retry_tests.rs"]
+mod retry;

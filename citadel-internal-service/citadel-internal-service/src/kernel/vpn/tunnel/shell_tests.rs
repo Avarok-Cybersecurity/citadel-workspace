@@ -8,6 +8,7 @@ use citadel_sdk::vpn::citadel_vpn::{ClientChoices, Frame, OnAgentGone, SendThrou
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
 use std::net::Ipv4Addr;
+use std::time::Duration;
 
 struct Rig {
     asks: mpsc::UnboundedSender<Ask>,
@@ -140,6 +141,7 @@ async fn a_pause_puts_everything_back_and_resume_asks_again() {
     let again = VpnState::Reconnecting {
         attempt: 1,
         next_try_ms: 1_000,
+        because: None,
     };
     reaches(&mut r.status, again).await;
 }

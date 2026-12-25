@@ -1,13 +1,11 @@
 //! How the tunnel moves from phase to phase: [`Tunnel::on`], the decisions' one entry.
 
-use citadel_internal_service_types::vpn::VpnStopReason;
+use citadel_internal_service_types::vpn::{VpnRetryReason, VpnStopReason};
 use citadel_sdk::vpn::citadel_vpn::{
     plan, ClientChoices, CloseReason, Grant, PlanBuildError, RefuseReason,
 };
 
-use super::core::{
-    Command, Ending, Event, Phase, Tunnel, VpnPathRefusal, MAX_PAUSE_SECS, REOPEN_DELAYS_MS,
-};
+use super::core::{Command, Ending, Event, Phase, Tunnel, MAX_PAUSE_SECS, REOPEN_DELAYS_MS};
 
 impl Tunnel {
     pub(crate) fn on(&mut self, event: Event) -> Vec<Command> {
@@ -67,9 +65,8 @@ impl Tunnel {
             Ending::PathTooNarrow | Ending::Closed(CloseReason::PathTooNarrow) => {
                 stopped(Phase::Stopped(VpnStopReason::PathTooNarrow))
             }
-            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed { .. }) => {
-                stopped(Phase::Stopped(VpnStopReason::RelayRuleClosed))
-            }
+            // A relay that is not ours is waited out (`ask::ending`): what reaches here is a rule.
+            Ending::PathRefused(_) => stopped(Phase::Stopped(VpnStopReason::RelayRuleClosed)),
             Ending::Closed(CloseReason::Stopped) => stopped(Phase::Off),
             // The pipeline that saw it is spent: ask again under the rules that hold.
             Ending::GrantChanged(_) => {
@@ -81,23 +78,34 @@ impl Tunnel {
             // is asked again like a lost connection.
             Ending::Lost
             | Ending::Refused(RefuseReason::CouldNotCheck)
-            | Ending::Closed(CloseReason::CouldNotCheck) => {
-                match REOPEN_DELAYS_MS.get(attempt as usize) {
-                    Some(&ms) => {
-                        let attempt = attempt + 1;
-                        let waiting = Phase::Waiting {
-                            server,
-                            attempt,
-                            next_ms: ms,
-                        };
-                        (Some(waiting), vec![Command::RetryIn { ms }])
-                    }
-                    None if self.block_when_dropped => {
-                        (Some(Phase::Blocked { server }), vec![Command::Hold])
-                    }
-                    None => stopped(Phase::Off),
-                }
+            | Ending::Closed(CloseReason::CouldNotCheck) => self.retry(server, attempt, None),
+            Ending::Retry(why) => self.retry(server, attempt, Some(why)),
+        }
+    }
+
+    /// Another attempt after the next delay, or, with none left, what the kill switch says.
+    fn retry(
+        &mut self,
+        server: u64,
+        attempt: u32,
+        because: Option<VpnRetryReason>,
+    ) -> (Option<Phase>, Vec<Command>) {
+        let stopped = |phase| (Some(phase), vec![Command::Stop]);
+        match REOPEN_DELAYS_MS.get(attempt as usize) {
+            Some(&ms) => {
+                let attempt = attempt + 1;
+                let waiting = Phase::Waiting {
+                    server,
+                    attempt,
+                    next_ms: ms,
+                    because,
+                };
+                (Some(waiting), vec![Command::RetryIn { ms }])
             }
+            None if self.block_when_dropped => {
+                (Some(Phase::Blocked { server }), vec![Command::Hold])
+            }
+            None => stopped(Phase::Off),
         }
     }
 
