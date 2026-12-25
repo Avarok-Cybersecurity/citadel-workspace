@@ -36,7 +36,7 @@ export function NetworkSettings({ relays, rtts, whyNone, api }: NetworkSettingsP
       {/* The section's own sentence (section-panels.tsx) says what relays are; this says who sees this. */}
       <span className={`${PILL_ACCENT} justify-self-start`} data-testid="network-admins-only"><Lock className="h-[12px] w-[12px]" aria-hidden="true" />Admins only</span>
       <CitadelRelaysCard relays={relays} rtts={rtts} whyNone={whyNone} />
-      {api === null ? <WaitingForSession /> : <TurnServersCard api={api} />}
+      {api === null ? <WaitingForSession /> : <TurnServersCard api={api} provided={relays ?? []} />}
     </div>
   );
 }

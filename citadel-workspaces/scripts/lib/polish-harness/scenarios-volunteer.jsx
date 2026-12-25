@@ -20,7 +20,7 @@ busy = withEvent(busy, { started: { between: [7n, 9n] } }, Date.UTC(2026, 11, 20
 busy = withEvent(busy, { stopped: { between: [11n, 13n], reason: 'link_lost', bytes: 3_100_000n, seconds: 60 } }, Date.UTC(2026, 11, 20, 14, 8));
 
 const held = (settings, canVolunteer, activity, pausesInBackground = false) => ({
-  settings, canVolunteer, pausesInBackground, activity, bounds: BOUNDS, saving: false, error: null, update: NOOP, reread: NOOP,
+  settings, canVolunteer, pausesInBackground, activity, bounds: BOUNDS, saving: false, error: null, update: NOOP, reread: NOOP, follow: () => NOOP,
 });
 
 function Page({ settings, canVolunteer, activity, inPage = false }) {
