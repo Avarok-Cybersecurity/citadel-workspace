@@ -129,7 +129,7 @@ describe('a reload with the recovery console open', () => {
     await screen.findByTestId('recovery-console');
   });
 
-  it('offers nothing once the recovery was signed out of, or the person went back to the sign-in', async () => {
+  it('offers nothing once the person went back to the sign-in', async () => {
     await atTheConsole();
     reload();
     await screen.findByText(RECOVER_COPY.interrupted);
@@ -140,6 +140,20 @@ describe('a reload with the recovery console open', () => {
     fireEvent.click(screen.getByTestId('login-recover-account'));
     expect(await screen.findByText(RECOVER_COPY.body)).toBeInTheDocument();
     expect(field('recover-username')).not.toHaveAttribute('readonly');
+    opened.mockClear();
+    reload();
+    await screen.findByTestId('login-submit');
+    await new Promise<void>((r: () => void): void => { setTimeout(r, 20); });
+    expect(opened).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('recover-account')).toBeNull();
+  });
+
+  it('offers nothing after the console signed the recovery out', async () => {
+    await atTheConsole();
+    fireEvent.click(screen.getByTestId('recovery-console-sign-out'));
+    await screen.findByTestId('login-submit');
+    await waitFor(() => expect(disk.size).toBe(0));
+    expect(screen.queryByTestId('login-recovery-left-open')).toBeNull();
     opened.mockClear();
     reload();
     await screen.findByTestId('login-submit');
