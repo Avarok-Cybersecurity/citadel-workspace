@@ -109,3 +109,27 @@ fn a_connection_attached_to_no_session_uses_only_the_shared_records() {
         ]
     );
 }
+
+/// A conversation stored under its peer alone, from before the key named the owner: nothing
+/// reads it, and it stays as it is. Modelled on a map, as a window cannot put one in a store.
+#[test]
+fn a_conversation_keyed_by_its_peer_alone_is_untouched_by_every_connection() {
+    let old_shape = ["msgs_with_peer_2002_metadata", "msgs_with_peer_2002_0"];
+    let held: HashMap<String, Vec<u8>> = old_shape
+        .iter()
+        .map(|key| (key.to_string(), format!("bytes of {key}").into_bytes()))
+        .collect();
+    let local = HashSet::from([V, M]);
+    for attached in [HashSet::from([V]), HashSet::from([M]), HashSet::new()] {
+        let window = Window::new(attached, local.clone());
+        let mut store = held.clone();
+        for (key, value) in &held {
+            // A set or a delete of it is refused, and so is a read.
+            assert!(!window.writes(key), "{key} was written");
+            assert!(!window.reads(key, value), "{key} was read");
+        }
+        // A clear removes what the window may write.
+        store.retain(|key, _| !window.writes(key));
+        assert_eq!(store, held);
+    }
+}
