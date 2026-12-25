@@ -14,7 +14,9 @@
 
 use super::datagram_carriage::{DatagramCarriage, DatagramCarrier};
 use super::platform_ops::PlatformOps;
-use super::udp_internal_interface::{DatagramCitadelSocket, UdpSplittableTypes};
+use super::udp_internal_interface::{
+    DatagramCitadelSocket, UdpSink, UdpSplittableTypes, UdpStream,
+};
 use super::udp_session_tasks::{admitted, listen_udp_port, udp_outbound_sender};
 use crate::error::NetworkError;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
@@ -103,9 +105,8 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
         let local = socket
             .local_addr()
             .map_err(|err| NetworkError::generic(err.to_string()))?;
-        let (writer, reader) = socket.into_split();
+        let (writer, reader) = split_admitted(socket, &carriage);
         let ip = addr.receive_address.ip();
-        let reader = admitted(reader, carriage.clone());
         let listener = listen_udp_port(session, ip, local.port(), reader, accessor.clone());
         let (d, b) = (dropped.clone(), backlog.clone());
         let sender = udp_outbound_sender(&mut outbound, addr, writer, accessor.clone(), d, b);
@@ -137,6 +138,16 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
     }
 }
 
+/// `socket`'s two halves as the channel's tasks take them: what arrives passes the receipt-side
+/// gate first (`udp_session_tasks::admitted`).
+pub(crate) fn split_admitted(
+    socket: UdpSplittableTypes,
+    carriage: &Arc<DatagramCarriage>,
+) -> (impl UdpSink, impl UdpStream) {
+    let (writer, reader) = socket.into_split();
+    (writer, admitted(reader, carriage.clone()))
+}
+
 async fn next_carrier(
     carriers: &mut Option<mpsc::UnboundedReceiver<UdpSplittableTypes>>,
 ) -> Option<UdpSplittableTypes> {
@@ -166,3 +177,7 @@ async fn wait(
         }
     }
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "udp_replant_tests.rs"]
+mod tests;
