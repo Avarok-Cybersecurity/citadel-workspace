@@ -41,7 +41,7 @@ pub(crate) struct VolunteerSlot {
     /// What this end tells the peer, derived from the held route and `wanted` on each change.
     mine: watch::Sender<Option<RouteWant>>,
     /// What the peer last told this end.
-    theirs: Mutex<Option<RouteWant>>,
+    pub(super) theirs: Mutex<Option<RouteWant>>,
     /// The volunteer forwarding the route a PeerRelay stage last took.
     carrying: Mutex<Option<u64>>,
     /// The pair's volunteer link, set only when both ends are at the gate: a WebRTC route frames

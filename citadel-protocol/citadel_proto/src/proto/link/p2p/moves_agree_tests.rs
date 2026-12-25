@@ -189,6 +189,24 @@ fn a_route_asked_onto_our_relays_is_made_again_on_them_alone() {
     );
 }
 
+/// A volunteer's route that may not carry VPN is moved onto another volunteer's held route or
+/// onto TURN on our relays alone, whichever end asked. Control: drop `Leg::PeerRelay` from either
+/// arm's source and its assertion fails.
+#[test]
+fn a_volunteer_route_moves_onto_another_volunteer_s_or_our_relays() {
+    use Leg::*;
+    let stage = |stage, relays| {
+        Some(Agreed {
+            stage,
+            families: Families::Both,
+            relays,
+        })
+    };
+    let onto = |to| both_agreed(terms(Some(to), PeerRelay), terms(None, PeerRelay));
+    assert_eq!(onto(PeerRelay), stage(PathStage::PeerRelay, Relays::Any));
+    assert_eq!(onto(TurnOurs), stage(PathStage::Turn, Relays::Ours));
+}
+
 /// Control: keep every server in `Relays::apply` and Cloudflare's stays.
 #[test]
 fn our_relays_alone_leave_out_every_server_not_ranked_ours() {
