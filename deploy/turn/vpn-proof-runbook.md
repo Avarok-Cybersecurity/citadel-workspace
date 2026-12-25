@@ -40,9 +40,13 @@ action only prints what it would do.
    for any reason, dispatch the delete at once and read its last message**, as in 7. A Worker listed
    too late to be noted, or a runner that died partway, makes the delete refuse by design: tell the
    lead the exact message, and wait.
-5. At once: `deploy/vpn-proof-env/deadline.sh start $RUN`. This machine then asks for the delete 20
-   hours later, if that same issue is still open. A reboot loses it: run the same command with the
-   same directory again, and it goes on to the time kept there.
+5. At once, **in a terminal of its own that stays open**:
+   `deploy/vpn-proof-env/deadline.sh start $RUN "$(command -v gh)"`. It waits there and asks for
+   the delete 20 hours later, if that same environment is still the one that is up. It ends, asking
+   for nothing, when that terminal closes, the session that started it ends or the machine
+   restarts. Then run the same command again: it goes on to the time kept in `$RUN`. While it is
+   not running, only the workflow's schedule (below) removes a forgotten environment. So look at
+   that terminal before `begin` and again after teardown.
 6. Make the workspace with the operator's token, set `VPN_PROOF_SERVER`, then prove the server
    before `begin`, from `citadel-internal-service/citadel-internal-service`:
 
@@ -55,7 +59,7 @@ action only prints what it would do.
    its log ends in `PROVED GONE` ("nothing to do" when nothing was made). Judge it by its log, never by the run's
    colour: a red run may have failed in a later step, so say which. **If it does not, stop and tell the lead the exact message at
    once, at any hour**: do not leave it to the schedule, and remove nothing by hand unasked. Then
-   `deadline.sh cancel $RUN`, which refuses while the issue is open.
+   `deadline.sh cancel $RUN "$(command -v gh)"`, which refuses while the issue is open.
 8. Note when the first scheduled run on master came, and what it said.
 
 **While an environment is up, nobody edits or removes on master** the workflow, `deploy/vpn-proof-env/`,
@@ -63,7 +67,7 @@ action only prints what it would do.
 `deploy/profiles/production.toml` and `staging.toml`: the unattended delete runs from them.
 
 It must be gone within 24 hours, whatever happened, by the first of three that works: the delete
-above; `deadline.sh`; the workflow's schedule, from 12 hours on, which GitHub may start many hours
+above; `deadline.sh`, while what started it is there; the workflow's schedule, from 12 hours on, which GitHub may start many hours
 late. The next morning someone checks that the issue is closed. **If none works, or the runner died
 in the middle of a create, a person asked to follows the steps in the issue by hand.** They are these:
 
