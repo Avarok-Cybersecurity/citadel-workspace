@@ -50,6 +50,7 @@ Disabled, with one sentence under the label and at most one action. Never a dead
 | Helper and app out of step | "VPN support needs updating." | Update |
 | An earlier tunnel could not be fully undone | One sentence per thing the helper names: "VPN support could not {close its network device / remove a route / put back your DNS settings / clear its own record}. It keeps trying." For its firewall rules: "VPN support could not remove its firewall rules, so the internet is still blocked." For a system tool that would not start: "VPN support could not run a system tool it needs.", with no word about a block. Each is followed by the way out: "If it stays, restart your computer." ([12](12-robustness.md), section 12.3) | Try again |
 | Nothing is offered | "{workspace} does not offer a VPN server." An admin also sees: "Add one in Network settings." | Open Network |
+| The workspace's server was built without VPN | "{workspace}'s server does not offer VPN yet." No hint to add a server: none could be listed. The server says this of itself; the page never infers it from the kind of workspace | |
 | The terms changed | "Accept the updated terms to use VPN." | Review |
 | On through another account | "VPN is on through {other workspace}." | Switch to this one |
 | Windows, before phase 2 | "VPN is coming to Windows." | |
@@ -74,7 +75,8 @@ already uses.
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
-| Only a relay reaches the server | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." The connection is making its route again on one of ours, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
 
 **Every action has a request behind it, or it is not shown.**
@@ -161,15 +163,19 @@ One card in the existing card style.
   the whole admin policy.
 - Order: move up, move down. It is the last tie-break when choosing.
 - "Shown to": roles with *Use VPN*, with a link to roles.
-- On a self-hosted server: "Allow VPN through this workspace's relays when nothing else
-  connects", a switch, off, with the line "Uses this server's own relay and any TURN servers you
-  added."
-- On a hosted workspace that row is not shown: the switch would turn nothing on in this release
-  ([08](08-relay-and-paths.md), section 8.3). In its place, one sentence: "VPN traffic reaches
-  your servers directly, or through members who volunteer to relay. It does not use Citadel's
-  relays." The card still opens with: "This workspace's own server cannot carry VPN traffic. Add
-  a server you run", and a link to the set-up guide.
+- The relay switch, off by default, worded by the kind of server
+  ([08](08-relay-and-paths.md), section 8.3):
+  - self-hosted: "Allow VPN through this workspace's relays when nothing else connects", with
+    the line "Uses this server's own relay and any TURN servers you added";
+  - hosted: "Allow VPN through Citadel's relays when nothing else connects", with the line
+    "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
+- On a hosted workspace the card opens with: "This workspace's own server cannot carry VPN
+  traffic. Add a server you run", and a link to the set-up guide.
 - Empty state: one sentence and that link.
+- Where the server's build has no VPN (an older server, or one built without the feature), the
+  card is one sentence and nothing else: "VPN is not available on this workspace's server yet."
+  No rows and no invitation to add a server, because a server run for it could never be listed.
+  The server's answer says this of its own build; the page does not infer it.
 
 ## 10.10 Desktop and phone
 

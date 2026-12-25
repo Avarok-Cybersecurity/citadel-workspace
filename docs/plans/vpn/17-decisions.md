@@ -20,6 +20,7 @@ one integration pull request, 564. The questions are kept as they were asked.
 | IPv6 is an upgrade to IPv4 for the whole stack: start on what works, then move up, and keep trying ([18](18-ipv6.md)) | the owner |
 | The order a client-server connection tries for datagrams is kept: its own QUIC link, then its own WebTransport link, then a hole punch ([15](15-webtransport-datagrams.md), section 15.5) | the owner |
 | With Citadel itself stopped, the kill switch holds for ten minutes and then the internet returns; one line under the switch says so ([12](12-robustness.md), section 12.3) | the owner |
+| VPN through relays reaches hosted workspaces in this release, on relays known to be ours only: closed for Cloudflare's and for any relay nobody spoke for; a route that fell to Cloudflare's is made again on ours ([08](08-relay-and-paths.md), section 8.3) | the owner |
 | During a call the address family changes only when the link must be replaced anyway, lost or past the quality floor. A call starts on IPv6 if it establishes; a move only because IPv6 appeared, and the measured move back, wait for the call to end ([18](18-ipv6.md), sections 18.1 and 18.4) | the owner |
 
 ## 1. What does the next release carry? (blocks phase 1)
@@ -107,12 +108,18 @@ bandwidth and the workspace's relay allowance.
 - B. Never.
 - C. Yes by default.
 
-**As built in this release.** The approved default, no, holds everywhere, and the client now
-enforces it. The admin's switch reaches self-hosted servers only, where the relays are the
-admin's own. On a hosted workspace it is not shown: the path policy cannot yet keep VPN on our
-relays and off Cloudflare's, which the host's terms require
-([08](08-relay-and-paths.md), section 8.3). That work is placed in phase 2, with networks
-without UDP.
+**As built in this release,** by the owner's decision of 2026-12-25. The approved default, no,
+holds everywhere, and it is the client that enforces it. The admin's switch exists on both kinds
+of server.
+
+- Self-hosted: it opens the server's own relay and the TURN servers its admins added.
+- Hosted: it opens Citadel's relays, and any relay the workspace's admins ranked ahead of them,
+  and the edge's datagram pairs. Citadel's count against the plan's relay allowance.
+- Never: the hosted server's own relay, and Cloudflare's relay, whose terms forbid VPN; nor any
+  relay not known to be ours. A relay nobody spoke for, or an older end that says nothing, reads
+  as closed.
+- A connection that wants VPN and whose route fell to Cloudflare's relay has that route made
+  again on one of ours ([08](08-relay-and-paths.md), section 8.3).
 
 ## 9. Terms (blocks the release that turns the flag on)
 
