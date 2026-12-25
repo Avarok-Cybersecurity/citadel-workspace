@@ -76,6 +76,14 @@ impl IpNet {
         Self { addr, prefix }
     }
 
+    /// The network of one address.
+    pub fn host(addr: IpAddr) -> Self {
+        Self {
+            prefix: width(&addr),
+            addr,
+        }
+    }
+
     pub fn addr(&self) -> IpAddr {
         self.addr
     }
@@ -96,6 +104,28 @@ impl IpNet {
     /// Whether the two networks share any address.
     pub fn overlaps(&self, other: &IpNet) -> bool {
         self.contains(other.addr) || other.contains(self.addr)
+    }
+
+    /// Whether every address of `other` lies in this network.
+    pub fn covers(&self, other: &IpNet) -> bool {
+        self.prefix <= other.prefix && self.contains(other.addr)
+    }
+
+    /// The two networks one bit longer that make this one up; a single address is itself.
+    pub fn halves(&self) -> Vec<IpNet> {
+        let width = width(&self.addr);
+        if self.prefix == width {
+            return vec![*self];
+        }
+        let prefix = self.prefix + 1;
+        let upper = bits(&self.addr) | 1u128 << (width - prefix);
+        let upper = match self.addr {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::from(upper as u32)),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::from(upper)),
+        };
+        [self.addr, upper]
+            .map(|addr| IpNet { addr, prefix })
+            .to_vec()
     }
 
     /// The `n`th address of a v4 network, if it is inside it.

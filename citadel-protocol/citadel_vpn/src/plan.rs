@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
+use crate::if_addr::IfAddr;
+use crate::local_net::widest;
 use crate::net::IpNet;
 
 /// The Plan format this crate writes and reads. A helper refuses any other.
@@ -122,6 +124,16 @@ pub enum Undo {
 }
 
 impl Step {
+    fn reserves(&self) -> Vec<IpNet> {
+        match self {
+            Step::AddAddress { addr, prefix } => IfAddr::new(*addr, *prefix)
+                .map(|a| vec![a.network()])
+                .unwrap_or_default(),
+            Step::SetDns { resolvers } => resolvers.iter().map(|r| IpNet::host(*r)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn undo(&self) -> Undo {
         match self {
             Step::OpenDevice { .. } => Undo::CloseDevice,
@@ -150,6 +162,31 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// What only the tunnel may carry (06 §6.5): the networks of the tunnel's own addresses and
+    /// the resolvers it sets, with no overlap among them. Empty unless the Plan is a full tunnel.
+    pub fn reserved(&self) -> Vec<IpNet> {
+        let full = self
+            .steps
+            .iter()
+            .any(|s| matches!(s, Step::Firewall(FirewallRule::TunnelOnly { .. })));
+        if !full {
+            return Vec::new();
+        }
+        let nets: Vec<IpNet> = self.steps.iter().flat_map(Step::reserves).collect();
+        widest(&nets)
+    }
+
+    /// The same Plan with the local network allowed or not.
+    pub fn with_local_network(&self, allowed: bool) -> Plan {
+        let mut plan = self.clone();
+        for step in &mut plan.steps {
+            if let Step::Firewall(FirewallRule::TunnelOnly { local_network }) = step {
+                *local_network = allowed;
+            }
+        }
+        plan
+    }
+
     /// The undo of the first `taken` steps, newest first: exactly what a half-applied Plan
     /// changed, and nothing else.
     pub fn restore(&self, taken: usize) -> Vec<Undo> {

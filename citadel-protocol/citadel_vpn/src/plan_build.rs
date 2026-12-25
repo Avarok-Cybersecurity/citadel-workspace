@@ -1,10 +1,13 @@
 //! `plan` (docs/plans/vpn/06-client-os.md §6.3, §6.5): from the exit's grant, the person's
 //! choices and the machine's own networks, the exact changes to ask the helper for. An overlap
-//! between the granted addresses and a local network is reported before anything changes.
+//! between what the tunnel must carry (its own networks, its resolvers, a split tunnel's chosen
+//! networks) and a local network is reported before anything changes. The local network itself
+//! is never a step: the machine's own connected route reaches it.
 
 use std::net::IpAddr;
 
 use crate::frame::Grant;
+use crate::if_addr::IfAddr;
 use crate::net::IpNet;
 use crate::plan::*;
 
@@ -42,6 +45,29 @@ fn net(addr: &str, prefix: u8) -> IpNet {
     IpNet::new(addr.parse().expect("literal"), prefix).expect("literal")
 }
 
+/// The prefix of the network a grant's IPv6 address is on (07 §7.3).
+const V6_PREFIX: u8 = 64;
+
+fn network(addr: IpAddr, prefix: u8) -> Result<IpNet, PlanBuildError> {
+    IfAddr::new(addr, prefix)
+        .map(|a| a.network())
+        .map_err(|_| PlanBuildError::NoAddress)
+}
+
+/// What only the tunnel may carry against the machine's own networks: devices in a shared part
+/// are unreachable while the tunnel is up.
+fn no_overlap(carried: &[IpNet], local: &[IpNet]) -> Result<(), PlanBuildError> {
+    for granted in carried {
+        if let Some(l) = local.iter().find(|l| l.overlaps(granted)) {
+            return Err(PlanBuildError::Overlap {
+                granted: *granted,
+                local: *l,
+            });
+        }
+    }
+    Ok(())
+}
+
 fn is_default(n: &IpNet) -> bool {
     n.prefix() == 0
 }
@@ -52,36 +78,24 @@ pub fn plan(
     choices: &ClientChoices,
     local: &[IpNet],
 ) -> Result<Plan, PlanBuildError> {
-    let mut granted_nets = Vec::new();
+    let mut carried = Vec::new();
     let mut steps = vec![Step::OpenDevice { mtu: grant.mtu }];
     if let Some((addr, prefix)) = grant.v4 {
-        let pool = IpNet::new(IpAddr::V4(addr), 32).map_err(|_| PlanBuildError::NoAddress)?;
-        granted_nets.push(pool);
+        carried.push(network(IpAddr::V4(addr), prefix)?);
         steps.push(Step::AddAddress {
             addr: IpAddr::V4(addr),
             prefix,
         });
     }
     if let Some(addr) = grant.v6 {
-        granted_nets
-            .push(IpNet::new(IpAddr::V6(addr), 128).map_err(|_| PlanBuildError::NoAddress)?);
+        carried.push(network(IpAddr::V6(addr), V6_PREFIX)?);
         steps.push(Step::AddAddress {
             addr: IpAddr::V6(addr),
-            prefix: 64,
+            prefix: V6_PREFIX,
         });
     }
-    if granted_nets.is_empty() {
+    if carried.is_empty() {
         return Err(PlanBuildError::NoAddress);
-    }
-    if !choices.accept_overlap {
-        for granted in &granted_nets {
-            if let Some(l) = local.iter().find(|l| l.overlaps(granted)) {
-                return Err(PlanBuildError::Overlap {
-                    granted: *granted,
-                    local: *l,
-                });
-            }
-        }
     }
     let full = grant.routes.iter().any(is_default);
     let routes: Vec<IpNet> = match &choices.send_through {
@@ -108,16 +122,17 @@ pub fn plan(
         }
     };
     let whole = matches!(choices.send_through, SendThrough::All) && full;
+    match whole {
+        true => carried.extend(grant.resolvers.iter().map(|r| IpNet::host(*r))),
+        false => carried.extend(&routes),
+    }
+    if !choices.accept_overlap {
+        no_overlap(&carried, local)?;
+    }
     steps.extend(routes.into_iter().map(|net| Step::AddRoute {
         net,
         via: Via::Tunnel,
     }));
-    if whole && choices.local_network {
-        steps.extend(local.iter().map(|net| Step::AddRoute {
-            net: *net,
-            via: Via::OriginalGateway,
-        }));
-    }
     // A split tunnel never takes over the system's DNS: its lookups would go to the exit's
     // resolver over a route the tunnel does not carry, and the host's own would be blocked.
     if whole && !grant.resolvers.is_empty() {
