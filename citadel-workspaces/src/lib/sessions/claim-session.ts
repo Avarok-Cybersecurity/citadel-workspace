@@ -19,7 +19,8 @@ export type ClaimOutcome =
   /** Live on this connection — safe to select. */
   | { status: 'already-active' }
   /**
-   * Live on ANOTHER localhost connection: another browser window, or one the
+   * Not this connection's to take: held for a token this browser does not have, or
+   * live on ANOTHER localhost connection: another browser window, or one the
    * agent still holds after it dropped. This tab's socket does not carry it, so
    * selecting it here showed a workspace that never answered. The agent refuses
    * an unauthenticated takeover (`ClaimSession { only_if_orphaned: false }` is
@@ -50,6 +51,14 @@ export function isGoneFromTheAgent(error: unknown): boolean {
   return isEndedByTheAgent(error) || (error instanceof Error && /\bSession \d+ not found\b/.test(error.message));
 }
 
+/**
+ * The agent's refusal meaning the session has no window and is held for its token
+ * (connection_management_hold.rs): a claim does not take it; the token or a sign-in does.
+ */
+export function isHeldForItsToken(error: unknown): boolean {
+  return error instanceof Error && /\bSession \d+ is held\b/.test(error.message);
+}
+
 /** The agent's refusal meaning a DIFFERENT localhost connection holds the session. */
 function isHeldByAnotherConnection(error: unknown): boolean {
   return error instanceof Error && Boolean(error.message?.includes('in use by another connection'));
@@ -70,10 +79,20 @@ async function heldHere(cid: bigint): Promise<boolean> {
   }
 }
 
-/** The silent rejoin, loaded only when a session is held elsewhere (off the landing path). */
+/** The silent rejoin, loaded only when a session is held (off the landing path). */
 async function rejoinWithToken(cid: bigint): Promise<boolean> {
   const { browserAttach, joinWithRememberedToken } = await import('./attach-session');
   return joinWithRememberedToken(browserAttach, cid);
+}
+
+/** A session claimed without a token is held from here on. Not awaited: the claim is done. */
+async function holdClaimed(cid: bigint): Promise<void> {
+  try {
+    const { browserAttach, holdSession } = await import('./attach-session');
+    const _held: boolean = await holdSession(browserAttach, cid);
+  } catch (error: unknown) {
+    debugLog('ClaimSession', `${cid} is claimed and not held`, error);
+  }
 }
 
 /**
@@ -86,8 +105,15 @@ export async function claimSessionForThisTab(cid: bigint): Promise<ClaimOutcome>
   try {
     await websocketService.claimSession(cid, true);
     debugLog('ClaimSession', `Claimed ${cid} (was orphaned)`);
+    const _holding: Promise<void> = holdClaimed(cid);
     return { status: 'claimed' };
   } catch (error: unknown) {
+    if (isHeldForItsToken(error)) {
+      // This browser's token brings it back; a browser without one signs in.
+      const joined: boolean = await rejoinWithToken(cid);
+      debugLog('ClaimSession', `${cid} is held for its token; ${joined ? 'joined with it' : 'this browser has none'}`);
+      return joined ? { status: 'claimed' } : { status: 'held-by-another-connection' };
+    }
     if (!isOwnedByALiveConnection(error)) {
       throw error;
     }

@@ -124,7 +124,7 @@ export async function loginWithPassword(
   const cid: bigint = outcome.cid;
   const { serverAddress } = await activateSession(cid, username, chosenSettings, storedSession);
   // Not awaited: the sign-in is done, and an agent slow to answer must not hold it up.
-  if (factors.password) { const _earning: Promise<void> = earnOpenerToken(browserAttach, cid, factors.password); }
+  const _earning: Promise<void> = earnOpenerToken(browserAttach, cid, factors.password);
   // The agent hosts the account's messaging: nothing in this window can fail to start it.
   return { kind: 'signed-in', cid, messagingReady: true, serverAddress, keyAsked };
 }
