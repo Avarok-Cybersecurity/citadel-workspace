@@ -24,7 +24,7 @@ export const WORKSPACE: string = 'Tidewater';
 
 function WithWorkspace({ children }: { children: JSX.Element }): JSX.Element {
   const base: WorkspaceState = useWorkspace().state;
-  return <WorkspaceContext.Provider value={{ state: { ...base, workspace: { id: 'w', name: WORKSPACE } } }}>{children}</WorkspaceContext.Provider>;
+  return <WorkspaceContext.Provider value={{ state: { ...base, workspace: { id: 'w', name: WORKSPACE, acceptedDomains: [] } } }}>{children}</WorkspaceContext.Provider>;
 }
 
 /** The bell and the tab title, mounted as the workspace shell mounts them. */

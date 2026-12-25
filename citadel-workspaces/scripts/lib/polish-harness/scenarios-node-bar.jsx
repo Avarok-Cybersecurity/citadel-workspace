@@ -51,7 +51,7 @@ function Where() {
 export function InApp({ nodeId, nodes, children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.
   useEffect(() => startKeyboardInsetTracking(), []);
-  const state = workspaceState({ nodes, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() } });
+  const state = workspaceState({ nodes, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array(), acceptedDomains: [] } });
   return (
     <MemoryRouter initialEntries={[`/workspace?nodeId=${nodeId}`]}>
       <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>

@@ -4,10 +4,8 @@
  * the designer previews with. A rule set says, per kind, whether details show and which (sender,
  * kind, account line), and per sender mute, allow or its own choice. It never shows message text.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { wakeDisplayScope } from './wake-display-real';
 
 interface Rendered { title: string; body: string; tag: string; renotify: boolean; requireInteraction: boolean; badge: boolean }
 interface Core {
@@ -17,13 +15,7 @@ interface Core {
   MAX_SENDERS: number;
 }
 
-function core(): Core {
-  const holder: Record<string, unknown> = {};
-  runInContext(readFileSync(resolve(__dirname, '../../../../public/wake-seal/wake-display.js'), 'utf8'), createContext(holder));
-  return holder.CitadelWakeDisplay as Core;
-}
-
-const display: Core = core();
+const display: Core = wakeDisplayScope().CitadelWakeDisplay as Core;
 const wake = (kind: string, sender: string = 'alice'): Record<string, string | boolean> => ({
   version: '2', kind, issuedAtMs: '1', expiresAtMs: '2', server: 'acme.example', account: 'bob', deviceId: '0'.repeat(32),
   sender, senderName: 'Alice Liddell', token: 't'.repeat(43), hasText: false,

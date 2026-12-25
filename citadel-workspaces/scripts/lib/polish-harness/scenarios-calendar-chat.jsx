@@ -146,7 +146,7 @@ function Chat({ seeded }) {
   /** @type {import('@/components/office/app-zone/app-zone-environment').AppZoneEnvironment} */
   const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', managesApps: 'no', data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
   const viewer = { me: 'alice', rootId: WORKSPACE_ROOT_ID, nodeId: null, chat: request?.kind === 'chat' ? request.chat : null, nodeName: () => null, ancestors: () => [], authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') }, reach: () => ({ people: 3, pagesBelow: 0 }), members: PEOPLE, serverAddress: null, origin: window.location.origin };
-  const state = workspaceState({ nodes: {}, members: Object.fromEntries(PEOPLE.map((p) => [p, member(p)])), workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array() } });
+  const state = workspaceState({ nodes: {}, members: Object.fromEntries(PEOPLE.map((p) => [p, member(p)])), workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array(), acceptedDomains: [] } });
   return (
     <WorkspaceContext.Provider value={{ state }}>
       {/* min-w-0: the harness root is a flex row; without it this column would grow to its content's width. */}
@@ -166,7 +166,7 @@ const LONG_PEER = 'file_alice_1794760367429';
 
 /** The direct chat's header as the chat shows it, with its way into the chat's Calendar beside files and settings. */
 function Header() {
-  const state = workspaceState({ nodes: {}, members: { me: member('me') }, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array() } });
+  const state = workspaceState({ nodes: {}, members: { me: member('me') }, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array(), acceptedDomains: [] } });
   return (
     <MemoryRouter>
       <TooltipProvider>
