@@ -8,7 +8,7 @@
  * bottom offset clears it; with no composer the variable is absent and the offset is Sonner's own.
  */
 import { describe, it, expect, vi, afterEach, type Mock } from 'vitest';
-import { render, cleanup, act, waitFor } from '@testing-library/react';
+import { render, cleanup, act, waitFor, type RenderResult } from '@testing-library/react';
 import { toast } from 'sonner';
 import { Toaster } from '../sonner';
 import { MessageInput } from '@/components/chat/pane/MessageInput';
@@ -44,7 +44,7 @@ describe('a toast and the composer', () => {
   });
 
   it('the composer publishes its room while it is on screen, and takes it back when it goes', () => {
-    const view = render(<Composer />);
+    const view: RenderResult = render(<Composer />);
     expect(document.documentElement.style.getPropertyValue('--composer-room')).toMatch(/px$/);
     view.unmount();
     expect(document.documentElement.style.getPropertyValue('--composer-room')).toBe('');
