@@ -23,7 +23,12 @@ describe('the follower\'s reading of the leader\'s ack', () => {
     expect(await askLeaderForCapabilities()).toEqual({ supervisesP2p: false, noticesHeard: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false, vpn: null, appNotices: false });
   });
 
-  it("takes the agent's VPN support, and refuses to guess at a value it does not know", async (): Promise<void> => {
+  it.runIf(!__VPN__)('in a build without VPN, reads no VPN support whatever the leader says', async (): Promise<void> => {
+    leaderSays({ vpn: 'Ready' });
+    expect((await askLeaderForCapabilities()).vpn).toBeNull();
+  });
+
+  it.runIf(__VPN__)("takes the agent's VPN support, and refuses to guess at a value it does not know", async (): Promise<void> => {
     leaderSays({ vpn: 'Ready' });
     expect((await askLeaderForCapabilities()).vpn).toBe('Ready');
     leaderSays({ vpn: 'SomethingNewer' });
