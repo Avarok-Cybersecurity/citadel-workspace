@@ -73,8 +73,11 @@ it. A node that receives a tagged datagram hands it to `get_vpn_packets()`. A fo
 read the header reads the same byte.
 
 A volunteer forwards frames of a connection it cannot read, so it cannot see that header. For it,
-the same fact is repeated on the tunnel frame: a second channel value, `[2][tunnel id]`, used by an
-end while it is sending VPN packets on that connection.
+the same fact is repeated on the tunnel frame: a second channel value, `[2][tunnel id]`, with the
+route's own tunnel id. A VPN packet on a volunteer's route travels in that frame by itself,
+beside the route's inner connection and never inside it. Inside, it would be one more sealed
+packet among that connection's own, and the volunteer's check would never run. The receiving end
+holds the sender to it ([08](08-relay-and-paths.md), section 8.1).
 
 ### Frame kinds
 
@@ -101,12 +104,14 @@ single datagram on a good path.
 | Direct, after path-MTU discovery on a 1500-byte link | about 1424 | one datagram |
 | Direct, before discovery or on a narrow link | 1252 | two fragments |
 | Through TURN (no discovery) | 1248 | two fragments |
-| Through a volunteer whose two legs have discovered 1452 | about 1391 | one datagram |
-| Through a volunteer at the starting MTU | about 1219 | two fragments |
+| Through a volunteer, the route agreed after both legs discovered 1452 | about 1419 | one datagram |
+| Through a volunteer, the route agreed at the starting MTU | about 1247 | two fragments |
 
 The packet needs 1280 + 1 + 96 = 1377 bytes of datagram. Those figures follow from the constants in
 `citadel-protocol/citadel_wire/src/standard/quic_transport.rs:13-31` and are confirmed by
-measurement in phase 0.
+measurement in phase 0. On a volunteer's route the budget is the route's agreed size, fixed when
+the route was agreed: the smaller leg less the tunnel header. The frame travels beside the inner
+connection, so it does not pay that connection's own overhead.
 
 - The sender reads the live budget before every packet (`max_payload_len`). A route change or a
   finished discovery takes effect on the next packet, with nothing to renegotiate.

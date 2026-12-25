@@ -22,6 +22,25 @@ already has, so the two ends are told rather than left sending into silence.
 TURN relays read nothing and cannot check anything. Whether VPN traffic may use them is decided
 where every class's paths are decided (section 8.3).
 
+**On a volunteer's route** the check rests on five things:
+
+- **Where the frame travels.** In the route's own tunnel, on the VPN channel, beside the inner
+  connection and never inside it ([04](04-data-path.md), section 4.2). There is no second tunnel:
+  no second admission, and nothing more against the volunteer's tunnel limits.
+- **What each end holds the other to.** A tagged packet that arrived inside the inner connection
+  is dropped and counted; so is a frame on the VPN channel that does not open to a tagged packet.
+  The first stops a sender walking past the volunteer's check. The second stops the VPN channel,
+  unlimited by default, from carrying calls round the ordinary limit.
+- **When an end sends at all.** Only while the pair's plan gives volunteer paths the class and
+  the volunteer's role says it relays VPN, read live from its `Hello` on that end's own
+  connection with it. Not from the classes granted when the tunnel was admitted: a grant is
+  fixed, so a volunteer that turned VPN relay off would leave both ends sending into its drop
+  while the route looked healthy. The volunteer's own check stays the authority.
+- **Which limits are charged.** One pair, the frame's own class's (section 8.4).
+- **Room.** VPN frames share each leg with the inner connection that carries the route's
+  reliable traffic. The sender waits for room on the leg, and past half full it is the VPN frame
+  that waits, so a download cannot starve the route's own connection.
+
 ## 8.2 The setting
 
 - **One boolean, off by default**, in the volunteer settings that exist. Settings → Volunteer →
@@ -122,6 +141,8 @@ existing limits, applied to the tagged class:
   explicit, and usable by either class. Nothing is implied by absence.
 - The limits record gains the VPN class's pair beside the ordinary pair. The token bucket, the
   per-peer shares and the "over cap: drop, never queue" rule are the ones that exist.
+- A frame is charged to one pair, its class's. VPN traffic never draws on the ordinary pair, or
+  "unlimited" would mean the ordinary default; and ordinary traffic never draws on the VPN pair.
 - The Volunteer → Network tab shows both pairs. "Unlimited" is a choice in the field, not a blank.
 - **Hosted accounting.** Nothing VPN crosses the hosted server, so no quota of its own moves.
   Where an admin allows VPN on our relays, those bytes are TURN bytes and pair bytes: reported,
