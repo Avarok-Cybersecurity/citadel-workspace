@@ -139,6 +139,7 @@ pub(crate) mod p2p_select_standby;
 pub(crate) mod p2p_standby;
 pub(crate) mod p2p_standby_open;
 pub(crate) mod p2p_volunteer_slot;
+pub(crate) mod p2p_volunteer_vpn;
 
 /// Per-attempt outcomes of the P2P path campaign (which path won, and why the others did not)
 pub mod p2p_outcome;
@@ -180,6 +181,12 @@ pub(crate) mod turn_handshake;
 pub(crate) mod turn_p2p;
 #[cfg(not(target_family = "wasm"))]
 mod turn_rendezvous;
+#[cfg(not(target_family = "wasm"))]
+mod turn_signal;
+pub(crate) mod vpn_path_gate;
+#[cfg(test)]
+pub(crate) mod vpn_route_fixtures;
+pub(crate) mod vpn_want;
 // A browser has no managed pairs: its peers' links are WebRTC, which join the hub with the
 // data plane (VOLUNTEER-RELAY.md §5.1, VR4). Until then nothing on wasm feeds a hub.
 #[cfg_attr(

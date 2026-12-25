@@ -45,6 +45,10 @@ pub(crate) struct MoveSlot {
     resume_settled: AtomicBool,
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     resume_settled_changed: Notify,
+    /// Whether a tunnel wants VPN carried, which a route on a third party's relay is made again
+    /// for (`vpn_want`).
+    #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
+    vpn: super::vpn_want::VpnWants,
 }
 
 // By hand: the browser's `Mutex` has no `Debug`.
@@ -131,6 +135,12 @@ impl MoveSlot {
         self.ask_for(MoveAsk::DirectOver(family));
     }
 
+    /// Asks for the TURN route to be made again on our relays alone (`link::p2p::relay_remake`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn ask_our_relay(&self) {
+        self.ask_for(MoveAsk::OurRelay);
+    }
+
     fn ask_for(&self, ask: MoveAsk) {
         *self.asked.lock() = Some(ask);
         self.asked_changed.notify_one();
@@ -144,6 +154,11 @@ impl MoveSlot {
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn ipv6(&self) -> &Ipv6Moves {
         &self.ipv6
+    }
+
+    #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
+    pub(crate) fn vpn_wants(&self) -> &super::vpn_want::VpnWants {
+        &self.vpn
     }
 
     /// Resolves once a move is asked for, leaving it for [`Self::take_ask`].

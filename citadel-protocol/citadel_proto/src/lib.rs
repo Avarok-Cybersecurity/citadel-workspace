@@ -689,6 +689,8 @@ pub mod prelude {
     };
     #[cfg(feature = "vpn")]
     pub use crate::proto::peer::vpn_datagrams::{VpnDatagrams, VpnSender};
+    #[cfg(feature = "vpn")]
+    pub use crate::proto::peer::vpn_want::VpnWant;
     pub use crate::proto::remote::Ticket;
     pub use crate::proto::server_probe::{ServerProbeOutcome, ServerProbeResult};
     pub use crate::proto::session_ledger::SessionFootprint;

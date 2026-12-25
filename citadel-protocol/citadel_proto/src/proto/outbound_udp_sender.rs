@@ -118,6 +118,14 @@ impl OutboundUdpSender {
         self.carriage.vpn_refusal()
     }
 
+    /// A tunnel's want of VPN on this channel's connection (`vpn_want`): its refusal read here.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn vpn_want(&self) -> crate::proto::peer::vpn_want::VpnWant {
+        let sender = self.clone();
+        let refusal = std::sync::Arc::new(move || sender.vpn_refusal());
+        crate::proto::peer::vpn_want::VpnWant::new(self.carriage.path().cloned(), refusal)
+    }
+
     /// Gates this channel's VPN traffic by its peer connection's `path`.
     pub(crate) fn gate_vpn_by(&self, path: crate::proto::peer::p2p_path::P2pPathCell) {
         self.carriage.gate_vpn_by(path);

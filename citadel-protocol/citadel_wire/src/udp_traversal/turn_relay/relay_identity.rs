@@ -37,11 +37,14 @@ pub struct AllocationSample {
 }
 
 /// The relay a TURN route was allocated on, by name, and what the race that chose it measured.
-/// Empty when the peer allocated.
+/// Empty when the peer allocated, but for `owner`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RelayChoice {
     pub relay: Option<TurnRelayIdentity>,
     pub samples: Vec<AllocationSample>,
+    /// Whose relays the route crosses, every allocation's as its allocator said
+    /// (`RelayClass::of_route`); `None` when nobody spoke for them, which counts as not ours.
+    pub owner: Option<citadel_types::proto::RelayClass>,
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -59,6 +62,7 @@ impl super::RankedAllocation {
         RelayChoice {
             relay: self.allocation.relay().cloned(),
             samples: self.samples.clone(),
+            owner: None,
         }
     }
 }

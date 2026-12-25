@@ -134,6 +134,12 @@ impl<L: Leg> VolunteerNode<L> {
                 let _ = self.book.observe(from, advert, now);
                 NodeStep::default()
             }
+            VpnRelay { on } => {
+                if dir.at_vpn_tag(from) {
+                    self.vpn_roles.observe(from, on);
+                }
+                NodeStep::default()
+            }
         }
     }
 

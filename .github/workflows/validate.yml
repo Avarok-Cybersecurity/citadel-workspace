@@ -824,6 +824,11 @@ jobs:
         # On every run: the marker (scripts/terms-date-placeholder.json), while it exists, names the
         # date each terms document states. The gate below refuses it; this keeps it honest meanwhile.
         run: node --test scripts/lib/terms-date-placeholder.test.mjs
+      - name: Cloudflare's TURN ranks as a third party's, and our relays as ours
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # VPN traffic crosses a TURN relay only when it ranks as ours (docs/plans/vpn/08 §8.3,
+        # threat 22): the line is a Rust constant, the ranks live in the tenant and the inventory.
+        run: node --test scripts/lib/relay-class-line.test.mjs && node scripts/check-relay-class-line.mjs
       - name: The terms' effective date is not a placeholder
         # The merge queue only: a branch may carry approved terms whose date is pinned at the
         # version-move step, and its PR checks stay green, but master never receives the placeholder.
@@ -4346,11 +4351,14 @@ jobs:
   turn-relay-tests:
     needs: [fast-gates]
     name: TURN relay - against a real coturn
-    timeout-minutes: 20
+    # The SDK's test binary, built cold for its coturn step, is most of this budget. Headroom.
+    timeout-minutes: 60
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
       # No npm install, so no setup-node: the runner's own Node runs these.
       - name: coturn, as the servers build it
         run: |
@@ -4442,6 +4450,43 @@ jobs:
         env:
           CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
         run: timeout 10m node --test test/*.test.mjs probe/test/*.test.mjs
+      - id: ready
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/rust-toolchain
+      # The SDK's routes through this coturn (citadel-protocol/citadel_sdk/tests/it): VPN crosses
+      # only our relays, a route on Cloudflare's is made again on ours, and a live route moves
+      # between Direct and TURN. Ignored where no coturn runs, so each is run here by its exact
+      # name, and the step fails unless that one test ran and passed: a rename or a filter that
+      # matches nothing cannot pass it.
+      - name: The SDK's TURN routes against this coturn
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        shell: bash
+        env:
+          CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
+        run: |
+          set -euo pipefail
+          cd citadel-protocol
+          # The SDK's own pin (its rust-toolchain.toml), installed by name rather than on first use.
+          rustup toolchain install
+          sdk=(cargo test --locked -p citadel_sdk --features localhost-testing,vpn --test it)
+          "${sdk[@]}" --no-run
+          crosses=vpn_crosses_only_our_relays::tests::vpn_crosses_only_our_relays
+          moves=a_live_route_moves_between_direct_and_turn::tests
+          for name in \
+            "$crosses::case_1_our_relay_with_the_switch_on" \
+            "$crosses::case_2_cloudflare_with_the_switch_on" \
+            "$crosses::case_3_a_relay_said_to_nobody" \
+            "$crosses::case_4_our_relay_with_the_switch_off" \
+            vpn_remakes_its_route_on_our_relay::tests::vpn_remakes_its_route_on_our_relay \
+            "$moves::a_direct_path_below_its_floor_is_left_for_turn" \
+            "$moves::a_drained_direct_path_is_left_for_turn_and_turn_is_kept" \
+            "$moves::a_pair_without_an_agreed_order_moves_nothing" \
+            "$moves::pins_move_the_route_both_ways_and_unpinning_stays"; do
+            log="$RUNNER_TEMP/sdk-turn-${name##*::}.log"
+            "${sdk[@]}" -- --ignored --exact "$name" 2>&1 | tee "$log"
+            grep -q "^test result: ok. 1 passed; 0 failed" "$log" \
+              || { echo "::error::$name did not run and pass"; exit 1; }
+          done
 
   # The WebTransport edge's tests (deploy/wt-edge; linted in `clippy`). They run a real QUIC edge
   # between a WebTransport client and a WebSocket server, on loopback, with handshake and reply

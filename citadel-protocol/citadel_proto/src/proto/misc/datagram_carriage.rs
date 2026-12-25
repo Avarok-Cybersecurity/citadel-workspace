@@ -2,9 +2,10 @@
 //! that follows its link across heals (`udp_replant`) moves between carriers, and its size limit
 //! moves with it.
 
+use crate::proto::packet_processor::udp_packet::tagged_vpn;
 use crate::proto::peer::p2p_path::P2pPathCell;
 use citadel_types::proto::vpn::VpnPathRefusal;
-use citadel_types::proto::{PathClass, PathKind};
+use citadel_types::proto::PathKind;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
@@ -56,6 +57,7 @@ pub(crate) struct DatagramCarriage {
     /// The path of the peer connection whose channel this is, whose class gates decide where VPN
     /// traffic may go; unset for the C2S channel, which the server's relay gate decides for.
     path: OnceLock<P2pPathCell>,
+    refused_received: AtomicU64,
 }
 
 impl DatagramCarriage {
@@ -66,7 +68,14 @@ impl DatagramCarriage {
             moves: AtomicU64::new(0),
             our_relay_carries_vpn: AtomicBool::new(false),
             path: OnceLock::new(),
+            refused_received: AtomicU64::new(0),
         }
+    }
+
+    /// The peer connection's path cell, when this channel is one's.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn path(&self) -> Option<&P2pPathCell> {
+        self.path.get()
     }
 
     /// Gates VPN traffic by `path`'s classes from now on: the peer connection's own path cell.
@@ -80,21 +89,35 @@ impl DatagramCarriage {
     }
 
     /// Why a VPN-tagged datagram may not go on the channel now, if it may not. On our relay the
-    /// admin's word on the Turn path decides (`pair_carries_vpn`); on any other carrier, the class
-    /// gate of the path the connection is on (docs/plans/vpn/08-relay-and-paths.md §8.3).
+    /// admin's word on the Turn path decides (`pair_carries_vpn`); on any other carrier, the path
+    /// the connection is on, its class gate and on TURN whose relays it crosses
+    /// (`P2pPathCell::vpn_refusal`, docs/plans/vpn/08-relay-and-paths.md §8.3).
     pub(crate) fn vpn_refusal(&self) -> Option<VpnPathRefusal> {
         let path = match self.carrier() {
             DatagramCarrier::OurRelay => {
                 let carries = self.our_relay_carries_vpn.load(Ordering::Relaxed);
                 (!carries).then_some(PathKind::Turn)
             }
-            _ => {
-                let cell = self.path.get()?;
-                let on = cell.path_of(PathClass::Vpn);
-                (!cell.class_gates().permits(on, PathClass::Vpn)).then(|| on.kind())
-            }
+            _ => return self.path.get()?.vpn_refusal(),
         };
         path.map(|path| VpnPathRefusal::RelayNotAllowed { path })
+    }
+
+    /// Whether a datagram that arrived on the channel is taken: a VPN-tagged one only while this
+    /// end's own gate would send VPN here (`vpn_refusal`), on every carrier, so one modified end
+    /// gets nothing across. What it refuses is counted (`refused_received`).
+    pub(crate) fn admits_received(&self, packet: &[u8]) -> bool {
+        let refused = tagged_vpn(packet) && self.vpn_refusal().is_some();
+        if refused {
+            self.refused_received.fetch_add(1, Ordering::Relaxed);
+        }
+        !refused
+    }
+
+    /// VPN-tagged datagrams refused on arrival so far (`admits_received`).
+    #[cfg(test)]
+    pub(crate) fn refused_received(&self) -> u64 {
+        self.refused_received.load(Ordering::Relaxed)
     }
 
     /// The channel moved onto `carrier`, whose datagrams are at most `max_datagram_len`.
@@ -154,5 +177,50 @@ mod tests {
         carriage.set_our_relay_carries_vpn(false);
         carriage.moved(DatagramCarrier::Punched, 1200);
         assert_eq!(carriage.vpn_refusal(), None, "no path: the C2S channel");
+    }
+
+    /// A sealed packet's first bytes: its command under UDP.
+    fn sealed(aux: u8) -> [u8; 2] {
+        use crate::proto::packet::packet_flags::cmd::primary::UDP;
+        [UDP, aux]
+    }
+
+    #[test]
+    fn a_vpn_datagram_is_taken_on_arrival_only_where_this_end_would_send_one() {
+        use crate::proto::packet::packet_flags::cmd::aux::udp::{STREAM, VPN};
+        use crate::proto::peer::p2p_path::P2pRoute;
+        use crate::proto::peer::p2p_volunteer_vpn::VolunteerVpn;
+        use crate::proto::peer::vpn_route_fixtures::{gates, on_turn};
+        use citadel_types::proto::RelayClass::{Ours, ThirdParty};
+        let (vpn, chat) = (sealed(VPN), sealed(STREAM));
+        let pair = DatagramCarriage::new(DatagramCarrier::OurRelay, 1200);
+        assert!(
+            !pair.admits_received(&vpn),
+            "our relay, VPN not allowed on it"
+        );
+        assert!(pair.admits_received(&chat));
+        pair.set_our_relay_carries_vpn(true);
+        assert!(pair.admits_received(&vpn));
+        assert_eq!(pair.refused_received(), 1, "counted");
+
+        let on = |cell| {
+            let carriage = DatagramCarriage::new(DatagramCarrier::Link, 1200);
+            carriage.gate_vpn_by(cell);
+            carriage
+        };
+        let turn = on(on_turn(Some(ThirdParty), gates(true)));
+        assert!(!turn.admits_received(&vpn), "a third party's TURN relay");
+        assert!(turn.admits_received(&chat));
+        assert!(on(on_turn(Some(Ours), gates(true))).admits_received(&vpn));
+
+        let cell = on_turn(Some(Ours), gates(true));
+        cell.set_attached(P2pRoute::PeerRelay, Default::default());
+        let volunteer = on(cell.clone());
+        assert!(
+            !volunteer.admits_received(&vpn),
+            "a volunteer that does not relay VPN"
+        );
+        cell.set_volunteer_vpn(VolunteerVpn::Relays);
+        assert!(volunteer.admits_received(&vpn));
     }
 }

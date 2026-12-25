@@ -12,7 +12,7 @@ use citadel_io::RwLock;
 use citadel_types::proto::volunteer::{LegState, PeerDirectory, RelayScope};
 use citadel_types::proto::PathMeasurement;
 
-use crate::constants::{protocol_version_at_least, PEER_RELAY_SINCE};
+use crate::constants::{protocol_version_at_least, PEER_RELAY_SINCE, VOLUNTEER_VPN_SINCE};
 
 /// One live peer, as its pair last saw it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -99,6 +99,11 @@ impl PeerDirectory for LivePeers {
     fn at_gate(&self, peer: u64) -> bool {
         self.get(peer)
             .is_some_and(|f| protocol_version_at_least(f.version, PEER_RELAY_SINCE))
+    }
+
+    fn at_vpn_tag(&self, peer: u64) -> bool {
+        self.get(peer)
+            .is_some_and(|f| protocol_version_at_least(f.version, VOLUNTEER_VPN_SINCE))
     }
 
     fn leg(&self, peer: u64) -> LegState {

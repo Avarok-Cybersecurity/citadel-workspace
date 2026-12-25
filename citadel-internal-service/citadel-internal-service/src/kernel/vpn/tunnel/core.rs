@@ -2,7 +2,7 @@
 //! the commands for the shell out. The shell owns the helper, the device and the pipelines; this
 //! owns what happens next and what the page is told.
 
-use citadel_internal_service_types::vpn::{VpnState, VpnStopReason};
+use citadel_internal_service_types::vpn::{VpnRetryReason, VpnState, VpnStopReason};
 pub(crate) use citadel_sdk::types::proto::vpn::VpnPathRefusal;
 use citadel_sdk::vpn::citadel_vpn::{
     ClientChoices, CloseReason, Grant, IpNet, Plan, PlanBuildError, RefuseReason, Want,
@@ -25,6 +25,8 @@ pub(crate) enum Ending {
     PathRefused(VpnPathRefusal),
     /// The device or the connection went away, or I/O failed: worth another attempt.
     Lost,
+    /// Worth another attempt, for a reason the person is told while it waits.
+    Retry(VpnRetryReason),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +100,7 @@ pub(super) enum Phase {
         server: u64,
         attempt: u32,
         next_ms: u32,
+        because: Option<VpnRetryReason>,
     },
     Blocked {
         server: u64,
@@ -139,10 +142,14 @@ impl Tunnel {
             Phase::Overlap { .. } => VpnState::AddressOverlap,
             Phase::Connected { .. } => VpnState::Connected,
             Phase::Waiting {
-                attempt, next_ms, ..
+                attempt,
+                next_ms,
+                because,
+                ..
             } => VpnState::Reconnecting {
                 attempt: *attempt,
                 next_try_ms: *next_ms,
+                because: *because,
             },
             Phase::Blocked { .. } => VpnState::Blocked,
             Phase::Paused { until_ms, .. } => VpnState::Paused {

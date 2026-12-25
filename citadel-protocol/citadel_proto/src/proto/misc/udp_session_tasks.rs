@@ -5,6 +5,7 @@ use crate::constants::{UDP_OUTBOUND_DRAIN_BATCH, UDP_OUTBOUND_MAX_QUEUED};
 use crate::error::NetworkError;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::misc::datagram_backlog::{DatagramBacklog, SendsDatagrams};
+use crate::proto::misc::datagram_carriage::DatagramCarriage;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::udp_internal_interface::UdpStream;
 use crate::proto::outbound_sender::{UdpQueueItem, UnboundedReceiver};
@@ -46,6 +47,17 @@ pub(crate) async fn listen_udp_port<R: Ratchet, T: PlatformOps, S: UdpStream>(
 
     log::trace!(target: "citadel", "Ending UDP Port listener on {local_port}");
     Ok(())
+}
+
+/// The receipt-side gate, the same rule as the sender's (`OutboundUdpSender::queue`): `stream`'s
+/// datagrams, less the VPN-tagged ones `carriage` refuses on arrival, which it counts.
+pub(crate) fn admitted<S: UdpStream>(stream: S, carriage: Arc<DatagramCarriage>) -> impl UdpStream {
+    stream.filter(move |res| {
+        let taken = res
+            .as_ref()
+            .map_or(true, |(packet, _)| carriage.admits_received(packet));
+        std::future::ready(taken)
+    })
 }
 
 /// Outbound sealer. Wakes on the first queued payload, pulls everything immediately available

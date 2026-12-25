@@ -47,6 +47,12 @@ impl VpnSender {
         }
     }
 
+    /// Wants VPN carried on this connection until the guard drops: a connection whose route is
+    /// on a relay that may not carry VPN makes it again on one of ours meanwhile (08 §8.3).
+    pub fn want(&self) -> crate::proto::peer::vpn_want::VpnWant {
+        self.0.vpn_want()
+    }
+
     /// Returns once the link takes another datagram soon after it is sent here.
     pub async fn room(&self) -> Result<(), NetworkError> {
         self.0.room().await

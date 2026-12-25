@@ -92,7 +92,8 @@ pub const MINOR_VERSION: u8 = 12;
 // 19 -> 20: a server's connect SUCCESS carries the listener addresses it advertises, so a client
 // races, heals onto and upgrades to its other address family (`LISTENER_ADVERT_SINCE`), and a
 // managed pair moves onto IPv6, back when it is worse, and off a relay to either
-// (`PEER_IPV6_MOVE_SINCE`).
+// (`PEER_IPV6_MOVE_SINCE`). The end that allocates a TURN relay says whether it is ours, so VPN
+// traffic crosses only our relays (`RELAY_CLASS_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
 pub const PATCH_VERSION: u8 = 20;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).

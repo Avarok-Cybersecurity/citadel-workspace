@@ -176,6 +176,7 @@ there is judged as sampled and named.
 | `check-production-image.mjs` | Drives a real browser against the real production image. |
 | `check-public-bind-port-is-the-assumed-one.mjs` | Advice to publish the server must name the port the app assumes. |
 | `check-readiness-markers-are-printed.mjs` | A "wait until you see this line" marker must be a line something prints. |
+| `check-relay-class-line.mjs` | Cloudflare's TURN ranks at or above the third-party line, and every relay of ours below it (docs/plans/vpn/08-relay-and-paths.md §8.3, 11-security.md threat 22). |
 | `check-remote-checks-read-the-deployment.mjs` | A script that reaches the production host must read that host's configuration, not a literal it was written next to. |
 | `check-request-paths-do-not-wait-forever.mjs` | A request handler must not await something with no bound. |
 | `check-required-env-is-documented.mjs` | Every value production REQUIRES from `.env` must be in `.env.example`. |

@@ -2,7 +2,7 @@
 //! and the hold an end names so the other's ask cannot move it onto IPv6.
 
 use super::tests::{both_agreed, terms};
-use super::{agree, Agreed, Leg};
+use super::{agree, Agreed, Leg, Relays};
 use crate::proto::link::p2p::direct::Families;
 use crate::proto::peer::p2p_move_ipv6::MoveAsk;
 use citadel_link::PathStage;
@@ -12,6 +12,7 @@ fn direct(families: Families) -> Option<Agreed> {
     Some(Agreed {
         stage: PathStage::Direct,
         families,
+        relays: Relays::Any,
     })
 }
 
@@ -74,6 +75,7 @@ fn an_end_that_holds_ipv6_is_never_moved_onto_it() {
         Some(Agreed {
             stage: PathStage::Turn,
             families: Families::Both,
+            relays: Relays::Any,
         })
     );
 }
@@ -88,6 +90,7 @@ fn a_move_onto_ipv6_gives_way_to_any_other_ask() {
         Some(Agreed {
             stage: PathStage::Turn,
             families: Families::Both,
+            relays: Relays::Any,
         })
     );
 }
@@ -164,4 +167,51 @@ fn a_direct_punch_follows_the_pair_s_verdict_and_hold() {
     open.publish_hold(true);
     assert_eq!(Families::Both.of_pair(&open), Some(Families::Ipv4Only));
     assert_eq!(Families::Ipv6Only.of_pair(&open), Some(Families::Ipv6Only));
+}
+
+/// A TURN route asked onto our relays is opened again on TURN with our relays alone, whichever
+/// end asked; from any other path the ask moves nothing. Control: give the `(Turn, TurnOurs)` arm
+/// `Relays::Any` and the first assertion fails.
+#[test]
+fn a_route_asked_onto_our_relays_is_made_again_on_them_alone() {
+    use Leg::*;
+    assert_eq!(
+        both_agreed(terms(Some(TurnOurs), Turn), terms(None, Turn)),
+        Some(Agreed {
+            stage: PathStage::Turn,
+            families: Families::Both,
+            relays: Relays::Ours,
+        })
+    );
+    assert_eq!(
+        both_agreed(terms(Some(TurnOurs), Direct), terms(None, Direct)),
+        None
+    );
+}
+
+/// Control: keep every server in `Relays::apply` and Cloudflare's stays.
+#[test]
+fn our_relays_alone_leave_out_every_server_not_ranked_ours() {
+    use citadel_wire::udp_traversal::turn_relay::{
+        TurnPolicy, TurnRelayConfig, TurnServerCredential,
+    };
+    let server = |host: &str, priority: Option<u8>| {
+        let server =
+            TurnServerCredential::new(&format!("turn:{host}:3478"), "u", "p", None).unwrap();
+        match priority {
+            Some(p) => server.with_priority(p),
+            None => server,
+        }
+    };
+    let servers = vec![
+        server("ours", Some(0)),
+        server("cloudflare", Some(10)),
+        server("unranked", None),
+    ];
+    let config = TurnRelayConfig::new(servers, TurnPolicy::Fallback);
+    let hosts = |config: &TurnRelayConfig| -> Vec<String> {
+        config.servers.iter().map(|s| s.url.host.clone()).collect()
+    };
+    assert_eq!(hosts(&Relays::Ours.apply(config.clone())), ["ours"]);
+    assert_eq!(hosts(&Relays::Any.apply(config)).len(), 3);
 }
