@@ -1,14 +1,17 @@
-//! A browser session's datagram channel over WebTransport, in each browser engine: the
-//! pre-connect's full-size probe (`session_datagram_probe`) decides whether the session's own
-//! datagrams carry it.
+//! A browser's WebTransport against our post-quantum listener, in each browser engine.
 //!
-//! - In an engine on the allow-list (`engine_takes_wt_datagrams`) the probe comes back and the
-//!   channel rides the session's datagrams; in any other the page takes none.
-//! - A path that drops full-size datagrams (here a shim on the page's datagram writer that drops
-//!   every one of the budget's size, as a network with a small MTU does) fails the probe, and the
-//!   session goes on without the channel.
-//! - The writer comes from `createWritable()` where the browser has it, and from `writable`
-//!   where it does not.
+//! Every listener of ours admits post-quantum key exchange only (`citadel_wire::pq_tls`). A
+//! browser's WebTransport session offers classical groups alone (Chromium 147 offers X25519,
+//! P-256 and P-384 there, though its TCP TLS and plain HTTP/3 offer X25519MLKEM768), so:
+//!
+//! - the session's handshake is refused, and promptly: the browser says so in well under a second;
+//! - a client with a WebTransport route and its server's WebSocket falls back to the WebSocket as
+//!   soon as WebTransport fails, not after its head start, and has no datagram channel there (a
+//!   browser's WebSocket carries none), so nothing rides the WebTransport session's datagrams.
+//!
+//! The day an engine offers the hybrid on WebTransport, the first test fails for that engine:
+//! that is the signal to measure its datagrams (`engine_takes_wt_datagrams`) before relying on
+//! them.
 //!
 //! The server is `wasm_test_server`; the page pins its certificate by the hash the script reads
 //! from it at build time (`CITADEL_WT_CERT_SHA256_HEX`). Run via `ci/wasm-wt-datagram-test.sh`.
@@ -18,88 +21,28 @@ use citadel_sdk::prefabs::client::single_connection::SingleClientServerConnectio
 use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
 use citadel_sdk::prelude::*;
 use std::time::Duration;
-use wasm_bindgen::JsValue;
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 
 wasm_bindgen_test_configure!(run_in_browser);
 
 const SERVER: &str = "127.0.0.1:25522";
-/// Nothing listens here: the WebSocket route is closed, so the session crossed WebTransport.
-const CLOSED_WEBSOCKET: &str = "ws://127.0.0.1:25529/";
+/// The test server's WebSocket, which the client falls back to.
+const WEBSOCKET: &str = "ws://127.0.0.1:25522/";
 const WEBTRANSPORT: &str = "https://127.0.0.1:25524/";
 /// Test bound: how long the channel is awaited after connect.
 const UDP_WAIT: Duration = Duration::from_secs(15);
+/// Test bound, not a latency assertion: a refused handshake is answered at once, so a session that
+/// is still pending after this long was not refused.
+const REFUSED_WITHIN: Duration = Duration::from_secs(3);
+/// WebTransport's head start over the WebSocket: far longer than the test allows, so the session
+/// can only be up within `FALLS_BACK_WITHIN` if the failed WebTransport handed over at once.
+const HEAD_START: Duration = Duration::from_secs(600);
+/// Test bound: connect, sign in and report the channel, over the WebSocket.
+const FALLS_BACK_WITHIN: Duration = Duration::from_secs(30);
 
-/// What the page's datagram duplex is made to look like for one test.
-#[derive(Clone, Copy)]
-enum Shim {
-    None,
-    /// `createWritable()` present, counting its calls.
-    CountCreateWritable,
-    /// `createWritable` absent: only `writable`.
-    NoCreateWritable,
-    /// Every write of the full budget's size or more is dropped.
-    DropFullSize,
-}
-
-const SHIM: &str = r#"
-const desc = globalThis.__cwDatagrams ??
-    Object.getOwnPropertyDescriptor(WebTransport.prototype, 'datagrams');
-globalThis.__cwDatagrams = desc;
-globalThis.__cwCreated = 0;
-if (mode === 'none') {
-  Object.defineProperty(WebTransport.prototype, 'datagrams', desc);
-  return;
-}
-Object.defineProperty(WebTransport.prototype, 'datagrams', { configurable: true, get() {
-  const duplex = desc.get.call(this);
-  if (duplex.__cwShimmed) return duplex;
-  duplex.__cwShimmed = true;
-  const proto = Object.getPrototypeOf(duplex);
-  const base = () => typeof proto.createWritable === 'function'
-    ? proto.createWritable.call(duplex)
-    : Object.getOwnPropertyDescriptor(proto, 'writable').get.call(duplex);
-  const set = (name, value) => Object.defineProperty(duplex, name, { configurable: true, value });
-  if (mode === 'count') set('createWritable', () => { globalThis.__cwCreated += 1; return base(); });
-  if (mode === 'absent') { const w = base(); set('createWritable', undefined); set('writable', w); }
-  if (mode === 'drop') {
-    const inner = base().getWriter();
-    set('createWritable', undefined);
-    set('writable', new WritableStream({ write(c) { if (c.byteLength < 1200) return inner.write(c); } }));
-  }
-  return duplex;
-}});
-"#;
-
-fn shim(shim: Shim) {
-    let mode = match shim {
-        Shim::None => "none",
-        Shim::CountCreateWritable => "count",
-        Shim::NoCreateWritable => "absent",
-        Shim::DropFullSize => "drop",
-    };
-    js_sys::Function::new_with_args("mode", SHIM)
-        .call1(&JsValue::NULL, &mode.into())
-        .expect("the shim installs");
-}
-
-fn create_writable_calls() -> f64 {
-    js_sys::Reflect::get(&js_sys::global(), &"__cwCreated".into())
-        .ok()
-        .and_then(|calls| calls.as_f64())
-        .unwrap_or(0.0)
-}
-
-fn engine_allowed() -> bool {
-    let agent = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
-        .and_then(|navigator| js_sys::Reflect::get(&navigator, &"userAgent".into()))
-        .ok()
-        .and_then(|agent| agent.as_string())
-        .unwrap_or_default();
-    engine_takes_wt_datagrams(&agent)
-}
-
-fn pinned_route() -> WebTransportEndpoint {
+fn certificate_hash() -> [u8; 32] {
     // Read at build time, as a page has no environment; any other build of the tests runs none.
     let Some(hex) = option_env!("CITADEL_WT_CERT_SHA256_HEX") else {
         panic!("built by ci/wasm-wt-datagram-test.sh, which sets the server's certificate hash");
@@ -108,15 +51,49 @@ fn pinned_route() -> WebTransportEndpoint {
     for (i, byte) in hash.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("a hex hash");
     }
-    WebTransportEndpoint::parse(WEBTRANSPORT)
-        .unwrap()
-        .with_server_certificate_hash(hash)
+    hash
 }
 
-/// Signs in over WebTransport with UDP asked for; what carries the datagram channel, if any.
-async fn session_channel(with: Shim) -> Option<(DatagramCarrier, u64)> {
-    citadel_logging::setup_log();
-    shim(with);
+fn now_ms() -> f64 {
+    js_sys::Date::now()
+}
+
+/// A page's own WebTransport session to the server, pinned as a client pins it: whether it became
+/// ready, and how long the browser took to say.
+async fn raw_session() -> (Result<(), String>, f64) {
+    let hash = js_sys::Uint8Array::from(&certificate_hash()[..]);
+    let entry = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&entry, &"algorithm".into(), &"sha-256".into());
+    let _ = js_sys::Reflect::set(&entry, &"value".into(), &hash);
+    let options = js_sys::Object::new();
+    let hashes = js_sys::Array::of1(&entry);
+    let _ = js_sys::Reflect::set(&options, &"serverCertificateHashes".into(), &hashes);
+    let class = js_sys::Reflect::get(&js_sys::global(), &"WebTransport".into())
+        .expect("WebTransport")
+        .unchecked_into::<js_sys::Function>();
+    let args = js_sys::Array::of2(&WEBTRANSPORT.into(), &options);
+    let session = js_sys::Reflect::construct(&class, &args).expect("a WebTransport session");
+    let ready = js_sys::Reflect::get(&session, &"ready".into())
+        .expect("ready")
+        .unchecked_into::<js_sys::Promise>();
+    let started = now_ms();
+    let bound = citadel_io::time::sleep(REFUSED_WITHIN);
+    let outcome = futures::future::select(JsFuture::from(ready), Box::pin(bound)).await;
+    let took = now_ms() - started;
+    let result = match outcome {
+        futures::future::Either::Left((Ok(_), _)) => Ok(()),
+        futures::future::Either::Left((Err(e), _)) => Err(format!("{e:?}")),
+        futures::future::Either::Right(_) => Err("still pending".to_string()),
+    };
+    if let Ok(close) = js_sys::Reflect::get(&session, &"close".into()) {
+        let _ = close.unchecked_into::<js_sys::Function>().call0(&session);
+    }
+    (result, took)
+}
+
+/// Signs in with a WebTransport route and the server's WebSocket, UDP asked for: what carries the
+/// datagram channel, if any, and how long the whole took.
+async fn session_channel() -> (Option<(DatagramCarrier, u64)>, f64) {
     let (seen_tx, seen_rx) = citadel_io::tokio::sync::oneshot::channel();
     let settings = DefaultServerConnectionSettingsBuilder::transient(
         SERVER,
@@ -136,10 +113,12 @@ async fn session_channel(with: Shim) -> Option<(DatagramCarrier, u64)> {
         let _ = seen_tx.send(udp.map(|udp| udp.split().0.carrier()));
         conn.remote.shutdown_kernel().await
     });
-    let route = pinned_route();
+    let route = WebTransportEndpoint::parse(WEBTRANSPORT)
+        .unwrap()
+        .with_server_certificate_hash(certificate_hash());
     let routes = WebTransportRoutes::new(
         move |_websocket: &WebSocketEndpoint| Some(route.clone()),
-        Duration::from_secs(600),
+        HEAD_START,
         WebTransportTimings {
             keep_alive: Duration::from_secs(2),
             max_idle: Duration::from_secs(10),
@@ -147,11 +126,12 @@ async fn session_channel(with: Shim) -> Option<(DatagramCarrier, u64)> {
     );
     let config = WasmClientConfig {
         use_tls: false,
-        endpoint: Some(CLOSED_WEBSOCKET.to_string()),
+        endpoint: Some(WEBSOCKET.to_string()),
         pre_built_stream: None,
         rtc_host: std::sync::Arc::new(NoRtcHost),
         webtransport: None,
     };
+    let started = now_ms();
     let client = DefaultNodeBuilder::default()
         .with_link_manager(LinkManagerMode::Legacy)
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
@@ -162,45 +142,39 @@ async fn session_channel(with: Shim) -> Option<(DatagramCarrier, u64)> {
         .with_webtransport_routes(routes)
         .build(kernel)
         .expect("build client");
-    let ran = client.await;
-    shim(Shim::None);
-    ran.expect("the session crossed WebTransport");
-    seen_rx.await.expect("the session reported its channel")
-}
-
-#[wasm_bindgen_test]
-async fn the_probe_proves_the_sessions_datagrams_in_an_allowed_engine() {
-    let carrier = session_channel(Shim::None).await;
-    match engine_allowed() {
-        true => assert_eq!(carrier, Some((DatagramCarrier::Link, 0))),
-        false => assert_ne!(carrier.map(|c| c.0), Some(DatagramCarrier::Link)),
+    let ran = citadel_io::time::timeout(FALLS_BACK_WITHIN, client).await;
+    let took = now_ms() - started;
+    let ran = ran.expect("the session did not fall back to its WebSocket in time");
+    if let Err(err) = ran {
+        wasm_bindgen::throw_str(&format!("the session over its WebSocket failed: {err:?}"));
     }
+    let carrier = seen_rx.await.expect("the session reported its channel");
+    (carrier, took)
 }
 
+/// Control: admit a classical group on the test server's WebTransport listener
+/// (`pq_tls::SHARED_LISTENER`) and the session becomes ready.
 #[wasm_bindgen_test]
-async fn a_path_that_drops_full_size_datagrams_fails_the_probe() {
-    let carrier = session_channel(Shim::DropFullSize).await;
-    assert_ne!(carrier.map(|c| c.0), Some(DatagramCarrier::Link));
-}
-
-#[wasm_bindgen_test]
-async fn the_writer_comes_from_create_writable_where_there_is_one() {
-    if !engine_allowed() {
-        return;
+async fn a_browser_s_webtransport_is_refused_by_our_post_quantum_listener_at_once() {
+    let (result, took) = raw_session().await;
+    match result {
+        Ok(()) => panic!("the browser's WebTransport was admitted: it offered a group of ours"),
+        Err(why) => assert!(
+            !why.contains("still pending"),
+            "neither refused nor admitted within {REFUSED_WITHIN:?}"
+        ),
     }
-    let carrier = session_channel(Shim::CountCreateWritable).await;
-    assert_eq!(carrier, Some((DatagramCarrier::Link, 0)));
+    assert!(took < REFUSED_WITHIN.as_millis() as f64, "took {took} ms");
+}
+
+/// Control: make the race wait out the head start after WebTransport fails
+/// (`route_race::head_start_race`), and the session is not up in time.
+#[wasm_bindgen_test]
+async fn a_refused_webtransport_hands_over_to_the_websocket_at_once() {
+    let (carrier, took) = session_channel().await;
     assert!(
-        create_writable_calls() >= 1.0,
-        "createWritable was not used"
+        took < FALLS_BACK_WITHIN.as_millis() as f64,
+        "took {took} ms"
     );
-}
-
-#[wasm_bindgen_test]
-async fn the_writer_comes_from_writable_where_create_writable_is_absent() {
-    if !engine_allowed() {
-        return;
-    }
-    let carrier = session_channel(Shim::NoCreateWritable).await;
-    assert_eq!(carrier, Some((DatagramCarrier::Link, 0)));
+    assert_eq!(carrier, None, "a datagram channel over the WebSocket");
 }
