@@ -7,23 +7,16 @@ use std::os::fd::OwnedFd;
 
 use citadel_tun::HelperDevice;
 
+use crate::core::gone::{macos_address_gone, macos_route_gone};
 use crate::core::journal::DnsBefore;
 use crate::core::pf::{render, ANCHOR};
-use crate::core::route::{macos_device_gone, Gateways, Route};
+use crate::core::route::{Gateways, Route};
 use crate::core::rules::Rules;
 use crate::os::cidr;
 use crate::os::macos_dns::Dns;
 use crate::os::parse::{netstat_default, pf_token};
 use crate::os::tool::Tool;
 use crate::ports::{Opened, Os};
-
-const GONE: &[&str] = &[
-    "not in table",
-    "does not exist",
-    "Can't assign requested address",
-    "Device not configured",
-    "No such process",
-];
 
 pub struct MacOs {
     ifconfig: Tool,
@@ -112,7 +105,9 @@ impl Os for MacOs {
         let a = addr.to_string();
         let fam = if addr.is_ipv4() { "inet" } else { "inet6" };
         self.ifconfig
-            .or_absent(&[dev, fam, &a, "-alias"], None, GONE)
+            .or_accept(&[dev, fam, &a, "-alias"], None, |t| {
+                macos_address_gone(dev, t)
+            })
             .map(drop)
     }
 
@@ -122,9 +117,7 @@ impl Os for MacOs {
 
     /// Already gone: not in the table, or its utun closed and took the route with it.
     fn remove_route(&mut self, route: &Route) -> io::Result<()> {
-        let gone =
-            |text: &str| GONE.iter().any(|g| text.contains(g)) || macos_device_gone(route, text);
-        self.route("delete", route, gone)
+        self.route("delete", route, |t| macos_route_gone(route, t))
     }
 
     fn gateways(&mut self) -> io::Result<Gateways> {

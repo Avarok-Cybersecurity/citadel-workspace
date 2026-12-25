@@ -5,9 +5,21 @@
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
-use citadel_vpn_helper_client::wire::Apply;
+use citadel_vpn::Step;
+use citadel_vpn_helper_client::wire::{Apply, Stuck};
 
 use crate::core::route::Gateways;
+use crate::core::rules::{rules_of, Rules};
+
+/// What an undo of `step` that failed leaves stuck, by kind.
+pub fn stuck_at(step: &Step) -> Stuck {
+    match step {
+        Step::OpenDevice { .. } | Step::AddAddress { .. } => Stuck::Device,
+        Step::AddRoute { .. } => Stuck::Route,
+        Step::SetDns { .. } => Stuck::Dns,
+        Step::Firewall(_) | Step::ExitEgress(_) => Stuck::Rules,
+    }
+}
 
 /// The journal format this helper writes and reads.
 pub const JOURNAL_VERSION: u16 = 1;
@@ -59,6 +71,10 @@ pub struct Journal {
     pub device: Option<String>,
     pub gateways: Gateways,
     pub dns_before: Option<DnsBefore>,
+    /// The hold this apply was begun over, until the apply is up: its table stays in force until
+    /// this Plan's own rules replace it, and a failure or a crash returns to it, with its own
+    /// start and limit (06 §6.6). Always a `Holding` journal with nothing over it.
+    pub over: Option<Box<Journal>>,
 }
 
 impl Journal {
@@ -71,6 +87,37 @@ impl Journal {
             device: None,
             gateways,
             dns_before: None,
+            over: None,
+        }
+    }
+
+    /// The same, begun over `held`, a hold in force.
+    pub fn over_hold(apply: Apply, gateways: Gateways, held: Journal) -> Self {
+        Self {
+            over: Some(Box::new(held)),
+            ..Self::new(apply, gateways)
+        }
+    }
+
+    /// The firewall state once `steps` of this journal's steps are begun: the held table while
+    /// this one is applied over a hold and not all its steps are taken, else its own rules.
+    pub fn rules(&self, steps: usize) -> Rules {
+        match &self.over {
+            Some(held) if steps < self.apply.plan.steps.len() => held.rules(held.begun),
+            _ => Rules {
+                rules: rules_of(&self.apply.plan, steps),
+                device: self.device.clone(),
+                carriers: self.apply.carriers.clone(),
+            },
+        }
+    }
+
+    /// When a hold in this journal began: its own, or the one it was applied over.
+    pub fn held_since(&self) -> Option<u64> {
+        match (&self.state, &self.over) {
+            (State::Holding { since_unix }, _) => Some(*since_unix),
+            (_, Some(held)) => held.held_since(),
+            _ => None,
         }
     }
 
@@ -88,6 +135,13 @@ impl Journal {
         journal.apply.plan.check().map_err(|e| format!("{e:?}"))?;
         if journal.begun > journal.apply.plan.steps.len() {
             return Err("more steps begun than the plan has".into());
+        }
+        if let Some(held) = &journal.over {
+            let one_hold = matches!(held.state, State::Holding { .. }) && held.over.is_none();
+            if journal.state != State::Applying || !one_hold {
+                return Err("an apply over anything but one hold".into());
+            }
+            Journal::decode(&held.encode())?;
         }
         Ok(journal)
     }

@@ -32,11 +32,11 @@ fn run(world: &World, gone: OnAgentGone, v6: bool, phase: Phase, budget: usize) 
         let mut e = engine(world);
         let mut agent = None;
         if !matches!(phase, Phase::Apply) {
-            agent = Some(e.apply(apply(plan.clone())).unwrap());
+            agent = Some(e.apply(apply(plan.clone()), NOW).unwrap());
         }
         world.budget.set(Some(budget));
         match phase {
-            Phase::Apply => agent = e.apply(apply(plan.clone())).ok(),
+            Phase::Apply => agent = e.apply(apply(plan.clone()), NOW).ok(),
             Phase::AgentGone => {
                 agent = None;
                 e.agent_gone(NOW).unwrap();

@@ -32,6 +32,8 @@ fn start_helper(callers: &str) -> Running {
         .arg(socket())
         .args(["--journal-dir", JOURNAL, "--callers"])
         .arg(Path::new(RUN).join("callers"))
+        // Any period: nothing here leaves a restore unfinished.
+        .args(["--recovery-retry-secs", "30"])
         .spawn()
         .unwrap();
     for _ in 0..100 {
@@ -56,7 +58,12 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     setup();
     let before = snapshot();
     let _helper = start_helper(&this_binary_may_call());
-    assert_eq!(status(&socket(), WAIT), HelperStatus::Ready);
+    assert_eq!(
+        status(&socket(), WAIT),
+        HelperStatus::Ready {
+            hold_left_secs: None
+        }
+    );
 
     let apply = plan(OnAgentGone::Hold);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
@@ -75,6 +82,28 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     drop(up);
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(canary(), (0, 1), "the agent went: the kill switch holds");
+    let greeting = status(&socket(), WAIT);
+    assert!(
+        matches!(
+            greeting,
+            HelperStatus::Ready {
+                hold_left_secs: Some(1..=30)
+            }
+        ),
+        "the greeting says it holds: {greeting:?}"
+    );
+    assert_eq!(
+        canary(),
+        (0, 1),
+        "a status probe does not end or restart the hold"
+    );
+    HelperClient::stop_any_version(&socket(), WAIT).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        snapshot(),
+        before,
+        "stopped without a greeting: the hold is off"
+    );
 
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
     let up = client

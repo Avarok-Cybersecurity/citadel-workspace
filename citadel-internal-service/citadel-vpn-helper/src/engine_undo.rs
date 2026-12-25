@@ -4,64 +4,154 @@
 use std::io;
 
 use citadel_vpn::Step;
+use citadel_vpn_helper_client::wire::Stuck;
 
-use crate::core::journal::State;
+use crate::core::journal::{stuck_at, Journal, State};
 use crate::core::route::route_for;
 use crate::engine::Engine;
 use crate::ports::{JournalStore, Os};
 
+/// A restore that could not finish: what it could not undo, and the OS's reason.
+#[derive(Debug)]
+pub struct Unrestored {
+    pub at: Stuck,
+    pub err: io::Error,
+}
+
+impl Unrestored {
+    pub(crate) fn journal(err: io::Error) -> Self {
+        Self {
+            at: Stuck::Journal,
+            err,
+        }
+    }
+
+    pub(crate) fn rules(err: io::Error) -> Self {
+        Self {
+            at: Stuck::Rules,
+            err,
+        }
+    }
+}
+
+impl std::fmt::Display for Unrestored {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "could not undo {:?}: {}", self.at, self.err)
+    }
+}
+
+impl From<Unrestored> for io::Error {
+    fn from(u: Unrestored) -> io::Error {
+        io::Error::new(u.err.kind(), u.to_string())
+    }
+}
+
 impl<O: Os, J: JournalStore> Engine<O, J> {
+    /// Records whether the machine is back in a state the helper can account for.
+    pub(crate) fn settle<T>(&mut self, r: Result<T, Unrestored>) -> Result<T, Unrestored> {
+        self.stuck = r.as_ref().err().map(|u| u.at);
+        r
+    }
+
     /// Undoes every step begun, removes the rules whatever they hold, and clears the journal. On
-    /// a failure the journal is kept, so the next start tries again.
-    pub(crate) fn restore(&mut self) -> io::Result<()> {
+    /// a failure the journal is kept, so a later try (and the next start) goes again. Every
+    /// restore is an "off", so the rules come off even when another undo failed: a block after an
+    /// off protects nothing anyone asked for, and only the helper could lift it. Failing closed
+    /// is the hold's, never a restore's.
+    pub(crate) fn restore(&mut self) -> Result<(), Unrestored> {
+        let r = self.restore_once();
+        self.settle(r)
+    }
+
+    fn restore_once(&mut self) -> Result<(), Unrestored> {
         let Some(j) = self.journal.clone() else {
             return Ok(());
         };
-        let mut first_err = None;
-        for i in (0..j.begun).rev() {
-            if let Err(err) = self.undo(i, &j.apply.plan.steps[i], true) {
-                log::error!(target: "citadel", "VPN helper: undoing step {i} failed: {err}");
-                first_err.get_or_insert(err);
+        let mut first = self.undo_all(&j, true);
+        // A hold this apply was begun over may still owe a release (its DNS, say).
+        if let Some(held) = j.over.as_deref() {
+            if let Some(u) = self.undo_all(held, false) {
+                first.get_or_insert(u);
             }
         }
         if let Err(err) = self.os.remove_rules() {
-            first_err.get_or_insert(err);
+            first.get_or_insert(Unrestored::rules(err));
         }
-        match first_err {
-            Some(err) => Err(err),
-            None => {
-                self.store.clear()?;
-                self.journal = None;
-                Ok(())
+        if let Some(stuck) = first {
+            return Err(stuck);
+        }
+        self.store.clear().map_err(Unrestored::journal)?;
+        self.journal = None;
+        Ok(())
+    }
+
+    /// Every step `j` began, newest first, each tried whatever the others did. The first failure.
+    fn undo_all(&mut self, j: &Journal, rules_too: bool) -> Option<Unrestored> {
+        let mut first = None;
+        for i in (0..j.begun).rev() {
+            if let Err(err) = self.undo(j, i, &j.apply.plan.steps[i], rules_too) {
+                log::error!(target: "citadel", "VPN helper: undoing step {i} failed: {err}");
+                let at = stuck_at(&j.apply.plan.steps[i]);
+                first.get_or_insert(Unrestored { at, err });
             }
         }
+        first
     }
 
     /// The kill switch: everything but the rules comes off (the device goes, and its routes with
     /// it), the rules are rendered without the device, and the journal says since when.
-    pub(crate) fn hold(&mut self, since_unix: u64) -> io::Result<()> {
+    pub(crate) fn hold(&mut self, since_unix: u64) -> Result<(), Unrestored> {
+        let r = self.hold_once(since_unix);
+        self.settle(r)
+    }
+
+    fn hold_once(&mut self, since_unix: u64) -> Result<(), Unrestored> {
         let Some(j) = self.journal.clone() else {
             return Ok(());
         };
         self.journal_mut().state = State::Holding { since_unix };
-        self.save()?;
-        for i in (0..j.begun).rev() {
-            if let Err(err) = self.undo(i, &j.apply.plan.steps[i], false) {
-                log::error!(target: "citadel", "VPN helper: releasing step {i} for the hold failed: {err}");
-            }
-        }
+        self.save().map_err(Unrestored::journal)?;
+        // A release that fails is logged and owed: an apply over this hold finishes it first.
+        let _ = self.undo_all(&j, false);
         self.journal_mut().device = None;
-        self.save()?;
+        self.save().map_err(Unrestored::journal)?;
         let rules = self.rules(j.begun);
-        match rules.rules.is_empty() {
-            true => self.os.remove_rules(),
-            false => self.os.install_rules(&rules),
-        }
+        self.put_rules(&rules).map_err(Unrestored::rules)
     }
 
-    /// One step's undo. `rules_too`: false while holding, when the rules stay.
-    fn undo(&mut self, i: usize, step: &Step, rules_too: bool) -> io::Result<()> {
-        let j = self.journal().clone();
+    /// An apply begun over a hold did not finish: its table back first, so nothing leaves while
+    /// the new steps come off, then the hold's own journal, with its own start and limit. A step
+    /// that will not come off keeps this journal, and the next try comes back here.
+    pub(crate) fn back_to_hold(&mut self) -> Result<(), Unrestored> {
+        let r = self.back_to_hold_once();
+        self.settle(r)
+    }
+
+    fn back_to_hold_once(&mut self) -> Result<(), Unrestored> {
+        let Some(j) = self.journal.clone() else {
+            return Ok(());
+        };
+        let Some(held) = j.over.clone() else {
+            return Ok(());
+        };
+        self.put_rules(&held.rules(held.begun))
+            .map_err(Unrestored::rules)?;
+        if let Some(stuck) = self.undo_all(&j, false) {
+            return Err(stuck);
+        }
+        let since = held.held_since().unwrap_or(0);
+        self.journal = Some(*held);
+        self.hold_once(since)
+    }
+
+    /// One step of `j` taken back. `rules_too`: false while holding, when the rules stay.
+    pub(crate) fn undo(
+        &mut self,
+        j: &Journal,
+        i: usize,
+        step: &Step,
+        rules_too: bool,
+    ) -> io::Result<()> {
         let dev = j.device.as_deref();
         match step {
             Step::OpenDevice { .. } => dev.map_or(Ok(()), |d| self.os.close_device(d)),
@@ -76,13 +166,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
                 Some(before) => self.os.restore_dns(before),
                 None => Ok(()),
             },
-            Step::Firewall(_) if rules_too => {
-                let left = self.rules(i);
-                match left.rules.is_empty() {
-                    true => self.os.remove_rules(),
-                    false => self.os.install_rules(&left),
-                }
-            }
+            Step::Firewall(_) if rules_too => self.put_rules(&j.rules(i)),
             Step::Firewall(_) | Step::ExitEgress(_) => Ok(()),
         }
     }

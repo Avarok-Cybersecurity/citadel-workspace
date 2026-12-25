@@ -7,8 +7,9 @@ use std::os::fd::OwnedFd;
 
 use citadel_tun::HelperDevice;
 
+use crate::core::gone::{linux_address_gone, linux_route_gone};
 use crate::core::journal::DnsBefore;
-use crate::core::nft::{render, CLIENT_TABLE};
+use crate::core::nft::{render, replace_script};
 use crate::core::route::{Gateways, Route};
 use crate::core::rules::Rules;
 use crate::os::cidr;
@@ -19,12 +20,6 @@ use crate::ports::{Opened, Os};
 
 /// The metric of an exception route: a route of the helper's own, never the system's.
 const EXCEPTION_METRIC: &str = "4242";
-const GONE: &[&str] = &[
-    "Cannot find device",
-    "No such device",
-    "No such process",
-    "Cannot assign requested address",
-];
 
 pub struct LinuxOs {
     ip: Tool,
@@ -71,20 +66,20 @@ impl LinuxOs {
         }
     }
 
-    fn route(&mut self, verb: &str, route: &Route, absent: &[&str]) -> io::Result<()> {
+    fn route(&mut self, verb: &str, route: &Route, gone: impl Fn(&str) -> bool) -> io::Result<()> {
         let net = match route {
             Route::Tunnel { net, .. } | Route::Exception { net, .. } => *net,
         };
         let (dest, rest) = Self::route_args(route);
         let mut args = vec![family(net.addr()), "route", verb, dest.as_str()];
         args.extend(rest.iter().map(String::as_str));
-        self.ip.or_absent(&args, None, absent).map(drop)
+        self.ip.or_accept(&args, None, gone).map(drop)
     }
 
     fn replace_table(&self, table: &str) -> io::Result<()> {
-        let script =
-            format!("table inet {CLIENT_TABLE}\ndelete table inet {CLIENT_TABLE}\n{table}");
-        self.nft.ok(&["-f", "-"], Some(&script)).map(drop)
+        self.nft
+            .ok(&["-f", "-"], Some(&replace_script(table)))
+            .map(drop)
     }
 }
 
@@ -125,15 +120,17 @@ impl Os for LinuxOs {
     fn remove_address(&mut self, dev: &str, addr: IpAddr, prefix: u8) -> io::Result<()> {
         let c = cidr(addr, prefix);
         let args = [family(addr), "addr", "del", c.as_str(), "dev", dev];
-        self.ip.or_absent(&args, None, GONE).map(drop)
+        self.ip
+            .or_accept(&args, None, |t| linux_address_gone(dev, t))
+            .map(drop)
     }
 
     fn add_route(&mut self, route: &Route) -> io::Result<()> {
-        self.route("add", route, &[])
+        self.route("add", route, |_| false)
     }
 
     fn remove_route(&mut self, route: &Route) -> io::Result<()> {
-        self.route("del", route, GONE)
+        self.route("del", route, |t| linux_route_gone(route, t))
     }
 
     fn gateways(&mut self) -> io::Result<Gateways> {

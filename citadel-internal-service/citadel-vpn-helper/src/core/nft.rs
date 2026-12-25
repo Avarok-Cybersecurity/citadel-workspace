@@ -24,6 +24,13 @@ fn list(addrs: &[IpAddr], v4: bool) -> Option<String> {
     (!picked.is_empty()).then(|| picked.join(", "))
 }
 
+/// One `nft -f` script that replaces the client's table with `table` (empty: removes it). The
+/// table is declared before it is deleted, so removing a table that is already gone succeeds:
+/// the undo of a removal is always "already gone" or done.
+pub fn replace_script(table: &str) -> String {
+    format!("table inet {CLIENT_TABLE}\ndelete table inet {CLIENT_TABLE}\n{table}")
+}
+
 /// `None` when no rule is in force: the table is then removed, not emptied.
 pub fn render(rules: &Rules) -> Result<Option<String>, String> {
     if rules.rules.is_empty() {
