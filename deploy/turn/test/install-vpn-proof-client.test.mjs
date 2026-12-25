@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { inOrder, newHost, run, runWith, said, staged } from "./vpn-proof-stage.mjs";
+import { CLIENT_SCRIPT, inOrder, newHost, run, runWith, said, SCRIPT, staged } from "./vpn-proof-stage.mjs";
 
 test("the client's dry run: helper then agent, its port opened, no switch, device or forward; nothing changes", () => {
   const host = newHost();
@@ -20,14 +20,14 @@ test("the client's dry run: helper then agent, its port opened, no switch, devic
     "would install the helper",
     "would update /etc/systemd/system/citadel-vpn-proof-helper.service",
     "would write /etc/citadel-vpn-proof/helper-callers for citadel-vpn-proof running /opt/citadel-vpn-proof/0.0.0-test/citadel-vpn-proof-agent",
-    "would check that the tunnel carries the targets only",
+    "would check that the host's own traffic stays on ens3",
   ]) assert.ok(r.stdout.includes(line), `${line}\n---\n${r.stdout}`);
   inOrder(r.stdout,
     "would run: nft --file vpn-proof.nft",
     "would run: nft --file vpn-proof-turn.nft",
     "would run: systemctl restart citadel-vpn-proof-helper",
     "would run: systemctl restart citadel-vpn-proof",
-    "would check that the tunnel carries the targets only");
+    "would check that the host's own traffic stays on ens3");
   assert.deepEqual(host.mutations(), []);
 });
 
@@ -77,7 +77,7 @@ test("the client's removal stops the agent, then its helper, then drops the help
 });
 
 /** client_scope_ok against a kernel that routes `tunnelled` into tun0 and everything else by ens3 (or lo for its own). */
-function scope(tunnelled, extra = {}) {
+function scope(tunnelled, extra = {}, check = "client_scope_ok") {
   const { dir } = staged("turn2");
   const host = newHost();
   const ip = join(host.bin, "ip");
@@ -86,7 +86,7 @@ function scope(tunnelled, extra = {}) {
 case " ${tunnelled.join(" ")} " in *" $3 "*) echo "$3 dev tun0 src 10.77.0.2 uid 0" ;; *) echo "$3 via 192.0.2.1 dev ens3 src 192.0.2.12 uid 0" ;; esac
 `);
   chmodSync(ip, 0o755);
-  return spawnSync("bash", ["-c", ". ./vpn-proof.env; . ./vpn-proof-client.sh; client_scope_ok"], { cwd: dir, encoding: "utf8", env: host.env(false, extra) });
+  return spawnSync("bash", ["-c", `. ./vpn-proof.env; . ./vpn-proof-client.sh; ${check}`], { cwd: dir, encoding: "utf8", env: host.env(false, extra) });
 }
 
 test("once up, the tunnel must carry every target and nothing the host needs for itself", () => {
@@ -103,4 +103,21 @@ test("once up, the tunnel must carry every target and nothing the host needs for
   const ssh = scope([...targets, "203.0.113.9"], { STUB_SSH_PEER: "203.0.113.9" });
   assert.equal(ssh.status, 1);
   assert.match(ssh.stdout, /203\.0\.113\.9 leaves by 'tun0'/);
+});
+
+test("before the tunnel is up, the host's own traffic must still stay on its uplink", () => {
+  const none = scope([], {}, "client_keep_ok");
+  assert.equal(none.status, 0, none.stdout + none.stderr);
+  assert.match(none.stdout, /stay on ens3/);
+  assert.equal(scope([], {}, "client_scope_ok").status, 1, "no tunnel yet is not a carried target");
+  const relay = scope(["192.0.2.11"], {}, "client_keep_ok");
+  assert.equal(relay.status, 1);
+  assert.match(relay.stdout, /192\.0\.2\.11 leaves by 'tun0'/);
+});
+
+test("the install does not wait for the tunnel: it checks the host's own traffic, and the run waits for the tunnel", () => {
+  const verify = CLIENT_SCRIPT.slice(CLIENT_SCRIPT.indexOf("client_verify() {"), CLIENT_SCRIPT.indexOf("\n}\n", CLIENT_SCRIPT.indexOf("client_verify() {")));
+  assert.match(verify, /client_keep_ok/);
+  assert.doesNotMatch(verify, /client_scope_ok|client_targets_ok/);
+  assert.match(SCRIPT, /if \[ "\$MODE" = keep \]; then \[ "\$ROLE" = client \] \|\| fail "keep is the client's"; client_keep_ok; exit; fi/);
 });

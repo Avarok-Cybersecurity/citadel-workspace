@@ -8,8 +8,8 @@ What makes the proof a guest on the relays is in README.md, "VPN proof".
 | Needed | From |
 |---|---|
 | `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256`, `helper_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` from `feat/vpn` (`-f publish=true`), pinned as below |
-| `VPN_PROOF_SERVER=<host>:<port>` in the operator's environment, never committed | the staging workspace the two accounts live in (its details are the operator's, in 0600 files) |
-| The accounts `vpnproof-turn1` (the exit) and `vpnproof-turn2` (the client) created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
+| `VPN_PROOF_SERVER=<org>.staging.avarok.net` (hosted: no port) in the operator's environment, never committed | the staging workspace the two accounts live in (its details are the operator's, in 0600 files) |
+| The accounts `vpnproof-turn1` (the exit) and `vpnproof-turn2` (the client): each host's agent registers its own once, through the agent's Register path, and teardown deregisters both. Their passwords from `./vpn-proof-passwords.sh ~/.citadel-staging` (made once, 0600, never printed), each read into `VPN_PROOF_PASSWORD_TURN1` / `_TURN2`: `export VPN_PROOF_PASSWORD_TURN1="$(cat ~/.citadel-staging/vpnproof-turn1.password)"` | the operator |
 | `VPN_PROOF_TARGETS=<a>,<b>,...`: the literal addresses of a public dual-stack iperf3 server and a STUN server on UDP 3478, picked on the day; the granted resolvers are always added | the operator. `setup.sh` refuses private, documentation and relay addresses; the client's install refuses any that is turn2's own resolver or an SSH peer of it |
 | `TURN_SECRET_TURN1`, `TURN_SECRET_TURN2` | the same as for `probe/cli.mjs` |
 | Both hosts' `uplink` in `inventory.json` right | the dry run refuses when the default route leaves by another device |
@@ -48,7 +48,8 @@ targets, or a failing TURN check, and the watch removes the proof from both host
 | Step | Command | Passes when |
 |---|---|---|
 | look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | every file, command and switch in both dry runs is expected; nothing names coturn or the edge; turn2's routes are the targets only; both pass the uplink check (each host's IPv4 and IPv6 default routes leave by its `uplink`, `ens3`) |
-| 0, 1 | `./vpn-proof-run.sh begin $RUN` | it snapshotted both hosts, probed both families, installed the exit then the client, the client's scope check passed, it probed again, and started the watch (`$RUN/watch.log`) |
+| 0, 1 | `./vpn-proof-run.sh begin $RUN` | it snapshotted both hosts, probed both families, installed the exit then the client (each agent registers its account once, then signs in), checked turn2's own traffic stays on its uplink, probed again, and started the watch (`$RUN/watch.log`) |
+| 1a | `begin` prints `waiting for the client's tunnel` | it says the tunnel carries the targets. It waits 5 minutes at most (`limits.mjs` `tunnelWaitSeconds`), the watch probing throughout; past that it removes the proof from both hosts and fails. No permission is granted on staging: the exit serves by the names in its start-up file. If staging refuses a registration (a human check, an invite), the run ends here: ask, change nothing |
 | 2 | on turn2: `ip route get <each target>` and `curl -4`/`curl -6 --resolve` to the iperf3 server's address; `resolvectl status` unchanged | each target leaves by the tunnel's device; turn1's addresses are the ones the far end sees (the iperf3 server's own report); turn2's DNS settings are as in the step 0 snapshot |
 | 2a | on turn2, the STUN binding and the source-port-50000 `dig` below | both families answer through the tunnel. Each was shown failing once with its fix out (below); the port-above-49152 case is CI's |
 | 2b | on turn2, as root: `ss -Hunp \| grep "pid=$(systemctl show -p MainPID --value citadel-vpn-proof),"` (the process name is cut to 15 characters, so match the PID); `ip route get` and `dig example.com @` each granted resolver | the path is recorded: **direct** when the agent's UDP peer is turn1, **relay** otherwise (which relay by name, never its address); both resolvers answer, each by the tunnel's device |
@@ -56,7 +57,7 @@ targets, or a failing TURN check, and the watch removes the proof from both host
 | 4, 5 | the one-relay hop and the relay switched off | not on these hosts: CI's (below) |
 | 6 | the benchmarks, below | every cell recorded; the watch's probes green between runs |
 | 7 | chaos: `./vpn-proof-run.sh unit $RUN turn1 restart`, then `turn2`; on turn2 `systemctl kill citadel-vpn-proof` (the agent gone: on_agent_gone = restore) and `systemctl restart citadel-vpn-proof-helper` | each ends as `docs/plans/vpn/12` says, and after each the watch's scope check is green again or has stopped the run |
-| 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed the client then the exit, and **the before/after comparison of both hosts is empty**, routes and DNS included; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
+| 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed the client then the exit (each deregistering its staging account once its agent stopped, before its store went; a refused deregister fails the removal by name after the host is clean), and **the before/after comparison of both hosts is empty**, routes and DNS included; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
 
 **2a's negative controls**, on the exit, each put back before going on and the step repeated
 green afterwards (`$RUN/controls.log` keeps when):

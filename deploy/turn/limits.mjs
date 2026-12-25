@@ -68,6 +68,9 @@ export const WT = {
 export const VPN_PROOF = {
   user: "citadel-vpn-proof",
   unit: "citadel-vpn-proof",
+  // Teardown's one run of the agent that deregisters its staging account, and how long it may take.
+  deregisterUnit: "citadel-vpn-proof-deregister",
+  deregisterSeconds: 120,
   binary: "/usr/local/bin/citadel-vpn-proof-agent",
   lib: "/usr/local/lib/citadel-vpn-proof",
   recordDir: "/var/lib/citadel-vpn-proof-setup",
@@ -112,6 +115,11 @@ export const VPN_PROOF = {
   clearMinutes: 60,
   minWindowMinutes: 60,
   watchSeconds: 30,
+  // After the install, how long the run waits for the client's tunnel (both agents register, sign
+  // in and connect first), how often it looks, and how often it starts a client agent that stopped.
+  tunnelWaitSeconds: 300,
+  tunnelPollSeconds: 15,
+  reviveSeconds: 120,
   cpuStopPercent: 70,
   // citadel_tun's tun_profile_bench (docs/plans/vpn/14 §14.5): its own device and subnet, and a
   // run of at most a minute.

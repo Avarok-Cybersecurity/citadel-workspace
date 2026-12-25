@@ -84,3 +84,27 @@ test("removal renders only the env, the same as the install's, and needs no work
     assert.equal(files["vpn-proof.env"], (id === "turn1" ? exitFiles : clientFiles)()["vpn-proof.env"]);
   }
 });
+
+test("the deregister is the agent's own command line plus --vpn-deregister, once, with no capability", () => {
+  for (const files of [exitFiles(), clientFiles()]) {
+    const agent = files["citadel-vpn-proof.service"];
+    const once = files["citadel-vpn-proof-deregister.service"];
+    const exec = (u) => u.match(/^ExecStart=(.*)$/m)[1];
+    assert.equal(exec(once), `${exec(agent)} --vpn-deregister`);
+    for (const line of ["Type=oneshot", `User=${VPN_PROOF.user}`, "LoadCredential=password:/etc/citadel-vpn-proof/password",
+      "StateDirectory=citadel-vpn-proof", "Environment=HOME=/var/lib/citadel-vpn-proof", "AmbientCapabilities=", "CapabilityBoundingSet=", "PrivateDevices=yes"]) {
+      assert.ok(once.split("\n").includes(line), line);
+    }
+    assert.match(once, /^TimeoutStartSec=\d+$/m, "a server that never answers cannot hold the teardown");
+    assert.doesNotMatch(once, /^(Restart=|WantedBy=)/m);
+    assert.match(files["vpn-proof.env"], /^DEREGISTER_UNIT=citadel-vpn-proof-deregister$/m);
+  }
+});
+
+test("an agent that keeps failing (a refused sign-in or registration) is restarted three times at most", () => {
+  for (const files of [exitFiles(), clientFiles()]) {
+    const u = files["citadel-vpn-proof.service"];
+    assert.match(u, /^\[Unit\][^[]*^StartLimitIntervalSec=300$/m);
+    assert.match(u, /^\[Unit\][^[]*^StartLimitBurst=3$/m);
+  }
+});

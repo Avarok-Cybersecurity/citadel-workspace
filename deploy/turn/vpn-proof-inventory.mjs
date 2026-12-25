@@ -10,11 +10,15 @@
  * established/related accept answers.
  *
  * The staging workspace the proof signs in to is not here (this repository is public): the
- * operator gives it at run time, as VPN_PROOF_SERVER (readWorkspaceServer).
+ * operator gives it at run time, as VPN_PROOF_SERVER (readWorkspaceServer): a hosted staging
+ * workspace's bare host, which the agent dials as wss://<host>/ under its tenant suffix, or a
+ * self-hosted server's <host>:<port>.
  */
 import { VPN_PROOF } from "./limits.mjs";
+import { stagingTenantSuffix } from "./render-vpn-proof-units.mjs";
 
 const DEVICE = /^[a-z0-9]{1,15}$/;
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const SERVER = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:\d{1,5}$/;
 const FIELDS = { exit: ["role", "uplink"], client: ["role", "uplink"] };
 
@@ -43,10 +47,14 @@ export function readVpnProof(inventory) {
 
 /** The operator's `<host>:<port>` of the staging workspace, or an error saying it is missing. */
 export function readWorkspaceServer(server) {
-  if (!(SERVER.test(server ?? "") && Number(server.split(":").pop()) <= 65535)) {
-    throw new Error("VPN_PROOF_SERVER is not set to the staging workspace's <host>:<port> (README.md \"VPN proof\")");
+  const value = server ?? "";
+  const hostPort = SERVER.test(value) && Number(value.split(":").pop()) <= 65535;
+  const suffix = stagingTenantSuffix();
+  const hosted = value.endsWith(suffix) && LABEL.test(value.slice(0, -suffix.length));
+  if (!(hostPort || hosted)) {
+    throw new Error(`VPN_PROOF_SERVER is not set to the staging workspace: <org>${suffix} for a hosted one, or <host>:<port> (README.md "VPN proof")`);
   }
-  return server;
+  return value;
 }
 
 export const proofUsername = (id) => `vpnproof-${id}`;

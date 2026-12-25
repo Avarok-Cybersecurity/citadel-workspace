@@ -13,7 +13,7 @@
 #                                 the pre-deploy VPN proof's guest unit on a server whose entry has a
 #                                 vpn_proof role, or its removal (README.md "VPN proof"); the account's
 #                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown, the
-#                                 staging workspace from VPN_PROOF_SERVER (<host>:<port>), and the
+#                                 staging workspace from VPN_PROOF_SERVER (<org>.<staging apex>, or <host>:<port>), and the
 #                                 client's public test endpoints from VPN_PROOF_TARGETS (a,b,...)
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
@@ -33,7 +33,7 @@ done
 [ -z "$DRY_RUN" ] || [ "$2" = relay ] || [ "$2" = wt ] || [ "$2" = vpn-proof ] || fail "--dry-run is for relay, wt and vpn-proof"
 [ -z "$REMOVE" ] || [ "$2" = vpn-proof ] || fail "--remove is for vpn-proof"
 [ "$2" != vpn-proof ] || [ -n "$REMOVE" ] || [ -n "${VPN_PROOF_SERVER:-}" ] \
-  || fail "VPN_PROOF_SERVER is not set to the staging workspace's <host>:<port> (README.md \"VPN proof\")"
+  || fail "VPN_PROOF_SERVER is not set to the staging workspace (README.md \"VPN proof\")"
 WT="$(node -p 'require("./inventory.json").servers.find((s) => s.id === process.argv[1])?.webtransport === true' "$ID")"
 REPO=Avarok-Cybersecurity/citadel-workspace
 # shellcheck source=login.sh

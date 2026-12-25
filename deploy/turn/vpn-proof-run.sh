@@ -99,6 +99,30 @@ turn_check_ok() {
   [ "$last" != failure ] || { echo "the latest TURN check failed"; return 1; }
 }
 
+stop_watch() {
+  touch "$DIR/stop"
+  if [ -s "$DIR/watch.pid" ] && kill -0 "$(cat "$DIR/watch.pid")" 2>/dev/null; then kill "$(cat "$DIR/watch.pid")"; fi
+}
+
+# Both agents register, sign in and connect before the tunnel opens: a bounded wait, with the last
+# answer shown. The exit serves the client by its own list of names, so no permission is granted.
+await_tunnel() {
+  local deadline revived=0
+  deadline=$((SECONDS + $(limit tunnelWaitSeconds)))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    [ ! -e "$DIR/stop" ] || return 1
+    if on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh scope" > "$DIR/tunnel.last" 2>&1; then touch "$DIR/tunnel-up"; say "the client's tunnel carries the targets"; return 0; fi
+    if [ $((SECONDS - revived)) -ge "$(limit reviveSeconds)" ]; then
+      on_host "$CLIENT" "systemctl is-active --quiet $(limit unit) || { sudo -n systemctl reset-failed $(limit unit); sudo -n systemctl start $(limit unit); }" || true
+      revived=$SECONDS
+    fi
+    say "waiting for the client's tunnel, $((deadline - SECONDS)) s left: $(tail -1 "$DIR/tunnel.last")"
+    sleep "$(limit tunnelPollSeconds)"
+  done
+  echo "the client's tunnel did not carry the targets within $(limit tunnelWaitSeconds) s"
+  return 1
+}
+
 # Steps 8 and 9, once, whoever asks first: the watch on a failure, or `end`.
 teardown() {
   mkdir "$DIR/teardown.lock" 2>/dev/null || { echo "a teardown is already running ($DIR/teardown.lock)"; return 1; }
@@ -147,6 +171,12 @@ case "$CMD" in
     probe || { teardown; fail "a relay probe failed after the install: removed from both"; }
     nohup ./vpn-proof-run.sh watch "$DIR" >> "$DIR/watch.log" 2>&1 &
     echo $! > "$DIR/watch.pid"
+    await_tunnel || {
+      if [ -e "$DIR/stop" ]; then fail "the watch stopped the run and removes the proof itself: read $DIR/watch.log to its end"; fi
+      stop_watch
+      teardown
+      fail "the client's tunnel never opened: removed from both"
+    }
     say "the proof runs; the watch is $(cat "$DIR/watch.pid"), logging to $DIR/watch.log; finish with ./vpn-proof-run.sh end $DIR"
     ;;
   bench)
@@ -192,7 +222,8 @@ case "$CMD" in
       reason=""
       probe > "$DIR/probe.last" 2>&1 || reason="relay probe: $(tail -1 "$DIR/probe.last")"
       for id in "$EXIT" "$CLIENT"; do [ -n "$reason" ] || cpu_ok "$id" || reason="CPU on $id"; done
-      [ -n "$reason" ] || on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh scope" > "$DIR/scope.last" 2>&1 \
+      check=keep; if [ -e "$DIR/tunnel-up" ]; then check=scope; fi
+      [ -n "$reason" ] || on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh $check" > "$DIR/scope.last" 2>&1 \
         || reason="the client's routes: $(tail -1 "$DIR/scope.last")"
       [ -n "$reason" ] || turn_check_ok || reason="TURN check"
       if [ -n "$reason" ] && [ ! -e "$DIR/stop" ]; then
@@ -208,8 +239,7 @@ case "$CMD" in
     ;;
   end)
     need_dir
-    touch "$DIR/stop"
-    if [ -s "$DIR/watch.pid" ] && kill -0 "$(cat "$DIR/watch.pid")" 2>/dev/null; then kill "$(cat "$DIR/watch.pid")"; fi
+    stop_watch
     if [ -e "$DIR/aborted" ]; then echo "the watch stopped the run: $(cat "$DIR/aborted")"; fi
     teardown
     ;;

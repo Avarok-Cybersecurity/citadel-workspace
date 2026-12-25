@@ -4,6 +4,8 @@
 #
 #   install-vpn-proof.sh install [--dry-run]
 #   install-vpn-proof.sh remove [--dry-run]
+#   install-vpn-proof.sh keep              the client only, read-only: the host's own traffic stays on its
+#                                          uplink (the watch, until the tunnel is up)
 #   install-vpn-proof.sh scope             the client only, read-only: its tunnel carries its targets and
 #                                          nothing the host needs for itself (vpn-proof-run.sh's watch)
 #   install-vpn-proof.sh revert-network    the proof's own drop timer: stops the proof, takes out
@@ -22,14 +24,14 @@ export DRY
 . ./put.sh
 fail() { echo "install-vpn-proof: $*" >&2; exit 1; }
 say() { printf '== %s\n' "$*"; }
-case "$MODE" in install | remove | revert-network | scope) ;; *) fail "install, remove, scope or revert-network [--dry-run], not '$MODE'" ;; esac
+case "$MODE" in install | remove | revert-network | scope | keep) ;; *) fail "install, remove, scope, keep or revert-network [--dry-run], not '$MODE'" ;; esac
 
 ENV=vpn-proof.env
 [ -s "$ENV" ] || fail "no $ENV beside this script: setup.sh renders it"
 grep -qvE '^(#.*|[A-Z][A-Z0-9_]*=[A-Za-z0-9_./:-]*)$' "$ENV" && fail "$ENV holds a line that is not NAME=value"
 # shellcheck source=/dev/null
 . "./$ENV"
-for name in ROLE DEVICE UPLINK UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
+for name in ROLE DEVICE UPLINK UNIT DEREGISTER_UNIT ACCOUNT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
   [ -n "${!name:-}" ] || fail "$ENV sets no $name"
 done
 case "$ROLE" in exit | client) ;; *) fail "$ENV: ROLE is exit or client, not '$ROLE'" ;; esac
@@ -69,12 +71,23 @@ revert_network() {
 
 if [ "$MODE" = revert-network ]; then revert_network; exit 0; fi
 if [ "$MODE" = scope ]; then [ "$ROLE" = client ] || fail "scope is the client's"; client_scope_ok; exit; fi
+if [ "$MODE" = keep ]; then [ "$ROLE" = client ] || fail "keep is the client's"; client_keep_ok; exit; fi
+
+# The staging account the agent registered, while its store, binary and password are still here.
+# A failure is reported once the host is clean: the host comes first, the account second.
+deregister() {
+  if [ -z "$(ls -A "$STATE" 2>/dev/null)" ]; then echo "the agent's store holds no account: nothing to deregister"; return 0; fi
+  say "the staging account is deregistered"
+  act systemctl start "$DEREGISTER_UNIT"
+}
 
 if [ "$MODE" = remove ]; then
   revert_network
+  DEREGISTERED=yes
+  deregister || DEREGISTERED=no
   say "the proof's files, user and state"
   if drop_pending; then act systemctl stop "$DROP.timer"; fi
-  paths=("/etc/systemd/system/$UNIT.service" "$BINARY" "$ETC" "$STATE" /opt/citadel-vpn-proof)
+  paths=("/etc/systemd/system/$UNIT.service" "/etc/systemd/system/$DEREGISTER_UNIT.service" "$BINARY" "$ETC" "$STATE" /opt/citadel-vpn-proof)
   if [ "$ROLE" = client ]; then mapfile -t -O "${#paths[@]}" paths < <(client_paths); fi
   for path in "${paths[@]}"; do
     if [ -e "$path" ] || [ -L "$path" ]; then act rm -rf "$path"; fi
@@ -83,6 +96,7 @@ if [ "$MODE" = remove ]; then
   if getent passwd "$USER_NAME" >/dev/null 2>&1; then act userdel "$USER_NAME"; fi
   for path in "$LIB" "$RECORD_DIR"; do if [ -e "$path" ]; then act rm -rf "$path"; fi; done
   [ "$DRY" = yes ] || echo "the proof is gone; compare a new snapshot with the first (vpn-proof-run.sh)"
+  [ "$DEREGISTERED" = yes ] || fail "the host is clean, but the staging account $ACCOUNT was NOT deregistered: see journalctl -u $DEREGISTER_UNIT, and deregister it by hand"
   exit 0
 fi
 
@@ -132,6 +146,7 @@ elif [ ! -s "$ETC/password" ]; then
 fi
 if put vpn-proof.toml "$ETC/vpn-proof.toml" 640 "$USER_NAME"; then RESTART=yes; fi
 if put "$UNIT.service" "/etc/systemd/system/$UNIT.service" 644 root; then RESTART=yes; fi
+put "$DEREGISTER_UNIT.service" "/etc/systemd/system/$DEREGISTER_UNIT.service" 644 root || true
 for file in install-vpn-proof.sh vpn-proof-sysctl.sh put.sh "$ENV" vpn-proof.nft vpn-proof-turn.nft vpn-proof-v6-guard.nft; do
   if [ -e "$file" ]; then put "$file" "$LIB/$file" 644 root || true; fi
 done

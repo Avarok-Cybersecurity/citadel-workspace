@@ -16,6 +16,7 @@ import { renderVpnProof } from "./render-vpn-proof.mjs";
 export const VPN_EFFECTS = {
   "vpn-proof.toml": "the proof's agent restarts with its new start-up file",
   [`${VPN_PROOF.unit}.service`]: "the proof's agent restarts under its new unit",
+  [`${VPN_PROOF.deregisterUnit}.service`]: "teardown's deregister of the staging account runs under it; nothing starts it before then",
   "vpn-proof.env": "the installer and the drop timer are told new names",
   "vpn-proof.nft": "the proof's own table is replaced in one transaction, before its accepts",
   "vpn-proof-turn.nft": "its tagged accepts in coturn's live table are taken out by handle and put in again",

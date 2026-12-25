@@ -51,29 +51,39 @@ TasksMax=${VPN_PROOF.tasksMax}`;
  * alone administers the network (its device, its table, its per-device forwarding switches); the
  * client has no capability at all: its helper opens the device and hands it over.
  */
-export function unit(entry) {
+function agentCommand() {
   const a = VPN_PROOF.agent;
-  const exit = entry.role === "exit";
-  const args = [
+  return [
+    VPN_PROOF.binary,
     "--bind", a.bind, "--no-tls", "--backend", "filesystem", "--data-dir", a.stateDir,
     "--allowed-origins", a.allowedOrigins, "--stun-servers", stagingStun().join(","), "--direct-path", a.directPath,
     "--tenant-host-suffix", stagingTenantSuffix(), "--identity-unlock-idle-secs", String(a.identityUnlockIdleSecs),
     "--webtransport", a.webtransport, "--vpn-startup", `${ETC}/vpn-proof.toml`,
-  ];
+  ].join(" ");
+}
+
+// What the agent and its deregister share: its user, password, store and home.
+const agentIdentity = () => `User=${VPN_PROOF.user}
+Group=${VPN_PROOF.user}
+LoadCredential=password:${ETC}/password
+StateDirectory=${VPN_PROOF.agent.stateDir.replace("/var/lib/", "")}
+StateDirectoryMode=0700
+Environment=HOME=${VPN_PROOF.agent.stateDir}`;
+
+export function unit(entry) {
+  const exit = entry.role === "exit";
   return `# Rendered by deploy/turn/render-vpn-proof.mjs for ${entry.id}: the VPN proof's ${entry.role}, a guest beside the relay.
 [Unit]
 Description=Citadel VPN proof (${entry.role})
 Wants=network-online.target
 After=network-online.target nftables.service${exit ? "" : ` ${VPN_PROOF.helper.unit}.service\nRequires=${VPN_PROOF.helper.unit}.service`}
+# A refused sign-in or registration ends the agent with exit 1: retried a few times, never a loop.
+StartLimitIntervalSec=300
+StartLimitBurst=3
 
 [Service]
-User=${VPN_PROOF.user}
-Group=${VPN_PROOF.user}
-ExecStart=${VPN_PROOF.binary} ${args.join(" ")}
-LoadCredential=password:${ETC}/password
-StateDirectory=${a.stateDir.replace("/var/lib/", "")}
-StateDirectoryMode=0700
-Environment=HOME=${a.stateDir}
+ExecStart=${agentCommand()}
+${agentIdentity()}
 Restart=on-failure
 RestartSec=2
 ${ceilings(VPN_PROOF.memoryMax)}
@@ -82,6 +92,33 @@ LimitNOFILE=65536
 AmbientCapabilities=${exit ? "CAP_NET_ADMIN" : ""}
 CapabilityBoundingSet=${exit ? "CAP_NET_ADMIN" : ""}
 ${exit ? "DeviceAllow=/dev/net/tun rw\nProtectKernelTunables=no" : "PrivateDevices=yes\nProtectKernelTunables=yes"}
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+${HARDENING}
+`;
+}
+
+/**
+ * Teardown's one run of the agent: its own command line with --vpn-deregister, which signs in
+ * without registering, deregisters the account and exits 0 only once the server confirms. Started
+ * with the agent stopped (both bind its port), before the removal deletes its store.
+ */
+export function deregisterUnit(entry) {
+  return `# Rendered by deploy/turn/render-vpn-proof.mjs for ${entry.id}: the VPN proof's teardown deregisters its staging account.
+[Unit]
+Description=Citadel VPN proof: deregister the staging account
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${agentCommand()} --vpn-deregister
+${agentIdentity()}
+TimeoutStartSec=${VPN_PROOF.deregisterSeconds}
+${ceilings(VPN_PROOF.memoryMax)}
+AmbientCapabilities=
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectKernelTunables=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 ${HARDENING}
 `;
