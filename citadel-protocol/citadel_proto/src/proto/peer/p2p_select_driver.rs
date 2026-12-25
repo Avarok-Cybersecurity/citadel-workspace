@@ -29,8 +29,8 @@ use citadel_types::proto::{
 use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
 pub(crate) use super::p2p_select_paths::{
-    agreed_move, current_path, established_volunteer, reachable, with_volunteer, SelectFacts,
-    VolunteerTrace,
+    agreed_move, current_path, established_volunteer, reachable, selectable_volunteer,
+    with_volunteer, SelectFacts, VolunteerTrace,
 };
 use super::p2p_select_standby::{observe_standby, with_standby};
 use crate::proto::state_container::SharedRtt;
@@ -129,7 +129,12 @@ async fn drive(
         };
         let last = cell.last_outcome();
         let standby = observe_standby(&cell, governing, &current, &cfg);
-        let volunteer = cell.volunteer_slot().route();
+        let volunteer = selectable_volunteer(
+            cell.volunteer_slot().route(),
+            cell.move_slot().vpn_wants().wanted(),
+            cell.vpn_refusal().is_none(),
+            cell.held_carries_vpn(),
+        );
         let peer_relay = cell.class_gates().on(P2pPath::PeerRelay);
         let now = started.elapsed();
         let mut published = cell.selections();

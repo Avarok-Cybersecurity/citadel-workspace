@@ -11,7 +11,7 @@ use citadel_types::proto::{
     PathSwitchConfig, PathView, RankedPath, TrafficClass,
 };
 
-use super::{agreed_move, established_volunteer, with_volunteer};
+use super::{agreed_move, established_volunteer, selectable_volunteer, with_volunteer};
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathStatus};
 use crate::proto::peer::p2p_select_driver::{move_for, Move};
 
@@ -213,4 +213,17 @@ fn a_move_onto_the_volunteer_waits_for_both_ends_and_others_do_not() {
     assert_eq!(agreed_move(Some(Volunteer), false), None, "keeps its path");
     assert_eq!(agreed_move(Some(Volunteer), true), Some(Volunteer));
     assert_eq!(agreed_move(Some(Direct), false), Some(Direct));
+}
+
+/// While VPN is wanted and carried, a held route that would not carry it is left out of
+/// selection; otherwise it is selectable as ever. Control: drop `|| held_carries_vpn` and the
+/// relaying volunteer is left out too.
+#[test]
+fn a_route_that_refuses_vpn_is_never_chosen_while_vpn_is_wanted_and_carried() {
+    let held = Some(route(measured(20, 0.0)));
+    let pick = |wanted, carried, carries| selectable_volunteer(held, wanted, carried, carries);
+    assert_eq!(pick(true, true, false), None);
+    assert_eq!(pick(true, true, true), held);
+    assert_eq!(pick(false, true, false), held);
+    assert_eq!(pick(true, false, false), held);
 }

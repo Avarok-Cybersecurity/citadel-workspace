@@ -26,6 +26,13 @@ impl Budget for MemSink {
     }
 }
 
+/// An unbounded channel always has room.
+impl citadel_sdk::vpn::Room for MemSink {
+    fn room(&self) -> futures::future::BoxFuture<'static, ()> {
+        Box::pin(std::future::ready(()))
+    }
+}
+
 impl Sink<Packet> for MemSink {
     type Error = io::Error;
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {

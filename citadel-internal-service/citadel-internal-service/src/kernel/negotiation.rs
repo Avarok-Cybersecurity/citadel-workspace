@@ -7,10 +7,10 @@
 //! nothing: no roles, which is what such a peer reads anyway.
 
 use crate::kernel::Connection;
-use citadel_internal_service_types::VolunteerMode;
 use citadel_proto::prelude::NegotiationLane;
 use citadel_sdk::citadel_negotiation::{CapabilityBits, Hello, SettingId, VpnRoles};
 use citadel_sdk::logging::debug;
+use citadel_sdk::prelude::volunteer_relay::VolunteerRelayConfig;
 use citadel_sdk::prelude::{PeerChannel, Ratchet};
 use parking_lot::RwLock;
 use std::collections::HashMap;
@@ -32,11 +32,12 @@ pub(crate) fn agent_hello(roles: VpnRoles, kind: ChannelKind) -> Hello {
     Hello::new(*citadel_proto::constants::PROTOCOL_VERSION, settings).with_vpn_roles(roles)
 }
 
-/// The roles this session's account says it has: a relay while it volunteers with its VPN relay
-/// switch on; a server while it runs an exit (`serves_exit`).
-pub(crate) fn roles(volunteer: &VolunteerMode, serves_exit: bool) -> VpnRoles {
+/// The roles this session's account says it has: a relay while the volunteer config the SDK was
+/// given relays VPN, the same word the SDK tells its peers live; a server while it runs an exit
+/// (`serves_exit`).
+pub(crate) fn roles(volunteer: &VolunteerRelayConfig, serves_exit: bool) -> VpnRoles {
     VpnRoles {
-        relay: volunteer.enabled && volunteer.vpn_relay,
+        relay: volunteer.vpn_relay(),
         server: serves_exit,
     }
 }

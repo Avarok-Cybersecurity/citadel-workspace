@@ -8,15 +8,14 @@
 //! inside the inner connection walked past the volunteer's gate, and anything else on the VPN
 //! channel would dodge the ordinary limits a call is held to.
 
-use super::quic::{QuicUdpRecvHalf, QuicUdpSendHalf};
+use super::quic::QuicUdpRecvHalf;
 use super::{DatagramCitadelSocket, QuicUdpSocketConnector};
 use crate::proto::packet_processor::udp_packet::tagged_vpn;
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::sync::mpsc;
-use citadel_io::{error, ErrorCode, NetworkError};
-use citadel_types::proto::volunteer::frame::{encode_tunnel_on, CHANNEL_TUNNEL_VPN};
+use citadel_io::NetworkError;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
-use futures::{Sink, Stream};
+use futures::Stream;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -50,8 +49,8 @@ pub(crate) struct VpnCarrierDrops {
     /// A VPN packet with no VPN channel to leave on: the route was made with an older end or
     /// volunteer, which the gate refuses VPN for, so none reaches here.
     pub(crate) no_channel: AtomicU64,
-    /// A VPN packet shed because the leg was past half full or gone: the route's own connection
-    /// shares the leg and comes first.
+    /// A VPN packet shed because the leg was gone, or stayed past half full for longer than a
+    /// frame waits: the route's own connection shares the leg and comes first.
     pub(crate) shed: AtomicU64,
 }
 
@@ -85,20 +84,12 @@ impl DatagramCitadelSocket for VolunteerDatagrams {
         let (quic_tx, quic_rx) = self.quic.into_split();
         let (out, inbound) = match self.vpn {
             Some(end) => {
-                let out = VpnOut {
-                    tid: end.tid,
-                    outlet: end.outlet,
-                    mtu: end.mtu,
-                };
+                let out = VpnOut::new(end.tid, end.outlet, end.mtu);
                 (Some(out), Some(end.inbound))
             }
             None => (None, None),
         };
-        let sink = VolunteerDatagramSink {
-            quic: quic_tx,
-            vpn: out,
-            drops: self.drops.clone(),
-        };
+        let sink = VolunteerDatagramSink::new(quic_tx, out, self.drops.clone());
         let stream = VolunteerDatagramStream {
             quic: quic_rx,
             vpn: inbound,
@@ -128,69 +119,10 @@ impl DatagramCitadelSocket for VolunteerDatagrams {
     }
 }
 
-struct VpnOut {
-    tid: u32,
-    outlet: Arc<dyn VpnOutlet>,
-    mtu: usize,
-}
-
-impl VpnOut {
-    fn send(&self, packet: Bytes, drops: &VpnCarrierDrops) -> Result<(), NetworkError> {
-        if packet.len() > self.mtu {
-            return Err(error!(
-                ErrorCode::UdpDatagramTooLarge,
-                packet.len(),
-                self.mtu
-            ));
-        }
-        let room = self.outlet.backlog();
-        if !room.is_some_and(|(held, most)| held * 2 <= most) {
-            count(&drops.shed);
-            return Ok(());
-        }
-        let mut frame = Vec::new();
-        encode_tunnel_on(CHANNEL_TUNNEL_VPN, self.tid, &packet, &mut frame);
-        if self.outlet.send(frame.into()).is_err() {
-            count(&drops.shed);
-        }
-        Ok(())
-    }
-}
-
-pub struct VolunteerDatagramSink {
-    quic: QuicUdpSendHalf,
-    vpn: Option<VpnOut>,
-    drops: Arc<VpnCarrierDrops>,
-}
-
-impl Sink<Bytes> for VolunteerDatagramSink {
-    type Error = NetworkError;
-
-    fn poll_ready(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        Pin::new(&mut self.quic).poll_ready(cx)
-    }
-
-    fn start_send(mut self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
-        if !tagged_vpn(&item) {
-            return Pin::new(&mut self.quic).start_send(item);
-        }
-        match &self.vpn {
-            Some(out) => out.send(item, &self.drops),
-            None => {
-                count(&self.drops.no_channel);
-                Ok(())
-            }
-        }
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        Pin::new(&mut self.quic).poll_flush(cx)
-    }
-
-    fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        Pin::new(&mut self.quic).poll_close(cx)
-    }
-}
+#[path = "volunteer_sink.rs"]
+mod sink;
+pub use sink::VolunteerDatagramSink;
+use sink::VpnOut;
 
 pub struct VolunteerDatagramStream {
     quic: QuicUdpRecvHalf,

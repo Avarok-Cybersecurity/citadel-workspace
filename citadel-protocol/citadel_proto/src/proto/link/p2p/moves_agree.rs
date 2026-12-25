@@ -29,8 +29,9 @@ pub(crate) enum Leg {
     /// No move of this end's own, and it holds IPv6 back: the other end's ask cannot move it
     /// onto IPv6.
     HoldsIpv6,
-    /// A TURN route made again on our relays alone, asked for from one on a third party's
-    /// (`relay_remake`). Only ever asked for, and only between two ends at `RELAY_CLASS_SINCE`.
+    /// A TURN route made again on our relays alone, asked for from one on a third party's or a
+    /// volunteer's that may not carry VPN (`relay_remake`). Only ever asked for, and only between
+    /// two ends at `RELAY_CLASS_SINCE` (from a volunteer's, at `VOLUNTEER_VPN_SINCE`).
     TurnOurs,
 }
 
@@ -136,11 +137,14 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<Agreed> {
         (Leg::Direct | Leg::PeerRelay, Leg::Turn) => (PathStage::Turn, Families::Both),
         // The PeerRelay stage takes the route both ends hold through the volunteer, and confirms
         // over it that each took it (`volunteer_route_take`): both attach it, or neither does.
-        (Leg::Turn, Leg::PeerRelay) => (PathStage::PeerRelay, Families::Both),
+        // From a volunteer's route it is asked only for another's that relays VPN
+        // (`relay_remake`), and only between two ends at `VOLUNTEER_VPN_SINCE`.
+        (Leg::Turn | Leg::PeerRelay, Leg::PeerRelay) => (PathStage::PeerRelay, Families::Both),
         // A direct route punched again over IPv6 alone, replacing the one on IPv4.
         (Leg::Direct, Leg::DirectIpv6) => (PathStage::Direct, Families::Ipv6Only),
-        // A TURN route made again on our relays alone (`relay_remake`).
-        (Leg::Turn, Leg::TurnOurs) => (PathStage::Turn, Families::Both),
+        // A TURN route made again on our relays alone (`relay_remake`); from a volunteer's route
+        // only between two ends at `VOLUNTEER_VPN_SINCE`.
+        (Leg::Turn | Leg::PeerRelay, Leg::TurnOurs) => (PathStage::Turn, Families::Both),
         _ => return None,
     };
     Some(Agreed {

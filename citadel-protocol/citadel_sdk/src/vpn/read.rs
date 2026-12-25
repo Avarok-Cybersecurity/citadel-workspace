@@ -2,7 +2,7 @@
 //! it grants or refuses; the caller plans the OS from the grant, then [`read`] carries packets
 //! both ways until something ends it.
 
-use super::link::Budget;
+use super::link::{Budget, Room};
 use super::send::{send_frame, send_packet};
 use super::Ended;
 use bytes::BytesMut;
@@ -85,7 +85,7 @@ where
     OS: PacketSource,
     OK: PacketSink,
     CS: PacketSource,
-    CK: PacketSink + Budget,
+    CK: PacketSink + Budget + Room,
 {
     let start = Instant::now();
     let now = || start.elapsed();
@@ -101,8 +101,10 @@ where
         }
         // Always some while granted; an hour is a bound that never overflows the clock.
         let due = opening.next_due().unwrap_or(Duration::from_secs(3600));
+        // The next packet is taken off the device only once the link has room for it (04 §4.8).
+        let room = citadel.1.room();
         let step = citadel_io::tokio::select! {
-            packet = os.0.next() => match packet {
+            packet = async { room.await; os.0.next().await } => match packet {
                 None => Err(Ended::OsEnded),
                 Some(Err(err)) => Err(Ended::Io(err)),
                 Some(Ok(packet)) if from_granted(&grant, &packet.0) => {
