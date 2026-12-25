@@ -115,6 +115,11 @@ export const VPN_PROOF = {
   clearMinutes: 60,
   minWindowMinutes: 60,
   watchSeconds: 30,
+  // After the install, how long the run waits for the client's tunnel (both agents register, sign
+  // in and connect first), how often it looks, and how often it starts a client agent that stopped.
+  tunnelWaitSeconds: 300,
+  tunnelPollSeconds: 15,
+  reviveSeconds: 120,
   cpuStopPercent: 70,
   // citadel_tun's tun_profile_bench (docs/plans/vpn/14 §14.5): its own device and subnet, and a
   // run of at most a minute.

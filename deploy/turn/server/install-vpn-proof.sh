@@ -4,6 +4,8 @@
 #
 #   install-vpn-proof.sh install [--dry-run]
 #   install-vpn-proof.sh remove [--dry-run]
+#   install-vpn-proof.sh keep              the client only, read-only: the host's own traffic stays on its
+#                                          uplink (the watch, until the tunnel is up)
 #   install-vpn-proof.sh scope             the client only, read-only: its tunnel carries its targets and
 #                                          nothing the host needs for itself (vpn-proof-run.sh's watch)
 #   install-vpn-proof.sh revert-network    the proof's own drop timer: stops the proof, takes out
@@ -22,7 +24,7 @@ export DRY
 . ./put.sh
 fail() { echo "install-vpn-proof: $*" >&2; exit 1; }
 say() { printf '== %s\n' "$*"; }
-case "$MODE" in install | remove | revert-network | scope) ;; *) fail "install, remove, scope or revert-network [--dry-run], not '$MODE'" ;; esac
+case "$MODE" in install | remove | revert-network | scope | keep) ;; *) fail "install, remove, scope, keep or revert-network [--dry-run], not '$MODE'" ;; esac
 
 ENV=vpn-proof.env
 [ -s "$ENV" ] || fail "no $ENV beside this script: setup.sh renders it"
@@ -69,6 +71,7 @@ revert_network() {
 
 if [ "$MODE" = revert-network ]; then revert_network; exit 0; fi
 if [ "$MODE" = scope ]; then [ "$ROLE" = client ] || fail "scope is the client's"; client_scope_ok; exit; fi
+if [ "$MODE" = keep ]; then [ "$ROLE" = client ] || fail "keep is the client's"; client_keep_ok; exit; fi
 
 # The staging account the agent registered, while its store, binary and password are still here.
 # A failure is reported once the host is clean: the host comes first, the account second.

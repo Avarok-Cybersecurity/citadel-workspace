@@ -6,7 +6,9 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -38,7 +40,8 @@ test("begin refuses outside the window and before both dry runs were looked at",
 test("the watch probes both families, and on any failure removes the proof from both hosts itself", () => {
   assert.match(body("probe"), /for family in "" --ipv6/);
   const watch = arm("watch");
-  for (const check of ["probe >", "cpu_ok", "turn_check_ok", 'on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh scope"']) assert.ok(watch.includes(check), check);
+  for (const check of ["probe >", "cpu_ok", "turn_check_ok", 'on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh $check"']) assert.ok(watch.includes(check), check);
+  assert.match(watch, /check=keep; if \[ -e "\$DIR\/tunnel-up" \]; then check=scope; fi/, "the host's own traffic before the tunnel, the whole scope after");
   assert.match(watch, /touch "\$DIR\/stop"\n\s+teardown\n\s+exit 1/);
 });
 
@@ -50,4 +53,54 @@ test("begin installs the exit before the client; teardown removes the client fir
   assert.match(t, /probe \|\| failed=1/);
   assert.match(t, /THE HOSTS ARE NOT AS THEY WERE/);
   assert.match(t, /mkdir "\$DIR\/teardown\.lock"/, "once, whoever asks first");
+});
+
+test("begin waits a bounded time for the tunnel, the watch running, and ends the run cleanly if it never comes", () => {
+  const begin = arm("begin");
+  assert.ok(begin.indexOf("nohup ./vpn-proof-run.sh watch") < begin.indexOf("await_tunnel"), "the relays are probed while it waits");
+  assert.match(begin, /await_tunnel \|\| \{\n\s+if \[ -e "\$DIR\/stop" \]; then fail "the watch stopped the run[^\n]*\n\s+stop_watch\n\s+teardown\n\s+fail/);
+  const wait = body("await_tunnel");
+  assert.match(wait, /deadline=\$\(\(SECONDS \+ \$\(limit tunnelWaitSeconds\)\)\)/);
+  assert.match(wait, /say "waiting for the client's tunnel/);
+  assert.match(wait, /install-vpn-proof\.sh scope" > "\$DIR\/tunnel\.last" 2>&1; then touch "\$DIR\/tunnel-up"/);
+  assert.match(wait, /\[ ! -e "\$DIR\/stop" \] \|\| return 1/, "a watch that stopped the run ends the wait");
+  assert.match(wait, /reviveSeconds/, "a client agent stopped by refusals is started again, at most this often");
+  const end = arm("end");
+  assert.match(end, /stop_watch\n/);
+});
+
+/** The script's own await_tunnel, with the login and the clock's limits stood in for: `host` is on_host's body. */
+function awaitTunnel(host, before = () => {}) {
+  const dir = mkdtempSync(join(tmpdir(), "vpn-proof-await-"));
+  before(dir);
+  const script = `set -euo pipefail
+DIR='${dir}' CLIENT=turn2
+say() { printf '== %s\\n' "$*"; }
+limit() { case "$1" in tunnelWaitSeconds) echo 3 ;; tunnelPollSeconds) echo 1 ;; reviveSeconds) echo 1 ;; *) echo "$1" ;; esac; }
+on_host() { echo "$2" >> "$DIR/asked"; ${host}; }
+${body("await_tunnel")}
+}
+await_tunnel`;
+  const r = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 20_000 });
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+  const seen = { status: r.status, out: r.stdout + r.stderr, up: existsSync(join(dir, "tunnel-up")), asked: read("asked") };
+  rmSync(dir, { recursive: true, force: true });
+  return seen;
+}
+
+test("the wait, run: it ends when the tunnel is up, when its time is up, and when the watch stopped the run", () => {
+  const up = awaitTunnel(`case "$2" in *scope) [ "$(grep -c scope "$DIR/asked")" -ge 2 ] || { echo "target 9.9.9.9 is not routed"; return 1; } ;; esac`);
+  assert.equal(up.status, 0, up.out);
+  assert.ok(up.up, "the watch now checks the whole scope");
+  assert.match(up.out, /waiting for the client's tunnel, \d+ s left: target 9\.9\.9\.9 is not routed/);
+
+  const never = awaitTunnel("echo down; return 1");
+  assert.equal(never.status, 1);
+  assert.ok(!never.up);
+  assert.match(never.out, /did not carry the targets within 3 s/);
+  assert.match(never.asked, /reset-failed/, "a client agent that stopped is started again");
+
+  const stopped = awaitTunnel("return 1", (dir) => writeFileSync(join(dir, "stop"), ""));
+  assert.equal(stopped.status, 1);
+  assert.equal(stopped.asked, "", "nothing is asked of a host once the run is stopped");
 });

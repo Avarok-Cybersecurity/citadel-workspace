@@ -31,16 +31,24 @@ client_precheck() {
 # The device the helper opened carries every target; the uplink still carries every relay address
 # and every SSH peer. `ip route get` asks the kernel the question a packet would.
 dev_for() { ip route get "$1" 2>/dev/null | sed -n '1s/.* dev \([^ ]*\).*/\1/p'; }
+# The host's own traffic (the relays, its resolvers, its SSH peers) leaves by the uplink: true
+# before the tunnel opens, and it must stay true after.
+client_keep_ok() {
+  local a dev
+  while read -r a; do
+    dev="$(dev_for "$a")"
+    case "$dev" in "" | "$UPLINK" | lo) ;; *) echo "$a leaves by '$dev', not $UPLINK"; return 1 ;; esac
+  done < <(cat "$KEEP"; host_own_addresses)
+  echo "the relay addresses, resolvers and SSH peers stay on $UPLINK"
+}
+
 client_scope_ok() {
   local a dev
   while read -r a; do
     dev="$(dev_for "$a")"
     if [ -z "$dev" ] || [ "$dev" = "$UPLINK" ]; then echo "target $a is not routed into the tunnel (dev '$dev')"; return 1; fi
   done < "$TARGETS"
-  while read -r a; do
-    dev="$(dev_for "$a")"
-    case "$dev" in "" | "$UPLINK" | lo) ;; *) echo "$a leaves by '$dev', not $UPLINK"; return 1 ;; esac
-  done < <(cat "$KEEP"; host_own_addresses)
+  client_keep_ok >/dev/null || { client_keep_ok; return 1; }
   echo "the tunnel carries the targets only; the relay addresses, resolvers and SSH peers stay on $UPLINK"
 }
 
@@ -81,16 +89,13 @@ client_start() {
   if [ "$RESTART" = yes ]; then act systemctl restart "$HELPER_UNIT"; else act systemctl start "$HELPER_UNIT"; fi
 }
 
-# After the agent is up: the scope, within 30 seconds, or the proof comes out again.
+# After the agent is up: the host's own traffic is where it was, or the proof comes out again.
+# The tunnel opens once both agents have signed in and connected, which vpn-proof-run.sh waits for.
 client_verify() {
-  [ "$DRY" = yes ] && { echo "would check that the tunnel carries the targets only"; return 0; }
-  for _ in $(seq 30); do
-    if client_scope_ok >/dev/null; then client_scope_ok; return 0; fi
-    sleep 1
-  done
-  client_scope_ok || true
+  [ "$DRY" = yes ] && { echo "would check that the host's own traffic stays on $UPLINK"; return 0; }
+  client_keep_ok && return 0
   revert_network
-  fail "the client's routes are not the targets only: the proof was taken out again"
+  fail "the host's own traffic left by another device: the proof was taken out again"
 }
 
 client_revert() {
