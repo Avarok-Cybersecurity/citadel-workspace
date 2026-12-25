@@ -56,6 +56,7 @@ async function atTheDigits(): Promise<World> {
 
 const enter = async (password: string): Promise<void> => {
   fireEvent.change(screen.getByTestId('open-here-too-password'), { target: { value: password } });
+  screen.getByTestId('open-here-too-submit').focus();
   await act(async (): Promise<void> => { fireEvent.click(screen.getByTestId('open-here-too-submit')); });
 };
 
@@ -75,6 +76,7 @@ describe('an approver the agent wants a sign-in from', () => {
   it('hears that the password was wrong at the field, and can try again with the same pairing', async () => {
     const w: World = await atTheDigits();
     await enter('wrong');
+    expect(screen.getByTestId('open-here-too-password')).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent('That password is not right.');
     expect(w.agent.sealed).toBe(0);
     await enter(RIGHT);

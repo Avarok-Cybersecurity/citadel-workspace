@@ -59,11 +59,13 @@ describe('the push control', () => {
     render(<PushNotificationsSection cid={1n} username="alice" signInHere={noSignInHere} io={io} />);
     const on: HTMLElement = await screen.findByRole('button', { name: 'Turn on notifications' });
     expect(io.log).toEqual([]);
+    on.focus();
     fireEvent.click(on);
-    await screen.findByText('On for this device.');
+    expect(await screen.findByText('On for this device.')).toHaveFocus();
     expect(io.log).toEqual(['permission', 'subscribe', 'register']);
+    screen.getByRole('button', { name: 'Turn off' }).focus();
     fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
-    await screen.findByRole('button', { name: 'Turn on notifications' });
+    expect(await screen.findByRole('button', { name: 'Turn on notifications' })).toHaveFocus();
     expect(io.log.slice(3)).toEqual(['unregister', 'unsubscribe']);
   });
 
@@ -113,8 +115,9 @@ describe('the push control', () => {
     };
     const shown: RenderResult = render(<PushNotificationsSection cid={1n} username="alice" signInHere={here} io={io} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-    expect(screen.getByText(FINISHES_LATER)).toBeInTheDocument();
+    (await screen.findByRole('button', { name: 'Not now' })).focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.getByText(FINISHES_LATER)).toHaveFocus();
     expect(screen.queryByText('On for this device.')).toBeNull();
     shown.unmount();
 
@@ -126,7 +129,18 @@ describe('the push control', () => {
     };
     enter('wrong');
     expect(await screen.findByRole('alert')).toHaveTextContent('That password is not right.');
+    expect(screen.getByLabelText('Password')).toHaveFocus();
     enter('right');
-    expect(await screen.findByText('On for this device.')).toBeInTheDocument();
+    expect(await screen.findByText('On for this device.')).toHaveFocus();
+  });
+
+  it('leaves the keyboard where it is when the person moved on, or pressed nothing', async () => {
+    render(<><button type="button">Elsewhere</button><PushNotificationsSection cid={1n} username="alice" signInHere={noSignInHere} io={fakeIO({ kind: 'supported' })} /></>);
+    const on: HTMLElement = await screen.findByRole('button', { name: 'Turn on notifications' });
+    expect(on).not.toHaveFocus();
+    fireEvent.click(on);
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    await screen.findByText('On for this device.');
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
   });
 });

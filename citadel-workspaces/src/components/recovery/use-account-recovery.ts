@@ -9,6 +9,8 @@ export interface AccountRecovery {
   recovering: boolean;
   /** The recovery a reload closed, which the form is open to go on with; null for a new one. */
   interrupted: OpenRecovery | null;
+  /** An interrupted recovery was left for the sign-in form: the agent may hold it still, and then refuses a password. */
+  leftOpen: boolean;
   start: () => void;
   cancel: () => void;
   /** A phrase recovery's console session, once the agent has signed it in. */
@@ -23,6 +25,7 @@ export function useAccountRecovery(resume: boolean): AccountRecovery {
   const [recovering, setRecovering] = useState<boolean>(false);
   const [interrupted, setInterrupted] = useState<OpenRecovery | null>(null);
   const [recovered, setRecovered] = useState<RecoveredAccount | null>(null);
+  const [leftOpen, setLeftOpen] = useState<boolean>(false);
 
   useEffect((): (() => void) | undefined => {
     if (!resume) return undefined;
@@ -43,10 +46,12 @@ export function useAccountRecovery(resume: boolean): AccountRecovery {
   }, [recovered]);
 
   return {
-    recovering, interrupted, recovered, setRecovered,
+    recovering, interrupted, recovered, setRecovered, leftOpen,
     start: (): void => setRecovering(true),
     cancel: (): void => {
       browserOpenRecovery.clear().catch(failed('the note of an ended recovery could not be cleared'));
+      // Its console signs the session out before it ends; leaving the form does not.
+      setLeftOpen(recovered === null && (interrupted !== null || leftOpen));
       setRecovering(false);
       setInterrupted(null);
       setRecovered(null);

@@ -5,7 +5,7 @@ export const NOT_NOW: string = 'Not now';
 /** Turned on, with the last step left for a sign-in on this page. */
 export const FINISHES_LATER: string = 'Not on yet. It finishes at your next sign-in.';
 export const FINISH_NOW: string = 'Finish now';
-export const SIGN_IN_WHY: string = 'Whoever gets these notifications knows when you have messages, so enter your password or use your security key first.';
+export const SIGN_IN_WHY: string = 'Whoever gets these notifications knows when you have messages, so first confirm with what you sign in with.';
 
 export const ASK: { readonly heading: string; readonly body: string } = {
   heading: 'Turn on notifications?',
@@ -41,7 +41,7 @@ export function unblockSteps(userAgent: string, installed: boolean): readonly st
 
 export const TURNED_ON: Readonly<Record<'subscribed' | 'waits-for-sign-in' | 'agent' | 'unavailable', string>> = {
   subscribed: 'You will be told on this device, even while Citadel is closed.',
-  'waits-for-sign-in': 'You will be told while Citadel is open. Being told while it is closed starts at your next sign-in.',
+  'waits-for-sign-in': 'You will be told while Citadel is open. Being told while it is closed starts at your next sign-in. To finish now, open Notifications on this device in Settings.',
   agent: 'You will be told on this device while Citadel is open in your browser.',
   unavailable: 'You will be told while Citadel is open. This device cannot be reached while it is closed.',
 };

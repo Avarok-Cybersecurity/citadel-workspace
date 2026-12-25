@@ -99,6 +99,8 @@ describe('a reload with the recovery console open', () => {
     expect(opened).toHaveBeenCalledTimes(1);
     expect(field('recover-username').value).toBe('alice');
     expect(field('recover-server').value).toBe(SERVER);
+    expect(field('recover-username')).toHaveAttribute('readonly');
+    expect(field('recover-server')).toHaveAttribute('readonly');
     expect(field('recover-device')).toBeNull();
     paste(alice.phrase);
     fireEvent.click(screen.getByRole('button', { name: RECOVER_COPY.goOn }));
@@ -133,12 +135,26 @@ describe('a reload with the recovery console open', () => {
     await screen.findByText(RECOVER_COPY.interrupted);
     fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
     await waitFor(() => expect(disk.size).toBe(0));
+    // The agent may hold the recovery still, and refuses a password until the phrase ends it.
+    expect(await screen.findByTestId('login-recovery-left-open')).toHaveTextContent(RECOVER_COPY.leftOpen);
+    fireEvent.click(screen.getByTestId('login-recover-account'));
+    expect(await screen.findByText(RECOVER_COPY.body)).toBeInTheDocument();
+    expect(field('recover-username')).not.toHaveAttribute('readonly');
     opened.mockClear();
     reload();
     await screen.findByTestId('login-submit');
     await new Promise<void>((r: () => void): void => { setTimeout(r, 20); });
     expect(opened).not.toHaveBeenCalled();
     expect(screen.queryByTestId('recover-account')).toBeNull();
+  });
+
+  it('says nothing of an open recovery to someone who left a new one', async () => {
+    open();
+    fireEvent.click(screen.getByTestId('login-recover-account'));
+    await screen.findByTestId('recover-account');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
+    await screen.findByTestId('login-submit');
+    expect(screen.queryByTestId('login-recovery-left-open')).toBeNull();
   });
 
   it('is not offered in a second window while the first still shows it', async () => {

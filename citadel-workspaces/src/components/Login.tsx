@@ -22,6 +22,7 @@ import { ADMISSION_ACTION } from "@/lib/admission/copy";
 import { useSignedOutAccounts } from "./signed-out/use-signed-out-accounts";
 import type { SignedOutSession } from 'citadel-workspace-client-ts';
 import { SIGN_IN_WITH_DEVICE } from "@/lib/device-pairing/entry-copy";
+import { RECOVER_COPY } from "@/lib/recovery/copy";
 import { SignInAside, signInAside, type SignInAsideKind } from "./sign-in/SignInAside";
 import type { SignInFrame } from "./sign-in/SignInDialog";
 import { SIGN_IN_INPUT, SIGN_IN_LABEL, SIGN_IN_LINK, SIGN_IN_PRIMARY, SignInSlot, SignInTitle } from "./first-screen/SignInCardParts";
@@ -129,6 +130,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
       <form onSubmit={scopedSubmit(scope, handleLogin)} className="flex flex-col gap-[20px] max-md:gap-[18px]">
         <div className="flex flex-col gap-[16px]">
           <SignInScopeLine scope={scope} />
+          {recovery.leftOpen && <p role="status" className="text-[14px] text-muted-foreground" data-testid="login-recovery-left-open">{RECOVER_COPY.leftOpen}</p>}
           <div className="flex flex-col gap-[6px]">
             <label htmlFor="username" className={SIGN_IN_LABEL}>Username</label>
             <div className="relative">

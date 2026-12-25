@@ -108,13 +108,13 @@ export function RecoverAccountForm({ port, interrupted, initialUsername, initial
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="recover-username">Username</Label>
-          <Input id="recover-username" value={username} autoComplete="username" disabled={busy} className="min-h-[44px]"
+          <Input id="recover-username" value={username} readOnly={interrupted !== null} autoComplete="username" disabled={busy} className="min-h-[44px]"
             aria-invalid={invalid('recover-username')} aria-describedby={describe('recover-username')}
             onChange={(e: React.ChangeEvent<HTMLInputElement>): void => { setUsername(e.target.value); setError(null); }} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="recover-server">{RECOVER_COPY.server}</Label>
-          <Input id="recover-server" value={server} autoComplete="off" spellCheck={false} disabled={busy} className="min-h-[44px]"
+          <Input id="recover-server" value={server} readOnly={interrupted !== null} autoComplete="off" spellCheck={false} disabled={busy} className="min-h-[44px]"
             placeholder="citadel.example.com:12400" aria-invalid={invalid('recover-server')} aria-describedby={describe('recover-server')}
             onBlur={(): void => setCheckedServer(server.trim() || undefined)}
             onChange={(e: React.ChangeEvent<HTMLInputElement>): void => { setServer(e.target.value); setError(null); }} />

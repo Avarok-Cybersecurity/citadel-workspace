@@ -4,7 +4,7 @@ import { axe, fits, grid, open } from './checks-recovery.mjs';
 /** A reload during a recovery: the form it leaves asks for the phrase alone, and this browser finds the recovery again only once no window shows it. */
 async function theInterruptedRecoveryFormFits({ page, url, viewport }) {
   await open(page, url, 'recover-account-interrupted', 'recover-account');
-  await page.getByText('Reloading closed your view of this recovery.').waitFor({ state: 'visible' });
+  await page.getByText('This recovery was interrupted.').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#recover-device').count(), 0, 'a recovery already under way asks for the device again');
   await fits(page, viewport, ['recover-submit']);
   await grid(page, viewport, 'recover-phrase-word', null);

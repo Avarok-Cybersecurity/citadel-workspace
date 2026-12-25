@@ -30,6 +30,7 @@ async function anApproverSignsInAndGoesOn(leg) {
     await field.fill('wrong');
     await field.press('Enter');
     await approver.getByRole('alert').filter({ hasText: 'not right' }).waitFor({ state: 'visible' });
+    assert.ok(await field.evaluate((el) => el === document.activeElement), 'a refused password leaves the keyboard in the field');
     await theQuestionFits(approver, 'the question, refused');
     await approver.getByTestId('pairing-back-to-digits').press('Enter');
     const code = approver.getByTestId('pairing-short-code');

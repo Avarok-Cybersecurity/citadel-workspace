@@ -37,6 +37,12 @@ const thePushSectionFits = (scenario, steps) => async ({ page, url, viewport }) 
   }
 };
 
+/** The keyboard is on what replaced the control it pressed, not on nothing. */
+const keyboardOn = (text, then) => async (page) => {
+  await then(page);
+  const at = await page.waitForFunction(() => document.activeElement !== document.body && (document.activeElement.textContent.trim() || document.activeElement.getAttribute('aria-label')), null, { timeout: 5_000 });
+  assert.ok((await at.jsonValue()).includes(text), `the keyboard is on "${await at.jsonValue()}", not on "${text}"`);
+};
 const shows = (text) => (page) => page.getByTestId('settings-push').getByText(text).first().waitFor({ state: 'visible' });
 const click = (name, then) => async (page) => {
   await page.getByTestId('settings-push').getByRole('button', { name }).click();
@@ -52,16 +58,17 @@ const enter = (password, then) => async (page) => {
 export const PUSH_CHECKS = {
   pushTurnsOnFromItsButtonAndFits: thePushSectionFits('push-off', [
     ['off', shows('Turn on notifications')],
-    ['on', click('Turn on notifications', shows('On for this device.'))],
+    ['on', keyboardOn('On for this device.', click('Turn on notifications', shows('On for this device.')))],
+    ['off again', keyboardOn('Turn on notifications', click('Turn off', shows('Turn on notifications')))],
   ]),
   pushInAnIphoneTabSaysWhereItWorksAndFits: thePushSectionFits('push-ios-browser-tab', [['blocked', shows('Add to Home Screen')]]),
   pushWithoutAServerKeySaysSoAndFits: thePushSectionFits('push-server-sends-none', [['unavailable', shows('does not send notifications')]]),
   pushThatWaitsForASignInSaysSoAndFits: thePushSectionFits('push-after-a-sign-in', [
     ['asking', click('Turn on notifications', shows("Confirm it's you"))],
-    ['refused', enter('wrong', shows('That password is not right.'))],
-    ['waiting', click('Not now', shows('Not on yet.'))],
+    ['refused', keyboardOn('Password', enter('wrong', shows('That password is not right.')))],
+    ['waiting', keyboardOn('Not on yet.', click('Not now', shows('Not on yet.')))],
     ['asking again', click('Finish now', shows("Confirm it's you"))],
-    ['on', enter('right', shows('On for this device.'))],
+    ['on', keyboardOn('On for this device.', enter('right', shows('On for this device.')))],
   ]),
   aFailedRegistrationOffersAWayOutAndFits: thePushSectionFits('push-register-fails', [
     ['off', shows('Turn on notifications')],

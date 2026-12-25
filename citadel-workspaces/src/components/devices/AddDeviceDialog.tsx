@@ -39,7 +39,7 @@ function Step({ ports, username, view, onAgain, onClose }: {
     case 'comparing': return <ShortCodeCompare shortCode={s.shortCode} detail={s.signInWindow === null ? PAIRING_COPY.asking(s.deviceLabel) : PAIRING_COPY.signsInWindow(s.signInWindow)} onAnswer={view.answer} busy={view.answering} />;
     case 'sign-in-needed':
       return (
-        <ConfirmItsYou username={username} why={PAIRING_COPY.signInWhy} submitLabel={PAIRING_COPY.signInConfirm} confirm={view.signIn}
+        <ConfirmItsYou username={username} why={s.compared?.signInWindow ? PAIRING_COPY.signInWhyWindow : PAIRING_COPY.signInWhy} submitLabel={PAIRING_COPY.signInConfirm} confirm={view.signIn}
           others={(busy: boolean) => s.compared !== null && (
             <Button type="button" variant="outline" className="min-h-[44px]" disabled={busy} onClick={view.backToDigits} data-testid="pairing-back-to-digits">{PAIRING_COPY.signInBack}</Button>
           )} />
