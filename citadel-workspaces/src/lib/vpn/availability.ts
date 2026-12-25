@@ -7,7 +7,7 @@
  * Owed terms need no action: the terms gate is already up.
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
-import { BLOCKED_COPY, STUCK_COPY } from './copy';
+import { BLOCKED_COPY, STUCK_COPY, STUCK_RESTART } from './copy';
 
 export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update' | 'retry-helper';
 
@@ -34,11 +34,11 @@ export function whyBlocked({ support, offeredCount, workspace, managesNetwork, r
   if (support === 'NoDevice') return blocked(BLOCKED_COPY.noDevice, 'get-app');
   if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper, 'allow');
   if (typeof support === 'object') {
-    return 'HelperRecoveryFailed' in support ? blocked(STUCK_COPY[support.HelperRecoveryFailed.at], 'retry-helper') : blocked(BLOCKED_COPY.helperOutdated, 'update');
+    return 'HelperRecoveryFailed' in support ? blocked(STUCK_COPY[support.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.helperOutdated, 'update');
   }
   if (refusal === 'TermsNotAccepted') return blocked(BLOCKED_COPY.terms);
   if (typeof refusal === 'object' && refusal !== null) {
-    return 'HelperRecoveryFailed' in refusal ? blocked(STUCK_COPY[refusal.HelperRecoveryFailed.at], 'retry-helper') : blocked(BLOCKED_COPY.onElsewhere);
+    return 'HelperRecoveryFailed' in refusal ? blocked(STUCK_COPY[refusal.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.onElsewhere);
   }
   if (offeredCount === 0) {
     return managesNetwork
