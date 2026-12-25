@@ -25,11 +25,11 @@ pub fn password(username: &str) -> SecBuffer {
 }
 
 /// The rendered exit file, signing `username` in at `server`, restating every `restate` seconds
-/// with a verdict good for `good_for`, its traffic leaving by `egress`.
+/// (a verdict good for two), its traffic leaving by `egress`.
 pub fn exit_file(
     server: SocketAddr,
     username: &str,
-    (restate, good_for): (u64, u64),
+    restate: u64,
     egress: MemoryEgress,
 ) -> UnattendedVpn {
     let text = EXIT_SAMPLE
@@ -38,10 +38,6 @@ pub fn exit_file(
         .replace(
             "restate_every_secs = 300",
             &format!("restate_every_secs = {restate}"),
-        )
-        .replace(
-            "verdict_good_for_secs = 3600",
-            &format!("verdict_good_for_secs = {good_for}"),
         );
     let startup = parse(&text).expect("the rendered exit file parses");
     assert!(matches!(startup.role, Role::Exit(_)));

@@ -8,7 +8,6 @@ password_file = "/run/credentials/citadel-vpn-proof.service/password"
 
 [peers.workspace]
 restate_every_secs = 300
-verdict_good_for_secs = 3600
 
 [exit]
 label = "VPN proof exit (turn1)"

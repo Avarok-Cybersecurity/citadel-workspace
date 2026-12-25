@@ -34,11 +34,10 @@ const list = (items) => `[${items.map((i) => JSON.stringify(i)).join(", ")}]`;
  * every field required, unknown keys refused. The one function that knows its field names.
  */
 export function startupToml(entry, workspaceServer, routes, audience) {
-  const { restateEverySecs, verdictGoodForSecs } = VPN_PROOF.workspaceAudience;
+  const { restateEverySecs } = VPN_PROOF.workspaceAudience;
   const peers = audience === "workspace"
     ? `[peers.workspace]
-restate_every_secs = ${restateEverySecs}
-verdict_good_for_secs = ${verdictGoodForSecs}`
+restate_every_secs = ${restateEverySecs}`
     : `[peers]
 accept = ${list(entry.peers)}`;
   const head = `# Rendered by deploy/turn/render-vpn-proof.mjs for ${entry.id}. Do not edit: the next setup replaces it.

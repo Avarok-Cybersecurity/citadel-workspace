@@ -38,8 +38,8 @@ use vpn_workspace_exit_support::*;
 const ADMIN: &str = common::test_user!("olive7w");
 const EXIT_USER: &str = common::test_user!("xavier7w");
 const MEMBER: &str = common::test_user!("mia7w");
-/// The exit names its peers to the server every second; a yes stays good four.
-const CHECKS: (u64, u64) = (1, 4);
+/// The exit names its peers to the server every second; a yes stays good two.
+const RESTATE: u64 = 1;
 
 /// What the test asks of the admin's session.
 enum Ask {
@@ -141,7 +141,7 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_or_the_server_c
         .unwrap();
 
     let egress = MemoryEgress::default();
-    let file = exit_file(addr, EXIT_USER, CHECKS, egress.clone());
+    let file = exit_file(addr, EXIT_USER, RESTATE, egress.clone());
     let (_, exit, _exit_running) = stored_agent(exit_store, |s| s.with_vpn_startup(file))
         .await
         .unwrap();

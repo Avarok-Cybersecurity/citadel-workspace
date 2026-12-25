@@ -3,7 +3,6 @@ use super::*;
 const MIN: u64 = 60_000;
 const CHECKS: WorkspaceChecks = WorkspaceChecks {
     restate_every: Duration::from_secs(5 * 60),
-    good_for: Duration::from_secs(60 * 60),
 };
 
 fn each(pairs: &[(u64, bool)]) -> Verdicts {
@@ -24,22 +23,22 @@ fn a_first_ask_waits_a_few_seconds_then_could_not_be_checked() {
 }
 
 #[test]
-fn a_yes_holds_for_an_hour_without_the_server_and_a_no_ends_at_once() {
+fn a_yes_holds_for_two_namings_without_the_server_and_a_no_ends_at_once() {
     let mut held = Held::new(CHECKS);
     held.ask(1, 0);
     held.ask(2, 0);
     held.heard(&each(&[(1, true), (2, false)]), MIN);
     assert_eq!(held.standing(1, MIN), Standing::Yes);
     assert_eq!(held.standing(2, MIN), Standing::No);
-    assert_eq!(held.standing(1, 61 * MIN), Standing::Yes);
-    assert_eq!(held.standing(1, 61 * MIN + 1), Standing::CouldNotCheck);
-    held.heard(&each(&[(1, true)]), 61 * MIN);
+    assert_eq!(held.standing(1, 11 * MIN), Standing::Yes);
+    assert_eq!(held.standing(1, 11 * MIN + 1), Standing::CouldNotCheck);
+    held.heard(&each(&[(1, true)]), 11 * MIN);
     assert_eq!(
-        held.standing(1, 61 * MIN + 1),
+        held.standing(1, 11 * MIN + 1),
         Standing::Yes,
         "a fresh answer renews it"
     );
-    assert_eq!(held.users(61 * MIN + 1), BTreeSet::from([1]));
+    assert_eq!(held.users(11 * MIN + 1), BTreeSet::from([1]));
 }
 
 #[test]
@@ -70,8 +69,8 @@ fn a_recheck_ends_the_refused_and_the_stale_and_joins_again_the_allowed() {
         held.ask(cid, 0);
     }
     held.heard(&each(&[(1, true), (2, false), (3, true), (5, true)]), 0);
-    held.heard(&each(&[(5, true)]), 30 * MIN);
-    let now = 61 * MIN;
+    held.heard(&each(&[(5, true)]), 5 * MIN);
+    let now = 11 * MIN;
     held.ask(6, now);
     let recheck = held.recheck(&[1, 2, 6], &[3, 5], now);
     assert_eq!(

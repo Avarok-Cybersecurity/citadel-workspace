@@ -36,13 +36,19 @@ pub enum Peers {
     Workspace(WorkspaceChecks),
 }
 
-/// A workspace audience's two times, required in the file.
+/// A workspace audience's one time, required in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkspaceChecks {
     /// How often the accounts are named to the server again, bounding a change the exit missed.
     pub restate_every: std::time::Duration,
-    /// How long a verdict stays good without the server answering.
-    pub good_for: std::time::Duration,
+}
+
+impl WorkspaceChecks {
+    /// How long a verdict stays good without the server answering: until two namings have gone
+    /// unanswered (07 §7.10). Derived, never a field.
+    pub fn good_for(&self) -> std::time::Duration {
+        self.restate_every * 2
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

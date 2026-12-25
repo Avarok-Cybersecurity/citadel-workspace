@@ -104,13 +104,8 @@ fn peers(raw: RawPeers, role: &Role) -> Result<Peers, StartupError> {
                     "must be above 0",
                 ));
             }
-            if w.verdict_good_for_secs <= w.restate_every_secs {
-                let why = "must be above restate_every_secs, or verdicts lapse between namings";
-                return Err(invalid("peers.workspace.verdict_good_for_secs", why));
-            }
             Ok(Peers::Workspace(WorkspaceChecks {
                 restate_every: Duration::from_secs(w.restate_every_secs),
-                good_for: Duration::from_secs(w.verdict_good_for_secs),
             }))
         }
     }

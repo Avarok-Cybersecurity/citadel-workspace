@@ -188,33 +188,36 @@ fn a_file_names_one_role() {
 
 const NAMED: &str = "[peers]\naccept = [\"vpnproof-turn2\"]\n";
 
-fn workspace(restate: u64, good_for: u64) -> String {
-    format!(
-        "[peers.workspace]\nrestate_every_secs = {restate}\nverdict_good_for_secs = {good_for}\n"
-    )
+fn workspace(restate: u64) -> String {
+    format!("[peers.workspace]\nrestate_every_secs = {restate}\n")
 }
 
-/// 07 §7.10: an exit may serve the workspace, with the two times required in the file; the
-/// renderer's `--audience workspace` writes it.
+/// 07 §7.10: an exit may serve the workspace, its restatement required in the file and a
+/// verdict good for two of them; the renderer's `--audience workspace` writes it. The retired
+/// grace key is refused.
 #[test]
-fn an_exit_may_serve_the_workspace_with_both_times_given() {
+fn an_exit_may_serve_the_workspace_and_its_verdicts_last_two_namings() {
     let startup = parse(EXIT_WORKSPACE).unwrap();
     assert!(matches!(startup.role, Role::Exit(_)));
     let checks = WorkspaceChecks {
         restate_every: std::time::Duration::from_secs(300),
-        good_for: std::time::Duration::from_secs(3600),
     };
     assert_eq!(startup.peers, Peers::Workspace(checks));
-    let missing = "[peers.workspace]\nrestate_every_secs = 300\n";
-    assert!(matches!(
-        parse(&swapped(EXIT, NAMED, missing)),
-        Err(StartupError::Syntax(_))
-    ));
+    assert_eq!(checks.good_for(), std::time::Duration::from_secs(600));
+    for refused in [
+        "[peers.workspace]\n",
+        "[peers.workspace]\nrestate_every_secs = 300\nverdict_good_for_secs = 3600\n",
+    ] {
+        assert!(matches!(
+            parse(&swapped(EXIT, NAMED, refused)),
+            Err(StartupError::Syntax(_))
+        ));
+    }
 }
 
 #[test]
 fn a_workspace_audience_that_cannot_work_is_refused_by_name() {
-    let both = format!("{NAMED}{}", workspace(300, 3600));
+    let both = format!("{NAMED}{}", workspace(300));
     let refused = |text: &str| match parse(text) {
         Err(StartupError::Invalid { key, .. }) => key,
         other => panic!("{other:?}"),
@@ -222,14 +225,10 @@ fn a_workspace_audience_that_cannot_work_is_refused_by_name() {
     assert_eq!(refused(&swapped(EXIT, NAMED, &both)), "peers");
     assert_eq!(refused(&swapped(EXIT, NAMED, "[peers]\n")), "peers");
     assert_eq!(
-        refused(&swapped(EXIT, NAMED, &workspace(0, 3600))),
+        refused(&swapped(EXIT, NAMED, &workspace(0))),
         "peers.workspace.restate_every_secs"
     );
-    assert_eq!(
-        refused(&swapped(EXIT, NAMED, &workspace(300, 300))),
-        "peers.workspace.verdict_good_for_secs"
-    );
     let named_exit = "[peers]\naccept = [\"vpnproof-turn1\"]\n";
-    let client = swapped(CLIENT, named_exit, &workspace(300, 3600));
+    let client = swapped(CLIENT, named_exit, &workspace(300));
     assert_eq!(refused(&client), "peers.workspace");
 }

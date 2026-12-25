@@ -35,7 +35,6 @@ pub(super) struct RawPeers {
 #[serde(deny_unknown_fields)]
 pub(super) struct RawWorkspace {
     pub(super) restate_every_secs: u64,
-    pub(super) verdict_good_for_secs: u64,
 }
 
 #[derive(Deserialize)]

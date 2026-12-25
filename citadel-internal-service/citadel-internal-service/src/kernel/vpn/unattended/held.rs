@@ -1,7 +1,7 @@
 //! What a workspace-audience exit knows of whom it may serve (docs/plans/vpn/07 §7.10): the
 //! accounts it names to its workspace server, and the server's verdict on each. A verdict held
-//! stays good for `good_for` without the server, so a server briefly away does not cut every
-//! tunnel; a first ask waits [`FIRST_ASK_WAITS`] for its verdict. Pure: times are passed in.
+//! stays good until two namings have gone unanswered ([`WorkspaceChecks::good_for`]), so a
+//! server briefly away does not cut every tunnel; a first ask waits [`FIRST_ASK_WAITS`] for its verdict. Pure: times are passed in.
 
 pub use crate::kernel::vpn::startup::WorkspaceChecks;
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, Verdicts};
@@ -20,7 +20,7 @@ pub(super) enum Standing {
     No,
     /// Asked, and the first verdict may still come.
     Waiting,
-    /// No verdict good now: never answered in time, or the last is older than `good_for`.
+    /// No verdict good now: never answered in time, or the last is older than it is good for.
     CouldNotCheck,
 }
 
@@ -90,7 +90,7 @@ impl Held {
     pub(super) fn standing(&self, cid: u64, now_ms: u64) -> Standing {
         if let Some(verdict) = self.verdicts.get(&cid) {
             let age = now_ms.saturating_sub(verdict.at_ms);
-            return match (verdict.holds, age <= ms(self.checks.good_for)) {
+            return match (verdict.holds, age <= ms(self.checks.good_for())) {
                 (false, _) => Standing::No,
                 (true, true) => Standing::Yes,
                 (true, false) => Standing::CouldNotCheck,

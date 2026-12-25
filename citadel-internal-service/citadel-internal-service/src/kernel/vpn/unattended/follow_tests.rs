@@ -12,7 +12,6 @@ const ME: u64 = 1;
 const PEER: u64 = 7;
 const CHECKS: WorkspaceChecks = WorkspaceChecks {
     restate_every: Duration::from_secs(300),
-    good_for: Duration::from_secs(3600),
 };
 
 fn register_from(peer: u64) -> InternalServiceResponse {

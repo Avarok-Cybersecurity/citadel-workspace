@@ -34,5 +34,5 @@ test("only an exit serves the workspace, and the audience is a known one", () =>
 });
 
 test("no start-up file names a key the agent retired", () => {
-  for (const role of ["exit", "client", "exit-workspace"]) assert.doesNotMatch(sample(role), /hold_limit_secs/);
+  for (const role of ["exit", "client", "exit-workspace"]) assert.doesNotMatch(sample(role), /hold_limit_secs|verdict_good_for_secs/);
 });
