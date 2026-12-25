@@ -16,7 +16,7 @@ use wtransport::{Connection, Endpoint, Identity, ServerConfig};
 
 /// How a test relay behaves.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RelayRules {
+pub struct RelayRules {
     /// The largest datagram relayed: the edge's is 1,200.
     pub ceiling: usize,
     /// How long a side may wait alone.
@@ -25,7 +25,7 @@ pub(crate) struct RelayRules {
     pub drop_first: usize,
 }
 
-pub(crate) const EDGE_RULES: RelayRules = RelayRules {
+pub const EDGE_RULES: RelayRules = RelayRules {
     ceiling: 1200,
     wait: Duration::from_secs(30),
     drop_first: 0,
@@ -33,7 +33,7 @@ pub(crate) const EDGE_RULES: RelayRules = RelayRules {
 
 type Seats = Arc<Mutex<HashMap<String, (u64, Connection)>>>;
 
-pub(crate) struct TestRelay {
+pub struct TestRelay {
     pub addr: SocketAddr,
     pub trust: WebTransportPathTrust,
     seats: Seats,
@@ -45,7 +45,7 @@ fn partner_of(seat: &str) -> Option<String> {
 }
 
 impl TestRelay {
-    pub(crate) fn start(rules: RelayRules) -> Self {
+    pub fn start(rules: RelayRules) -> Self {
         let identity = Identity::self_signed(["localhost", "127.0.0.1"]).unwrap();
         let hash = *identity.certificate_chain().as_slice()[0].hash().as_ref();
         let config = ServerConfig::builder()
@@ -81,12 +81,12 @@ impl TestRelay {
     }
 
     /// The URL of side `side` of pair `pair`.
-    pub(crate) fn url(&self, pair: &str, side: u8) -> String {
+    pub fn url(&self, pair: &str, side: u8) -> String {
         format!("https://127.0.0.1:{}/p/{pair}-{side}", self.addr.port())
     }
 
     /// Closes every session with `code`, as an edge's limits do.
-    pub(crate) fn close_all(&self, code: u32) {
+    pub fn close_all(&self, code: u32) {
         for (_, connection) in self.seats.lock().unwrap().values() {
             connection.close(code.into(), b"");
         }

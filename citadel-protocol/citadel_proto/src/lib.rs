@@ -626,6 +626,9 @@ pub mod prelude {
     pub use crate::proto::misc::pair_seat::{
         open_pair_seat, PairOpenError, PairSeat, PAIR_OPEN_TIMEOUT,
     };
+    /// The SDK's minimal pair relay, for tests only; it never ships.
+    #[cfg(all(feature = "localhost-testing", not(target_family = "wasm")))]
+    pub use crate::proto::misc::pair_test_relay::{RelayRules, TestRelay, EDGE_RULES};
     pub use crate::proto::misc::panic_future::ExplicitPanicFuture;
     #[doc(hidden)]
     pub use crate::proto::misc::safe_split_stream;
@@ -655,6 +658,9 @@ pub mod prelude {
         PEER_DATAGRAM_ORDER,
     };
     pub use crate::proto::peer::datagram_pair::probe::PAIR_DATAGRAM_BUDGET;
+    pub use crate::proto::peer::datagram_pair::shell::{
+        PairCoordinates, PairEvent, PairShell, PairStep, PAIR_ATTEMPTS,
+    };
     pub use crate::proto::peer::group_channel::{
         GroupBroadcastPayload, GroupChannel, GroupChannelRecvHalf, GroupChannelSendHalf,
     };
