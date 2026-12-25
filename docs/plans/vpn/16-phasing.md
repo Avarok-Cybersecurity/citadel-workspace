@@ -11,7 +11,7 @@ machines and hand checks more than on typing.
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
 | **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, leak protection, the settings | about 73 (60 to 85) | high: OS integration |
-| **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks | medium to high |
+| **2. Reach** | Windows; the fallback for networks without UDP; VPN through Citadel's relays on hosted workspaces; the tray row; the relay system's chains and split paths | about 47, in separate tracks | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
 The order is the owner's, decided on 2026-12-24: WebTransport datagrams were a phase-2 track in
@@ -33,7 +33,7 @@ change before phase 1 is sized, not after.
 
 | Lane | Work | Days |
 |---|---|---|
-| **A. SDK vocabulary and forwarding** | the tag and its delivery; the class; the drop check in both forwarders and its setting; `Hello` with the setting, bodies and re-send; the lane on client-server connections; the unlimited limit value; the datagram channel after a heal; the egress scope; the two stale relay lines | 14 |
+| **A. SDK vocabulary and forwarding** | the tag and its delivery; the class, and its gate where VPN datagrams are sent; the drop check in both forwarders and its setting; `Hello` with the setting, bodies and re-send; the lane on client-server connections; the unlimited limit value; the datagram channel after a heal; the egress scope; the two stale relay lines | 14 |
 | **B. The pipelines** | the pure crate with its property tests; `read` and `exec`; `get_from_os` on tun-rs with both profiles and Linux offload; conformance | 12 |
 | **C. The client's OS** | the helper core, journal, validation and fuzzing; macOS daemon, `pf`, DNS, route watch; Linux service, `nftables`, resolver, polkit; packaging for the app bundle, the `.deb` and the AppImage | 14 |
 | **D. The exit and the workspace** | the rule renderer and exit `Plan`; the kernel's policy, list and signature; the permission; the unattended start-up file; the agent's messages, settings and own-server address cache | 12 |
@@ -67,7 +67,9 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
 
 ### What phase 1 does not include
 
-Windows. Networks without UDP. Chains of relays, and a separate return path. Peers as exits.
+Windows. Networks without UDP. VPN through Citadel's relays on a hosted workspace
+([08](08-relay-and-paths.md), section 8.3). Chains of relays, and a separate return path. Peers
+as exits.
 Phones. The tray row. Exits we operate. Per-app splitting.
 
 ## 16.4 Does it fit the next release?
@@ -94,6 +96,7 @@ changes on real connections before any device is opened.
 |---|---|---|---|
 | Windows | the service, Wintun, filtering-platform rules, MSI component, the runner job | 14 | signed binaries (decision 6) |
 | Networks without UDP | the bounded fallback lane; or TURN over TLS where the admin allows it | 6 | decision 8 |
+| Citadel's relays on hosted workspaces | the allocating end of a TURN route says whose relay it is on; a route on a third-party or unknown relay never carries VPN; then the hosted policy may open TURN, and pairs with it ([08](08-relay-and-paths.md), section 8.3) | about 3 | decision 8; an estimate, not sized by a lane |
 | Tray | the VPN row on macOS | 2 | the network row that is in flight, landed |
 | WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | **moved first** by decision 11 |
 | The edge as a datagram relay | relaying between two members' sessions | 8 | **moved first**, with the track above |

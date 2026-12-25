@@ -92,7 +92,8 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
 7. **Kill switch default.** **On**: if the tunnel drops, traffic waits instead of leaking. Decided
    since: if Citadel itself stops, the block ends after **ten minutes**.
 8. **VPN through our TURN relays when nothing else connects.** **No by default; an admin may
-   allow it, counted against the relay allowance.**
+   allow it, counted against the relay allowance.** In this release the admin's switch reaches
+   self-hosted servers only; hosted workspaces follow in phase 2 (17, decision 8).
 9. **Terms.** **Bump the platform terms to version 5 in the same release**, as version 4 did for
    volunteer relaying.
 10. **What an exit records.** **Byte counts per member only; no destinations** unless the exit's
