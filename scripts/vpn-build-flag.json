@@ -23,7 +23,10 @@
         "citadel-identity",
         "citadel-internal-service"
       ],
-      "vpnOnly": [],
+      "vpnOnly": [
+        "citadel-vpn-helper",
+        "citadel-vpn-helper-client"
+      ],
       "requireWhenOn": [
         "citadel_vpn",
         "citadel_tun",

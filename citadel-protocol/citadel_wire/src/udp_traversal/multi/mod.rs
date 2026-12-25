@@ -107,6 +107,7 @@ impl DualStackUdpHolePuncher {
         mut hole_punch_config: HolePunchConfig,
         napp: NetworkEndpoint,
         commit: AttemptCommit,
+        ipv6_head_start: Duration,
     ) -> Result<Self, anyhow::Error> {
         let mut hole_punchers = Vec::new();
         let sockets = hole_punch_config
@@ -127,6 +128,11 @@ impl DualStackUdpHolePuncher {
             )));
         }
 
+        // IPv6 first (plan 18): the IPv4 sockets wait out the head start when an IPv6 socket has
+        // a candidate to punch beside them, so where both families open, IPv6 carries the route.
+        let ipv6_tried = sockets.iter().zip(&addrs_to_ping).any(|(socket, addrs)| {
+            socket.local_addr().is_ok_and(|a| a.is_ipv6()) && !addrs.is_empty()
+        });
         // each individual hole puncher fans-out from 1 bound socket to n many peer addrs (determined by addrs_to_ping)
         for (socket, addrs_to_ping) in sockets.into_iter().zip(addrs_to_ping) {
             let socket_local_addr = socket.local_addr()?;
@@ -137,7 +143,12 @@ impl DualStackUdpHolePuncher {
                 socket,
                 addrs_to_ping.clone(),
             )?;
-            hole_punchers.push(hole_puncher);
+            let family = citadel_types::proto::Family::of(&socket_local_addr);
+            let start_after = match (family, ipv6_tried) {
+                (citadel_types::proto::Family::V4, true) => ipv6_head_start,
+                _ => Duration::ZERO,
+            };
+            hole_punchers.push((hole_puncher, start_after));
         }
 
         // TODO: Setup concurrent UPnP AND NAT-PMP async https://docs.rs/natpmp/latest/natpmp/struct.NatpmpAsync.html
@@ -172,7 +183,7 @@ impl Future for DualStackUdpHolePuncher {
     tracing::instrument(level = "trace", target = "citadel", skip_all, ret, err(Display))
 )]
 async fn drive(
-    hole_punchers: Vec<SingleUDPHolePuncher>,
+    hole_punchers: Vec<(SingleUDPHolePuncher, Duration)>,
     node_type: RelativeNodeType,
     app: NetworkEndpoint,
     commit: AttemptCommit,
@@ -228,7 +239,7 @@ async fn drive(
     });
 
     let mut futures = FuturesUnordered::new();
-    for (kill_switch_rx, mut hole_puncher) in hole_punchers
+    for (kill_switch_rx, (mut hole_puncher, start_after)) in hole_punchers
         .into_iter()
         .map(|r| (kill_signal_tx.subscribe(), r))
     {
@@ -236,6 +247,7 @@ async fn drive(
         // the background still can send its results to the background rebuilder
         let post_rebuild_tx = post_rebuild_tx.clone();
         let task = async move {
+            citadel_io::time::sleep(start_after).await;
             let res = hole_puncher
                 .try_method(NatTraversalMethod::Method3, kill_switch_rx, post_rebuild_tx)
                 .await;
@@ -563,6 +575,9 @@ async fn drive(
 #[cfg(test)]
 #[path = "drive_tests.rs"]
 mod drive_tests;
+#[cfg(test)]
+#[path = "family_order_tests.rs"]
+mod family_order_tests;
 
 #[cfg(test)]
 mod sender_reader_combo_tests {

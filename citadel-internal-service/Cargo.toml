@@ -22,6 +22,8 @@ members = [
     "citadel-internal-service-wasm-agent",
     "citadel-multipath",
     "citadel-kem-seal",
+    "citadel-vpn-helper-client",
+    "citadel-vpn-helper",
 ]
 
 exclude = [
@@ -71,6 +73,7 @@ intersession-layer-messaging = { path = "intersession-layer-messaging", default-
 citadel-internal-service-wasm-client = { path = "citadel-internal-service-wasm-client", default-features = false, version = "0.1.0" }
 citadel-multipath = { path = "citadel-multipath", default-features = false, version = "0.1.0" }
 citadel-kem-seal = { path = "citadel-kem-seal", version = "0.1.0" }
+citadel-vpn-helper-client = { path = "citadel-vpn-helper-client", version = "0.1.0" }
 citadel-release-signature = { path = "citadel-release-signature", version = "0.1.0" }
 citadel-app-id = { path = "citadel-app-id", version = "0.1.0" }
 citadel-app-signature = { path = "citadel-app-signature", version = "0.1.0" }

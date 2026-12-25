@@ -25,9 +25,17 @@ pub(crate) async fn c2s_connect_web(
     config: &NativeClientConfig,
     endpoint: &citadel_io::WebSocketEndpoint,
     verification: citadel_io::CertVerification,
+    ipv6_head_start: std::time::Duration,
 ) -> io::Result<GenericNetworkStream> {
-    let websocket =
-        || super::native_ws_connect::c2s_connect_endpoint(None, endpoint, config, verification);
+    let websocket = || {
+        super::native_ws_connect::c2s_connect_endpoint(
+            None,
+            endpoint,
+            config,
+            verification,
+            ipv6_head_start,
+        )
+    };
     let Some(routes) = &config.webtransport else {
         return websocket().await;
     };

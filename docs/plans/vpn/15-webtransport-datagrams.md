@@ -150,8 +150,8 @@ How a pair is asked for, as reviewed with the lane building the Worker's side:
   applies the gate TURN credentials pass to both members, orders the two, and has the host mint.
 - Nothing is stored. The pair's id is derived from the relay's secret, the tenant, the two members
   and the nonce, so only those two can ever hold a seat, and each only its own.
-- One end opens, by the rule the SDK already has for ties, and tells the other the nonce and the
-  relay over their own session. Two ends opening at once would make two pairs that never meet.
+- One end opens, by the rule the SDK already has for ties: the lower account id. Two ends opening
+  at once would make two pairs that never meet.
 - Asking again with the relay named is the renewal. A token is good for minutes, because it only
   admits the connection; the session's hour is the edge's limit.
 - The mint knows no purpose. Whether VPN traffic may use the pair is the path policy's, held at
@@ -159,11 +159,39 @@ How a pair is asked for, as reviewed with the lane building the Worker's side:
 - **Open:** bytes relayed through pairs must count against the workspace's relay allowance. Only
   our edges carry them, so the edge's own count by workspace tag can be the meter.
 
+How the opener tells the other end, as settled with the lane building the SDK's side:
+
+- On the connection's negotiation lane, as one more negotiated setting: the seventh id, always
+  compiled, because the datagram path is not behind the `vpn` feature. The lane is end to end,
+  gone with the connection, never delivered to the application, and never used toward a peer
+  whose greeting does not list the setting. A peer signal through the server was refused: the
+  server need not see it. So was a frame in the application's message stream. That stream is
+  the messaging layer's: an older agent would hand the frame to it as a message, and an offer
+  sent through it would be journalled and delivered again to a connection it no longer
+  describes. The SDK's coordination endpoint, which carries the TURN path's own offer, would
+  serve as well but is private to the SDK: it is the choice only if the SDK drove the pair.
+- The setting has three values: no pair, wanted, and a pair's nonce and relay. Either end may
+  say it wants one, which costs nothing. Only the opener mints an opening seat and proposes a
+  pair, so a crossing never wastes a mint, and two ends that fail together make one new attempt.
+- Agreeing settles the pair's coordinates and nothing else. Each end then takes its seat and
+  proves it. A seat refused, or a proof that fails, never reaches the negotiation, because the
+  lane's fall-back is a deliberate drop and a pair is not worth a connection. For the same
+  reason the setting's deadlines are long: the lane shares the application's ordered stream.
+- Every new attempt is a new agreement with a fresh nonce. The edge closes a seat left alone, so
+  two ends retrying on their own timers could miss each other for ever; the agreement is what
+  makes them sit down together. Renewing in the same seat needs none.
+- The agent drives it, because the demand (a call, the VPN) and the seat are both its own. The
+  SDK keeps the mechanics: the setting's rules as one tested shell, the proof, the budget, the
+  rank, the class gate and renewing in the seat.
+
 Left for the other lanes, so that nothing is assumed done:
 
-- **SDK:** the proof with retries; both forms of the browser's writable side; renewal at about 80%
-  of the lifetime by a new session in the same seat; a meaning for each close code; the path
-  classed as our own relay.
+- **SDK:** the setting, its three values and its shell; the proof with retries; both forms of the
+  browser's writable side; renewal at about 80% of the lifetime by a new session in the same
+  seat; a meaning for each close code; the path classed as our own relay.
+- **Agent:** opening the negotiation lane on a peer channel, which it has never done: once,
+  before the channel is split, with one greeting that lists the pair's setting and the VPN roles.
+  Then the demand, asking the kernel for seats, and attaching what it is given.
 - **Worker and kernel:** minting a pair behind the relay-allowance check and the role gate that
   TURN credentials pass; renewal from the old token with membership checked again.
 - **The relay hosts' tooling:** loading the previous secret during a rotation, which the token

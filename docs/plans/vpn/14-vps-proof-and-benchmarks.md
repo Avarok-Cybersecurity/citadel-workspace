@@ -33,13 +33,48 @@ Both hosts carry people's calls. The proof is a guest there.
 |---|---|
 | Its own service | a separate systemd unit and user; never a change to `coturn`, `wt-edge` or their timers |
 | Its own port | one UDP port, outside coturn's listening ports, its relay range, and the edge's UDP 443 |
-| Its own device and table | a device name and an `nftables` table of its own; coturn's rendered firewall is not edited |
+| Its own device | a device name of its own |
+| The firewall | section 14.2.1: coturn's rendered file is not edited, but a table of our own is not enough by itself |
 | Forwarding only where needed | IPv4: switched on for the test device and the uplink only. IPv6: the per-interface switch if the kernel has it; otherwise the host-wide switch, with router advertisements still accepted on the uplink and a rule that drops every forwarded IPv6 packet that is not the tunnel's. Either way the host forwards for nobody it did not forward for before |
 | A ceiling | CPU and memory limits on the unit; the test exit's own bandwidth limit set to 300 Mbit/s of the 1 Gbit/s line; each run at most a minute |
-| It cannot lock us out | the firewall change is dropped again by itself in five minutes unless a new login gets through, the pattern `deploy/turn/setup.sh` already uses |
+| It cannot lock us out | the proof's rules are removed again by themselves in five minutes unless a new login gets through: the pattern `deploy/turn/setup.sh` uses, but with a timer of the proof's own. The relay's timer stops coturn and flushes every rule; the proof's removes only what the proof added |
+| Nothing else changes the firewall meanwhile | a relay set-up on either host during the proof would flush the proof's rules mid-run. It fails closed, and the run sheet forbids it |
 | The exit cannot reach in | the exit's default egress rules already block the host's own services and every private address; the relay's "no way in" rule stays true |
 | Watched while it runs | coturn's watchdog, and `deploy/turn/probe/cli.mjs` run before, between runs and after |
 | Stop conditions | a failed relay probe, the relay's CPU above 70%, or the Worker's own relay check failing: stop the test unit, then look |
+
+### 14.2.1 The firewall, as the kernel really applies it
+
+An earlier draft said the proof would use "a table of its own" and leave coturn's alone. That
+cannot work. The relay's table (`deploy/turn/render.mjs`) has input and forward chains whose
+policy is drop, and a drop in any chain on a hook is final: an accept in another table does not
+override it. Found by the lane building the proof.
+
+| What | Where | Why |
+|---|---|---|
+| The restrictions: forward only between the test device and the uplink; nothing from the tunnel to the host itself; private ranges and the relay pool's own addresses dropped | a table of the proof's own, created **first** | a drop here is final too, so it restricts whatever the relay's table admits |
+| Three accepts, each tagged: the proof's port on input; device to uplink on forward; uplink to device for established connections only | inserted into the relay's **live** table, after the restrictions exist | only that table can admit, because its policy is drop |
+| One accept at the top of the relay's untracked chain, for packets arriving on the test device | the same live table | below |
+| Translation into a port range of its own, outside 3478, 443 and 49152 to 65535 | the proof's table | below |
+
+- The rendered file is not edited, and the tagged rules are removed by handle, in the reverse
+  order. A reload of the relay's firewall begins with a flush of everything, which removes the
+  proof's table and its inserted rules together: there is never a moment with the accepts and
+  without the restrictions.
+- **The relay marks UDP to its own ports as untracked**, with no condition on where a packet came
+  from, so that relayed media never fills the connection table. An untracked packet is never
+  translated. Two things follow for an exit on the same host, and each has a check in the run:
+  - a client's UDP packet to any destination port in the relay's range would leave untranslated,
+    with a private source address. So packets arriving on the test device skip that rule;
+  - a reply to a translated flow whose source port was kept inside the relay's range would arrive
+    untracked, never be translated back, and be handed to the host. That range is exactly the
+    one macOS, iOS and Windows pick source ports from. So translation uses its own range.
+- With the relay's forward policy already drop for both families, these hosts forward for nobody
+  whatever the IPv6 switch says. The extra IPv6 drop rule of [07](07-exit.md), section 7.5, is for
+  hosts that have no such table.
+
+A permanent exit on these hosts, which nobody has decided to run, would be the moment to give the
+rendered table a proper place for a guest's rules instead of inserting into the live one.
 
 ## 14.3 Deployed with the tooling that exists
 
@@ -65,6 +100,7 @@ No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 | 0 | Snapshot both hosts: units, firewall, every forwarding and router-advertisement setting with its exact value, listening ports. Probe both relays, on IPv4 and on IPv6 | probes green on both families |
 | 1 | Dry-run, then install: relay on host 2, exit on host 1 | units active; the live units unchanged; probes still green |
 | 2 | Mac: switch on, direct to host 1. The test exit is dual-stack, by the owner's rule that IPv6 is used wherever it can be ([18](18-ipv6.md)) | pages load; the public address seen is host 1's, on IPv4 and on IPv6; DNS answers come from the granted resolver |
+| 2a | UDP from the Mac to a destination port above 49152, and from a source port above 49152 | both exchanges complete. Each is shown failing once with its fix removed |
 | 3 | Leak suite on the Mac: capture the physical interface while canaries run, through the ten moments of [13](13-testing.md) section 13.4 | nothing but the allowed traffic on the physical interface |
 | 4 | Pin the path through host 2 | the path card shows the relay; host 2's counters rise; the transfer continues |
 | 5 | Turn VPN relay off on host 2 mid-transfer | frames dropped with the reason; the Mac fails over to direct; the UI says so |

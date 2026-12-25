@@ -35,6 +35,13 @@ use crate::proto::packet_processor::primary_group_packet::get_resp_target_cid_fr
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 
+/// Whether a channel datagram of this `cmd_aux` is delivered, and if so whether it is a VPN frame:
+/// streaming packets always, VPN frames when this build takes them; keep-alives are not.
+pub(crate) fn delivered(cmd_aux: u8) -> Option<bool> {
+    let vpn = cfg!(feature = "vpn") && cmd_aux == packet_flags::cmd::aux::udp::VPN;
+    (cmd_aux == packet_flags::cmd::aux::udp::STREAM || vpn).then_some(vpn)
+}
+
 /// This will handle an inbound group packet
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
     level = "trace",

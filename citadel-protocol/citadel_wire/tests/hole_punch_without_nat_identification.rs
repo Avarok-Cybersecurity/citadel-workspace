@@ -39,7 +39,7 @@ fn silent_stun_servers() -> (Vec<std::net::UdpSocket>, StunServers) {
 }
 
 fn budget() -> PunchBudget {
-    PunchBudget::per_attempt(STANDALONE_ATTEMPT_TIMEOUT)
+    PunchBudget::per_attempt(STANDALONE_ATTEMPT_TIMEOUT, PunchBudget::NO_IPV6_HEAD_START)
 }
 
 fn container() -> HolePunchConfigContainer {
@@ -72,7 +72,11 @@ async fn a_failed_nat_identification_still_punches_using_local_candidates() {
 async fn an_attempt_does_not_have_to_hold_a_nat_identification() {
     citadel_logging::setup_log();
     let (_silent, servers) = silent_stun_servers();
-    punch_and_exchange(servers, PunchBudget::per_attempt(IDENTIFY_TIMEOUT)).await;
+    punch_and_exchange(
+        servers,
+        PunchBudget::per_attempt(IDENTIFY_TIMEOUT, PunchBudget::NO_IPV6_HEAD_START),
+    )
+    .await;
 }
 
 /// Punches between two local endpoints with `servers` and `budget` on both sides, then

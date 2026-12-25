@@ -40,6 +40,18 @@ pub(crate) async fn proven(datagrams: &SessionDatagrams) -> bool {
     }
 }
 
+/// The server after a heal: answers probes until the client's first channel datagram says it
+/// took these datagrams, and hands them back; `None` once the session they belong to ends.
+pub(crate) async fn echo_until_taken(datagrams: SessionDatagrams) -> Option<SessionDatagrams> {
+    loop {
+        let datagram = datagrams.recv_raw().await?;
+        if !is_probe(&datagram) {
+            return Some(datagrams);
+        }
+        let _ = datagrams.send_raw(&datagram);
+    }
+}
+
 /// The server: sends each probe back as it came, until `stop`, or `PROBE_ECHO_LIMIT`.
 pub(crate) async fn echo(datagrams: SessionDatagrams, stop: oneshot::Receiver<()>) {
     let answer = async {

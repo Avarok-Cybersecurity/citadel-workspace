@@ -4,12 +4,15 @@
 //! `{ice_servers: [{urls, username, credential}], expires_at}` or `{unavailable: "<reason>"}`
 //! (worker.mjs, control/ice.mjs). The TURN provider's API key stays in the object: this side
 //! sees only the short-lived credentials, which the kernel returns over the member's session.
+//! `pair(request)` mints one seat of a datagram pair (control/wt/pairs.mjs): `request` is the
+//! kernel's `DatagramPairAsk` as JSON, the answer a `DatagramPairGrant` or `{unavailable}`.
 
 use crate::host_promise::{parse, HostPromise};
 use citadel_sdk::prelude::async_trait;
 use citadel_workspace_server_kernel::kernel::ice_servers::{
-    IceServerGrant, IceServerMember, IceServerSource, IceServersUnavailable,
+    DatagramPairAsk, IceServerGrant, IceServerMember, IceServerSource, IceServersUnavailable,
 };
+use citadel_workspace_types::datagram_pair::DatagramPairGrant;
 use citadel_workspace_types::ice::IceServer;
 use citadel_workspace_types::web_transport_route::WebTransportRoute;
 use serde::Deserialize;
@@ -26,6 +29,18 @@ extern "C" {
     /// `null`, or the relay chosen for this member's WebTransport (control/wt-route.mjs).
     #[wasm_bindgen(method, catch, js_name = wtRoute)]
     fn wt_route(this: &IceHost, member_id: &str) -> Result<js_sys::Promise, JsValue>;
+
+    /// One seat of a datagram pair (control/wt/pairs.mjs), for the request as a JS object.
+    #[wasm_bindgen(method, catch)]
+    fn pair(this: &IceHost, request: &JsValue) -> Result<js_sys::Promise, JsValue>;
+}
+
+/// What the host's `pair` Promise resolves to.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PairAnswer {
+    Granted(DatagramPairGrant),
+    Unavailable { unavailable: String },
 }
 
 /// What the host's Promise resolves to.
@@ -106,5 +121,30 @@ impl IceServerSource for DurableObjectIce {
             );
             None
         })
+    }
+
+    /// The host's seat, or why not. A host that failed is logged without the request or the
+    /// answer (the answer holds a credential) and told to the member as unreachable.
+    async fn datagram_pair(
+        &self,
+        ask: &DatagramPairAsk,
+    ) -> Result<DatagramPairGrant, IceServersUnavailable> {
+        let answer = async {
+            let text = serde_json::to_string(ask).map_err(|e| e.to_string())?;
+            let request = js_sys::JSON::parse(&text).map_err(|e| format!("{e:?}"))?;
+            let promise = HostPromise::from_call(self.0.pair(&request))?;
+            let value = promise.await.map_err(|e| format!("{e:?}"))?;
+            parse::<PairAnswer>(&value).map_err(|_| "the pair answer is malformed".to_string())
+        };
+        match answer.await {
+            Ok(PairAnswer::Granted(grant)) => Ok(grant),
+            Ok(PairAnswer::Unavailable { unavailable }) => Err(IceServersUnavailable(unavailable)),
+            Err(detail) => {
+                web_sys::console::error_1(
+                    &format!("[tenant] relay pair host failed: {detail}").into(),
+                );
+                Err(IceServersUnavailable(HOST_FAILED.to_string()))
+            }
+        }
     }
 }

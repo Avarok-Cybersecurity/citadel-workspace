@@ -38,6 +38,13 @@ Four small changes, all to that mechanism:
 With that, every Citadel connection opens the same way, and each side learns the other's role at
 establishment and at every change. Nothing is added to the connect or register packets.
 
+One thing changes in the agent, and it is new there. Today the agent splits every channel, to its
+server and to peers, without opening the lane, so the SDK sends an empty `Hello` for it. The agent
+now opens the lane once per channel, before splitting it, with one `Hello` built in one place: the
+roles from here and, on a peer channel, the datagram pair's setting from 15, section 15.6. A
+`Hello` sent again is that same one with the roles replaced, never one built afresh, because the
+SDK refuses a replacement that drops a setting already in use.
+
 Registration carries nothing, as today. A new account's first connect follows it, and capabilities
 arrive with that.
 
@@ -150,6 +157,19 @@ Whoever handles your packets can see where they go. The UI says so at the moment
   the owner can edit; off by default. The offering side's local network and outgoing mail are
   blocked unless the owner opens them ([07](07-exit.md)).
 - **Offering to relay.** The Volunteer switch and the terms, as for relaying today.
+
+**A consent is an action the agent records, never a setting the page saves.**
+
+- The page asks; the agent writes. For a workspace the agent binds the consent to the server
+  identity it pinned for that session, so the page handles no identifier, and a different server
+  behind the same name does not inherit the consent.
+- Settings are saved whole. A consent kept among them could be erased by a second window saving
+  an older copy, and the tunnel would then refuse for no reason the person could see. So consents
+  are added and withdrawn one at a time, and read back in the view.
+- The agent remembers which servers were listed when the person agreed. One added later is marked
+  new: it is announced once, and it is never picked automatically until the person has seen it.
+  That is the answer to a workspace adding a hostile server after trust was given.
+- The agent refuses to start toward a source that was not agreed to, whatever a page asks.
 
 What the trust rests on: the list is the admin's signed word; the node's identity is proved by the
 key exchange; the content of traffic to HTTPS sites stays private from the exit as from any network.

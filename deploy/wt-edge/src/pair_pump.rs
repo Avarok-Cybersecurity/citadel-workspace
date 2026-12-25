@@ -16,6 +16,7 @@ use wtransport::Connection;
 use crate::limits::ByteBucket;
 use crate::pair_metrics::{Drop, PairMetrics, SideEnded};
 use crate::pair_token::Claim;
+use crate::pair_usage::PairUsage;
 use crate::pairs::{seat, verdict, Close, PairLimits, Pairs, Seat, SideState, Verdict};
 use crate::pump::Activity;
 
@@ -50,6 +51,13 @@ fn table(pairs: &PairTable) -> std::sync::MutexGuard<'_, Pairs<Peer>> {
     pairs.lock().expect("pair table poisoned by a panic")
 }
 
+/// Where a side's relayed and dropped datagrams are counted.
+#[derive(Clone, Copy)]
+pub struct PairCounters<'a> {
+    pub metrics: &'a PairMetrics,
+    pub usage: &'a PairUsage,
+}
+
 /// Seats `connection` as `claim`'s side and relays until it ends; says why.
 pub async fn pair_side(
     connection: &Connection,
@@ -58,8 +66,9 @@ pub async fn pair_side(
     pairs: &PairTable,
     limits: &PairLimits,
     bucket: ByteBucket,
-    metrics: &PairMetrics,
+    counters: PairCounters<'_>,
 ) -> SideEnded {
+    let metrics = counters.metrics;
     let seat = seat(&claim);
     let activity = Arc::new(Activity::new());
     let me = Peer {
@@ -74,7 +83,12 @@ pub async fn pair_side(
         Err(_) => return SideEnded::ClientClosed,
     }
     metrics.seated();
-    let ended = relay(connection, seat, pairs, limits, bucket, &activity, metrics).await;
+    let side = Side {
+        seat,
+        tag: claim.tag,
+        activity: &activity,
+    };
+    let ended = relay(connection, &side, pairs, limits, bucket, counters).await;
     table(pairs).detach(seat, id);
     let code = match ended {
         SideEnded::Alone => Some(close_code::ALONE),
@@ -89,15 +103,22 @@ pub async fn pair_side(
     ended
 }
 
+/// What the relay loop knows of its own side.
+struct Side<'a> {
+    seat: Seat,
+    tag: [u8; 12],
+    activity: &'a Activity,
+}
+
 async fn relay(
     connection: &Connection,
-    seat: Seat,
+    side: &Side<'_>,
     pairs: &PairTable,
     limits: &PairLimits,
     mut bucket: ByteBucket,
-    activity: &Activity,
-    metrics: &PairMetrics,
+    counters: PairCounters<'_>,
 ) -> SideEnded {
+    let (seat, activity) = (side.seat, side.activity);
     let seated_at = Instant::now();
     let mut alone_since = Some(seated_at);
     loop {
@@ -125,9 +146,10 @@ async fn relay(
                 };
                 let payload = datagram.payload();
                 if let Err(why) = forward(&payload, seat, pairs, &mut bucket, activity) {
-                    metrics.dropped(why);
+                    counters.metrics.dropped(why);
                 } else {
-                    metrics.relayed(payload.len());
+                    counters.metrics.relayed(payload.len());
+                    counters.usage.relayed(side.tag, payload.len());
                 }
             }
             () = tokio::time::sleep(look) => {}

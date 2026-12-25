@@ -321,7 +321,12 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// (`packet_processor::preconnect_datagrams`).
     pub(super) primary_stream_datagrams: DualRwLock<Option<SessionDatagrams>>,
     /// Set while the C2S datagram channel rides the link, so a heal can move it (`udp_replant`).
-    pub(crate) c2s_datagram_replants: DualRwLock<Option<crate::proto::misc::udp_replant::Replants>>,
+    pub(crate) c2s_datagram_replants: DualRwLock<Option<crate::proto::misc::udp_replant::Replant>>,
+    /// The ratchet both ends punched with in the pre-connect, for a re-punch after a heal.
+    pub(crate) c2s_punch_ratchet: DualRwLock<Option<R>>,
+    /// Both ends agreed in the pre-connect to carry channel datagrams over the stream when no
+    /// datagram transport does (`misc::udp_over_stream`).
+    pub(crate) c2s_stream_carriage: std::sync::atomic::AtomicBool,
     /// Server: stops answering the client's datagram probes (`session_datagram_probe`).
     pub(super) probe_echo: DualRwLock<Option<citadel_io::tokio::sync::oneshot::Sender<()>>>,
     pub(super) local_nat_type: NatType,
@@ -663,7 +668,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             primary_stream_quic_conn: DualRwLock::from(None),
             primary_stream_datagrams: DualRwLock::from(None),
             c2s_datagram_replants: DualRwLock::from(None),
+            c2s_punch_ratchet: DualRwLock::from(None),
             probe_echo: DualRwLock::from(None),
+            c2s_stream_carriage: std::sync::atomic::AtomicBool::new(false),
             local_nat_type,
             adjacent_nat_type: DualLateInit::default(),
             do_static_hr_refresh_atexit: true.into(),
@@ -2715,11 +2722,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         );
 
         if let Some((header, _)) = packet.parse() {
-            // Streaming packets, and VPN frames when this build takes them; keep-alives end here.
-            let vpn = cfg!(feature = "vpn") && header.cmd_aux == packet_flags::cmd::aux::udp::VPN;
-            if header.cmd_aux != packet_flags::cmd::aux::udp::STREAM && !vpn {
+            let Some(vpn) = packet_processor::udp_packet::delivered(header.cmd_aux) else {
                 return Ok(());
-            }
+            };
 
             let hr_version = header.entropy_bank_version.get();
             let mut endpoint_cid_info = None;

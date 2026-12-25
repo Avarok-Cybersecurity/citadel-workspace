@@ -4347,6 +4347,59 @@ jobs:
           node deploy/turn/render.mjs turn1 "$RUNNER_TEMP/turn1"
           sudo useradd --system turnserver
           sudo nft --check --file "$RUNNER_TEMP/turn1/nftables.conf"
+      # The VPN proof's table and tagged accepts (deploy/turn/vpn-proof-nft.mjs), loaded for real on
+      # top of the relay's, in a network namespace of their own so the runner's own rules are
+      # untouched. Rendered from the tests' inventory, for a documentation-only workspace address.
+      - name: The VPN proof's rules load beside the relay's
+        run: |
+          set -euo pipefail
+          # Every command names itself when it fails: a bare `set -e` exit says nothing in the log.
+          must() { "$@" || { echo "::error::failed (exit $?): $*" >&2; exit 1; }; }
+          inv="$RUNNER_TEMP/proof-inventory.json"
+          fixture() { must node --input-type=module -e "import * as f from './deploy/turn/test/vpn-proof-fixture.mjs'; console.log($1)"; }
+          fixture 'JSON.stringify(f.proofInventory())' > "$inv"
+          targets="$(fixture f.TARGETS)"
+          getent passwd citadel-vpn-proof >/dev/null || must sudo useradd --system citadel-vpn-proof
+          must node deploy/turn/render-vpn-proof.mjs turn1 "$RUNNER_TEMP/proof-turn1" --inventory "$inv" --workspace-server proof.staging.example.net:12349
+          must node deploy/turn/render-vpn-proof.mjs turn2 "$RUNNER_TEMP/proof-turn2" --inventory "$inv" --workspace-server proof.staging.example.net:12349 \
+            --targets "$targets"
+          # One namespace per host, as on the relays: both hosts' tables share a name, so loading the
+          # client's after the exit's in one namespace replaces the exit's (and its masquerade).
+          trap 'for id in turn1 turn2; do sudo ip netns delete "vpn-proof-$id" 2>/dev/null || true; done' EXIT
+          count() { awk -v p="$1" 'index($0, p) { n++ } END { print n + 0 }' "$2"; }
+          for id in turn1 turn2; do
+            ns="vpn-proof-$id" dir="$RUNNER_TEMP/proof-$id"
+            nsnft() { must sudo ip netns exec "$ns" nft "$@"; }
+            must sudo ip netns add "$ns"
+            nsnft --file "$RUNNER_TEMP/turn1/nftables.conf"
+            nsnft --file "$dir/vpn-proof.nft"
+            nsnft --file "$dir/vpn-proof-turn.nft"
+            if [ -e "$dir/vpn-proof-v6-guard.nft" ]; then nsnft --file "$dir/vpn-proof-v6-guard.nft"; fi
+            nsnft -a list table inet turn > "$dir/listed-turn.txt"
+            nsnft list table inet citadel_vpn_proof > "$dir/listed-proof.txt"
+            role="$(sed -n 's/^ROLE=//p' "$dir/vpn-proof.env")"
+            # Counted with awk: a grep count exits 1 at zero, which `set -e` turns into a silent stop.
+            tagged="$(count 'comment "citadel-vpn-proof"' "$dir/listed-turn.txt")"
+            masq="$(count 'masquerade to :10000-48999 fully-random' "$dir/listed-proof.txt")"
+            case "$role" in exit) want_tagged=5 want_masq=2 ;; client) want_tagged=2 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
+            if [ "$tagged" != "$want_tagged" ] || [ "$masq" != "$want_masq" ]; then
+              echo "::error::$id ($role): $tagged tagged accepts in inet turn (want $want_tagged), $masq range masquerades (want $want_masq); as nft lists them:"
+              cat "$dir/listed-turn.txt" "$dir/listed-proof.txt"
+              exit 1
+            fi
+            echo "$id ($role): $tagged tagged accepts in inet turn, $masq range masquerades"
+          done
+      # §14.2.1 on the wire, in namespaces: a tunnelled client's UDP to a destination port above
+      # 49152 leaves the exit translated into the proof's range and its answer comes back, in both
+      # families, with coturn's rendered table loaded. Then each fix is taken out in turn and the
+      # same exchange must fail in both families: the tunnel's skip of coturn's notrack, and the
+      # proof's masquerade into its own range (deploy/turn/test/netns/vpn-proof-exit.sh).
+      - name: The VPN proof's exit translates a high-port exchange, and fails with either fix out
+        run: |
+          set -euo pipefail
+          for mode in pass untracked nat; do
+            sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-exit.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$mode"
+          done
       - name: The units are valid
         run: |
           set -euo pipefail
@@ -4441,6 +4494,56 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace deploy/tenant-worker -- cargo check --locked --target wasm32-unknown-unknown {packages} --features vpn
 
+  vpn-helper:
+    needs: [fast-gates]
+    name: The VPN helper on a real ${{ matrix.os }}, as root - leaks, kill between steps, the caller check
+    # GitHub-hosted, never the shared Mac: these tests take CAP_NET_ADMIN (sudo here) and change the
+    # machine's networking - a device, routes, DNS, an nft table or pf's parser - which only an
+    # ephemeral runner may. The Linux leg works inside network namespaces (tests/common), the macOS
+    # leg routes a documentation network only and loads no blocking rules.
+    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            tests: linux_root linux_service
+          - os: macos-15
+            tests: macos_root
+    defaults:
+      run:
+        working-directory: citadel-internal-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - name: nftables
+        if: runner.os == 'Linux'
+        run: command -v nft || sudo apt-get install -y nftables
+      - name: The helper's pure tests (journal, undo, kill switch, Plan decoder fuzzing)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --locked -p citadel-vpn-helper -p citadel-vpn-helper-client
+      - name: The helper builds in release
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo build --locked --release -p citadel-vpn-helper
+      # Built as the runner user; only the test binaries run as root, so nothing under target/
+      # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
+      - name: The root tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          set -euo pipefail
+          for t in $TESTS; do
+            bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
+              | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
+            test -x "$bin"
+            if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
+            sudo "$bin" --ignored --test-threads=1
+          done
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
@@ -4508,6 +4611,7 @@ jobs:
       - turn-relay-tests
       - wt-edge-tests
       - vpn-build-flag
+      - vpn-helper
       - agent-suite
       - ilm-suite
       - sdk-suite

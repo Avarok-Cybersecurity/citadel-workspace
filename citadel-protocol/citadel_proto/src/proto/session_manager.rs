@@ -970,6 +970,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                         peer_addr,
                         provisional_key.endpoint.clone(),
                         &self.local_rebinder(),
+                        crate::proto::link::ipv6_head_start(self.link_mode()),
                     ),
                     proposed_credentials.resolve(),
                 )

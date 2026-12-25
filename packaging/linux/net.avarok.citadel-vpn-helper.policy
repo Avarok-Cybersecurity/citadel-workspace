@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The one approval per user (docs/plans/vpn/06-client-os.md section 6.2): the agent runs the
+     helper's authorize-user command through pkexec, an administrator's password is asked once,
+     and the helper adds that user, and only that user: it checks PKEXEC_UID. -->
+<policyconfig>
+  <vendor>Avarok</vendor>
+  <action id="net.avarok.citadel-vpn-helper.authorize">
+    <description>Allow Citadel to use the VPN</description>
+    <message>Citadel needs an administrator's permission to turn on its VPN for you.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/citadel-agent/citadel-vpn-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">authorize-user</annotate>
+  </action>
+</policyconfig>

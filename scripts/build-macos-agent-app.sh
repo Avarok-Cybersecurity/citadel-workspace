@@ -16,6 +16,13 @@ usage="usage: build-macos-agent-app.sh <agent-arm64> <agent-x86_64> <version> <o
 ARM="${1:?$usage}"; X64="${2:?$usage}"; VERSION="${3:?$usage}"; OUT="${4:?$usage}"
 : "${SIGN_IDENTITY:?SIGN_IDENTITY must name the Developer ID Application identity}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# VPN support (docs/plans/vpn/06-client-os.md §6.2): VPN_HELPER_ARM64 and VPN_HELPER_X86_64 name the
+# built citadel-vpn-helper for each architecture, built with CITADEL_VPN_CALLER_REQUIREMENT naming
+# this identity's agent. Unset, the bundle carries no VPN code (09 §9.2).
+VPN_HELPER_ARM64="${VPN_HELPER_ARM64:-}"; VPN_HELPER_X86_64="${VPN_HELPER_X86_64:-}"
+if [ -n "$VPN_HELPER_ARM64$VPN_HELPER_X86_64" ]; then
+  for f in "$VPN_HELPER_ARM64" "$VPN_HELPER_X86_64"; do [ -f "$f" ] || { echo "build-macos-agent-app: VPN helper '$f' missing (both architectures are needed)" >&2; exit 1; }; done
+fi
 SRC="$ROOT/apps/macos-agent"
 BRAND="$ROOT/assets/brand"
 
@@ -64,6 +71,15 @@ cp "$BRAND/tray/tray-template-32.png" "$APP/Contents/Resources/tray-template@2x.
 # lockup itself 137 pt wide -- over its 120 px floor. The name is the kit's outlines, never retyped.
 sips --resampleHeight 32 "$BRAND/transparent/logo-horizontal-1024-ondark.png" --out "$APP/Contents/Resources/lockup.png" >/dev/null
 sips --resampleHeight 64 "$BRAND/transparent/logo-horizontal-2048-ondark.png" --out "$APP/Contents/Resources/lockup@2x.png" >/dev/null
+
+# The VPN helper and its launch-daemon plist (packaging/macos), which SMAppService finds by name.
+if [ -n "$VPN_HELPER_ARM64" ]; then
+  lipo -create "$VPN_HELPER_ARM64" "$VPN_HELPER_X86_64" -output "$APP/Contents/MacOS/citadel-vpn-helper"
+  mkdir -p "$APP/Contents/Library/LaunchDaemons"
+  cp "$ROOT/packaging/macos/net.avarok.citadel-agent.vpn-helper.plist" "$APP/Contents/Library/LaunchDaemons/"
+  plutil -lint "$APP/Contents/Library/LaunchDaemons/net.avarok.citadel-agent.vpn-helper.plist" >/dev/null
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/citadel-vpn-helper"
+fi
 
 # Inside out: the nested executable first, then the bundle, whose signature seals it. Not --deep,
 # which signs nested code with the bundle's options and hides which piece a failure belongs to.

@@ -90,6 +90,21 @@ pub struct AddrBand {
     pub(crate) anticipated_ports: Vec<u16>,
 }
 
+#[cfg(not(target_family = "wasm"))]
+impl AddrBand {
+    /// This band as a socket of `family` sends it, if one can: an IPv4-mapped candidate travels
+    /// over IPv4, so it is the IPv4 socket's, as plain IPv4, and never the IPv6 socket's, where
+    /// it would race IPv6 on equal terms (plan 18: IPv6 first, IPv4 beside it).
+    fn for_family(&self, family: citadel_types::proto::Family) -> Option<AddrBand> {
+        let necessary_ip = self.necessary_ip.to_canonical();
+        let own = citadel_types::proto::Family::of(&SocketAddr::new(necessary_ip, 0));
+        (own == family).then(|| AddrBand {
+            necessary_ip,
+            anticipated_ports: self.anticipated_ports.clone(),
+        })
+    }
+}
+
 impl Iterator for AddrBand {
     type Item = SocketAddr;
 
@@ -140,7 +155,9 @@ mod native {
     }
 
     impl HolePunchConfig {
-        /// Pairs every local socket with every peer candidate it can actually send to.
+        /// Pairs every local socket with every peer candidate it can actually send to. Each
+        /// candidate goes to the socket of its own family, an IPv4-mapped one counting as IPv4
+        /// (`AddrBand::for_family`), so the IPv6 socket punches IPv6 alone.
         ///
         /// The peer's candidate list is untrusted and need not line up with
         /// `local_sockets`: a host with an IPv6 bind also binds an IPv4 socket, while
@@ -167,11 +184,11 @@ mod native {
             let bands = local_sockets
                 .iter()
                 .map(|socket| {
-                    let socket_is_ipv4 = socket.local_addr()?.is_ipv4();
+                    let family = citadel_types::proto::Family::of(&socket.local_addr()?);
                     Ok(pool
                         .iter()
-                        .filter(|band| band.necessary_ip.is_ipv4() == socket_is_ipv4)
-                        .cloned()
+                        .filter_map(|band| band.for_family(family))
+                        .unique()
                         .collect())
                 })
                 .collect::<Result<Vec<Vec<AddrBand>>, FirewallError>>()?;

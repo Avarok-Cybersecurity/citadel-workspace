@@ -40,6 +40,19 @@ pub fn webtransport_listen(port: u16) -> WebTransportListen {
     }
 }
 
+/// Routes naming `https://127.0.0.1:{port}/acme`, `port` read at each dial, so a test can move a
+/// session's next heal elsewhere.
+pub fn routes_via(port: std::sync::Arc<std::sync::atomic::AtomicU16>) -> WebTransportRoutes {
+    WebTransportRoutes::new(
+        move |_websocket: &WebSocketEndpoint| {
+            let port = port.load(std::sync::atomic::Ordering::SeqCst);
+            WebTransportEndpoint::parse(&format!("https://127.0.0.1:{port}/acme")).ok()
+        },
+        HEAD_START,
+        TIMINGS,
+    )
+}
+
 /// Routes naming `https://127.0.0.1:{port}/acme` for every server, or no route at all.
 pub fn routes_to(port: Option<u16>) -> WebTransportRoutes {
     WebTransportRoutes::new(
