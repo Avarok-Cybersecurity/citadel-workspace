@@ -143,6 +143,10 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   // (request_id null): without cid routing no tab would show "Helping N peers", or another
   // session's would. The peers inside `between` must never be read as the route.
   'VolunteerTunnelNotification',
+  // cid = the session whose VPN changed state (agent types vpn.rs). Unsolicited (request_id null):
+  // without cid routing no tab would show the tunnel drop, or another session's would. The server
+  // and relay cids inside `status` must never be read as the route.
+  'VpnNotification',
 ]);
 
 /**

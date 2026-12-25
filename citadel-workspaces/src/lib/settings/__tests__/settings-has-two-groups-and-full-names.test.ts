@@ -5,10 +5,10 @@
  * Pure rules: no mocks.
  */
 import { describe, it, expect } from 'vitest';
-import { SECTIONS, sectionFromParam, settingsPath, shownSections, type SectionInfo, type SettingsStanding } from '../sections';
+import { SECTIONS, sectionFromParam, sectionsBuilt, settingsPath, shownFrom, shownSections, type SectionInfo, type SettingsStanding } from '../sections';
 
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false };
-const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, agentHasVpn: false };
+const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, agentHasVpn: false };
 const ids = (standing: SettingsStanding): string[] => shownSections(standing).map((s: SectionInfo): string => s.id);
 
 describe('the settings sections', () => {
@@ -38,12 +38,21 @@ describe('the settings sections', () => {
   });
 
   it('offer billing only where there is a plan', () => {
-    expect(ids({ ...OWNER, offersBilling: false })).not.toContain('billing');
+    expect(ids({ ...OWNER, offersBilling: false, agentHasVpn: false })).not.toContain('billing');
   });
 
   it('show a signed-out device only what is the device\'s', () => {
-    expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false }))
+    expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, agentHasVpn: false }))
       .toEqual(['appearance', 'notifications', 'privacy', 'security', 'advanced']);
+  });
+
+  it('hold VPN after Privacy only in a build with the VPN flag, for a signed-in account whose agent has it', () => {
+    const vpnIds = (standing: SettingsStanding): string[] => shownFrom(sectionsBuilt(true), standing).map((s: SectionInfo): string => s.id);
+    expect(vpnIds({ ...MEMBER, agentHasVpn: true }).slice(0, 6)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'vpn', 'volunteer']);
+    expect(vpnIds(MEMBER)).not.toContain('vpn');
+    expect(vpnIds({ ...MEMBER, agentHasVpn: true, signedIn: false })).not.toContain('vpn');
+    expect(shownFrom(sectionsBuilt(false), { ...OWNER, agentHasVpn: true }).map((s: SectionInfo): string => s.id)).not.toContain('vpn');
+    expect(sectionsBuilt(true).find((s: SectionInfo): boolean => s.id === 'vpn')?.label).toBe('VPN');
   });
 
   it('have one address each, inside the workspace or on the device', () => {
