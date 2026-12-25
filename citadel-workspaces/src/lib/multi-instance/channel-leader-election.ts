@@ -133,10 +133,10 @@ export function handleLeaderHeartbeat(state: LeaderElectionState, message: Chann
   }
 }
 
-/** `alone` is whether no other tab is open here (tab-locks.ts): then nobody can answer, and waiting would only delay the page. */
-export function startLeaderElection(state: LeaderElectionState, alone: Promise<boolean>): void {
+export function startLeaderElection(state: LeaderElectionState): void {
   const INITIAL_WAIT_MS: number = HEARTBEAT_INTERVAL_MS + 500;
   state.initTime = Date.now();
+  state.stopped = false;
 
   state.leaderCheckInterval = setInterval(() => {
     const now: number = Date.now();
@@ -161,11 +161,6 @@ export function startLeaderElection(state: LeaderElectionState, alone: Promise<b
       tryBecomeLeader(state);
     }
   }, INITIAL_WAIT_MS);
-
-  void alone.then((onlyTab: boolean): void => {
-    const stopped: boolean = state.leaderCheckInterval === null;
-    if (onlyTab && !stopped && state.lastLeaderHeartbeat === 0) tryBecomeLeader(state);
-  });
 }
 
 /** Stops every timer startLeaderElection or a challenge left running. */
@@ -173,6 +168,7 @@ export function stopLeaderElection(state: LeaderElectionState): void {
   if (state.leaderCheckInterval) clearInterval(state.leaderCheckInterval);
   if (state.heartbeatInterval) clearInterval(state.heartbeatInterval);
   clearTimeout(state.initialWait);
+  state.stopped = true;
   withdrawChallenge(state);
   state.leaderCheckInterval = null;
   state.heartbeatInterval = null;
@@ -216,7 +212,7 @@ export function tryBecomeLeader(state: LeaderElectionState): void {
   });
   if (state.lastLeaderHeartbeat === 0) {
     void claimInTurn(navigator.locks, (): void => {
-      if (instanceManager.isLeader || refusesToLead() || state.lastLeaderHeartbeat > 0) return;
+      if (state.stopped || instanceManager.isLeader || refusesToLead() || state.lastLeaderHeartbeat > 0) return;
       claim();
       lead(state, myId);
     });

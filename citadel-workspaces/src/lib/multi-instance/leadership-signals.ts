@@ -17,6 +17,8 @@ export interface LeaderElectionState {
   challenge: ReturnType<typeof setTimeout> | null;
   /** The one-shot check after the first wait; see startLeaderElection. */
   initialWait?: ReturnType<typeof setTimeout>;
+  /** Set by stopLeaderElection: a claim still waiting for its turn must then not be made. */
+  stopped?: boolean;
   send: (message: Omit<ChannelMessage, 'senderInstanceId' | 'timestamp'> & { senderInstanceId?: string; timestamp?: number }) => void;
 }
 

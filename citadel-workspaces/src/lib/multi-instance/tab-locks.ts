@@ -1,27 +1,18 @@
 import { INTERVAL } from '@/lib/timeout-constants';
 
-/**
- * Is this the only tab of the app open in this browser? Every tab holds one shared lock from start-up until it
- * goes, and the browser says how many hold it. The lock is taken before the count is read, so of two tabs opening
- * together at least one sees the other. `false` also means "could not tell": the caller then waits as it would
- * for a tab it knows of.
- */
 const TAB_GROUP: string = 'citadel:tab-group';
 const FIRST_CLAIM: string = 'citadel:first-claim';
 
-export async function isOnlyTab(locks: LockManager | undefined): Promise<boolean> {
-  if (locks === undefined) return false;
-  try {
-    await new Promise<void>((held: () => void, refused: (e: unknown) => void): void => {
-      // Never released here: the browser releases it with the tab.
-      locks.request(TAB_GROUP, { mode: 'shared' }, (): Promise<never> => { held(); return new Promise<never>((): void => {}); }).catch(refused);
-    });
-    const { held }: LockManagerSnapshot = await locks.query();
-    return held?.filter((l: LockInfo): boolean => l.name === TAB_GROUP).length === 1;
-  } catch (e: unknown) {
-    console.warn('Whether another tab is open could not be read; waiting for one to answer instead', e);
-    return false;
-  }
+/**
+ * Every tab holds one shared lock from start-up until it goes, so the browser can say how many are open. Nothing
+ * reads the count yet: a tab of a release before this one holds no lock and may be the leader, so a count of one
+ * does not prove a tab is alone. Once every open tab takes it, a lone tab need not wait out the election.
+ */
+export function joinTabGroup(locks: LockManager | undefined): void {
+  if (locks === undefined) return;
+  // Never released here: the browser releases it with the tab.
+  locks.request(TAB_GROUP, { mode: 'shared' }, (): Promise<never> => new Promise<never>((): void => {}))
+    .catch((e: unknown): void => console.warn('This tab could not be counted among the open ones', e));
 }
 
 /**

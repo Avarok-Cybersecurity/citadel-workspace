@@ -1,6 +1,6 @@
 /**
- * Who leads, in real tabs of one browser (check-ui-sweep-geometry.mjs): the only tab leads at once, and two tabs
- * opened at the same moment never both lead, not for a millisecond. The leader opens the one connection to the
+ * Who leads, in real tabs of one browser (check-ui-sweep-geometry.mjs): two tabs opened
+ * at the same moment never both lead, not for a millisecond, and a new tab never leads beside one that does. The leader opens the one connection to the
  * agent, so two of them are two connections claiming the same sessions.
  */
 import assert from 'node:assert/strict';
@@ -17,15 +17,6 @@ const tab = async (context, url, at) => {
 const history = (page) => page.evaluate(() => ({ started: window.__startedAt, led: window.__led, now: Date.now() }));
 /** The spans in which a tab led, from its history. */
 const spans = ({ led, now }) => led.flatMap((e, i) => (e.leads ? [[e.at, led[i + 1]?.at ?? now]] : []));
-
-async function aLoneTabLeadsAtOnce({ page, url, viewport }) {
-  if (viewport.width < 1024) return; // nothing here depends on the width
-  await page.goto(url('tab-election'));
-  await page.waitForFunction(() => window.__led?.some((e) => e.leads), undefined, { timeout: 5000 });
-  const h = await history(page);
-  const waited = h.led.find((e) => e.leads).at - h.started;
-  assert.ok(waited < 1000, `the only tab waited ${waited}ms before it led`);
-}
 
 async function twoTabsOpenedTogetherNeverBothLead({ page, url, viewport }) {
   if (viewport.width < 1024) return;
@@ -45,4 +36,29 @@ async function twoTabsOpenedTogetherNeverBothLead({ page, url, viewport }) {
   }
 }
 
-export const TAB_ELECTION_CHECKS = { aLoneTabLeadsAtOnce, twoTabsOpenedTogetherNeverBothLead };
+/**
+ * Right after an update the leader can be a tab of the release before, which takes no lock at all: a new tab that
+ * counted the locks would think itself alone. Whatever a tab reads there, it follows a leader it can hear.
+ */
+async function aNewTabNeverLeadsBesideALocklessLeader({ page, url, viewport }) {
+  if (viewport.width < 1024) return;
+  const context = await page.context().browser().newContext();
+  try {
+    const old = await context.newPage();
+    await old.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    await old.goto(url('tab-election'));
+    await old.waitForFunction(() => window.__led?.some((e) => e.leads), undefined, { timeout: 8000 });
+    for (let i = 1; i <= 3; i += 1) {
+      const fresh = await context.newPage();
+      await fresh.goto(url('tab-election'));
+      await fresh.waitForTimeout(SETTLED_MS);
+      const [o, f] = await Promise.all([old, fresh].map(history));
+      assert.ok(f.started > 0, 'the new tab did not start, so this proves nothing');
+      assert.deepEqual(spans(f), [], `new tab ${i} led beside the old one: ${JSON.stringify([o, f])}`);
+      assert.ok(o.led.at(-1).leads, `the old tab stopped leading: ${JSON.stringify([o, f])}`);
+      await fresh.close();
+    }
+  } finally { await context.close(); }
+}
+
+export const TAB_ELECTION_CHECKS = { twoTabsOpenedTogetherNeverBothLead, aNewTabNeverLeadsBesideALocklessLeader };

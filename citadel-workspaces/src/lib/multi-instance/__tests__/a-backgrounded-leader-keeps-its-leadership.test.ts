@@ -88,7 +88,7 @@ async function backgroundLeaderAndForegroundFollower(): Promise<{ leader: Tab; f
   await vi.advanceTimersByTimeAsync(1000);
   const follower: Tab = await openTab();
   leader.election.sendHeartbeat(leader.state);
-  follower.election.startLeaderElection(follower.state, Promise.resolve(false));
+  follower.election.startLeaderElection(follower.state);
   await vi.advanceTimersByTimeAsync(10);
   expect(follower.manager.leaderId).toBe(leader.manager.instanceId);
   return { leader, follower };

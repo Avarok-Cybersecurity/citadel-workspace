@@ -1,5 +1,5 @@
 // Instance Channel (Singleton): coordinates leader election + message handling.
-import { isOnlyTab } from './tab-locks';
+import { joinTabGroup } from './tab-locks';
 import { eventEmitter } from '../event-emitter';
 import { reissueTabId , type TabUserContext } from '@/lib/tab-context';
 import { handleOutboundAck, replayOutboundRequest } from './channel-messaging';
@@ -55,10 +55,10 @@ class InstanceChannel {
       this.channel = new BroadcastChannel(CHANNEL_NAME);
       this.setupMessageHandler();
       this.setupEventListeners();
-      startLeaderElection(this.electionState, isOnlyTab(navigator.locks));
+      joinTabGroup(navigator.locks);
+      startLeaderElection(this.electionState);
       this.announcePresence();
       setupPageDepartureHandlers(this, window);
-      debugLog('InstanceChannel', '[InstanceChannel] Initialized');
     } catch (error) {
       debugLog('InstanceChannel', 'Failed to initialize:', error);
     }
