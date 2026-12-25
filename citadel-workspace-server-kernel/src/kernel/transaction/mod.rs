@@ -50,6 +50,7 @@ pub(crate) mod wake_notices_store;
 #[cfg(test)]
 mod workspace_turn_failure_tests;
 pub(crate) mod workspace_turn_store;
+pub(crate) mod workspace_vpn_store;
 // Note: TransactionManager has been removed. Use BackendTransactionManager instead.
 
 /// How many message locks exist, total.

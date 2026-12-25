@@ -29,6 +29,7 @@ import { registerCapabilityRoute, type LeaderAnswer } from '../agent-conversatio
 import { registerConversationSender } from '../agent-conversations/sender';
 import { registerCallRelaySource } from '../ice-servers/call-relay';
 import type { TurnSource } from '../ice-servers/peer-connect-turn';
+import { greetingVpn } from '../vpn/greeting';
 
 export interface ServiceModules {
   localDB: LocalDBOperations;
@@ -138,6 +139,6 @@ export async function askLeaderForCapabilities(): Promise<LeaderAnswer> {
   const result: AckResult = await instanceChannel.sendToLeader({ __agentCapabilitiesProxy: true }, requestId);
   if (result.status === 'error') throw new Error(`The leader could not say what the agent hosts: ${result.error}`);
   const data: unknown = result.data;
-  const said: { supervisesP2p?: unknown; stagesUploads?: unknown; nativePicker?: unknown; takesConsole?: unknown; servesApps?: unknown; notesToSelf?: unknown; linkPreviews?: unknown; noticesHeard?: unknown; appNotices?: unknown } = typeof data === 'object' && data !== null ? data : {};
-  return { supervisesP2p: said.supervisesP2p === true, stagesUploads: said.stagesUploads === true, nativePicker: said.nativePicker === true, takesConsole: said.takesConsole === true, servesApps: said.servesApps === true, notesToSelf: said.notesToSelf === true, linkPreviews: said.linkPreviews === true, noticesHeard: said.noticesHeard === true, appNotices: said.appNotices === true };
+  const said: { supervisesP2p?: unknown; stagesUploads?: unknown; nativePicker?: unknown; takesConsole?: unknown; servesApps?: unknown; notesToSelf?: unknown; linkPreviews?: unknown; vpn?: unknown; noticesHeard?: unknown; appNotices?: unknown } = typeof data === 'object' && data !== null ? data : {};
+  return { supervisesP2p: said.supervisesP2p === true, stagesUploads: said.stagesUploads === true, nativePicker: said.nativePicker === true, takesConsole: said.takesConsole === true, servesApps: said.servesApps === true, notesToSelf: said.notesToSelf === true, linkPreviews: said.linkPreviews === true, vpn: greetingVpn({ vpn: said.vpn }), noticesHeard: said.noticesHeard === true, appNotices: said.appNotices === true };
 }

@@ -1,7 +1,8 @@
 //! `choose` (docs/plans/vpn/03-roles-and-capabilities.md §3.9): which server to use. In order:
 //! the one the person pinned; the one that last worked; the lowest measured round trip among those
-//! connected; the admin's order. A person is never picked unless pinned. An unmeasured server is
-//! never ranked as measured.
+//! connected; the admin's order. A person is never picked unless pinned, nor is a workspace server
+//! added since the person agreed to the list (11, threat 3: a list that grows does not move
+//! anyone's traffic until they look). An unmeasured server is never ranked as measured.
 
 /// One server the client could use.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +14,8 @@ pub struct Choice {
     pub admin_order: usize,
     /// Round trip on an existing connection, when measured.
     pub rtt_ms: Option<u32>,
+    /// Not on the list the person agreed to, and not acknowledged since.
+    pub new_since_agreed: bool,
 }
 
 /// The server to use, skipping `failed` (the one that just stopped, when failing over).
@@ -33,7 +36,7 @@ pub fn choose(
     let workspace: Vec<&Choice> = candidates
         .iter()
         .filter(usable)
-        .filter(|c| c.from_workspace)
+        .filter(|c| c.from_workspace && !c.new_since_agreed)
         .collect();
     if let Some(last) = last_worked.filter(|l| workspace.iter().any(|c| c.cid == *l)) {
         return Some(last);
@@ -61,6 +64,7 @@ mod tests {
             from_workspace,
             admin_order,
             rtt_ms,
+            new_since_agreed: false,
         }
     }
 
@@ -87,5 +91,26 @@ mod tests {
     #[test]
     fn a_failed_pin_is_not_replaced() {
         assert_eq!(choose(&[c(1, true, 0, None)], Some(1), None, &[1]), None);
+    }
+
+    #[test]
+    fn a_server_new_since_the_agreement_is_never_picked_automatically() {
+        let new = Choice {
+            new_since_agreed: true,
+            ..c(7, true, 0, Some(1))
+        };
+        let all = [new.clone(), c(1, true, 1, Some(90))];
+        assert_eq!(choose(&all, None, None, &[]), Some(1));
+        assert_eq!(
+            choose(&all, None, Some(7), &[]),
+            Some(1),
+            "not even as last worked"
+        );
+        assert_eq!(choose(&[new], None, None, &[]), None);
+        assert_eq!(
+            choose(&all, Some(7), None, &[]),
+            Some(7),
+            "a pin is the person's own choice"
+        );
     }
 }

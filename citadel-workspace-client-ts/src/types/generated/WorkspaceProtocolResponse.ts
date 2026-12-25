@@ -29,6 +29,7 @@ import type { WakeNoticesResponse } from "./WakeNoticesResponse";
 import type { Workspace } from "./Workspace";
 import type { WorkspaceMetadata } from "./WorkspaceMetadata";
 import type { WorkspaceTurnResponse } from "./WorkspaceTurnResponse";
+import type { WorkspaceVpnResponse } from "./WorkspaceVpnResponse";
 
 export type WorkspaceProtocolResponse = { "Workspace": Workspace } | { "Workspaces": Array<WorkspaceMetadata> } | { "Success": string } | { "Error": string } | "WorkspaceNotInitialized" | { "Members": { domain_id: string, members: Array<User>, 
 /**
@@ -113,4 +114,4 @@ wake_verifying_key?: string, } } | { "PushTargetRegistered": { device_id: string
 /**
  * IDs of child nodes that were also deleted (if cascade was true)
  */
-children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "WakeNotices": WakeNoticesResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity } | { "WorkspaceTurn": WorkspaceTurnResponse };
+children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "WakeNotices": WakeNoticesResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity } | { "WorkspaceTurn": WorkspaceTurnResponse } | { "WorkspaceVpn": WorkspaceVpnResponse };

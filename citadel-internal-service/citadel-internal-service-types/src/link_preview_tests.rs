@@ -61,7 +61,7 @@ fn a_window_that_knows_no_cards_still_sends() {
 #[test]
 fn an_agent_that_does_not_say_has_no_previews() {
     let crate::InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false, true)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false, true, None)
     else {
         panic!("the greeting is ServiceConnectionAccepted");
     };

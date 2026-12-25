@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FeatureAnnouncement } from '../feature';
-import { FEATURE_ANNOUNCEMENTS } from '../registry';
+import { announcementsBuilt } from '../registry';
 
 function crateVersion(): number {
   const rust: string = readFileSync(join(process.cwd(), '..', 'citadel-workspace-types', 'src', 'new_features.rs'), 'utf8');
@@ -17,6 +17,8 @@ function crateVersion(): number {
   return Number(version?.[1]);
 }
 
+// The fullest build: one with the VPN flag on holds every announcement.
+const FEATURE_ANNOUNCEMENTS: readonly FeatureAnnouncement[] = announcementsBuilt(true);
 const introduced: number[] = FEATURE_ANNOUNCEMENTS.map((f: FeatureAnnouncement): number => f.introducedIn);
 
 describe('the announcement registry', () => {

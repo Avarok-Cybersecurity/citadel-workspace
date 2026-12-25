@@ -153,6 +153,9 @@ const GATED_BY = {
   // toggle for it is a known, deliberate gap rather than an unnoticed one.
   ManageDomains: 'NOT IMPLEMENTED - no domain-management operation exists',
   ConfigureSystem: 'NOT IMPLEMENTED - no system-configuration operation exists',
+  // The workspace server's signed VPN list is the operation it gates, and the server does not
+  // send that list yet (VPN plan, 03 §3.4).
+  UseVpn: 'NOT IMPLEMENTED - the server sends no VPN server list yet',
 };
 
 // Comments are stripped first, and that is not a detail. This check's own

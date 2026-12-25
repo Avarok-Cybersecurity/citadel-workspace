@@ -80,8 +80,9 @@ mod topology;
 mod turn;
 mod turn_test;
 mod volunteer;
-/// VPN shapes, not yet wired into the request and response enums (the agent lane does that).
+/// VPN: this account's choices, the tunnel's state, and this agent's support.
 pub mod vpn;
+mod vpn_act;
 mod vpn_status;
 #[cfg(test)]
 mod vpn_wire_tests;
@@ -178,6 +179,7 @@ pub use volunteer::{
     PeerRelayConsent, VolunteerMode, VolunteerSettings, VolunteerSettingsFailure,
     VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent, VolunteerTunnelNotification,
 };
+pub use vpn::{VpnFailure, VpnSettings, VpnSupport, VpnView};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -465,6 +467,10 @@ pub struct ServiceConnectionAccepted {
     /// False from an agent that does not say: the page strips them before importing there.
     #[serde(default)]
     pub takes_page_values: bool,
+    /// This agent's VPN support. Absent from an agent built without VPN, and from one that does
+    /// not say: a window shows no VPN section then.
+    #[serde(default)]
+    pub vpn: Option<VpnSupport>,
 }
 
 impl ServiceConnectionAccepted {
@@ -478,6 +484,7 @@ impl ServiceConnectionAccepted {
         native_picker: bool,
         browser_console: bool,
         link_previews: bool,
+        vpn: Option<VpnSupport>,
     ) -> InternalServiceResponse {
         InternalServiceResponse::ServiceConnectionAccepted(Self {
             cid: 0,
@@ -493,6 +500,7 @@ impl ServiceConnectionAccepted {
             takes_kept_files: cfg!(not(target_arch = "wasm32")),
             takes_kept_messages: cfg!(not(target_arch = "wasm32")),
             takes_page_values: true,
+            vpn,
         })
     }
 }
@@ -1550,6 +1558,11 @@ pub enum InternalServiceResponse {
     VolunteerSettings(VolunteerSettingsInfo),
     VolunteerSettingsFailure(VolunteerSettingsFailure),
     VolunteerTunnelNotification(VolunteerTunnelNotification),
+    /// The answer to `GetVpnSettings` and `SetVpnSettings`.
+    VpnSettings(VpnView),
+    VpnSettingsFailure(VpnFailure),
+    /// The tunnel changed: the same view, `request_id` `None`, routed by `cid`.
+    VpnNotification(VpnView),
     AppNoticeAccepted(AppNoticeAccepted),
     AppNoticeFailure(AppNoticeFailure),
     AppNoticeNotification(Box<AppNoticeNotification>),
@@ -2460,6 +2473,28 @@ pub enum InternalServiceRequest {
         cid: u64,
         settings: VolunteerSettings,
     },
+    /// This account's VPN choices on this agent, the tunnel's state, this agent's support and the
+    /// servers offered; answered with `VpnSettings` or `VpnSettingsFailure`.
+    GetVpnSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Replaces the stored choices and applies them at once; answered as `GetVpnSettings` is.
+    SetVpnSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        settings: VpnSettings,
+    },
+    /// Pause, resume, agree, withdraw, acknowledge, or prepare the helper; answered as
+    /// `GetVpnSettings` is.
+    VpnAct {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        action: vpn::VpnAction,
+    },
     /// Show an app's notice natively now (kernel/reminders); answered with `AppNoticeAccepted`,
     /// or `AppNoticeFailure` (`Unheard`: the page shows it itself).
     AppNoticePost {
@@ -3283,6 +3318,9 @@ impl InternalServiceRequest {
             | Self::AppsSetAgentSettings { cid, .. }
             | Self::GetVolunteerSettings { cid, .. }
             | Self::SetVolunteerSettings { cid, .. }
+            | Self::GetVpnSettings { cid, .. }
+            | Self::SetVpnSettings { cid, .. }
+            | Self::VpnAct { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.

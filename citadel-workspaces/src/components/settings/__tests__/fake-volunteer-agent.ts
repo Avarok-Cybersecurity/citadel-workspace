@@ -21,7 +21,10 @@ export const AGENT_MAXIMA: VolunteerLimits = limits(1_000_000, 1_000_000, 16, 16
 export const HELD_LIMITS: VolunteerLimits = limits(5_000, 2_000, 4, 3);
 
 export const UNCHOSEN: VolunteerSettings = {
-  mode: { enabled: false, limits: HELD_LIMITS, help_with_calls: false },
+  mode: {
+    enabled: false, limits: HELD_LIMITS, help_with_calls: false, vpn_relay: false,
+    vpn_limits: { bandwidth_kbps: { total: 'Unlimited', per_peer: 'Unlimited' } },
+  },
   relay_use: 'workspace',
 };
 
