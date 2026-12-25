@@ -69,7 +69,8 @@ fn each_step_is_journalled_before_it_is_taken() {
         }
     }
     assert!(changes >= plan.steps.len() - 1, "{events:?}");
-    assert!(events.last().unwrap().contains("Up"));
+    let last = events.iter().rev().find(|e| e.starts_with("save"));
+    assert!(last.unwrap().contains("Up"));
 }
 
 #[test]

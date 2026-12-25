@@ -1,7 +1,7 @@
 //! The helper on a real Mac, as root (13.6): a real utun, a real route, pf's own parser on every
 //! rendered anchor, the kill-between-steps test, and the caller check on code signatures. A Mac
 //! has no network namespace, so nothing here takes the default route or loads blocking rules: the
-//! Plan routes a documentation network only. Run by the `vpn_helper_root_macos` CI job.
+//! Plan routes a documentation network only. Run by the `vpn-helper` CI job.
 #![cfg(target_os = "macos")]
 
 mod common;
@@ -164,6 +164,10 @@ fn pf_parses_every_rendered_anchor() {
                 carriers: vec![
                     "203.0.113.7".parse().unwrap(),
                     "2001:db8::7".parse().unwrap(),
+                ],
+                reserved: vec![
+                    IpNet::new("10.77.0.0".parse().unwrap(), 16).unwrap(),
+                    IpNet::new("fd00:77::".parse().unwrap(), 64).unwrap(),
                 ],
             };
             let anchor = pf::render(&r).unwrap().unwrap();

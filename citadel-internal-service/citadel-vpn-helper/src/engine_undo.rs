@@ -103,6 +103,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
                 first.get_or_insert(Unrestored::of(at, err));
             }
         }
+        if let Err(err) = self.unlink(j) {
+            log::error!(target: "citadel", "VPN helper: a route on the local link stays: {err}");
+            first.get_or_insert(Unrestored::of(Stuck::Route, err));
+        }
+        self.forget_network();
         first
     }
 

@@ -8,7 +8,7 @@ mod common;
 use std::io::BufRead;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use citadel_vpn::OnAgentGone;
+use citadel_vpn::{IpNet, OnAgentGone};
 use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
@@ -210,6 +210,11 @@ fn nft_accepts_every_rendered_table() {
                     "203.0.113.7".parse().unwrap(),
                     "2001:db8::7".parse().unwrap(),
                 ],
+                reserved: ["10.77.0.0/16", "fd00:77::/64"]
+                    .iter()
+                    .filter_map(|n| n.split_once('/'))
+                    .map(|(a, p)| IpNet::new(a.parse().unwrap(), p.parse().unwrap()).unwrap())
+                    .collect(),
             };
             let table = nft::render(&r).unwrap().unwrap();
             sh(&format!("nft -c -f - <<'EOF'\n{table}\nEOF"));

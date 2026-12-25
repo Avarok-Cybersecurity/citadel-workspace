@@ -15,6 +15,8 @@ pub struct World {
     /// Mutations left before the process is killed (a panic the test catches).
     pub budget: Rc<Cell<Option<usize>>>,
     pub events: Rc<RefCell<Vec<String>>>,
+    /// The routes the network gave the machine: not the helper's, so not in the snapshot.
+    pub outside: Rc<RefCell<Vec<crate::core::route::Row>>>,
     pub fail_on: Rc<RefCell<Option<&'static str>>>,
 }
 

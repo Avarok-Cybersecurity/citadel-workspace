@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use crate::core::journal::DnsBefore;
 use crate::core::nft;
-use crate::core::route::{Gateways, Hop, Route};
+use crate::core::route::{Gateways, Hop, Route, Row};
 use crate::core::rules::Rules;
 use crate::ports::{Opened, Os};
 
@@ -173,6 +173,21 @@ impl Os for FakeOs {
             }),
             v6: None,
         })
+    }
+
+    fn routes(&mut self) -> io::Result<Vec<Row>> {
+        let mut rows = self.world.outside.borrow().clone();
+        rows.extend(self.world.machine.borrow().routes.iter().map(|r| match r {
+            Route::Tunnel { net, dev } | Route::OnLink { net, dev } => Row {
+                net: *net,
+                dev: dev.clone(),
+            },
+            Route::Exception { net, hop } => Row {
+                net: *net,
+                dev: hop.dev.clone(),
+            },
+        }));
+        Ok(rows)
     }
 
     fn read_dns(&mut self, _dev: &str) -> io::Result<DnsBefore> {

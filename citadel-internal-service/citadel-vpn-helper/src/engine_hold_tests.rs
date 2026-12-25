@@ -7,6 +7,7 @@ use std::time::Duration;
 use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper_client::wire::Refusal;
 
+use crate::core::journal::{Journal, State};
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, Machine, World};
 use crate::test_plan::{apply, plan_with};
@@ -111,6 +112,8 @@ fn a_failed_apply_over_a_hold_goes_back_to_it_with_its_own_clock() {
 
 #[test]
 fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
+    let clean = machine(&World::new());
+    let mut up = 0;
     for k in 0.. {
         let world = World::new();
         let before = {
@@ -128,10 +131,18 @@ fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
         .is_ok();
         world.budget.set(None);
         if done {
-            assert!(k > 5, "the apply has many changes");
+            assert!(k > up + 5, "the apply has many changes: {k}, {up} once up");
             break;
         }
         let mut e = engine(&world);
+        // Past the write that says up, the new Plan is what a crash ends: this one restores.
+        let journal = world.journal.borrow().clone().expect("a journal");
+        if Journal::decode(&journal).unwrap().state == State::Up {
+            up += 1;
+            assert_eq!(e.recover(1100).unwrap(), None, "killed at {k}");
+            assert_eq!(machine(&world), clean, "killed at {k}");
+            continue;
+        }
         assert_eq!(
             e.recover(1100).unwrap(),
             Some(Duration::from_secs(200)),

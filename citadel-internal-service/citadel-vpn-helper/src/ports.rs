@@ -5,7 +5,7 @@ use std::io;
 use std::net::IpAddr;
 
 use crate::core::journal::{DnsBefore, Journal};
-use crate::core::route::{Gateways, Route};
+use crate::core::route::{Gateways, Route, Row};
 use crate::core::rules::Rules;
 
 /// A device the helper just opened.
@@ -31,6 +31,8 @@ pub trait Os {
     fn add_route(&mut self, route: &Route) -> io::Result<()>;
     fn remove_route(&mut self, route: &Route) -> io::Result<()>;
     fn gateways(&mut self) -> io::Result<Gateways>;
+    /// Every other route of the machine's own table, loopback's left out.
+    fn routes(&mut self) -> io::Result<Vec<Row>>;
     /// What `set_dns` would replace, for the journal, before anything changes.
     fn read_dns(&mut self, dev: &str) -> io::Result<DnsBefore>;
     fn set_dns(&mut self, dev: &str, resolvers: &[IpAddr], before: &DnsBefore) -> io::Result<()>;

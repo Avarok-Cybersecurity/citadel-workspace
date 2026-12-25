@@ -6,14 +6,13 @@ use std::fmt::Write;
 use std::net::IpAddr;
 
 use crate::core::route::interface_ok;
-use crate::core::rules::Rules;
+use crate::core::rules::{local_texts, texts, Rules};
 
 /// The anchor's name, loaded with `pfctl -a`.
 pub const ANCHOR: &str = "com.apple/250.CitadelVPN";
 
-const LAN_V4: &str =
-    "10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255";
-const LAN_V6: &str = "fe80::/10 ff00::/8";
+/// pf's address families, and whether each is IPv4.
+const FAMILIES: [(&str, bool); 2] = [("inet", true), ("inet6", false)];
 
 fn joined(addrs: &[IpAddr]) -> String {
     addrs
@@ -52,9 +51,16 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
                 "pass out quick on {d} proto {{ tcp udp }} to <citadel_dns> port {{ 53 853 }}"
             );
         }
+    }
+    // Not even to the local network: its router's resolver sees every name asked of it.
+    let inside = dev
+        .filter(|_| rules.dns_resolvers().is_none())
+        .map(|d| format!("on ! {d} "))
+        .unwrap_or_default();
+    if rules.dns_resolvers().is_some() || rules.tunnel_only().is_some() {
         let _ = writeln!(
             w,
-            "block return out quick proto {{ tcp udp }} to any port {{ 53 853 }}"
+            "block return out quick {inside}proto {{ tcp udp }} to any port {{ 53 853 }}"
         );
     }
     if guard {
@@ -74,16 +80,37 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
             "pass out quick inet6 proto icmp6 icmp6-type {{ routersol neighbrsol neighbradv }}"
         );
     }
+    let outside = dev.map(|d| format!("on ! {d} ")).unwrap_or_default();
+    if let Some(local) = rules.tunnel_only() {
+        // The exit's own addresses before the local network's: a network that uses the same
+        // ones never gets what is meant for the exit.
+        for (family, v4) in FAMILIES {
+            let reserved = texts(&rules.reserved, v4).join(" ");
+            if !reserved.is_empty() {
+                let _ = writeln!(
+                    w,
+                    "block return out quick {outside}{family} to {{ {reserved} }}"
+                );
+            }
+        }
+        // Before IPv6 is refused: that is about the exit, not the local network. No state, so
+        // turning the option off ends what it allowed.
+        if local {
+            for (family, v4) in FAMILIES {
+                let lan = local_texts(v4).join(" ");
+                let _ = writeln!(
+                    w,
+                    "pass out quick {outside}{family} to {{ {lan} }} no state"
+                );
+            }
+        }
+    }
     if rules.refuses_ipv6() {
         let _ = writeln!(w, "block return out quick inet6 all");
     }
-    if let Some(local) = rules.tunnel_only() {
+    if rules.tunnel_only().is_some() {
         if let Some(d) = dev {
             let _ = writeln!(w, "pass out quick on {d} all");
-        }
-        if local {
-            let _ = writeln!(w, "pass out quick inet to {{ {LAN_V4} }}");
-            let _ = writeln!(w, "pass out quick inet6 to {{ {LAN_V6} }}");
         }
         let _ = writeln!(w, "block return out quick all");
     }

@@ -9,6 +9,7 @@
 pub mod core;
 pub mod engine;
 mod engine_apply;
+mod engine_follow;
 mod engine_hold;
 mod engine_undo;
 pub mod ports;
@@ -19,6 +20,8 @@ pub mod os;
 #[cfg(unix)]
 pub mod server;
 
+#[cfg(test)]
+mod engine_follow_tests;
 #[cfg(test)]
 mod engine_hold_tests;
 #[cfg(test)]

@@ -8,7 +8,7 @@ use std::net::IpAddr;
 use citadel_vpn::Step;
 use citadel_vpn_helper_client::wire::{Apply, Stuck};
 
-use crate::core::route::Gateways;
+use crate::core::route::{Gateways, Route};
 use crate::core::rules::{rules_of, Rules};
 
 /// What an undo of `step` that failed leaves stuck, by kind.
@@ -71,6 +71,8 @@ pub struct Journal {
     pub device: Option<String>,
     pub gateways: Gateways,
     pub dns_before: Option<DnsBefore>,
+    /// Routes added on the physical link while following the network (engine_follow.rs).
+    pub on_link: Vec<Route>,
     /// The hold this apply was begun over, until the apply is up: its table stays in force until
     /// this Plan's own rules replace it, and a failure or a crash returns to it, with its own
     /// start and limit (06 §6.6). Always a `Holding` journal with nothing over it.
@@ -87,6 +89,7 @@ impl Journal {
             device: None,
             gateways,
             dns_before: None,
+            on_link: Vec::new(),
             over: None,
         }
     }
@@ -108,6 +111,7 @@ impl Journal {
                 rules: rules_of(&self.apply.plan, steps),
                 device: self.device.clone(),
                 carriers: self.apply.carriers.clone(),
+                reserved: self.apply.plan.reserved(),
             },
         }
     }

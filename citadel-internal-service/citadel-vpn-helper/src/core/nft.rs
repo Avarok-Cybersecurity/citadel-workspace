@@ -6,14 +6,13 @@ use std::fmt::Write;
 use std::net::IpAddr;
 
 use crate::core::route::interface_ok;
-use crate::core::rules::Rules;
+use crate::core::rules::{local_texts, texts, Rules};
 
 /// The client's table. Not the exit's (`citadel_vpn::ruleset::TABLE`): a machine may be both.
 pub const CLIENT_TABLE: &str = "citadel_vpn_client";
 
-pub const LAN_V4: &str =
-    "10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255";
-pub const LAN_V6: &str = "fe80::/10, ff00::/8";
+/// nft's address families, and whether each is IPv4.
+const FAMILIES: [(&str, bool); 2] = [("ip", true), ("ip6", false)];
 
 fn list(addrs: &[IpAddr], v4: bool) -> Option<String> {
     let picked: Vec<String> = addrs
@@ -50,16 +49,15 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         "  chain output {{\n    type filter hook output priority 0; policy accept;"
     );
     let _ = writeln!(w, "    oifname \"lo\" accept");
+    let outside = dev
+        .map(|d| format!("oifname != \"{d}\" "))
+        .unwrap_or_default();
+    let dns = "meta l4proto { tcp, udp } th dport { 53, 853 }";
+    // Not even to the local network: its router's resolver sees every name asked of it.
+    if rules.dns_resolvers().is_some() || rules.tunnel_only().is_some() {
+        let _ = writeln!(w, "    {outside}{dns} drop");
+    }
     if let Some(resolvers) = rules.dns_resolvers() {
-        let dns = "meta l4proto { tcp, udp } th dport { 53, 853 }";
-        match dev {
-            Some(d) => {
-                let _ = writeln!(w, "    {dns} oifname != \"{d}\" drop");
-            }
-            None => {
-                let _ = writeln!(w, "    {dns} drop");
-            }
-        }
         for v4 in [true, false] {
             let (family, nfproto) = if v4 { ("ip", "ipv4") } else { ("ip6", "ipv6") };
             let _ = match list(resolvers, v4) {
@@ -69,7 +67,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         }
     }
     if guard {
-        for (family, v4) in [("ip", true), ("ip6", false)] {
+        for (family, v4) in FAMILIES {
             if let Some(l) = list(&rules.carriers, v4) {
                 let _ = writeln!(w, "    {family} daddr {{ {l} }} accept");
             }
@@ -81,16 +79,38 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
             "    icmpv6 type {{ nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert }} accept"
         );
     }
+    if let Some(local) = rules.tunnel_only() {
+        // The exit's own addresses before the local network's: a network that uses the same
+        // ones never gets what is meant for the exit.
+        for (family, v4) in FAMILIES {
+            let reserved = texts(&rules.reserved, v4).join(", ");
+            if !reserved.is_empty() {
+                let _ = writeln!(
+                    w,
+                    "    {outside}{family} daddr {{ {reserved} }} reject with icmpx type admin-prohibited"
+                );
+            }
+        }
+        // Before IPv6 is refused: that is about the exit, not the local network.
+        if local {
+            for (family, v4) in FAMILIES {
+                let lan = local_texts(v4).join(", ");
+                let _ = writeln!(w, "    {outside}{family} daddr {{ {lan} }} accept");
+            }
+        }
+    }
     if rules.refuses_ipv6() {
+        // Linux tells a connecting socket of an ICMP refusal only at its first retransmission, a
+        // second later; a reset is heard at once.
+        let _ = writeln!(
+            w,
+            "    meta nfproto ipv6 meta l4proto tcp reject with tcp reset"
+        );
         let _ = writeln!(w, "    meta nfproto ipv6 reject with icmpv6 type no-route");
     }
-    if let Some(local) = rules.tunnel_only() {
+    if rules.tunnel_only().is_some() {
         if let Some(d) = dev {
             let _ = writeln!(w, "    oifname \"{d}\" accept");
-        }
-        if local {
-            let _ = writeln!(w, "    ip daddr {{ {LAN_V4} }} accept");
-            let _ = writeln!(w, "    ip6 daddr {{ {LAN_V6} }} accept");
         }
         let _ = writeln!(w, "    reject with icmpx type admin-prohibited");
     }

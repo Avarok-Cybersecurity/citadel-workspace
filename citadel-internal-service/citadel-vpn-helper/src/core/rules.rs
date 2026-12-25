@@ -4,13 +4,15 @@
 
 use std::net::IpAddr;
 
-use citadel_vpn::{FirewallRule, Plan, Step};
+use citadel_vpn::{local_ranges, FirewallRule, IpNet, Plan, Step};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rules {
     pub rules: Vec<FirewallRule>,
     pub device: Option<String>,
     pub carriers: Vec<IpAddr>,
+    /// What only the device may carry, whatever the local network is allowed.
+    pub reserved: Vec<IpNet>,
 }
 
 impl Rules {
@@ -35,6 +37,19 @@ impl Rules {
     pub fn refuses_ipv6(&self) -> bool {
         self.has(|r| matches!(r, FirewallRule::RefuseIpv6))
     }
+}
+
+/// `nets` of one family, as text.
+pub fn texts(nets: &[IpNet], v4: bool) -> Vec<String> {
+    nets.iter()
+        .filter(|n| n.addr().is_ipv4() == v4)
+        .map(|n| format!("{}/{}", n.addr(), n.prefix()))
+        .collect()
+}
+
+/// What the local network option lets out beside the tunnel, as text.
+pub fn local_texts(v4: bool) -> Vec<String> {
+    texts(&local_ranges(), v4)
 }
 
 /// The rules of the Plan's first `steps` steps.
