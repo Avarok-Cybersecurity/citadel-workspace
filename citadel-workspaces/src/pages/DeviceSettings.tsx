@@ -5,7 +5,7 @@ import { SettingsPage } from '@/components/settings/page/SettingsPage';
 import { sectionFromParam, type SettingsStanding } from '@/lib/settings/sections';
 import ROUTE_PATHS from '@/app-route-paths.json';
 
-const NOBODY: SettingsStanding = { signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false };
+const NOBODY: SettingsStanding = { signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: false };
 
 /**
  * Settings before anyone has signed in: what this device keeps (how it looks, what it may tell

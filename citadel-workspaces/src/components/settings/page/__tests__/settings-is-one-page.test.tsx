@@ -19,8 +19,8 @@ vi.mock('../section-panels', () => ({
 
 const { SettingsPage } = await import('../SettingsPage');
 
-const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true };
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false };
+const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, adminAnswered: true };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true };
 
 function Page({ standing }: { standing: SettingsStanding }): JSX.Element {
   const { section } = useParams<{ section: string }>();
@@ -85,7 +85,7 @@ describe('the Settings page', () => {
   it('shows a signed-out device only its own sections, at addresses of their own', () => {
     render(
       <MemoryRouter initialEntries={['/device-settings']}>
-        <SettingsPage section={null} standing={{ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false }} workspaceName="" />
+        <SettingsPage section={null} standing={{ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true }} workspaceName="" />
       </MemoryRouter>,
     );
     const links: HTMLElement[] = screen.getAllByRole('link').filter((a: HTMLElement): boolean => a.dataset.testid !== 'settings-back');
