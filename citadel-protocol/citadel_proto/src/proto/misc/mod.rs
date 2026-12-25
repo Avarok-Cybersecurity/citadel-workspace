@@ -121,6 +121,10 @@ pub(crate) mod native_wt_endpoint;
 mod native_wt_split_settings_tests;
 #[cfg(not(target_family = "wasm"))]
 pub mod net;
+#[cfg(not(target_family = "wasm"))]
+pub mod pair_seat;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod pair_test_relay;
 pub(crate) mod platform_ops;
 pub(crate) mod route_race;
 #[cfg(all(test, not(target_family = "wasm")))]

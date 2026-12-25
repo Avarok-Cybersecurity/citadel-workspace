@@ -149,6 +149,7 @@ pub mod direct_probe;
 pub(crate) mod direct_probe_link;
 pub(crate) mod link_journal;
 
+pub mod datagram_pair;
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;
 pub(crate) mod pair_role;

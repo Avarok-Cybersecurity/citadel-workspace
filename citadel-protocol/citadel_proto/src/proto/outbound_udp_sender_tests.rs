@@ -62,3 +62,37 @@ fn the_sink_refuses_an_oversized_datagram_and_queues_the_rest() {
 fn tiny_transport_budget_saturates_to_zero() {
     assert_eq!(sender(SecurityLevel::Standard, 10).0.max_payload_len(), 0);
 }
+
+/// Decision 8: a channel on our relay (a datagram pair) refuses VPN-tagged datagrams unless the
+/// admin allowed VPN through our relays; its other datagrams, and VPN on any other carrier, go.
+#[test]
+fn vpn_datagrams_ride_our_relay_only_when_the_admin_allowed_it() {
+    let (tx, mut rx) = unbounded();
+    let addr = SocketAddr::from(([127, 0, 0, 1], 0));
+    let carriage = Arc::new(DatagramCarriage::new(DatagramCarrier::OurRelay, 1200));
+    let s = OutboundUdpSender::new(
+        tx,
+        addr,
+        addr,
+        true,
+        SecurityLevel::Standard,
+        carriage.clone(),
+        Arc::new(AtomicU64::new(0)),
+    );
+    let vpn = packet_flags::cmd::aux::udp::VPN;
+    let refused = s.queue(vpn, BytesMut::zeroed(10)).unwrap_err();
+    assert_eq!(refused.code(), ErrorCode::UdpVpnOffOurRelay);
+    assert!(rx.try_recv().is_err(), "nothing was queued");
+    assert!(
+        s.unbounded_send(BytesMut::zeroed(10)).is_ok(),
+        "media still goes"
+    );
+    carriage.set_our_relay_carries_vpn(true);
+    assert!(s.queue(vpn, BytesMut::zeroed(10)).is_ok());
+    carriage.set_our_relay_carries_vpn(false);
+    carriage.moved(DatagramCarrier::Punched, 1200);
+    assert!(
+        s.queue(vpn, BytesMut::zeroed(10)).is_ok(),
+        "a direct path is not our relay"
+    );
+}

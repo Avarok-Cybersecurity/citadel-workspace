@@ -46,7 +46,7 @@ pub(crate) fn origin_of(socket: &UdpSplittableTypes) -> Option<Origin> {
     match carrier_of(socket) {
         DatagramCarrier::Link => Some(Origin::Link),
         DatagramCarrier::Punched => Some(Origin::Punch),
-        DatagramCarrier::Stream | DatagramCarrier::Nothing => None,
+        DatagramCarrier::Stream | DatagramCarrier::OurRelay | DatagramCarrier::Nothing => None,
     }
 }
 
@@ -57,6 +57,8 @@ pub(crate) fn carrier_of(socket: &UdpSplittableTypes) -> DatagramCarrier {
         #[cfg(not(target_family = "wasm"))]
         UdpSplittableTypes::Raw(_) => DatagramCarrier::Punched,
         UdpSplittableTypes::WebTransport(_) => DatagramCarrier::Link,
+        #[cfg(not(target_family = "wasm"))]
+        UdpSplittableTypes::Pair(_) => DatagramCarrier::OurRelay,
         UdpSplittableTypes::WebRtc(_) => DatagramCarrier::Punched,
         UdpSplittableTypes::Stream(_) => DatagramCarrier::Stream,
     }

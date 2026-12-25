@@ -89,6 +89,9 @@ impl OutboundUdpSender {
     }
 
     pub(crate) fn queue(&self, cmd_aux: u8, packet: BytesMut) -> Result<(), NetworkError> {
+        if cmd_aux == packet_flags::cmd::aux::udp::VPN && !self.carriage.carries_vpn() {
+            return Err(error!(ErrorCode::UdpVpnOffOurRelay));
+        }
         // Before it is sent: the task that sends it may be done with it by the next line.
         self.backlog.added();
         self.sender
