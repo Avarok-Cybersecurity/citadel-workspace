@@ -230,4 +230,5 @@ mod two_devices_are_signed_in_at_once;
 mod udp_media;
 mod udp_media_burst;
 mod udp_media_modes;
+mod vpn_crosses_only_our_relays;
 mod webrtc_path;

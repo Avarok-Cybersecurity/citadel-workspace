@@ -35,6 +35,7 @@ mod path_selection;
 mod path_selector;
 mod path_switch;
 mod quality_floor;
+mod relay_class;
 mod smoothed_rtt;
 mod stage_order;
 pub mod timing;
@@ -73,6 +74,7 @@ pub use path_selection::{PathView, SelectReason, SelectWarning, Selection, Step}
 pub use path_selector::PathSelector;
 pub use path_switch::PathSwitchConfig;
 pub use quality_floor::{FloorBreaches, QualityFloor, QualityFloors};
+pub use relay_class::RelayClass;
 pub use smoothed_rtt::SmoothedRtt;
 pub use stage_order::{StageOrder, StageOrders};
 pub use transfer_failure::TransferFailure;

@@ -40,6 +40,7 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
     session_security_settings: SessionSecuritySettings,
     tls: Arc<rustls::ClientConfig>,
     binding: QuicBinding,
+    peer_protocol_version: Option<u32>,
 ) -> Result<P2pRoute, StageError> {
     let local_cid = session_cid
         .get()
@@ -53,6 +54,7 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
         peer_nat_info,
         tls,
         &binding,
+        peer_protocol_version,
     )
     .await?;
     let kernel_tx = session.kernel_tx.clone();
@@ -76,6 +78,7 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
 
 /// The TURN stage's QUIC connection, confirmed with the peer (`quic_binding`): a connection
 /// whose ends see different certificates is refused here, before anything is attached.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn open_bound_relayed_path(
     app: &NetworkEndpoint,
     config: &TurnRelayConfig,
@@ -84,6 +87,7 @@ pub(crate) async fn open_bound_relayed_path(
     peer_nat_info: &PeerNatInfo,
     tls: Arc<rustls::ClientConfig>,
     binding: &QuicBinding,
+    peer_protocol_version: Option<u32>,
 ) -> Result<RelayedPath, StageError> {
     let identity = &binding.identity;
     let relayed = open_relayed_path(
@@ -94,6 +98,7 @@ pub(crate) async fn open_bound_relayed_path(
         peer_nat_info,
         tls,
         identity,
+        peer_protocol_version,
     )
     .await?;
     binding.confirm(app, &relayed.stream).await?;

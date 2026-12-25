@@ -371,6 +371,9 @@ pub(crate) mod native_p2p {
                             session_security_settings,
                             relay_tls.clone(),
                             QuicBinding::new(quic_proof)?,
+                            // An unmanaged pair's campaign never learnt the peer's version: what
+                            // it allocates is said to nobody, so VPN never crosses its relays.
+                            None,
                         )
                         .await
                     };

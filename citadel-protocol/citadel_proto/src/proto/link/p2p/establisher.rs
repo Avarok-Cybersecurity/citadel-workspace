@@ -138,6 +138,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                     &ctx.peer_nat_info,
                     tls,
                     &binding,
+                    ctx.peer_protocol_version,
                 )
                 .await
                 .map_err(|e| failed(at, link_failure(e)))?;

@@ -23,29 +23,32 @@
 //! permits the other's relayed IP (public, so the 403 providers give private peers does not
 //! apply), binds a channel to it, and the probe/QUIC run through both allocations. The path is
 //! still `Turn`, with `relayed_both` set so accounting sees the double egress.
+//!
+//! Each end that allocates says whether its relay is ours or a third party's, in its `Offer` or
+//! `DialerRelayed` (`turn_signal`, to a peer at `RELAY_CLASS_SINCE`); the route records whose
+//! relays it crosses (`RelayChoice::owner`), which decides whether it may carry VPN traffic.
 
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use citadel_io::tokio::net::UdpSocket;
 use citadel_io::Rng;
+use citadel_types::proto::RelayClass;
 use citadel_wire::exports::tokio_rustls::rustls;
 use citadel_wire::quic::QuicIdentity;
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
 use netbeam::reliable_conn::ReliableOrderedStreamToTarget;
-use netbeam::reliable_conn::ReliableOrderedStreamToTargetExt;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::subscription::Subscribable;
-use serde::{Deserialize, Serialize};
 
 use super::turn_handshake::RELAYED_HANDSHAKE_WINDOW;
+use super::turn_signal::{unexpected, RelaySignal, Signals};
 pub(crate) use crate::proto::link::p2p::turn::RelayedPath;
 use crate::proto::misc::native_connect::{
     p2p_connect_relayed, p2p_listener_from_relay, RelayDialerSocket,
 };
-use crate::proto::peer::p2p_conn_handler::generic_error;
 use crate::proto::peer::p2p_outcome::{AtStage, StageError, StageFailure};
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
@@ -58,36 +61,6 @@ use citadel_wire::udp_traversal::turn_relay::{
     RankedAllocation, RelayChoice, TransportOrder, TurnAllocation,
 };
 
-#[derive(Serialize, Deserialize, Debug)]
-enum RelaySignal {
-    Offer {
-        relayed: SocketAddr,
-        nonce: [u8; 16],
-    },
-    Unavailable(String),
-    DialerReady {
-        candidates: Vec<IpAddr>,
-    },
-    PermissionsReady,
-    ProbeAcked,
-    ListenerReady,
-    /// The dialer relays through its own allocation at `relayed` (relay-to-relay).
-    DialerRelayed {
-        relayed: SocketAddr,
-    },
-}
-
-async fn recv<S: ReliableOrderedStreamToTarget>(stream: &S) -> io::Result<RelaySignal> {
-    stream
-        .recv_serialized::<RelaySignal>()
-        .await
-        .map_err(generic_error)
-}
-
-fn unexpected(want: &str, got: RelaySignal) -> io::Error {
-    generic_error(format!("expected {want}, got {got:?}"))
-}
-
 /// Permits and binds a channel to the other peer's relayed address on `allocation`.
 async fn face_peer_relay(allocation: &TurnAllocation, peer_relayed: SocketAddr) -> io::Result<()> {
     allocation.create_permissions(&[peer_relayed.ip()]).await?;
@@ -97,6 +70,7 @@ async fn face_peer_relay(allocation: &TurnAllocation, peer_relayed: SocketAddr) 
 /// Path: the TURN stage of an attempt, up to the QUIC connection through the relay (the seal and
 /// the delivery are the caller's). `local_cid` and `peer_cid` fix the roles; either end presents
 /// `identity` on the connection, and the caller confirms it (`link::p2p::turn`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn open_relayed_path(
     app: &NetworkEndpoint,
     config: &TurnRelayConfig,
@@ -105,6 +79,7 @@ pub(crate) async fn open_relayed_path(
     peer_nat_info: &PeerNatInfo,
     tls: Arc<rustls::ClientConfig>,
     identity: &QuicIdentity,
+    peer_protocol_version: Option<u32>,
 ) -> Result<RelayedPath, StageError> {
     use StageFailure::{
         AllocationFailed, HandshakeFailed, LocalSocket, PeerUnavailable, PermissionFailed,
@@ -113,29 +88,36 @@ pub(crate) async fn open_relayed_path(
     let config = config.clone();
     let signalling = app.on(crate::proto::peer::coordination::TURN_SIGNALLING);
     let stream = signalling.initiate_subscription().await.at(Signalling)?;
+    let signals = Signals::new(&stream, peer_protocol_version);
     let hole_punched_like = TargettedSocketAddr::new_invariant;
 
     if crate::proto::peer::pair_role::leads(local_cid, peer_cid) {
         let ranked = match allocate_first_usable(&config, tls, TransportOrder::UdpFirst).await {
             Ok(a) => a,
             Err(err) => {
-                let _ = stream
-                    .send_serialized(RelaySignal::Unavailable(err.to_string()))
+                let _ = signals
+                    .send(RelaySignal::Unavailable(err.to_string()))
                     .await;
                 return Err(err).at(AllocationFailed);
             }
         };
-        let relay = ranked.choice();
+        let mut relay = ranked.choice();
+        let ours = RelayClass::of_priority(ranked.priority);
         let allocation = ranked.allocation;
         let renewal = Some(allocation.renewal());
         let relayed = allocation.relayed_addr();
         let mut nonce = [0u8; 16];
         citadel_io::thread_rng().fill(&mut nonce);
-        stream
-            .send_serialized(RelaySignal::Offer { relayed, nonce })
+        signals
+            .send(RelaySignal::Offer {
+                relayed,
+                nonce,
+                relay: Some(ours),
+            })
             .await
             .at(Signalling)?;
-        let mut peer_relayed = match recv(&stream).await.at(Signalling)? {
+        // The dialer's own allocation, when it relays through one, and what it said of it.
+        let mut peer_relayed = match signals.recv().await.at(Signalling)? {
             RelaySignal::DialerReady { candidates } => {
                 let server_seen = peer_nat_info.peer_remote_addr_visible_from_server.ip();
                 let ips =
@@ -145,20 +127,20 @@ pub(crate) async fn open_relayed_path(
                     .at(PermissionFailed)?;
                 None
             }
-            RelaySignal::DialerRelayed { relayed } => Some(relayed),
+            RelaySignal::DialerRelayed { relayed, relay } => Some((relayed, relay)),
             other => return Err(unexpected("DialerReady or DialerRelayed", other)).at(Signalling),
         };
-        if let Some(peer) = peer_relayed {
+        if let Some((peer, _)) = peer_relayed {
             face_peer_relay(&allocation, peer)
                 .await
                 .at(PermissionFailed)?;
         }
-        stream
-            .send_serialized(RelaySignal::PermissionsReady)
+        signals
+            .send(RelaySignal::PermissionsReady)
             .await
             .at(Signalling)?;
         let dialer = loop {
-            let (probed, signal) = await_probe(&allocation, &nonce, recv(&stream))
+            let (probed, signal) = await_probe(&allocation, &nonce, signals.recv())
                 .await
                 .at(ProbeFailed)?;
             match signal {
@@ -168,13 +150,13 @@ pub(crate) async fn open_relayed_path(
                     })?
                 }
                 // Its plain-UDP probes failed; it fell back to its own relay.
-                RelaySignal::DialerRelayed { relayed } if peer_relayed.is_none() => {
+                RelaySignal::DialerRelayed { relayed, relay } if peer_relayed.is_none() => {
                     face_peer_relay(&allocation, relayed)
                         .await
                         .at(PermissionFailed)?;
-                    peer_relayed = Some(relayed);
-                    stream
-                        .send_serialized(RelaySignal::PermissionsReady)
+                    peer_relayed = Some((relayed, relay));
+                    signals
+                        .send(RelaySignal::PermissionsReady)
                         .await
                         .at(Signalling)?;
                 }
@@ -184,9 +166,13 @@ pub(crate) async fn open_relayed_path(
         let route = P2pRoute::Turn {
             relayed_both: peer_relayed.is_some(),
         };
+        let dialers = peer_relayed.map(|(_, said)| said);
+        relay.owner = Some(RelayClass::of_route(
+            [Some(ours)].into_iter().chain(dialers),
+        ));
         let listener = p2p_listener_from_relay(Arc::new(allocation), identity).at(LocalSocket)?;
-        stream
-            .send_serialized(RelaySignal::ListenerReady)
+        signals
+            .send(RelaySignal::ListenerReady)
             .await
             .at(Signalling)?;
         log::info!(target: "citadel", "[TURN] listening on relayed {relayed} for dialer {dialer} ({route:?})");
@@ -200,8 +186,12 @@ pub(crate) async fn open_relayed_path(
             renewal,
         })
     } else {
-        let (relayed, nonce) = match recv(&stream).await.at(Signalling)? {
-            RelaySignal::Offer { relayed, nonce } => (relayed, nonce),
+        let (relayed, nonce, allocators) = match signals.recv().await.at(Signalling)? {
+            RelaySignal::Offer {
+                relayed,
+                nonce,
+                relay,
+            } => (relayed, nonce, relay),
             RelaySignal::Unavailable(why) => {
                 return Err(StageError::new(
                     PeerUnavailable,
@@ -216,24 +206,25 @@ pub(crate) async fn open_relayed_path(
         let (candidates, udp_works) = dialer_candidates(&socket, relayed, &config).await;
         let mut own_relay = None;
         if udp_works {
-            stream
-                .send_serialized(RelaySignal::DialerReady { candidates })
+            signals
+                .send(RelaySignal::DialerReady { candidates })
                 .await
                 .at(Signalling)?;
-            expect_permissions(&stream).await.at(Signalling)?;
+            signals.expect_permissions().await.at(Signalling)?;
             let leg = ProbeLeg::Udp(&socket);
             if let Err(err) = probe_until_acked(leg, relayed, &nonce, UDP_PROBE_TIMEOUT).await {
                 log::warn!(target: "citadel", "[TURN] plain UDP to the relay failed ({err}); relaying through our own allocation");
-                own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
+                own_relay = Some(own_relay_facing(&signals, &config, tls.clone(), relayed).await?);
             }
         } else {
             log::info!(target: "citadel", "[TURN] UDP unavailable here; relaying through our own allocation");
-            own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
+            own_relay = Some(own_relay_facing(&signals, &config, tls.clone(), relayed).await?);
         }
         // Only a relay this end allocated is known by name: the allocator's is only an address.
-        let (dialer_socket, relayed_both, relay, renewal) = match own_relay {
+        let (dialer_socket, relayed_both, mut relay, renewal, own) = match own_relay {
             Some(ranked) => {
                 let relay = ranked.choice();
+                let own = RelayClass::of_priority(ranked.priority);
                 let allocation = ranked.allocation;
                 let renewal = Some(allocation.renewal());
                 let leg = ProbeLeg::OwnRelay(&allocation);
@@ -245,6 +236,7 @@ pub(crate) async fn open_relayed_path(
                     true,
                     relay,
                     renewal,
+                    Some(Some(own)),
                 )
             }
             None => (
@@ -252,13 +244,12 @@ pub(crate) async fn open_relayed_path(
                 false,
                 RelayChoice::default(),
                 None,
+                None,
             ),
         };
-        stream
-            .send_serialized(RelaySignal::ProbeAcked)
-            .await
-            .at(Signalling)?;
-        match recv(&stream).await.at(Signalling)? {
+        relay.owner = Some(RelayClass::of_route([allocators].into_iter().chain(own)));
+        signals.send(RelaySignal::ProbeAcked).await.at(Signalling)?;
+        match signals.recv().await.at(Signalling)? {
             RelaySignal::ListenerReady => {}
             other => return Err(unexpected("ListenerReady", other)).at(Signalling),
         }
@@ -279,17 +270,10 @@ pub(crate) async fn open_relayed_path(
     }
 }
 
-async fn expect_permissions<S: ReliableOrderedStreamToTarget>(stream: &S) -> io::Result<()> {
-    match recv(stream).await? {
-        RelaySignal::PermissionsReady => Ok(()),
-        other => Err(unexpected("PermissionsReady", other)),
-    }
-}
-
 /// Dialer: allocates its own relay (stream transports first: its UDP is suspect), faces the
 /// allocator's relayed address, and tells the allocator where it is.
 async fn own_relay_facing<S: ReliableOrderedStreamToTarget>(
-    stream: &S,
+    signals: &Signals<'_, S>,
     config: &TurnRelayConfig,
     tls: Arc<rustls::ClientConfig>,
     peer_relayed: SocketAddr,
@@ -301,13 +285,15 @@ async fn own_relay_facing<S: ReliableOrderedStreamToTarget>(
     face_peer_relay(allocation, peer_relayed)
         .await
         .at(StageFailure::PermissionFailed)?;
-    stream
-        .send_serialized(RelaySignal::DialerRelayed {
+    signals
+        .send(RelaySignal::DialerRelayed {
             relayed: allocation.relayed_addr(),
+            relay: Some(RelayClass::of_priority(ranked.priority)),
         })
         .await
         .at(StageFailure::Signalling)?;
-    expect_permissions(stream)
+    signals
+        .expect_permissions()
         .await
         .at(StageFailure::Signalling)?;
     Ok(ranked)

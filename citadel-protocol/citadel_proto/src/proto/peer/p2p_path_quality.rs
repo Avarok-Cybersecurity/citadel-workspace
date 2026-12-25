@@ -27,6 +27,7 @@ impl RouteQuality {
         relay: RelayChoice {
             relay: None,
             samples: Vec::new(),
+            owner: None,
         },
         rtt: None,
     };
@@ -102,6 +103,12 @@ impl P2pPathCell {
     /// `None` off TURN, when the peer allocated, or when the server was given no name.
     pub fn relay(&self) -> Option<TurnRelayIdentity> {
         self.quality().state.lock().relay.relay.clone()
+    }
+
+    /// Whose relays the current TURN route crosses, as the ends that allocated them said; `None`
+    /// off TURN and when nobody spoke for them (`RelayChoice::owner`).
+    pub(crate) fn relay_owner(&self) -> Option<citadel_types::proto::RelayClass> {
+        self.quality().state.lock().relay.owner
     }
 
     /// How long each relay took to allocate in the race that chose the current TURN route: kept
