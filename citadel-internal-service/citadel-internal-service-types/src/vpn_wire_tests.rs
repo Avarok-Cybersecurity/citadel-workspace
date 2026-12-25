@@ -140,10 +140,12 @@ fn an_action_is_a_session_request_and_round_trips() {
 #[test]
 fn what_the_helper_could_not_put_back_round_trips() {
     for at in [
-        crate::vpn::VpnStuck::Settings,
+        crate::vpn::VpnStuck::Device,
         crate::vpn::VpnStuck::Route,
         crate::vpn::VpnStuck::Dns,
         crate::vpn::VpnStuck::Rules,
+        crate::vpn::VpnStuck::Journal,
+        crate::vpn::VpnStuck::Tool,
     ] {
         let support = VpnSupport::HelperRecoveryFailed { at };
         let json = serde_json::to_string(&support).unwrap();

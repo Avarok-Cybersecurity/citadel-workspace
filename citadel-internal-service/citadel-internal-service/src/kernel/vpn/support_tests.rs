@@ -58,12 +58,12 @@ fn a_hold_in_force_reads_as_blocked() {
 #[test]
 fn a_restore_that_could_not_finish_names_where_to_look() {
     for (at, page) in [
-        (Stuck::Device, VpnStuck::Settings),
-        (Stuck::Journal, VpnStuck::Settings),
-        (Stuck::Tool, VpnStuck::Settings),
+        (Stuck::Device, VpnStuck::Device),
         (Stuck::Route, VpnStuck::Route),
         (Stuck::Dns, VpnStuck::Dns),
         (Stuck::Rules, VpnStuck::Rules),
+        (Stuck::Journal, VpnStuck::Journal),
+        (Stuck::Tool, VpnStuck::Tool),
     ] {
         let reading = helper(HelperStatus::RecoveryFailed { at });
         assert_eq!(
