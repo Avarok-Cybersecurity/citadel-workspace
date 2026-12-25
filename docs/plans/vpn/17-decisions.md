@@ -107,6 +107,13 @@ bandwidth and the workspace's relay allowance.
 - B. Never.
 - C. Yes by default.
 
+**As built in this release.** The approved default, no, holds everywhere, and the client now
+enforces it. The admin's switch reaches self-hosted servers only, where the relays are the
+admin's own. On a hosted workspace it is not shown: the path policy cannot yet keep VPN on our
+relays and off Cloudflare's, which the host's terms require
+([08](08-relay-and-paths.md), section 8.3). That work is placed in phase 2, with networks
+without UDP.
+
 ## 9. Terms (blocks the release that turns the flag on)
 
 - **A. Platform terms version 5 in the same release,** covering: an exit can see where traffic

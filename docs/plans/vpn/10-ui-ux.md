@@ -70,10 +70,11 @@ already uses.
 | Changing server | Reconnecting… | "{server} stopped. Trying {next}." | Turn VPN off |
 | Blocked | Blocked | "Internet is blocked until the VPN reconnects." | Turn VPN off · Pause for 5 minutes |
 | Paused | Paused 4:12 | "VPN and blocking are paused." | Resume now |
-| Stopped by the server | Off | "{server} is no longer offered by {workspace}." | Choose another |
+| The server left the list | Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
+| Only a relay reaches the server | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
 
 **Every action has a request behind it, or it is not shown.**
@@ -160,10 +161,14 @@ One card in the existing card style.
   the whole admin policy.
 - Order: move up, move down. It is the last tie-break when choosing.
 - "Shown to": roles with *Use VPN*, with a link to roles.
-- "Allow VPN through Citadel relays when nothing else connects": switch, off, with the line "Uses
-  your plan's relay allowance."
-- On a hosted workspace the card opens with: "This workspace's own server cannot carry VPN
-  traffic. Add a server you run", and a link to the set-up guide.
+- On a self-hosted server: "Allow VPN through this workspace's relays when nothing else
+  connects", a switch, off, with the line "Uses this server's own relay and any TURN servers you
+  added."
+- On a hosted workspace that row is not shown: the switch would turn nothing on in this release
+  ([08](08-relay-and-paths.md), section 8.3). In its place, one sentence: "VPN traffic reaches
+  your servers directly, or through members who volunteer to relay. It does not use Citadel's
+  relays." The card still opens with: "This workspace's own server cannot carry VPN traffic. Add
+  a server you run", and a link to the set-up guide.
 - Empty state: one sentence and that link.
 
 ## 10.10 Desktop and phone

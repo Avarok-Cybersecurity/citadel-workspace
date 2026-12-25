@@ -100,9 +100,10 @@ identity key, and a digest of its offer.
 
 **Authentication.** The list is signed with the workspace server's identity key (ML-DSA-65, the key
 an agent already pins for its server), over: the workspace, a serial number that only rises, the
-issue time, an expiry, and the entries. Signing and verifying are one more purpose beside that key,
-in the identity crate where every other use of it lives; the pure check below is handed the
-verification and holds no key.
+issue time, an expiry, and the entries. The serial is kept in the server's store, so neither a
+restart nor a corrected clock can lower it. Signing and verifying are one more purpose beside
+that key, in the identity crate where every other use of it lives; the pure check below is handed
+the verification and holds no key.
 
 A client accepts a list only if all of these hold. The check is one pure function.
 
@@ -193,8 +194,11 @@ sequenceDiagram
 
 - The exit also refuses further packets with a reason, so a lost `Hello` cannot leave the client
   sending into nothing.
-- An admin removing a node from the advertised set sends every member a new list. A client using
-  that node is told "no longer offered by {workspace}" and chooses again.
+- The list names the advertised nodes that are connected and offering now. So a node leaves it
+  when an admin stops advertising it, when it turns its role off, and when it goes offline, and
+  every member is sent the new list. A client using that node is told "{server} is not available
+  right now", which is true of all three, and chooses again. A node that comes back is the node
+  the person already agreed to, not a new one.
 - A relay turning VPN relay off drops the tagged packets from that moment. The path fails over as
   any failed relay does today.
 
