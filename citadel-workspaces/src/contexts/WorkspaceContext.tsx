@@ -13,6 +13,8 @@ export interface WorkspaceState {
     description?: string;
     /** Raw `Vec<u8>` from the wire. Decode it; do not read properties off it. */
     metadata?: WorkspaceMetadataBytes;
+    /** The names the server answers to, its canonical one first (`Workspace.accepted_domains`); empty for a server with no identity. */
+    acceptedDomains: string[];
   };
   currentUser?: {
     id: string;

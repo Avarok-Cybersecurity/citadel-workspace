@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::UdpSocket;
+use wtransport::endpoint::IncomingSessionFuture;
+use wtransport::quinn;
 
 /// Test values: a keep-alive well inside the idle timeout.
 const TIMINGS: WebTransportTimings = WebTransportTimings {
@@ -92,16 +94,28 @@ pub async fn edge_before(
 }
 
 /// A WebTransport endpoint that echoes each session's stream bytes and datagrams.
+///
+/// It accepts on its own QUIC endpoint, as the SDK's listeners do (native_wt_endpoint.rs), so
+/// the loop ends when the endpoint closes. wtransport's `Endpoint::accept` panics then instead,
+/// and a runtime shutting down closes it while the loop can still be polled: the suite's panic
+/// hook exited a test that had passed (Windows CI, 2026-12-24).
 async fn echo(identity: wtransport::Identity) -> Result<SocketAddr, Box<dyn Error>> {
+    let loopback = SocketAddr::from(([127, 0, 0, 1], 0));
     let config = wtransport::ServerConfig::builder()
-        .with_bind_address(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .with_bind_address(loopback)
         .with_identity(identity)
         .build();
-    let endpoint = wtransport::Endpoint::server(config)?;
+    // The SDK turns on wtransport's "quinn" feature, which re-exports the QUIC crate it uses.
+    let endpoint = quinn::Endpoint::new(
+        config.quic_endpoint_config().clone(),
+        Some(config.quic_config().clone()),
+        std::net::UdpSocket::bind(loopback)?,
+        Arc::new(quinn::TokioRuntime),
+    )?;
     let addr = endpoint.local_addr()?;
     drop(tokio::spawn(async move {
-        loop {
-            let incoming = endpoint.accept().await;
+        while let Some(incoming) = endpoint.accept().await {
+            let incoming = IncomingSessionFuture::with_quic_incoming(incoming);
             drop(tokio::spawn(async move {
                 let Ok(request) = incoming.await else { return };
                 let Ok(connection) = request.accept().await else {

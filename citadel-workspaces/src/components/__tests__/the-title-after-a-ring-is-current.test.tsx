@@ -35,7 +35,7 @@ const ringingIn: CallState = {
 
 function Tab({ call }: { call: CallState | null }): JSX.Element {
   const base: WorkspaceState = useWorkspace().state;
-  const state: WorkspaceState = { ...base, workspace: { id: 'w', name: 'Tidewater' } };
+  const state: WorkspaceState = { ...base, workspace: { id: 'w', name: 'Tidewater', acceptedDomains: [] } };
   useRingingHandOff(OWN_CID, call);
   return <WorkspaceContext.Provider value={{ state }}><DocumentTitle /></WorkspaceContext.Provider>;
 }

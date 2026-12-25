@@ -5,13 +5,24 @@
  *
  * A push carries one signed notice (v2: a member's wake, or a mailbox catch-up) and nothing else.
  * Inside the push service's P-256 layer it is sealed, as bytes, to this device's ML-KEM-768 wake
- * key, which only this worker holds. The page is handed the notice only once it opens with that
- * key AND a server this browser registered with signed it for one of this browser's devices and
- * it has not expired (wake-anchors.js). Anything else (another key, altered, unsigned, forged,
- * another device's, expired) hands the page no notice and shows none of its text. It still shows the generic notification: WebKit revokes the subscription of a worker
- * whose push shows nothing (`userVisibleOnly`), which would end push on iOS for good. Every push
- * shows the same generic notification, one at a time under one tag, which a newer push updates. Clicking it opens or focuses the app and hands the opened notice to the
- * page, which runs the wake path (src/lib/push/wake.ts) and fetches what is waiting.
+ * key, which only this worker holds. A notice is believed only once it opens with that key AND a
+ * server this browser registered with signed it for one of this browser's devices and it has not
+ * expired (wake-anchors.js). Anything else (another key, altered, unsigned, forged, another
+ * device's, expired) shows the generic notification and hands the page nothing. It is still
+ * shown: WebKit revokes the subscription of a worker whose push shows nothing (`userVisibleOnly`),
+ * which would end push on iOS for good.
+ *
+ * What a verified notice shows is the recipient's own display rules for its account, kept on this
+ * browser (wake-display.js, the core the notification designer previews with): at most the
+ * sender, the kind and the account, never message text. Catch-ups share one notification, which
+ * a newer one updates; a member's wakes one per sender. Persistent and Call wakes stay until
+ * dismissed and mark the app's icon.
+ *
+ * Clicking a member's wake opens its account at the wake link (`/?account=&server=&open=wake:`,
+ * the account link the agent's notices use), in an open app window if there is one: the page keeps
+ * the link and resolves it through that account's session alone. Clicking anything else opens or
+ * focuses the app and hands it the verified notice, if any, for the wake path
+ * (src/lib/push/wake.ts), which fetches what is waiting.
  *
  * The page hands over each server's wake key for the device it registered (`{type:
  * CitadelWakeAnchors.TRUST_MESSAGE}`, or FORGET_MESSAGE when it unregisters) with a MessagePort;
@@ -31,21 +42,11 @@
 (function installPushHandlers(scope) {
   'use strict';
 
-  scope.importScripts('/wake-seal/wake-seal.js', '/wake-seal/device-wake-key.js', '/wake-seal/wake-anchors.js');
+  scope.importScripts('/wake-seal/wake-seal.js', '/wake-seal/device-wake-key.js', '/wake-seal/wake-anchors.js', '/wake-seal/wake-display.js');
 
-  var TITLE = 'Citadel Workspaces';
-  /** True of every wake: a message or an invitation, which the push does not say (nor may it). */
-  var BODY = 'Something new is waiting';
-  /**
-   * One notification at a time: a newer push replaces the older one instead of stacking. Since the
-   * agent holds each message to a signed-out member in the server's mailbox (0.15.24), every held
-   * message is a push (owner, 2026-12-14): three messages update one notification, not three. The
-   * push names no conversation, sender or account (the notice is a mailbox cursor), so the one
-   * scope a tag can have without the push saying more is this device.
-   */
-  var TAG = 'citadel-wake';
-  /** The replacing notification alerts again: a newer message is news, not a duplicate. */
-  var RENOTIFY = true;
+  var Display = scope.CitadelWakeDisplay;
+  /** Rules that could not be read: not a rule set, so the generic notification (wake-display.js). */
+  var UNREADABLE = Object.freeze({});
   /** src/lib/push/wake.ts and push-browser.ts read these; the worker's test holds them equal. */
   var WAKE_MESSAGE = 'citadel-push-wake';
   var WAKE_KEY_MESSAGE = 'citadel-wake-key';
@@ -80,6 +81,7 @@
   });
 
   var anchors = scope.CitadelWakeAnchors.indexedDbStore(scope.indexedDB);
+  var displayRules = Display.indexedDbStore(scope.indexedDB);
 
   function toBase64url(bytes) {
     var binary = '';
@@ -87,29 +89,47 @@
     return scope.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
-  /** The verified notice as base64url; rejects for a push that is not a notice signed for this browser. */
+  /** The verified notice, `{bytes, fields}`; rejects for a push that is not a notice signed for this browser. */
   function openedNotice(data) {
     var sealed = data ? new Uint8Array(data.arrayBuffer()) : new Uint8Array(0);
     return Promise.all([wakeKey.open(sealed), seal(), anchors.all()]).then(function (got) {
-      var notice = scope.CitadelWakeAnchors.verify(got[1], got[2], got[0], Date.now());
-      if (notice === null) {
+      var opened = scope.CitadelWakeAnchors.verify(got[1], got[2], got[0], Date.now());
+      if (opened === null) {
         var unverified = new Error('the notice is not signed for this browser by a server it registered with');
         unverified.code = 'unverified';
         throw unverified;
       }
-      return toBase64url(notice);
+      return opened;
     });
   }
 
-  function showWake(notice) {
-    return scope.registration.showNotification(TITLE, {
-      body: BODY,
-      tag: TAG,
-      renotify: RENOTIFY,
+  function rulesFor(fields) {
+    return displayRules.get(fields.server, fields.account).catch(function (error) {
+      scope.console.warn('[push] the display rules could not be read; shown generically: ' + ((error && error.message) || error));
+      return UNREADABLE;
+    });
+  }
+
+  /** What a click on a member's wake opens: its account, at its link. Null for anything else. */
+  function wakeLink(fields) {
+    if (!fields || Display.KINDS.indexOf(fields.kind) === -1) return null;
+    return { account: fields.account, server: fields.server, token: fields.token };
+  }
+
+  function showWake(opened, rules) {
+    var fields = opened === null ? null : opened.fields;
+    var shown = Display.render(fields, rules);
+    var data = { notice: opened === null ? null : toBase64url(opened.bytes), open: wakeLink(fields) };
+    var badge = shown.badge && scope.navigator && scope.navigator.setAppBadge ? scope.navigator.setAppBadge() : null;
+    return Promise.all([scope.registration.showNotification(shown.title, {
+      body: shown.body,
+      tag: shown.tag,
+      renotify: shown.renotify,
+      requireInteraction: shown.requireInteraction,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      data: { notice: notice },
-    });
+      data: data,
+    }), badge && badge.catch(function () { return null; })]);
   }
 
   function sameOrigin(client) {
@@ -159,9 +179,14 @@
     });
   }
 
-  function openApp(notice) {
+  function appWindow() {
     return scope.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
-      var app = windows.filter(sameOrigin)[0];
+      return windows.filter(sameOrigin)[0] || null;
+    });
+  }
+
+  function openApp(notice) {
+    return appWindow().then(function (app) {
       if (app) {
         app.postMessage({ type: WAKE_MESSAGE, notice: notice });
         return app.focus();
@@ -171,17 +196,29 @@
     });
   }
 
+  function openWake(link) {
+    var url = '/?' + new scope.URLSearchParams({ account: link.account, server: link.server, open: 'wake:' + link.token }).toString();
+    return appWindow().then(function (app) {
+      if (app && typeof app.navigate === 'function') return app.navigate(url).then(function (moved) { return (moved || app).focus(); });
+      return scope.clients.openWindow(url);
+    });
+  }
+
   scope.addEventListener('push', function (event) {
-    event.waitUntil(openedNotice(event.data).then(showWake, function (error) {
+    event.waitUntil(openedNotice(event.data).then(function (opened) {
+      return rulesFor(opened.fields).then(function (rules) { return showWake(opened, rules); });
+    }, function (error) {
       scope.console.warn('[push] a push that is not a notice signed for this device; shown without a notice: ' + ((error && (error.code || error.message)) || error));
-      return showWake(null);
+      return showWake(null, null);
     }));
   });
 
   scope.addEventListener('notificationclick', function (event) {
     event.notification.close();
-    var data = event.notification.data;
-    event.waitUntil(openApp(data && typeof data.notice === 'string' ? data.notice : null));
+    var data = event.notification.data || {};
+    var cleared = scope.navigator && scope.navigator.clearAppBadge ? scope.navigator.clearAppBadge().catch(function () { return null; }) : null;
+    var opening = data.open ? openWake(data.open) : openApp(typeof data.notice === 'string' ? data.notice : null);
+    event.waitUntil(Promise.all([opening, cleared]));
   });
 
   scope.addEventListener('pushsubscriptionchange', function (event) {

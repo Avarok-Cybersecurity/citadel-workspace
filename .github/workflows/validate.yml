@@ -1534,6 +1534,11 @@ jobs:
       - name: The agent's TLS mode matches every proxy that fronts it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-tls-matches-its-proxies.mjs
+      - name: Every smoke reaches the agent's loopback over post-quantum TLS
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The agent admits X25519MLKEM768 alone; a curl handshake fails against a healthy agent.
+        # 0.15.37's package smokes still used curl, and only Deploy runs them (run 51663135980).
+        run: node --test scripts/lib/loopback-tls-clients.test.mjs && node scripts/check-loopback-handshakes-are-post-quantum.mjs
       - name: The shipped agent verifies every server's certificate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-shipped-agent-verifies-server-certificates.mjs

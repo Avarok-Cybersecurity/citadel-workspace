@@ -164,3 +164,4 @@ export type { WorkspaceTurnRefusal } from './generated/WorkspaceTurnRefusal.js';
 export type { WorkspaceTurnLimits } from './generated/WorkspaceTurnLimits.js';
 export type { WebTransportRoute } from './generated/WebTransportRoute.js';
 export type { WebTransportTrust } from './generated/WebTransportTrust.js';
+export type { WakeKind } from './generated/WakeKind.js';
