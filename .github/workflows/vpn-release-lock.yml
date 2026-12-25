@@ -1,0 +1,26 @@
+# TEMPORARY, deleted with citadel-workspace-internal-service/tests/netns/tolerate.mjs.
+#
+# validate.yml runs the same check and refuses the merge queue and master, but it does not run when
+# a draft is marked ready. This does, so the pull request says at once why it cannot go in.
+name: VPN release lock
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpn-release-lock-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lock:
+    name: The full-tunnel test has no known failures left
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-vpn-full-tunnel-is-proved.mjs

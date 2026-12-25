@@ -833,6 +833,11 @@ jobs:
         # A server built without `vpn` lets its members' VPN cross no path at all, not even a direct
         # one, so an agent with it would be refused by our own servers. Read from the build files.
         run: node --test scripts/lib/vpn-builds-agree.test.mjs && node scripts/check-vpn-builds-agree.mjs
+      - name: The VPN is not released with known failures
+        # Refuses the queue, master and a pull request into master that is not a draft while
+        # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/vpn-full-tunnel-is-proved.test.mjs citadel-workspace-internal-service/tests/netns/tolerate.test.mjs && node scripts/check-vpn-full-tunnel-is-proved.mjs
       - name: The terms' effective date is not a placeholder
         # The merge queue only: a branch may carry approved terms whose date is pinned at the
         # version-move step, and its PR checks stay green, but master never receives the placeholder.

@@ -214,6 +214,7 @@ there is judged as sampled and named.
 | `check-ui-mounts-serve-cdoc.mjs` | Every file the Citadel Docs runtime and the Calendar load, and every local file the dev UI's build config reaches, is inside a directory the dev UI container mounts. |
 | `check-validation-aggregate-is-complete.mjs` | The "Validation passed" job must depend on every other job in validate.yml, and must run even when one of them fails. |
 | `check-vpn-builds-agree.mjs` | The three builds agree on `vpn`: where the shipped agent's release build turns it on, the hosted server's and the server image's do too. |
+| `check-vpn-full-tunnel-is-proved.mjs` | TEMPORARY, deleted with tests/netns/tolerate.mjs, which says how. |
 | `check-vpn-ui-bundle-on.mjs` | The UI built with the VPN flag on holds the VPN section (docs/plans/vpn/09-build-flag.md §9.4). |
 | `check-vpn-ui-bundle.mjs` | The UI half of the `vpn` build flag (docs/plans/vpn/09-build-flag.md §9.3, §9.4). |
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |
