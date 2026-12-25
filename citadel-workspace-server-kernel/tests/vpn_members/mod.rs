@@ -174,3 +174,33 @@ pub(crate) async fn list_naming(
         }
     }
 }
+
+/// The count of the first `Hello` after `seen` whose carrying a VPN list is `with_list`.
+pub(crate) async fn until_list(
+    lane: &NegotiationLane<StackedRatchet>,
+    mut seen: u64,
+    with_list: bool,
+) -> Result<u64, NetworkError> {
+    loop {
+        let (count, hello) = lane.peer_hello_after(seen).await?;
+        seen = count;
+        if hello.body(SettingId::VPN).is_some() == with_list {
+            return Ok(seen);
+        }
+    }
+}
+
+/// The admin gives `user` the workspace role `role`.
+pub(crate) async fn set_role(
+    tx: &mut PeerChannelSendHalf<StackedRatchet>,
+    rx: &mut PeerChannelRecvHalf<StackedRatchet>,
+    user: &str,
+    role: &str,
+) -> Result<(), NetworkError> {
+    let request = WorkspaceProtocolRequest::UpdateMemberRole {
+        user_id: user.to_string(),
+        role: role.to_string(),
+        metadata: None,
+    };
+    ask(tx, rx, request, |_| Some(())).await
+}

@@ -14,6 +14,7 @@ use citadel_sdk::prelude::*;
 use citadel_sdk::vpn::citadel_vpn::{accept_list, VpnHelloBody};
 use citadel_user::account_signing_key::AccountSigningKey;
 use citadel_user::device_cert::RevocationList;
+use citadel_workspace_types::roles::{GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use citadel_workspace_types::workspace_vpn::{VpnAdvertisePolicy, WorkspaceVpnRequest as Req};
 use common::production_server::{
     identity_key_of, sign_in_dir, start_native_server_with_identity, test_identity_toml,
@@ -120,5 +121,52 @@ async fn a_member_is_a_vpn_server_only_when_its_own_hello_says_so_and_members_ge
     tokio::time::timeout(WITHIN, done_rx)
         .await
         .expect("the member verified the list in time")
+        .expect("sent");
+}
+
+/// A member whose role loses `UseVpn` is sent a `Hello` without the list, and one with it again
+/// when the role gives it back. Control: drop the reissue from `process_entry` → the member
+/// never hears the list withdrawn and the test times out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_who_loses_use_vpn_is_sent_no_list_and_one_who_regains_it_is_sent_it() {
+    citadel_logging::setup_log();
+    const ADMIN: &str = common::test_user!("olive5v");
+    const MEMBER: &str = common::test_user!("mia5v");
+    let identity = test_identity_toml(&sign_in_dir());
+    let addr =
+        start_native_server_with_identity("allow_first_connect_admin = true\n", &identity).await;
+    let (seen_tx, mut seen_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+    member(
+        addr,
+        ADMIN,
+        hello(VpnRoles::OFF, None),
+        move |_conn, _lane, mut tx, mut rx| async move {
+            member(
+                addr,
+                MEMBER,
+                hello(VpnRoles::OFF, None),
+                move |_conn, lane, tx, rx| async move {
+                    let _open = (tx, rx);
+                    let mut seen = 0;
+                    for with_list in [true, false, true] {
+                        seen = until_list(&lane, seen, with_list).await?;
+                        let _ = seen_tx.send(with_list);
+                    }
+                    stay().await
+                },
+            );
+            for (heard, role) in [(true, GUEST_ROLE_ID), (false, MEMBER_ROLE_ID)] {
+                assert_eq!(seen_rx.recv().await, Some(heard));
+                set_role(&mut tx, &mut rx, MEMBER, role).await?;
+            }
+            assert_eq!(seen_rx.recv().await, Some(true));
+            let _ = done_tx.send(());
+            stay().await
+        },
+    );
+    tokio::time::timeout(WITHIN, done_rx)
+        .await
+        .expect("the list followed the role")
         .expect("sent");
 }

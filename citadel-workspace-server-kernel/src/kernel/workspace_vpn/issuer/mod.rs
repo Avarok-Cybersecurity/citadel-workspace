@@ -224,6 +224,7 @@ async fn watch<R: Ratchet + Send + Sync + 'static>(
 
 mod schedule;
 use schedule::{issue_soon, refresh_due, start_reissuing};
+pub use schedule::{may_change_use_vpn, reissue_soon};
 
 mod reads;
 use reads::{fingerprints, uses_vpn};

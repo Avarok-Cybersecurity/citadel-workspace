@@ -5,10 +5,31 @@ use super::{issue_logged, REISSUE_EVERY};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::workspace_vpn::advertise::reissue_due;
 use citadel_sdk::prelude::Ratchet;
+use citadel_workspace_types::WorkspaceProtocolRequest;
 
 /// How long a change waits for others before one list carries them all: a flapping server is
 /// signed for and sent once per window, its last state winning.
 const COALESCE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether `command` can change who holds `UseVpn`: a member's role, a member's removal or
+/// addition, or a role's permissions or existence.
+pub fn may_change_use_vpn(command: &WorkspaceProtocolRequest) -> bool {
+    use citadel_workspace_types::roles_protocol::RolesRequest;
+    use WorkspaceProtocolRequest as Request;
+    matches!(
+        command,
+        Request::AddMember { .. }
+            | Request::UpdateMemberRole { .. }
+            | Request::RemoveMember { .. }
+            | Request::Roles(RolesRequest::Update { .. } | RolesRequest::Delete { .. })
+    )
+}
+
+/// Sends every lane a fresh list once [`COALESCE`] has passed: each member's `UseVpn` is read
+/// again at that issue.
+pub fn reissue_soon<R: Ratchet + Send + Sync + 'static>(kernel: &AsyncWorkspaceServerKernel<R>) {
+    issue_soon(kernel);
+}
 
 /// Whether the list is old enough to send again. Checked whenever a member connects or speaks,
 /// so a host whose timers do not fire while it sleeps still refreshes the list on what does
