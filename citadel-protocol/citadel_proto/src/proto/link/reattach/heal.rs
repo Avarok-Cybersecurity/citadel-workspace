@@ -113,6 +113,10 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
     while let Some(at) = due {
         let answered = carried.take().map(|unanswered| unanswered.outcome);
         // A resume sent ahead and refused `SchemeMismatch` goes on as v2 at once (`no_key_yet`).
+        // One whose answer could not be read does not: the server may have refused it, never
+        // seen it, or resumed it by v3, and a server holding the session's resume key refuses v2
+        // as a downgrade, which ends the session. That failure waits out the backoff and the next
+        // attempt resumes by v3 (the server keeps a refusal readable: `write_last_frame`).
         let no_key = matches!(answered, Some(Ok(ReattachRefusal::SchemeMismatch)));
         let outcome = if let (Some(outcome), false) = (answered, no_key) {
             outcome.map(Attempt::RefusedUnsealed)
