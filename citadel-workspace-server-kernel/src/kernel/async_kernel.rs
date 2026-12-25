@@ -669,11 +669,12 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         &self.vpn_advertiser
     }
 
-    /// The node's VPN relay (`NodeBuilder::vpn_relay`), whose VPN class the workspace admin's
-    /// "Allow VPN through Citadel relays" sets. Before the node is built.
+    /// The node's VPN switch (`NodeBuilder::vpn_policy`), which the workspace admin's "Allow VPN
+    /// through Citadel relays" sets: it shapes the path policy clients are sent. Before the node
+    /// is built.
     #[cfg(feature = "vpn")]
-    pub fn set_vpn_relay(&self, relay: citadel_sdk::prelude::ServerVpnRelay) {
-        self.vpn_advertiser.set_relay(relay);
+    pub fn set_vpn_policy(&self, policy: citadel_sdk::prelude::ServerVpnPolicy) {
+        self.vpn_advertiser.set_policy(policy);
     }
 
     /// Set by the server bootstrap: the host's relay-credential minter, or none, in which case
