@@ -30,6 +30,9 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     admit: impl FnOnce(&mut Connection<R>) -> bool,
 ) -> bool {
     let roles = crate::kernel::negotiation::session_roles(&this.server_connection_map, cid);
+    // The server's current policy, never the one the dropped link signed in under: it alone
+    // decides whether VPN traffic may ride our relays (kernel/datagram_pair_io).
+    let server_policy = connected.path_policy.clone();
     let (sink, stream, handle, server_hello) = match crate::kernel::sign_in::open(connected, roles)
     {
         Ok(opened) => opened,
@@ -49,6 +52,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.client_server_remote = remote.clone();
                 conn.sign_in.handle = handle;
                 conn.hellos.server_link(server_hello);
+                conn.server_policy = server_policy;
                 conn.link = LinkState::Up;
                 conn.heal.installed();
                 conn.subscribers.clone()

@@ -30,8 +30,9 @@ where every class's paths are decided (section 8.3).
   before the bit existed reads as off; a test holds a record from the current release to prove it.
 - It appears as the `RELAY` bit in the node's `Hello` ([03](03-roles-and-capabilities.md)), so
   other nodes know before they try.
-- The workspace server has the same bit in its configuration. **On the hosted server it is fixed
-  off** by the deploy profile, and a test asserts it: its host's terms forbid VPN service.
+- The workspace server's own relay makes the same check. Its bit is the admin's choice of section
+  8.3, not a second switch. **On the hosted server it is fixed off,** whatever was chosen, and a
+  test asserts it on every run: its host's terms forbid VPN service.
 - VPN relay can only be on while Volunteer Mode is on. Turning Volunteer Mode off turns both off.
 
 ## 8.3 What the existing relay system already gives VPN traffic
@@ -51,15 +52,61 @@ where every class's paths are decided (section 8.3).
 
 VPN adds to that system exactly:
 
-1. **The tag as a traffic class.** `Vpn` joins Control, Msg, File and Media in the class set. The
-   server's path policy can then say which kinds of path may carry it, as it does for the others.
-   Shipped policy: direct and volunteer paths, yes; the hosted server's own relay and Cloudflare's
-   relay, never; our own relays, TURN and the WebTransport edge relay alike, off unless the admin
-   allows it (decision 8).
+1. **The tag as a traffic class.** `Vpn` joins Control, Msg, File and Media in the class set, and
+   the server's path policy says which kinds of path may carry it, as it does for the others.
 2. **The check** of section 8.1.
 3. **One more thing the candidate filter looks at**: a relay whose `Hello` lacks the `RELAY` bit
    is not tried first for a connection carrying VPN traffic. Without this the design is still
    correct, because the drop and the existing fail-over handle it; with it, nobody waits.
+
+### Which paths carry VPN
+
+Computed in one place, from whether the server is hosted and what the admin chose. No
+configuration file names the class, and a class an operator denies outright stays denied. A
+server built without the feature places the class nowhere: it does not vouch for VPN, and the
+client's check then closes every path under it.
+
+| Kind of path | Carries VPN |
+|---|---|
+| Direct | always |
+| Through a volunteer | always, where that volunteer's own switch is on (8.2) |
+| A TURN relay | when the admin allows it, and only on a relay known to be ours |
+| The workspace server's own relay | self-hosted: when the admin allows it. Hosted: never |
+| A datagram pair on our edge | when the admin allows it: it follows the TURN rule, and is ours by construction |
+
+- **The admin's switch** (decision 8) is one choice: VPN may cross the relays this workspace
+  provides, when nothing else connects. On a self-hosted server those are its own relay and the
+  TURN servers its admins added. On a hosted workspace they are Citadel's own TURN hosts, any
+  TURN server the workspace's admins ranked ahead of them, and the edge's pairs; what crosses
+  Citadel's counts against the plan's relay allowance. The hosted server's own relay is its
+  host's, and never among them.
+- **The client enforces it, where a VPN datagram is sent:** the class gate of the path the
+  channel is on, read for every packet as the budget is. A TURN relay reads nothing, so that
+  check is the only one there is. A refusal is typed and ends the pipeline with a reason;
+  nothing is sent only to be dropped.
+- **The relay matters, not only the kind.** One TURN rule covers relays of every owner, and on a
+  hosted workspace Cloudflare's is among them, whose terms forbid VPN. So a TURN route carries
+  VPN only when the rule has the class and every relay on the route is known to be ours:
+  - "ours" is the line the path ranking already draws from a relay's rank: Citadel's hosts, and
+    a server the workspace's own admins ranked ahead of them. Cloudflare's, and a server ranked
+    after, are a third party's. A self-hosted server has no relays of ours to rank against, so
+    it ranks all its own as its own;
+  - the end that allocated a relay knows its rank, and says which side of the line it is on
+    when it offers the route, in the signalling that exists, behind a version gate;
+  - everything else is closed: a third party's relay, a relay the other end did not speak for,
+    an older end that says nothing. The refusal tells the two apart: the rule is closed, or
+    this relay may not carry it.
+- **A route that fell to a third party's relay is made again on ours.** The TURN stage takes our
+  relays first and Cloudflare's only when ours fail. Where a connection that wants VPN ends up
+  on Cloudflare's, its heal loop makes the route again on a relay of ours: beside the old one,
+  moving only once the new one stands, with a growing wait between tries. It stops once the
+  route is ours, or once nothing on the connection wants VPN. Like every move that is not
+  forced, it waits for a call. Until it succeeds VPN is closed on that connection, and the page
+  says so. This is the one move between two TURN relays, and it exists for this case alone.
+
+An earlier draft of this section spoke as if the policy could tell Cloudflare's relay from ours.
+It cannot: the policy names kinds of path, so the route has to say whose relay it is on. The
+owner decided on 2026-12-25 that this is built in this release rather than later.
 
 ## 8.4 "Unlimited" quotas
 
@@ -76,9 +123,9 @@ existing limits, applied to the tagged class:
 - The limits record gains the VPN class's pair beside the ordinary pair. The token bucket, the
   per-peer shares and the "over cap: drop, never queue" rule are the ones that exist.
 - The Volunteer → Network tab shows both pairs. "Unlimited" is a choice in the field, not a blank.
-- **Hosted accounting.** Nothing VPN crosses the hosted server, so no hosted quota moves. If an
-  admin allows VPN on our TURN relays, those bytes are TURN bytes: reported, capped per member per
-  hour and counted against the plan's relay allowance exactly as today, with no new field.
+- **Hosted accounting.** Nothing VPN crosses the hosted server, so no quota of its own moves.
+  Where an admin allows VPN on our relays, those bytes are TURN bytes and pair bytes: reported,
+  capped and counted against the plan's relay allowance exactly as today, with no new field.
 - **Tiers.** So a Free workspace can use VPN with its own exit at no cost to us, and the relay
   allowance decisions already made (an included amount per plan, overage billed on paid plans,
   unlimited only as an explicit grant) stand untouched.

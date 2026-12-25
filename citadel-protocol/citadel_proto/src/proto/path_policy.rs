@@ -40,6 +40,7 @@ mod tests {
             web_endpoint: None,
             server_id: None,
             resumption: None,
+            listeners: None,
         };
         let bytes = current.serialize_to_vector().unwrap();
         let read = DoConnectFinalStatusPacket::deserialize_from_vector(&bytes).unwrap();

@@ -205,6 +205,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
 
                 NodeRequest::AbortLink(request) => ctx.abort_link(request),
 
+                #[cfg(not(target_family = "wasm"))]
+                NodeRequest::AttachDatagramPair(request) => {
+                    if let Err(err) = session_manager.attach_datagram_pair(request, ticket_id) {
+                        send_error(&to_kernel_tx, ticket_id, request_cid, err)?;
+                    }
+                }
+
                 NodeRequest::GetActiveSessions => {
                     ctx.get_active_sessions(ticket_id, request_cid)?
                 }

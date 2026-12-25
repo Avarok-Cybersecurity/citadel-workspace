@@ -13,6 +13,7 @@ use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
 
+use common::child::spawn;
 use common::killing::{self, Killing, KillingJournal};
 
 use common::*;

@@ -121,6 +121,11 @@ pub(crate) mod native_wt_endpoint;
 mod native_wt_split_settings_tests;
 #[cfg(not(target_family = "wasm"))]
 pub mod net;
+#[cfg(not(target_family = "wasm"))]
+pub mod pair_seat;
+// The SDK's own pair relay, for its tests and the SDK's integration tests; never shipped.
+#[cfg(all(any(test, feature = "localhost-testing"), not(target_family = "wasm")))]
+pub mod pair_test_relay;
 pub(crate) mod platform_ops;
 pub(crate) mod route_race;
 #[cfg(all(test, not(target_family = "wasm")))]
@@ -130,6 +135,7 @@ pub(crate) mod rtc_candidates;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod rtc_candidates_tests;
 pub(crate) mod server_endpoint_store;
+pub(crate) mod server_listener_store;
 pub(crate) mod session_datagram_probe;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod stream_conformance;

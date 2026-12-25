@@ -1091,6 +1091,7 @@ jobs:
       - core
       - citadel_sdk
       - browser_stores
+      - browser_wt_datagrams
       - citadel_sdk_release
       - coverage
       - docker

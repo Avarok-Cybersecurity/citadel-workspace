@@ -38,10 +38,10 @@ describe('the VPN servers card', () => {
     await waitFor((): void => expect(saved.at(-1)?.advertised).toEqual([LISBON.cid, FRANKFURT.cid]));
   });
 
-  it('Citadel relays stay off unless an admin turns them on', async () => {
+  it("the workspace's relays stay off unless an admin turns them on", async () => {
     const { api, saved } = fakeServer({ policy: { advertised: [], allow_citadel_relays: false }, candidates: [FRANKFURT], hosted: false });
     show(api);
-    const relays: HTMLElement = await screen.findByRole('switch', { name: 'Allow VPN through Citadel relays when nothing else connects' });
+    const relays: HTMLElement = await screen.findByRole('switch', { name: "Allow VPN through this workspace's relays when nothing else connects" });
     expect(relays).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(relays);
     await waitFor((): void => expect(saved).toEqual([{ advertised: [], allow_citadel_relays: true }]));
@@ -53,5 +53,27 @@ describe('the VPN servers card', () => {
     expect(await screen.findByText('No VPN servers have joined this workspace yet.')).toBeInTheDocument();
     expect(screen.getByTestId('vpn-advertise-hosted')).toHaveTextContent("This workspace's own server cannot carry VPN traffic.");
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("a hosted workspace's switch is Citadel's relays, against the plan's allowance, and saves the same field", async () => {
+    const { api, saved } = fakeServer({ policy: { advertised: [], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: true });
+    show(api);
+    const relays: HTMLElement = await screen.findByRole('switch', { name: "Allow VPN through Citadel's relays when nothing else connects" });
+    expect(relays).toBeChecked();
+    expect(relays).toBeEnabled();
+    expect(relays).toHaveAccessibleDescription("Counts against your plan's relay allowance. Cloudflare's relay never carries VPN.");
+    expect(screen.queryByText(/does not use Citadel's relays/)).toBeNull();
+    fireEvent.click(relays);
+    await waitFor((): void => expect(saved).toEqual([{ advertised: [], allow_citadel_relays: false }]));
+  });
+
+  it('self-hosted, the relay switch names its own relay and TURN servers, shows the saved value and saves the whole policy', async () => {
+    const { api, saved } = fakeServer({ policy: { advertised: [FRANKFURT.cid], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: false });
+    show(api);
+    const relays: HTMLElement = await screen.findByRole('switch', { name: "Allow VPN through this workspace's relays when nothing else connects" });
+    expect(relays).toBeChecked();
+    expect(relays).toHaveAccessibleDescription("Uses this server's own relay and any TURN servers you added.");
+    fireEvent.click(relays);
+    await waitFor((): void => expect(saved).toEqual([{ advertised: [FRANKFURT.cid], allow_citadel_relays: false }]));
   });
 });

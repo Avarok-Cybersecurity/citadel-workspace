@@ -15,7 +15,7 @@
 
 #[cfg(not(target_family = "wasm"))]
 use crate::error::FirewallError;
-use async_ip::IpAddressInfo;
+pub use async_ip::IpAddressInfo;
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};

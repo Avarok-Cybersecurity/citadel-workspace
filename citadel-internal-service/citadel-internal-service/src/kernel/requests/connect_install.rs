@@ -68,6 +68,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let request_id = credentials.connect_request_id;
     let cid = conn_success.cid;
     let resumes_under = conn_success.server_id;
+    let server_policy = conn_success.path_policy.clone();
     // Says no roles: a new session's are those its account chose, given once read.
     let (sink, stream, handle, server_hello) = match pq_sign_in::open(conn_success, VpnRoles::OFF) {
         Ok(opened) => opened,
@@ -185,6 +186,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
     connection_struct.resumes_under = resumes_under;
+    connection_struct.server_policy = server_policy;
     {
         let mut map = this.server_connection_map.write();
         map.insert(cid, connection_struct);

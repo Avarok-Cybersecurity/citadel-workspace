@@ -62,6 +62,8 @@ pub fn policy() -> LinkPolicy {
             sample_every: Duration::from_secs(30),
             probe_timeout: Duration::from_secs(5),
             during_call: citadel_link::DuringCall::Wait,
+            max_hold_down: Duration::from_secs(2 * 3600),
+            hold_reset_after: Duration::from_secs(3600),
         },
         seal_deadline: Duration::from_secs(10),
         probe_interval: None,

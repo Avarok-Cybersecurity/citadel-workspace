@@ -40,6 +40,16 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         }
     }
 
+    /// One round trip of this client session over whatever carries it now; `None` when it was
+    /// not answered within `timeout`, or could not be sent.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) async fn round_trip(&self, timeout: Duration) -> Option<Duration> {
+        match self.send_probe().ok()?.outcome(timeout).await {
+            ServerProbeOutcome::Ok(rtt) => Some(rtt),
+            ServerProbeOutcome::Timeout | ServerProbeOutcome::Error(_) => None,
+        }
+    }
+
     fn send_probe(&self) -> Result<crate::proto::server_probe::PendingProbe, NetworkError> {
         let session_cid = self.session_cid.get().unwrap_or(0);
         if self.is_server || !self.state.is_connected() {

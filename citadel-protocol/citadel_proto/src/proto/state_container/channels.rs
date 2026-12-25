@@ -58,7 +58,8 @@ impl<R: Ratchet> StateContainerInner<R> {
         false
     }
 
-    // Requirements: A TCP/reliable ordered conn channel must already be setup in order for the connection to continue
+    /// Requires the connection and its endpoint container. A relayed connection has no `sender`
+    /// (its reliable frames ride the server), yet may carry datagrams over our relay's pair.
     pub fn insert_udp_channel(
         &mut self,
         target_cid: u64,
@@ -67,69 +68,57 @@ impl<R: Ratchet> StateContainerInner<R> {
         to_udp_stream: OutboundUdpSender,
         stopper_tx: citadel_io::tokio::sync::oneshot::Sender<()>,
     ) -> Option<UdpChannel<R>> {
-        if let Some(p2p_container) = self.active_virtual_connections.get_mut(&target_cid) {
-            if let Some((sender, _)) = p2p_container.sender.as_mut() {
-                *sender = Some(to_udp_stream.clone());
-                if let Some(p2p_endpoint_container) = p2p_container.endpoint_container.as_mut() {
-                    let (to_channel, rx) = unbounded();
-                    // Build disconnect token from the vconn's p2p_connection_id
-                    let disconnect_token = match v_conn {
-                        VirtualConnectionType::LocalGroupPeer { session_cid, .. } => {
-                            Some(DisconnectToken {
-                                cid: session_cid,
-                                connection_id: p2p_container.p2p_connection_id,
-                            })
-                        }
-                        _ => None,
-                    };
-                    let current = CurrentUdpChannel::new();
-                    #[allow(unused_mut)]
-                    let mut udp_channel = UdpChannel::new(
-                        to_udp_stream,
-                        rx,
-                        target_cid,
-                        v_conn,
-                        ticket,
-                        p2p_container.is_active.clone(),
-                        self.node_remote.clone(),
-                        disconnect_token,
-                        current.flag(),
-                    );
-                    // Replacing the slot drops the previous channel's container, which lowers
-                    // that channel's `current` flag.
-                    #[cfg(feature = "vpn")]
-                    let (to_vpn, vpn_rx) = unbounded();
-                    #[cfg(feature = "vpn")]
-                    udp_channel.attach_vpn(vpn_rx);
-                    p2p_endpoint_container.to_unordered_local_channel =
-                        Some(UnorderedChannelContainer {
-                            to_channel,
-                            #[cfg(feature = "vpn")]
-                            to_vpn,
-                            stopper_tx,
-                            _current: current,
-                        });
-                    // data can now be forwarded
-                    Some(udp_channel)
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
+        let p2p_container = self.active_virtual_connections.get_mut(&target_cid)?;
+        if let Some((sender, _)) = p2p_container.sender.as_mut() {
+            *sender = Some(to_udp_stream.clone());
         }
+        let p2p_endpoint_container = p2p_container.endpoint_container.as_mut()?;
+        let (to_channel, rx) = unbounded();
+        // Build disconnect token from the vconn's p2p_connection_id
+        let disconnect_token = match v_conn {
+            VirtualConnectionType::LocalGroupPeer { session_cid, .. } => Some(DisconnectToken {
+                cid: session_cid,
+                connection_id: p2p_container.p2p_connection_id,
+            }),
+            _ => None,
+        };
+        let current = CurrentUdpChannel::new();
+        #[allow(unused_mut)]
+        let mut udp_channel = UdpChannel::new(
+            to_udp_stream,
+            rx,
+            target_cid,
+            v_conn,
+            ticket,
+            p2p_container.is_active.clone(),
+            self.node_remote.clone(),
+            disconnect_token,
+            current.flag(),
+        );
+        // Replacing the slot drops the previous channel's container, which lowers
+        // that channel's `current` flag.
+        #[cfg(feature = "vpn")]
+        let (to_vpn, vpn_rx) = unbounded();
+        #[cfg(feature = "vpn")]
+        udp_channel.attach_vpn(vpn_rx);
+        p2p_endpoint_container.to_unordered_local_channel = Some(UnorderedChannelContainer {
+            to_channel,
+            #[cfg(feature = "vpn")]
+            to_vpn,
+            stopper_tx,
+            _current: current,
+        });
+        // data can now be forwarded
+        Some(udp_channel)
     }
 
     pub fn remove_udp_channel(&mut self, target_cid: u64) {
         if let Some(p2p_container) = self.active_virtual_connections.get_mut(&target_cid) {
-            if let Some((sender, _)) = p2p_container.sender.as_mut() {
-                if let Some(p2p_endpoint_container) = p2p_container.endpoint_container.as_mut() {
-                    if let Some(channel) = p2p_endpoint_container.to_unordered_local_channel.take()
-                    {
-                        let _ = channel.stopper_tx.send(());
-                    }
+            if let Some(p2p_endpoint_container) = p2p_container.endpoint_container.as_mut() {
+                if let Some(channel) = p2p_endpoint_container.to_unordered_local_channel.take() {
+                    let _ = channel.stopper_tx.send(());
+                }
+                if let Some((sender, _)) = p2p_container.sender.as_mut() {
                     *sender = None;
                 }
             }
@@ -230,5 +219,13 @@ impl<R: Ratchet> StateContainerInner<R> {
             self.tcp_loaded_status = Some(tx);
         }
         rx
+    }
+    /// A call holds the route of one of the session's peer connections (`family_upgrade`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn a_call_holds_a_route(&self) -> bool {
+        self.active_virtual_connections
+            .values()
+            .filter_map(|vconn| vconn.endpoint_container.as_ref())
+            .any(|channel| channel.p2p_path.release_slot().is_held())
     }
 }

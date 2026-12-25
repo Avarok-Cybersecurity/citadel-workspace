@@ -26,6 +26,9 @@ pub fn test_stun_servers_toml() -> String {
     format!("stun_servers = [{}]", quoted.join(", "))
 }
 
+/// `kernel.toml`'s required `[advertise]`, off: a loopback test server has nothing to advertise.
+pub const TEST_ADVERTISE_TOML: &str = "[advertise]\nenabled = false";
+
 /// `kernel.toml`'s required `[path_policy]`: every path for every class, in the shipped order.
 /// A table, so it goes after every top-level key.
 pub fn test_path_policy_toml() -> String {
@@ -209,13 +212,14 @@ async fn start_native_server_on(
     );
     // The shipped `[documents]` limits, after `extra_toml`: a table takes every key after it.
     let config: ServerConfig = toml::from_str(&format!(
-        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         test_stun_servers_toml(),
         shipped_mailbox_toml(),
         shipped_ended_pairs_toml(),
         shipped_wake_toml(),
         crate::documents_test_utils::shipped_documents_section(),
         test_path_policy_toml(),
+        TEST_ADVERTISE_TOML,
         identity
     ))
     .expect("config");

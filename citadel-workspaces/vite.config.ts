@@ -18,7 +18,7 @@ import { defaultThemeColor, firstPaintHtml } from "./src/build/first-paint-html"
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
 import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
-import { VPN_FLAG_ENV, vpnFlag } from "./scripts/vpn-flag.mjs";
+import { VPN_FLAG_ENV, vpnFlag } from "./src/build/vpn-flag.mjs";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { PRECACHE_MANIFEST_FILE, precacheManifest } from "./src/build/precache-manifest";
 import { createRequire } from "node:module";

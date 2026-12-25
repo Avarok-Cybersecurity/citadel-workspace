@@ -3,12 +3,13 @@
  * never a dead control. Null when it can be used. Pure.
  *
  * "Allow…" and "Update" ask the agent to prepare its helper (`VpnAct` PrepareHelper), after which
- * the system shows its own prompt. Owed terms need no action: the terms gate is already up.
+ * the system shows its own prompt; so does Try again after VPN support could not put something back.
+ * Owed terms need no action: the terms gate is already up.
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
-import { BLOCKED_COPY } from './copy';
+import { BLOCKED_COPY, STUCK_COPY, STUCK_RESTART } from './copy';
 
-export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update';
+export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update' | 'retry-helper';
 
 export interface Blocked {
   sentence: string;
@@ -32,9 +33,14 @@ const blocked = (sentence: string, action: BlockedAction | null = null, more: st
 export function whyBlocked({ support, offeredCount, workspace, managesNetwork, refusal }: AvailabilityInput): Blocked | null {
   if (support === 'NoDevice') return blocked(BLOCKED_COPY.noDevice, 'get-app');
   if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper, 'allow');
-  if (typeof support === 'object') return blocked(BLOCKED_COPY.helperOutdated, 'update');
+  if (support === 'HelperInUse' || refusal === 'HelperInUse') return blocked(BLOCKED_COPY.helperInUse);
+  if (typeof support === 'object') {
+    return 'HelperRecoveryFailed' in support ? blocked(STUCK_COPY[support.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.helperOutdated, 'update');
+  }
   if (refusal === 'TermsNotAccepted') return blocked(BLOCKED_COPY.terms);
-  if (typeof refusal === 'object' && refusal !== null) return blocked(BLOCKED_COPY.onElsewhere);
+  if (typeof refusal === 'object' && refusal !== null) {
+    return 'HelperRecoveryFailed' in refusal ? blocked(STUCK_COPY[refusal.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.onElsewhere);
+  }
   if (offeredCount === 0) {
     return managesNetwork
       ? blocked(BLOCKED_COPY.notOffered(workspace), 'open-network', BLOCKED_COPY.notOfferedAdmin)

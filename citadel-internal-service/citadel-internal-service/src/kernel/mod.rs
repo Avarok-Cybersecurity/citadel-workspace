@@ -93,6 +93,9 @@ pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
 pub mod citadel_relays;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod datagram_pair_io;
+pub mod datagram_pairs;
 pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
@@ -243,6 +246,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
     /// set `WebTransportUpgrade::Measure`; `None` asks nothing and dials nothing.
     pub(crate) web_transport: Option<Arc<web_transport::WebTransportStandby>>,
+    /// The agent's questions for datagram pair seats, whose answers no window ever sees
+    /// (kernel/datagram_pairs); `None` until the binary supplies the codec.
+    pub(crate) datagram_pairs: Option<Arc<datagram_pairs::DatagramPairs>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -331,6 +337,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             citadel_relays: self.citadel_relays.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
+            datagram_pairs: self.datagram_pairs.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -414,6 +421,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
                 topology::relay_ips::RELAY_IP_TIMING,
             )),
             web_transport: None,
+            datagram_pairs: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),
@@ -763,6 +771,8 @@ pub struct Connection<R: Ratchet> {
     pub(crate) handoff: reconnect::Handoff,
     /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
     pub(crate) hellos: negotiation::Hellos<R>,
+    /// The path policy the server sent at sign-in: whether VPN traffic may ride our relays.
+    pub(crate) server_policy: Option<citadel_sdk::prelude::PathPolicy>,
     /// The workspace's advertised VPN servers, as last accepted (kernel/vpn/advertised.rs).
     #[cfg(feature = "vpn")]
     pub(crate) vpn_list: Option<citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
@@ -869,6 +879,7 @@ impl<R: Ratchet> Connection<R> {
             handoff: reconnect::Handoff::default(),
             // A new session says no roles until its account's choice is read (volunteer::apply).
             hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
+            server_policy: None,
             #[cfg(feature = "vpn")]
             vpn_list: None,
         }

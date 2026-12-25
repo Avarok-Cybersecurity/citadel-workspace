@@ -1,7 +1,8 @@
 //! Sideways moves of a managed pair's live route between Direct and TURN, and between TURN and a
 //! route through a volunteer, both ways (topology P3b, VOLUNTEER-RELAY.md §2.7), carried out for
 //! the selection driver (`peer::p2p_select_driver`): a failed or drained path, a sustained floor
-//! breach, a volunteer measurably better than TURN, or a pin.
+//! breach, a volunteer measurably better than TURN, or a pin. A direct route on IPv4 also moves
+//! onto a direct route over IPv6, punched over IPv6 alone (`family_move`, plan 18.4).
 //!
 //! Make-before-break, on both ends together:
 //! 1. Either end's driver asks ([`MoveSlot::ask`]); both ends wait in one `net_select` on
@@ -28,10 +29,9 @@ use std::sync::Arc;
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
-use citadel_link::{PathStage, RouteId, TimedStage};
+use citadel_link::{RouteId, TimedStage};
 use citadel_types::proto::timing::P2P_STAGE_TIMEOUT;
 use citadel_types::proto::UdpMode;
-use serde::{Deserialize, Serialize};
 
 use super::attach::{attach_p2p_stream, Attach};
 use super::establisher::P2pEstablisher;
@@ -44,59 +44,12 @@ use crate::proto::peer::pair_role;
 use crate::proto::peer::route_move;
 use crate::proto::session::CitadelSession;
 
+#[path = "moves_agree.rs"]
+mod agreement;
 #[path = "moves_keep.rs"]
 mod keep;
 
-/// A path as the two ends name it to each other.
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Leg {
-    Direct,
-    Turn,
-    ServerRelay,
-    /// Only ever named between two ends at `PEER_RELAY_SINCE`: no other end is on it or asks
-    /// for it, so an older peer never reads this variant.
-    PeerRelay,
-}
-
-impl Leg {
-    pub(crate) fn of(path: P2pPath) -> Self {
-        match path {
-            P2pPath::Direct => Leg::Direct,
-            P2pPath::Turn => Leg::Turn,
-            P2pPath::ServerRelay => Leg::ServerRelay,
-            P2pPath::PeerRelay => Leg::PeerRelay,
-        }
-    }
-}
-
-/// What each end brings to a move.
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Terms {
-    /// Where this end's driver asked the route to go, if it asked.
-    pub(crate) to: Option<Leg>,
-    /// Where this end's route is.
-    pub(crate) on: Leg,
-}
-
-/// The move both ends make, computed alike on each: `leads` is whether this end leads the pair
-/// (`pair_role::leads`), so the two ends pass opposite values.
-pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<PathStage> {
-    if mine.on != theirs.on || mine.on == Leg::ServerRelay {
-        return None;
-    }
-    let to = match leads {
-        true => mine.to.or(theirs.to),
-        false => theirs.to.or(mine.to),
-    }?;
-    match (mine.on, to) {
-        (Leg::Turn, Leg::Direct) => Some(PathStage::Direct),
-        (Leg::Direct | Leg::PeerRelay, Leg::Turn) => Some(PathStage::Turn),
-        // The PeerRelay stage takes the route both ends hold through the volunteer, and confirms
-        // over it that each took it (`volunteer_route_take`): both attach it, or neither does.
-        (Leg::Turn, Leg::PeerRelay) => Some(PathStage::PeerRelay),
-        _ => None,
-    }
-}
+pub(crate) use agreement::{agree, Agreed, Leg, Terms};
 
 /// The settings a pair's moves run with, fixed for its connection.
 pub(crate) struct MoveSettings {
@@ -122,41 +75,48 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
                 return;
             }
             let mine = Terms {
-                to: cell.move_slot().take_ask().map(Leg::of),
+                to: Leg::named(cell.move_slot().take_ask(), names_hold(&cell)),
                 on: Leg::of(cell.get()),
             };
             let Ok(theirs) = steps.sync_exchange_payload(mine).await else {
                 return;
             };
-            let Some(stage) = agree(mine, theirs, leads) else {
+            let Some(agreed) = agree(mine, theirs, leads) else {
                 log::info!(target: "citadel", "No move for the route to peer {}: {mine:?} / {theirs:?}", ctx.peer_cid);
                 continue;
             };
             if steps.sync().await.is_err() {
                 return;
             }
-            let left = move_once(&establisher, stage, mine.on, &settings).await;
+            let left = move_once(&establisher, agreed, mine.on, &settings).await;
             let moved = left.is_some();
             let Ok(peer_moved) = steps.sync_exchange_payload(moved).await else {
                 return;
             };
             settle(&establisher, left, moved, peer_moved, mine.on, &settings);
             if moved && peer_moved {
-                keep::drop_standby_on(ctx, stage);
+                keep::drop_standby_on(ctx, agreed.stage);
             }
         }
     };
     citadel_io::tokio::select! {
         _ = moving => {}
         _ = keep::release_when_idle(establisher.ctx.clone()) => {}
+        _ = super::family_move::carry(establisher.ctx.clone()) => {}
     }
     std::future::pending().await
 }
 
-/// Opens `stage` and moves the route onto it; the route it left, when it moved.
+/// Whether this end tells the other it holds IPv6: only an end at `PEER_IPV6_MOVE_SINCE` reads it.
+fn names_hold(cell: &crate::proto::peer::p2p_path::P2pPathCell) -> bool {
+    let ipv6 = cell.move_slot().ipv6();
+    ipv6.both_read() && ipv6.ipv6_held()
+}
+
+/// Opens the agreed stage and moves the route onto it; the route it left, when it moved.
 async fn move_once<R: Ratchet, T: PlatformOps>(
     establisher: &P2pEstablisher<R, T>,
-    stage: PathStage,
+    Agreed { stage, families }: Agreed,
     from: Leg,
     settings: &MoveSettings,
 ) -> Option<DirectP2PRemote> {
@@ -167,7 +127,7 @@ async fn move_once<R: Ratchet, T: PlatformOps>(
         timeout: P2P_STAGE_TIMEOUT,
     };
     let opened = citadel_io::tokio::select! {
-        opened = establisher.open_stage(timed, Instant::now()) => opened,
+        opened = establisher.open_stage(timed, Instant::now(), families.of_pair(ctx.cell.move_slot().ipv6())) => opened,
         _ = keep::leaves(ctx.cell.clone(), from) => {
             log::info!(target: "citadel", "The route to peer {} left {from:?} during a move; abandoned", ctx.peer_cid);
             return None;
@@ -227,13 +187,17 @@ fn settle<R: Ratchet, T: PlatformOps>(
 /// The path a leg names, for a P2P leg.
 fn from_path(leg: Leg) -> Option<P2pPath> {
     match leg {
-        Leg::Direct => Some(P2pPath::Direct),
+        Leg::Direct | Leg::DirectIpv6 | Leg::DirectIpv4 => Some(P2pPath::Direct),
         Leg::Turn => Some(P2pPath::Turn),
         Leg::PeerRelay => Some(P2pPath::PeerRelay),
-        Leg::ServerRelay => None,
+        Leg::ServerRelay | Leg::HoldsIpv6 => None,
     }
 }
 
 #[cfg(test)]
 #[path = "moves_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "moves_agree_tests.rs"]
+mod agree_tests;

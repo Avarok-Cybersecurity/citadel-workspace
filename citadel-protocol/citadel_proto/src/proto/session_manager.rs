@@ -953,6 +953,19 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 let peer_only_connect_mode =
                     ConnectProtocol::P2P(T::server_identity(&listener_underlying_proto));
 
+                // What the account's server last advertised, raced beside its address.
+                let kept_listeners = match &cnac {
+                    Some(cnac) => crate::proto::misc::server_listener_store::load(
+                        &account_manager,
+                        cnac.get_cid(),
+                    )
+                    .await
+                    .unwrap_or_else(|err| {
+                        log::warn!(target: "citadel", "{}: dialling its server's address alone: {err}", cnac.get_cid());
+                        Vec::new()
+                    }),
+                    None => Vec::new(),
+                };
                 // Immediately before the dial: the server's deadline starts at its accept, after
                 // this one. The password is hashed while the connection is dialled; neither is
                 // needed by the other until the connect stage.
@@ -968,6 +981,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                         default_client_config,
                         cert_verification,
                         peer_addr,
+                        &kept_listeners,
                         provisional_key.endpoint.clone(),
                         &self.local_rebinder(),
                         crate::proto::link::ipv6_head_start(self.link_mode()),

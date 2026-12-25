@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { isEnterCommit } from '@/lib/keyboard-commit';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { VPN_COPY } from '@/lib/vpn/copy';
 import { networkText, parseNetwork } from '@/lib/vpn/networks';
@@ -48,7 +49,7 @@ function Networks({ networks, saving, onChange }: { networks: readonly VpnNetwor
       <div className="flex gap-[8px]">
         <Input aria-label={VPN_COPY.networkLabel} aria-invalid={invalid} aria-describedby={invalid ? 'vpn-network-invalid' : undefined} value={draft} placeholder="10.0.0.0/8"
           className="h-[44px] md:h-[32px]" onChange={(e: React.ChangeEvent<HTMLInputElement>): void => setDraft(e.target.value)}
-          onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>): void => { if (e.key === 'Enter') add(); }} />
+          onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>): void => { if (isEnterCommit(e)) add(); }} />
         <Button type="button" variant="outline" className="h-[44px] md:h-[32px]" disabled={saving || draft.trim() === ''} onClick={add}>{VPN_COPY.addNetwork}</Button>
       </div>
       {invalid && <p id="vpn-network-invalid" className="text-xs text-destructive">{VPN_COPY.networkInvalid}</p>}

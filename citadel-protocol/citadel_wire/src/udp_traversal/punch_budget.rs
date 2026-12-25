@@ -1,7 +1,30 @@
 //! How long a hole punch may take, and how that time is split between its attempts.
 
 use crate::udp_traversal::udp_hole_puncher::MAX_RETRIES;
+use citadel_types::proto::Family;
 use std::time::Duration;
+
+/// Which families' sockets punch, and when.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PunchFamilies {
+    /// IPv6 at once; IPv4 after `ipv4_after` when an IPv6 socket punches beside it, else at once.
+    Both { ipv4_after: Duration },
+    /// This family alone: a pair moving its direct route onto it, or holding the other back
+    /// (plan 18.4). Nothing of this family to punch fails the attempt at once.
+    Only(Family),
+}
+
+impl PunchFamilies {
+    /// When a socket of `family` starts punching; `None`: it does not. `ipv6_tried`: an IPv6
+    /// socket with a candidate punches beside it.
+    pub fn start_after(self, family: Family, ipv6_tried: bool) -> Option<Duration> {
+        match (self, family) {
+            (PunchFamilies::Only(only), _) if only != family => None,
+            (PunchFamilies::Both { ipv4_after }, Family::V4) if ipv6_tried => Some(ipv4_after),
+            _ => Some(Duration::ZERO),
+        }
+    }
+}
 
 /// How long a hole punch may take: [`MAX_RETRIES`] attempts of [`PunchBudget::attempt`] each,
 /// with opening the control stream counted against the whole.
@@ -9,6 +32,8 @@ use std::time::Duration;
 pub struct PunchBudget {
     attempt: Duration,
     ipv6_head_start: Duration,
+    /// The one family that punches, when only one does ([`PunchBudget::only`]).
+    only: Option<Family>,
 }
 
 impl PunchBudget {
@@ -21,6 +46,16 @@ impl PunchBudget {
         Self {
             attempt,
             ipv6_head_start,
+            only: None,
+        }
+    }
+
+    /// The same budget, punching `family` alone (plan 18.4): a direct route moving onto IPv6
+    /// has nothing to gain from IPv4, and a pair holding IPv6 back punches IPv4 alone.
+    pub const fn only(self, family: Family) -> Self {
+        Self {
+            only: Some(family),
+            ..self
         }
     }
 
@@ -38,6 +73,15 @@ impl PunchBudget {
 
     pub fn ipv6_head_start(&self) -> Duration {
         self.ipv6_head_start
+    }
+
+    pub fn families(&self) -> PunchFamilies {
+        match self.only {
+            Some(family) => PunchFamilies::Only(family),
+            None => PunchFamilies::Both {
+                ipv4_after: self.ipv6_head_start,
+            },
+        }
     }
 
     pub fn total(&self) -> Duration {
@@ -64,6 +108,29 @@ mod tests {
             );
             assert_eq!(budget.total(), budget.attempt() * MAX_RETRIES as u32);
             assert!(budget.attempt() > Duration::ZERO, "stage {stage:?}");
+        }
+    }
+
+    /// A one-family budget keeps its time and names its family; an ordinary one punches both,
+    /// IPv4 after the head start.
+    #[test]
+    fn a_one_family_budget_punches_that_family_alone() {
+        use super::{Family, PunchFamilies};
+        let head_start = Duration::from_millis(250);
+        let budget = PunchBudget::within_stage(Duration::from_secs(30), head_start);
+        assert_eq!(
+            budget.families(),
+            PunchFamilies::Both {
+                ipv4_after: head_start
+            }
+        );
+        for family in [Family::V6, Family::V4] {
+            let only = budget.only(family);
+            assert_eq!(only.families(), PunchFamilies::Only(family));
+            assert_eq!(
+                (only.attempt(), only.total()),
+                (budget.attempt(), budget.total())
+            );
         }
     }
 }

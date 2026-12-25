@@ -89,8 +89,12 @@ pub const MINOR_VERSION: u8 = 12;
 // 0.15.36 shipped behind it.
 // 18 -> 19: a client-server connection runs the negotiation lane, so roles travel in `Hello` on
 // every connection (`C2S_NEGOTIATION_SINCE`).
+// 19 -> 20: a server's connect SUCCESS carries the listener addresses it advertises, so a client
+// races, heals onto and upgrades to its other address family (`LISTENER_ADVERT_SINCE`), and a
+// managed pair moves onto IPv6, back when it is worse, and off a relay to either
+// (`PEER_IPV6_MOVE_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
-pub const PATCH_VERSION: u8 = 19;
+pub const PATCH_VERSION: u8 = 20;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
 #[cfg(feature = "nat-lab")]
 pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
