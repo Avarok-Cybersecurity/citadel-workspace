@@ -67,9 +67,11 @@ Three rules keep "never blocked for ever" true:
 - **The helper does not exit over a failure.** It keeps listening, names what is stuck when the
   agent greets, refuses a new `Plan` until the old one is undone, and tries again.
 
-**Open:** the limit itself. The helper accepts up to a day; the value the agent sends is not
-settled. Ten minutes is proposed, with one line under the kill switch saying so, because a person
-whose Citadel has stopped should not have to guess when the internet returns.
+**The limit is ten minutes,** decided by the owner on 2026-12-24. The helper accepts up to a day,
+as a bound on what any agent may ask. The agent sends ten minutes: one named value in its VPN
+policy, required like the others. One line under the kill switch says so, and its number comes
+with the settings view, never written into the page, because a person whose Citadel has stopped
+should not have to guess when the internet returns.
 
 ## 12.4 Bounds
 
