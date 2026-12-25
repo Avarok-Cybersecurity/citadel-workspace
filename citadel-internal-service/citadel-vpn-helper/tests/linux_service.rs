@@ -117,6 +117,39 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     teardown();
 }
 
+/// A Plan that restores when its agent goes: asked to hold first, it blocks; without a word, it
+/// lets traffic out.
+#[test]
+#[ignore]
+fn an_agent_that_asks_first_leaves_a_block_behind_and_one_that_just_goes_does_not() {
+    setup();
+    let before = snapshot();
+    let _helper = start_helper(&this_binary_may_call());
+    let apply = plan(OnAgentGone::Restore);
+    let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
+    let up = |client: &mut HelperClient| {
+        let hold = Duration::from_secs(30);
+        client.apply(&apply.plan, apply.carriers.clone(), hold)
+    };
+    let device = up(&mut client).unwrap();
+    assert_eq!(client.hold().unwrap(), Duration::from_secs(30));
+    drop((client, device));
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(canary(), (0, 1), "asked first: it blocks");
+    HelperClient::stop_any_version(&socket(), WAIT).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(snapshot(), before, "turned off");
+
+    let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
+    let device = up(&mut client).unwrap();
+    assert_eq!(canary(), (0, 1), "up");
+    drop((client, device));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(canary().0 > 0, "gone without a word: let out");
+    assert_eq!(snapshot(), before);
+    teardown();
+}
+
 /// The negative control of the caller check (13.8): a program the callers file does not name is
 /// closed without a byte, however well it greets.
 #[test]

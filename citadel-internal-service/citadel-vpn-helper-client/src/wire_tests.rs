@@ -42,7 +42,13 @@ fn apply() -> Request {
 
 #[test]
 fn every_request_round_trips_and_trailing_bytes_are_refused() {
-    for request in [Request::Hello { protocol: 1 }, apply(), Request::Stop] {
+    let all = [
+        Request::Hello { protocol: 1 },
+        apply(),
+        Request::Stop,
+        Request::Hold,
+    ];
+    for request in all {
         let frame = encode(&request);
         let len = body_len(frame[..PREFIX].try_into().unwrap()).unwrap();
         assert_eq!(len, frame.len() - PREFIX);

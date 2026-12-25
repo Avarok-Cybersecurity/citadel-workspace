@@ -11,6 +11,9 @@ use crate::core::recovery::hold_left;
 use crate::engine::{Engine, Unrestored};
 use crate::ports::{JournalStore, Os};
 
+/// What every end of a block that nobody asked for says in the log.
+pub(crate) const OUTSIDE: &str = "traffic now leaves outside the VPN";
+
 impl<O: Os, J: JournalStore> Engine<O, J> {
     /// An agent's connection closed without a stop. Only a tunnel that was up and lost its agent
     /// starts the kill switch's clock; a connection that only greeted, asked for status or spoke
@@ -24,13 +27,27 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             return Ok(None);
         };
         match (up, gone) {
-            (true, OnAgentGone::Restore) => self.restore().map(|_| None),
+            (true, OnAgentGone::Restore) => {
+                self.restore()?;
+                log::warn!(target: "citadel", "VPN helper: the agent is gone: {OUTSIDE}");
+                Ok(None)
+            }
             (true, OnAgentGone::Hold) => {
                 self.hold(now)?;
                 Ok(Some(Duration::from_secs(u64::from(limit))))
             }
             (false, _) => Ok(self.hold_left(now)),
         }
+    }
+
+    /// The agent asks to block before it lets go, for a reason that is not its own end: held now,
+    /// whatever the Plan says of an agent that goes. A hold in force keeps its clock. `None` when
+    /// nothing is up.
+    pub fn hold_now(&mut self, now: u64) -> Result<Option<Duration>, Unrestored> {
+        if matches!(&self.journal, Some(j) if j.state == State::Up) {
+            self.hold(now)?;
+        }
+        Ok(self.hold_left(now))
     }
 
     /// Ends a hold whose time ran out. Returns what is left when it has not.
@@ -45,7 +62,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         };
         match hold_left(*since_unix, apply.hold_limit_secs, now) {
             Some(left) => Ok(Some(left)),
-            None => self.restore().map(|_| None),
+            None => {
+                self.restore()?;
+                log::warn!(target: "citadel", "VPN helper: the block's time is up: {OUTSIDE}");
+                Ok(None)
+            }
         }
     }
 

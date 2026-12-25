@@ -24,6 +24,10 @@ pub struct Service<O: Os, J: JournalStore> {
     last_try: u64,
 }
 
+fn secs(d: std::time::Duration) -> u32 {
+    u32::try_from(d.as_secs()).unwrap_or(u32::MAX)
+}
+
 impl<O: Os, J: JournalStore> Service<O, J> {
     /// Recovers once, first thing. A failure is kept and logged, never returned.
     pub fn start(engine: Engine<O, J>, retry_every: NonZeroU64, now: u64) -> Self {
@@ -70,9 +74,10 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 Ok(()) => Response::Stopped,
                 Err(r) => Response::Refused(r),
             }),
-            (Request::Hello { .. }, true) | (Request::Apply(_), false) => {
+            (Request::Hello { .. }, true) | (Request::Apply(_) | Request::Hold, false) => {
                 only(Response::Refused(Refusal::NotGreeted))
             }
+            (Request::Hold, true) => only(self.hold(now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {
                 Ok(up) => Answer {
                     response: Response::Applied { device: up.device },
@@ -103,10 +108,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             Some(at) => Response::RecoveryFailed { at },
             None => Response::Welcome {
                 protocol,
-                hold_left_secs: self
-                    .engine
-                    .hold_left(now)
-                    .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX)),
+                hold_left_secs: self.engine.hold_left(now).map(secs),
             },
         }
     }
@@ -121,6 +123,22 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             log::error!("VPN helper: stopping failed: {u}");
             Refusal::RecoveryFailed { at: u.at }
         })
+    }
+
+    fn hold(&mut self, now: u64) -> Response {
+        match self.engine.hold_now(now) {
+            Ok(Some(left)) => {
+                log::info!("VPN helper: asked to block for {}s", left.as_secs());
+                Response::Held {
+                    left_secs: secs(left),
+                }
+            }
+            Ok(None) => Response::Refused(Refusal::NothingToHold),
+            Err(u) => {
+                log::error!("VPN helper: blocking failed: {u}");
+                Response::Refused(Refusal::RecoveryFailed { at: u.at })
+            }
+        }
     }
 
     /// The agent's connection closed without a stop.

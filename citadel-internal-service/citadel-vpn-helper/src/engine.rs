@@ -13,6 +13,7 @@ use crate::core::journal::{Journal, State};
 use crate::core::recovery::{recovery, Recovery};
 use crate::core::route::{Gateways, Row};
 use crate::core::rules::Rules;
+use crate::engine_hold::OUTSIDE;
 pub use crate::engine_undo::Unrestored;
 use crate::ports::{JournalStore, Os};
 
@@ -79,7 +80,12 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             }
             Recovery::Restore => {
                 self.journal = loaded.ok().flatten();
-                self.restore().map(|_| None)
+                let let_out = matches!(&self.journal, Some(j) if matches!(j.state, State::Up | State::Holding { .. }));
+                self.restore()?;
+                if let_out {
+                    log::warn!(target: "citadel", "VPN helper: started after its agent went: {OUTSIDE}");
+                }
+                Ok(None)
             }
             Recovery::Hold(left) => {
                 self.journal = loaded.ok().flatten();
