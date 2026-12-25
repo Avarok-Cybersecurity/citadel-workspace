@@ -87,12 +87,20 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
 
     /// The person turned the VPN off.
     pub fn stop(&mut self) -> Result<(), Unrestored> {
+        self.off()
+    }
+
+    /// An "off", whatever began it: the journal says `Stopping` before the first undo, so a
+    /// restart that finds the undo unfinished restores too and never holds (12.3 rule 4). Not
+    /// being able to say so is logged and does not stop the undo: off is off.
+    pub(crate) fn off(&mut self) -> Result<(), Unrestored> {
         if self.journal.is_none() {
             return Ok(());
         }
         self.journal_mut().state = State::Stopping;
-        let saved = self.save().map_err(Unrestored::journal);
-        self.settle(saved)?;
+        if let Err(err) = self.save() {
+            log::error!(target: "citadel", "VPN helper: marking the journal stopping failed: {err}");
+        }
         self.restore()
     }
 

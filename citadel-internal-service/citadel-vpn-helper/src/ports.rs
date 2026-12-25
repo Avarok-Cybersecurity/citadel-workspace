@@ -41,6 +41,28 @@ pub trait Os {
     fn remove_rules(&mut self) -> io::Result<()>;
 }
 
+/// What an OS port returns when a tool could not be started at all (missing, not executable):
+/// it changed nothing, which a refusal by the tool does not promise.
+#[derive(Debug)]
+pub struct DidNotRun(pub String);
+
+impl std::fmt::Display for DidNotRun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} could not be started", self.0)
+    }
+}
+
+impl std::error::Error for DidNotRun {}
+
+pub fn did_not_run(what: &str, kind: io::ErrorKind) -> io::Error {
+    io::Error::new(kind, DidNotRun(what.to_owned()))
+}
+
+/// Whether `err` is a tool that could not be started.
+pub fn is_did_not_run(err: &io::Error) -> bool {
+    err.get_ref().is_some_and(|e| e.is::<DidNotRun>())
+}
+
 /// The journal's one file, replaced whole on every write.
 pub trait JournalStore {
     fn load(&mut self) -> io::Result<Option<Vec<u8>>>;

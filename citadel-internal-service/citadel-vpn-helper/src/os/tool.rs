@@ -54,7 +54,8 @@ impl Tool {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .spawn()?;
+            .spawn()
+            .map_err(|e| crate::ports::did_not_run(self.0, e.kind()))?;
         if let Some(text) = stdin {
             child
                 .stdin
@@ -124,6 +125,14 @@ mod tests {
             .or_accept(&["-c", &script], None, |text| {
                 macos_device_gone(&route, text)
             })
+    }
+
+    #[test]
+    fn a_tool_that_cannot_start_is_told_from_one_that_refused() {
+        let missing = Tool("/nonexistent/citadel-vpn-helper-tool").run(&[], None);
+        assert!(crate::ports::is_did_not_run(&missing.unwrap_err()));
+        let refused = fails_with("route: writing to routing socket: File exists");
+        assert!(!crate::ports::is_did_not_run(&refused.unwrap_err()));
     }
 
     #[test]
