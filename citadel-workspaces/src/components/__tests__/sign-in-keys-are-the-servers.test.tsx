@@ -167,6 +167,7 @@ describe('Settings -> Sign-in keys', () => {
     fireEvent.click(screen.getByTestId('regenerate-recovery-phrase'));
     fireEvent.click(await screen.findByTestId('step-up-cancel'));
     await new Promise<void>((r) => setTimeout(r, 20));
-    expect(h.w.agent.sent.length).toBe(sent);
+    // Only the question of which devices the account has, which needs no proof.
+    expect(h.w.agent.sent.slice(sent).map(([variant]) => variant)).toEqual(['GetDeviceStanding']);
   });
 });

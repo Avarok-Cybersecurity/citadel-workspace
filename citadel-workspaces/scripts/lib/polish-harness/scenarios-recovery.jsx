@@ -12,7 +12,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { RecoveryPhrasePanel } from '@/components/recovery/RecoveryPhrasePanel';
 import { RecoverAccountForm } from '@/components/recovery/RecoverAccountForm';
 import { RecoveryConsole } from '@/components/recovery/RecoveryConsole';
+import { NewPhraseRiskPanel } from '@/components/recovery/NewPhraseRiskPanel';
+import { AddingHeldAccount } from '@/components/devices/AddingHeldAccount';
+import { SignInWithDevice } from '@/components/devices/SignInWithDevice';
+import { DevicesSection } from '@/components/devices/DevicesSection';
 import { SignInKeysSection } from '@/components/passkey/SignInKeysSection';
+import { eventEmitter } from '@/lib/event-emitter';
+import { websocketService } from '@/lib/websocket-service';
 import { getDefaultSecuritySettings } from '@/lib/security-utils';
 import { setSelectedUser } from '@/lib/tab-context';
 import { recordPhraseCheck } from '@/lib/recovery/phrase-unchecked';
@@ -127,9 +133,20 @@ function Console({ view }) {
   );
 }
 
+/** The agent's answer that this is the account's only device, late enough for the question to be seen waiting. */
+/** @param {Record<string, unknown>} request */
+const onlyDevice = async (request) => {
+  const asked = /** @type {{ cid: bigint, request_id: string } | undefined} */ (request.GetDeviceStanding);
+  if (asked === undefined) return;
+  setTimeout(() => eventEmitter.emit('websocket-message', {
+    DeviceStanding: { cid: asked.cid, request_id: asked.request_id, role: 'Primary', identity_fingerprint: 'abcd', is_last_device: true, revocation_epoch: 0n },
+  }), 400);
+};
+
 function UncheckedPhraseSettings() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    websocketService.sendRequest = onlyDevice;
     void Promise.all([
       setSelectedUser({ selectedUsername: ACCOUNT.username, selectedCid: ACCOUNT.cid, selectedServerAddress: ACCOUNT.tenant }),
       recordPhraseCheck(ACCOUNT, false),
@@ -137,6 +154,18 @@ function UncheckedPhraseSettings() {
   }, []);
   return <Frame>{ready && <SignInKeysSection />}</Frame>;
 }
+
+const heldAccounts = async () => [{ cid: ACCOUNT.cid, username: ACCOUNT.username, server: ACCOUNT.tenant, fullName: '' }];
+
+const PHONE = { device_id_hex: 'bb', label: "Margaret's phone", fingerprint: 'ijkl-mnop-qrst-uvwx', certified_at_s: 1n, revoked: false };
+/** Two devices of the account, as the agent lists them; nothing here pairs. */
+const DEVICE_PORTS = /** @type {import('@/components/devices/pairing-ports').PairingPorts} */ (/** @type {unknown} */ ({
+  accountDevices: () => ({
+    standing: async () => ({ role: 'Primary', deviceIdHex: 'aa', identityFingerprint: 'abcd', isLastDevice: false }),
+    list: async () => ({ role: 'Primary', devices: [PHONE] }),
+    revoke: NEVER,
+  }),
+}));
 
 export const RECOVERY_SCENARIOS = {
   'recovery-phrase': Phrase,
@@ -146,5 +175,9 @@ export const RECOVERY_SCENARIOS = {
   'recovery-console-welcome': () => <Console view="welcome" />,
   'recovery-console-tasks': () => <Console view="tasks" />,
   'recovery-console-password': () => <Console view="password" />,
+  'new-phrase-risk-several': () => <Frame><NewPhraseRiskPanel risk="several" busy={false} onMake={NOOP} onCancel={NOOP} /></Frame>,
+  'new-phrase-risk-unsure': () => <Frame><NewPhraseRiskPanel risk="unsure" busy={false} onMake={NOOP} onCancel={NOOP} /></Frame>,
+  'held-account': () => <Frame><AddingHeldAccount accounts={heldAccounts} onBack={NOOP}><SignInWithDevice ports={DEVICE_PORTS} securitySettings={getDefaultSecuritySettings()} initialLabel="Chrome on Mac" onJoined={NOOP} onBack={NOOP} /></AddingHeldAccount></Frame>,
+  'remove-device': () => <Frame><DevicesSection ports={DEVICE_PORTS} cid={ACCOUNT.cid} /></Frame>,
   'settings-phrase-unchecked': UncheckedPhraseSettings,
 };
