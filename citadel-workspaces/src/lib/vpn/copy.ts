@@ -50,7 +50,7 @@ export const VPN_COPY = {
 
 /** What an offered server says it keeps (17-decisions.md #10). */
 export const RECORDS_COPY = {
-  counts: 'Keeps byte counts only',
+  counts: 'Keeps only how much data you use each day',
   connections: (days: number): string => `Keeps connection records for ${days} ${days === 1 ? 'day' : 'days'}`,
 } as const;
 
