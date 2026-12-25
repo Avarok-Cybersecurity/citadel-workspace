@@ -14,7 +14,7 @@ fn group(hierarchy: GroupHierarchyMode) -> MessageGroup {
             replay: None,
         },
         members: vec![1, 2],
-        pending: vec![3],
+        pending: vec![(3, Pending::INVITED)],
         tree: 0,
     }
     .into_group()
@@ -23,13 +23,13 @@ fn group(hierarchy: GroupHierarchyMode) -> MessageGroup {
 #[test]
 fn a_group_round_trips_through_its_persisted_form() {
     let original = group(GroupHierarchyMode::Flat);
-    let bytes = PersistedGroup::of(&original).serialize_to_vector().unwrap();
-    let back = PersistedGroup::deserialize_from_vector(&bytes).unwrap();
+    let bytes = encode(PersistedGroup::of(&original)).unwrap();
+    let back = decode(&bytes).unwrap();
     assert_eq!(back.options.id, 7);
     assert_eq!(back.options.group_type, GroupType::Private);
     assert_eq!(back.options.hierarchy, GroupHierarchyMode::Flat);
     assert_eq!(back.members, vec![1, 2]);
-    assert_eq!(back.pending, vec![3]);
+    assert_eq!(back.pending, vec![(3, Pending::INVITED)]);
 }
 
 #[test]

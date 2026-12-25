@@ -175,6 +175,7 @@ mod mail_is_released_once_its_login_is_confirmed;
 mod media_fixtures;
 mod media_transport_agreement;
 mod only_the_invited_and_the_approved_enter_a_group;
+mod only_the_owner_or_the_account_declines_an_entry;
 mod p2p_blackholed_direct_route_loses_nothing;
 mod p2p_class_gating;
 mod p2p_path_bytes;

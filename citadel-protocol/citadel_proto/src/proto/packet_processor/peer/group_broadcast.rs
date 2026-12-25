@@ -41,6 +41,7 @@ use crate::functional::*;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{GroupChannelCreated, GroupEvent};
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
+use crate::proto::peer::group_admission::Asked;
 use crate::proto::peer::group_cgka::GroupCgkaState;
 use crate::proto::peer::group_channel::GroupBroadcastPayload;
 use crate::proto::peer::group_watch::GroupWatch;
@@ -656,17 +657,8 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
             if session.is_server {
                 // if the group is auto-accept enabled, rebound a GroupBroadcast::AcceptMembershipResponse
                 let peer_layer = &session.hypernode_peer_layer;
-                let result = if peer_layer.message_group_exists(key).await {
-                    peer_layer
-                        .add_pending_peers_to_group(key, vec![session_cid])
-                        .await;
-                    peer_layer.request_join(session_cid, key).await
-                } else {
-                    None
-                };
-
-                match result {
-                    None => {
+                match peer_layer.request_join(session_cid, key).await {
+                    Asked::NoSuchGroup => {
                         // group does not exist. Send error packet
                         log::warn!(target: "citadel", "Group {key:?} does not exist");
                         let error = GroupBroadcast::GroupNonExists { key };
@@ -681,7 +673,7 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
                         Ok(PrimaryProcessorResult::ReplyToSender(return_packet))
                     }
 
-                    Some(true) => {
+                    Asked::Member => {
                         // user has been automatically added to the group via auto-accept.
                         let success =
                             GroupBroadcast::AcceptMembershipResponse { key, success: true };
@@ -696,7 +688,23 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
                         Ok(PrimaryProcessorResult::ReplyToSender(return_packet))
                     }
 
-                    Some(false) => {
+                    Asked::TooMany => {
+                        let refused = GroupBroadcast::RequestJoinPending {
+                            result: Err("Too many requests to join are waiting".to_string()),
+                            key,
+                        };
+                        let return_packet = packet_crafter::peer_cmd::craft_group_message_packet(
+                            sess_ratchet,
+                            &refused,
+                            ticket,
+                            C2S_IDENTITY_CID,
+                            timestamp,
+                            security_level,
+                        )?;
+                        Ok(PrimaryProcessorResult::ReplyToSender(return_packet))
+                    }
+
+                    Asked::Waiting => {
                         // auto-accept is not enabled. Relay signal to owner
                         let owner = return_if_none!(
                             peer_layer.group_owner(key).await,
@@ -707,7 +715,10 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
                             |peer_hr| {
                                 packet_crafter::peer_cmd::craft_group_message_packet(
                                     peer_hr,
-                                    &GroupBroadcast::RequestJoin { sender, key },
+                                    &GroupBroadcast::RequestJoin {
+                                        sender: session_cid,
+                                        key,
+                                    },
                                     ticket,
                                     C2S_IDENTITY_CID,
                                     timestamp,
@@ -774,9 +785,16 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
         ),
 
         GroupBroadcast::ListGroupsFor { cid: owner } => {
+            let contacts = owner != session_cid
+                && session
+                    .account_manager
+                    .get_persistence_handler()
+                    .hyperlan_peers_are_mutuals(session_cid, &[owner])
+                    .await?
+                    .contains(&true);
             let message_groups = session
                 .hypernode_peer_layer
-                .list_message_groups_for(owner)
+                .groups_shown_to(session_cid, owner, contacts)
                 .await;
             let signal = GroupBroadcast::ListResponse {
                 groups: message_groups,
@@ -1048,11 +1066,9 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
         GroupBroadcast::AcceptMembership { target, key } => {
             let success = session
                 .hypernode_peer_layer
-                .upgrade_peer_in_group(key, target)
+                .accept_into_group(key, session_cid, target)
                 .await;
-            if !success {
-                log::warn!(target: "citadel", "Unable to upgrade peer {target} for {key:?}");
-            } else {
+            if success {
                 // send broadcast to all group members
                 let entered = vec![target];
                 if !session
@@ -1073,7 +1089,6 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
                 {
                     log::warn!(target: "citadel", "Unable to broadcast member acceptance to group {key}");
                 }
-                log::trace!(target: "citadel", "Successfully upgraded {target} for {key:?}");
                 // The owner accepted someone else's join request: the answer below reaches only
                 // the owner, and the joiner publishes its KeyPackage on this answer, as an
                 // invitee does on its own. Without it the joiner is a member the server relays to
@@ -1113,28 +1128,27 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
 
         GroupBroadcast::DeclineMembership { target, key } => {
             if session.is_server {
-                let mut success = session
+                // The account hears of it only when its entry was taken out.
+                let success = session
                     .hypernode_peer_layer
-                    .remove_pending_peer_from_group(key, target)
-                    .await;
-
-                success = session
-                    .session_manager
-                    .route_packet_to(
-                        crate::proto::session_map::DeviceTarget::AllOf(target),
-                        |peer_hr| {
-                            packet_crafter::peer_cmd::craft_group_message_packet(
-                                peer_hr,
-                                &GroupBroadcast::DeclineMembership { target, key },
-                                ticket,
-                                C2S_IDENTITY_CID,
-                                timestamp,
-                                security_level,
-                            )
-                        },
-                    )
-                    .is_ok()
-                    && success;
+                    .decline_from_group(key, session_cid, target)
+                    .await
+                    && session
+                        .session_manager
+                        .route_packet_to(
+                            crate::proto::session_map::DeviceTarget::AllOf(target),
+                            |peer_hr| {
+                                packet_crafter::peer_cmd::craft_group_message_packet(
+                                    peer_hr,
+                                    &GroupBroadcast::DeclineMembership { target, key },
+                                    ticket,
+                                    C2S_IDENTITY_CID,
+                                    timestamp,
+                                    security_level,
+                                )
+                            },
+                        )
+                        .is_ok();
 
                 // tell the user who declined the membership
                 let signal = GroupBroadcast::DeclineMembershipResponse { key, success };
@@ -1300,7 +1314,7 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
                     .map_err(NetworkError::generic)?;
 
                 if !peers_okay.is_empty() {
-                    peer_layer.add_pending_peers_to_group(key, peers_okay).await;
+                    peer_layer.invite_to_group(key, peers_okay).await;
                     std::mem::drop(sess_mgr);
                 }
 
@@ -1423,13 +1437,17 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
             payload,
         } => {
             if session.is_server {
-                // Relay verbatim to the group's recorded owner; the relay never inspects
-                // `payload` (zero-trust).
+                // Relay a member's own KeyPackage to the group's recorded owner; the relay reads
+                // no more of `payload` than the account it names, which must be the sender's.
                 //
                 // A failed relay here is the whole of the join: the owner never sees the
                 // KeyPackage, never sends a Welcome, and the joiner waits until it republishes.
-                let Some(owner) = session.hypernode_peer_layer.group_owner(key).await else {
-                    log::warn!(target: "citadel", "Not relaying a KeyPackage for {key:?}: no such group");
+                let Some(owner) = session
+                    .hypernode_peer_layer
+                    .key_package_recipient(key, session_cid, (joiner_cid, &payload))
+                    .await
+                else {
+                    log::warn!(target: "citadel", "Not relaying a KeyPackage for {key:?} from {session_cid} for {joiner_cid}: only a member publishes one, and only its own");
                     return Ok(PrimaryProcessorResult::Void);
                 };
                 let relayed = session.session_manager.route_packet_to(

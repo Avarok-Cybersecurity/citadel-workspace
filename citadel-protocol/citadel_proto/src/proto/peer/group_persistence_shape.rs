@@ -1,14 +1,20 @@
 //! The bytes a [`PersistedGroup`] is stored as.
 //!
-//! A group row is `(options, members, pending, relay, tree, owner)`: the options' three original fields first,
-//! and the relay options (`ephemeral`, `limits`, `retention`) after `pending`. bincode has no field names, so
-//! the order is the format. Every field is required: a row without its relay options, or with
-//! caps that fail validation, is refused rather than read with defaults.
+//! A group row is `(options, members, pending, relay, tree, owner)`: the options' three
+//! original fields first, and the relay options (`ephemeral`, `limits`, `retention`) after
+//! `pending`. bincode has no field names, so the order is the format. How each pending account
+//! came to be waiting follows the row, one entry per pending account in the same order: a
+//! server from before that was recorded reads the row and leaves the rest, and a row it wrote
+//! reads here with every entry unrecorded. Every other field is required: a row without its
+//! relay options, or with caps that fail validation, is refused rather than read with defaults.
 
+use crate::proto::peer::group_admission::Pending;
 use crate::proto::peer::group_persistence::PersistedGroup;
 use citadel_types::proto::{
     GroupHierarchyMode, GroupMessageLimits, GroupType, MessageGroupOptions,
 };
+use citadel_user::misc::AccountError;
+use citadel_user::serialization::SyncIO;
 use serde::{Deserialize, Serialize};
 
 /// A group row.
@@ -20,6 +26,35 @@ pub(crate) struct StoredGroup {
     relay: StoredRelayOptions,
     tree: u64,
     owner: u64,
+}
+
+/// A group row and what follows it.
+#[derive(Serialize, Deserialize)]
+struct StoredGroupAndPending {
+    group: StoredGroup,
+    how: Vec<Pending>,
+}
+
+/// The bytes `group` is stored as.
+pub(crate) fn encode(group: PersistedGroup) -> Result<Vec<u8>, AccountError> {
+    let how = group.pending.iter().map(|(_, how)| *how).collect();
+    let group = group.into();
+    StoredGroupAndPending { group, how }.serialize_to_vector()
+}
+
+/// The group stored as `bytes`, by this server or an earlier one.
+pub(crate) fn decode(bytes: &[u8]) -> Result<PersistedGroup, AccountError> {
+    let mut group: PersistedGroup = StoredGroup::deserialize_from_vector(bytes)?.into();
+    // One entry per pending account, or none of them says whose it is.
+    let recorded = StoredGroupAndPending::deserialize_from_vector(bytes)
+        .ok()
+        .filter(|row| row.how.len() == group.pending.len());
+    if let Some(StoredGroupAndPending { how, .. }) = recorded {
+        for ((_, held), how) in group.pending.iter_mut().zip(how) {
+            *held = how;
+        }
+    }
+    Ok(group)
 }
 
 /// The option fields a row has always held, in their original order.
@@ -56,7 +91,7 @@ impl From<PersistedGroup> for StoredGroup {
                 hierarchy,
             },
             members: group.members,
-            pending: group.pending,
+            pending: group.pending.into_iter().map(|(cid, _)| cid).collect(),
             tree: group.tree,
             owner: group.owner,
             relay: StoredRelayOptions {
@@ -82,7 +117,11 @@ impl From<StoredGroup> for PersistedGroup {
                 replay: None,
             },
             members: row.members,
-            pending: row.pending,
+            pending: row
+                .pending
+                .into_iter()
+                .map(|cid| (cid, Pending::UNRECORDED))
+                .collect(),
             tree: row.tree,
             owner: row.owner,
         }
@@ -90,61 +129,5 @@ impl From<StoredGroup> for PersistedGroup {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use citadel_user::serialization::SyncIO;
-
-    /// A row without its relay options.
-    #[derive(Serialize, Deserialize)]
-    struct RowWithoutRelayOptions {
-        options: (GroupType, u128, GroupHierarchyMode),
-        members: Vec<u64>,
-        pending: Vec<u64>,
-    }
-
-    fn persisted(ephemeral: bool, limits: Option<GroupMessageLimits>) -> PersistedGroup {
-        PersistedGroup {
-            owner: 2,
-            options: MessageGroupOptions {
-                group_type: GroupType::Private,
-                id: 7,
-                hierarchy: GroupHierarchyMode::Flat,
-                ephemeral,
-                limits,
-                retention: Some(std::time::Duration::from_secs(7)),
-                replay: None,
-            },
-            members: vec![1, 2],
-            pending: vec![3],
-            tree: 4,
-        }
-    }
-
-    #[test]
-    fn a_row_without_its_relay_options_is_refused() {
-        let row = RowWithoutRelayOptions {
-            options: (GroupType::Private, 7, GroupHierarchyMode::Flat),
-            members: vec![1, 2],
-            pending: vec![3],
-        }
-        .serialize_to_vector()
-        .unwrap();
-        assert!(PersistedGroup::deserialize_from_vector(&row).is_err());
-    }
-
-    #[test]
-    fn the_relay_options_round_trip() {
-        let limits = GroupMessageLimits::new(64, 2).ok();
-        let bytes = persisted(true, limits).serialize_to_vector().unwrap();
-        let read = PersistedGroup::deserialize_from_vector(&bytes).unwrap();
-        assert!(read.options.ephemeral);
-        assert_eq!(read.options.limits, limits);
-        assert_eq!(
-            read.options.retention,
-            Some(std::time::Duration::from_secs(7))
-        );
-        assert_eq!((read.members, read.pending), (vec![1, 2], vec![3]));
-        assert_eq!(read.tree, 4);
-        assert_eq!(read.owner, 2);
-    }
-}
+#[path = "group_persistence_shape_tests.rs"]
+mod tests;
