@@ -85,7 +85,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         &self,
         stage: TimedStage,
         sync_time: Instant,
-        families: Families,
+        families: Option<Families>,
     ) -> Result<OpenedRoute, PathFailure> {
         let ctx = &self.ctx;
         let at = stage.stage;
@@ -96,6 +96,8 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         let local = binding.identity.digest();
         match at {
             PathStage::Direct => {
+                // No family to punch: ended at once, so a heal reaches the next stage unhindered.
+                let families = families.ok_or(failed(at, StageFailure::NatIncompatible))?;
                 let session = self.session(at)?;
                 let tls = tls_of(&session).ok_or(failed(at, StageFailure::Unsupported))?;
                 let direct = DirectStage {
