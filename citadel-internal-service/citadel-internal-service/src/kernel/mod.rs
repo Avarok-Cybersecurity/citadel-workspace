@@ -91,6 +91,7 @@ pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
 pub mod citadel_relays;
+pub mod datagram_pairs;
 pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
@@ -126,7 +127,6 @@ pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_handoff;
 pub mod web_transport;
-pub mod datagram_pairs;
 pub mod workspace_relays;
 pub(crate) use tick_updater::spawn_tick_updater;
 
