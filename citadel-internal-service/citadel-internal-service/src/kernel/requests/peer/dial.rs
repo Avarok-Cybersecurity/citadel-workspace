@@ -237,12 +237,15 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                     }
                     info!(target: "citadel", "[PeerConnect] peer {} connected over {:?} (upgrading: {})", peer_cid, path, upgrading);
                     let roles = negotiation::session_roles(&this.server_connection_map, cid);
-                    let hello = negotiation::open(
+                    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+                    let mut hello = negotiation::open(
                         &mut peer_connect_success.channel,
                         roles,
                         ChannelKind::Peer,
                     );
-                    // datagram pair: hand `hello`'s lane to citadel_sdk::datagram_pair::take here.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    this.take_datagram_pair(&peer_connect_success.channel, &mut hello)
+                        .await;
                     let (sink, stream) = peer_connect_success.channel.split();
                     let instance = sink.connection_id();
                     let mut path_route = None;

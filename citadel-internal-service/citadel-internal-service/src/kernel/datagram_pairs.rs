@@ -6,7 +6,7 @@
 use crate::kernel::server_link::SessionLink;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{Ratchet, WebTransportPathTrust};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -63,13 +63,16 @@ type Pending = HashMap<u64, (u64, oneshot::Sender<Option<PairSeatGrant>>)>;
 
 pub struct DatagramPairs {
     codec: Box<dyn DatagramPairCodec>,
+    /// The certificate every granted seat's edge must show.
+    pub(crate) seat_trust: WebTransportPathTrust,
     state: Mutex<(Pending, u64)>,
 }
 
 impl DatagramPairs {
-    pub fn new(codec: Box<dyn DatagramPairCodec>) -> Self {
+    pub fn new(codec: Box<dyn DatagramPairCodec>, seat_trust: WebTransportPathTrust) -> Self {
         Self {
             codec,
+            seat_trust,
             state: Mutex::default(),
         }
     }
@@ -123,9 +126,13 @@ impl DatagramPairs {
 
 impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// Reads every datagram pair answer off the sessions' links with `codec`, keeping each from
-    /// the windows, and lets the agent ask for seats.
-    pub fn with_datagram_pairs(mut self, codec: Box<dyn DatagramPairCodec>) -> Self {
-        self.datagram_pairs = Some(Arc::new(DatagramPairs::new(codec)));
+    /// the windows, and lets the agent ask for seats on edges showing `seat_trust`'s certificate.
+    pub fn with_datagram_pairs(
+        mut self,
+        codec: Box<dyn DatagramPairCodec>,
+        seat_trust: WebTransportPathTrust,
+    ) -> Self {
+        self.datagram_pairs = Some(Arc::new(DatagramPairs::new(codec, seat_trust)));
         self
     }
 }

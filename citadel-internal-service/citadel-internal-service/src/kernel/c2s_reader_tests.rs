@@ -136,7 +136,10 @@ fn the_reader_keeps_datagram_pair_answers_from_the_windows() {
         relays: None,
         citadel: None,
         web_transport: None,
-        pairs: Some(Arc::new(DatagramPairs::new(Box::new(Codec)))),
+        pairs: Some(Arc::new(DatagramPairs::new(
+            Box::new(Codec),
+            citadel_sdk::prelude::WebTransportPathTrust::WebPki,
+        ))),
         wakes: None,
     };
     assert!(!readers.pass_on(9, b"pair"));

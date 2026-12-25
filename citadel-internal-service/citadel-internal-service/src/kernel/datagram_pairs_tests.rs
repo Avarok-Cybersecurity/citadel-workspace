@@ -64,7 +64,10 @@ impl SessionLink for Arc<Server> {
 
 fn server(answer_as: u64) -> Arc<Server> {
     Arc::new(Server {
-        pairs: Arc::new(DatagramPairs::new(Box::new(Lines))),
+        pairs: Arc::new(DatagramPairs::new(
+            Box::new(Lines),
+            WebTransportPathTrust::WebPki,
+        )),
         answer_as,
         sent: Mutex::default(),
     })
@@ -89,7 +92,7 @@ async fn another_sessions_answer_does_not_resolve_this_sessions_question() {
 
 #[test]
 fn every_pair_answer_is_kept_from_the_windows_and_nothing_else_is() {
-    let pairs = DatagramPairs::new(Box::new(Lines));
+    let pairs = DatagramPairs::new(Box::new(Lines), WebTransportPathTrust::WebPki);
     assert!(
         !pairs.on_server_frame(1, b"answer 99 turn1"),
         "unasked, still kept"

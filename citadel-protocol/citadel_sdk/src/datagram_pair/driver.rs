@@ -2,7 +2,7 @@
 
 use super::{PairGrant, PairIo};
 use citadel_io::time::{sleep_until, Instant};
-use citadel_io::tokio::sync::mpsc;
+use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_negotiation::settings::DatagramPair;
 use citadel_negotiation::{
     Command, Input, Millis, NegotiationPolicy, NegotiationState, Negotiator, NegotiatorConfig,
@@ -26,6 +26,7 @@ pub const PAIR_NEGOTIATION: NegotiationPolicy = NegotiationPolicy {
 /// The pair's task on one connection; dropping it ends the task and closes the seat.
 pub struct PairHandle {
     want: mpsc::UnboundedSender<()>,
+    up: watch::Receiver<bool>,
     task: citadel_io::tokio::task::JoinHandle<()>,
 }
 
@@ -33,6 +34,11 @@ impl PairHandle {
     /// Asks for a pair: the channel has no direct path, and something must go.
     pub fn want(&self) {
         let _ = self.want.send(());
+    }
+
+    /// Whether this end holds a proven seat it handed to the connection.
+    pub fn is_up(&self) -> bool {
+        *self.up.borrow()
     }
 }
 
@@ -54,6 +60,7 @@ pub fn take<R: Ratchet>(
 ) -> Result<PairHandle, NetworkError> {
     let setting = lane.take_setting(SETTING)?;
     let (want, wants) = mpsc::unbounded_channel();
+    let (up_tx, up) = watch::channel(false);
     let ends = Ends {
         remote,
         cids: (session_cid, peer_cid),
@@ -68,10 +75,11 @@ pub fn take<R: Ratchet>(
             Err(_) => false,
         };
         if both {
-            run(lane, setting, ends, wants).await;
+            run(lane, setting, ends, wants, &up_tx).await;
         }
+        let _ = up_tx.send_replace(false);
     });
-    Ok(PairHandle { want, task })
+    Ok(PairHandle { want, up, task })
 }
 
 struct Ends<R: Ratchet> {
@@ -94,6 +102,7 @@ async fn run<R: Ratchet>(
     setting: SettingLane,
     ends: Ends<R>,
     mut wants: mpsc::UnboundedReceiver<()>,
+    up: &watch::Sender<bool>,
 ) {
     let (local, peer) = ends.cids;
     let Ok(mut negotiator) = Negotiator::new(NegotiatorConfig {
@@ -148,6 +157,8 @@ async fn run<R: Ratchet>(
                 }
             }
         }
+        let seated = seats.current.is_some();
+        let _ = up.send_if_modified(|was| std::mem::replace(was, seated) != seated);
         if shell.is_closed() {
             return;
         }

@@ -14,7 +14,7 @@ mod first_open;
 mod moved;
 mod open;
 pub(crate) mod ownership;
-mod path_gate;
+pub(crate) mod path_gate;
 mod redial;
 mod relay;
 pub(crate) mod renegotiate;
