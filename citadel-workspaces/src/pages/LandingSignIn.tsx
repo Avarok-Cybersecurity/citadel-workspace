@@ -24,7 +24,7 @@ export interface LandingSignInProps {
 
 export function LandingSignIn({ onSignedIn, onCancel, onLeave, username, scope, focusOnOpen }: LandingSignInProps): JSX.Element {
   const form = (notice: string | null): JSX.Element => (
-    <Login onNext={onSignedIn} onCancel={onCancel} focusOnOpen={focusOnOpen} initialUsername={username} scope={scope} notice={notice ?? undefined} />
+    <Login onNext={onSignedIn} onCancel={onCancel} focusOnOpen={focusOnOpen} initialUsername={username} scope={scope} notice={notice ?? undefined} resumeRecovery />
   );
   if (username === undefined || scope === undefined) return form(null);
   return (

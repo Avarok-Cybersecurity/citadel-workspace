@@ -30,6 +30,8 @@ export const RECOVER_COPY = {
   link: 'Forgot your password? Recover your account',
   title: 'Recover your account',
   body: 'Enter your username and the 24-word recovery phrase you saved when you created the account.',
+  interrupted: 'Reloading closed your view of this recovery. Enter your recovery phrase to continue.',
+  goOn: 'Continue',
   server: 'Workspace server',
   device: 'Name this device',
   deviceHint: 'Shown in your account’s sign-in history.',

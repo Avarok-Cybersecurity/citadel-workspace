@@ -21,6 +21,7 @@ import type { OnboardingIntentState } from '@/hooks/useOnboardingIntent';
 import { useLinkedLogin } from './use-account-link';
 import { usePendingRedirectSignIn } from './use-pending-redirect-sign-in';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
+import { useInterruptedRecovery } from './use-interrupted-recovery';
 import { useJoinLink } from './use-join-link';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
 
@@ -98,6 +99,8 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   const handleLoginNext: (cid: string) => Promise<void> = finishAuth("Sign-in setup failed", "Failed to load workspace after sign-in");
   // A secure link opened signed out: sign-in first, its server ready for a join.
   usePendingRedirectSignIn(startLogin, setServerAddress);
+
+  useInterruptedRecovery(startPlainLogin);
 
   // The form is the card on a device with no accounts; on one with accounts it takes the cards'
   // place when asked for, with a way back to them. Only an asked-for sign-in starts with a name.

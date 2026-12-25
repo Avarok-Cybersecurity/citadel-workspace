@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { RecoveryPhrasePanel } from '@/components/recovery/RecoveryPhrasePanel';
+import { useAccountRecovery } from '@/components/recovery/use-account-recovery';
 import { RecoverAccountForm } from '@/components/recovery/RecoverAccountForm';
 import { RecoveryConsole } from '@/components/recovery/RecoveryConsole';
 import { NewPhraseRiskPanel } from '@/components/recovery/NewPhraseRiskPanel';
@@ -67,9 +68,30 @@ function Recover() {
   return (
     <Frame>
       <div data-ready={ready ? 'true' : undefined} data-testid="recover-scenario">
-        <RecoverAccountForm port={SILENT_PORT} initialUsername={'margaret.hamilton.apollo.flight.software'} initialServer={`${ACCOUNT.tenant}:12400`}
+        <RecoverAccountForm port={SILENT_PORT} interrupted={null} initialUsername={'margaret.hamilton.apollo.flight.software'} initialServer={`${ACCOUNT.tenant}:12400`}
           securitySettings={getDefaultSecuritySettings()} onRecovered={NOOP} onCancel={NOOP} />
       </div>
+    </Frame>
+  );
+}
+
+/** The form a reload leaves: the recovery is still open in the agent, and only the phrase is asked for. */
+const Interrupted = () => (
+  <Frame>
+    <RecoverAccountForm port={SILENT_PORT} interrupted={{ username: 'margaret.hamilton.apollo.flight.software', serverAddress: ACCOUNT.tenant, devicesSignedOut: true }}
+      initialUsername="margaret.hamilton.apollo.flight.software" initialServer={ACCOUNT.tenant} securitySettings={getDefaultSecuritySettings()} onRecovered={NOOP} onCancel={NOOP} />
+  </Frame>
+);
+
+/** The sign-in's own memory of an open recovery (use-account-recovery.ts), over this browser's real IndexedDB and Web Locks. */
+function Resume() {
+  const recovery = useAccountRecovery(true);
+  const recover = () => recovery.setRecovered({ cid: ACCOUNT.cid, username: ACCOUNT.username, serverAddress: ACCOUNT.tenant, devicesSignedOut: true });
+  return (
+    <Frame>
+      <button type="button" onClick={recover}>Recover</button>
+      <button type="button" onClick={recovery.cancel}>Leave</button>
+      <p data-testid="resume-state">{recovery.recovered ? 'console' : recovery.interrupted ? `interrupted ${recovery.interrupted.username}` : 'sign-in'}</p>
     </Frame>
   );
 }
@@ -113,7 +135,7 @@ function RecoverCheck() {
   }, []);
   return (
     <Frame>
-      <RecoverAccountForm port={port} initialUsername="margaret.hamilton.apollo" initialServer={ACCOUNT.tenant}
+      <RecoverAccountForm port={port} interrupted={null} initialUsername="margaret.hamilton.apollo" initialServer={ACCOUNT.tenant}
         securitySettings={getDefaultSecuritySettings()} onRecovered={NOOP} onCancel={NOOP} />
     </Frame>
   );
@@ -171,6 +193,8 @@ export const RECOVERY_SCENARIOS = {
   'recovery-phrase': Phrase,
   'recovery-phrase-check': PhraseCheck,
   'recover-account': Recover,
+  'recover-account-interrupted': Interrupted,
+  'recovery-resume': Resume,
   'recover-account-check': RecoverCheck,
   'recovery-console-welcome': () => <Console view="welcome" />,
   'recovery-console-tasks': () => <Console view="tasks" />,

@@ -16,14 +16,14 @@ const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y 
   && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 const overlaps = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
 
-async function open(page, url, scenario, ready) {
+export async function open(page, url, scenario, ready) {
   await page.goto(url(scenario));
   await page.getByTestId(ready).waitFor({ state: 'visible' });
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 }
 
 /** The card in the viewport, no sideways scroll, every visible control inside the card and a real target. */
-async function fits(page, viewport, primary) {
+export async function fits(page, viewport, primary) {
   const card = await page.getByTestId('recovery-card').boundingBox();
   assert.ok(inside(card, { x: 0, y: 0, ...viewport }), `the card ${JSON.stringify(card)} leaves the ${viewport.width}px viewport`);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -44,7 +44,7 @@ async function fits(page, viewport, primary) {
 }
 
 /** A grid of `cells` in order, `columns` across at 390px, none clipped and none overlapping another. */
-async function grid(page, viewport, cells, expect) {
+export async function grid(page, viewport, cells, expect) {
   const drawn = await page.getByTestId(cells).evaluateAll((items) => items.map((li) => ({
     text: li.textContent, clipped: [...li.querySelectorAll('span, input')].some((e) => e.scrollWidth > e.clientWidth + 1), ...li.getBoundingClientRect().toJSON(),
   })));
@@ -60,7 +60,7 @@ async function grid(page, viewport, cells, expect) {
   }
 }
 
-async function axe(page) {
+export async function axe(page) {
   const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(WCAG).analyze();
   const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   assert.equal(blocking.length, 0, blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join('; '));

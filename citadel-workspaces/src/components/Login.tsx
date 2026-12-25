@@ -10,7 +10,7 @@ import { scopeDescribedBy, scopedSubmit, useSignInScope, type SignInScope } from
 import { PASSWORD_THEN_KEY, passkeyAction, passkeyOffer, type PasskeyAction } from "./passkey/passkey-offer";
 import { LoginFactorFields } from "./LoginFactorFields";
 import { LoginBack } from "./LoginBack";
-import { useAccountRecovery, type AccountRecovery } from "./recovery/LoginRecovery";
+import { useAccountRecovery, type AccountRecovery } from "./recovery/use-account-recovery";
 import { useSignInHints } from "./sign-in/useSignInHints";
 import { passkeysAvailableHere } from "@/lib/passkey";
 import type { SignInHint } from "@/lib/sign-in";
@@ -40,11 +40,13 @@ interface LoginProps {
   scope?: string;
   /** Take an account open in another window, which then loses it, instead of joining it there. */
   moveHere?: boolean;
+  /** The page's own sign-in: a recovery that a reload closed opens in it. */
+  resumeRecovery?: boolean;
   /** What holds the form where the host has no card for it (SignInDialog); absent, the host's layout does. */
   Frame?: SignInFrame;
 }
 
-export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, Frame }: LoginProps): JSX.Element {
+export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, resumeRecovery = false, Frame }: LoginProps): JSX.Element {
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [withDevice, setWithDevice] = useState<boolean>(false);
@@ -65,7 +67,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
     username, setUsername, error, invalidField, loading, securitySettings, setSecuritySettings,
     handleLogin, handleKeyLogin, mode,
   } = h;
-  const recovery: AccountRecovery = useAccountRecovery();
+  const recovery: AccountRecovery = useAccountRecovery(resumeRecovery);
 
   // Offered before a username is typed: this device's sign-in hints (passkey-offer.ts).
   const passkeyAccounts: string[] = passkeyOffer(username, mode, hints);

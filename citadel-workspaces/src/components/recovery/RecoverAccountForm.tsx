@@ -7,6 +7,7 @@ import { resolveServerAddress } from '@/lib/address-resolver';
 import { RECOVER_COPY } from '@/lib/recovery/copy';
 import { emptyCells, readCells, readingError, type PhraseReading } from '@/lib/recovery/phrase-entry';
 import { RECOVER_TIMEOUT_MS, recoverAccount, RecoveryAdmissionRefusal, type RecoveryConsoleSession } from '@/lib/recovery/recover-account';
+import type { OpenRecovery } from '@/lib/recovery/interrupted-recovery';
 import type { AgentPort } from '@/lib/recovery/recovery-ports';
 import { ADMISSION_ACTION } from '@/lib/admission/copy';
 import { AdmissionCheck } from '@/components/admission/AdmissionCheck';
@@ -29,8 +30,10 @@ type Field = 'recover-username' | 'recover-server' | 'recover-device' | 'recover
  * account and signs in to the recovery console. A workspace that asks for a human check gets the
  * sign-in form's own check, under the `recover` action.
  */
-export function RecoverAccountForm({ port, initialUsername, initialServer, securitySettings, onRecovered, onCancel }: {
+export function RecoverAccountForm({ port, interrupted, initialUsername, initialServer, securitySettings, onRecovered, onCancel }: {
   port: AgentPort;
+  /** A recovery already open in the agent, whose window was reloaded; null for a new one. */
+  interrupted: OpenRecovery | null;
   initialUsername: string;
   initialServer: string;
   securitySettings: SessionSecuritySettings;
@@ -46,8 +49,10 @@ export function RecoverAccountForm({ port, initialUsername, initialServer, secur
   /** The server the check binds to: the one typed, once the field is left (discovery asks per change). */
   const [checkedServer, setCheckedServer] = useState<string | undefined>(initialServer.trim() || undefined);
   const gate: AdmissionGate = useAdmissionGate(ADMISSION_ACTION.recover, { serverAddress: checkedServer, reauth: false, accountNamed: false });
+  /** Going on with an open recovery needs no human check, unless the agent asks for one after all. */
+  const [checked, setChecked] = useState<boolean>(interrupted === null);
   /** An attempt recovered the account here before its sign-in was refused: the console must still say so. */
-  const recoveredHere: React.MutableRefObject<boolean> = useRef<boolean>(false);
+  const recoveredHere: React.MutableRefObject<boolean> = useRef<boolean>(interrupted?.devicesSignedOut ?? false);
   const headingRef: React.RefObject<HTMLHeadingElement> = useRef<HTMLHeadingElement>(null);
   useEffect((): void => { headingRef.current?.focus(); }, []);
 
@@ -67,7 +72,7 @@ export function RecoverAccountForm({ port, initialUsername, initialServer, secur
       refuse(readingError(reading) ?? '', 'recovery-word', `recovery-word-${first}`);
       return;
     }
-    const admissionToken: string | null | 'missing' = gate.take();
+    const admissionToken: string | null | 'missing' = checked ? gate.take() : null;
     if (admissionToken === 'missing') return;
     setBusy(true);
     setError(null);
@@ -81,7 +86,7 @@ export function RecoverAccountForm({ port, initialUsername, initialServer, secur
       if (failure instanceof RecoveryAdmissionRefusal && failure.devicesSignedOut) recoveredHere.current = true;
       setBusy(false);
       // A human check that was missing or failed is shown on the check itself.
-      if (gate.settle(failure)) return;
+      if (gate.settle(failure)) { setChecked(true); return; }
       refuse(describeFailure(failure, 'The account could not be recovered. Check the phrase and try again.'), null, null);
     }
   };
@@ -99,7 +104,7 @@ export function RecoverAccountForm({ port, initialUsername, initialServer, secur
         <LifeBuoy className="h-5 w-5 shrink-0 text-primary-accent" aria-hidden="true" />
         <h2 id="recover-title" ref={headingRef} tabIndex={-1} className="text-lg font-bold text-foreground outline-none">{RECOVER_COPY.title}</h2>
       </div>
-      <p className="text-sm text-muted-foreground">{RECOVER_COPY.body}</p>
+      <p className="text-sm text-muted-foreground">{interrupted === null ? RECOVER_COPY.body : RECOVER_COPY.interrupted}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="recover-username">Username</Label>
@@ -121,22 +126,24 @@ export function RecoverAccountForm({ port, initialUsername, initialServer, secur
         <PhraseEntry cells={cells} disabled={busy} describedBy={describe('recovery-word', 'recover-phrase-hint') ?? 'recover-phrase-hint'}
           onChange={(next: string[]): void => { setCells(next); setError(null); }} />
       </fieldset>
-      <div className="space-y-1.5">
-        <Label htmlFor="recover-device">{RECOVER_COPY.device}</Label>
-        <Input id="recover-device" value={device} maxLength={64} disabled={busy} className="min-h-[44px]"
-          aria-invalid={invalid('recover-device')} aria-describedby={describe('recover-device', 'recover-device-hint')}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>): void => { setDevice(e.target.value); setError(null); }} />
-        <p id="recover-device-hint" className="text-xs text-muted-foreground">{RECOVER_COPY.deviceHint}</p>
-      </div>
-      <p className="text-xs text-muted-foreground" data-testid="recover-new-device-note">{RECOVER_COPY.newDevice}</p>
-      <AdmissionCheck gate={gate} />
+      {interrupted === null && (
+        <div className="space-y-1.5">
+          <Label htmlFor="recover-device">{RECOVER_COPY.device}</Label>
+          <Input id="recover-device" value={device} maxLength={64} disabled={busy} className="min-h-[44px]"
+            aria-invalid={invalid('recover-device')} aria-describedby={describe('recover-device', 'recover-device-hint')}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void => { setDevice(e.target.value); setError(null); }} />
+          <p id="recover-device-hint" className="text-xs text-muted-foreground">{RECOVER_COPY.deviceHint}</p>
+        </div>
+      )}
+      {interrupted === null && <p className="text-xs text-muted-foreground" data-testid="recover-new-device-note">{RECOVER_COPY.newDevice}</p>}
+      {checked && <AdmissionCheck gate={gate} />}
       {error !== null && (
         <p id="recover-error" role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive-emphasis" data-testid="recover-error">
           {error.message}
         </p>
       )}
       <Button type="submit" className="w-full min-h-[44px] gap-2" disabled={busy} data-testid="recover-submit">
-        {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{RECOVER_COPY.working}</> : RECOVER_COPY.submit}
+        {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{RECOVER_COPY.working}</> : interrupted === null ? RECOVER_COPY.submit : RECOVER_COPY.goOn}
       </Button>
     </form>
   );
