@@ -2,9 +2,11 @@
 //! the client's choices.
 
 use citadel_internal_service_types::vpn::{
-    VpnProfile, VpnSendThrough, VpnServerChoice, VpnSettings,
+    VpnOfferedServer, VpnProfile, VpnSendThrough, VpnServerChoice, VpnServerSource, VpnSettings,
 };
-use citadel_sdk::vpn::citadel_vpn::{ClientChoices, IpNet, OnAgentGone, SendThrough, Want};
+use citadel_sdk::vpn::citadel_vpn::{
+    choose, Choice, ClientChoices, IpNet, OnAgentGone, SendThrough, Want,
+};
 use tokio::sync::{mpsc, watch};
 
 use super::ask::{Ask, TunnelStatus};
@@ -43,6 +45,28 @@ pub(crate) fn chosen_server(choice: VpnServerChoice) -> Option<u64> {
         VpnServerChoice::WorkspaceServer { cid } | VpnServerChoice::Person { cid } => Some(cid),
         VpnServerChoice::Automatic => None,
     }
+}
+
+/// The server `Automatic` names: `citadel_vpn::choose` over the offered rows of the workspace's
+/// verified list, in the admin's order. Nothing before the account agreed to the workspace, and
+/// never a row added since it agreed (11, threat 3).
+pub(crate) fn automatic_server(agreed: bool, offered: &[VpnOfferedServer]) -> Option<u64> {
+    if !agreed {
+        return None;
+    }
+    let candidates: Vec<Choice> = offered
+        .iter()
+        .filter(|row| row.source == VpnServerSource::Workspace)
+        .enumerate()
+        .map(|(admin_order, row)| Choice {
+            cid: row.cid,
+            from_workspace: true,
+            admin_order,
+            rtt_ms: None,
+            new_since_agreed: row.new_since_agreed,
+        })
+        .collect();
+    choose(&candidates, None, None, &[])
 }
 
 /// What `settings` ask of the tunnel: the want, the plan's choices and the kill switch.
@@ -121,5 +145,32 @@ mod tests {
             Some(5)
         );
         assert_eq!(chosen_server(VpnServerChoice::Automatic), None);
+    }
+
+    fn row(cid: u64, new_since_agreed: bool) -> VpnOfferedServer {
+        use citadel_internal_service_types::vpn::VpnRecords;
+        VpnOfferedServer {
+            cid,
+            label: format!("server {cid}"),
+            region: None,
+            source: VpnServerSource::Workspace,
+            records: VpnRecords::Counts,
+            online: true,
+            agreed: false,
+            new_since_agreed,
+        }
+    }
+
+    #[test]
+    fn automatic_takes_the_admins_first_agreed_row_and_never_a_new_one() {
+        let rows = [row(7, true), row(5, false), row(6, false)];
+        assert_eq!(automatic_server(true, &rows), Some(5));
+        assert_eq!(automatic_server(true, &[row(7, true)]), None);
+        assert_eq!(automatic_server(true, &[]), None);
+    }
+
+    #[test]
+    fn automatic_picks_nothing_before_the_workspace_was_agreed_to() {
+        assert_eq!(automatic_server(false, &[row(5, false)]), None);
     }
 }
