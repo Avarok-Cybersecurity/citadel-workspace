@@ -26,7 +26,7 @@ export function AllowAccessPill({ view, putAway }: { view: AllowPillView; putAwa
         {view === 'idle' ? (
           <button type="button" aria-label={LABEL.idle} className="inline-flex min-h-[32px] items-center gap-[8px] coarse:min-h-[44px]" onClick={pressAllowAccess}>
             <Plug className="h-4 w-4 shrink-0" aria-hidden="true" />{LABEL.idle}
-            <small className="text-[13px] font-normal opacity-80 max-sm:hidden">{ALLOW_ACCESS_COPY.nextShort}</small>
+            <small className="text-[13px] font-normal opacity-90 max-sm:hidden">{ALLOW_ACCESS_COPY.nextShort}</small>
           </button>
         ) : (
           <span>{LABEL[view]}</span>

@@ -49,7 +49,7 @@ export function NoticeShelf(): JSX.Element {
         <div
           role="region"
           aria-label="Waiting for your answer"
-          className={cn('max-h-[45dvh] space-y-2 overflow-y-auto overscroll-contain border-b border-border bg-background px-3 pb-3 pt-[calc(3.5rem+var(--offline-banner-height,0px)+0.75rem)]', aside && 'hidden')}
+          className={cn('max-h-[45dvh] space-y-2 overflow-y-auto overscroll-contain border-b border-border bg-background px-3 pb-3 pt-[calc(var(--shell-top-room)+0.75rem)]', aside && 'hidden')}
         >
           <div className="mx-auto w-full max-w-4xl space-y-2">
             <GroupInviteCards invites={invites} />

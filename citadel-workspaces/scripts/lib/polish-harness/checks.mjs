@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { MOTION_CHECKS } from './checks-motion.mjs';
 import { CHAT_LINK_CHECKS } from './checks-chat-links.mjs';
+import { SEEN_TICK_CHECKS } from './checks-seen-tick.mjs';
 import { LINK_CARD_CHECKS } from './checks-link-cards.mjs';
 import { SCRATCHPAD_CHECKS } from './checks-scratchpad.mjs';
 import { MARKDOWN_COMPOSER_CHECKS } from './checks-markdown-composer.mjs';
@@ -188,4 +189,4 @@ async function aDropThatCannotLandSaysWhy({ page, url }) {
   assert.equal(await page.getByRole('dialog').count(), 0, 'a drop that cannot land opened a dialog');
 }
 
-export const CHECKS = { aDropThatCannotLandSaysWhy, chatTextIsReadable, tooltipLeavesNeighboursReachable, messageRowsAreSeparated, nodeChatRowsAreSeparated, aDroppedFileGoesToTheSendPath, theHeaderDrawsThePeersPicture, scratchpadRowsAreSeparated: rowsAreSeparated('scratchpad', 5), ...SCRATCHPAD_CHECKS, ...CHAT_LINK_CHECKS, ...LINK_CARD_CHECKS, ...MOTION_CHECKS, ...MARKDOWN_COMPOSER_CHECKS };
+export const CHECKS = { aDropThatCannotLandSaysWhy, chatTextIsReadable, tooltipLeavesNeighboursReachable, messageRowsAreSeparated, nodeChatRowsAreSeparated, aDroppedFileGoesToTheSendPath, theHeaderDrawsThePeersPicture, scratchpadRowsAreSeparated: rowsAreSeparated('scratchpad', 5), ...SCRATCHPAD_CHECKS, ...CHAT_LINK_CHECKS, ...SEEN_TICK_CHECKS, ...LINK_CARD_CHECKS, ...MOTION_CHECKS, ...MARKDOWN_COMPOSER_CHECKS };
