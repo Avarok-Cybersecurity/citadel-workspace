@@ -22,6 +22,7 @@
 //!     pq_sign_in: None,
 //!     admission: None,
 //!     ended_pairs: None,
+//!     advertised_listeners: None,
 //! };
 //!
 //! // Or use default settings
