@@ -636,9 +636,11 @@ pub mod prelude {
         default_session_security_settings, SessionSecuritySettingsBuilder,
         DEFAULT_SESSION_CRYPTO_PARAMS,
     };
-    pub use crate::proto::misc::udp_internal_interface::engine_takes_wt_datagrams;
     #[cfg(not(target_family = "wasm"))]
     pub use crate::proto::misc::udp_internal_interface::PairDatagrams;
+    pub use crate::proto::misc::udp_internal_interface::{
+        engine_of, engine_takes_wt_datagrams, BrowserEngine,
+    };
     pub use crate::proto::node::CitadelNode;
     pub use crate::proto::outbound_sender::OutboundUdpSender;
     pub use crate::proto::packet_processor::peer::group_broadcast::GroupBroadcast;

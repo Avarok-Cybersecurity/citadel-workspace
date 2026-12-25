@@ -613,10 +613,12 @@ jobs:
           retention-days: 14
 
   browser_wt_datagrams:
-    # A browser's WebTransport against our post-quantum listener in real engines: a page that pins
-    # the test server's certificate (no browser flag) is refused at once (an engine's WebTransport
-    # offers no post-quantum group), and a client hands over to its WebSocket as soon as it is.
-    # WebKit runs on macOS, where Playwright's build is the one Safari ships.
+    # A browser's WebTransport against our post-quantum listener in real engines, each as it was
+    # measured: a page that pins the test server's certificate (no browser flag) is refused at once
+    # in Chromium, whose WebTransport offers no post-quantum group, and its client hands over to
+    # the WebSocket as soon as it is; WebKit and Firefox offer the hybrid, are admitted, and their
+    # datagrams ride the session. WebKit runs on macOS, where Playwright's build is the one Safari
+    # ships.
     needs: [static_gates, clippy]
     strategy:
       fail-fast: false
