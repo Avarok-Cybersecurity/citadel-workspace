@@ -3043,6 +3043,14 @@ pub enum ConfigCommand {
         #[serde(default)]
         security_key: bool,
     },
+    /// Hold a session this connection has: answered with `SessionAttached` and a token, and
+    /// from then on the session, once no connection has it, is given only to one that presents
+    /// a token (`AttachSession`) or the account's sign-in, not to a `ClaimSession`. Refused by
+    /// an agent from before it. See kernel/requests/connection_management_hold.rs.
+    HoldSession {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        session_cid: u64,
+    },
     /// This window has the account (and, with `peer_cid`, that conversation)
     /// in front of the user, or no longer does. Native notices for what it
     /// shows are held back while it does.

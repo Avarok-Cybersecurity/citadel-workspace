@@ -68,6 +68,7 @@ mod connection_management_attach;
 pub(crate) mod connection_management_auth;
 mod connection_management_claim;
 mod connection_management_claim_sdk;
+mod connection_management_hold;
 pub(crate) mod file;
 mod group;
 pub(crate) mod local_db;

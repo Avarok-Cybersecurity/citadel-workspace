@@ -20,6 +20,8 @@ const TOKEN_BYTES: usize = 32;
 #[derive(Default)]
 pub(crate) struct AttachTokens {
     issued: VecDeque<Vec<u8>>,
+    /// A window that had the session asked that it be held (`hold`).
+    held: bool,
 }
 
 impl AttachTokens {
@@ -33,6 +35,20 @@ impl AttachTokens {
         }
         self.issued.push_back(token.clone());
         Some(token)
+    }
+
+    /// A fresh token for a window that has the session, which is held from here on: with no
+    /// window, it goes to a connection presenting a token or the account's sign-in
+    /// (requests/connection_management_hold.rs). `None` as `mint`, and the session is then
+    /// not held.
+    pub(crate) fn hold(&mut self) -> Option<Vec<u8>> {
+        let token = self.mint()?;
+        self.held = true;
+        Some(token)
+    }
+
+    pub(crate) fn is_held(&self) -> bool {
+        self.held
     }
 
     /// Whether `presented` is one this session issued.

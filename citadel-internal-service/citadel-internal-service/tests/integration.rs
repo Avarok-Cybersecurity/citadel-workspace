@@ -158,6 +158,7 @@ mod group_stale_membership;
 mod hosted_ilm_survives_a_reconnect;
 mod intra_kernel;
 mod media_open;
+mod a_held_session_goes_to_its_token;
 mod multi_window_attach;
 mod multi_window_deregister;
 mod multi_window_fan_out;

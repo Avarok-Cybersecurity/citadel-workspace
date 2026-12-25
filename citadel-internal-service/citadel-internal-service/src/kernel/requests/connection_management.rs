@@ -128,6 +128,15 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 this.declare(conn_id, capabilities, request_id).await
             }
 
+            ConfigCommand::HoldSession { session_cid } => {
+                return crate::kernel::requests::connection_management_hold::hold_session(
+                    this,
+                    conn_id,
+                    request_id,
+                    session_cid,
+                );
+            }
+
             ConfigCommand::AttachSession {
                 session_cid,
                 proof,

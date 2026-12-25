@@ -13,6 +13,7 @@ use crate::kernel::requests::connection_management_auth::{may_claim, Authorizati
 use crate::kernel::requests::connection_management_claim_sdk::{
     refuse_unless_sdk_holds, tell_the_claimer_it_is_reconnecting,
 };
+use crate::kernel::requests::connection_management_hold::held_refusal;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -39,12 +40,19 @@ use uuid::Uuid;
 /// (another tab has it) and `tests/session_takeover.rs` matches "in use by
 /// another connection". The race's loser lands on "not orphaned" — exactly
 /// what it would have been told had the two requests been serialized.
+///
+/// A held session nobody has is not claimed at all: it goes to a token or the
+/// account's sign-in (connection_management_hold.rs).
 fn decide_claim(
     owner: SessionOwner,
     only_if_orphaned: bool,
     caller: Uuid,
     session_cid: u64,
+    held: bool,
 ) -> Result<(), String> {
+    if held && matches!(owner, SessionOwner::Orphaned) {
+        return Err(held_refusal(session_cid));
+    }
     if only_if_orphaned && matches!(owner, SessionOwner::Live(_)) {
         return Err(format!("Session {} is not orphaned", session_cid));
     }
@@ -86,7 +94,9 @@ pub(super) async fn claim_session<T: IOInterface + Sync, R: Ratchet>(
             uuid: conn_id,
         });
     };
-    if let Err(error) = decide_claim(owner, only_if_orphaned, conn_id, session_cid) {
+    let held = (this.server_connection_map.read().get(&session_cid))
+        .is_some_and(|conn| conn.attach_tokens.is_held());
+    if let Err(error) = decide_claim(owner, only_if_orphaned, conn_id, session_cid, held) {
         return Some(refusal(session_cid, request_id, conn_id, error));
     }
 
@@ -111,9 +121,9 @@ pub(super) async fn claim_session<T: IOInterface + Sync, R: Ratchet>(
     let (sessions_to_update, updated_count) = {
         let server_connection_map = this.server_connection_map.write();
 
-        let Some(subscribers) = server_connection_map
+        let Some((subscribers, held)) = server_connection_map
             .get(&session_cid)
-            .map(|connection| connection.subscribers.clone())
+            .map(|conn| (conn.subscribers.clone(), conn.attach_tokens.is_held()))
         else {
             // Removed during the await (logout or deregister landed first).
             return Some(refusal(
@@ -126,8 +136,14 @@ pub(super) async fn claim_session<T: IOInterface + Sync, R: Ratchet>(
         // Same lock order as DisconnectOrphan: connection map, then client map —
         // never the reverse, so no inversion deadlock.
         let owner_now = live_owner(this, subscribers.members());
-        if let Err(error) = decide_claim(owner_now.clone(), only_if_orphaned, conn_id, session_cid)
-        {
+        let decision = decide_claim(
+            owner_now.clone(),
+            only_if_orphaned,
+            conn_id,
+            session_cid,
+            held,
+        );
+        if let Err(error) = decision {
             return Some(refusal(session_cid, request_id, conn_id, error));
         }
 
@@ -147,6 +163,7 @@ pub(super) async fn claim_session<T: IOInterface + Sync, R: Ratchet>(
                     .filter(|(_, conn)| {
                         conn.subscribers.last_holder() == Some(old_socket)
                             && conn.subscribers.primary().is_none()
+                            && !conn.attach_tokens.is_held()
                     })
                     .map(|(cid, conn)| (*cid, conn.subscribers.clone()))
                     .collect(),
