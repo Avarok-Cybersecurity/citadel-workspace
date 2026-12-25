@@ -1000,6 +1000,7 @@ dependencies = [
  "citadel-kem-seal",
  "citadel-multipath",
  "citadel-release-signature",
+ "citadel-vpn-helper-client",
  "citadel-wtransport",
  "citadel_crypt",
  "citadel_io",
@@ -1148,6 +1149,16 @@ dependencies = [
  "serde",
  "serde_json",
  "zeroize",
+]
+
+[[package]]
+name = "citadel-vpn-helper-client"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "citadel_vpn",
+ "nix 0.30.1",
+ "serde",
 ]
 
 [[package]]
