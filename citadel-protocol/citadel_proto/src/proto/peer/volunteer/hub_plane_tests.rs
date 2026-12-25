@@ -113,6 +113,17 @@ async fn a_pair_s_own_quic_runs_through_the_volunteer_s_hub() {
             .unwrap();
         assert_eq!(echoed, b"through the volunteer");
         let _c_conn = listener.await.unwrap();
+        let forwarded = |s: &Session| s.hubs.traffic().snapshot().volunteer_forwarded;
+        let at_b = forwarded(&w.b);
+        assert!(
+            at_b.tx > 0 && at_b.rx >= at_b.tx,
+            "B counts what it forwards: {at_b:?}"
+        );
+        assert_eq!(
+            (forwarded(&w.a), forwarded(&w.c)),
+            Default::default(),
+            "an end forwards nothing"
+        );
     })
     .await
 }

@@ -25,15 +25,21 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         unreachable!("dispatched by variant")
     };
     let store = HostKv::account(this.host_io(), cid);
-    let give = |cid, settings| -> BoxFuture<'_, Result<(), String>> {
+    let response = respond(&store, this.attached(cid, uuid), request, giving(this)).await;
+    Some(HandledRequestResult { response, uuid })
+}
+
+/// Hands a saved choice to the account's session (`apply::give`).
+pub(crate) fn giving<'a, T: IOInterface + Sync, R: Ratchet>(
+    this: &'a CitadelWorkspaceService<T, R>,
+) -> impl FnOnce(u64, VolunteerSettings) -> BoxFuture<'a, Result<(), String>> + 'a {
+    move |cid, settings| {
         Box::pin(async move {
             apply::give(this, cid, settings)
                 .await
                 .map_err(|why| why.to_string())
         })
-    };
-    let response = respond(&store, this.attached(cid, uuid), request, give).await;
-    Some(HandledRequestResult { response, uuid })
+    }
 }
 
 /// The answer, for a caller that is or is not attached to the session the request names;

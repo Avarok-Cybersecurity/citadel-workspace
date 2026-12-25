@@ -44,7 +44,7 @@ function node(id: string, parent: string, type: string, name: string): DomainNod
 
 const ADA: WorkspaceMember = { id: 'ada', username: 'ada', displayName: 'Ada Lovelace', isOnline: true } as WorkspaceMember;
 const STATE: WorkspaceState = {
-  workspace: { id: WORKSPACE_ROOT_ID, name: 'Acme' },
+  workspace: { id: WORKSPACE_ROOT_ID, name: 'Acme', acceptedDomains: [] },
   members: { ada: ADA },
   nodes: { hq: node('hq', WORKSPACE_ROOT_ID, 'Office', 'HQ'), standup: node('standup', 'hq', 'Room', 'Standup') },
   nodesUnavailable: false, membershipRefused: false, treeSchema: null,

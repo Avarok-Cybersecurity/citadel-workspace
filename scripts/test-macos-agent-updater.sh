@@ -11,10 +11,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/apps/macos-agent"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-swiftc -swift-version 5 -framework AppKit -framework Security \
+swiftc -swift-version 5 -framework AppKit -framework Security -framework SwiftUI -framework ServiceManagement \
   "$SRC/AppUpdater.swift" "$SRC/UpdateSteps.swift" "$SRC/AgentProcess.swift" "$SRC/AgentProcesses.swift" "$SRC/StartFresh.swift" "$SRC/Support.swift" \
   "$SRC/SessionDot.swift" "$SRC/tests/SessionDotTests.swift" \
   "$SRC/AgentLink.swift" "$SRC/tests/AgentLinkTests.swift" \
   "$SRC/NoticeClient.swift" "$SRC/tests/NoticeTests.swift" \
+  "$SRC/NetworkRate.swift" "$SRC/NetworkMeter.swift" "$SRC/NetworkRows.swift" "$SRC/tests/NetworkTests.swift" \
+  "$SRC/Panel.swift" "$SRC/PanelView.swift" "$SRC/UpdateRow.swift" "$SRC/NotificationsOffRow.swift" "$SRC/SessionBadge.swift" "$SRC/LoginItem.swift" \
   "$SRC/tests/StartFreshTests.swift" "$SRC/tests/BusyRetryTests.swift" "$SRC/tests/main.swift" -o "$out/test-updater"
 "$out/test-updater" "$@"

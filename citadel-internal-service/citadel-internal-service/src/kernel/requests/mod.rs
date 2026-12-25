@@ -54,6 +54,7 @@ mod security_key;
 mod send_reliable;
 mod sign_in_management;
 pub(crate) mod topology;
+mod tray_network;
 mod turn_test;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
@@ -263,7 +264,9 @@ where
         }
         InternalServiceRequest::Message { .. } => message::handle(this, uuid, command).await,
         InternalServiceRequest::NoticeSubscribe { .. }
-        | InternalServiceRequest::NoticeSetMuted { .. } => {
+        | InternalServiceRequest::NoticeSetMuted { .. }
+        | InternalServiceRequest::NoticeNetworkUsage { .. }
+        | InternalServiceRequest::NoticeSetVolunteering { .. } => {
             notices::handle(this, uuid, command).await
         }
         InternalServiceRequest::ExportAccountRecords { .. }

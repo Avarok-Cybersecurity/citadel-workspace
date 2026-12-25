@@ -28,6 +28,9 @@ cleanup() {
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+# The client the handshakes below speak through (scripts/lib/agent-handshake.sh), built once.
+# shellcheck source=scripts/lib/pq-handshake.sh
+. "$(dirname "$0")/lib/pq-handshake.sh"
 
 # shellcheck source=scripts/lib/disk-image-busy.sh
 . "$(dirname "$0")/lib/disk-image-busy.sh"

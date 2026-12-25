@@ -169,7 +169,8 @@ retransmission timers fight, and one lost segment stalls every connection behind
 |---|---|
 | Client sends faster than the path | the datagram queue holds 512 and drops the oldest; `read` waits on `room()` before reading more from the device, so the OS queue, not ours, backs up |
 | Exit receives faster than its egress | a bounded queue in front of `Serve`; new packets are dropped when it is full |
-| Exit's egress returns faster than a client's path | per-client bounded queue; drop when full; counted |
+| Exit's egress returns faster than a client's path | that client's own datagram queue, 512, drops the oldest, counted. The exit never waits on one client, or a slow one would hold up the rest |
+| A VPN frame finds a volunteer's leg past half full | it waits in the same datagram queue, and `read` then waits on `room()` as above ([08](08-relay-and-paths.md), section 8.1) |
 | Any stream | reassembly bounds above; no unbounded buffer anywhere in the three pipelines |
 
 The inbound queues the SDK hands to an application are unbounded today. The VPN receive side

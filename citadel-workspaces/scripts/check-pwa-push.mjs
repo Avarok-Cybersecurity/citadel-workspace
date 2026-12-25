@@ -21,9 +21,12 @@
  *      is loaded on the first wake only, so its request is the proof the wake reached it.
  *   5. Opened from a notification with no window open (`/?wake=push&notice=…`), the app wakes the
  *      same way and takes the wake keys out of the address.
+ *   6. A member's signed wake shows what the default display rules allow (its sender and kind,
+ *      never text, public/wake-seal/wake-display.js) under its sender's tag, carrying its link;
+ *      that link opened (`/?account=&server=&open=wake:`) is kept for its account.
  * WebKit, where Playwright delivers no push: the same worker activates there, makes the wake key
  * (wasm, IndexedDB and a non-extractable WebCrypto key in WebKit's worker) and hands over the
- * same key after a reload.
+ * same key after a reload; and a wake's link, opened, is kept for its account.
  *
  * The click: no automation API clicks an OS notification, and CDP has no notificationclick. The
  * script dispatches a `NotificationEvent('notificationclick')` for the shown notification inside
@@ -46,6 +49,8 @@ const WAKE_MODULE = /\/assets\/session-wake-port-[^/]+\.js$/;
 const NOTICES = signedNotices(APP_ROOT);
 const CATCH_UP = NOTICES.catchUp;
 const CATCH_UP_TEXT = Buffer.from(CATCH_UP).toString('base64url');
+/** What the fixture wake (a Call from alice to bob on acme.example) opens. */
+const WAKE_LINK = { account: 'bob', server: 'acme.example', token: 't'.repeat(43) };
 const results = [];
 const record = (name, ok, detail = '') => results.push({ name, ok, detail });
 
@@ -57,6 +62,17 @@ function workerTimeline(cdp) {
     for (const v of versions) events.push({ ms: Date.now() - t0, version: v.versionId, running: v.runningStatus, status: v.status });
   });
   return { at: () => Date.now() - t0, running: () => events.at(-1)?.running ?? 'unknown', events };
+}
+
+/**
+ * The opening half of a wake's click: the app opened at `/?account=&server=&open=wake:` keeps the
+ * link for that account (onboarding/keep-link-target.ts) to resolve once its session is up.
+ */
+async function keepsWakeLink(page) {
+  const query = new URLSearchParams({ account: WAKE_LINK.account, server: WAKE_LINK.server, open: `wake:${WAKE_LINK.token}` });
+  await page.goto(`${ORIGIN}/?${query}`, { waitUntil: 'load' });
+  const expected = [WAKE_LINK.token, WAKE_LINK.server, WAKE_LINK.account].join('\n');
+  return (await until(() => page.evaluate(() => sessionStorage.getItem('citadel.share.pending-redirect')).then((kept) => kept === expected))) === true;
 }
 
 async function chromiumLeg(seal) {
@@ -153,6 +169,15 @@ async function chromiumLeg(seal) {
     record('[chromium] opened from a notification, the app takes the wake out of the address', cleaned === true, await opened.evaluate(() => location.href));
     const fresh = await until(() => wakeLoads.length > before + 1);
     record('[chromium] and runs its wake port', fresh === true);
+
+    // T9: a member's wake shows what the default rules allow, and its link opens at its account.
+    await closeNotifications(page);
+    await push(sealedPayload(seal, wakeKey, NOTICES.wake));
+    const [called] = (await until(async () => ((await notifications(page)).length > 0 ? notifications(page) : null))) ?? [];
+    record("[chromium] a member's signed wake names its sender and kind, under the sender's tag",
+      called?.title === 'Alice Liddell' && called?.body === 'Is calling you' && called?.tag === 'citadel-wake:alice', JSON.stringify(called).slice(0, 200));
+    record('[chromium] it carries its wake link to open', JSON.stringify(called?.data?.open) === JSON.stringify(WAKE_LINK), JSON.stringify(called?.data?.open));
+    record('[chromium] its link, opened, is kept for its account', await keepsWakeLink(await context.newPage()));
   } finally {
     await browser.close();
   }
@@ -183,6 +208,7 @@ async function webkitLeg() {
     if (failed !== null) return;
     const again = await wakeKeyOf(page);
     record('[webkit] the wake key is kept: the same one after a reload', Buffer.from(again).equals(Buffer.from(key)));
+    record("[webkit] a wake's link, opened, is kept for its account", await keepsWakeLink(page));
   } finally {
     await browser.close();
   }

@@ -149,6 +149,7 @@ there is judged as sampled and named.
 | `check-localdb-responses-are-classified.mjs` | A LocalDB response must be classified by its VARIANT, never by its presence. |
 | `check-lockfiles-are-complete.mjs` | Every tracked Cargo.lock is complete for its manifests: `cargo metadata --locked` resolves it without wanting to write it. |
 | `check-log-arguments-are-cheap-in-rust.mjs` | Work whose only consumer is a log line must be behind `log_enabled!`. |
+| `check-loopback-handshakes-are-post-quantum.mjs` | No script or workflow opens TLS to the agent's loopback with a client that lacks post-quantum key exchange. |
 | `check-mac-runner-is-fork-safe.mjs` | No fork's pull request can run on the self-hosted Mac runners. |
 | `check-media-selects-by-id.mjs` | The agent's media code chooses a channel, a session or a window by its identity, in one place each. |
 | `check-message-storage-has-one-owner.mjs` | A room's message keys are built in exactly one module. |

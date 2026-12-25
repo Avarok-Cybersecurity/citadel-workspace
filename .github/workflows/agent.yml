@@ -43,8 +43,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Cold, the macOS build took 22 to 55 minutes and the tests about 10 across runs 48907270061 to
     # 48957314263. 60 cut the slowest off five minutes into its tests with nothing failing; 90
-    # bounds a hang above that spread, and still bounds a run whose cache missed.
-    timeout-minutes: 90
+    # bounds a hang above that spread. It did not bound a cache miss: merge-group run 51565471604
+    # (#556) built for 77.5 minutes cold and was cut off at 90, twelve minutes into its tests with
+    # nothing failing. The repository's caches sit at GitHub's 10 GiB cap, so this key is evicted
+    # within hours of ci-cache-warm.yml saving it, and a cold run is ordinary. 120 holds a cold build
+    # and its tests, about 92 minutes, with headroom.
+    timeout-minutes: 120
     env:
       # Every integration test is its own binary, each linking the agent and the SDK. Line tables
       # keep file:line in backtraces at a fraction of full debug info. Windows needs less still: its

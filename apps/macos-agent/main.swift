@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var poster: NoticePoster?
     private var poll: Timer?
     private var updater: AppUpdater?
+    private var meter: NetworkMeter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Installer.offerToMoveIfNeeded() { return }
@@ -45,11 +46,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             poster.onOpenURL = { NSWorkspace.shared.open($0) }
             self.updater = updater
             notices.onRows = { [weak self] rows in self?.model.rows = rows }
+            let meter = NetworkMeter(ask: { [weak notices] in notices?.askNetwork() })
+            meter.onRow = { [weak self] row in self?.model.network = row }
+            notices.onNetwork = { [weak meter] usage in meter?.heard(usage) }
+            self.meter = meter
             agent.onChange = { [weak self, weak tray, weak agent] state in
                 tray?.show(state)
                 if state == .running || state == .external { self?.refresh() }
                 // Only the agent this app started can be heard: it alone holds our token.
-                if state == .running, let token = agent?.noticeToken { notices.start(token: token) } else { notices.stop() }
+                if state == .running, let token = agent?.noticeToken { notices.start(token: token) } else { notices.stop(); self?.model.network = nil }
             }
             agent.onStartFresh = { [weak agent] offer in
                 switch StartFresh.action(for: offer, agentsAlive: AgentProcesses.alive(), startFresh: { AlertPrompt().ask(offer) }) {
@@ -60,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             model.perform = { [weak self, weak agent, weak notices] action in
                 if case .setMuted(let account, let muted) = action { notices?.setMuted(account.cid, muted); return }
+                if case .setVolunteering(let on) = action { notices?.setVolunteering(on); return }
                 if case .installUpdate = action {
                     if Actions.confirmRestart(signedIn: self?.model.accounts.filter(\.connected).count ?? 0) { notices?.applyUpdate() }
                     return
@@ -74,7 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.tray = tray
             let client = AgentClient(port: settings.bindPort)
             self.client = client
-            model.onOpen = { [weak self, weak poster] in self?.refresh(); poster?.checkAuthorization() }
+            model.onOpen = { [weak self, weak poster] in self?.refresh(); poster?.checkAuthorization(); self?.meter?.open() }
+            model.onClose = { [weak self] in self?.meter?.close() }
             // Only while the panel is open: nothing else shows the list.
             poll = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 guard let self, self.tray?.isPanelShown == true else { return }
@@ -118,7 +125,7 @@ enum Actions {
         case .openSettings(let account):
             WorkspaceLink.open(username: account.username, server: account.workspaceHost, target: "settings:notifications",
                                origin: settings.workspaceURL, link: AgentLink.current(settings), log: log)
-        case .setMuted, .installUpdate:
+        case .setMuted, .installUpdate, .setVolunteering:
             break // Handled where the notice stream is (AppDelegate).
         case .openURL(let url): NSWorkspace.shared.open(url)
         case .restartAgent: agent?.restart()
@@ -151,32 +158,6 @@ extension Actions {
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn
-    }
-}
-
-enum LoginItem {
-    private static let registeredKey = "registeredLoginItem"
-
-    /// Once, not on every launch: someone who turns it off in System Settings has decided.
-    static func registerOnFirstLaunch(log: LogFile) {
-        guard !UserDefaults.standard.bool(forKey: registeredKey) else { return }
-        do {
-            try SMAppService.mainApp.register()
-            UserDefaults.standard.set(true, forKey: registeredKey)
-            log.write("registered to start at login")
-        } catch {
-            log.write("could not register to start at login: \(error)")
-        }
-    }
-
-    static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
-
-    static func toggle(log: LogFile) {
-        do {
-            if isEnabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
-        } catch {
-            log.write("start at login could not be changed: \(error)")
-        }
     }
 }
 

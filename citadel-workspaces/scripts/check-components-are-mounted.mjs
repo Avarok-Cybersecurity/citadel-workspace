@@ -50,6 +50,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['PageCalendarBackground', 'calendar/background/CalendarInBackground.tsx imports it, rendered as <Background /> in AppLayout'],
   ['CalendarNotificationsHere', 'settings/NotificationsSettingsTab.tsx loadCalendar imports it, rendered as <Calendar />'],
   ['DevicePushSettings', 'settings/NotificationsSettingsTab.tsx loadDevicePush imports it, rendered as <DevicePush />'],
+  ['WakeDisplaySettings', 'settings/NotificationsSettingsTab.tsx loadWakeDisplay imports it, rendered as <WakeDisplay />'],
   // The workspace's sections of the Settings page load when opened, by import(), and are rendered from the address.
   ['WorkspaceGeneralSettings', 'settings/page/section-panels.tsx lazy-imports it as General, rendered as <General /> by SectionPanel'],
   ['MembersAndRoles', 'settings/page/section-panels.tsx lazy-imports it as Members, rendered as <Members /> by SectionPanel'],

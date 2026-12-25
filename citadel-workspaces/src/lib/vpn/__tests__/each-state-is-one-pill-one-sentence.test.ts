@@ -59,6 +59,23 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     expect(line({ Paused: { until_ms: 999_000n } }).pill).toBe('Paused 0:00');
   });
 
+  it('access removed is Blocked, names the workspace, and is only turned off, never retried', () => {
+    expect(line({ Stopped: 'NotForYou' })).toEqual({ pill: 'Blocked', tone: 'bad', sentence: 'Tidewater Labs no longer gives your role VPN access.', actions: ['turn-off'] });
+  });
+
+  it('a workspace that keeps VPN off relays says so at once, and offers another server', () => {
+    expect(line({ Stopped: 'RelayRuleClosed' })).toEqual({
+      pill: 'Off', tone: 'bad', sentence: 'Only a relay reaches Frankfurt, and Tidewater Labs does not send VPN through relays.', actions: ['choose-another'],
+    });
+  });
+
+  it("a route's relay that cannot carry VPN is said instead of the attempt count, with only Turn VPN off", () => {
+    expect(line({ Reconnecting: { attempt: 4, next_try_ms: 2_000, because: 'RelayMayNotCarry' } })).toEqual({
+      pill: 'Reconnecting…', tone: 'warn', sentence: 'The relay that reaches Frankfurt right now cannot carry VPN.', actions: ['turn-off'],
+    });
+    expect(line({ Reconnecting: { attempt: 4, next_try_ms: 2_000, because: null } }).sentence).toMatch(/^Reconnecting \(attempt 4/);
+  });
+
   it('Stopped by the server says why and offers another server', () => {
     expect(line({ Stopped: 'NoLongerOffered' })).toEqual({ pill: 'Off', tone: 'bad', sentence: 'Frankfurt is not available right now.', actions: ['choose-another'] });
     expect(line({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs.', actions: ['try-again'] });
@@ -79,7 +96,8 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
   it('never says "anonymous", "exit node" or "hop"', () => {
     const states: VpnState[] = ['Off', 'WaitingForPermission', 'Connecting', 'Connected', 'Blocked', 'Limited', 'NetworkNeedsSignIn', 'AddressOverlap',
       { Reconnecting: { attempt: 1, next_try_ms: 1000 } }, { ChangingServer: { next: LISBON.cid } }, { Paused: { until_ms: 0n } },
-      { Stopped: 'NoLongerOffered' }, { Stopped: 'NoDatagramPath' }, { Stopped: 'PathTooNarrow' }, { Stopped: 'NotForYou' }];
+      { Stopped: 'NoLongerOffered' }, { Stopped: 'NoDatagramPath' }, { Stopped: 'PathTooNarrow' }, { Stopped: 'NotForYou' }, { Stopped: 'RelayRuleClosed' },
+      { Reconnecting: { attempt: 1, next_try_ms: 1000, because: 'RelayMayNotCarry' } }];
     for (const s of states) expect(JSON.stringify(line(s))).not.toMatch(/anonymous|exit node|\bhop\b/i);
   });
 });

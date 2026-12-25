@@ -37,7 +37,10 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     func close() { popover.performClose(nil) }
 
-    func popoverDidClose(_ notification: Notification) { stopWatchingOutsideClicks() }
+    func popoverDidClose(_ notification: Notification) {
+        stopWatchingOutsideClicks()
+        model.onClose?()
+    }
 
     private func watchOutsideClicks() {
         guard outsideClicks == nil else { return }
@@ -92,6 +95,8 @@ enum PanelAction {
     /// "Restart to update": install the release the agent verified.
     case installUpdate
     case openURL(URL)
+    /// The "Network" switch: Volunteer Mode on or off for every signed-in account.
+    case setVolunteering(Bool)
 }
 
 final class PanelModel: ObservableObject {
@@ -107,9 +112,12 @@ final class PanelModel: ObservableObject {
     @Published var update: AgentUpdate? { didSet { onResize?() } }
     /// macOS has notifications denied for this app, so nothing the agent raises can be seen.
     @Published var notificationsOff = false { didSet { onResize?() } }
+    /// The network rows; nil without the agent's notice plane (an agent this app did not start).
+    @Published var network: NetworkRow? { didSet { if (oldValue == nil) != (network == nil) { onResize?() } } }
     var perform: (PanelAction) -> Void = { _ in }
     var onResize: (() -> Void)?
     var onOpen: (() -> Void)?
+    var onClose: (() -> Void)?
 
     /// Connected first, then by name; filtered by the search field.
     var shown: [Account] {
@@ -125,7 +133,8 @@ final class PanelModel: ObservableObject {
         // Each row is followed by a 1 pt hairline; with no rows, the empty row is 1.5 rows tall.
         let rows = accounts.isEmpty ? PanelMetrics.row * 1.5 : CGFloat(accounts.count) * (PanelMetrics.row + 1)
         let update = (self.update == nil ? 0 : PanelMetrics.update + 1) + (notificationsOff ? PanelMetrics.notifications + 1 : 0)
-        let total = PanelMetrics.title + 1 + rows + 1 + update + PanelMetrics.footer + PanelMetrics.search
+        let network = self.network == nil ? 0 : 1 + PanelMetrics.usage + PanelMetrics.networkSwitch
+        let total = PanelMetrics.title + 1 + rows + 1 + update + PanelMetrics.footer + PanelMetrics.search + network
         return min(total, PanelMetrics.maxHeight)
     }
 }
@@ -140,6 +149,8 @@ enum PanelMetrics {
     static let update: CGFloat = 56
     static let notifications: CGFloat = 48
     static let search: CGFloat = 60
+    static let usage: CGFloat = 26
+    static let networkSwitch: CGFloat = 36
     static let padding: CGFloat = 16
     static let avatar: CGFloat = 40
 }
