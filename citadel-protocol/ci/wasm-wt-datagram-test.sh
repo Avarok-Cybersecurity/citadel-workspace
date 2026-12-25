@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The browser WebTransport datagram probe (citadel_sdk's wasm_wt_datagram_probe) in real engines,
+# The browser WebTransport probe (citadel_sdk's wasm_wt_datagram_probe) in real engines,
 # against a native wasm_test_server: the page pins the server's per-run certificate by the hash
 # the server prints, which the test reads at build time, so no browser flag is needed.
 #
