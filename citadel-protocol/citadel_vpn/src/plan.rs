@@ -67,6 +67,18 @@ pub struct ExitRules {
     pub blocked_ports: Vec<u16>,
     pub new_connections_per_second: u32,
     pub tracked_connections: u32,
+    /// The ports the exit translates its clients' TCP and UDP into. Explicit: a host that also
+    /// runs a TURN relay keeps them clear of the relay's range (deploy/turn/limits.mjs).
+    pub masquerade_ports: MasqueradePorts,
+}
+
+/// Where an exit's NAT puts its clients' TCP and UDP source ports.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MasqueradePorts {
+    /// Wherever the kernel chooses.
+    Any,
+    /// Within `first..=last`, chosen at random.
+    Range { first: u16, last: u16 },
 }
 
 /// One change to the machine.

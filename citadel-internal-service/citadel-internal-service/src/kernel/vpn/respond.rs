@@ -3,7 +3,7 @@
 //! the tunnel's state. Turning VPN on needs a device: an agent without one refuses `enabled` and
 //! says why. Pure but for the store it is handed.
 
-use citadel_internal_service_types::vpn::{VpnFailureReason, VpnState, VpnStatus};
+use citadel_internal_service_types::vpn::{VpnFailureReason, VpnServerChoice, VpnState, VpnStatus};
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, VpnFailure, VpnSettings, VpnSupport, VpnView,
 };
@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::consents::{self, Consents};
 use super::store::{self, StoreError};
+use super::tunnel::ask::TunnelStatus;
 use super::{act, KILL_SWITCH_HOLD_SECS};
 use crate::kernel::conversations::kv::ConversationKv;
 
@@ -24,24 +25,48 @@ pub(crate) struct Context<'a> {
     pub(crate) server: Option<&'a str>,
     /// The VPN servers this session's workspace offers it now.
     pub(crate) workspace_servers: &'a [u64],
+    /// The account's tunnel, when one runs.
+    pub(crate) tunnel: Option<TunnelStatus>,
     /// The workspace server's signed list those come from, as the agent accepted it.
     pub(crate) advertised: Option<&'a citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
 }
 
-/// No tunnel runs yet: off, or blocked by a hold a tunnel left.
-fn idle(held: bool) -> VpnStatus {
+/// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
+fn status(cx: &Context<'_>) -> VpnStatus {
+    let (state, server, resolvers) = match &cx.tunnel {
+        Some(tunnel) => (tunnel.state, tunnel.server, tunnel.resolvers.clone()),
+        None if cx.held => (VpnState::Blocked, None, Vec::new()),
+        None => (VpnState::Off, None, Vec::new()),
+    };
     VpnStatus {
-        state: if held {
-            VpnState::Blocked
-        } else {
-            VpnState::Off
-        },
-        server: None,
+        state,
+        server,
+        resolvers,
         relay: None,
         rtt_ms: None,
         sent_bps: 0,
         received_bps: 0,
-        resolvers: Vec::new(),
+    }
+}
+
+/// Whether the chosen server can be used now: a workspace's must be offered and agreed to.
+fn reachable(
+    cx: &Context<'_>,
+    settings: &VpnSettings,
+    consents: &Consents,
+) -> Result<(), VpnFailureReason> {
+    let agreed = cx
+        .server
+        .is_some_and(|server| consents.workspace_for(server).is_some());
+    match settings.server {
+        VpnServerChoice::Automatic if cx.workspace_servers.is_empty() => {
+            Err(VpnFailureReason::NotOffered)
+        }
+        VpnServerChoice::WorkspaceServer { cid } if !cx.workspace_servers.contains(&cid) => {
+            Err(VpnFailureReason::NotOffered)
+        }
+        VpnServerChoice::WorkspaceServer { .. } if !agreed => Err(VpnFailureReason::NoConsent),
+        _ => Ok(()),
     }
 }
 
@@ -75,9 +100,13 @@ pub(crate) async fn respond(
         _ => unreachable!("dispatched by variant"),
     };
     match settle(&cx, request).await {
-        Ok((settings, consents)) => {
-            InternalServiceResponse::VpnSettings(view(&cx, cid, request_id, settings, &consents))
-        }
+        Ok((settings, consents)) => InternalServiceResponse::VpnSettings(view(
+            &cx,
+            cid,
+            Some(request_id),
+            settings,
+            &consents,
+        )),
         Err(StoreError::Refused(reason)) => failure(cid, request_id, reason),
         Err(StoreError::Io(why)) => {
             log::warn!(target: "citadel", "VPN settings for {cid}: {why}");
@@ -97,6 +126,7 @@ async fn settle(
                 if let Some(reason) = cannot_enable(cx.support) {
                     return Err(StoreError::Refused(reason));
                 }
+                reachable(cx, &settings, &consents).map_err(StoreError::Refused)?;
             }
             store::save(cx.store, &settings, &consents).await?;
             Ok((settings, consents))
@@ -112,15 +142,15 @@ async fn settle(
 fn view(
     cx: &Context<'_>,
     cid: u64,
-    request_id: Uuid,
+    request_id: Option<Uuid>,
     settings: VpnSettings,
     consents: &Consents,
 ) -> VpnView {
     VpnView {
         cid,
-        request_id: Some(request_id),
+        request_id,
         settings,
-        status: idle(cx.held),
+        status: status(cx),
         support: cx.support,
         offered: cx
             .advertised
@@ -132,6 +162,13 @@ fn view(
         families: None,
         kill_switch_hold_secs: KILL_SWITCH_HOLD_SECS,
     }
+}
+
+/// The view a `VpnNotification` carries: what the account chose now, answering no request.
+pub(crate) async fn current(cx: Context<'_>, cid: u64) -> Result<VpnView, StoreError> {
+    let consents = consents::load(cx.store).await?;
+    let settings = store::load(cx.store).await?;
+    Ok(view(&cx, cid, None, settings, &consents))
 }
 
 pub(crate) fn failure(

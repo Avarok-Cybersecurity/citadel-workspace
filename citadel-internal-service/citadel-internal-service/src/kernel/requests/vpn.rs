@@ -30,20 +30,15 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     use crate::kernel::vpn::respond::{respond, Context};
     let (cid, _) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
-    // The server's identity as this session's link holds it: the digest of the key it resumes
-    // under, which an identity account holds to the key it pinned.
-    let (server, advertised) =
-        this.server_connection_map
-            .read()
-            .get(&cid)
-            .map_or((None, None), |conn| {
-                let server = conn.resumes_under.map(|id| hex::encode(id.as_bytes()));
-                (server, conn.vpn_list.clone())
-            });
-    let workspace_servers: Vec<u64> = advertised
-        .iter()
-        .flat_map(|list| list.entries.iter().map(|entry| entry.cid))
-        .collect();
+    use crate::kernel::vpn::drive;
+    let (server, advertised) = this
+        .server_connection_map
+        .read()
+        .get(&cid)
+        .map_or((None, None), |conn| {
+            (drive::server_key(conn), conn.vpn_list.clone())
+        });
+    let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
     let reading = current_reading().await;
     let cx = Context {
         store: &store,
@@ -51,9 +46,12 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         held: reading.held,
         server: server.as_deref(),
         workspace_servers: &workspace_servers,
+        tunnel: drive::tunnel_status(this, cid),
         advertised: advertised.as_ref(),
     };
-    respond(cx, request).await
+    let answer = respond(cx, request.clone()).await;
+    drive::after(this, cid, &request, &answer, reading.support).await;
+    answer
 }
 
 #[cfg(not(feature = "vpn"))]

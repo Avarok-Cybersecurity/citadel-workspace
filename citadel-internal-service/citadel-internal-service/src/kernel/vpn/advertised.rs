@@ -52,6 +52,13 @@ pub(crate) fn check(
         .map_err(|why| NotAccepted::Refused(format!("{why:?}")))
 }
 
+/// The servers an accepted list names, in the admin's order; none without a list.
+pub(crate) fn listed(list: Option<&AdvertisedList>) -> Vec<u64> {
+    list.iter()
+        .flat_map(|list| list.entries.iter().map(|entry| entry.cid))
+        .collect()
+}
+
 /// The rows of "Handled by" for an accepted list, in the admin's order. A row not on the list
 /// the account agreed to is marked new, and is never picked automatically until acknowledged.
 pub(crate) fn offered(

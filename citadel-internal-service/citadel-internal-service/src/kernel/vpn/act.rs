@@ -26,13 +26,13 @@ pub(crate) async fn apply(
         }
         VpnAction::AgreePerson { cid } => consents::agree_person(current, cid),
         VpnAction::WithdrawPerson { cid } => consents::withdraw_person(current, cid),
-        // With no tunnel running there is nothing to pause, resume or continue, and nothing
-        // for the helper to prepare for.
-        // @human-review: the tunnel driver (lane vpn-sdk 3b) acts on these four.
-        VpnAction::Pause { .. }
-        | VpnAction::Resume
-        | VpnAction::ContinueDespiteOverlap
-        | VpnAction::PrepareHelper => return Ok(current),
+        // The tunnel's own: asked of it once answered (drive.rs). They change no consent.
+        VpnAction::Pause { .. } | VpnAction::Resume | VpnAction::ContinueDespiteOverlap => {
+            return Ok(current)
+        }
+        // @human-review: preparing the helper (approval in System Settings, an install) is the
+        // menu-bar app's on macOS (10 §10.4); the agent has nothing to ask of it yet.
+        VpnAction::PrepareHelper => return Ok(current),
     };
     consents::save(cx.store, &changed).await?;
     Ok(changed)
