@@ -25,10 +25,6 @@ impl Acceptance {
     pub(super) fn accepts(&self, cid: u64) -> bool {
         self.cids.contains(&cid)
     }
-
-    pub(super) fn cids(&self) -> Vec<u64> {
-        self.cids.iter().copied().collect()
-    }
 }
 
 use citadel_internal_service_types::{

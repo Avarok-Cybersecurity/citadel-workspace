@@ -32,10 +32,12 @@ pub enum Records {
 /// Whom a server serves.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Audience {
-    /// Members of the workspace shown it by the admin's advertised list.
+    /// Every member of the workspace who holds Use VPN now. The admin's advertised list only
+    /// decides who is shown the server; it admits nobody.
     Workspace,
-    /// Exactly these accounts. A peer offers `server` only this way (§3.5).
-    Named(Vec<u64>),
+    /// The people its operator named. Who they are stays with the exit, which admits each by its
+    /// own list; the offer names nobody, so no one it reaches learns who else uses the exit.
+    Named,
 }
 
 /// A server's offer. Small, and enough to choose and to connect.
