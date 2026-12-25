@@ -6,6 +6,7 @@ use bytes::BytesMut;
 use citadel_proto::prelude::{Ratchet, SecBuffer, UdpChannel, VpnSender, VpnWant};
 use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_vpn::Packet;
+use futures::future::BoxFuture;
 use futures::{Sink, Stream};
 use std::io;
 use std::pin::Pin;
@@ -21,6 +22,14 @@ pub trait Budget {
 /// tunnel holds the want, a route on a relay that may not carry VPN is made again on one of ours.
 pub trait Wants {
     fn want(&self) -> VpnWant;
+}
+
+/// Returns once the link takes another datagram soon after it is sent (04 §4.8), or at once if
+/// the link is over. `read` waits on it before it takes the next packet off the device, so a link
+/// that cannot keep up backs the device's own queue up instead of dropping what it read. Never
+/// part of the sink's readiness: `exec` shares one sink across clients and waits on none of them.
+pub trait Room {
+    fn room(&self) -> BoxFuture<'static, ()>;
 }
 
 /// The VPN datagrams of `channel`: the source of what arrived tagged and the tagged sink. `None`
@@ -53,6 +62,16 @@ pub struct VpnPacketSink(VpnSender);
 impl Wants for VpnPacketSink {
     fn want(&self) -> VpnWant {
         self.0.want()
+    }
+}
+
+impl Room for VpnPacketSink {
+    fn room(&self) -> BoxFuture<'static, ()> {
+        let sender = self.0.clone();
+        // A channel that is over has no room to wait for; the send that follows reports it.
+        Box::pin(async move {
+            let _over = sender.room().await;
+        })
     }
 }
 
