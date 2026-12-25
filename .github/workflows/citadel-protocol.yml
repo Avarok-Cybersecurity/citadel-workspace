@@ -213,9 +213,11 @@ jobs:
       - name: The vpn flag's dependency graphs, off and on
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node ci/vpn-build-flag.mjs graph --manifest ci/vpn-build-flag.json
+      # With localhost-testing too: the SDK's integration tests (tests/it) compile only with it, so
+      # without it their lints were never checked.
       - name: Clippy with vpn
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . -- cargo clippy --locked {packages} --all-targets --features vpn -- -D warnings
+        run: node ci/vpn-build-flag.mjs run --manifest ci/vpn-build-flag.json --workspace . -- cargo clippy --locked {packages} --all-targets --features vpn,localhost-testing -- -D warnings
       # The in-page agent relays and says "no device here": the pure crate and the drop check build
       # for the browser with the feature on (citadel_sdk with vpn brings citadel_vpn).
       - name: Clippy for wasm32 with vpn - citadel_proto
