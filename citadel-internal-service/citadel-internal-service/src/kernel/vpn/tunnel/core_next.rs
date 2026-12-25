@@ -86,6 +86,22 @@ impl Tunnel {
         }
     }
 
+    /// Waiting for the session, with no try spent: the kill switch holds the block meanwhile, or
+    /// everything is put back and traffic goes out as before.
+    fn away(&mut self, server: u64) -> (Option<Phase>, Vec<Command>) {
+        let waiting = Phase::Waiting {
+            server,
+            attempt: 0,
+            next_ms: 0,
+            because: Some(VpnRetryReason::ServerAway),
+        };
+        let command = match self.block_when_dropped {
+            true => Command::Hold,
+            false => Command::Stop,
+        };
+        (Some(waiting), vec![command])
+    }
+
     /// Another attempt after the next delay, or, with none left, what the kill switch says.
     fn retry(
         &mut self,
@@ -147,10 +163,29 @@ impl Tunnel {
             (Phase::Connected { server }, Event::Ended(ending)) => self.ended(server, 0, ending),
             (
                 Phase::Waiting {
+                    because: Some(VpnRetryReason::ServerAway),
+                    ..
+                },
+                Event::RetryDue,
+            ) => (None, vec![]),
+            (
+                Phase::Waiting {
                     server, attempt, ..
                 },
                 Event::RetryDue,
             ) => self.open(server, attempt),
+            (
+                Phase::Opening { server, .. }
+                | Phase::Overlap { server, .. }
+                | Phase::Applying { server }
+                | Phase::Connected { server }
+                | Phase::Waiting { server, .. }
+                | Phase::Blocked { server },
+                Event::SessionAway,
+            ) => self.away(server),
+            (Phase::Waiting { server, .. } | Phase::Blocked { server }, Event::SessionBack) => {
+                self.open(server, 0)
+            }
             (_, Event::Pause { seconds, now_ms }) => match self.server() {
                 Some(server) => {
                     let until_ms = now_ms + u64::from(seconds.min(MAX_PAUSE_SECS)) * 1_000;

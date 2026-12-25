@@ -54,6 +54,11 @@ pub(crate) enum Event {
     },
     /// The pause ran out, or "Resume now".
     Resume,
+    /// The account's session to its workspace server ended and the agent is signing it in again:
+    /// the connection to the server went with it.
+    SessionAway,
+    /// The agent signed the account in again.
+    SessionBack,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

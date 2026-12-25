@@ -40,6 +40,9 @@ pub enum VpnRetryReason {
     /// The member relaying to the server has turned VPN relay off; it waits for them to turn it
     /// on, or for a route that carries VPN.
     VolunteerNotRelaying,
+    /// The agent is signing the account in to its workspace server again; the tunnel opens once
+    /// it is back, and spends no tries meanwhile.
+    ServerAway,
 }
 
 /// One pill, one sentence, one action.

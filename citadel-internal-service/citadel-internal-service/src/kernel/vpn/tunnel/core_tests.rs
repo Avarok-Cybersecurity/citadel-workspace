@@ -255,3 +255,6 @@ fn a_changed_grant_is_asked_for_again_while_the_rules_hold() {
 
 #[path = "core_retry_tests.rs"]
 mod retry;
+
+#[path = "core_away_tests.rs"]
+mod away;

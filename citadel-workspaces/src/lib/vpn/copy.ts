@@ -111,6 +111,7 @@ export const RETRY_COPY: Readonly<Record<VpnRetryReason, (server: string) => str
   RelayMayNotCarry: (server: string): string => `The relay that reaches ${server} right now cannot carry VPN.`,
   CouldNotCheck: (server: string): string => `${server} could not check your access right now.`,
   VolunteerNotRelaying: (server: string): string => `The member relaying to ${server} has turned VPN relay off.`,
+  ServerAway: (): string => 'Reconnecting to your workspace. The VPN comes back on its own.',
 };
 
 /** The actions a state offers. Each is a button only where a request carries it (state.ts). */
