@@ -14,7 +14,7 @@
  *
  * Why a run's own record of its tree can be trusted: it is read only from a `pull_request`
  * run whose head is the merged PR's final head, in this repository, or from the merge queue's
- * run of this commit, the one skip it may name included. Such a run executes the
+ * run of this commit, the skips it may name included. Such a run executes the
  * workflow from that head merged with a master commit -- both already in master's history --
  * so the code that wrote the record is code master accepted. A record from any other run is
  * never consulted.
@@ -25,6 +25,15 @@ import { skippedAsNotNeeded } from './path-owned-suites.mjs';
 const VALIDATE_PATH = '.github/workflows/validate.yml';
 const AGGREGATE_JOB = 'Validation passed';
 const SHA = /^[0-9a-f]{40}$/;
+/**
+ * Jobs of a workflow validate.yml calls that run only when that workflow is dispatched by hand, so
+ * every validation, this one's own included, lists them as skipped. The test beside this file
+ * holds each to that condition in its workflow.
+ */
+export const DISPATCH_ONLY = {
+  'wasm-rebuild-diff / vendored-modules': { workflow: 'wasm-rebuild-diff.yml', job: 'vendored-modules', if: "inputs.upload != ''" },
+};
+const skippedAsDispatchOnly = (job) => job.conclusion === 'skipped' && Object.hasOwn(DISPATCH_ONLY, job.name);
 
 const run = (reason) => ({ validated: false, reason });
 
@@ -63,8 +72,8 @@ export function runDisqualifier(candidate, record, jobs, masterTree, sha) {
   if (record.event === 'merge_group' && record.sha !== sha) return `its record names commit ${record.sha}`;
   if (record.tree !== masterTree) return `it validated tree ${record.tree}, master's is ${masterTree}`;
   if (!Array.isArray(jobs) || jobs.length === 0) return 'it lists no jobs';
-  // A suite the run's path plan did not need (path-owned-suites.mjs) is the one skip accepted.
-  const notGreen = jobs.filter((j) => j.conclusion !== 'success' && !skippedAsNotNeeded(j, record));
+  // Two skips are accepted: a suite the run's path plan did not need (path-owned-suites.mjs), and a job no validation runs.
+  const notGreen = jobs.filter((j) => j.conclusion !== 'success' && !skippedAsNotNeeded(j, record) && !skippedAsDispatchOnly(j));
   if (notGreen.length > 0) {
     return `not every job succeeded: ${notGreen.map((j) => `${j.name}=${j.conclusion}`).join(', ')}`;
   }
@@ -106,7 +115,7 @@ export function decide(facts) {
         validated: true,
         reason:
           `master's tree ${masterTree} is the tree PR #${pull.number}'s run ${candidate.id} validated ` +
-          `(${seen.jobs.filter((j) => j.conclusion === 'success').length} of ${seen.jobs.length} jobs succeeded, the rest not needed by its path plan)`,
+          `(${seen.jobs.filter((j) => j.conclusion === 'success').length} of ${seen.jobs.length} jobs succeeded, the rest not needed by its path plan or run by hand only)`,
         run: candidate.id,
         pull: pull.number,
       };
