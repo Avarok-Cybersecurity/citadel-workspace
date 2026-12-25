@@ -154,8 +154,11 @@ How a pair is asked for, as reviewed with the lane building the Worker's side:
   admits the connection; the session's hour is the edge's limit.
 - The mint knows no purpose. Whether VPN traffic may use the pair is the path policy's, held at
   the two ends (decision 8).
-- **Open:** bytes relayed through pairs must count against the workspace's relay allowance. Only
-  our edges carry them, so the edge's own count by workspace tag can be the meter.
+- Bytes relayed through pairs count against the workspace's relay allowance. Only our edges carry
+  them, so the edge's own count is the meter: each edge reports what its pairs relayed, by
+  workspace tag, and the tenant adds it to the one relay quota. This was open when the pair was
+  designed and has been built since, on the integration branch. What an edge counted after its
+  last report is lost if it restarts first.
 
 How the opener tells the other end, as settled with the lane building the SDK's side:
 
@@ -182,7 +185,8 @@ How the opener tells the other end, as settled with the lane building the SDK's 
   SDK keeps the mechanics: the setting's rules as one tested shell, the proof, the budget, the
   rank, the class gate and renewing in the seat.
 
-Left for the other lanes, so that nothing is assumed done:
+Left for the other lanes when this was written, so that nothing was assumed done. The plan does
+not track their progress; the integration branch does:
 
 - **SDK:** the setting, its three values and its shell; the proof with retries; both forms of the
   browser's writable side; renewal at about 80% of the lifetime by a new session in the same
