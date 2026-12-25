@@ -60,15 +60,16 @@ test("the workspace address is the operator's <host>:<port>, and missing is refu
   }
 });
 
-// A hosted staging workspace has no port: the agent dials `<org><suffix>` as wss://<host>/ on 443
-// only under the --tenant-host-suffix its unit is given (kernel/server_address.rs). Anything else
-// without a port would be dialled over TCP with none, and production's tenants are never a target.
-test("a hosted staging workspace is its bare host under the unit's tenant suffix, and only that", () => {
+// The proof environment's one host carries its workspaces as paths (deploy/vpn-proof-env/config.mjs
+// TENANT_PATH_ROUTING); the agent dials a wss URL as given (kernel/server_address.rs).
+test("a hosted workspace is the proof environment's own, whole, and never one of staging's or production's", () => {
   const suffix = stagingTenantSuffix();
-  assert.equal(readWorkspaceServer(`acme${suffix}`), `acme${suffix}`);
-  for (const bad of [`a.b${suffix}`, suffix.slice(1), `-x${suffix}`, "acme.work.avarok.net", `wss://acme${suffix}/`, `ACME${suffix}`]) {
-    assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/, bad);
-  }
+  const host = `vpnproof-0123456789ab${suffix}`;
+  assert.equal(readWorkspaceServer(`wss://${host}/acme`), `wss://${host}/acme`);
+  for (const bad of [
+    `acme${suffix}`, `wss://acme${suffix}/`, `wss://acme${suffix}/acme`, `wss://${host}/`, `wss://${host}`, `ws://${host}/acme`, `wss://${host}/acme/x`, `wss://${host}/ACME`,
+    `wss://${host}/a"b`, `wss://${host}:443/acme`, `wss://x.${host}/acme`, "wss://vpnproof-0123456789ab.work.avarok.net/acme", "acme.work.avarok.net", host, `wss://vpnproof-0123${suffix}/acme`,
+  ]) assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/, bad);
 });
 
 test("the committed inventory is a valid proof inventory", () => {

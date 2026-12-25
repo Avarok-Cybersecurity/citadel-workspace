@@ -10,9 +10,10 @@
  * established/related accept answers.
  *
  * The staging workspace the proof signs in to is not here (this repository is public): the
- * operator gives it at run time, as VPN_PROOF_SERVER (readWorkspaceServer): a hosted staging
- * workspace's bare host, which the agent dials as wss://<host>/ under its tenant suffix, or a
- * self-hosted server's <host>:<port>.
+ * operator gives it at run time, as VPN_PROOF_SERVER (readWorkspaceServer): a workspace of the
+ * temporary proof environment (deploy/vpn-proof-env), wss://vpnproof-<12 hex><suffix>/<org>, which
+ * the agent dials as given, or a self-hosted server's <host>:<port>. Staging's own workspaces are
+ * refused: the proof's accounts live on its own environment only.
  */
 import { VPN_PROOF } from "./limits.mjs";
 import { stagingTenantSuffix } from "./render-vpn-proof-units.mjs";
@@ -45,14 +46,15 @@ export function readVpnProof(inventory) {
   return inventory;
 }
 
-/** The operator's `<host>:<port>` of the staging workspace, or an error saying it is missing. */
+/** The operator's address of the proof's workspace, or an error saying it is missing. */
 export function readWorkspaceServer(server) {
   const value = server ?? "";
   const hostPort = SERVER.test(value) && Number(value.split(":").pop()) <= 65535;
   const suffix = stagingTenantSuffix();
-  const hosted = value.endsWith(suffix) && LABEL.test(value.slice(0, -suffix.length));
+  const [, host, org] = /^wss:\/\/([^/]+)\/([^/]+)$/.exec(value) ?? [];
+  const hosted = org !== undefined && host.endsWith(suffix) && /^vpnproof-[0-9a-f]{12}$/.test(host.slice(0, -suffix.length)) && LABEL.test(org);
   if (!(hostPort || hosted)) {
-    throw new Error(`VPN_PROOF_SERVER is not set to the staging workspace: <org>${suffix} for a hosted one, or <host>:<port> (README.md "VPN proof")`);
+    throw new Error(`VPN_PROOF_SERVER is not set to the proof's workspace: wss://vpnproof-<12 hex>${suffix}/<org>, or <host>:<port> (README.md "VPN proof")`);
   }
   return value;
 }
