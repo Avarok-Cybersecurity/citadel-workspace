@@ -168,6 +168,8 @@ One card in the existing card style.
 
 - One switch above the rows: **Keep connection records by default**, the workspace's setting,
   which every server that follows it takes ([20](20-connection-records-in-use.md), section 20.2).
+  Under it, where the workspace's own server is an exit, the line that says what its operator
+  then holds.
 - A row per node in the workspace whose own `Hello` says `server`, and one for the workspace's
   own server where it is an exit: label, who runs it, region, what it keeps by default ("By
   default, keeps only how much data each member uses each day", or "By default, keeps a record
@@ -223,4 +225,6 @@ Turning the VPN on from a page also raises a native notice, "VPN on through {ser
 flipped by a page nobody is looking at is never silent. So does a tunnel its server ended
 because a record could not be written ([20](20-connection-records-in-use.md), section 20.3),
 and one turned off because the workspace could not be reached
-([21](21-without-the-workspace-server.md), section 21.5).
+([21](21-without-the-workspace-server.md), section 21.5). The account a member's server names
+as its operator is told of a failed record the same way, and Settings → VPN shows a notice
+while it lasts.

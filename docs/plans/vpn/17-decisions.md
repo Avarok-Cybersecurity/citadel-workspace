@@ -156,6 +156,12 @@ connection, both users get a proper error message/notification." Both settings a
 the page, and a headless exit's file can still fix its default. The port a destination saw
 stays unrecorded, so the data stays minimal.
 
+**And two answers after that.** May an operator refuse to keep a member's records? "No, members
+decide." So no exit can decline, and whoever sets one up is told so first. And an exit the
+workspace does not advertise still tells its operator of a failed write: its start-up file
+names the account ([20](20-connection-records-in-use.md), sections 20.2 and 20.3). Records ship
+in the one pull request and the one release, with the rest.
+
 ## 11. WebTransport datagrams
 
 Not used today ([15](15-webtransport-datagrams.md)).
@@ -206,7 +212,11 @@ Recommended together; any one can be changed without touching the rest.
   then the VPN turns off and that machine sends unprotected, as the line under the switch
   says. Two ways to outlast the server are sized in [16](16-phasing.md), section 16.5, and are
   still to be chosen ([21](21-without-the-workspace-server.md)).
-- An operator cannot decline to hold a member's records. A member who turns records on is
-  recorded at any exit, for the days that exit states and within the size it allows.
+- An operator cannot decline to hold a member's records: the owner's ruling. A member who turns
+  records on is recorded at any exit, for the days that exit states and within the size it
+  allows, and the operator is told so where the exit is set up.
+- A member's node does not start as an exit until the account its file names can be told. If
+  that account removes it as a contact later, the exit keeps running, and nobody who runs it is
+  told of a failed write.
 - Citadel's own connections stay outside the tunnel, so a person you call directly still sees
   your address unless the call is relayed.

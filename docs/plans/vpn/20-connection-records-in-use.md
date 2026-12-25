@@ -42,9 +42,27 @@ Each row of the card, with the workspace's own server first where it is an exit:
 | Where that is set | "Follows this workspace's setting.", or "Set in its own configuration." |
 | While it cannot write | a notice on the row: "**Can't write its connection records** since {time}. It refuses connections that would be recorded. It needs free disk space, or its records turned off." Where the size was reached: "**Its connection records are full** since {time}: they reached the {size} it allows. It refuses connections that would be recorded." |
 
-**The operator** of an exit has its file and its log. The set-up text beside the file's keys
-says what is recorded, where the files are, that they hold members' personal data, and that
-keeping them lawfully is the operator's.
+### What an operator is told before the exit starts
+
+An operator cannot refuse to keep a member's records: the owner's ruling, "No, members decide."
+So whoever sets up an exit is told, in plain words, what they will hold.
+
+> Any member who uses this server can turn connection records on for their own connections,
+> whatever its default is. You cannot refuse them. For each of that member's connections the
+> server then stores the time, the member's account, the address and port they connected to,
+> and how much data passed. It never stores what was sent. It keeps each record for the days
+> you set here, in files on this machine, and then deletes it. You hold those records, and
+> nobody else does. They are personal data, and keeping them lawfully is yours to do.
+
+| Place | Form |
+|---|---|
+| The example start-up file | the whole text, as a comment above the three keys |
+| The server's configuration docs, where its exit section is described | the whole text |
+| The runbook for setting up an exit | the whole text, as a step read before the exit is first started |
+| The exit's log, at each start | one line: "Any member can turn connection records on for themselves. Records are kept {days} days in {folder}. Whoever runs this machine holds them." |
+| The admin's card, where the workspace's own server is an exit | under the switch: "Any member can turn records on for their own connections, even while this is off. {server} then keeps them for {days} days, and whoever runs {server} holds them." |
+
+The three documents carry the same words, and a check fails when one of them drifts.
 
 ## 20.3 The stopped state, and the notifications
 
@@ -56,11 +74,48 @@ connection records, so it ended your connection." *Turn records off for me* · *
 |---|---|---|---|
 | The member whose tunnel was ended | VPN stopped | "{server} couldn't write its connection records, so it ended your connection." With the kill switch on: "Internet is blocked until you choose another server or turn the VPN off." Under *Automatic*: "Trying {next}." | Settings → VPN |
 | An admin of the workspace | {server} can't write its connection records | "It ended {n} connections and refuses new ones that would be recorded." | Settings → Network |
+| The account a node names | {server} can't write its connection records | "You run this server. It ended {n} connections and refuses new ones that would be recorded. It needs free disk space, or more room for its records." | Settings → VPN, which shows while it lasts: "**{server}, a server you run, can't write its connection records** since {time}. It refuses connections that would be recorded." |
 
-One notification for each failure. The card and the row hold the state while it lasts, and
-nothing is raised when it clears. Both use the agent's notice path
+One notification for each failure. The card, the row and that notice hold the state while it
+lasts, and nothing is raised when it clears. All three notifications use the agent's notice path
 ([19](19-connection-records.md), section 19.8): the menu-bar app shows them on macOS, and the
 page where there is no such app.
+
+### The account a node tells
+
+An exit the workspace does not advertise has no admin to tell, so every member's node names
+its operator's account. The owner's ruling: both sides are notified.
+
+| Question | Answer |
+|---|---|
+| How it is named | `operator.username` in the node's start-up file: a table `[operator]` with the one key `username`. One account: whoever runs the node |
+| Is the key required | yes, in every file that has an `[exit]`, with no default. A file with the key and no `[exit]` is refused too, as any key that does nothing is |
+| Who may be named | a member of the workspace who is a contact of the node: the two accounts registered with each other, which the workspace server already records. Never the account the node runs as. The node accepts that one request by itself, whether or not the exit serves the account. The registration is the consent: nobody is told about a server they have no tie to |
+| How it is checked | the file, before anything starts. Then the node names the account in its `Hello` to the workspace server, whatever its role, and again whenever a contact is added or removed. The server answers, in its own, whether the account can be told, and if not, which of the two is missing |
+| Until the answer is yes | the node does not start as an exit. Its role is off, to the workspace server too, so no admin is shown it and no member is offered it. It starts by itself when the answer becomes yes, with no restart |
+| The answer becomes no while the exit runs | the exit keeps running: nobody with the kill switch on loses their internet because a contact list was tidied. Its log says at once that nobody can be told. A write that then fails stops recorded connections as it always does; the member is still told, and an advertised node's admins are. The next start applies the whole rule again |
+| The account is offline | the server tells it in its `Hello`, so it is told when its agent next connects, if the failure still stands. Nothing is kept for it past that. The node's log has every failure |
+| It is also an admin | it is told once |
+
+**What the node says, word for word.** Each says what to do, and names the file and the key.
+`{file}` is the path the agent was started with, `{node}` the account it signs in as
+(`account.username`), `{operator}` the account named, and `{workspace}` the workspace's name.
+
+| Case | Where | Text |
+|---|---|---|
+| The key is missing | the start-up error; the agent does not start | "{file}: `operator.username` is missing. A start-up file with an `[exit]` must name the account of whoever runs this server: that account is told when the server can't write its connection records. Add these two lines with your own Citadel username, then start again:" and the two lines, `[operator]` and `username = "your-username"` |
+| The account named is the node's own | the start-up error; the agent does not start | "{file}: `operator.username` is {node}, the account this server signs in as (`account.username`). Nobody reads that account's notifications. Put your own Citadel username in `operator.username`, then start again." |
+| The account is not a member of the workspace | the log, at each start and whenever the server says so; the exit is off | "This exit is off. `operator.username` in {file} is {operator}, and {workspace} has no member with that name. If the name is wrong, correct it in {file} and start again. If it is right, {operator} joins {workspace} and then sends a connection request to {node}. The exit starts by itself when that is done." |
+| The account has not added the server as a contact yet | the same; the exit is off | "This exit is off until {operator} adds this server as a contact. Signed in to {workspace} as {operator}: open the user directory, find {node}, and send it a connection request. This server accepts it by itself, and the exit then starts by itself. Nothing in {file} needs to change." |
+| The account can be told | the log, when the exit comes on, and when a running exit's account can be told again | "{operator} is told if this server can't write its connection records. The exit is on." |
+| The contact is removed while the exit runs | the log, at once | "{operator} has removed this server as a contact, so nobody can be told if its records can't be written. The exit keeps running. To be told again, send a connection request to {node} from {operator}'s account." |
+| The account leaves the workspace while the exit runs | the log, at once | "{operator} is no longer a member of {workspace}, so nobody can be told if its records can't be written. The exit keeps running. Name another account in `operator.username` in {file}, and start again when you can." |
+
+The steps name the directory and the request in the page's own words, and a check holds them
+to it. The example start-up file and the runbook say beside the key: "Name your own account
+here, then add this server as a contact from that account. The exit doesn't start until you
+do. If you remove it later, nobody can be told when its records can't be written." The
+workspace server learns that one name, and no other from a list of named people.
 
 ## 20.4 Threats
 
@@ -74,6 +129,7 @@ page where there is no such app.
 | **A member is recorded after turning records off** | `read` takes nothing from the device between the change and the grant that confirms it | packets already on their way when the control was changed |
 | **A record names the wrong member** | the account is the one the source address was granted to, already checked; bytes are the limit's own | members at one destination at one moment cannot be told apart by a complaint naming only the destination |
 | **Records fill the disk, by accident or by one member connecting fast** | bounded by the connection caps, the rate cap per client and the stated size; at the size, recorded connections stop and the operator is told; the records name the account that filled them | until the operator acts, recorded members are refused. Anyone can turn records off for themselves and go on |
+| **An exit names someone who has nothing to do with it, to reach them with a notification** | the server tells an account only if it is a contact of that node; the words are fixed; one notification for each failure | a member who uses an exit can be named by it, and is then told when it cannot write: true, and about a server they chose |
 | **A notification says who was connected, or where** | it names the server, the time and a count, never a member or a destination | none found |
 | **Records reach Avarok** | no exit runs on anything of ours, and nothing sends a record anywhere | none found |
 
@@ -91,7 +147,14 @@ page where there is no such app.
 | The files | owner-only; one a day; a first line with the version and the days; no file on a day with nothing to record |
 | Deletion | with a driven clock: kept for exactly the days; a longer time does not extend an old file; a shorter one shortens; turned off, files still age out |
 | A failed write | on a failed write, and at the size: each recorded tunnel ends with the reason and a recorded ask is refused; an unrecorded member is served throughout; the unwritten records are written once the file takes writes; serving resumes by itself |
-| Who is told | the member's state and notification; one notification per failure to each admin, none to a member who is not one, and none for a server the workspace does not advertise; a later admin learns of a standing failure; nothing raised while the window is in front; a muted account still told; no member and no destination in any of it |
+| Who is told | the member's state and notification; one notification per failure to each admin; no admin is told of a server the workspace does not advertise; a member who is neither an admin nor the account the node names is told nothing; a later admin learns of a standing failure; nothing raised while the window is in front; a muted account still told; no member and no destination in any of it |
+| The key is missing | a file with an `[exit]` and no `operator.username` does not start; the error is the text of section 20.3 word for word, with the file's path, the key and the two lines to add; a file with the key and no `[exit]` is refused too |
+| The node's own account is named | the agent does not start; the error is the text, with the file and both keys |
+| The account is not a member | the agent runs and the exit is off, to the server too; the log has the text, with the file, the key and both names; once the account has joined and is a contact, the exit starts with no restart |
+| The account is not a contact yet | the exit is off; the log gives the steps with this server's own username; the node accepts that one request, and serves the account only if its audience does; on the server's yes the exit starts by itself, and the log says so |
+| The contact is removed later | a running exit keeps running and its tunnels stay up; the log says so at once, with what to do; a write that then fails stops recorded connections and tells the member, and an advertised node's admins, and nobody else; at the next start the exit is off until the account can be told |
+| Who is told for a node | the server says yes only for a member who is a contact of that node; the account is told once per failure with no window open, and when it connects later while the failure stands; one that is also an admin is told once; nobody else is told |
+| The operator's text | the example start-up file, the configuration docs and the runbook carry it word for word, and a check fails when one drifts; the exit's log says its line at each start; the card shows its line only where the workspace's own server is an exit |
 | The member | never chosen automatically before agreement; the confirmation the first time; the status line follows the grant |
 | Nowhere else | no log line, request or diagnostic carries a destination; the hosted server refuses to be an exit |
 
@@ -101,26 +164,26 @@ member; keep taking from the device while turning off; take a late `ask` as the 
 follower before they agreed; let the workspace's setting change what a file fixed; save the
 workspace's setting with the policy; record at a node before it is told; serve a recorded member on
 a failed write; stop an unrecorded member too; notify once per connection; pick such a server
-automatically; write a destination to the log.
+automatically; tell an account that is not a contact; come on before the server's yes; start
+without the key; start with the node's own account named; stop a running exit when its contact is
+removed; leave the file or the key out of an error; drop the operator's text from one document;
+write a destination to the log.
 
 ## 20.6 Size, by lane
 
 | Lane | Work | Days |
 |---|---|---|
 | SDK | the transform and the reading of ports; the record and its text form; the port out of `exec`; the section's three keys. Since the second ruling: the choice in `ask` and the outcome in the grant, recorded per account; a change while connected, with `read`'s wait; a default changed under running tunnels; stopping what cannot be recorded, and trying again | about 5.5 |
-| Agent and server, as hosts | the files, their permissions, the daily sweep and the size; both hosts on one adapter; the proof's renderer. Since: the workspace's switch, kept beside the policy and applied to the server's own exit; the same setting told to the nodes that follow it, by a hosted server too; each node saying whether it follows; "cannot write" said by a node to the server and by the server to admins | about 5 |
-| Agent, as a client | agreement per server with its days, down and never up; never automatic; the member's choice as an action, in every `ask`; what the view carries; the stop reason; the notices; an unattended client's keys | about 3.25 |
-| UI | the rows, the confirmation, the status line, the changed notice; the member's select; the admin's switch and its confirmation; each row's default, where it is set, and the failing notice; the stopped state; tests and geometry | about 3.5 |
+| Agent and server, as hosts | the files, their permissions, the daily sweep and the size; both hosts on one adapter; the proof's renderer. Since: the workspace's switch, kept beside the policy and applied to the server's own exit; the same setting told to the nodes that follow it, by a hosted server too; each node saying whether it follows; "cannot write" said by a node to the server and by the server to admins. Since the owner's answers: the account a node tells, its check and its `Hello` both ways, and an exit that waits for the yes; the operator's text in three documents, the log line, and the check that keeps them equal | about 6 |
+| Agent, as a client | agreement per server with its days, down and never up; never automatic; the member's choice as an action, in every `ask`; what the view carries; the stop reason; the notices, with the one for a server the account runs; an unattended client's keys | about 3.5 |
+| UI | the rows, the confirmation, the status line, the changed notice; the member's select; the admin's switch and its confirmation; each row's default, where it is set, and the failing notice; the stopped state; the operator's line under the switch, and the notice for a server the account runs; tests and geometry | about 3.75 |
 | The menu-bar app | the two places a notice can open | about 0.25 |
 | Proof | the end-to-end run, with a choice changed mid-tunnel, the workspace's switch flipped and a write made to fail; the review of what is read and written | about 1 |
-| | | **about 18.5** |
+| | | **about 20** |
 
 It was about 9 before the second ruling: 3, 2.5, 1.5, 1.5 and 0.5 in the order above, with no
-menu-bar work. The override, the workspace's switch and the notifications are the other 9.5.
-
-**Not in it, because no exit has a window in this release:** an operator's own switch in a
-node's settings, and a notification on the exit's own machine. About 1 together, when a node
-can be made a server from its page.
+menu-bar work. The override, the workspace's switch and the notifications are 9.5 more. The
+account a node tells is about 1.25, and the operator's text about 0.25.
 
 The client's half leans on one piece of [16](16-phasing.md): the check of a listed server before
 it is used, which is what notices that an offer changed.
@@ -135,10 +198,10 @@ types. From then on every lane builds against the same shapes, in parallel.
 |---|---|
 | The frames | `ask` with the member's choice and its number; `grant` with the outcome and that number; the new reason in `refuse`, and the two in `close`: records could not be written, and the server's setting changed |
 | The offer | the default, and the days, always stated |
-| The `Hello` bodies | the workspace's setting, to a node; whether it follows, and whether it can write, from a node; the servers that cannot write, to admins |
+| The `Hello` bodies | the workspace's setting, to a node; whether it follows, whether it can write, and the account it tells, from a node; whether that account can be told, to a node; the servers that cannot write, to admins and to that account |
 | The workspace's requests | setting the default, as a request of its own; what the policy's answer says of each server |
 | The agent's types | the choice, the agreements and what is due, in the view; the two actions; the stop reason; the notice kind |
-| The exit's section | the three keys |
+| The exit's section, and a node's start-up file | the three keys; the account a node tells |
 
 **Then, in parallel:**
 
@@ -152,3 +215,5 @@ types. From then on every lane builds against the same shapes, in parallel.
 - the menu-bar app.
 
 **Last, the proof,** which needs all of them.
+
+All of it lands in the one integration pull request, with the rest of the VPN.

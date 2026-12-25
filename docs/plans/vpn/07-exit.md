@@ -146,7 +146,8 @@ Traffic leaves from the operator's address. Whoever runs the exit is who a compl
 - **Connection records are off unless turned on.** The operator sets the exit's default, and
   each member can override it for their own connections. One record for each connection: its
   time, account, destination address and port, and bytes, kept for the days the operator states
-  and held by the operator alone. All of it is in [19](19-connection-records.md).
+  and held by the operator alone. An operator cannot refuse a member who turns them on, and is
+  told so where the exit is set up. All of it is in [19](19-connection-records.md).
 - With counts alone, a complaint cannot be tied to a member. That trade is the operator's, and
   is said in the set-up text.
 - What the offer says is the operator's own statement. The UI words it that way.
@@ -163,12 +164,13 @@ Decision 10.
 | A macOS or Windows peer | not in this plan. The same pipeline, but `Serve` would need address translation those systems do not offer the same way |
 | A browser tab | never |
 
-**The unattended node.** An exit has nobody to click "Sign In". It needs a start-up file naming
-the workspace, the account's credentials file, the role, the policy above, and its audience: named
-accounts, or the workspace (section 7.10). The agent performs the same connect a window would ask
-for, through the same handlers, and then starts `exec`. It also accepts peer registration and peer
-connection from its audience without anyone clicking, which a person does today. This is new,
-small, and also what the pre-deploy proof uses ([14](14-vps-proof-and-benchmarks.md)).
+**The unattended node.** An exit has nobody to click "Sign In". It needs a start-up file naming the
+workspace, the account's credentials file, the role, the policy above, its audience: named
+accounts, or the workspace (section 7.10), and the account told when its records cannot be written
+([20](20-connection-records-in-use.md), section 20.3). The agent performs the same connect a window
+would ask for, through the same handlers, and then starts `exec`. It also accepts peer registration
+and peer connection from its audience without anyone clicking, which a person does today. This is
+new, small, and also what the pre-deploy proof uses ([14](14-vps-proof-and-benchmarks.md)).
 
 **Privilege.** The exit's helper applies an exit `Plan`: the gateway device, forwarding switched
 on for that device, the rendered table. It is journalled and restored exactly like a client's.
@@ -203,6 +205,10 @@ now. The advertised list only decides who is shown a server; it admits nobody.
 - **Only a node the admin advertises is answered,** so members cannot probe each other's roles.
   Any other node is told that it is not advertised, and nothing about any account. It serves
   nobody as `Workspace`.
+- **One answer goes to every node,** advertised or not: whether the account its file names can
+  be told of a failed record ([20](20-connection-records-in-use.md), section 20.3). It says only
+  that the account is a member and a contact of the node, which the node can see already, and
+  nothing of what that account may do.
 - **When.** An account is named when it asks to be the node's peer: a `Workspace` exit accepts a
   peer on the server's yes, with nobody clicking. A first ask waits a few seconds for its
   verdict, then is refused. The server says a changed role at once. The exit names its accounts

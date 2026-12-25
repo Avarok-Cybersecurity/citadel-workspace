@@ -135,10 +135,11 @@ A mismatch refuses the entry, with a reason a person can act on: "This server's 
 Ask your workspace admin."
 
 **To whom a node says `server`.** Per connection, as section 3.1 says, and with its offer each
-time. To its workspace server always, so that an admin can advertise it. To a peer only once that
-peer may use it: for named people that is being on the list, and for the workspace it is the
-server's yes ([07](07-exit.md), section 7.10). Every other peer hears `off`. Checks 4 and 5 read
-what the node said on the client's own connection with it.
+time. To its workspace server, so that an admin can advertise it, once the account it tells of
+a failed record can be told ([20](20-connection-records-in-use.md), section 20.3). To a peer
+only once that peer may use it: for named people that is being on the list, and for the
+workspace it is the server's yes ([07](07-exit.md), section 7.10). Every other peer hears `off`.
+Checks 4 and 5 read what the node said on the client's own connection with it.
 
 ## 3.5 Peers choosing for themselves
 

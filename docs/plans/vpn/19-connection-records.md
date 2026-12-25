@@ -10,6 +10,11 @@ operator only, for a time the operator states, never by Avarok.
 workspace, then, each user can override it." And when a record cannot be written: "Stop
 serving/stop the connection, both users get a proper error message/notification."
 
+**And on whether an operator may refuse a member's records:** "No, members decide."
+
+**One release.** All of this ships with the rest of the VPN, in the one integration pull
+request, 564, and the one release. No part of connection records waits for a later one.
+
 An exit that records nothing for a member keeps what it kept before: a day's byte total per
 account ([07](07-exit.md), section 7.7). What people see, the threats, the tests and the size are
 in [20](20-connection-records-in-use.md).
@@ -68,8 +73,10 @@ an exit keeps the same records, and nothing privileged is added.
 - **Per member, so two members of one exit can differ.** There is no list of members an operator
   records: the default is for everyone who did not choose.
 - **The operator always states two more things:** the days a record is kept, from 1 to 365, and
-  the most the records may take on disk. A member can turn records on at any exit, so every
-  exit states both, whatever its default.
+  the most the records may take on disk. A member can turn records on at any exit, and an
+  operator cannot refuse them: the owner's ruling. So every exit states both, whatever its
+  default, and its operator is told so before it starts
+  ([20](20-connection-records-in-use.md), section 20.2).
 - **One choice per account, not one per server.** A member who wants records at one server and
   not at another changes it when they change server. A choice per server is a small addition.
 
@@ -84,7 +91,8 @@ an exit keeps the same records, and nothing privileged is added.
 - **In order.** An `ask` also carries a number that rises each time the choice changes, and the
   grant repeats it. An exit answers an `ask` older than the last it took with the grant it
   holds, so a datagram that arrives late cannot undo a change. The client takes a grant as its
-  answer only when the number is its own.
+  answer only when the number is its own. The agent keeps the number with the choice, so it
+  never goes back for a new tunnel or a new start, and the exit drops it with the tunnel.
 - **The grant states the outcome for this tunnel:** byte counts only, or connection records and
   the days. The exit takes the member's choice where one was made, and its default otherwise.
 - **The exit records by the grant.** An account's packets are recorded exactly while the grant
@@ -101,7 +109,8 @@ to, and they follow a server down and never up: fewer days, or none, lower what 
 any rise needs the member again. Choosing *Off for me* clears every agreement. The agent
 records each one, as it records every consent; the page never does. The choice is changed by
 its own action too, never saved with the other settings: a window holding an older copy cannot
-turn records back on.
+turn records back on. Both are kept by the agent on each computer: on another one a member
+starts from *Each server's setting*, and is asked again before anything is recorded.
 
 **An unattended client** has nobody to ask. Its start-up file says its choice and the most days
 it agrees to. A grant that says more is not used, and its log says why.
@@ -165,9 +174,8 @@ that section is.
   machine's. Either changes when the exit is started again, which ends its tunnels anyway.
 - **An exit's log says at each start which is in force,** and again when it is told a change.
   The documented example writes `workspace`.
-- **An operator's own switch** belongs in the settings of a node that has a window. No exit has
-  one in this release: every exit is started from a file, on a machine with no page. So that
-  switch is not built yet, and an operator who is not an admin sets the file.
+- **An operator who is not an admin sets the file.** Every exit is started from one, on a
+  machine with no page, so there is no window to hold a switch of the operator's own.
 
 ## 19.6 How long, and how it ends
 
@@ -218,17 +226,20 @@ A write fails, or the records reach the size the operator allowed.
 | Exit | Who is told, and how |
 |---|---|
 | The workspace server | its log; and every admin holding `ManageNetwork`: the card shows it while it lasts, and each admin's agent raises a notification, with no window open |
-| A node the workspace advertises | its log; and the same admins, through the workspace server. The node says it in its `Hello` to the server, in the body its offer travels in |
-| A node it does not advertise | its log. Its row on the admin's card says so too, and no notification is raised |
+| A member's node, advertised or not | its log; and the account its start-up file names as the one who runs it, through the workspace server. The node says it in its `Hello` to the server, in the body its offer travels in |
+| A node the workspace advertises | every admin holding `ManageNetwork` too, as for the workspace server. One who is also the account the node names is told once |
 
-- **How admins hear.** The server says it in its `Hello` to each admin, as it sends members the
-  list. So an admin who connects later still learns of a failure that is standing. What is said
-  is the server, since when, why, and how many connections ended. Never whose.
+- **The account a node tells** is named in its start-up file, by username. It is required, with
+  no default, and it must be a contact of the node. Until the server says it can be told, the
+  node does not start as an exit. A running exit is never stopped by that answer changing
+  ([20](20-connection-records-in-use.md), section 20.3).
+- **How they hear.** The server says it in its `Hello` to each of them, as it sends members the
+  list. So one who connects later still learns of a failure that is standing. What is said is
+  the server, since when, why, and how many connections ended. Never whose.
 - **Notifications use the agent's notice path:** shown by the menu-bar app where there is one,
   and by the page where there is none. None is raised while the account's own window is in
   front, which shows it already. A muted account still gets these, as it still gets a call:
   they are rare, and each says that something stopped.
-- **In this release an exit is a Linux machine with no window and no tray,** so it can raise no
-  notification of its own. That is why an advertised exit tells the workspace's admins, whose
-  agents can. An exit on a machine with a tray would raise one there too. None exists yet, so
-  that is not built.
+- **An exit is a Linux machine with no window and no tray,** so it can raise no notification of
+  its own. That is why a node tells the account its file names, and an advertised one the
+  workspace's admins too: their agents can.
