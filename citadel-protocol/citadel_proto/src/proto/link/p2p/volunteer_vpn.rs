@@ -42,6 +42,10 @@ impl VolunteerCarrier {
         }
     }
 
+    pub(crate) fn has_channel(&self) -> bool {
+        self.channel.is_some()
+    }
+
     /// The route's datagram socket over `quic`, its inner connection's; the volunteer's word is
     /// followed on `cell` from now until another route attaches.
     pub(crate) fn attach(

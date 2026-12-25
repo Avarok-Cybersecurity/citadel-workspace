@@ -47,7 +47,6 @@ pub(crate) struct MoveSlot {
     resume_settled_changed: Notify,
     /// Whether a tunnel wants VPN carried, which a route on a third party's relay is made again
     /// for (`vpn_want`).
-    #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
     vpn: super::vpn_want::VpnWants,
 }
 
@@ -156,7 +155,6 @@ impl MoveSlot {
         &self.ipv6
     }
 
-    #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
     pub(crate) fn vpn_wants(&self) -> &super::vpn_want::VpnWants {
         &self.vpn
     }

@@ -10,7 +10,6 @@ use std::sync::atomic::AtomicBool;
 /// its peer reads the ask that makes a route again on our relays (`link::p2p::relay_remake`).
 #[derive(Debug)]
 pub(crate) struct VpnWants {
-    #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
     count: watch::Sender<usize>,
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     remake_read: AtomicBool,
@@ -27,7 +26,6 @@ impl Default for VpnWants {
 
 impl VpnWants {
     /// Whether anything on the connection wants VPN carried now.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn wanted(&self) -> bool {
         *self.count.borrow() > 0
     }

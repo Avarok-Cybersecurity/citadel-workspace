@@ -4,6 +4,8 @@
 //! last word says it relays VPN frames. Read for every VPN packet while the path is PeerRelay;
 //! what waits for a route to carry VPN wakes on its changes.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use citadel_io::tokio::sync::watch;
 
 use super::p2p_path::P2pPathCell;
@@ -44,9 +46,10 @@ impl VolunteerVpn {
     }
 }
 
-/// The current route's [`VolunteerVpn`], as it changes.
+/// The current route's [`VolunteerVpn`], as it changes, and whether the route held ready for a
+/// move (`VolunteerSlot::held`) would carry VPN: its volunteer relays it on its VPN channel.
 #[derive(Debug, Default)]
-pub(crate) struct VolunteerVpnState(watch::Sender<VolunteerVpn>);
+pub(crate) struct VolunteerVpnState(watch::Sender<VolunteerVpn>, AtomicBool);
 
 impl P2pPathCell {
     pub(crate) fn volunteer_vpn(&self) -> VolunteerVpn {
@@ -67,6 +70,11 @@ impl P2pPathCell {
             .send_if_modified(|held| std::mem::replace(held, now) != now);
     }
 
+    /// Whether the route held ready for a move would carry VPN, as its keeper last read it.
+    pub(crate) fn held_carries_vpn(&self) -> bool {
+        self.volunteer_slot().vpn.1.load(Ordering::Acquire)
+    }
+
     #[cfg_attr(all(target_family = "wasm", not(feature = "vpn")), expect(dead_code))]
     pub(crate) fn subscribe_volunteer_vpn(&self) -> watch::Receiver<VolunteerVpn> {
         self.volunteer_slot().vpn.0.subscribe()
@@ -75,6 +83,23 @@ impl P2pPathCell {
 
 #[cfg(not(target_family = "wasm"))]
 impl P2pPathCell {
+    /// Set by the held route's keeper before the route is held, and as its volunteer's word changes.
+    pub(crate) fn set_held_carries_vpn(&self, carries: bool) {
+        self.volunteer_slot()
+            .vpn
+            .1
+            .store(carries, Ordering::Release);
+    }
+
+    /// The volunteer whose route both ends hold, by what the peer last told, while it is not
+    /// winding down.
+    pub(crate) fn both_hold(&self) -> Option<u64> {
+        let slot = self.volunteer_slot();
+        let held = slot.route().is_some_and(|r| !r.closing);
+        let theirs = slot.theirs.lock().map(|t| t.forwarder);
+        slot.forwarder().filter(|f| held && theirs == Some(*f))
+    }
+
     /// Keeps this connection's [`VolunteerVpn`] current for the route just attached through
     /// `forwarder`, until another route attaches or the connection's cell is gone.
     pub(crate) async fn follow_volunteer(
