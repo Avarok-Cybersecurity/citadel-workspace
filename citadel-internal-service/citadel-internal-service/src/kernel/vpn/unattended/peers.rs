@@ -1,16 +1,15 @@
-//! The unattended account's requests, each answered by the handler a window's would be: signing
-//! in, the server's accounts, its forwarding choice, and reaching the exit.
+//! The unattended account's requests, each answered by the handler a window's would be: the
+//! server's accounts, its forwarding choice, and reaching the exit (signing in: `account`).
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    ConnectSuccess, InternalServiceRequest, InternalServiceResponse, ListAllPeersResponse,
-    PeerRegisterFailure, VolunteerSettingsInfo,
+    InternalServiceRequest, InternalServiceResponse, ListAllPeersResponse, PeerRegisterFailure,
+    VolunteerSettingsInfo,
 };
-use citadel_sdk::prelude::{ConnectMode, Ratchet, SecBuffer, SessionSecuritySettings, UdpMode};
+use citadel_sdk::prelude::{Ratchet, SessionSecuritySettings};
 use std::time::Duration;
 use uuid::Uuid;
 
-use super::super::startup::Startup;
 use super::choices::with_vpn_relay;
 use super::route::Route;
 
@@ -22,7 +21,7 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 const REACH_FOR: Duration = Duration::from_secs(600);
 const REACH_EVERY: Duration = Duration::from_secs(10);
 
-async fn ask<T: IOInterface + Sync, R: Ratchet>(
+pub(super) async fn ask<T: IOInterface + Sync, R: Ratchet>(
     route: &mut Route<T, R>,
     request: InternalServiceRequest,
     what: &str,
@@ -31,33 +30,6 @@ async fn ask<T: IOInterface + Sync, R: Ratchet>(
         .ask(request, ANSWER_WITHIN)
         .await
         .ok_or_else(|| format!("{what}: no answer within {ANSWER_WITHIN:?}"))
-}
-
-/// The session's cid, signed in with the file's account.
-pub(super) async fn sign_in<T: IOInterface + Sync, R: Ratchet>(
-    route: &mut Route<T, R>,
-    startup: &Startup,
-    password: SecBuffer,
-) -> Result<u64, String> {
-    let request = InternalServiceRequest::Connect {
-        request_id: Uuid::new_v4(),
-        username: startup.account.username.clone(),
-        server_address: startup.account.server.clone(),
-        password: Some(password),
-        security_key: false,
-        recovery_phrase: None,
-        admission_token: None,
-        resume_lifetime_s: None,
-        connect_mode: ConnectMode::Standard { force_login: false },
-        udp_mode: UdpMode::Disabled,
-        keep_alive_timeout: None,
-        session_security_settings: citadel_sdk::prelude::default_session_security_settings(),
-        server_password: None,
-    };
-    match ask(route, request, "signing in").await? {
-        InternalServiceResponse::ConnectSuccess(ConnectSuccess { cid, .. }) => Ok(cid),
-        other => Err(format!("signing in was refused: {other:?}")),
-    }
 }
 
 /// Every account on the server, by cid, with its username where it has one.

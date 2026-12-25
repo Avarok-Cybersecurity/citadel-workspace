@@ -124,7 +124,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // Hosted workspaces' hosts and the WebTransport setting: last, so the refusals above come first.
     let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
     let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
-    let vpn_startup = crate::vpn_startup_setup::resolve(opts.vpn_startup.as_deref())?;
+    let vpn_startup = crate::vpn_startup_setup::resolve(&opts)?;
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
