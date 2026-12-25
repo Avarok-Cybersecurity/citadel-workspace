@@ -16,14 +16,36 @@ use uuid::Uuid;
 
 pub const WAIT: Duration = Duration::from_secs(90);
 
-/// The test's password for `username`.
+/// The test's password for `username`: this process's own, since a run may be against a server
+/// others reach.
 pub fn password(username: &str) -> SecBuffer {
-    SecBuffer::from(format!("secret of {username}").into_bytes())
+    static RUN: std::sync::OnceLock<Uuid> = std::sync::OnceLock::new();
+    let run = RUN.get_or_init(Uuid::new_v4);
+    SecBuffer::from(format!("{run} of {username}").into_bytes())
 }
 
-/// An agent on its own filesystem store at `store`, configured by `configure`.
+/// How an agent of [`agent_of`] takes `server`'s certificate: a `wss://` server is a real one,
+/// whose certificate must verify against this machine's roots, as a shipped agent's must.
+pub fn verification_of(server: &str) -> CertVerification {
+    match server.starts_with("wss://") {
+        true => CertVerification::Required,
+        false => TEST_SERVER_CERTIFICATE,
+    }
+}
+
+/// An agent on its own filesystem store at `store`, configured by `configure`, for a server the
+/// test made.
 pub async fn agent(
     store: &Path,
+    configure: impl FnOnce(TestService) -> TestService,
+) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
+    agent_of(store, TEST_SERVER_CERTIFICATE, configure).await
+}
+
+/// As [`agent`], taking its server's certificate as `certificate` says.
+pub async fn agent_of(
+    store: &Path,
+    certificate: CertVerification,
     configure: impl FnOnce(TestService) -> TestService,
 ) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
     let addr: SocketAddr = format!("127.0.0.1:{}", get_free_port()).parse()?;
@@ -33,18 +55,21 @@ pub async fn agent(
             citadel_internal_service::SERVER_RECONNECT,
             test_transfers(),
             test_launcher(),
-            TEST_SERVER_CERTIFICATE,
+            certificate,
             test_tenant_hosts(),
         )
         .await?,
     );
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
+    let mut builder = NodeBuilder::default();
+    if !certificate.is_required() {
+        let _ = builder.with_insecure_skip_cert_verification();
+    }
     let node = test_stun_servers()
-        .apply(&mut NodeBuilder::default())
+        .apply(&mut builder)
         .with_direct_path(DirectPathPolicy::CONSERVATIVE)
         .with_backend(backend.clone())
         .with_node_type(NodeType::Peer)
-        .with_insecure_skip_cert_verification()
         // The same vault across the restart: the account registered first opens after.
         .as_restartable_test_agent(&service, &backend)
         .build(service.clone())?;
