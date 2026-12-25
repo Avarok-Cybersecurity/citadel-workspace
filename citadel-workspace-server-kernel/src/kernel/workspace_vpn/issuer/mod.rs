@@ -75,8 +75,8 @@ impl VpnAdvertiser {
         self.state.lock().relay = Some(relay);
     }
 
-    /// Applies the admin's switch to the node's relay (decision 8); the SDK keeps a hosted
-    /// server's relays closed to VPN whatever it says.
+    /// Applies the admin's switch to the node's relay (decision 8); on a hosted server the SDK
+    /// opens only TURN to VPN by it, never the server's own relay.
     pub(crate) fn allow_through_relays(&self, allowed: bool) {
         match &self.state.lock().relay {
             Some(relay) => relay.allow_through_relays(allowed),

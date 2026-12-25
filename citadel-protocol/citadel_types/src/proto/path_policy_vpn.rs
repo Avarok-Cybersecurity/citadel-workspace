@@ -3,9 +3,11 @@
 //!
 //! - A build without the `vpn` feature carries it on no path at all.
 //! - Direct and volunteer (`PeerRelay`) paths carry it always.
-//! - The relays the workspace provides, the server's own relay and the TURN servers its admins
-//!   added, carry it only while the admin allows it, and never on a hosted server: there the
-//!   server's relay is the host's, and the `Turn` rule also covers relays no admin chose.
+//! - TURN carries it while the workspace admin allows it, hosted or not; on a hosted server the
+//!   `Turn` rule also covers relays no admin chose, so the agent's route gate carries VPN there
+//!   only on a route whose every relay ranks as the workspace's own (`RankedPath`).
+//! - The server's own relay carries it while the admin allows it, and never on a hosted server,
+//!   whose relay is the host's.
 //!
 //! Nothing here opens a path the operator disabled or carries a class the operator denied.
 
@@ -27,7 +29,8 @@ impl PathPolicy {
         let allowed = built
             && match rule.kind {
                 PathKind::Direct | PathKind::PeerRelay => true,
-                PathKind::ServerRelay | PathKind::Turn => !hosted && through_relays,
+                PathKind::ServerRelay => !hosted && through_relays,
+                PathKind::Turn => through_relays,
             };
         allowed && rule.enabled && !self.denied().contains(PathClass::Vpn)
     }

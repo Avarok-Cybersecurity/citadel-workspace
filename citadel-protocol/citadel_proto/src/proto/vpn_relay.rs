@@ -54,7 +54,7 @@ impl ServerVpnRelay {
     }
 
     /// The workspace admin's switch: whether VPN may ride the relays the workspace provides.
-    /// A hosted server keeps them closed to VPN whatever it is set to.
+    /// A hosted server opens only TURN to it, never its own relay (`PathPolicy::carries_vpn`).
     pub fn allow_through_relays(&self, allowed: bool) {
         self.through_relays.store(allowed, Ordering::Release);
     }
