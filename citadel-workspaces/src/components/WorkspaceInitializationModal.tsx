@@ -8,12 +8,16 @@ import { WorkspaceInitializationGuidance } from './WorkspaceInitializationGuidan
 import { WorkspaceMasterPasswordField } from './WorkspaceMasterPasswordField';
 import { ClaimCodeForDialog } from './ClaimCodeForDialog';
 import { Button } from "@/components/ui/button";
+import { FOOTER_LAYOUT } from "@/components/ui/footer-layout";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shield, AlertCircle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import WorkspaceService from "@/lib/workspace-service";
 import type { WorkspaceProtocolPayload, WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { getUserFriendlyErrorMessage, getErrorTitle } from "@/lib/error-messages";
+import { isWrongMasterPassword, WRONG_CLAIM_CODE } from "@/lib/workspace-master-password-error";
+import { describeError } from "@/lib/describe-error";
 import { workspaceEvents } from "@/lib/workspace-events";
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
@@ -45,9 +49,11 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
         setError(null);
     };
 
+    const hosted: boolean = hostedWorkspaceSlug(serverAddress) !== undefined;
+
     const validateForm = (): boolean => {
         if (!masterPassword) {
-            setError("Enter the workspace master password, or choose Not now.");
+            setError(`Enter the ${hosted ? 'claim code' : 'workspace master password'}, or choose Not now.`);
             return false;
         }
         return true;
@@ -138,12 +144,13 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
             onSuccess();
         } catch (err: unknown) {
             debugLog('WorkspaceInitializationModal', 'Failed to initialize workspace:', err);
-            const userFriendlyMessage: string = getUserFriendlyErrorMessage(err);
-            setError(userFriendlyMessage);
+            const told: { readonly title: string; readonly description: string } = hosted && isWrongMasterPassword(describeError(err))
+                ? WRONG_CLAIM_CODE
+                : { title: getErrorTitle(err), description: getUserFriendlyErrorMessage(err) };
+            setError(told.description);
 
             toast({
-                title: getErrorTitle(err),
-                description: userFriendlyMessage,
+                ...told,
                 variant: "destructive",
             });
         } finally {
@@ -158,7 +165,6 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
     });
 
     if (!isOpen) return null;
-    const hosted: boolean = hostedWorkspaceSlug(serverAddress) !== undefined;
 
     return (
         <div className={STEP_DIALOG_OVERLAY} ref={dialogRef} {...dialogProps}>
@@ -208,7 +214,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                         )}
                     </CardContent>
 
-                    <CardFooter className="flex justify-between">
+                    <CardFooter data-dialog-footer="" className={cn(FOOTER_LAYOUT, 'items-stretch gap-2 sm:items-center sm:justify-between')}>
                         <Button
                             type="button"
                             variant="ghost"

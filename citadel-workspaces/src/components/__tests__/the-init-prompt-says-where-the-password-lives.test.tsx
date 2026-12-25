@@ -146,6 +146,23 @@ describe('on a workspace this site hosts', () => {
   });
 });
 
+describe('when a workspace this site hosts refuses the claim code', () => {
+  // A replaced code stops working, so its owner meets this with the old one in hand.
+  it('talks about the claim code, never a server file they do not have', async (): Promise<void> => {
+    renderPrompt(`wss://acme.${pageTenantDomain()}/`);
+    await userEvent.click(screen.getByTestId('init-modal-submit'));
+    expect((await screen.findByTestId('init-modal-error')).textContent).toBe('Enter the claim code, or choose Not now.');
+
+    await userEvent.type(screen.getByLabelText('Claim code'), 'the-old-code');
+    await userEvent.click(screen.getByTestId('init-modal-submit'));
+    await waitFor((): void => expect(rejectWith).not.toBeNull());
+    rejectWith?.({ message: 'Failed to update workspace: Invalid workspace master access password', connection: { cid: 1n, request_id: 'test' } });
+    const shown: HTMLElement = await screen.findByTestId('init-modal-error');
+    expect(shown.textContent).toMatch(/only the newest one works/i);
+    expect(shown.textContent).not.toMatch(/\.env|WORKSPACE_MASTER_PASSWORD|master password/i);
+  });
+});
+
 describe('when the server refuses the password', () => {
   it('says the password was wrong, in the dialog, in words', async (): Promise<void> => {
     renderPrompt();

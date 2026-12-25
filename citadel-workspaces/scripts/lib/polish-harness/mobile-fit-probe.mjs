@@ -21,8 +21,8 @@
  * most scenarios have no shell to. A panel as tall as the page is not a dialog centred over it: it
  * scrolls, and the browser pans it to the focused field.
  *
- * `smallTargets(selector, minPx)`: every visible control under `selector` whose box is smaller than
- * `minPx` on either side.
+ * `smallTargets([selector, minPx, except])`: every visible control under `selector` whose box is smaller than
+ * `minPx` on either side, leaving out those that match `except`.
  */
 export function fitProblems(minFontPx) {
   const name = (el) => `${el.tagName.toLowerCase()}${el.dataset.testid ? `[data-testid=${el.dataset.testid}]` : ''}.${String(el.className).split(' ').slice(0, 4).join('.')}`.slice(0, 120);
@@ -92,10 +92,10 @@ export async function dialogProblems([height, top]) {
   return found;
 }
 
-export function smallTargets([selector, minPx]) {
+export function smallTargets([selector, minPx, except]) {
   const found = [];
   for (const el of document.querySelectorAll(`${selector} :is(button, a[href], [role="button"], [role="menuitem"], [role="tab"])`)) {
-    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('.sr-only')) continue;
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('.sr-only') || (except !== undefined && el.matches(except))) continue;
     const r = el.getBoundingClientRect();
     if (r.width < minPx - 0.5 || r.height < minPx - 0.5) {
       found.push(`${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? el.tagName} is ${Math.round(r.width)}x${Math.round(r.height)}, under ${minPx}px`);
