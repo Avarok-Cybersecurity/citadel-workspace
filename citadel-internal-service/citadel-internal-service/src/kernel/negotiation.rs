@@ -211,6 +211,17 @@ impl<R: Ratchet> Hellos<R> {
         self.say_again();
     }
 
+    /// Says the server's lane's `Hello` again even unchanged: the workspace server answers the
+    /// accounts named in it each time it hears them (07 §7.10).
+    #[cfg(feature = "vpn")]
+    pub(crate) fn restate_to_server(&mut self) {
+        if let Some(sent) = &self.server {
+            if let Err(why) = sent.lane.resend_hello(sent.hello.clone()) {
+                debug!(target: "citadel", "[Negotiation] the server's lane: not restated: {why}");
+            }
+        }
+    }
+
     fn say_again(&mut self) {
         let says = &self.says;
         let server = self.server.iter_mut().map(|sent| (Lane::Server, sent));

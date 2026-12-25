@@ -27,7 +27,15 @@ pub(super) struct RawAccount {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawPeers {
-    pub(super) accept: Vec<String>,
+    pub(super) accept: Option<Vec<String>>,
+    pub(super) workspace: Option<RawWorkspace>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawWorkspace {
+    pub(super) restate_every_secs: u64,
+    pub(super) verdict_good_for_secs: u64,
 }
 
 #[derive(Deserialize)]

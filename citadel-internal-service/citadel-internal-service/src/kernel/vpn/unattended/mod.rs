@@ -2,23 +2,30 @@
 //! through the same handlers a window's requests take, and the role it runs.
 
 mod answer;
+mod audience;
 mod choices;
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod exit;
+mod follow;
+mod held;
 mod peers;
 mod route;
+mod served;
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::{default_session_security_settings, Ratchet, SecBuffer};
 use std::sync::Arc;
 
-use super::startup::{Role, Startup};
+use super::startup::{Peers, Role, Startup};
 use crate::kernel::negotiation::ExitSays;
 use crate::kernel::CitadelWorkspaceService;
-use answer::{answer, Acceptance};
+use answer::Acceptance;
+use audience::{now_ms, Who};
+use held::Held;
+use parking_lot::Mutex;
 use route::Route;
-use std::collections::BTreeSet;
+use served::Served;
 
 /// A start-up file and the password its `password_file` held, read by the binary.
 pub struct UnattendedVpn {
@@ -46,16 +53,20 @@ fn say_exit<T: IOInterface + Sync, R: Ratchet>(
     }
 }
 
-/// The running exit's users are now `users`: said again to each peer this changes.
-fn say_users<T: IOInterface + Sync, R: Ratchet>(
+/// What the running exit says now: whom it serves, and whom it asks the server about.
+fn say_audience<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     me: u64,
-    users: &BTreeSet<u64>,
+    who: &Who,
 ) {
     if let Some(conn) = this.server_connection_map.write().get_mut(&me) {
         if let Some(exit) = conn.hellos.says().exit.clone() {
-            let users = users.clone();
-            conn.hellos.set_exit(Some(ExitSays { users, ..exit }));
+            let (users, asks) = (who.users(now_ms()), who.asks());
+            conn.hellos.set_exit(Some(ExitSays {
+                users,
+                asks,
+                ..exit
+            }));
         }
     }
 }
@@ -83,15 +94,21 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
     let settings = default_session_security_settings();
     let mut route = Route::open(this);
     let me = peers::sign_in(&mut route, startup, unattended.password.clone()).await?;
-    let mut acceptance = Acceptance::new(&startup.accept);
     let everyone = peers::everyone(&mut route, me).await?;
-    for (cid, username) in &everyone {
-        acceptance.learn(*cid, username);
-    }
-    let accepted = Arc::new(parking_lot::Mutex::new(acceptance));
+    let who = Arc::new(Mutex::new(match &startup.peers {
+        Peers::Named(names) => {
+            let mut acceptance = Acceptance::new(names);
+            for (cid, username) in &everyone {
+                acceptance.learn(*cid, username);
+            }
+            Who::Named(acceptance)
+        }
+        Peers::Workspace(checks) => Who::Workspace(Held::new(*checks)),
+    }));
     if let Some(on) = startup.vpn_relay {
         peers::forward_vpn(&mut route, me, on).await?;
     }
+    let (served, rejoined) = Served::new();
     match &startup.role {
         Role::Client(client) => {
             let exit = peers::cid_of(&everyone, &client.exit).ok_or_else(|| {
@@ -103,24 +120,16 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
             super::drive::set(this, me, &wanted, Some(exit), support).await;
             log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({support:?})");
         }
-        Role::Exit(exit) => serve_exit(this, me, exit.clone(), accepted.clone())?,
+        Role::Exit(exit) => serve_exit(
+            this,
+            me,
+            exit.clone(),
+            who.clone(),
+            (served.clone(), rejoined),
+        )?,
         Role::RelayOnly => {}
     }
-    let mut users = accepted.lock().cids().clone();
-    loop {
-        let Some(note) = route.next().await else {
-            return Err("the agent dropped the account's route".into());
-        };
-        let reply = answer(&note, me, &mut accepted.lock(), settings);
-        let now = accepted.lock().cids().clone();
-        if now != users {
-            say_users(this, me, &now);
-            users = now;
-        }
-        if let Some(reply) = reply {
-            route.tell(reply).await;
-        }
-    }
+    follow::follow(this, (me, settings), &mut route, &who, &served).await
 }
 
 /// The exit, served until its egress ends; the reason is logged.
@@ -129,7 +138,8 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     me: u64,
     exit: super::startup::ExitRole,
-    accepted: Arc<parking_lot::Mutex<Acceptance>>,
+    who: Arc<Mutex<Who>>,
+    clients: (Served, tokio::sync::mpsc::UnboundedReceiver<served::Client>),
 ) -> Result<(), String> {
     let port = citadel_sdk::vpn::os::NftEgress::new(exit.nft.clone())
         .map_err(|why| format!("{}: {why}", exit.nft.display()))?;
@@ -138,12 +148,16 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
         let conn = sessions.get(&me).ok_or("the session ended as it began")?;
         conn.vpn_taps.clone()
     };
-    let users = accepted.lock().cids().clone();
-    let offer = exit.offer(citadel_sdk::vpn::citadel_vpn::Audience::Named);
-    say_exit(this, me, Some(ExitSays { offer, users }));
+    let (audience, users, asks) = {
+        let who = who.lock();
+        (who.audience(), who.users(now_ms()), who.asks())
+    };
+    let offer = exit.offer(audience.clone());
+    say_exit(this, me, Some(ExitSays { offer, users, asks }));
+    let serves = move |peer| who.lock().serves(peer, now_ms());
     let this = this.clone();
     drop(crate::rt::spawn(async move {
-        match exit::serve(&exit, taps, accepted, port).await {
+        match exit::serve(&exit, audience, taps, clients, serves, port).await {
             Ok(ended) => {
                 log::error!(target: "citadel", "[VPN] unattended: the exit ended: {ended:?}")
             }
@@ -162,7 +176,8 @@ fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
     _this: &CitadelWorkspaceService<T, R>,
     _me: u64,
     _exit: super::startup::ExitRole,
-    _accepted: Arc<parking_lot::Mutex<Acceptance>>,
+    _who: Arc<Mutex<Who>>,
+    _clients: (Served, tokio::sync::mpsc::UnboundedReceiver<served::Client>),
 ) -> Result<(), String> {
     Err("an exit runs on Linux only".into())
 }

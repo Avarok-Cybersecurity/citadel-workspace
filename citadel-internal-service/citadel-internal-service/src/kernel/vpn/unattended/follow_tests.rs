@@ -1,0 +1,103 @@
+//! The loop's decisions on a workspace audience, against the server's verdicts as they arrive.
+
+use super::*;
+use crate::kernel::vpn::startup::WorkspaceChecks;
+use crate::kernel::vpn::unattended::held::Held;
+use citadel_internal_service_types::PeerRegisterNotification;
+use citadel_sdk::prelude::default_session_security_settings;
+use citadel_sdk::vpn::citadel_vpn::Verdicts;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+const ME: u64 = 1;
+const PEER: u64 = 7;
+const CHECKS: WorkspaceChecks = WorkspaceChecks {
+    restate_every: Duration::from_secs(300),
+    good_for: Duration::from_secs(3600),
+};
+
+fn register_from(peer: u64) -> InternalServiceResponse {
+    InternalServiceResponse::PeerRegisterNotification(PeerRegisterNotification {
+        cid: ME,
+        peer_cid: peer,
+        peer_username: format!("user{peer}"),
+        request_id: None,
+    })
+}
+
+type Decisions = (
+    UnboundedSender<InternalServiceRequest>,
+    UnboundedReceiver<InternalServiceRequest>,
+);
+
+fn workspace() -> (Arc<Mutex<Who>>, Served, Decisions) {
+    let who = Arc::new(Mutex::new(Who::Workspace(Held::new(CHECKS))));
+    let (served, _rejoined) = Served::new();
+    (who, served, unbounded_channel())
+}
+
+fn hear(who: &Mutex<Who>, verdicts: Verdicts) {
+    if let Who::Workspace(held) = &mut *who.lock() {
+        held.heard(&verdicts, now_ms());
+    }
+}
+
+async fn decided(rx: &mut UnboundedReceiver<InternalServiceRequest>) -> InternalServiceRequest {
+    tokio::time::timeout(Duration::from_secs(10), rx.recv())
+        .await
+        .expect("decided in time")
+        .expect("open")
+}
+
+/// 07 §7.10: a peer is accepted on the server's yes, with nobody clicking; it is named to the
+/// server the moment it asks.
+#[tokio::test]
+async fn a_peer_is_accepted_on_the_servers_yes() {
+    let (who, served, (tx, mut rx)) = workspace();
+    let settings = default_session_security_settings();
+    assert!(on_note(&register_from(PEER), (ME, settings), &who, &served, &tx).is_none());
+    assert_eq!(who.lock().asks(), Some(vec![PEER]), "named to the server");
+    hear(&who, Verdicts::Each([(PEER, true)].into()));
+    assert!(matches!(
+        decided(&mut rx).await,
+        InternalServiceRequest::PeerRegister { peer_cid: PEER, .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_peer_the_server_says_no_to_is_declined() {
+    let (who, served, (tx, mut rx)) = workspace();
+    let settings = default_session_security_settings();
+    let _ = on_note(&register_from(PEER), (ME, settings), &who, &served, &tx);
+    hear(&who, Verdicts::Each([(PEER, false)].into()));
+    assert!(matches!(
+        decided(&mut rx).await,
+        InternalServiceRequest::PeerRegisterRespond { accept: false, .. }
+    ));
+}
+
+/// No answer within the first wait is a refusal.
+#[tokio::test]
+async fn a_first_ask_the_server_never_answers_is_declined() {
+    let (who, served, (tx, mut rx)) = workspace();
+    let settings = default_session_security_settings();
+    let _ = on_note(&register_from(PEER), (ME, settings), &who, &served, &tx);
+    assert!(matches!(
+        decided(&mut rx).await,
+        InternalServiceRequest::PeerRegisterRespond { accept: false, .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_peer_whose_channel_ends_is_no_longer_named() {
+    let (who, served, (tx, _rx)) = workspace();
+    let settings = default_session_security_settings();
+    let _ = on_note(&register_from(PEER), (ME, settings), &who, &served, &tx);
+    let gone = InternalServiceResponse::DisconnectNotification(DisconnectNotification {
+        cid: ME,
+        peer_cid: Some(PEER),
+        request_id: None,
+        ended_locally: None,
+    });
+    assert!(on_note(&gone, (ME, settings), &who, &served, &tx).is_none());
+    assert_eq!(who.lock().asks(), Some(vec![]));
+}
