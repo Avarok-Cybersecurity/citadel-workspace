@@ -12,9 +12,11 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
+use citadel_vpn_helper::core::route::Route;
 use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::macos::MacOs;
+use citadel_vpn_helper::ports::Os;
 use citadel_vpn_helper_client::wire::{encode, Apply, Request, HELPER_PROTOCOL};
 use citadel_vpn_helper_client::{status, HelperClient, HelperStatus};
 use common::killing::{self, Killing, KillingJournal};
@@ -118,6 +120,19 @@ fn kill_between_every_pair_of_steps_leaves_the_mac_clean() {
             break;
         }
     }
+}
+
+/// A killed helper's utun closes and takes its routes with it: undoing such a route is done.
+#[test]
+#[ignore]
+fn undoing_a_route_whose_utun_is_gone_succeeds() {
+    let dev = "utun250";
+    assert!(!sh("ifconfig -l").split_whitespace().any(|d| d == dev));
+    let route = Route::Tunnel {
+        net: IpNet::new(NET.parse().unwrap(), 24).unwrap(),
+        dev: dev.to_owned(),
+    };
+    MacOs::new().unwrap().remove_route(&route).unwrap();
 }
 
 /// pf's own parser (`pfctl -n`, which loads nothing) accepts every anchor the renderer writes.

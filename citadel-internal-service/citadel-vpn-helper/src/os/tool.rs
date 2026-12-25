@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 #[derive(Clone, Debug)]
 pub struct Tool(&'static str);
 
+#[derive(Debug)]
 pub struct Output {
     pub ok: bool,
     pub stdout: String,
@@ -82,9 +83,19 @@ impl Tool {
         stdin: Option<&str>,
         absent: &[&str],
     ) -> io::Result<Output> {
+        self.or_accept(args, stdin, |text| absent.iter().any(|a| text.contains(a)))
+    }
+
+    /// Runs and accepts a failure only when `accept` judges its output (stderr, then stdout) to
+    /// mean the thing being removed is already gone.
+    pub fn or_accept(
+        &self,
+        args: &[&str],
+        stdin: Option<&str>,
+        accept: impl Fn(&str) -> bool,
+    ) -> io::Result<Output> {
         let out = self.run(args, stdin)?;
-        let text = format!("{}{}", out.stderr, out.stdout);
-        if out.ok || absent.iter().any(|a| text.contains(a)) {
+        if out.ok || accept(&format!("{}{}", out.stderr, out.stdout)) {
             return Ok(out);
         }
         Err(io::Error::other(format!(
@@ -93,5 +104,33 @@ impl Tool {
             args.first().copied().unwrap_or(""),
             out.stderr.trim()
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Tool;
+    use crate::core::route::{macos_device_gone, Route};
+
+    /// A real failing process, through the same run-and-judge path the undo takes.
+    fn fails_with(message: &str) -> std::io::Result<super::Output> {
+        let route = Route::Tunnel {
+            net: citadel_vpn::IpNet::new("198.51.100.0".parse().unwrap(), 24).unwrap(),
+            dev: "utun4".into(),
+        };
+        let script = format!("printf '%s\\n' '{message}' >&2; exit 1");
+        Tool::find(&["/bin/sh"])
+            .unwrap()
+            .or_accept(&["-c", &script], None, |text| {
+                macos_device_gone(&route, text)
+            })
+    }
+
+    #[test]
+    fn a_failure_is_accepted_only_when_the_judge_says_so() {
+        assert!(fails_with("route: bad address: utun4").is_ok());
+        let err = fails_with("route: bad address: utun42").unwrap_err();
+        assert!(err.to_string().contains("bad address: utun42"), "{err}");
+        assert!(fails_with("route: writing to routing socket: File exists").is_err());
     }
 }

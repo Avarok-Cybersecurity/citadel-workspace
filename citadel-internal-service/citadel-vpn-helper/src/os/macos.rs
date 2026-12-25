@@ -9,7 +9,7 @@ use citadel_tun::HelperDevice;
 
 use crate::core::journal::DnsBefore;
 use crate::core::pf::{render, ANCHOR};
-use crate::core::route::{Gateways, Route};
+use crate::core::route::{macos_device_gone, Gateways, Route};
 use crate::core::rules::Rules;
 use crate::os::cidr;
 use crate::os::macos_dns::Dns;
@@ -56,7 +56,7 @@ impl MacOs {
         })
     }
 
-    fn route(&mut self, verb: &str, route: &Route, absent: &[&str]) -> io::Result<()> {
+    fn route(&mut self, verb: &str, route: &Route, gone: impl Fn(&str) -> bool) -> io::Result<()> {
         let (net, tail) = match route {
             Route::Tunnel { net, dev } => (*net, vec!["-interface".to_owned(), dev.clone()]),
             Route::Exception { net, hop } => (*net, vec![hop.addr.to_string()]),
@@ -69,7 +69,7 @@ impl MacOs {
         let dest = cidr(net.addr(), net.prefix());
         let mut args = vec!["-n", verb, fam, dest.as_str()];
         args.extend(tail.iter().map(String::as_str));
-        self.route.or_absent(&args, None, absent).map(drop)
+        self.route.or_accept(&args, None, gone).map(drop)
     }
 }
 
@@ -117,11 +117,14 @@ impl Os for MacOs {
     }
 
     fn add_route(&mut self, route: &Route) -> io::Result<()> {
-        self.route("add", route, &[])
+        self.route("add", route, |_| false)
     }
 
+    /// Already gone: not in the table, or its utun closed and took the route with it.
     fn remove_route(&mut self, route: &Route) -> io::Result<()> {
-        self.route("delete", route, GONE)
+        let gone =
+            |text: &str| GONE.iter().any(|g| text.contains(g)) || macos_device_gone(route, text);
+        self.route("delete", route, gone)
     }
 
     fn gateways(&mut self) -> io::Result<Gateways> {
