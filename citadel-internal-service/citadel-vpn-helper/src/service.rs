@@ -74,10 +74,10 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 Ok(()) => Response::Stopped,
                 Err(r) => Response::Refused(r),
             }),
-            (Request::Hello { .. }, true) | (Request::Apply(_) | Request::Hold, false) => {
+            (Request::Hello { .. }, true) | (Request::Apply(_) | Request::Hold { .. }, false) => {
                 only(Response::Refused(Refusal::NotGreeted))
             }
-            (Request::Hold, true) => only(self.hold(now)),
+            (Request::Hold { session_back }, true) => only(self.hold(session_back, now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {
                 Ok(up) => Answer {
                     response: Response::Applied { device: up.device },
@@ -125,15 +125,16 @@ impl<O: Os, J: JournalStore> Service<O, J> {
         })
     }
 
-    fn hold(&mut self, now: u64) -> Response {
+    fn hold(&mut self, session_back: bool, now: u64) -> Response {
         self.retry(now);
         if let Some(at) = self.engine.stuck() {
             return Response::Refused(Refusal::RecoveryFailed { at });
         }
-        match self.engine.agent_blocks() {
+        match self.engine.agent_blocks(session_back) {
             Ok(true) => {
-                log::info!("VPN helper: blocking while the agent is there");
-                Response::Held
+                let left_secs = self.engine.hold_left(now).map(secs);
+                log::info!("VPN helper: blocking for the agent; the clock has {left_secs:?}s left");
+                Response::Held { left_secs }
             }
             Ok(false) => Response::Refused(Refusal::NothingToHold),
             Err(u) => {

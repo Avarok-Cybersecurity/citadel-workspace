@@ -153,11 +153,14 @@ impl HelperClient {
     }
 
     /// Ends the tunnel and blocks for as long as this connection is open: keep the client, and
-    /// `apply` or `stop` with it. Dropping it is the agent going away.
-    pub fn hold(&mut self) -> Result<(), HelperError> {
-        self.send(&Request::Hold)?;
+    /// `apply` or `stop` with it. Dropping it is the agent going away. A hold an earlier agent
+    /// left keeps its clock, and what it has left is returned, unless `session_back`.
+    pub fn hold(&mut self, session_back: bool) -> Result<Option<Duration>, HelperError> {
+        self.send(&Request::Hold { session_back })?;
         match self.answer()? {
-            (Response::Held, _) => Ok(()),
+            (Response::Held { left_secs }, _) => {
+                Ok(left_secs.map(|s| Duration::from_secs(s.into())))
+            }
             (other, _) => Err(unexpected(other)),
         }
     }

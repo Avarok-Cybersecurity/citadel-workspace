@@ -101,7 +101,13 @@ fn turning_it_off_ends_a_block_that_was_asked_for() {
     s.handle(hello(HELPER_PROTOCOL), false, 900);
     let restores = Request::Apply(apply(plan_with(OnAgentGone::Restore, false)));
     drop(s.handle(restores, true, 900));
-    s.handle(Request::Hold, true, 1000);
+    s.handle(
+        Request::Hold {
+            session_back: false,
+        },
+        true,
+        1000,
+    );
     s.agent_gone(1001);
     // The agent let go, so the person's "off" comes on a connection of its own.
     assert_eq!(
@@ -117,11 +123,25 @@ fn with_nothing_up_or_no_greeting_there_is_nothing_to_hold() {
     let mut s = service(&world);
     let refused = |r| Response::Refused(r);
     assert_eq!(
-        s.handle(Request::Hold, false, 900).response,
+        s.handle(
+            Request::Hold {
+                session_back: false
+            },
+            false,
+            900
+        )
+        .response,
         refused(Refusal::NotGreeted)
     );
     assert_eq!(
-        s.handle(Request::Hold, true, 900).response,
+        s.handle(
+            Request::Hold {
+                session_back: false
+            },
+            true,
+            900
+        )
+        .response,
         refused(Refusal::NothingToHold)
     );
 }

@@ -46,7 +46,7 @@ fn every_request_round_trips_and_trailing_bytes_are_refused() {
         Request::Hello { protocol: 1 },
         apply(),
         Request::Stop,
-        Request::Hold,
+        Request::Hold { session_back: true },
     ];
     for request in all {
         let frame = encode(&request);

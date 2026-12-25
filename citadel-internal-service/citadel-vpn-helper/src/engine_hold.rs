@@ -41,11 +41,13 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     }
 
     /// The agent's tunnel ended and the agent has not: block for as long as it is connected. A
-    /// hold that was running out becomes its block too. Whether there was anything to block with.
-    pub fn agent_blocks(&mut self) -> Result<bool, Unrestored> {
+    /// hold that is running out goes on doing so unless the session is back: an agent in a
+    /// restart loop would otherwise never let it end. Whether there was anything to block with.
+    pub fn agent_blocks(&mut self, session_back: bool) -> Result<bool, Unrestored> {
         match self.journal.as_ref().map(|j| &j.state) {
-            Some(State::Up | State::Holding { .. }) => self.block().map(|_| true),
-            Some(State::Blocked) => Ok(true),
+            Some(State::Up) => self.block().map(|_| true),
+            Some(State::Holding { .. }) if session_back => self.block().map(|_| true),
+            Some(State::Holding { .. } | State::Blocked) => Ok(true),
             _ => Ok(false),
         }
     }

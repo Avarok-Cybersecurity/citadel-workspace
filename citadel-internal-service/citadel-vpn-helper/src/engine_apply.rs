@@ -93,7 +93,8 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     /// A failed apply goes back to what was in force before it: a block, or nothing.
     fn unwind(&mut self, i: usize) -> Refusal {
         let back = match self.journal().over.is_some() {
-            // Its agent is there, so what it goes back to is that agent's block.
+            // To a block with no clock, also over a hold that had one: an agent with a Plan has a
+            // grant, so its session is back.
             true => self.back_to_hold().and_then(|_| self.block()),
             false => self.off(),
         };

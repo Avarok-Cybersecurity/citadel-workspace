@@ -130,7 +130,7 @@ fn a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides() {
     let limit = Duration::from_secs(3);
     let up = |client: &mut HelperClient| client.apply(&apply.plan, apply.carriers.clone(), limit);
     let device = up(&mut client).unwrap();
-    client.hold().unwrap();
+    assert_eq!(client.hold(false).unwrap(), None);
     drop(device);
     std::thread::sleep(limit * 3);
     assert_eq!(canary(), (0, 1), "the agent is there: it blocks");
