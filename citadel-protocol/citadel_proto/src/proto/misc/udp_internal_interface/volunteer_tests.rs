@@ -10,11 +10,13 @@ use citadel_io::Mutex;
 use citadel_types::proto::volunteer::frame::{classify, Framed};
 use futures::{SinkExt, StreamExt};
 
+use super::sink::WAIT_MOST;
 use super::*;
 use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::proto::misc::udp_internal_interface::quic::loopback;
 use crate::proto::packet::packet_flags::cmd::aux::udp::{STREAM, VPN};
 use crate::proto::packet::packet_flags::cmd::primary::UDP;
+use citadel_io::ErrorCode;
 
 const TID: u32 = 77;
 const MTU: usize = 1200;
@@ -30,6 +32,9 @@ struct Leg {
 
 impl VpnOutlet for Leg {
     fn send(&self, frame: Bytes) -> std::io::Result<()> {
+        if let Some((held, _)) = self.backlog.lock().as_mut() {
+            *held += frame.len();
+        }
         self.sent.lock().push(frame);
         Ok(())
     }
@@ -101,11 +106,7 @@ async fn a_vpn_packet_leaves_on_the_vpn_channel_and_never_in_the_inner_connectio
     let mut r = rig(true).await;
     let vpn = packet(VPN, 300);
     r.sink.send(vpn.clone()).await.unwrap();
-    assert_eq!(
-        r.inner_datagram().await,
-        None,
-        "nothing VPN inside the inner connection"
-    );
+    assert_eq!(r.inner_datagram().await, None, "VPN inside");
     let sent = r.leg.sent.lock().clone();
     match sent.as_slice() {
         [frame] => match classify(frame) {
@@ -118,11 +119,7 @@ async fn a_vpn_packet_leaves_on_the_vpn_channel_and_never_in_the_inner_connectio
                     tagged,
                     "on the VPN channel, where the volunteer sees the tag"
                 );
-                assert_eq!(
-                    (tid, payload),
-                    (TID, &vpn[..]),
-                    "on the route's own tunnel id"
-                );
+                assert_eq!((tid, payload), (TID, &vpn[..]), "on the route's tunnel id");
             }
             other => panic!("{other:?}"),
         },
@@ -130,11 +127,7 @@ async fn a_vpn_packet_leaves_on_the_vpn_channel_and_never_in_the_inner_connectio
     }
     let chat = packet(STREAM, 300);
     r.sink.send(chat.clone()).await.unwrap();
-    assert_eq!(
-        r.inner_datagram().await,
-        Some(chat),
-        "the rest ride the inner connection"
-    );
+    assert_eq!(r.inner_datagram().await, Some(chat), "the rest ride inside");
     assert_eq!(r.leg.sent.lock().len(), 1);
 }
 
@@ -147,18 +140,75 @@ async fn a_vpn_packet_of_the_routes_mtu_crosses_and_one_byte_more_is_refused() {
     assert_eq!(r.leg.sent.lock().len(), 1);
 }
 
+/// Control: shed at once in `poll_waiting` when the leg is full, and the packet is lost.
 #[tokio::test]
-async fn a_vpn_packet_is_shed_while_the_leg_is_past_half_full_and_chat_still_goes() {
+async fn a_vpn_packet_waits_while_the_leg_is_past_half_full_then_crosses() {
     let mut r = rig(true).await;
     *r.leg.backlog.lock() = Some((600, 1000));
-    r.sink.send(packet(VPN, 300)).await.unwrap();
+    let leg = r.leg.clone();
+    let drain = async move {
+        tokio::time::sleep(WAIT_MOST / 5).await;
+        assert!(leg.sent.lock().is_empty(), "sent past half the leg");
+        *leg.backlog.lock() = Some((0, 1000));
+    };
+    let (sent, ()) = tokio::join!(r.sink.send(packet(VPN, 300)), drain);
+    sent.unwrap();
+    assert_eq!(r.leg.sent.lock().len(), 1);
+    assert_eq!(r.drops.shed.load(Ordering::Relaxed), 0);
+}
+
+/// A gone leg sheds at once, and one that stays full sheds after `WAIT_MOST`; chat still goes.
+/// Control: drop the `since.elapsed()` bound and the second send never returns.
+#[tokio::test]
+async fn a_vpn_packet_is_shed_when_the_leg_is_gone_or_never_drains_and_chat_still_goes() {
+    let mut r = rig(true).await;
     *r.leg.backlog.lock() = None;
     r.sink.send(packet(VPN, 300)).await.unwrap();
+    *r.leg.backlog.lock() = Some((600, 1000));
+    let stuck = r.sink.send(packet(VPN, 300));
+    tokio::time::timeout(WAIT_MOST * 4, stuck)
+        .await
+        .expect("shed")
+        .unwrap();
     assert!(r.leg.sent.lock().is_empty());
     assert_eq!(r.drops.shed.load(Ordering::Relaxed), 2);
     let chat = packet(STREAM, 300);
     r.sink.send(chat.clone()).await.unwrap();
     assert_eq!(r.inner_datagram().await, Some(chat));
+}
+
+/// A burst far larger than half the leg crosses whole and in order while the leg drains a few
+/// frames at a time. Control: shed at once in `poll_waiting` when the leg is full, and frames are
+/// lost.
+#[tokio::test]
+async fn a_burst_larger_than_half_the_leg_crosses_whole_and_in_order() {
+    let mut r = rig(true).await;
+    *r.leg.backlog.lock() = Some((0, 4096));
+    let leg = r.leg.clone();
+    let drainer = tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            *leg.backlog.lock() = Some((0, 4096));
+        }
+    });
+    for n in 0..40u8 {
+        let mut p = BytesMut::from(&packet(VPN, 1000)[..]);
+        p[HDP_HEADER_BYTE_LEN] = n;
+        r.sink.send(p.freeze()).await.unwrap();
+    }
+    drainer.abort();
+    let order: Vec<u8> = r
+        .leg
+        .sent
+        .lock()
+        .iter()
+        .map(|frame| match classify(frame) {
+            Framed::Tunnel { payload, .. } => payload[HDP_HEADER_BYTE_LEN],
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(order, (0..40).collect::<Vec<u8>>());
+    assert_eq!(r.drops.shed.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]
