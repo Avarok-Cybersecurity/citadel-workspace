@@ -1,8 +1,8 @@
 {
   "source": "citadel-workspace-codec",
   "wasm_bindgen_version": "0.2.129",
-  "wasm_sha256": "9b9b150e78d7cf1992ca82c5976c4f9b7d32e3789b61fb5ce4e7d8499d0f57ac",
-  "wasm_bytes": 2220771,
+  "wasm_sha256": "31759dbafba8fa02ddc4ab910bb77489839abaa3cfac40c42093cd4bccb887ef",
+  "wasm_bytes": 2221224,
   "glue_sha256": "3de66524222cb818ab48e593c759a70f7239ed32e82722607b7d20556871e305",
   "dts_sha256": "afc4bc3a4d1baf43c06f79d675d415ec8dfb39e36780c6185fae1333d88d8a20"
 }
