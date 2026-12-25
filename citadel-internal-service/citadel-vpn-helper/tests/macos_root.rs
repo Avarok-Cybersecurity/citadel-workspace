@@ -75,7 +75,7 @@ fn child() {
         Killing::new(MacOs::new().unwrap(), b.clone()),
         KillingJournal::new(journal(), b),
     );
-    let up = e.apply(split()).expect("applies");
+    let up = e.apply(split(), now()).expect("applies");
     e.stop().expect("stops");
     drop(up);
     println!("CVH DONE");
@@ -86,7 +86,7 @@ fn child() {
 fn a_split_plan_applies_on_a_real_utun_and_stops_clean() {
     let before = machine();
     let mut e = Engine::new(MacOs::new().unwrap(), journal());
-    let up = e.apply(split()).unwrap();
+    let up = e.apply(split(), now()).unwrap();
     assert!(up.device.starts_with("utun"));
     assert!(
         sh("netstat -rn -f inet").contains(&up.device),
@@ -200,6 +200,9 @@ fn only_the_named_signature_is_answered() {
                 &format!("{run}/journal"),
                 "--callers",
                 &format!("{run}/callers"),
+                // Any period: nothing here leaves a restore unfinished.
+                "--recovery-retry-secs",
+                "30",
             ])
             .spawn()
             .unwrap(),
@@ -213,7 +216,12 @@ fn only_the_named_signature_is_answered() {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert_eq!(status(&sock, Duration::from_secs(5)), HelperStatus::Ready);
+    assert_eq!(
+        status(&sock, Duration::from_secs(5)),
+        HelperStatus::Ready {
+            hold_left_secs: None
+        }
+    );
     let client = HelperClient::connect(&sock, Duration::from_secs(5)).unwrap();
     drop(client);
     std::thread::sleep(Duration::from_millis(300));

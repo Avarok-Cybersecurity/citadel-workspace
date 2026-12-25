@@ -3,7 +3,8 @@
 <!-- The VPN's privileged helper as a launch daemon inside the app (docs/plans/vpn/06-client-os.md
      §6.2, decision 5). Placed at Contents/Library/LaunchDaemons/ and registered by the launcher with
      SMAppService.daemon(plistName:) (apps/macos-agent/VpnHelper.swift); the person approves it once
-     in System Settings > General > Login Items. Every path is named here: the helper has no defaults.
+     in System Settings > General > Login Items. Every path, and how often a restore that could not
+     finish is tried again, is named here: the helper has no defaults.
      The callers file need not exist on macOS: the build names the agent's signature in the binary
      (CITADEL_VPN_CALLER_REQUIREMENT), and a root-owned file, when present, replaces it. -->
 <plist version="1.0">
@@ -22,6 +23,8 @@
 		<string>/Library/Application Support/net.avarok.citadel-agent.vpn-helper</string>
 		<string>--callers</string>
 		<string>/Library/Application Support/net.avarok.citadel-agent.vpn-helper/callers</string>
+		<string>--recovery-retry-secs</string>
+		<string>30</string>
 	</array>
 	<key>AssociatedBundleIdentifiers</key>
 	<array>

@@ -94,3 +94,20 @@ fn no_rules_is_no_table_and_a_bad_name_is_refused() {
         assert!(pf::render(&rules(Some(bad), true)).is_err());
     }
 }
+
+#[test]
+fn removing_the_table_never_depends_on_it_being_there() {
+    let removal = nft::replace_script("");
+    let declare = removal.find("table inet citadel_vpn_client\n");
+    let delete = removal.find("delete table inet citadel_vpn_client\n");
+    assert!(
+        matches!((declare, delete), (Some(a), Some(b)) if a < b),
+        "{removal}"
+    );
+    assert!(removal.ends_with("delete table inet citadel_vpn_client\n"));
+    let t = nft::render(&rules(Some("citvpn0"), true)).unwrap().unwrap();
+    assert!(
+        nft::replace_script(&t).ends_with(&t),
+        "the new table after the delete"
+    );
+}

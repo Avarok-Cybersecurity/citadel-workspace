@@ -16,14 +16,16 @@ pub const MAX_HOLD_SECS: u32 = 24 * 60 * 60;
 /// The bytes of the length prefix in front of every message.
 pub const PREFIX: usize = 4;
 
-/// What the agent asks.
+/// What the agent asks. `Hello` and `Stop` keep their place and shape in every version (a test
+/// pins their bytes): a held machine must be stoppable by an agent that updated past its helper.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Request {
     Hello {
         protocol: u16,
     },
     Apply(Apply),
-    /// The person turned the VPN off: undo everything.
+    /// The person turned the VPN off: undo everything. Honoured from the installed agent whatever
+    /// version it greeted with, or before any greeting.
     Stop,
 }
 
@@ -38,11 +40,14 @@ pub struct Apply {
     pub hold_limit_secs: u32,
 }
 
-/// What the helper answers.
+/// What the helper answers. `Update` and `Stopped` keep their place and shape in every version.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
     Welcome {
         protocol: u16,
+        /// A hold in force (the kill switch with no tunnel) and the seconds it has left, so the
+        /// agent can offer "Turn VPN off" before it applies anything.
+        hold_left_secs: Option<u32>,
     },
     /// The helper speaks another version: "Update VPN support".
     Update {
@@ -55,6 +60,31 @@ pub enum Response {
     Stopped,
     Refused(Refusal),
     Notice(Notice),
+    /// The answer to `Hello` while the helper cannot finish putting the machine back from its
+    /// journal: it listens, applies nothing new, and tries again on each request and on its own
+    /// schedule.
+    RecoveryFailed {
+        at: Stuck,
+    },
+}
+
+/// What a restore could not undo, by kind: the agent names it to the person (10.3), which a
+/// step's index into a journal it never sees could not do. The index stays in the helper's log.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stuck {
+    /// The tunnel's device or an address on it.
+    Device,
+    /// A route.
+    Route,
+    /// The DNS settings the tunnel replaced.
+    Dns,
+    /// The helper's firewall table or anchor.
+    Rules,
+    /// The journal's file: it could not be read, written or cleared.
+    Journal,
+    /// A system tool the undo needs could not be started, so it changed nothing: no claim about
+    /// what the machine still holds.
+    Tool,
 }
 
 /// Why a request was refused. Each has its own test in the helper.
@@ -73,6 +103,10 @@ pub enum Refusal {
     /// A step failed at the OS; everything taken was undone.
     Failed {
         step: u16,
+    },
+    /// Nothing new is applied while an earlier restore is unfinished.
+    RecoveryFailed {
+        at: Stuck,
     },
 }
 

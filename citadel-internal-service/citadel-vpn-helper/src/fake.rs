@@ -5,7 +5,7 @@
 //! keeps the kernel's one rule that matters: a device dies, with its addresses and routes, when
 //! its last descriptor closes. The rules are rendered by the real renderer.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io;
 use std::net::IpAddr;
@@ -18,6 +18,7 @@ use crate::core::rules::Rules;
 use crate::ports::{Opened, Os};
 
 pub use crate::fake_journal::FakeJournal;
+pub use crate::fake_world::World;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Machine {
@@ -48,39 +49,6 @@ impl Machine {
             self.routes
                 .retain(|r| !matches!(r, Route::Tunnel { dev, .. } if dev == name));
         }
-    }
-}
-
-/// Shared between the fake ports and the test, so a "killed" helper's machine outlives it.
-#[derive(Clone, Default)]
-pub struct World {
-    pub machine: Rc<RefCell<Machine>>,
-    pub journal: Rc<RefCell<Option<Vec<u8>>>>,
-    /// Mutations left before the process is killed (a panic the test catches).
-    pub budget: Rc<Cell<Option<usize>>>,
-    pub events: Rc<RefCell<Vec<String>>>,
-    pub fail_on: Rc<RefCell<Option<&'static str>>>,
-}
-
-impl World {
-    pub fn new() -> Self {
-        let w = Self::default();
-        *w.machine.borrow_mut() = Machine::booted();
-        w
-    }
-
-    pub(crate) fn spend(&self, what: String) -> io::Result<()> {
-        if let Some(n) = self.budget.get() {
-            if n == 0 {
-                panic!("killed before {what}");
-            }
-            self.budget.set(Some(n - 1));
-        }
-        if self.fail_on.borrow().is_some_and(|f| what.starts_with(f)) {
-            return Err(io::Error::other(format!("{what} failed")));
-        }
-        self.events.borrow_mut().push(what);
-        Ok(())
     }
 }
 

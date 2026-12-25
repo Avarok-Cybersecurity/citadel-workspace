@@ -14,6 +14,9 @@ pub enum Recovery {
     Unreadable,
     /// Keep the blocking rules for this long more, then restore.
     Hold(Duration),
+    /// An apply begun over a hold did not finish: take back its steps and return to that hold,
+    /// which has this long left.
+    BackToHold(Duration),
     /// Undo every step begun, newest first.
     Restore,
 }
@@ -31,6 +34,13 @@ pub fn recovery(journal: Result<Option<Journal>, String>, now: u64) -> Recovery 
         Ok(Some(j)) => j,
         Err(_) => return Recovery::Unreadable,
     };
+    if let Some(held) = &journal.over {
+        let since = held.held_since().unwrap_or(0);
+        return match hold_left(since, held.apply.hold_limit_secs, now) {
+            Some(left) => Recovery::BackToHold(left),
+            None => Recovery::Restore,
+        };
+    }
     let limit = journal.apply.hold_limit_secs;
     match (&journal.state, journal.apply.plan.on_agent_gone) {
         (State::Holding { since_unix }, _) => match hold_left(*since_unix, limit, now) {

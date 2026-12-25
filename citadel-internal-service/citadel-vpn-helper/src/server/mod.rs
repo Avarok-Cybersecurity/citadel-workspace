@@ -1,5 +1,5 @@
 //! The helper as a service: recover first (12.3), then accept the installed agent alone on a
-//! local socket (no network listener, ever). One agent at a time; one thread owns the machine.
+//! local socket (no network listener, ever), whether or not the recovery finished. One agent at a time; one thread owns the machine.
 
 pub mod args;
 mod authorize;
@@ -42,7 +42,8 @@ pub fn main() -> ExitCode {
             socket,
             journal_dir,
             callers,
-        }) => session::serve(&socket, &journal_dir, &callers),
+            recovery_retry,
+        }) => session::serve(&socket, &journal_dir, &callers, recovery_retry),
         Ok(Command::AuthorizeUser { callers, uid }) => authorize::authorize(&callers, uid),
     };
     match result {

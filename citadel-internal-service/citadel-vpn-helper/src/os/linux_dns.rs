@@ -7,6 +7,7 @@ use std::io::{self, Read};
 use std::net::IpAddr;
 use std::path::Path;
 
+use crate::core::gone::linux_link_dns_gone;
 use crate::core::journal::{DnsBefore, ResolvConfBefore};
 use crate::os::tool::Tool;
 
@@ -14,11 +15,6 @@ const RESOLV: &str = "/etc/resolv.conf";
 const TMP: &str = "/etc/resolv.conf.citadel-vpn";
 const RESOLVED_RUNNING: &str = "/run/systemd/resolve/io.systemd.Resolve";
 const OURS: &str = "# Written by citadel-vpn-helper; put back when the VPN stops.\n";
-const LINK_GONE: &[&str] = &[
-    "Failed to resolve interface",
-    "No such device",
-    "Unknown interface",
-];
 
 pub struct Dns {
     resolvectl: Option<Tool>,
@@ -90,7 +86,9 @@ impl Dns {
     pub fn restore(&self, before: &DnsBefore) -> io::Result<()> {
         match before {
             DnsBefore::Resolved { dev } => match &self.resolvectl {
-                Some(tool) => tool.or_absent(&["revert", dev], None, LINK_GONE).map(drop),
+                Some(tool) => tool
+                    .or_accept(&["revert", dev], None, |t| linux_link_dns_gone(dev, t))
+                    .map(drop),
                 None => Ok(()),
             },
             DnsBefore::ResolvConf(ResolvConfBefore::File(bytes)) => {
