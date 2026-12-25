@@ -2,7 +2,7 @@
 # docs/plans/vpn/14): citadel-workspace-internal-service with the `vpn` feature, its benchmark, and
 # the client's privileged helper (citadel-vpn-helper), for x86_64 Linux,
 # built here and never on a relay. Dispatched only: there is nothing to build on every push until
-# the proof is scheduled, and a dispatch from a branch builds without publishing.
+# the proof is scheduled; only feat/vpn publishes, master is refused, other branches build only.
 #
 # Publishing makes the release `vpn-proof-agent-<short sha>` with the binary, its SHA-256 and a
 # build-provenance attestation. deploy/turn/vpn-proof-release.json pins the SHA-256; setup.sh
@@ -32,6 +32,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      # Never from master, and never an agent-v* tag: the release is a prerelease tagged
+      # vpn-proof-agent-*, which the site, the updater and agent-release-state never read.
+      - name: Refuse master
+        if: github.ref == 'refs/heads/master'
+        run: |
+          echo "::error::the VPN proof agent is never built from master"
+          exit 1
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rust-toolchain
       # Built on ubuntu-24.04 for the relays' Ubuntu; OpenSSL vendored as in every shipped agent.
@@ -75,7 +82,7 @@ jobs:
 
   publish:
     needs: build
-    if: inputs.publish && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feat/vpn')
+    if: inputs.publish && github.ref == 'refs/heads/feat/vpn'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
