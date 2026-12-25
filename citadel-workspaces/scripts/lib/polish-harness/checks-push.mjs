@@ -4,7 +4,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 /**
  * "Notifications on this device" (settings/PushNotificationsSection.tsx) at 375px and on a
  * desktop, in every state a person meets: off, then on after the click; blocked in an iPhone's
- * browser tab; a server that sends none; and a registration that fails, with its way out. Each
+ * browser tab; a server that sends none; one that waits for a sign-in here; and a registration that fails, with its way out. Each
  * state: inside the view, every control a 44px target, nothing scrolls sideways, and axe (WCAG
  * 2.2 AA) finds nothing in the section.
  */
@@ -43,6 +43,12 @@ const click = (name, then) => async (page) => {
   await then(page);
 };
 
+const enter = (password, then) => async (page) => {
+  await page.getByTestId('open-here-too-password').fill(password);
+  await page.getByTestId('open-here-too-password').press('Enter');
+  await then(page);
+};
+
 export const PUSH_CHECKS = {
   pushTurnsOnFromItsButtonAndFits: thePushSectionFits('push-off', [
     ['off', shows('Turn on notifications')],
@@ -50,6 +56,13 @@ export const PUSH_CHECKS = {
   ]),
   pushInAnIphoneTabSaysWhereItWorksAndFits: thePushSectionFits('push-ios-browser-tab', [['blocked', shows('Add to Home Screen')]]),
   pushWithoutAServerKeySaysSoAndFits: thePushSectionFits('push-server-sends-none', [['unavailable', shows('does not send notifications')]]),
+  pushThatWaitsForASignInSaysSoAndFits: thePushSectionFits('push-after-a-sign-in', [
+    ['asking', click('Turn on notifications', shows("Confirm it's you"))],
+    ['refused', enter('wrong', shows('That password is not right.'))],
+    ['waiting', click('Not now', shows('Not on yet.'))],
+    ['asking again', click('Finish now', shows("Confirm it's you"))],
+    ['on', enter('right', shows('On for this device.'))],
+  ]),
   aFailedRegistrationOffersAWayOutAndFits: thePushSectionFits('push-register-fails', [
     ['off', shows('Turn on notifications')],
     ['failed', click('Turn on notifications', shows('Notifications could not be turned on'))],

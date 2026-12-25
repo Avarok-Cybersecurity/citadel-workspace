@@ -9,8 +9,10 @@ import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import type { PushDeviceIO } from '@/lib/push/subscribe';
 import type { PushSupport } from '@/lib/push/support';
-import { usePushNotifications, type PushStep, type PushView } from './usePushNotifications';
-import { CANNOT_ASK, HOME_SCREEN_STEPS, TURN_ON } from '@/lib/notification-ask/copy';
+import { ConfirmItsYou } from '@/components/sign-in/ConfirmItsYou';
+import type { SignInHere } from '@/lib/sessions/sign-in-here';
+import { usePushNotifications, type PushControls, type PushStep } from './usePushNotifications';
+import { CANNOT_ASK, FINISH_NOW, FINISHES_LATER, HOME_SCREEN_STEPS, NOT_NOW, SIGN_IN_WHY, TURN_ON } from '@/lib/notification-ask/copy';
 
 const BUTTON: string = 'min-h-[44px] min-w-[44px] px-4 motion-reduce:transition-none';
 
@@ -27,7 +29,7 @@ const FAILED: { readonly [K in PushStep]: string } = {
   off: 'Notifications could not be turned off',
 };
 
-function Body({ view, turnOn, turnOff, retry }: { view: PushView; turnOn: () => void; turnOff: () => void; retry: () => Promise<void> }): JSX.Element {
+function Body({ controls: { view, turnOn, turnOff, ask, finish, retry }, username }: { controls: PushControls; username: string }): JSX.Element {
   switch (view.status) {
     case 'no-session':
       return <p className="text-sm text-muted-foreground">Sign in to a workspace to turn on notifications for this device.</p>;
@@ -48,13 +50,26 @@ function Body({ view, turnOn, turnOff, retry }: { view: PushView; turnOn: () => 
           <Button type="button" variant="outline" className={BUTTON} onClick={turnOff}>Turn off</Button>
         </div>
       );
+    case 'waits-for-sign-in':
+      return view.asking ? (
+        <ConfirmItsYou username={username} why={SIGN_IN_WHY} submitLabel="Finish" confirm={finish}
+          others={(busy: boolean) => <Button type="button" variant="outline" className={BUTTON} disabled={busy} onClick={() => ask(false)}>{NOT_NOW}</Button>} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-3" data-testid="push-waits">
+          <p role="status" className="basis-full text-sm text-foreground">{FINISHES_LATER}</p>
+          <Button type="button" className={BUTTON} onClick={() => ask(true)}>{FINISH_NOW}</Button>
+          <Button type="button" variant="outline" className={BUTTON} onClick={turnOff}>Turn off</Button>
+        </div>
+      );
     case 'error':
       return <RecoveryNotice recovery={recovery('push.step-failed', { retry })} message={`${FAILED[view.failed]}: ${view.message}`} />;
   }
 }
 
-export function PushNotificationsSection({ cid, io }: { cid: bigint | null; io: PushDeviceIO }): JSX.Element {
-  const { view, turnOn, turnOff, retry } = usePushNotifications(cid, io);
+export function PushNotificationsSection({ cid, username, io, signInHere }: {
+  cid: bigint | null; username: string; io: PushDeviceIO; signInHere: SignInHere;
+}): JSX.Element {
+  const controls: PushControls = usePushNotifications(cid, io, signInHere);
   return (
     <section aria-labelledby="settings-notify-device" className="space-y-3 rounded-lg border border-border bg-card/40 p-3 sm:p-4" data-testid="settings-push">
       <h4 id="settings-notify-device" className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -62,7 +77,7 @@ export function PushNotificationsSection({ cid, io }: { cid: bigint | null; io: 
         Notifications on this device
       </h4>
       <p className="text-sm text-muted-foreground">Be told when a message or an invitation to a group is waiting, even while the app is closed. The notification says only that something new is waiting; open it to see what.</p>
-      <Body view={view} turnOn={turnOn} turnOff={turnOff} retry={retry} />
+      <Body controls={controls} username={username} />
     </section>
   );
 }

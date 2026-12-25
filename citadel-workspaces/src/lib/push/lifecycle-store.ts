@@ -30,6 +30,11 @@ export interface PushRegistration {
   endpoint: string | null;
   /** Signed out before the server could be told; unregistered at the account's next open, and uses nothing meanwhile. */
   leaving: boolean;
+  /**
+   * Turned on, and waiting for the next sign-in to finish (device-certificate.ts `SignInNeeded`).
+   * `first`: the server was never told of this device; `again`: it was, for an earlier key or endpoint.
+   */
+  waits?: 'first' | 'again';
 }
 
 export type RegistrationsChange = (list: readonly PushRegistration[]) => readonly PushRegistration[];
@@ -47,6 +52,13 @@ export const unchanged: RegistrationsChange = (list: readonly PushRegistration[]
 
 export const registered = (cid: bigint, endpoint: string): RegistrationsChange =>
   (list: readonly PushRegistration[]): readonly PushRegistration[] => [...list.filter((r: PushRegistration): boolean => r.cid !== cid), { cid, endpoint, leaving: false }];
+
+export const waitsForSignIn = (cid: bigint): RegistrationsChange =>
+  (list: readonly PushRegistration[]): readonly PushRegistration[] => {
+    const had: PushRegistration | null = recordOf(list, cid);
+    const waits: 'first' | 'again' = had === null || had.waits === 'first' ? 'first' : 'again';
+    return [...list.filter((r: PushRegistration): boolean => r.cid !== cid), { cid, endpoint: had?.endpoint ?? null, leaving: false, waits }];
+  };
 
 export const unregistered = (cid: bigint): RegistrationsChange =>
   (list: readonly PushRegistration[]): readonly PushRegistration[] => list.filter((r: PushRegistration): boolean => r.cid !== cid);
@@ -70,5 +82,5 @@ export type ReconcileStep = 'not-registered' | 'unregister' | 'current' | 'regis
 export function reconcileStep(record: PushRegistration | null, endpoint: string | null): ReconcileStep {
   if (record === null) return 'not-registered';
   if (record.leaving) return 'unregister';
-  return endpoint !== null && record.endpoint === endpoint ? 'current' : 'register-again';
+  return record.waits === undefined && endpoint !== null && record.endpoint === endpoint ? 'current' : 'register-again';
 }
