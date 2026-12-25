@@ -5,6 +5,13 @@
 //! partner and its answer has come back. Each end asks; each end answers every ask it hears,
 //! for the pair's whole life, so a later ask (a renewal's new session, a keep-alive) is answered
 //! too. An answer is never answered, so two ends cannot echo one probe back and forth.
+#![cfg_attr(
+    target_family = "wasm",
+    allow(
+        dead_code,
+        reason = "only the native seat (`udp_internal_interface::pair`) proves a pair; wasm uses the budget alone"
+    )
+)]
 
 use crate::proto::misc::udp_internal_interface::BROWSER_DATAGRAM_BUDGET;
 
