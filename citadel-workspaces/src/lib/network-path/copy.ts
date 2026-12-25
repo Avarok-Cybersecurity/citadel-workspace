@@ -3,7 +3,7 @@ import type { ClassPolicy, CostClass, EdgeTransport, GraphNode, NatBehaviour, No
 import type { NodeReach } from './reach';
 import type { PathStatus } from './paths';
 import type { ServerPathStatus } from './server-paths';
-import type { WebTransportState } from './web-transport';
+import type { WtShownState } from './browser-webtransport';
 
 export type TagTone = 'ok' | 'hard' | 'plain';
 
@@ -64,13 +64,16 @@ export const STATUS_COPY: Readonly<{ [K in PathStatus | 'use']: string }> = {
 };
 
 /** A relay's WebTransport edge, as its card's badge says it. */
-export const WT_STATE_COPY: Readonly<{ [K in WebTransportState]: string }> = {
-  probing: 'Measuring', standby: 'Standby', unreachable: 'Unreachable', active: 'In use',
+export const WT_STATE_COPY: Readonly<{ [K in WtShownState]: string }> = {
+  probing: 'Measuring', standby: 'Standby', unreachable: 'Unreachable', active: 'In use', not_in_browser: 'Not used in this browser',
 };
+
+/** Why a WebTransport edge is not used by an in-page agent in Chrome or Edge: by design, not a fault. */
+export const WT_NOT_IN_BROWSER_WHY: string = 'Chrome and Edge cannot yet make a post-quantum WebTransport connection; Citadel uses WebSocket instead.';
 
 /** A path to the workspace server, as its row's badge says it. */
 export const SERVER_PATH_COPY: Readonly<{ [K in ServerPathStatus]: string }> = {
-  use: 'In use', standby: 'Standby', probing: 'Measuring', failed: 'Unreachable',
+  use: 'In use', standby: 'Standby', probing: 'Measuring', failed: 'Unreachable', not_in_browser: 'Not used in this browser',
 };
 
 /** The in-use path's health, for the summary's pill. */
