@@ -6,11 +6,20 @@
 //! what the adopting store then gives (`write` digests the stored record anew).
 
 use super::FileIOBackend;
-use crate::backend::BackendConnection;
+use crate::backend::{already_here, BackendConnection};
 use crate::client_account::ClientNetworkAccount;
 use crate::misc::AccountError;
 use crate::serialization::SyncIO;
 use citadel_crypt::ratchets::Ratchet;
+
+/// What a record may be put in the place of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Onto {
+    Any,
+    Nothing,
+    /// Files that did not load, which are set aside.
+    NotLoaded,
+}
 
 impl<R: Ratchet, Fcm: Ratchet> FileIOBackend<R, Fcm> {
     pub(super) async fn stored_record(&self, cid: u64) -> Result<Option<Vec<u8>>, AccountError> {
@@ -36,13 +45,26 @@ impl<R: Ratchet, Fcm: Ratchet> FileIOBackend<R, Fcm> {
         self.kv.stored_bytes(&stem, &cnac).await.map(Some)
     }
 
-    pub(super) async fn adopt_record(&self, record: Vec<u8>) -> Result<u64, AccountError> {
+    pub(super) async fn adopt_record(
+        &self,
+        record: Vec<u8>,
+        onto: Onto,
+    ) -> Result<u64, AccountError> {
         let cnac = ClientNetworkAccount::<R, Fcm>::deserialize_from_vector(&record)?;
         let cid = cnac.get_cid();
         // A write under way finishes first, and one that waits finds this account, not the one
         // it replaces.
         let _turn = self.write_order.turn(cid).await;
         let held = self.memory_backend.get_cnac_by_cid(cid).await?;
+        let not_loaded = self.kv.accounts_not_loaded().contains(&cid);
+        let here = held.is_some() || (not_loaded && onto == Onto::Nothing);
+        if here && onto != Onto::Any {
+            return Err(AccountError::msg(already_here(cid)));
+        }
+        if onto == Onto::NotLoaded && not_loaded {
+            let stem = self.account_stem(cid, cnac.is_personal());
+            self.kv.make_way(cid, &stem).await?;
+        }
         super::super::adopted_mutuals::keep_held_mutuals(&cnac, held.as_ref());
         self.write_in_turn(&cnac).await?;
         self.memory_backend.save_cnac(&cnac).await?;

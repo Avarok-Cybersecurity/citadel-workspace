@@ -166,6 +166,7 @@ async fn a_store_holding_records_that_make_no_account_is_set_aside_and_the_start
         let mgr = start(&dir, &format!("start {again}")).await;
         let handler = mgr.get_persistence_handler();
         assert!(!handler.cid_is_registered(42).await.unwrap());
+        assert_eq!(handler.accounts_not_loaded().await.unwrap(), [42]);
         assert!(handler.cid_is_registered(0).await.unwrap());
     }
     assert!(
