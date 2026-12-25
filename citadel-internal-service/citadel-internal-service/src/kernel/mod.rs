@@ -763,6 +763,9 @@ pub struct Connection<R: Ratchet> {
     pub(crate) handoff: reconnect::Handoff,
     /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
     pub(crate) hellos: negotiation::Hellos<R>,
+    /// The workspace's advertised VPN servers, as last accepted (kernel/vpn/advertised.rs).
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_list: Option<citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
 }
 
 #[allow(dead_code)]
@@ -866,6 +869,8 @@ impl<R: Ratchet> Connection<R> {
             handoff: reconnect::Handoff::default(),
             // A new session says no roles until its account's choice is read (volunteer::apply).
             hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
+            #[cfg(feature = "vpn")]
+            vpn_list: None,
         }
     }
 

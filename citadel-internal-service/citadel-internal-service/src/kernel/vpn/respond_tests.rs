@@ -20,6 +20,7 @@ fn cx(store: &MemoryKv, support: VpnSupport) -> Context<'_> {
         held: false,
         server: Some(SERVER),
         workspace_servers: &[5],
+        advertised: None,
     }
 }
 
@@ -222,3 +223,6 @@ async fn a_new_server_is_acknowledged_only_under_an_agreement() {
     );
     assert!(consents.new_since_agreed(SERVER, 8));
 }
+
+#[path = "respond_offered_tests.rs"]
+mod offered;

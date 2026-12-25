@@ -177,20 +177,24 @@ pub async fn start_server_named_localhost_taking(names: &str) -> (String, String
     let name = format!("localhost:{}", addr.port());
     let dir = sign_in_dir();
     let identity = pinned_identity_toml(&dir, &name, names);
-    let parsed: toml::Value = toml::from_str(&identity).expect("[identity]");
-    let config: IdentityConfig = parsed["identity"].clone().try_into().expect("[identity]");
-    let key = native_identity(Some(&config), 0).expect("the server's identity");
-    let fp = citadel_identity::fingerprint(key.key().public_key());
+    let fp = citadel_identity::fingerprint(&identity_key_of(&identity));
     let tail = sign_in_without_admission(&dir);
     start_native_server_on(addr, &tail, None, &identity).await;
     (name, fp)
 }
 
-/// The production server, post-quantum sign-in without a human check, with `identity` as its
-/// `[identity]` section.
-pub async fn start_native_server_with_identity(identity: &str) -> SocketAddr {
-    let tail = sign_in_without_admission(&sign_in_dir());
+/// The production server (PQ sign-in, no human check) with `extra_toml` and `identity` added.
+pub async fn start_native_server_with_identity(extra_toml: &str, identity: &str) -> SocketAddr {
+    let tail = extra_toml.to_owned() + "\n" + &sign_in_without_admission(&sign_in_dir());
     start_native_server_on(free_addr(), &tail, None, identity).await
+}
+
+/// The public key a server configured with `identity` (an `[identity]` section) signs with.
+pub fn identity_key_of(identity: &str) -> citadel_identity::MlDsa65Pk {
+    let parsed: toml::Value = toml::from_str(identity).expect("[identity]");
+    let config: IdentityConfig = parsed["identity"].clone().try_into().expect("[identity]");
+    let key = native_identity(Some(&config), 0).expect("the server's identity");
+    key.key().public_key().clone()
 }
 
 async fn start_native_server_on(

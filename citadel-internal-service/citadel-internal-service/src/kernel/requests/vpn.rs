@@ -32,20 +32,26 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let store = HostKv::account(this.host_io(), cid);
     // The server's identity as this session's link holds it: the digest of the key it resumes
     // under, which an identity account holds to the key it pinned.
-    let server = this
-        .server_connection_map
-        .read()
-        .get(&cid)
-        .and_then(|conn| conn.resumes_under)
-        .map(|id| hex::encode(id.as_bytes()));
+    let (server, advertised) =
+        this.server_connection_map
+            .read()
+            .get(&cid)
+            .map_or((None, None), |conn| {
+                let server = conn.resumes_under.map(|id| hex::encode(id.as_bytes()));
+                (server, conn.vpn_list.clone())
+            });
+    let workspace_servers: Vec<u64> = advertised
+        .iter()
+        .flat_map(|list| list.entries.iter().map(|entry| entry.cid))
+        .collect();
     let reading = current_reading().await;
     let cx = Context {
         store: &store,
         support: reading.support,
         held: reading.held,
         server: server.as_deref(),
-        // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
-        workspace_servers: &[],
+        workspace_servers: &workspace_servers,
+        advertised: advertised.as_ref(),
     };
     respond(cx, request).await
 }

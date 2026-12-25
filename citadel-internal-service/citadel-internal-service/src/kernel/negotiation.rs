@@ -114,8 +114,8 @@ impl<R: Ratchet> Hellos<R> {
         self.peers.get(&peer_cid).map(|sent| &sent.lane)
     }
 
-    /// The client-server lane, if the link has one.
-    #[cfg_attr(not(feature = "test-seams"), allow(dead_code))]
+    /// The client-server lane, if the link has one: where the workspace's VPN list arrives.
+    #[cfg_attr(not(any(feature = "test-seams", feature = "vpn")), allow(dead_code))]
     pub(crate) fn server_lane(&self) -> Option<&NegotiationLane<R>> {
         self.server.as_ref().map(|sent| &sent.lane)
     }

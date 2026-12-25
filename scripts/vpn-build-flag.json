@@ -6,7 +6,8 @@
       "dir": ".",
       "target": "all",
       "declares": [
-        "citadel-workspace-internal-service"
+        "citadel-workspace-internal-service",
+        "citadel-workspace-server-kernel"
       ],
       "vpnOnly": [],
       "requireWhenOn": [
@@ -37,7 +38,9 @@
     {
       "dir": "deploy/tenant-worker",
       "target": "wasm32-unknown-unknown",
-      "declares": [],
+      "declares": [
+        "citadel-tenant-server-wasm"
+      ],
       "vpnOnly": [],
       "requireWhenOn": [
         "citadel_vpn"

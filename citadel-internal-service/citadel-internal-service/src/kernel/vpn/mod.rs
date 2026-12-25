@@ -2,6 +2,8 @@
 //! agent's reserved keys, and what this agent can do. Compiled only with the `vpn` feature.
 
 pub(crate) mod act;
+pub(crate) mod advertised;
+pub(crate) mod advertised_watch;
 pub(crate) mod consents;
 pub(crate) mod respond;
 pub(crate) mod store;

@@ -13,6 +13,8 @@ edition = "2021"
 # The integration image's kernel only: trusts the CI first-party root (`kernel::apps::ci_first_party_root`).
 # build.rs refuses it for a deploy and for wasm32.
 ci-first-party-root = []
+# VPN (docs/plans/vpn/09-build-flag.md); the image builds without it.
+vpn = ["citadel_sdk/vpn", "citadel-identity/vpn", "dep:citadel_proto"]
 
 [[bin]]
 name = "citadel-workspace-server-kernel"
@@ -61,6 +63,8 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # The portable identity (kernel::server_identity, sign_in::name_policy, identity_binding): names,
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
+# The protocol version a server `Hello` names (`kernel::workspace_vpn::issuer`), with `vpn` only.
+citadel_proto = { path = "../citadel-protocol/citadel_proto", default-features = false, optional = true }
 # Notice v2, the codec the service worker checks with (citadel-wake-seal shares it).
 citadel-wake-notice = { path = "../citadel-wake-notice" }
 # Wake notices are signed with the server's ML-DSA-44 wake key (kernel::wake_notices::signer).

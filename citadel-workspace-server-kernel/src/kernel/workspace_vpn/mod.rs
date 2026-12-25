@@ -3,6 +3,15 @@
 //! `ManageNetwork`. Every request is answered with a `WorkspaceVpn` response; the server's own
 //! failures are logged and answered `Internal`.
 
+#[cfg(feature = "vpn")]
+pub mod advertise;
+#[cfg(feature = "vpn")]
+pub mod issuer;
+#[cfg(feature = "vpn")]
+pub mod live;
+#[cfg(all(test, feature = "vpn"))]
+mod test_offer;
+
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_logging::warn;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -53,7 +62,7 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
         return Ok(refused(Refusal::Permission, NEEDS_PERMISSION.into()));
     }
     let backend = &kernel.domain_operations.backend_tx_manager;
-    let candidates = candidates();
+    let candidates = candidates(kernel);
     let policy = match request {
         Req::GetPolicy => backend
             .workspace_vpn_policy()
@@ -65,6 +74,17 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
             }
             let _guard = WORKSPACE_VPN_LOCK.lock().await;
             backend.save_workspace_vpn_policy(policy).await?;
+            drop(_guard);
+            // Members are sent the new list; a failure leaves the saved policy saved.
+            #[cfg(feature = "vpn")]
+            {
+                kernel
+                    .vpn_advertiser()
+                    .allow_through_relays(policy.allow_citadel_relays);
+                if let Err(err) = issuer::issue(kernel).await {
+                    warn!(target: "citadel", "[WorkspaceVpn] the new list was not sent: {err}");
+                }
+            }
             policy.clone()
         }
     };
@@ -75,9 +95,35 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
     })
 }
 
-/// The nodes whose own `Hello` says they are VPN servers.
-// @human-review: empty until the server reads its members' Hellos on their client-server
-// connections (lane vpn-sdk step 4); until then no node can be advertised.
-fn candidates() -> Vec<VpnServerCandidate> {
+/// Applies the stored policy's relay choice to the node's relay, at start-up.
+#[cfg(feature = "vpn")]
+pub(crate) async fn apply_stored_relay_choice<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Result<(), NetworkError> {
+    let policy = kernel
+        .domain_operations
+        .backend_tx_manager
+        .workspace_vpn_policy()
+        .await?
+        .unwrap_or_else(VpnAdvertisePolicy::unchosen);
+    kernel
+        .vpn_advertiser()
+        .allow_through_relays(policy.allow_citadel_relays);
+    Ok(())
+}
+
+/// The members whose own `Hello`, read on their client-server lane, says they are VPN servers.
+#[cfg(feature = "vpn")]
+fn candidates<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Vec<VpnServerCandidate> {
+    kernel.vpn_advertiser().candidates()
+}
+
+/// A build without VPN reads no member's VPN roles, so no node can be advertised.
+#[cfg(not(feature = "vpn"))]
+fn candidates<R: Ratchet + Send + Sync + 'static>(
+    _kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Vec<VpnServerCandidate> {
     Vec::new()
 }

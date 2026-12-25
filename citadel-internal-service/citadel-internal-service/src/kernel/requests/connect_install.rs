@@ -193,6 +193,8 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         this.signed_out.clear(cid);
     }
     crate::kernel::volunteer::apply::on_sign_in(this, cid);
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::advertised_watch::watch(this, cid);
     let response =
         InternalServiceResponse::ConnectSuccess(citadel_internal_service_types::ConnectSuccess {
             cid,
