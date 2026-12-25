@@ -1373,6 +1373,12 @@ jobs:
         # drive the agent simply absent. Second occurrence; round 564 fixed it once.
         run: node scripts/check-feature-gated-tests-are-compiled.mjs
 
+      - name: Tests that need two features together are run somewhere
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Four of the SDK's VPN tests need `vpn` and `localhost-testing`; each was on in some job and
+        # both in none that ran them, so they compiled, were linted and had never run.
+        run: node --test scripts/lib/feature-combinations.test.mjs && node scripts/check-feature-combinations-are-run.mjs
+
       - name: Preconditions precede the branch
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # `delete_group_message` skipped the page migration that is the only
