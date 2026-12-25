@@ -22,6 +22,9 @@ pub enum VpnStopReason {
     NotForYou,
     /// Only a relay reaches the server, and the workspace's rules do not let a relay carry VPN.
     RelayRuleClosed,
+    /// The node is not what its workspace's list said: another identity answered, or its own
+    /// offer differs from the one the admin advertised (03 §3.4, checks 4 and 5).
+    ServerChanged,
 }
 
 /// Why a tunnel that is retrying waits, beyond a lost connection.

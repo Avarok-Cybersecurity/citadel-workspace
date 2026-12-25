@@ -271,6 +271,8 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
                         }
                     }
 
+                    #[cfg(feature = "vpn")]
+                    crate::kernel::negotiation_hear::hear(this, cid, peer_cid);
                     // Objects the account stored with this peer may wait for a re-key.
                     crate::kernel::revfs_seed::resume(this, cid);
                     let pair = (cid, peer_cid);

@@ -104,6 +104,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         );
 
         drop(server_connection_map);
+        #[cfg(feature = "vpn")]
+        crate::kernel::negotiation_hear::hear(this, session_cid, peer_cid);
 
         let pair = (session_cid, peer_cid);
         spawn_read_stream(this, route.clone(), stream, pair, instance, None);

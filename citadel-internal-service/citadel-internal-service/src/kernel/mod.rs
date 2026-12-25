@@ -101,6 +101,8 @@ pub mod mailbox_keys;
 pub(crate) mod membership;
 mod membership_hosting;
 pub(crate) mod negotiation;
+#[cfg(feature = "vpn")]
+pub(crate) mod negotiation_hear;
 mod negotiation_says;
 pub mod notices;
 pub mod p2p_kex;

@@ -1,7 +1,7 @@
 //! The in-memory ends and the recording helper the shell's tests run against.
 
 use super::*;
-use crate::kernel::vpn::tunnel::ports::{Carried, Device};
+use crate::kernel::vpn::tunnel::ports::{Carried, Device, NotTaken};
 use bytes::BytesMut;
 use citadel_sdk::vpn::citadel_vpn::{Frame, IpNet, Packet, Plan};
 use citadel_sdk::vpn::Budget;
@@ -72,9 +72,9 @@ impl CitadelEnds for OneExit {
     type Source = Source;
     type Sink = MemSink;
     type Want = NeverCarried;
-    fn take(&mut self, server: u64) -> Option<(Source, MemSink)> {
+    fn take(&mut self, server: u64) -> Result<(Source, MemSink), NotTaken> {
         assert_eq!(server, EXIT);
-        self.0.take()
+        self.0.take().ok_or(NotTaken::NotYet)
     }
     fn want(_: &MemSink) -> NeverCarried {
         NeverCarried

@@ -2,7 +2,7 @@
 //! back as an event. A pipeline, a helper call or a timer started before the last stop speaks
 //! for a tunnel that is gone, so every result carries the generation it was started in.
 
-use citadel_internal_service_types::vpn::VpnState;
+use citadel_internal_service_types::vpn::{VpnState, VpnStopReason};
 use citadel_sdk::vpn::citadel_vpn::{Grant, Want};
 use citadel_sdk::vpn::Ended;
 use parking_lot::Mutex;
@@ -11,7 +11,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
 use super::ask::{ending, Ask, TunnelStatus};
-use super::core::{Event, Tunnel};
+use super::core::{Ending, Event, Tunnel};
 use super::ports::{CitadelEnds, Device, Helper, Surroundings};
 
 /// A note and the generation of the tunnel it speaks for.
@@ -21,6 +21,7 @@ enum Note<S, K> {
     Opened(S, K, Result<Grant, Ended>),
     Applied(Result<Device, String>),
     ReadEnded(Ended),
+    Unusable(VpnStopReason),
     Due(Event),
 }
 
@@ -125,6 +126,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 Event::Granted { grant, local }
             }
             Note::Opened(_, _, Err(ended)) | Note::ReadEnded(ended) => Event::Ended(ending(ended)),
+            Note::Unusable(reason) => Event::Ended(Ending::Unusable(reason)),
             Note::Applied(Ok(device)) => {
                 self.device = Some(device);
                 Event::Applied

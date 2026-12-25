@@ -5,7 +5,7 @@ use citadel_sdk::vpn::{open, read, Ended};
 use std::time::Duration;
 
 use super::super::core::{Command, Event};
-use super::super::ports::{CitadelEnds, Helper, Surroundings};
+use super::super::ports::{CitadelEnds, Helper, NotTaken, Surroundings};
 use super::{Note, Shell};
 use crate::kernel::vpn::KILL_SWITCH_HOLD_SECS;
 
@@ -35,7 +35,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Command::Open { server, want } => {
                 self.cancel();
                 match self.ends.take(server) {
-                    Some(mut pair) => {
+                    Ok(mut pair) => {
                         self.vpn_want.take_for(server, || E::want(&pair.1));
                         self.spawn_note(async move {
                             let granted = open(&mut pair, want).await;
@@ -43,7 +43,12 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                         })
                     }
                     // No connection to the server yet: lost, and tried again in a moment.
-                    None => self.spawn_note(async { Note::ReadEnded(Ended::CitadelEnded) }),
+                    Err(NotTaken::NotYet) => {
+                        self.spawn_note(async { Note::ReadEnded(Ended::CitadelEnded) })
+                    }
+                    Err(NotTaken::Unusable(reason)) => {
+                        self.spawn_note(async move { Note::Unusable(reason) })
+                    }
                 }
             }
             Command::Apply(plan) => {

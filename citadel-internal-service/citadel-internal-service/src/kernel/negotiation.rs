@@ -71,6 +71,12 @@ pub(crate) fn session_says<R: Ratchet>(
 pub(crate) struct Sent<R: Ratchet> {
     pub(crate) lane: NegotiationLane<R>,
     hello: Hello,
+    /// What the key exchange proved about a peer; `None` on the client-server lane.
+    #[cfg(feature = "vpn")]
+    proved: Option<[u8; 32]>,
+    /// The other end's latest Hello, once one arrived (negotiation_hear.rs).
+    #[cfg(feature = "vpn")]
+    heard: Option<Hello>,
     /// The channel's datagram pair, ended with the lane's entry (kernel/datagram_pair_io).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) pair: Option<citadel_sdk::datagram_pair::PairHandle>,
@@ -85,10 +91,16 @@ pub(crate) fn open<R: Ratchet>(
 ) -> Option<Sent<R>> {
     let kind = lane.kind();
     let hello = hello_for(says, lane);
+    #[cfg(feature = "vpn")]
+    let proved = crate::kernel::p2p_kex::proved_identity(channel.peer_kex_identity());
     match channel.open_negotiation(hello.clone()) {
         Ok(lane) => Some(Sent {
             lane,
             hello,
+            #[cfg(feature = "vpn")]
+            proved,
+            #[cfg(feature = "vpn")]
+            heard: None,
             #[cfg(not(target_arch = "wasm32"))]
             pair: None,
         }),
@@ -132,8 +144,34 @@ impl<R: Ratchet> Hellos<R> {
         };
     }
 
+    /// `peer`'s latest Hello on the channel `connection`: kept while that channel's lane is the
+    /// peer's.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn heard(
+        &mut self,
+        peer: u64,
+        connection: citadel_sdk::citadel_negotiation::ConnectionId,
+        hello: Hello,
+    ) {
+        if let Some(sent) = self.peers.get_mut(&peer) {
+            if sent.lane.connection() == connection {
+                sent.heard = Some(hello);
+            }
+        }
+    }
+
+    /// What `peer` proved and said on this session's channel with it.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn heard_from(&self, peer: u64) -> crate::kernel::vpn::usable::Heard<'_> {
+        let sent = self.peers.get(&peer);
+        crate::kernel::vpn::usable::Heard {
+            proved: sent.and_then(|sent| sent.proved),
+            hello: sent.and_then(|sent| sent.heard.as_ref()),
+        }
+    }
+
     /// The lane of the channel with `peer_cid`, if it has one.
-    #[cfg_attr(not(feature = "test-seams"), allow(dead_code))]
+    #[cfg_attr(not(any(feature = "test-seams", feature = "vpn")), allow(dead_code))]
     pub(crate) fn peer_lane(&self, peer_cid: u64) -> Option<&NegotiationLane<R>> {
         self.peers.get(&peer_cid).map(|sent| &sent.lane)
     }

@@ -168,6 +168,14 @@ fn the_servers_refusals_and_closes_stop_with_their_reason() {
             Ending::Closed(CloseReason::NotForYou),
             VpnState::Stopped(VpnStopReason::NotForYou),
         ),
+        (
+            Ending::Unusable(VpnStopReason::ServerChanged),
+            VpnState::Stopped(VpnStopReason::ServerChanged),
+        ),
+        (
+            Ending::Unusable(VpnStopReason::NoLongerOffered),
+            VpnState::Stopped(VpnStopReason::NoLongerOffered),
+        ),
     ];
     for (ending, state) in cases {
         let mut t = connected(true);

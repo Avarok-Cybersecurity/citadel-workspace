@@ -20,7 +20,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     settings: VpnSettings,
     address: &str,
 ) {
-    use super::tunnel::agent_ports::{Machine, TapEnds};
+    use super::tunnel::agent_ports::{Machine, TapEnds, Vetted};
     use super::tunnel::ask::Ask;
     use super::tunnel::core::Tunnel;
     use super::tunnel::handle::{performance, tunnel_choices, TunnelHandle};
@@ -45,8 +45,12 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     let (want, choices, block) = tunnel_choices(&settings);
     let helper = HelperSocket::new(socket, HELPER_CALL_DEADLINE, performance(settings.profile));
     let core = Tunnel::new(want, choices, block);
+    let ends = Vetted {
+        ends: TapEnds(taps),
+        vet: vet(this.server_connection_map.clone(), cid),
+    };
     let (asks, status) =
-        super::tunnel::shell::start(core, want, helper, TapEnds(taps), Machine { carriers });
+        super::tunnel::shell::start(core, want, helper, ends, Machine { carriers });
     let _ = asks.send(Ask::TurnOn { server });
     crate::rt::spawn(tell_windows(
         this.host_io(),
@@ -57,6 +61,27 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         route,
     ));
     super::drive::install(this, cid, TunnelHandle::new(settings, asks, status));
+}
+
+/// The check session `cid` makes before it uses a server: the list and what the node said and
+/// proved, as the session holds them when the tunnel opens toward it.
+#[cfg(unix)]
+fn vet<R: Ratchet>(
+    sessions: std::sync::Arc<
+        parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
+    >,
+    cid: u64,
+) -> Box<dyn Fn(u64) -> Result<(), super::tunnel::ports::NotTaken> + Send> {
+    use super::tunnel::ports::NotTaken;
+    Box::new(move |server| {
+        let sessions = sessions.read();
+        let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
+        super::usable::vet(
+            conn.vpn_list.as_ref(),
+            server,
+            conn.hellos.heard_from(server),
+        )
+    })
 }
 
 /// The helper's socket: the start-up file's, for an unattended client, else the system's.

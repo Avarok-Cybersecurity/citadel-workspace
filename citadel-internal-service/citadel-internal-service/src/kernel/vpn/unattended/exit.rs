@@ -52,7 +52,7 @@ fn clients(
         |(mut ends, mut arrivals, accepted)| async move {
             loop {
                 let peer = arrivals.recv().await?;
-                if let Some((source, sink)) = ends.take(peer) {
+                if let Ok((source, sink)) = ends.take(peer) {
                     let client = ClientStream {
                         cid: peer,
                         in_audience: accepted.lock().accepts(peer),
