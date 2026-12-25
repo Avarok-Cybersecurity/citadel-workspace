@@ -20,6 +20,7 @@ one integration pull request, 564. The questions are kept as they were asked.
 | IPv6 is an upgrade to IPv4 for the whole stack: start on what works, then move up, and keep trying ([18](18-ipv6.md)) | the owner |
 | The order a client-server connection tries for datagrams is kept: its own QUIC link, then its own WebTransport link, then a hole punch ([15](15-webtransport-datagrams.md), section 15.5) | the owner |
 | With Citadel itself stopped, the kill switch holds for ten minutes and then the internet returns; one line under the switch says so ([12](12-robustness.md), section 12.3) | the owner |
+| WebTransport stays post-quantum only: browsers get no WebTransport, and so none of its datagrams, until they offer a post-quantum hybrid there; they use the WebSocket paths, and the bridge at the agent's old address stays ([15](15-webtransport-datagrams.md), section 15.7) | the owner |
 | VPN through relays reaches hosted workspaces in this release, on relays known to be ours only: closed for Cloudflare's and for any relay nobody spoke for; a route that fell to Cloudflare's is made again on ours ([08](08-relay-and-paths.md), section 8.3) | the owner |
 | During a call the address family changes only when the link must be replaced anyway, lost or past the quality floor. A call starts on IPv6 if it establishes; a move only because IPv6 appeared, and the measured move back, wait for the call to end ([18](18-ipv6.md), sections 18.1 and 18.4) | the owner |
 
@@ -156,6 +157,13 @@ ships on by default, with the current path as its fallback. For datagrams this s
 earlier decision that member traffic over WebTransport stays off. VPN-tagged traffic over our own
 relay still stays off unless an admin allows it (decision 8).
 
+**Further, 2026-12-25: not in browsers yet.** WebTransport here stays post-quantum only, and no
+browser offers a post-quantum key exchange in a WebTransport session. So these datagrams reach
+native clients only, until Chromium, Firefox or WebKit offers a hybrid there. A browser uses the
+WebSocket paths always, and the bridge at the agent's old address stays for it. The edge does
+not become post-quantum only until a browser's fall-back to WebSocket is proven fast
+([15](15-webtransport-datagrams.md), section 15.7).
+
 ## 12. Small defaults
 
 Recommended together; any one can be changed without touching the rest.
@@ -178,5 +186,10 @@ Recommended together; any one can be changed without touching the rest.
   the relay system today. They are sized as relay-system work ([08](08-relay-and-paths.md),
   section 8.5) and arrive for VPN without a VPN change.
 - A phone gets no tunnel until there is a native app.
+- A tunnel through a member's server lasts only as long as both ends' sessions with the
+  workspace server: about a minute without it. It is then opened again by itself once the
+  session is back, and the kill switch covers the gap. Two ways to outlast the server are sized
+  in [16](16-phasing.md), section 16.5, and are still to be chosen ([07](07-exit.md), section
+  7.11).
 - Citadel's own connections stay outside the tunnel, so a person you call directly still sees
   your address unless the call is relayed.

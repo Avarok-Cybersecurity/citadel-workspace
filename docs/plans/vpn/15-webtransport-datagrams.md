@@ -3,6 +3,10 @@
 The owner's question: "I learned that WebTransport supports unreliable for streaming. Do we use
 this for streaming as well?"
 
+**For browsers, not yet** (owner decision, 2026-12-25). WebTransport here accepts post-quantum key
+exchange only, and no browser offers one in a WebTransport session, so nothing below reaches a
+browser until one does. Native clients are unaffected. Section 15.7.
+
 ## 15.1 The answer
 
 **No.** Our WebTransport link carries one reliable, ordered stream and nothing else. Unreliable
@@ -124,7 +128,7 @@ Its figures, as that lane reported them and not re-run here:
   65,535. Three of 1,000 were lost, all in the first 200 ms of one run of three at 1,150 bytes. Its
   writable side is `datagrams.createWritable()`, not `.writable`.
 - Firefox is not measured yet. A CI job is the place for it, and "on by default" does not cover
-  Firefox until that job has run.
+  Firefox until that job has run. No browser is covered now in any case (section 15.7).
 
 So the stated limit is wrong in both directions, one engine low and one high, and every engine
 measured stops at 1,200. A fixed constant with a proof per session is the only sound rule.
@@ -198,3 +202,26 @@ not track their progress; the integration branch does:
   TURN credentials pass; renewal from the old token with membership checked again.
 - **The relay hosts' tooling:** loading the previous secret during a rotation, which the token
   check already accepts; the heartbeat reporting how full the pair pool is.
+
+## 15.7 Browsers: not until they offer a post-quantum hybrid (owner decision)
+
+Every WebTransport listener of ours accepts post-quantum key exchange only
+(`docs/plans/aws-lc-rs.md`, whose first question stands unchanged). Found on 2026-12-25: Chromium
+147 offers no post-quantum group in a WebTransport session, only classical ones, while its TLS
+over TCP offers the hybrid X25519MLKEM768. So the agent's loopback WebTransport refuses a
+browser, and the edge will once it is post-quantum only. The owner chose, the same day, to keep
+WebTransport that way.
+
+- **WebTransport datagrams do not reach Chromium, Firefox or WebKit** until those browsers offer
+  a post-quantum hybrid in WebTransport. Native clients keep them: the installed agent's link
+  through the edge, and the pair between two agents (section 15.6).
+- **A browser always uses the WebSocket paths.** Its call media keeps the WebRTC data channel
+  (section 15.2). The bridge at the agent's old address has to stay, because it is a browser's
+  only route to a post-quantum-only agent
+  (`citadel-workspaces/src/lib/websocket-service/loopback-bridge.ts`).
+- **The edge does not become post-quantum only until a browser's fall-back is proven fast.** A
+  browser that tries WebTransport first must be on WebSocket a moment later, and an end-to-end
+  test has to show it. That test is a gate of the release that changes the edge.
+- **Decision 11's "on by default" now covers native clients.** The browser halves of section
+  15.3 wait with the browsers: the binding's `datagrams`, both forms of the writable side, the
+  measurements per engine and the Firefox job. Nothing in the page may promise them meanwhile.

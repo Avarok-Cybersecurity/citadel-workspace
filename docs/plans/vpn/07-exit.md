@@ -209,10 +209,10 @@ now. The advertised list only decides who is shown a server; it admits nobody.
   verdict, then is refused. The server says a changed role at once. The exit names its accounts
   again every five minutes, which bounds a change that was missed.
 - **A no ends that account's stream at once,** with its reason. No answer is not a no: a verdict
-  already held stays good for up to an hour without the server, so a server that is briefly
-  unreachable does not cut every tunnel. Past that the stream ends, and its reason says the check
-  could not be made. The two times are required where the start-up file chooses the audience,
-  not in the exit's own section, which the workspace server shares and would never read them from.
+  stays good until two namings have gone unanswered, ten minutes, and then the stream ends with
+  a reason that says the check could not be made. The time between namings is required where the
+  start-up file chooses the audience, not in the exit's own section, which the workspace server
+  shares and would never read it from. The ten minutes are twice it: derived, never set.
 - **Nothing is added to what a client sends.** A signed ticket was considered and refused: its
   signature does not fit a datagram, three machines' clocks would have to agree on its expiry,
   and it revokes only as fast as it expires.
@@ -222,3 +222,27 @@ now. The advertised list only decides who is shown a server; it admits nobody.
   account by it, and the offer names nobody: so no one the offer reaches, the workspace server
   included, learns who else uses the exit, and its digest does not change as people are added.
   It is not checked with the server.
+
+## 7.11 Without the workspace server
+
+A tunnel through a member's exit crosses no server, yet it lasts only as long as both ends'
+sessions with their workspace server. Measured by the lane that built the exit: the connection
+ended 62 seconds after the server was killed.
+
+- **Why.** A session whose server cannot be reached is healed six times in about a minute, and
+  one whose server restarted is refused at the first try. Then the session ends, and its peer
+  connections end with it, as every peer connection does. So an exit never serves for long
+  without its server. An earlier draft let a verdict stand for an hour; no connection lives
+  that long.
+- **The tunnel comes back by itself.** The agent's own reconnect goes on for up to ten minutes.
+  When it restores the session, the tunnel is opened again with nothing asked of the person:
+  the agent waits for the session, then for its connection to the exit, then asks again. It
+  does not run out of tries while the session is still being reconnected.
+- **Nothing leaks meanwhile.** With the kill switch on, the block stays for the whole gap. The
+  agent is alive and holds it; the ten-minute limit of [12](12-robustness.md), section 12.3, is
+  for an agent that is gone, and does not run here. With the kill switch off, traffic goes out
+  normally until the tunnel is back, as the page says.
+- **If the reconnect gives up,** the account is signed out, its tunnel stops and the internet
+  returns: the same end, after the same ten minutes, as when Citadel itself stops.
+- **Two ways to outlast the server** are sized in [16](16-phasing.md), section 16.5, and are
+  the owner's to choose: healing for longer, and a peer connection that outlives its session.
