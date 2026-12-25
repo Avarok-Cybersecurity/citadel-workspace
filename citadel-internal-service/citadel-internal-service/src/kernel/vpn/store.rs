@@ -3,9 +3,9 @@
 //! [`VpnSettings::unchosen`]: off, and the kill switch on for when it is turned on.
 
 use citadel_internal_service_types::vpn::{
-    VpnFailureReason, VpnNetwork, VpnSendThrough, VpnServerChoice, VpnSettings,
+    VpnFailureReason, VpnSendThrough, VpnServerChoice, VpnSettings,
 };
-use std::net::IpAddr;
+use citadel_sdk::vpn::citadel_vpn::{IpNet, SendThrough};
 
 use super::consents::Consents;
 use crate::kernel::apps::settings::AGENT_KEY_PREFIX;
@@ -26,11 +26,7 @@ pub(crate) enum StoreError {
 /// Whether `settings` may be stored: every network is `addr/prefix` with its host bits zero, and
 /// a person is chosen only with this account's consent to them.
 pub(crate) fn check(settings: &VpnSettings, consents: &Consents) -> Result<(), VpnFailureReason> {
-    if let VpnSendThrough::OnlyNetworks(networks) = &settings.send_through {
-        if networks.is_empty() || !networks.iter().all(is_network) {
-            return Err(VpnFailureReason::BadNetwork);
-        }
-    }
+    send_through(&settings.send_through)?;
     if let VpnServerChoice::Person { cid } = settings.server {
         if !consents.people.contains(&cid) {
             return Err(VpnFailureReason::NoConsent);
@@ -39,17 +35,20 @@ pub(crate) fn check(settings: &VpnSettings, consents: &Consents) -> Result<(), V
     Ok(())
 }
 
-fn is_network(network: &VpnNetwork) -> bool {
-    let (bits, value) = match network.addr {
-        IpAddr::V4(a) => (32u32, u128::from(u32::from(a))),
-        IpAddr::V6(a) => (128u32, u128::from(a)),
-    };
-    let prefix = u32::from(network.prefix);
-    if prefix > bits {
-        return false;
+/// What `chosen` sends through the tunnel: every network chosen, each `addr/prefix` with its host
+/// bits zero (`IpNet`'s rule), and at least one. The one rule both storing and starting follow.
+pub(crate) fn send_through(chosen: &VpnSendThrough) -> Result<SendThrough, VpnFailureReason> {
+    match chosen {
+        VpnSendThrough::All => Ok(SendThrough::All),
+        VpnSendThrough::OnlyNetworks(networks) if networks.is_empty() => {
+            Err(VpnFailureReason::BadNetwork)
+        }
+        VpnSendThrough::OnlyNetworks(networks) => networks
+            .iter()
+            .map(|net| IpNet::new(net.addr, net.prefix).map_err(|_| VpnFailureReason::BadNetwork))
+            .collect::<Result<_, _>>()
+            .map(SendThrough::OnlyNetworks),
     }
-    let host_bits = bits - prefix;
-    host_bits == 0 || value & ((1u128 << host_bits) - 1) == 0
 }
 
 /// The account's choices. A stored value this build cannot read is an error, never a silent

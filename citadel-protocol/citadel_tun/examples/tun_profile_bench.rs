@@ -27,7 +27,7 @@ fn main() {
 #[cfg(target_os = "linux")]
 mod linux {
     use citadel_tun::*;
-    use citadel_vpn::{IpNet, Packet};
+    use citadel_vpn::{IfAddr, Packet};
     use futures::{SinkExt, StreamExt};
     use std::net::{Ipv4Addr, UdpSocket};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -127,7 +127,7 @@ mod linux {
             device: DeviceSource::Open(OpenDevice {
                 name: a.name.clone(),
                 setup: Setup::Configure {
-                    addresses: vec![IpNet::new(me.into(), 24)
+                    addresses: vec![IfAddr::new(me.into(), 24)
                         .map_err(|e| std::io::Error::other(format!("{e:?}")))?],
                 },
             }),

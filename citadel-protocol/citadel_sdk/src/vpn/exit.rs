@@ -46,7 +46,7 @@ where
         device: DeviceSource::Open(OpenDevice {
             name: setup.device.clone(),
             setup: Setup::Configure {
-                addresses: gateway_addresses(&setup.rules),
+                addresses: gateway_addresses(&setup.rules)?,
             },
         }),
         mtu: setup.mtu,
