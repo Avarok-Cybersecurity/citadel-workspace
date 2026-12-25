@@ -1160,6 +1160,8 @@ async fn process_arrival<R: Ratchet, T: PlatformOps>(
         }
 
         GroupBroadcast::AcceptMembershipResponse { key, success } => {
+            #[cfg(feature = "localhost-testing")]
+            let success = success || crate::test_hooks::group_join::carries_on(session_cid);
             // The answer to this session's own acceptance, unless it is already in the group (an
             // owner accepting someone else's request to join is answered the same way).
             let in_group = inner_state!(session.state_container)
@@ -1868,6 +1870,10 @@ pub(super) fn cgka_joiner_publish_key_package<R: Ratchet, T: PlatformOps>(
     security_level: SecurityLevel,
     mode: JoinMode,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
+    #[cfg(feature = "localhost-testing")]
+    let names = crate::test_hooks::group_join::names_of(joiner_cid);
+    #[cfg(feature = "localhost-testing")]
+    let joiner_cid = names.leaf;
     let kp_bytes = {
         let mut state = inner_mut_state!(session.state_container);
         // "Already joining" and "already a member" are NOT the same answer.
@@ -1898,6 +1904,8 @@ pub(super) fn cgka_joiner_publish_key_package<R: Ratchet, T: PlatformOps>(
         kp_bytes
     };
 
+    #[cfg(feature = "localhost-testing")]
+    let joiner_cid = names.message;
     let signal = GroupBroadcast::KeyPackage {
         key,
         joiner_cid,
