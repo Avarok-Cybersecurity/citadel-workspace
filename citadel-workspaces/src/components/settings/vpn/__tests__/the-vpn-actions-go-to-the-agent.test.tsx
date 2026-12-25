@@ -41,12 +41,12 @@ describe('Settings → VPN: actions through the agent', () => {
   });
 
   it("the kill switch says how long blocking outlasts Citadel, from the agent's figure", async () => {
-    fakeVpnAgent({ holds: offView({ kill_switch_hold_secs: 300 }) });
+    fakeVpnAgent({ holds: offView({ kill_switch_hold_secs: 600 }) });
     panel();
-    expect(await screen.findByTestId('vpn-kill-switch-hold')).toHaveTextContent(
-      'If Citadel itself stops, blocking ends after 5 minutes. It also ends if you are signed out because Tidewater Labs could not be reached.');
-    notify(offView());
-    expect(screen.getByTestId('vpn-kill-switch-hold')).toHaveTextContent('blocking ends after 10 minutes.');
+    // The owner's sentence, whole and exact.
+    expect((await screen.findByTestId('vpn-kill-switch-hold')).textContent).toBe("If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes.");
+    notify(offView({ kill_switch_hold_secs: 300 }));
+    expect(screen.getByTestId('vpn-kill-switch-hold').textContent).toBe("If Citadel stops or your workspace can't be reached, blocking ends after 5 minutes.");
   });
 
   it('stuck firewall rules say the internet is still blocked, and Try again asks the agent', async () => {
