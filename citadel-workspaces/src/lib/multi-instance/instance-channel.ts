@@ -1,7 +1,8 @@
 // Instance Channel (Singleton): coordinates leader election + message handling.
+import { isOnlyTab } from './tab-locks';
 import { eventEmitter } from '../event-emitter';
 import { reissueTabId , type TabUserContext } from '@/lib/tab-context';
-import { handleOutboundAck } from './channel-messaging';
+import { handleOutboundAck, replayOutboundRequest } from './channel-messaging';
 import { sendToLeader } from './send-to-leader';
 import { instanceManager } from './instance-manager';
 import { documentNonce, acceptInbound } from './instance-identity';
@@ -11,7 +12,6 @@ import { debugLog, debugEnabled } from '@/lib/debug-config';
 import { describeForwarded } from '@/lib/p2p/message-fingerprint';
 import { CHANNEL_NAME, type ChannelMessage } from './channel-types';
 import { relinquishLeadership as relinquish, startLeaderElection, stopLeaderElection, type LeaderElectionState } from './channel-leader-election';
-import { replayOutboundRequest } from './channel-messaging';
 import { setupPageDepartureHandlers } from './channel-lifecycle';
 import { ownEnvelope } from './channel-envelope';
 import { envelopeEpoch } from './leadership-epoch';
@@ -55,7 +55,7 @@ class InstanceChannel {
       this.channel = new BroadcastChannel(CHANNEL_NAME);
       this.setupMessageHandler();
       this.setupEventListeners();
-      startLeaderElection(this.electionState);
+      startLeaderElection(this.electionState, isOnlyTab(navigator.locks));
       this.announcePresence();
       setupPageDepartureHandlers(this, window);
       debugLog('InstanceChannel', '[InstanceChannel] Initialized');

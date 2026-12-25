@@ -5,6 +5,7 @@
  * Extracted from InstanceChannel for file size management.
  */
 
+import { claimInTurn } from './tab-locks';
 import { eventEmitter } from '../event-emitter';
 import { instanceManager } from './instance-manager';
 import { debugLog } from '@/lib/debug-config';
@@ -132,7 +133,8 @@ export function handleLeaderHeartbeat(state: LeaderElectionState, message: Chann
   }
 }
 
-export function startLeaderElection(state: LeaderElectionState): void {
+/** `alone` is whether no other tab is open here (tab-locks.ts): then nobody can answer, and waiting would only delay the page. */
+export function startLeaderElection(state: LeaderElectionState, alone: Promise<boolean>): void {
   const INITIAL_WAIT_MS: number = HEARTBEAT_INTERVAL_MS + 500;
   state.initTime = Date.now();
 
@@ -159,6 +161,11 @@ export function startLeaderElection(state: LeaderElectionState): void {
       tryBecomeLeader(state);
     }
   }, INITIAL_WAIT_MS);
+
+  void alone.then((onlyTab: boolean): void => {
+    const stopped: boolean = state.leaderCheckInterval === null;
+    if (onlyTab && !stopped && state.lastLeaderHeartbeat === 0) tryBecomeLeader(state);
+  });
 }
 
 /** Stops every timer startLeaderElection or a challenge left running. */
@@ -200,15 +207,22 @@ export function tryBecomeLeader(state: LeaderElectionState): void {
   }
   if (state.challenge !== null) return;
   const myId: bigint = instanceManager.instanceIdAsBigInt;
-  const heardALeader: boolean = state.lastLeaderHeartbeat > 0;
-  state.send({
+  const claim = (): void => state.send({
     type: 'leader-election',
     targetInstanceId: '*',
     senderInstanceId: instanceManager.instanceId,
     timestamp: Date.now(),
     payload: { isLeader: true, instanceIdBigInt: myId.toString() },
   });
-  if (!heardALeader) return lead(state, myId);
+  if (state.lastLeaderHeartbeat === 0) {
+    void claimInTurn(navigator.locks, (): void => {
+      if (instanceManager.isLeader || refusesToLead() || state.lastLeaderHeartbeat > 0) return;
+      claim();
+      lead(state, myId);
+    });
+    return;
+  }
+  claim();
   state.challenge = setTimeout((): void => {
     state.challenge = null;
     if (!instanceManager.isLeader && !refusesToLead()) lead(state, myId);
