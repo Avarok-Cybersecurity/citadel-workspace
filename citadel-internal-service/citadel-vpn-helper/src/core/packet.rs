@@ -14,20 +14,29 @@ pub struct Out<'a> {
     pub dev: &'a str,
     pub to: IpAddr,
     pub port: u16,
+    /// Of a connection that was open before the rules were loaded.
+    pub open: bool,
 }
 
 /// Whether a packet to `to`, by `dev`, leaves under `r`. Both firewalls must agree; `lo` is each
 /// one's own loopback.
 pub fn leaves(r: &Rules, dev: &str, to: &str, port: u16) -> bool {
-    let out = |dev| Out {
+    let out = |dev, open| Out {
         dev,
         to: to.parse().unwrap(),
         port,
+        open,
     };
-    let n = nft_lets_out(&nft::render(r).unwrap().unwrap(), &out(dev));
+    let n = nft_lets_out(&nft::render(r).unwrap().unwrap(), &out(dev, false));
     let mac = if dev == "lo" { "lo0" } else { dev };
-    let p = pf_lets_out(&pf::render(r).unwrap().unwrap(), &out(mac));
+    let anchor = pf::render(r).unwrap().unwrap();
+    let p = pf_lets_out(&anchor, &out(mac, false));
     assert_eq!(n, p, "nft and pf disagree on {to}:{port} by {dev}");
+    // Nothing was open by a device that was not there.
+    if r.device.as_deref() != Some(dev) {
+        let open = pf_lets_out(&anchor, &out(mac, true));
+        assert_eq!(p, open, "pf cuts what was open to {to}:{port} by {dev}");
+    }
     n
 }
 
@@ -130,7 +139,9 @@ fn pf_rule(line: &str, p: &Out<'_>, tables: &[(&str, &str)]) -> Option<bool> {
     loop {
         l = l.trim_start();
         if ["", "no state", "keep state (if-bound)"].contains(&l) {
-            return Some(verdict);
+            // A pass that keeps state (the default) matches a connection's first packet alone:
+            // `pfctl -n -v` shows `flags S/SA` added to it.
+            return (!(verdict && p.open) || l == "no state").then_some(verdict);
         }
         // Address configuration: other protocols or ports than any packet asked about here.
         if l.starts_with("proto udp from any port") || l.starts_with("proto icmp6") {

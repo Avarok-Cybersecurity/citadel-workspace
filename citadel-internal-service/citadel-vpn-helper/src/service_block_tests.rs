@@ -36,6 +36,7 @@ fn leaves(world: &World) -> bool {
         dev: "eth0",
         to: "8.8.8.8".parse().unwrap(),
         port: 443,
+        open: false,
     };
     match &world.machine.borrow().rules {
         Some(table) => nft_lets_out(table, &out),

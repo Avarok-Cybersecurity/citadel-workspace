@@ -89,3 +89,18 @@ fn a_chosen_network_wins_over_the_local_network_entry() {
         }
     }
 }
+
+/// The page's own connection to the agent and the agent's to its server are open before any rule
+/// is: [`leaves`] asks about those too.
+#[test]
+fn a_connection_to_this_machine_or_the_server_outlives_the_rules_loading() {
+    let lan = FirewallRule::TunnelOnly {
+        local_network: true,
+    };
+    for device in [Some("tun7"), None] {
+        let mut r = rules(device);
+        r.rules = vec![lan.clone()];
+        assert!(leaves(&r, "lo", "127.0.0.1", 12345), "the page's");
+        assert!(leaves(&r, "eth0", "198.51.100.53", 443), "the server's");
+    }
+}
