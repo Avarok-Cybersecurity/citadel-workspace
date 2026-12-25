@@ -50,7 +50,11 @@ async fn client_after(
 #[citadel_io::tokio::test]
 async fn a_last_frame_reaches_a_client_that_sent_ahead_and_the_path_ends_cleanly() {
     let (frame, end) = client_after(|mut server| {
-        Box::pin(async move { write_last_frame(&mut server, ANSWER).await.unwrap() })
+        Box::pin(async move {
+            write_last_frame(&mut server, ANSWER, PATIENCE)
+                .await
+                .unwrap()
+        })
     })
     .await;
     assert_eq!(frame.expect("the last frame was lost"), ANSWER);
@@ -74,4 +78,41 @@ async fn a_frame_written_then_dropped_over_unread_bytes_resets_the_path() {
         !orderly,
         "a dropped stream ended in order: {frame:?}, {end:?}"
     );
+}
+
+/// The client is still sending when it reads, after longer than a short drain: a zero-RTT client
+/// on a busy single-threaded node, its journal and keep-alives still going out. A server that
+/// stopped draining by then has dropped the socket, its kernel resets the client's next bytes, and
+/// the client loses the refusal it had not read yet. Control: linger `DRAIN_DEADLINE` (500 ms).
+#[citadel_io::tokio::test]
+async fn a_last_frame_reaches_a_client_that_reads_it_only_after_sending_more() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut client = TcpStream::connect(addr).await.unwrap();
+    let (mut server, _) = listener.accept().await.unwrap();
+    client.write_all(&vec![7u8; AHEAD]).await.unwrap();
+    let served = citadel_io::tokio::spawn(async move {
+        write_last_frame(&mut server, ANSWER, PATIENCE)
+            .await
+            .unwrap()
+    });
+    citadel_io::tokio::time::sleep(Duration::from_millis(1500)).await;
+    let _ = client.write_all(&vec![8u8; AHEAD]).await;
+    citadel_io::tokio::time::sleep(Duration::from_millis(200)).await;
+    let frame = citadel_io::tokio::time::timeout(PATIENCE, read_frame(&mut client, 1024))
+        .await
+        .expect("no frame")
+        .map(|body| body.to_vec());
+    assert_eq!(frame.expect("the last frame was lost"), ANSWER);
+    // Where the reset keeps what was received (not Windows), it still shows as the next read.
+    let mut rest = [0u8; 16];
+    let end = citadel_io::tokio::time::timeout(PATIENCE, client.read(&mut rest))
+        .await
+        .expect("the stream never ended");
+    assert_eq!(end.expect("the path was reset, not ended"), 0);
+    drop(client);
+    citadel_io::tokio::time::timeout(PATIENCE, served)
+        .await
+        .expect("the server never finished closing")
+        .unwrap();
 }
