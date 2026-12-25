@@ -85,8 +85,7 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     } else {
         UdpMode::Disabled
     };
-    // The dialler answers its own request's ticket; a side that did not dial answers the
-    // exchange's.
+    // The dialler answers its own request's ticket; a side that did not dial, the exchange's.
     let (init_ticket, session_security_settings) = match outgoing {
         Some(OutgoingPeerConnectionAttempt {
             ticket: stored_ticket,
@@ -199,6 +198,7 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
         return None;
     }
     let connection = citadel_link::ConnectionId(channel.connection_id()?.0);
+    super::family_move::read_by_both(&channel.p2p_path_cell(), channel.peer_protocol_version());
     Some(PendingPair(ManagedPair {
         links: links.clone(),
         session: session.as_weak(),

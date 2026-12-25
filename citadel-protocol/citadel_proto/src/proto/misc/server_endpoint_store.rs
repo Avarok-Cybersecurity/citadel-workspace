@@ -20,12 +20,12 @@ use crate::error::NetworkError;
 
 /// Reserved for the protocol; distinct from the SDK key-value store's own key, so clearing an
 /// application's key-value data never forgets the server.
-const KEY: &str = "_INTERNAL_SERVER_ENDPOINT";
+pub(crate) const KEY: &str = "_INTERNAL_SERVER_ENDPOINT";
 const SUB_KEY: &str = "url";
 /// What the server says browsers reach it at; never dialled by a native node.
 const WEB_SUB_KEY: &str = "web";
 /// The account's own entries, as opposed to any peer's.
-const SELF_PEER_CID: u64 = 0;
+pub(crate) const SELF_PEER_CID: u64 = 0;
 
 pub(crate) async fn store<R: Ratchet>(
     account_manager: &AccountManager<R, R>,

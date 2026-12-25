@@ -32,6 +32,8 @@ mod drain;
 pub(crate) mod establisher;
 #[cfg(not(target_family = "wasm"))]
 mod failure;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod family_move;
 pub(crate) mod feed_carry;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod handles;

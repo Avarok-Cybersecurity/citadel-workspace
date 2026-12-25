@@ -19,6 +19,7 @@
 //! ```rust
 //! use citadel_wire::udp_traversal::attempt_commit::AttemptCommit;
 //! use citadel_wire::udp_traversal::multi::DualStackUdpHolePuncher;
+//! use citadel_wire::udp_traversal::punch_budget::{PunchBudget, PunchFamilies};
 //! use citadel_wire::udp_traversal::hole_punched_socket::HolePunchedUdpSocket;
 //! use citadel_wire::udp_traversal::hole_punch_config::HolePunchConfig;
 //! use citadel_wire::udp_traversal::linear::encrypted_config_container::HolePunchConfigContainer;
@@ -38,6 +39,9 @@
 //!         hole_punch_config,
 //!         network,
 //!         commit,
+//!         PunchFamilies::Both {
+//!             ipv4_after: PunchBudget::NO_IPV6_HEAD_START,
+//!         },
 //!     )?;
 //!     
 //!     puncher.await
@@ -66,6 +70,7 @@ use crate::udp_traversal::hole_punch_config::HolePunchConfig;
 use crate::udp_traversal::hole_punched_socket::HolePunchedUdpSocket;
 use crate::udp_traversal::linear::encrypted_config_container::HolePunchConfigContainer;
 use crate::udp_traversal::linear::SingleUDPHolePuncher;
+use crate::udp_traversal::punch_budget::PunchFamilies;
 use crate::udp_traversal::{HolePunchID, NatTraversalMethod};
 // Still used by the loser-rebuild race below, where "first socket wins and the
 // other attempt is abandoned" IS the intended meaning. It is NOT the intended
@@ -85,6 +90,7 @@ use std::time::Duration;
 
 mod commanded;
 mod coordination;
+mod families;
 
 /// Punches a hole using IPv4/6 addrs. IPv6 is more traversal-friendly since IP-translation between external and internal is not needed (unless the NAT admins are evil)
 ///
@@ -107,7 +113,7 @@ impl DualStackUdpHolePuncher {
         mut hole_punch_config: HolePunchConfig,
         napp: NetworkEndpoint,
         commit: AttemptCommit,
-        ipv6_head_start: Duration,
+        families: PunchFamilies,
     ) -> Result<Self, anyhow::Error> {
         let mut hole_punchers = Vec::new();
         let sockets = hole_punch_config
@@ -128,14 +134,11 @@ impl DualStackUdpHolePuncher {
             )));
         }
 
-        // IPv6 first (plan 18): the IPv4 sockets wait out the head start when an IPv6 socket has
-        // a candidate to punch beside them, so where both families open, IPv6 carries the route.
-        let ipv6_tried = sockets.iter().zip(&addrs_to_ping).any(|(socket, addrs)| {
-            socket.local_addr().is_ok_and(|a| a.is_ipv6()) && !addrs.is_empty()
-        });
+        let starts = families::start_times(&sockets, &addrs_to_ping, families)?;
         // each individual hole puncher fans-out from 1 bound socket to n many peer addrs (determined by addrs_to_ping)
-        for (socket, addrs_to_ping) in sockets.into_iter().zip(addrs_to_ping) {
+        for ((socket, addrs_to_ping), start) in sockets.into_iter().zip(addrs_to_ping).zip(starts) {
             let socket_local_addr = socket.local_addr()?;
+            let Some(start_after) = start else { continue };
             log::trace!(target: "citadel", "Hole punching with socket: {socket_local_addr} | addrs to ping: {addrs_to_ping:?}");
             let hole_puncher = SingleUDPHolePuncher::new(
                 relative_node_type,
@@ -143,11 +146,6 @@ impl DualStackUdpHolePuncher {
                 socket,
                 addrs_to_ping.clone(),
             )?;
-            let family = citadel_types::proto::Family::of(&socket_local_addr);
-            let start_after = match (family, ipv6_tried) {
-                (citadel_types::proto::Family::V4, true) => ipv6_head_start,
-                _ => Duration::ZERO,
-            };
             hole_punchers.push((hole_puncher, start_after));
         }
 

@@ -220,4 +220,12 @@ impl<R: Ratchet> StateContainerInner<R> {
         }
         rx
     }
+    /// A call holds the route of one of the session's peer connections (`family_upgrade`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn a_call_holds_a_route(&self) -> bool {
+        self.active_virtual_connections
+            .values()
+            .filter_map(|vconn| vconn.endpoint_container.as_ref())
+            .any(|channel| channel.p2p_path.release_slot().is_held())
+    }
 }

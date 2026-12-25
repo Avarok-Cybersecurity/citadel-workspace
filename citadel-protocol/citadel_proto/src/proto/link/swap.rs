@@ -51,6 +51,7 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
     let mut next = (stream, preface);
     loop {
         let (stream, preface) = next;
+        session.link.path().ran_on(stream_peer::<T>(&stream));
         let arrivals = Arrivals {
             incoming: &mut incoming,
             handoffs: &mut handoffs,
@@ -100,6 +101,13 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             None => return res.map(|_| SessionEnd::Stream),
         }
     }
+}
+
+/// Where `stream` runs to, when its transport can say.
+pub(super) fn stream_peer<T: PlatformOps>(stream: &T::Stream) -> Option<std::net::SocketAddr> {
+    T::peer_addr(stream)
+        .ok()
+        .map(|addr| T::to_socket_addr(&addr))
 }
 
 /// Stopped on purpose: the writer stays up while the senders send what they had accepted and it

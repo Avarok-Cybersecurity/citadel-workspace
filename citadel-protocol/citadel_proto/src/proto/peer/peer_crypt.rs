@@ -93,7 +93,14 @@ impl PeerNatInfo {
         // TODO: This assumes same IP, Port as visible from server. For EDM's w/delta,
         // we need to *ensure* the dualstack udp hole puncher can already handle deltas
         // properly
-        let needs_turn = !self.peer_nat.stun_compatible(local_nat_type);
+        // No direct step only when neither family can be punched (plan 18.4).
+        let needs_turn =
+            citadel_wire::direct_verdict::DirectVerdict::of(local_nat_type, &self.peer_nat)
+                .direct_impossible();
         (needs_turn, predicted_addr)
     }
 }
+
+#[cfg(test)]
+#[path = "peer_crypt_tests.rs"]
+mod tests;

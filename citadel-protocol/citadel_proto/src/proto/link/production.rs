@@ -27,8 +27,9 @@ const fn secs(n: u64) -> Duration {
 /// connection attempt delay), so a network whose IPv6 goes nowhere costs a quarter second. A link
 /// on IPv4 samples its IPv6 candidate every 30 s and moves once it is within 20 ms and 1% loss
 /// twice running; 60 ms or 5% three times running sends it back for ten minutes: the bars of the
-/// agent's WebTransport upgrade, the same motion on another axis. No move while a call holds the
-/// route.
+/// agent's WebTransport upgrade, the same motion on another axis. Neither the upgrade nor the way
+/// back runs while a call holds the route; a heal, or a floor breach, may change family mid-call. A pair that earns its hold again holds twice as long each time, up to two hours, and
+/// back to ten minutes once its route on IPv6 has held for an hour.
 pub const PRODUCTION_FAMILY_POLICY: FamilyPolicy = FamilyPolicy {
     ipv6_head_start: Duration::from_millis(250),
     bars: PreferenceBars {
@@ -43,6 +44,8 @@ pub const PRODUCTION_FAMILY_POLICY: FamilyPolicy = FamilyPolicy {
     sample_every: secs(30),
     probe_timeout: secs(5),
     during_call: DuringCall::Wait,
+    max_hold_down: secs(2 * 3600),
+    hold_reset_after: secs(3600),
 };
 
 /// Every bound of a production link.
