@@ -64,6 +64,12 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
 6. The helper reviewed by someone who did not write it.
 7. First-run approval walked through on a clean macOS user and a clean Linux user.
 8. The terms text and consent wording agreed.
+9. No VPN datagram leaves on a path the policy closed: the sender's check green on a TURN route,
+   toward the server's relay and on a pair, and shown red once ([08](08-relay-and-paths.md),
+   section 8.3).
+10. Before the hosted server's build turns the feature on: its advertised list is refreshed
+    before it expires when no member connects or speaks for a day, by something its host really
+    fires.
 
 ### What phase 1 does not include
 

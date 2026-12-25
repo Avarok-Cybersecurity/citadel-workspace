@@ -94,6 +94,9 @@ flowchart LR
   are never shown it. To give two groups different exits, advertise different nodes to each.
 - **Relays are not in the list.** A relay is found by the relay system that exists
   ([08](08-relay-and-paths.md)).
+- **When a new list goes out.** When the admin saves, when a node starts or stops offering or its
+  link ends, when a member's role changes, and before the last one expires. Changes that arrive
+  within a moment of each other go out as one list.
 
 Each entry: the node's account id, its label and region, its role bits, the fingerprint of its
 identity key, and a digest of its offer.
