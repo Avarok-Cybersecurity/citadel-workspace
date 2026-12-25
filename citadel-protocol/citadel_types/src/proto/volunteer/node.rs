@@ -11,8 +11,9 @@ use super::{
     AdvertBook, AdvertPacer, AttemptAsk, AttemptRefusal, ForwardingPlane, Leg, LegState,
     NodeSettings, NodeStep, Outbound, PeerDirectory, RequesterRole, TargetRole, TunnelCloseReason,
     TunnelEnd, TunnelTable, TunnelWish, VolunteerControl, VolunteerEvent, VolunteerRole,
-    VpnRoleBook, VpnRoleTeller,
 };
+#[cfg(feature = "vpn")]
+use super::{VpnRoleBook, VpnRoleTeller};
 
 #[path = "node_dispatch.rs"]
 mod dispatch;
@@ -25,7 +26,9 @@ pub struct VolunteerNode<L: Leg> {
     requester: RequesterRole,
     pacer: AdvertPacer,
     book: AdvertBook,
+    #[cfg(feature = "vpn")]
     vpn_teller: VpnRoleTeller,
+    #[cfg(feature = "vpn")]
     vpn_roles: VpnRoleBook,
 }
 
@@ -43,7 +46,9 @@ impl<L: Leg> VolunteerNode<L> {
             requester: RequesterRole::default(),
             pacer: AdvertPacer::default(),
             book: AdvertBook::default(),
+            #[cfg(feature = "vpn")]
             vpn_teller: VpnRoleTeller::default(),
+            #[cfg(feature = "vpn")]
             vpn_roles: VpnRoleBook::default(),
         }
     }
@@ -189,6 +194,7 @@ impl<L: Leg> VolunteerNode<L> {
     }
 }
 
+#[cfg(feature = "vpn")]
 impl<L: Leg> VolunteerNode<L> {
     /// What this node tells `peer` of its VPN relay now, if anything: only to a direct peer at
     /// the VPN tag's version (`VpnRoleTeller`).

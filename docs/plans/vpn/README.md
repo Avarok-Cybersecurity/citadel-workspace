@@ -69,7 +69,7 @@ Start with [02-pipelines.md](02-pipelines.md).
    longer than one relay and split forward and return paths are extensions of that system.
 9. WebTransport carries only a reliable stream today. Datagrams on it are the first piece of
    work, approved to go ahead of the tunnel.
-10. Phase 1 is about 82 agent-days, three weeks with four lanes. It merges behind the `vpn`
+10. Phase 1 is about 86 agent-days, three weeks with four lanes. It merges behind the `vpn`
     feature and ships when its leak, crash and security gates pass.
 
 ## Decisions, approved

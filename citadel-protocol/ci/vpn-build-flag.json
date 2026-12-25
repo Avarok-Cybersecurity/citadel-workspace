@@ -12,7 +12,8 @@
       "target": "all",
       "declares": [
         "citadel_proto",
-        "citadel_sdk"
+        "citadel_sdk",
+        "citadel_types"
       ],
       "vpnOnly": [
         "citadel_vpn",
@@ -30,7 +31,8 @@
       "target": "wasm32-unknown-unknown",
       "declares": [
         "citadel_proto",
-        "citadel_sdk"
+        "citadel_sdk",
+        "citadel_types"
       ],
       "vpnOnly": [
         "citadel_vpn",

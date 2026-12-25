@@ -22,7 +22,7 @@ pill, the recovery notice for errors.
 | Row | Control | Notes |
 |---|---|---|
 | **VPN** — "Send this computer's internet traffic through {server}." | the switch | the first row; a state pill beside the title |
-| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it records |
+| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it records: "Keeps only how much data you use each day" |
 | The path, live | a card with the graph | section 10.5 |
 | *Routing* | | |
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
@@ -161,7 +161,7 @@ In the General tab, directly under Volunteer Mode, the same row shape:
 One card in the existing card style.
 
 - A row per node in the workspace whose own `Hello` says `server`: label, who runs it, region,
-  what it records, online or not.
+  what it records ("Keeps only how much data each member uses each day"), online or not.
 - Per row: **Advertise to members**, a switch. Off for a node the admin has not chosen. This is
   the whole admin policy.
 - Order: move up, move down. It is the last tie-break when choosing.

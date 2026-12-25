@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 
-const BACKOFF: citadel_link::Backoff = PRODUCTION_LINK_POLICY.relay_remake;
-const HOUR: Duration = Duration::from_secs(3600);
+pub(super) const BACKOFF: citadel_link::Backoff = PRODUCTION_LINK_POLICY.relay_remake;
+pub(super) const HOUR: Duration = Duration::from_secs(3600);
 
 /// A connection whose moves the test plays: each ask is recorded, and lands on our relay when
 /// `ours_opens`.
@@ -63,15 +63,15 @@ fn started(owner: RelayClass, switch_on: bool) -> Pair {
 }
 
 /// A single-threaded node's tasks are local (`spawn!`): the loop runs on a `LocalSet` here too.
-async fn local(test: impl std::future::Future<Output = ()>) {
+pub(super) async fn local(test: impl std::future::Future<Output = ()>) {
     tokio::task::LocalSet::new().run_until(test).await
 }
 
-async fn after(span: Duration) {
+pub(super) async fn after(span: Duration) {
     tokio::time::sleep(span).await
 }
 
-const MOMENT: Duration = Duration::from_millis(10);
+pub(super) const MOMENT: Duration = Duration::from_millis(10);
 
 /// Control: stop the loop (`carry` and `run_remake` return at once) and no ask is made.
 #[tokio::test(start_paused = true)]
@@ -169,8 +169,8 @@ async fn a_call_holding_the_route_is_waited_for() {
     .await;
 }
 
-/// Neither a closed rule nor a route already ours is moved: a move would not open the one, and
-/// could only lose the other.
+/// Neither a closed rule with no route at hand that would carry VPN nor a route already ours is
+/// moved: there is nowhere to go from the one, and the other could only be lost.
 #[tokio::test(start_paused = true)]
 async fn a_closed_rule_or_a_route_on_ours_is_left_alone() {
     local(async {

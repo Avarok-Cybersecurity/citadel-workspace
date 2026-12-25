@@ -104,14 +104,15 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
         }
     }
 
-    /// Timeouts and expiry, and the advert and the word on VPN relay due to each direct peer
-    /// (paced by the node).
+    /// Timeouts and expiry, and the advert and (with the `vpn` feature) the word on VPN relay
+    /// due to each direct peer (paced by the node).
     fn tick(&self) -> NodeStep {
         let now = self.now();
         let mut node = self.node.lock();
         let mut step = node.tick(&self.dir, entropy(), now);
         for peer in self.dir.known() {
             step.out.extend(node.advert_for(&self.dir, peer, now));
+            #[cfg(feature = "vpn")]
             step.out.extend(node.vpn_role_for(&self.dir, peer, now));
         }
         step
@@ -125,7 +126,8 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
                     log::debug!(target: LOG_TARGET, "Dropped an unreadable volunteer control frame from {from}");
                     return;
                 };
-                let word = matches!(msg, VolunteerControl::VpnRelay { .. });
+                let word =
+                    cfg!(feature = "vpn") && matches!(msg, VolunteerControl::VpnRelay { .. });
                 let step = self
                     .node
                     .lock()

@@ -51,3 +51,26 @@ async fn the_volunteer_turning_vpn_relay_off_closes_both_ends_gates_and_on_reope
     })
     .await
 }
+
+/// What a keeper records of the route it holds through B: it would carry VPN only with a VPN
+/// channel and B's word on. Control: read `true` for the channel in `record_held_vpn` and the
+/// route without one is said to carry VPN; read `true` for the word and B's off is ignored.
+#[tokio::test]
+async fn a_held_route_carries_vpn_only_with_a_channel_and_the_volunteer_relaying() {
+    local(async {
+        let w = tunnel_up_at(Settings::First, vpn_tag(), true).await;
+        let at_a = hub(&w.a, A);
+        let cell = on_turn(Some(RelayClass::Ours), gates(true));
+        let carries = |channel| {
+            cell.record_held_vpn(&at_a, B, channel);
+            cell.held_carries_vpn()
+        };
+        until("A reads B's word: on", || at_a.relays_vpn(B)).await;
+        assert!(carries(true), "a channel and the word on");
+        assert!(!carries(false), "no channel");
+        w.b.start_with(false);
+        until("A reads B's word: off", || !at_a.relays_vpn(B)).await;
+        assert!(!carries(true), "the word off");
+    })
+    .await
+}

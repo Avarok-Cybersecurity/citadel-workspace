@@ -8,14 +8,11 @@ use std::sync::Arc;
 use bytes::Bytes;
 use citadel_io::tokio::sync::mpsc::{self, unbounded_channel, UnboundedSender};
 use citadel_types::proto::volunteer::frame::{classify, Framed, TUNNEL_HEADER_LEN};
-use citadel_types::proto::volunteer::{Leg, TunnelEnd};
+use citadel_types::proto::volunteer::TunnelEnd;
 use citadel_wire::udp_traversal::peer_relay::{PeerRelaySocket, TunnelOutlet};
 
 use super::{Legs, VolunteerHub};
-use crate::proto::misc::udp_internal_interface::{VpnCarrierDrops, VpnChannelEnd, VpnOutlet};
-
-/// How many VPN packets wait for their reader before newer ones are shed, as a socket sheds.
-const VPN_BACKLOG: usize = 1024;
+use crate::proto::misc::udp_internal_interface::{VpnCarrierDrops, VpnChannelEnd};
 
 /// Where an end's frames go as they arrive.
 pub(super) struct EndInbound {
@@ -41,14 +38,15 @@ impl TunnelOutlet for ToVolunteer {
     }
 }
 
-impl VpnOutlet for ToVolunteer {
+#[cfg(feature = "vpn")]
+impl crate::proto::misc::udp_internal_interface::VpnOutlet for ToVolunteer {
     fn send(&self, frame: Bytes) -> std::io::Result<()> {
         TunnelOutlet::send(self, frame)
     }
 
     fn backlog(&self) -> Option<(usize, usize)> {
         let leg = self.legs.lock().get(&self.volunteer).cloned()?;
-        Some(Leg::backlog(&*leg))
+        Some(citadel_types::proto::volunteer::Leg::backlog(&*leg))
     }
 }
 
@@ -109,20 +107,7 @@ impl VolunteerHub {
             volunteer,
         });
         let drops = Arc::new(VpnCarrierDrops::default());
-        let (vpn_tx, vpn) = match vpn_mtu {
-            Some(mtu) => {
-                let (tx, inbound) = mpsc::channel(VPN_BACKLOG);
-                let outlet = outlet.clone();
-                let vpn = VpnChannelEnd {
-                    tid,
-                    outlet,
-                    inbound,
-                    mtu,
-                };
-                (Some(tx), Some(vpn))
-            }
-            None => (None, None),
-        };
+        let (vpn_tx, vpn) = vpn_channel(tid, &outlet, vpn_mtu);
         let inbound = EndInbound {
             quic,
             vpn: vpn_tx,
@@ -143,6 +128,22 @@ impl VolunteerHub {
             tid,
         });
     }
+}
+
+/// The VPN channel of end `tid` when the route has one (`mtu`): only in a build with the `vpn`
+/// feature, which alone compiles it.
+fn vpn_channel(
+    tid: u32,
+    outlet: &Arc<ToVolunteer>,
+    mtu: Option<usize>,
+) -> (Option<mpsc::Sender<Bytes>>, Option<VpnChannelEnd>) {
+    #[cfg(feature = "vpn")]
+    if let Some(mtu) = mtu {
+        let (tx, end) = VpnChannelEnd::open(tid, outlet.clone(), mtu);
+        return (Some(tx), Some(end));
+    }
+    let _ = (tid, outlet, mtu);
+    (None, None)
 }
 
 const RELAXED: std::sync::atomic::Ordering = std::sync::atomic::Ordering::Relaxed;

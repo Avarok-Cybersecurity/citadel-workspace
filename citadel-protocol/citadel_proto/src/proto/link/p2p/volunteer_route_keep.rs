@@ -100,6 +100,11 @@ async fn hold_and_measure<R: Ratchet, T: PlatformOps>(
         _ => return,
     };
     let epoch = held.epoch;
+    let channel = held
+        .path
+        .volunteer
+        .as_ref()
+        .is_some_and(|v| v.has_channel());
     ctx.volunteer_route.hold(held);
     let slot = ctx.cell.volunteer_slot();
     loop {
@@ -108,6 +113,7 @@ async fn hold_and_measure<R: Ratchet, T: PlatformOps>(
         if !ctx.volunteer_route.holds(epoch) {
             return;
         }
+        ctx.cell.record_held_vpn(hub, notice.forwarder, channel);
         let lost = conn.close_reason().is_some() || !slot.observe(epoch, |at| reading(&conn, at));
         if lost || faulty(ctx, hub, notice.forwarder, avoided) {
             ctx.volunteer_route.drop_epoch(epoch);
@@ -157,6 +163,8 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
     if bound.await.ok()? != TransportBinding::Bound {
         return None;
     }
+    ctx.cell
+        .record_held_vpn(hub, agreed.forwarder, volunteer.has_channel());
     let epoch = ctx
         .cell
         .volunteer_slot()
