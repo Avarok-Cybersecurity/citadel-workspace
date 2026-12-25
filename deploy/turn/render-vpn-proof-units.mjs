@@ -136,7 +136,7 @@ Description=Citadel VPN proof helper (applies the proof client's plan and puts t
 
 [Service]
 Type=simple
-ExecStart=${h.binary} serve --socket ${h.socket} --journal-dir ${h.journalDir} --callers ${h.callers}
+ExecStart=${h.binary} serve --socket ${h.socket} --journal-dir ${h.journalDir} --callers ${h.callers} --recovery-retry-secs ${h.recoveryRetrySeconds}
 RuntimeDirectory=${h.socket.split("/")[2]}
 RuntimeDirectoryMode=0755
 StateDirectory=${h.journalDir.replace("/var/lib/", "")}

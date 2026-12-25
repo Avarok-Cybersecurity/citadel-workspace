@@ -44,8 +44,7 @@ test("begin refuses outside the window and before both dry runs were looked at",
 test("the watch probes both families, and on any failure removes the proof from both hosts itself", () => {
   assert.match(body("probe"), /for family in "" --ipv6/);
   const watch = arm("watch");
-  for (const check of ["probe >", "cpu_ok", "turn_check_ok", 'on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh $check"']) assert.ok(watch.includes(check), check);
-  assert.match(watch, /check=keep; if \[ -e "\$DIR\/tunnel-up" \]; then check=scope; fi/, "the host's own traffic before the tunnel, the whole scope after");
+  for (const check of ["probe >", "cpu_ok", "turn_check_ok", "routes_ok", 'lib_on "$id" lease']) assert.ok(watch.includes(check), check);
   assert.match(watch, /touch "\$DIR\/stop"\n\s+teardown\n\s+exit 1/);
 });
 
@@ -62,7 +61,8 @@ test("begin installs the exit before the client; teardown removes the client fir
 test("begin waits a bounded time for the tunnel, the watch running, and ends the run cleanly if it never comes", () => {
   const begin = arm("begin");
   assert.ok(begin.indexOf("nohup ./vpn-proof-run.sh watch") < begin.indexOf("await_tunnel"), "the relays are probed while it waits");
-  assert.match(begin, /await_tunnel \|\| \{\n\s+if \[ -e "\$DIR\/stop" \]; then fail "the watch stopped the run[^\n]*\n\s+stop_watch\n\s+teardown\n\s+fail/);
+  assert.match(begin, /await_tunnel \|\| give_up "[^"]+"\n\s+drill \|\| give_up "[^"]+"\n\s+say "the proof runs/, "the drill passes before the run is anyone's");
+  assert.match(body("give_up"), /if \[ -e "\$DIR\/stop" \]; then fail "the watch stopped the run[^\n]*\n\s+stop_watch\n\s+teardown\n\s+fail/);
   const wait = body("await_tunnel");
   assert.match(wait, /deadline=\$\(\(SECONDS \+ \$\(limit tunnelWaitSeconds\)\)\)/);
   assert.match(wait, /say "waiting for the client's tunnel/);

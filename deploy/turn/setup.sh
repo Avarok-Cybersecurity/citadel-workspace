@@ -85,7 +85,7 @@ stage_proof() {
   else
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
   fi
-  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-udp.py server/vpn-proof-flags.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
+  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-untouched.sh server/vpn-proof-udp.py server/vpn-proof-flags.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
   if [ -z "$REMOVE" ]; then
     fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent
     fetch_pinned vpn-proof-release.json tun_profile_bench bench_
@@ -174,9 +174,9 @@ case "$2" in
     # The password leaves the server's disk whatever happens; the installed copy is the credential.
     fresh "sudo -n bash turn-setup/install-vpn-proof.sh $mode $DRY_RUN; status=\$?; rm -f turn-setup/password; exit \$status"
     if [ "$mode" = install ] && [ -z "$DRY_RUN" ]; then
-      # The proof that the proof's firewall lets a login in; only now is its own drop timer stopped.
-      fresh 'sudo -n systemctl stop citadel-vpn-proof-drop.timer && rm -rf turn-setup'
-      echo "the proof runs on $ID; remove it with ./setup.sh $ID vpn-proof --remove"
+      # The proof that the proof's firewall lets a login in: only a new login renews the drop timer.
+      fresh "sudo -n bash $(node --input-type=module -e 'import { VPN_PROOF } from "./limits.mjs"; console.log(VPN_PROOF.lib)')/install-vpn-proof.sh lease && rm -rf turn-setup"
+      echo "the proof runs on $ID, and takes its network off by itself unless vpn-proof-run.sh's watch goes on renewing it; remove it with ./setup.sh $ID vpn-proof --remove"
     else
       fresh 'rm -rf turn-setup'
     fi

@@ -51,7 +51,7 @@ keys. That is symmetric, so a quantum computer does not break it.
 | `server/` | what is installed there |
 | `probe/cli.mjs` | checks the servers from outside, by relaying through them |
 | `test/` | the rendered configuration against a real coturn |
-| `render-vpn-proof.mjs`, `vpn-proof-*.mjs`, `vpn-proof-run.sh`, `vpn-proof-bench.sh` | the pre-deploy VPN proof, a guest for an hour ("VPN proof") |
+| `render-vpn-proof.mjs`, `vpn-proof-*.mjs`, `vpn-proof-run.sh`, `vpn-proof-drill.sh`, `vpn-proof-bench.sh` | the pre-deploy VPN proof, a guest for two hours ("VPN proof") |
 
 `inventory.json` is what exists; `TURN_POOL` in `deploy/tenant-worker/wrangler.toml` is what members
 are given.
@@ -325,8 +325,13 @@ What makes it a guest, each enforced and tested in `test/`:
   tunnel is opened by the proof's own copy of the helper (own unit, socket, journal, callers file
   naming only the proof's user and agent); the client's agent has no capability at all.
 - **No relay set-up or reboot while it is installed:** `setup.sh relay|wt|reboot` refuse.
-- **Its own drop timer**, never the relay's: five minutes after an install the proof's network
-  changes come out again unless a new login got through.
+- **Its own drop timer**, never the relay's, on each host: ten minutes after it last heard from the
+  run (`limits.mjs` `dropMinutes`), the host takes the proof's network changes out by itself.
+  `setup.sh` renews it once, over a new login; then only the run's watch does, every round. So the
+  operator's machine asleep or cut off ends the proof. `vpn-proof-drill.sh`, first in every run,
+  shows it with the watch stopped, and that an agent hung or dead leaves SSH, coturn, the edge, the
+  host's lookups and default routes alone.
+- **No network of a host's own is the proof's** (`vpn-proof-overlap.mjs`, in `look`), IPv4 or IPv6.
 - **Every forwarding and router-advertisement switch is recorded before anything changes** and put
   back exactly on removal. IPv6 forwards per device where the kernel can; otherwise host-wide, with
   `accept_ra` 2 on the uplink and the guard `citadel_vpn` renders (`vpn-proof-nft.mjs`, held to
@@ -335,7 +340,7 @@ What makes it a guest, each enforced and tested in `test/`:
   port above 49152 through the exit with coturn's table loaded, failing with either fix out
   (`test/netns/vpn-proof-exit.sh`).
 - **The binaries** (agent, benchmark, helper) are CI's (`.github/workflows/vpn-proof-release.yml`), pinned in
-  `vpn-proof-release.json`; "unpinned" until then, which `setup.sh` refuses.
+  `vpn-proof-release.json`, each unit started with them first (`test/units`); "unpinned" until then, which `setup.sh` refuses.
 
 The run sheet, with its stop conditions, the leak suite and the benchmarks: `vpn-proof-runbook.md`.
 

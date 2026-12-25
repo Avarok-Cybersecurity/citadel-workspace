@@ -36,7 +36,10 @@ action only prints what it would do.
    public in the run's inputs, and their hash is fast to guess against.
 4. `action=create` with `proof_salt` and `proof_verifier`. It opens the issue "The VPN proof
    environment is up", then makes the database, the Worker and the route, noting each. Create it
-   less than 12 hours before the run ends: from then on the schedule may delete it.
+   less than 12 hours before the run ends: from then on the schedule may delete it. **If it fails,
+   for any reason, dispatch the delete at once and read its last message**, as in 7. A Worker listed
+   too late to be noted, or a runner that died partway, makes the delete refuse by design: tell the
+   lead the exact message, and wait.
 5. At once: `deploy/vpn-proof-env/deadline.sh start $RUN`. This machine then asks for the delete 20
    hours later, if that same issue is still open. A reboot loses it: run the same command with the
    same directory again, and it goes on to the time kept there.
@@ -49,7 +52,8 @@ action only prints what it would do.
    way, twice, and deregisters both. It must print `CARRIED each way` twice and `DEREGISTERED` with
    `Ok(())` twice, and pass. Anything else, and there is no `begin`.
 7. **At once after teardown, always**: `action=delete` with `send=true` again. It is done only when
-   its log ends in `PROVED GONE`. **If it does not, stop and tell the lead the exact message at
+   its log ends in `PROVED GONE` ("nothing to do" when nothing was made). Judge it by its log, never by the run's
+   colour: a red run may have failed in a later step, so say which. **If it does not, stop and tell the lead the exact message at
    once, at any hour**: do not leave it to the schedule, and remove nothing by hand unasked. Then
    `deadline.sh cancel $RUN`, which refuses while the issue is open.
 8. Note when the first scheduled run on master came, and what it said.
@@ -86,13 +90,15 @@ capture; everything else is from `deploy/turn` on this machine.
 
 **Rules for the whole run.** It starts only inside `vpn_proof_window` (`./vpn-proof-run.sh window`).
 No `setup.sh relay`, `wt` or `reboot` on either host until step 8 is done (`setup.sh` refuses them
-while the proof is installed). `begin` needs 90 minutes of the window left, and the watch ends the run and removes the proof 15
-minutes before the window closes. **A full run takes about 2 hours and its teardown about 15
-minutes: start 2 h 15 min before the close.** That has never been timed. The steps are in the order
+while the proof is installed). `begin` needs 100 minutes of the window left, and the watch ends the run and removes the proof 15
+minutes before the window closes. **A full run takes about 2 hours, the drill
+before it about 10 minutes and the teardown about 15: start 2 h 25 min before the close.** That has never been timed. The steps are in the order
 that matters, so when time runs short drop benchmark steps from the end of the list, never the leak
 suite, the chaos step or the teardown.
 The relays are probed on IPv4 and IPv6 before, every 30 s during
-(the watch), and after. Any failed probe, a probe slower than its limit (below), either host's CPU above 70%, a client route outside its
+(the watch), and after. **This machine must stay awake** (`caffeinate -i` in
+another terminal): ten minutes after a host last hears from the watch, it takes the proof off by itself.
+Any failed probe, a probe slower than its limit (below), either host's CPU above 70%, a client route outside its
 targets, or a failing TURN check, and the watch removes the proof from both hosts by itself. Keep
 `npx wrangler tail` running in `deploy/tenant-worker` (it reads, it changes nothing): a
 `[turn] ALARM` line is a stop too, and is `./vpn-proof-run.sh end $RUN` at once.
@@ -115,15 +121,16 @@ restarting agent (15 s apart, for as long as the proof is installed) is stopped 
 
 | Step | Command | Passes when |
 |---|---|---|
-| look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | first line `ipv4: … reach each other directly on UDP` (the agents have no relay to fall back on; `look` stops there if not); every file, command and switch in both dry runs is expected; nothing names coturn or the edge; turn2's routes are the targets only; both pass the uplink check (each host's IPv4 and IPv6 default routes leave by its `uplink`, `ens3`) |
+| look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | first line `ipv4: … reach each other directly on UDP` (the agents have no relay to fall back on; `look` stops there if not); both hosts say none of the proof's networks is among their own (or `look` stops: an unattended client waits for ever on an overlap; choose another in `limits.mjs`, change nothing on a host); every file, command and switch in both dry runs is expected; nothing names coturn or the edge; turn2's routes are the targets only; both pass the uplink check (each host's IPv4 and IPv6 default routes leave by its `uplink`, `ens3`) |
 | 0, 1 | `./vpn-proof-run.sh begin $RUN` | it snapshotted both hosts, took the baseline (10 minutes, nothing changed yet), installed the exit then the client (each agent registers its account once, then signs in), checked turn2's own traffic stays on its uplink, probed again, and started the watch (`$RUN/watch.log`) |
 | 1a | `begin` prints `waiting for the client's tunnel` | it says the tunnel carries the targets. It waits 5 minutes at most (`limits.mjs` `tunnelWaitSeconds`), the watch probing throughout; past that it removes the proof from both hosts and fails. No permission is granted on staging: the exit serves by the names in its start-up file. If staging refuses a registration (a human check, an invite), the run ends here: ask, change nothing |
+| 1b | `begin` prints `drill 1` to `drill 3` | the client's agent and helper hung, then its agent killed, then this machine silent (its watch stopped, the hosts' leases short): each time a new login to both hosts, both relays on both families, the edge, the hosts' lookups and default routes are as before, turn2 has no firewall table of the helper's, and in the last each host put its own network back as at step 0. Then the proof goes on again. Any failure removes it: there is no run |
 | 2 | on turn2: `ip route get <each target>` and `curl -4`/`curl -6 --resolve` to the iperf3 server's address; `resolvectl status` unchanged | each target leaves by the tunnel's device; turn1's addresses are the ones the far end sees (the iperf3 server's own report); turn2's DNS settings are as in the step 0 snapshot |
 | 2a | on turn2, the STUN binding and the source-port-50000 `dig` below | both families answer through the tunnel. Each was shown failing once with its fix out (below); the port-above-49152 case is CI's |
 | 2b | on turn2, as root: `ss -Hunp \| grep "pid=$(systemctl show -p MainPID --value citadel-vpn-proof),"` (the process name is cut to 15 characters, so match the PID); `ip route get` and `dig example.com @` each granted resolver | the agent's UDP peer is turn1: **direct**, the only path there is. Any other peer fails the step: nothing here gives the agents a relay; both resolvers answer, each by the tunnel's device |
 | 3 | the leak suite, below | on turn2's physical interface, nothing to a target except inside the carrier to turn1 |
 | 4, 5 | the one-relay hop and the relay switched off | **not covered by this run**: the proof's server gives its members no relay (its `TURN_POOL` is empty), so a hop cannot happen. Nor yet in CI (below) |
-| 7 | chaos: `./vpn-proof-run.sh unit $RUN turn1 restart`, then `turn2`; on turn2 `systemctl kill citadel-vpn-proof` (the agent gone: on_agent_gone = restore) and `systemctl restart citadel-vpn-proof-helper` | each ends as `docs/plans/vpn/12` says, and after each the watch's scope check is green again or has stopped the run |
+| 7 | chaos: `./vpn-proof-run.sh unit $RUN turn1 restart`, then `turn2`; then `turn2 kill-helper` | each ends as `docs/plans/vpn/12` says, and after each the watch's scope check is green again or has stopped the run |
 | 6 | the benchmarks, below | every cell recorded; the watch's probes green between runs |
 | 8, 9 | `./vpn-proof-run.sh end $RUN` | it stopped the watch, removed the client then the exit (each deregistering its staging account once its agent stopped, before its store went; a refused deregister fails the removal by name after the host is clean), and **the before/after comparison of both hosts is empty**, routes and DNS included; both relays answer on both families. Anything else prints `THE HOSTS ARE NOT AS THEY WERE` and exits 1 |
 
@@ -157,15 +164,32 @@ its traffic must appear only as the carrier between turn2 and turn1 (direct: the
 Everything else on the interface is the relay's own (coturn, the edge, the workspace, address
 configuration) and is not judged. Each of:
 
-1. steady state; 2. while connecting (`./vpn-proof-run.sh unit $RUN turn2 restart`); 3. the agent
-stopped; 4. the agent killed; 5. the helper killed; 6. the exit stops answering
-(`./vpn-proof-run.sh unit $RUN turn1 stop`, then `start`). The link cut, a second network, sleep
+in this order, `unit` being `./vpn-proof-run.sh unit $RUN`: 1. steady state; 2. the exit stops
+answering (`unit turn1 stop`, then `start`); 3. the exit's agent dies (`unit turn1 kill`); 4. while
+connecting (`unit turn2 restart`); 5. the helper killed (`unit turn2 kill-helper`); 6. the agent
+stopped (`unit turn2 stop`, then `start`); **last**, 7. the agent killed (`unit turn2 kill`). Always
+through `unit`: it alone tells the watch the tunnel may be away, for four minutes; any other gap
+ends the run. The link cut, a second network, sleep
 and wake, and fail-over to another exit are a desktop's moments: recorded as not covered here.
 
 Judge each capture on turn2: `tshark -r /root/leak-<moment>.pcap -T fields -e ip.dst -e ipv6.dst | sort -u`
 must not contain a target. Delete the captures before step 8 (`rm /root/leak-*.pcap`): the
 snapshot does not look at /root, so this is the operator's to do. Record pass or fail per moment,
 never the addresses.
+
+**What holds the targets here is their routes, not a firewall.** The client's file says
+`on_agent_gone = "hold"`, and a plan of named networks has no firewall rule: turn2 never gets one.
+
+- **Moments 2 and 3, the path lost with the client's agent alive.** The routes stay on the device
+  and the canaries go nowhere. While the path is down check `ip route get` for each target; after
+  it, that the tunnel came back unaided. Keep both agents' reasons:
+  `journalctl -u citadel-vpn-proof --since <start> | grep -iE 'stopped|closed'`. A canary on the
+  physical interface, or a target leaving by the uplink, is **a real failure**, `RelayRuleClosed`
+  or any other reason: stop there, `./vpn-proof-run.sh end $RUN`, and report it. No benchmarks.
+- **Moment 7, the agent killed.** This build takes the routes off with the agent, so the canaries
+  go out in the clear. Record it as **a known failure**: not a pass, not expected behaviour. The run
+  may go on. If they do not go out, say so: the code was misread. **The second night repeats it
+  with the fix in, and it must pass.**
 
 **The ten-minute limit.** When the workspace is lost and the exit stays unreachable, this build ends
 its block ten minutes after the tunnel stopped carrying, even once the session is back: the tunnel
@@ -215,6 +239,7 @@ The exit's own cap is 300 Mbit/s, so no figure above it is expected.
 |---|---|---|
 | A destination port in 49152-65535 through the exit | no public service listens there | CI, `test/netns/vpn-proof-exit.sh`: with coturn's rendered table, the exchange leaves translated into 10000-48999 and comes back, both families; fails with the notrack skip out, and with the proof's range out |
 | The one-relay hop, and the VPN relay switched off mid-transfer | the proof has two hosts, an exit and a client | a namespace test of three vpn-built agents (client, relay, exit): not yet written, since it needs the agent with `vpn` in CI |
+| **The main kill switch**: everything through the VPN, held by firewall rules, with the agent alive or dead | it would cut a relay off; the client here sends named networks only, which have no firewall rule | **not covered live.** A namespace test in CI, before release |
 | UDP loss at set rates (`iperf3 -u`) | public servers refuse or limit it | not shown: recorded as not covered |
 | Throughput near the 300 Mbit/s cap | a public server is shared and often slower | recorded with the server's own baseline beside it |
 | A desktop's moments (link cut, second network, sleep, fail-over) | a relay is not a desktop | the client lanes' own tests |

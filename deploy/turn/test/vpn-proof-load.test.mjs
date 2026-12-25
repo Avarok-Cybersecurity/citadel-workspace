@@ -114,7 +114,7 @@ test("the watch, run: a relay slower than the baseline stops the run and removes
     const w = world();
     writeFileSync(join(w.dir, "answer"), probe(relayMs));
     // One quiet round ends the loop, so a content watch is over too.
-    const script = `set -euo pipefail\ncd '${TURN}'\nDIR='${w.dir}' EXIT=turn1 CLIENT=turn2\nneed_dir() { :; }\nsay() { echo "== $*"; }\nlimit() { echo 0; }\nprobe() { cat "$DIR/answer"; }\ncpu_ok() { :; }\non_host() { :; }\nturn_check_ok() { :; }\nin_window() { ${closing ? "return 1" : ":"}; }\nsleep() { touch "$DIR/stop"; }\nteardown() { echo TORN DOWN; }\n${arm}`;
+    const script = `set -euo pipefail\ncd '${TURN}'\nDIR='${w.dir}' EXIT=turn1 CLIENT=turn2\nneed_dir() { :; }\nsay() { echo "== $*"; }\nlimit() { echo 0; }\nprobe() { cat "$DIR/answer"; }\ncpu_ok() { :; }\nroutes_ok() { echo routes > "$DIR/scope.last"; }\nin_gap() { return 1; }\nlib_on() { :; }\nturn_check_ok() { :; }\nin_window() { ${closing ? "return 1" : ":"}; }\nsleep() { touch "$DIR/stop"; }\nteardown() { echo TORN DOWN; }\n${arm}`;
     const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
     return { ...r, aborted: w.read("aborted") };
   };

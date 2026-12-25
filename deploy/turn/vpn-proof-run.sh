@@ -6,16 +6,18 @@
 #   ./vpn-proof-run.sh window [<ISO time> [<minutes>]]
 #                                            is it (or that time) inside the quiet window, and still so that
 #                                            many minutes later? exit 1 if not
-#   ./vpn-proof-run.sh look <dir>            both hosts' dry runs, kept in <dir> to be read
+#   ./vpn-proof-run.sh look <dir>            the hosts' direct path, no network of theirs that is the proof's
+#                                            too, and both dry runs, kept in <dir> to be read
 #   ./vpn-proof-run.sh begin <dir>           steps 0-1: in the window only, after `look`: snapshot both
 #                                            hosts, probe, ten minutes of baseline, install the exit then
-#                                            the client, probe, watch
+#                                            the client, probe, watch, then the safety drill
 #   ./vpn-proof-run.sh probe                 the relay probes, IPv4 and IPv6, every server
 #   ./vpn-proof-run.sh end <dir>             steps 8-9: stop the watch, remove from both hosts, snapshot
 #                                            again and compare with step 0, probe; fails loudly on any
 #                                            difference
-#   ./vpn-proof-run.sh unit <dir> <id> restart|stop|start
-#                                            the proof's unit on a host (chaos; "the exit stops answering")
+#   ./vpn-proof-run.sh unit <dir> <id> restart|stop|start|kill|kill-helper
+#                                            the proof's agent on a host, or the client's helper (chaos; "the
+#                                            exit stops answering"); its tunnel may be away for gapSeconds
 #   ./vpn-proof-run.sh control <dir> untracked|nat remove|restore
 #                                            step 2a's negative controls on the exit: take out the
 #                                            tunnel's skip of coturn's notrack, or the proof's port
@@ -36,6 +38,7 @@ cd "$(dirname "$0")"
 CMD="${1:-}"
 DIR="${2:-}"
 . ./vpn-proof-lib.sh
+. ./vpn-proof-drill.sh
 
 # `in_window <ISO time or ""> <minutes>`: and still inside it that many minutes later.
 in_window() {
@@ -133,12 +136,24 @@ teardown() {
   say "the hosts are as they were before the proof, and both relays answer"
 }
 
+# `begin` ends here once the watch runs, unless the watch is already removing the proof itself.
+give_up() {
+  if [ -e "$DIR/stop" ]; then fail "the watch stopped the run and removes the proof itself: read $DIR/watch.log to its end"; fi
+  stop_watch
+  teardown
+  fail "$1: removed from both"
+}
+
 case "$CMD" in
   window) in_window "${2:-}" "${3:-}" ;;
   probe) probe ;;
   look)
     need_dir
     ./vpn-proof-path.sh | tee "$DIR/path.txt"
+    for id in "$CLIENT" "$EXIT"; do
+      on_host "$id" "$(node vpn-proof-overlap.mjs command)" > "$DIR/networks-$id.txt"
+      node vpn-proof-overlap.mjs "$id" "${VPN_PROOF_TARGETS:?the public test endpoints of the client}" < "$DIR/networks-$id.txt" | tee "$DIR/overlap-$id.txt"
+    done
     for id in "$CLIENT" "$EXIT"; do
       say "dry run on $id"
       ./setup.sh "$id" vpn-proof --dry-run | tee "$DIR/dry-run-$id.txt"
@@ -160,20 +175,22 @@ case "$CMD" in
     probe || { teardown; fail "a relay probe failed after the install: removed from both"; }
     nohup ./vpn-proof-run.sh watch "$DIR" >> "$DIR/watch.log" 2>&1 &
     echo $! > "$DIR/watch.pid"
-    await_tunnel || {
-      if [ -e "$DIR/stop" ]; then fail "the watch stopped the run and removes the proof itself: read $DIR/watch.log to its end"; fi
-      stop_watch
-      teardown
-      fail "the client's tunnel never opened: removed from both"
-    }
+    await_tunnel || give_up "the client's tunnel never opened"
+    drill || give_up "the safety drill failed"
     say "the proof runs; the watch is $(cat "$DIR/watch.pid"), logging to $DIR/watch.log; finish with ./vpn-proof-run.sh end $DIR"
     ;;
   unit)
     need_dir
-    [ $# -eq 4 ] && [[ "$4" =~ ^(restart|stop|start)$ ]] || fail "unit <dir> <id> restart|stop|start"
+    [ $# -eq 4 ] && [[ "$4" =~ ^(restart|stop|start|kill|kill-helper)$ ]] || fail "unit <dir> <id> restart|stop|start|kill|kill-helper"
     [ "$3" = "$EXIT" ] || [ "$3" = "$CLIENT" ] || fail "$3 is not a proof host"
     say "$4 the proof's unit on $3"
-    on_host "$3" "sudo -n systemctl $4 citadel-vpn-proof; systemctl is-active citadel-vpn-proof || true"
+    open_gap
+    case "$4" in
+      kill) what="kill -s KILL citadel-vpn-proof" ;;
+      kill-helper) [ "$3" = "$CLIENT" ] || fail "only $CLIENT has a helper"; what="kill -s KILL citadel-vpn-proof-helper" ;;
+      *) what="$4 citadel-vpn-proof" ;;
+    esac
+    on_host "$3" "sudo -n systemctl $what; systemctl is-active citadel-vpn-proof || true"
     ;;
   control)
     need_dir
@@ -199,9 +216,8 @@ case "$CMD" in
       [ -n "$reason" ] || probe > "$DIR/probe.last" 2>&1 || reason="relay probe: $(tail -1 "$DIR/probe.last")"
       [ -n "$reason" ] || slower="$(node vpn-proof-load.mjs degraded "$DIR/baseline.json" "$DIR/probe.last")" || reason="the relays are slower than before the proof: $slower"
       for id in "$EXIT" "$CLIENT"; do [ -n "$reason" ] || cpu_ok "$id" || reason="CPU on $id"; done
-      check=keep; if [ -e "$DIR/tunnel-up" ]; then check=scope; fi
-      [ -n "$reason" ] || on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh $check" > "$DIR/scope.last" 2>&1 \
-        || reason="the client's routes: $(tail -1 "$DIR/scope.last")"
+      [ -n "$reason" ] || routes_ok || reason="the client's routes: $(tail -1 "$DIR/scope.last")"
+      for id in "$EXIT" "$CLIENT"; do [ -n "$reason" ] || in_gap || lib_on "$id" lease > "$DIR/lease.last" 2>&1 || in_gap || reason="$id's own drop timer: $(tail -1 "$DIR/lease.last")"; done
       [ -n "$reason" ] || turn_check_ok || reason="TURN check"
       if [ -n "$reason" ] && [ ! -e "$DIR/stop" ]; then
         say "STOP: $reason; removing the proof from both hosts"
@@ -210,7 +226,7 @@ case "$CMD" in
         teardown
         exit 1
       fi
-      say "relays answer on both families, as fast as before; CPU under $(limit cpuStopPercent)%; the client's tunnel carries its targets only"
+      say "relays answer on both families, as fast as before; CPU under $(limit cpuStopPercent)%; $(tail -1 "$DIR/scope.last")"
       sleep "$every"
     done
     ;;

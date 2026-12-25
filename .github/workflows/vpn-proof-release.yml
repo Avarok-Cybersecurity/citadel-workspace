@@ -74,6 +74,14 @@ jobs:
           "$out/$asset" --version
           (cd "$out" && for f in "$asset" "$bench" "$helper"; do sha256sum "$f" > "$f.sha256"; done)
           cat "$out"/*.sha256
+      # Each unit as rendered, under systemd, with these binaries: a flag one of them came to
+      # require stops the release here, not the run on the relays.
+      - name: Every unit of the proof starts
+        run: |
+          set -euo pipefail
+          node deploy/turn/test/units/render.mjs "$RUNNER_TEMP/units"
+          sudo deploy/turn/test/units/vpn-proof-units.sh "$RUNNER_TEMP/units" \
+            "$RUNNER_TEMP/dist/$(jq -r .asset deploy/turn/vpn-proof-release.json)" "$RUNNER_TEMP/dist/$(jq -r .helper_asset deploy/turn/vpn-proof-release.json)"
       - uses: actions/upload-artifact@v4
         with:
           name: citadel-vpn-proof-agent-x86_64-linux

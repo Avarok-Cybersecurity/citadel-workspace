@@ -96,7 +96,9 @@ export const VPN_PROOF = {
   cpuQuota: "150%",
   memoryMax: "512M",
   tasksMax: 512,
-  dropMinutes: 5,
+  // Each host takes the proof's network off by itself this long after it last heard from the run:
+  // from the install on, the watch renews it every round. Longer than gapSeconds and two rounds.
+  dropMinutes: 10,
   // The client's public test endpoints (VPN_PROOF_TARGETS, vpn-proof-targets.mjs), at most this many.
   maxTargets: 8,
   // The client's privileged helper (citadel-vpn-helper, packaging/linux), the proof's own copy: its
@@ -109,6 +111,7 @@ export const VPN_PROOF = {
     journalDir: "/var/lib/citadel-vpn-proof-helper",
     callers: "/etc/citadel-vpn-proof/helper-callers",
     table: "citadel_vpn_client",
+    recoveryRetrySeconds: 30,
   },
   // The run's clearance from each proof server's upgrade and reboot hours (inventory.json), the
   // shortest window it may be given, and how often the run probes the relays while it lasts.
@@ -117,12 +120,20 @@ export const VPN_PROOF = {
   watchSeconds: 30,
   // `begin` needs this much of the window left; the watch ends the run and removes the proof when
   // only teardownMinutes are, so the hosts are as they were when the window closes.
-  leftMinutes: 90,
+  leftMinutes: 100,
   teardownMinutes: 15,
   // After the install, how long the run waits for the client's tunnel (both agents register, sign
   // in and connect first), and how often it looks.
   tunnelWaitSeconds: 300,
   tunnelPollSeconds: 15,
+  // How long the client's tunnel may be away after a command of the run that stops or restarts an
+  // agent. Nothing else opens this gap; past it, or without it, a missing route stops the run.
+  gapSeconds: 240,
+  // How long the drill leaves the hosts to take the proof off by themselves (vpn-proof-drill.sh):
+  // systemd starts a timer up to a minute late, and kills a unit that will not stop after 90 s.
+  drillSeconds: 180,
+  // The drill's lease, instead of dropMinutes, once the watch has been silenced.
+  drillLeaseSeconds: 30,
   // How long the exit's install waits for its device, which its agent opens once signed in: the
   // client's agent ends when the exit has no account yet, so the exit's is made first.
   exitUpSeconds: 90,

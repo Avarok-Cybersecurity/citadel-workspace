@@ -84,21 +84,23 @@ const DAY = 24 * 60;
 
 /**
  * The quiet window (UTC) as `{from, to}` in minutes of the day, refused when it is shorter than
- * VPN_PROOF.minWindowMinutes, crosses midnight, or comes within VPN_PROOF.clearMinutes of a proof
- * server's upgrade or reboot hour: those restart or reboot what the proof is a guest beside.
+ * VPN_PROOF.minWindowMinutes, or comes within VPN_PROOF.clearMinutes of a proof
+ * server's upgrade or reboot hour: those restart or reboot what the proof is a guest beside. One
+ * that crosses midnight ends the next day, and its `to` is then past DAY.
  */
 export function readWindow(inventory) {
   const w = inventory.vpn_proof_window;
   if (w === null || typeof w !== "object" || Object.keys(w).sort().join() !== "from,to") {
     throw new Error('inventory: vpn_proof_window is { "from": "HH:MM", "to": "HH:MM" } (UTC)');
   }
-  const [from, to] = [minutes(w.from), minutes(w.to)];
-  if (to - from < VPN_PROOF.minWindowMinutes) throw new Error(`inventory: vpn_proof_window is at least ${VPN_PROOF.minWindowMinutes} minutes, within one UTC day`);
+  const [from, clock] = [minutes(w.from), minutes(w.to)];
+  const to = clock < from ? clock + DAY : clock;
+  if (to - from < VPN_PROOF.minWindowMinutes) throw new Error(`inventory: vpn_proof_window is at least ${VPN_PROOF.minWindowMinutes} minutes`);
   for (const s of inventory.servers.filter((x) => x.vpn_proof)) {
     for (const field of ["upgrade_at", "reboot_at"]) {
       const at = minutes(s[field]);
-      const gap = Math.min(...[from, to].map((edge) => Math.min(Math.abs(at - edge), DAY - Math.abs(at - edge))));
-      if ((at >= from && at <= to) || gap < VPN_PROOF.clearMinutes) {
+      // The same hour on the day before, the day itself and the day after.
+      if ([at - DAY, at, at + DAY].some((t) => t > from - VPN_PROOF.clearMinutes && t < to + VPN_PROOF.clearMinutes)) {
         throw new Error(`inventory: vpn_proof_window comes within ${VPN_PROOF.clearMinutes} minutes of ${s.id}'s ${field} (${s[field]})`);
       }
     }
@@ -110,5 +112,5 @@ export function readWindow(inventory) {
 export function insideWindow(inventory, now) {
   const { from, to } = readWindow(inventory);
   const at = now.getUTCHours() * 60 + now.getUTCMinutes();
-  return at >= from && at < to;
+  return (at >= from && at < to) || at + DAY < to;
 }
