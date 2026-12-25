@@ -94,6 +94,17 @@ impl DeviceStandings {
         Ok(answer)
     }
 
+    /// Drops `cid`'s standing and device sign-in: an account recovered on this device has a new
+    /// identity here, and what the earlier one signed does not hold under it.
+    pub(crate) async fn forget(&self, cid: u64) -> Result<(), String> {
+        let _one = self.changing.lock().await;
+        let mut next = self.book.lock().clone();
+        next.remove(cid);
+        self.store.save(next.encode()?).await?;
+        *self.book.lock() = next;
+        Ok(())
+    }
+
     /// The book as its store keeps it, for a handover to this device's other agent.
     pub(crate) fn encoded(&self) -> Result<Vec<u8>, String> {
         self.book.lock().encode()

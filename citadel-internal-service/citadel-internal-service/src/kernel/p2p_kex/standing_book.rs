@@ -59,6 +59,10 @@ impl StandingBook {
         let _ = self.accounts.insert(cid, standing);
     }
 
+    pub(crate) fn remove(&mut self, cid: u64) {
+        drop((self.accounts.remove(&cid), self.sign_ins.remove(&cid)));
+    }
+
     /// `BOOK_FORMAT_V2 ‖ bincode`. Not JSON: the answered offers are keyed by 32-byte nonces,
     /// which are no JSON object key.
     pub(crate) fn encode(&self) -> Result<Vec<u8>, String> {

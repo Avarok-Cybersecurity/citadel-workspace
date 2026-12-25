@@ -24,7 +24,7 @@ use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, RecoverAccountFailure, RecoverAccountSuccess,
 };
-use citadel_sdk::logging::{info, warn};
+use citadel_sdk::logging::{error, info, warn};
 use citadel_sdk::prelude::{AccountRecovery, AccountRecoveryExt, ConnectMode, Ratchet};
 use uuid::Uuid;
 
@@ -162,6 +162,11 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 return Some(HandledRequestResult { response, uuid });
             }
         };
+        if let Ok(standings) = this.device_standings() {
+            if let Err(err) = standings.forget(cid).await {
+                error!(target: "citadel", "[Recover] Recovered {cid} but could not drop its earlier standing, so its notifications and pairings are refused until it is removed from this device and recovered again: {err}");
+            }
+        }
         // As a registration does, so the phrase sign-in below names the account's own server.
         if let Err(err) = crate::kernel::server_host::store(remote, cid, &server_host).await {
             warn!(target: "citadel", "[Recover] Recovered {cid} but could not record its server host {server_host}: {err}");

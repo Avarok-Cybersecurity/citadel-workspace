@@ -66,6 +66,26 @@ async fn an_unreadable_saved_book_is_an_error_not_an_empty_one() {
     assert!(DeviceStandings::load(store).await.is_err());
 }
 
+/// Its device sign-in with it, and no other account's.
+#[tokio::test]
+async fn a_forgotten_standing_is_gone_from_the_next_load() {
+    let store: Arc<MemoryPeerKeyStore> = Arc::default();
+    let standings = DeviceStandings::load(store.clone()).await.unwrap();
+    let standing = Standing::Identity(IdentityStanding::first_device([0xAA; 16]));
+    for cid in [4, 5] {
+        let secret = DeviceSignInSecret(vec![7]);
+        standings
+            .enrolled(cid, standing.clone(), secret)
+            .await
+            .unwrap();
+    }
+    standings.forget(4).await.unwrap();
+    for held in [&standings, &DeviceStandings::load(store).await.unwrap()] {
+        assert_eq!((held.get(4), held.sign_in(4)), (None, None));
+        assert!(held.get(5).is_some() && held.sign_in(5).is_some());
+    }
+}
+
 // Handover (docs/AGENT-HANDOVER.md): the book moves between a device's two agents whole.
 // Control: in `adopt`, assign the book before `store.save` → the refusing store's test fails;
 // skip the decode → the unreadable test fails.
