@@ -49,3 +49,11 @@ test("each host's rules load in a namespace of its own, and every check there fa
   assert.match(step, /exit\) want_tagged=5 want_masq=2 ;; client\) want_tagged=2 want_masq=0/);
   assert.match(step, /must\(\) \{ "\$@" \|\| \{ echo "::error::failed/);
 });
+
+test("the veth standing in for the tunnel has its IPv6 neighbours pinned: the proof's input drop on the tunnel eats neighbour discovery", () => {
+  // In production the tunnel is a TUN, which has no neighbours. The test's stand-in is a veth: its
+  // IPv6 neighbour discovery is ICMPv6 to the host, which the proof's `iifname <tunnel> drop` input
+  // chain drops (ARP is not inet, so IPv4 resolves), and no IPv6 datagram would ever leave the client.
+  assert.match(script, /ip -n "\$CL" -6 neigh add "\$\{NET6\}1" lladdr "\$\(mac "\$EX" "\$DEVICE"\)" dev c0 nud permanent/);
+  assert.match(script, /ip -n "\$EX" -6 neigh add "\$\{NET6\}2" lladdr "\$\(mac "\$CL" c0\)" dev "\$DEVICE" nud permanent/);
+});
