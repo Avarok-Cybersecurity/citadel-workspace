@@ -38,6 +38,7 @@ function world(): { transport: ChatTransport; sent: Sent[] } {
   const db: LocalDbPort = {
     get: async (_c: bigint, k: string) => { const v: Uint8Array | undefined = rows.get(k); if (v === undefined) throw new Error(`Key not found: ${k}`); return { value: v }; },
     set: async (_c: bigint, k: string, v: Uint8Array) => { rows.set(k, v); },
+    delete: async (_c: bigint, k: string) => { rows.delete(k); },
   };
   const transport: ChatTransport = createScratchpadTransport({
     messenger,
