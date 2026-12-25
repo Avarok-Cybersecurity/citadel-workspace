@@ -77,6 +77,7 @@ mod sign_in_ceremony;
 mod sign_in_wire;
 mod supervisor;
 mod topology;
+mod tray_network;
 mod turn;
 mod turn_test;
 mod volunteer;
@@ -169,6 +170,7 @@ pub use sign_in_wire::{
 };
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
 pub use topology::*;
+pub use tray_network::{NetworkUsage, TrafficBytes};
 pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
 pub use turn_test::{
     summarize as summarize_turn_test, TurnTestAttempt, TurnTestFailure, TurnTestRefusal,
@@ -1530,6 +1532,7 @@ pub enum InternalServiceResponse {
     NativeNotice(Box<NativeNotice>),
     NoticeRows(NoticeRows),
     NoticeFailure(NoticeFailure),
+    NoticeNetworkUsage(NetworkUsage),
     NoticesHeardNotification(NoticesHeardNotification),
     UpdateAvailable(UpdateAvailable),
     UpdateStatus(UpdateStatus),
@@ -2425,6 +2428,22 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
         muted: bool,
+    },
+    /// What the agent has sent and received, and how many signed-in accounts volunteer, from the
+    /// menu-bar app's panel; answered with `NoticeNetworkUsage`, or `NoticeFailure`.
+    NoticeNetworkUsage {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+    },
+    /// Turn Volunteer Mode on or off for every account signed in on this agent, from the menu-bar
+    /// app: each account's stored choice changes as its own window would change it. Answered with
+    /// `NoticeNetworkUsage`, or `NoticeFailure`.
+    NoticeSetVolunteering {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+        enabled: bool,
     },
     /// Where the agent's updater stands; answered with `UpdateStatus`.
     UpdateGetStatus {
@@ -3342,7 +3361,9 @@ impl InternalServiceRequest {
             //   GetSessions /
             //   GetAccountInformation  — enumerate what this agent holds.
             //   NoticeSubscribe /
-            //   NoticeSetMuted         — the native app's plane, gated by its
+            //   NoticeSetMuted /
+            //   NoticeNetworkUsage /
+            //   NoticeSetVolunteering  — the native app's plane, gated by its
             //                            launch token (kernel/notices).
             //   *AccountRecords /
             //   GetWriterLease         — the agent's handover (kernel/handover): every
@@ -3385,6 +3406,8 @@ impl InternalServiceRequest {
             | Self::GetAccountInformation { .. }
             | Self::NoticeSubscribe { .. }
             | Self::NoticeSetMuted { .. }
+            | Self::NoticeNetworkUsage { .. }
+            | Self::NoticeSetVolunteering { .. }
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }

@@ -117,8 +117,12 @@ One policy per exit. All of it is rendered into the rule file.
 | A list of further blocked ports | empty | the operator's |
 | New connections per client per second, and tracked connections per client | capped | one client cannot exhaust the table |
 | Bandwidth per member and in total | **unlimited**, stated explicitly | the relay's own limit type and token bucket, reused |
-| Blocked accounts | empty | to stop one member without changing the audience |
 | Connections it does not know | answered with a reset | fast fail-over after a change of server |
+
+**Stopping one account** is done through the audience (section 7.10), and there is no separate
+block list. Where the audience is the workspace, an admin takes *Use VPN* from the account: on
+the workspace's server its stream ends at once, and on a member's exit at the next check. Where
+the audience is named people, the operator takes the name off the list the start-up file accepts.
 
 **Different rules for different roles** are not a rule engine. An exit has one policy. An admin
 who wants admins unrestricted and members filtered advertises two exits, and shows each role its
@@ -128,14 +132,24 @@ own (`UseVpn` and the advertised set, section 3.4).
 
 Traffic leaves from the operator's address. Whoever runs the exit is who a complaint reaches.
 
-- **By default an exit records only byte counts per account.** No destinations, no times of
+- **An exit records byte counts per account, and nothing else.** No destinations, no times of
   connections.
-- An operator may turn on **connection records**: time, account, destination address and port,
-  bytes, kept for a number of days they choose. The offer carries that choice (`records`), and
-  the member sees it before turning the switch on: "This server keeps a record of the sites you
-  connect to for 30 days."
-- With records off, a complaint cannot be tied to a member. That trade is the operator's, and is
-  said in the set-up text.
+- **What a count is.** The bytes the exit carried for an account in one UTC day, both directions
+  together. It is counted in `exec`, where the limit is charged, and only for a packet the limit
+  let pass. So a recorded byte is a carried byte, and every host that runs an exit keeps the
+  same record.
+- **Where it goes.** One line a day per account in the exit's own log, written when the day
+  ends and, for the unfinished day, when the exit stops. To write them the exit holds two days
+  in memory, and nothing on disk. There is no store, no request and no admin view in this
+  release: an operator reads the log, and how long a log is kept is theirs. A day's total shows
+  which days an account used the exit, and nothing finer.
+- **Connection records are not in this release.** They would hold time, account, destination
+  address and port, and bytes, for a number of days the operator chooses. The start-up file
+  accepts `counts` and nothing else. The offer already has the word for them (`records`), so a
+  later exit can say it and today's client shows it before the switch is turned on: "This
+  server keeps a record of the sites you connect to for 30 days."
+- With counts alone, a complaint cannot be tied to a member. That trade is the operator's, and
+  is said in the set-up text.
 - What the offer says is the operator's own statement. The UI words it that way.
 
 Decision 10.
@@ -151,11 +165,11 @@ Decision 10.
 | A browser tab | never |
 
 **The unattended node.** An exit has nobody to click "Sign In". It needs a start-up file naming
-the workspace, the account's credentials file, the role, and the policy above. The agent performs
-the same connect a window would ask for, through the same handlers, and then starts `exec`. It
-also accepts peer registration and peer connection from its audience without anyone clicking,
-which a person does today. This is new, small, and also what the pre-deploy proof uses
-([14](14-vps-proof-and-benchmarks.md)).
+the workspace, the account's credentials file, the role, the policy above, and its audience: named
+accounts, or the workspace (section 7.10). The agent performs the same connect a window would ask
+for, through the same handlers, and then starts `exec`. It also accepts peer registration and peer
+connection from its audience without anyone clicking, which a person does today. This is new,
+small, and also what the pre-deploy proof uses ([14](14-vps-proof-and-benchmarks.md)).
 
 **Privilege.** The exit's helper applies an exit `Plan`: the gateway device, forwarding switched
 on for that device, the rendered table. It is journalled and restored exactly like a client's.
@@ -168,3 +182,43 @@ persistent one the helper creates for the exit's user and deletes on stop
 - Accept connections from the internet to a client. There is no port forwarding.
 - Carry broadcast or multicast.
 - Keep content. It never has it in a form worth keeping: what is HTTPS stays HTTPS.
+
+## 7.10 Whom an exit serves, and how it knows
+
+An offer's audience is `Workspace` or `Named`. `Workspace` means every member who holds *Use VPN*
+now. The advertised list only decides who is shown a server; it admits nobody.
+
+| Exit | How it knows an account holds the permission |
+|---|---|
+| The workspace server | it reads its own roles at each ask, and again when roles change |
+| A node a member runs | its workspace server tells it, over the node's own session |
+
+- **How a member's exit asks.** It names the accounts in its `Hello` to the workspace server, in
+  the body the list travels in, and the server answers in its own `Hello` to that node with a
+  verdict for each: yes or no. Both are sent again on change, as any `Hello` is, and whenever the
+  lane opens. So there is no new frame and no request the agent builds, a reconnect asks again
+  by itself, and the agent asks, never a window. At most 256 accounts; a longer list is refused
+  whole, with the reason.
+- **The accounts are named to the workspace server and to nobody else.** A `Hello` to a peer
+  never carries them, or every peer would learn who uses the exit.
+- **Only a node the admin advertises is answered,** so members cannot probe each other's roles.
+  Any other node is told that it is not advertised, and nothing about any account. It serves
+  nobody as `Workspace`.
+- **When.** An account is named when it asks to be the node's peer: a `Workspace` exit accepts a
+  peer on the server's yes, with nobody clicking. A first ask waits a few seconds for its
+  verdict, then is refused. The server says a changed role at once. The exit names its accounts
+  again every five minutes, which bounds a change that was missed.
+- **A no ends that account's stream at once,** with its reason. No answer is not a no: a verdict
+  already held stays good for up to an hour without the server, so a server that is briefly
+  unreachable does not cut every tunnel. Past that the stream ends, and its reason says the check
+  could not be made. The two times are required where the start-up file chooses the audience,
+  not in the exit's own section, which the workspace server shares and would never read them from.
+- **Nothing is added to what a client sends.** A signed ticket was considered and refused: its
+  signature does not fit a datagram, three machines' clocks would have to agree on its expiry,
+  and it revokes only as fast as it expires.
+- **What the server learns:** that this exit is serving this account. It brokered their
+  connection, so it already knew the two were connected.
+- A `Named` audience is the operator's own list. It stays with the exit, which admits each
+  account by it, and the offer names nobody: so no one the offer reaches, the workspace server
+  included, learns who else uses the exit, and its digest does not change as people are added.
+  It is not checked with the server.

@@ -1012,6 +1012,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "hmac",
+ "if-addrs",
  "if-watch",
  "image",
  "intersession-layer-messaging",
@@ -1032,6 +1033,7 @@ dependencies = [
  "sigstore-verify",
  "tempfile",
  "tokio",
+ "toml",
  "tracing-log",
  "tracing-subscriber",
  "uuid",
@@ -1181,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.38"
+version = "0.15.39"
 dependencies = [
  "async-trait",
  "citadel-internal-service",
@@ -1255,6 +1257,7 @@ dependencies = [
  "citadel-workspace-types",
  "citadel_io",
  "citadel_logging",
+ "citadel_proto",
  "citadel_sdk",
  "citadel_types",
  "citadel_user",
@@ -1588,6 +1591,7 @@ dependencies = [
  "futures",
  "lazy_static",
  "log",
+ "serde",
  "tracing",
  "uuid",
 ]

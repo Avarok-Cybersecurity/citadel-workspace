@@ -754,7 +754,7 @@ pub mod prelude {
     pub use crate::proto::server_limits::{GroupMailLimits, LegacyRegistration, ServerLimits};
     pub use crate::proto::session::ServerOnlySessionInitSettings;
     pub use crate::proto::session::TurnServerConfig;
-    pub use crate::proto::vpn_relay::ServerVpnRelay;
+    pub use crate::proto::vpn_relay::{ServerRelayVpnDrops, ServerVpnPolicy, VpnRelayDropped};
     pub use citadel_crypt::scramble::streaming_crypt_scrambler::ObjectSource;
     pub use citadel_types::crypto::EncryptionAlgorithm;
     pub use citadel_types::crypto::KemAlgorithm;

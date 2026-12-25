@@ -22,9 +22,34 @@ fn every_control_kind_round_trips() {
         Frame::Grant(grant()),
         Frame::Refuse(RefuseReason::NotForYou),
         Frame::Close(CloseReason::PathTooNarrow),
+        Frame::Refuse(RefuseReason::CouldNotCheck),
+        Frame::Close(CloseReason::NotForYou),
+        Frame::Close(CloseReason::CouldNotCheck),
     ] {
         assert_eq!(Frame::decode(frame.encode()), Ok(frame));
     }
+}
+
+/// Reasons are appended, never inserted: an older peer reads every earlier reason by its index.
+#[test]
+fn the_revocation_reasons_keep_their_wire_indices() {
+    let wire = |frame: Frame| frame.encode().to_vec();
+    assert_eq!(
+        wire(Frame::Refuse(RefuseReason::CouldNotCheck)),
+        [KIND_REFUSE, 4, 0, 0, 0]
+    );
+    assert_eq!(
+        wire(Frame::Close(CloseReason::NotForYou)),
+        [KIND_CLOSE, 4, 0, 0, 0]
+    );
+    assert_eq!(
+        wire(Frame::Close(CloseReason::CouldNotCheck)),
+        [KIND_CLOSE, 5, 0, 0, 0]
+    );
+    assert_eq!(
+        wire(Frame::Close(CloseReason::OverLimit)),
+        [KIND_CLOSE, 3, 0, 0, 0]
+    );
 }
 
 #[test]

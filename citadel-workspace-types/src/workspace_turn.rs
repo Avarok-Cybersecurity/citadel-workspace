@@ -57,11 +57,15 @@ pub enum WorkspaceTurnPriority {
 }
 
 impl WorkspaceTurnPriority {
-    /// The rank a member's agent races this server at.
-    pub fn relay_rank(self) -> u8 {
+    /// The rank a member's agent races this server at, when the workspace offers Citadel's relays
+    /// beside it (`citadel_relays`). With none to come after, every server ranks as the
+    /// workspace's own: below a third party's rank, "after" included.
+    pub fn relay_rank(self, citadel_relays: bool) -> u8 {
         match self {
-            Self::BeforeCitadel | Self::OnlyOurs => TURN_PRIORITY_BEFORE_CITADEL,
-            Self::AfterCitadel => TURN_PRIORITY_AFTER_CITADEL,
+            Self::AfterCitadel if citadel_relays => TURN_PRIORITY_AFTER_CITADEL,
+            Self::BeforeCitadel | Self::OnlyOurs | Self::AfterCitadel => {
+                TURN_PRIORITY_BEFORE_CITADEL
+            }
         }
     }
 }

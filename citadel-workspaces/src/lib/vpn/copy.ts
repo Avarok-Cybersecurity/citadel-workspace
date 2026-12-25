@@ -2,7 +2,7 @@
  * The VPN's words, one copy each (docs/plans/vpn/10-ui-ux.md). It says "server" and "relay", never
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
-import type { VpnStuck, VpnFailureReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
+import type { VpnStuck, VpnFailureReason, VpnStopReason, VpnRetryReason } from 'citadel-internal-service-wasm-client';
 
 export const VPN_COPY = {
   section: 'VPN',
@@ -50,7 +50,7 @@ export const VPN_COPY = {
 
 /** What an offered server says it keeps (17-decisions.md #10). */
 export const RECORDS_COPY = {
-  counts: 'Keeps byte counts only',
+  counts: 'Keeps only how much data you use each day',
   connections: (days: number): string => `Keeps connection records for ${days} ${days === 1 ? 'day' : 'days'}`,
 } as const;
 
@@ -101,7 +101,15 @@ export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspac
   NoLongerOffered: (server: string): string => `${server} is not available right now.`,
   NoDatagramPath: (): string => 'This network blocks the kind of connection the VPN needs.',
   PathTooNarrow: (): string => 'This network cannot carry the VPN\'s packets whole.',
-  NotForYou: (server: string): string => `${server} does not serve your account.`,
+  NotForYou: (_server: string, workspace: string): string => `${workspace} no longer gives your role VPN access.`,
+  RelayRuleClosed: (server: string, workspace: string): string => `Only a relay reaches ${server}, and ${workspace} does not send VPN through relays.`,
+};
+
+/** Why a tunnel that is retrying waits, beyond a lost connection (VpnState::Reconnecting.because). */
+export const RETRY_COPY: Readonly<Record<VpnRetryReason, (server: string) => string>> = {
+  RelayMayNotCarry: (server: string): string => `The relay that reaches ${server} right now cannot carry VPN.`,
+  CouldNotCheck: (server: string): string => `${server} could not check your access right now.`,
+  VolunteerNotRelaying: (server: string): string => `The member relaying to ${server} has turned VPN relay off.`,
 };
 
 /** The actions a state offers. Each is a button only where a request carries it (state.ts). */
@@ -207,7 +215,9 @@ export const ADVERTISE_COPY = {
   throughRelays: (hosted: boolean): string => `Allow VPN through ${hosted ? "Citadel's" : "this workspace's"} relays when nothing else connects`,
   throughRelaysWhy: (hosted: boolean): string => (hosted
     ? "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
-    : "Uses this server's own relay and any TURN servers you added."),
+    : 'Uses the TURN servers you added.'),
+  noOwnTurn: 'Add a TURN server of your own to send VPN through a relay.',
+  notBuilt: "VPN is not available on this workspace's server yet.",
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
   empty: 'No VPN servers have joined this workspace yet.',
   readFailed: 'The VPN servers could not be read.',

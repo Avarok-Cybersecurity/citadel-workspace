@@ -59,7 +59,7 @@ export function formatPlan(id, base, before, inventory, given) {
   lines.push(`- the agent: ${pin.asset} (${pin.features}), sha256 ${/^[0-9a-f]{64}$/.test(pin.sha256) ? pin.sha256 : `${pin.sha256}: setup.sh refuses until it is pinned`}`);
   lines.push(`- coturn's live table gains, tagged "${VPN_PROOF.comment}", after the proof's own table exists:`);
   for (const rule of after["vpn-proof-turn.nft"].split("\n").filter((l) => /^(insert|add) rule/.test(l))) lines.push(`    ${rule}`);
-  lines.push(`- its own user ${VPN_PROOF.user}, unit ${VPN_PROOF.unit}, drop timer citadel-vpn-proof-drop (${VPN_PROOF.dropMinutes} min), UDP ${entry.port}`);
+  lines.push(`- its own user ${VPN_PROOF.user}, unit ${VPN_PROOF.unit}, drop timer citadel-vpn-proof-drop (${VPN_PROOF.dropMinutes} min)`);
   if (entry.role === "client") {
     lines.push(`- its own helper ${VPN_PROOF.helper.unit} (${pin.helper_asset}, sha256 ${pin.helper_sha256}), admitting only ${VPN_PROOF.user} running the proof's agent`);
     lines.push("- the tunnel carries, as host routes and nothing else (no default route, no DNS change):");

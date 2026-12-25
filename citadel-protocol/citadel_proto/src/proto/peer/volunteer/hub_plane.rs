@@ -164,12 +164,13 @@ impl VolunteerHub {
             return;
         }
         let now = self.plane.epoch.elapsed();
+        self.traffic.volunteer_forwarded().received(frame.len());
         let mut node = self.plane.node.lock();
         let outcome = node
             .plane_mut()
             .on_frame(from, BytesMut::from(&frame[..]), now);
         match outcome {
-            PlaneOutcome::Forwarded => {}
+            PlaneOutcome::Forwarded => self.traffic.volunteer_forwarded().sent(frame.len()),
             PlaneOutcome::VpnDropped(drop) => {
                 log::debug!(target: "citadel", "VPN frame from {from} on {tid} dropped: {drop:?}");
             }

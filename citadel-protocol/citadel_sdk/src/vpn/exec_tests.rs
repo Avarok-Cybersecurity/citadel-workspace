@@ -9,7 +9,7 @@ use citadel_vpn::{Audience, IpNet, Packet, Records, ServerOffer, Serves, Want, V
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
 
-fn offer() -> ServerOffer {
+pub(super) fn offer() -> ServerOffer {
     ServerOffer {
         label: "test exit".into(),
         region: None,
@@ -29,7 +29,7 @@ fn offer() -> ServerOffer {
 
 /// An egress whose requests come out of the returned receiver, and whose responses the test
 /// feeds.
-struct Egress(MemSink, Source);
+pub(super) struct Egress(pub(super) MemSink, pub(super) Source);
 
 impl citadel_vpn::Serve for Egress {
     type Requests = MemSink;
@@ -63,7 +63,12 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
         offer: offer(),
         block_internal: true,
     };
-    let _exit = tokio::spawn(exec(clients, Egress(requests, responses), policy));
+    let _exit = tokio::spawn(exec(
+        clients,
+        Egress(requests, responses),
+        policy,
+        super::exec_records_tests::recording(0).0,
+    ));
 
     // The client's ends: what the exit sends arrives as its source.
     let client_source = from_exit.map(Ok);

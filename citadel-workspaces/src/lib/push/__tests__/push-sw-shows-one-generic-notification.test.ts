@@ -1,8 +1,9 @@
 // @vitest-environment node
 /**
  * public/push-sw.js, the real file, in a fake ServiceWorkerGlobalScope (sw-harness.ts): a signed
- * notice sealed to this device shows one generic notification under one tag, and a click focuses
- * the app and hands it the verified notice, or opens the app at the wake address.
+ * mailbox catch-up sealed to this device shows one generic notification under one tag, and a click
+ * focuses the app and hands it the verified notice, or opens the app at the wake address. What a
+ * member's wake shows is push-sw-shows-what-the-rules-allow.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { WAKE_MESSAGE_TYPE, WAKE_PARAM, WAKE_PARAM_VALUE } from '../wake';
@@ -10,9 +11,8 @@ import { appWindow, ORIGIN, registered, sealedPush, signed, toBase64url, worker,
 
 type Click = Fired & { closed: () => number };
 
-// Real signed notices (fixtures/signed-notices.json): a mailbox catch-up and a member's wake.
+// A real signed notice (fixtures/signed-notices.json): a mailbox catch-up.
 const CATCH_UP: Uint8Array = signed('catchUp');
-const WAKE: Uint8Array = signed('wake');
 
 async function sealedFor(sw: FakeWorker, notice: Uint8Array): Promise<Fired> {
   return sealedPush(await registered(sw), notice);
@@ -27,19 +27,16 @@ describe('a signed notice sealed to this device', () => {
     expect(sw.shown[0].options).toMatchObject({ body: 'Something new is waiting', tag: 'citadel-wake', renotify: true, data: { notice: toBase64url(CATCH_UP) } });
   });
 
-  it('shows the same text for every notice, under the one tag', async () => {
+  it('carries no wake link to open: a catch-up opens the app', async () => {
     const sw: FakeWorker = worker();
     await sw.fire('push', await sealedFor(sw, CATCH_UP));
-    await sw.fire('push', await sealedFor(sw, WAKE));
-    expect(sw.shown.map((s: Shown) => [s.title, s.options.body, s.options.tag])).toEqual([
-      ['Citadel Workspaces', 'Something new is waiting', 'citadel-wake'],
-      ['Citadel Workspaces', 'Something new is waiting', 'citadel-wake'],
-    ]);
+    expect(sw.shown[0].options.data.open).toBeNull();
+    expect(sw.shown[0].options.requireInteraction).toBe(false);
   });
 });
 
 // Owner, 2026-12-14: one push per message the server holds, and the phone shows one notification
-// that updates. Control: give each push a tag of its own (push-sw.js TAG) and three are visible.
+// that updates. Control: give each catch-up a tag of its own (wake-display.js MAILBOX_TAG) and three are visible.
 describe('three pushes for messages held while signed out', () => {
   it('leave one visible notification, updated and alerting again', async () => {
     const sw: FakeWorker = worker();
@@ -54,7 +51,7 @@ describe('three pushes for messages held while signed out', () => {
 describe('clicking the notification', () => {
   const click = (notice: string | null): Click => {
     let closed: number = 0;
-    return { notification: { data: { notice }, close: (): void => { closed += 1; } }, closed: (): number => closed };
+    return { notification: { data: { notice, open: null }, close: (): void => { closed += 1; } }, closed: (): number => closed };
   };
 
   it('focuses an open app window and posts it the wake, without opening another', async () => {

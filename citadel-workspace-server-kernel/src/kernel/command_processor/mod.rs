@@ -32,6 +32,7 @@
 
 /// Async command processor
 pub mod async_process_command;
+mod process_entry;
 
 mod chat_attachment_keep;
 mod chat_attachment_shares;

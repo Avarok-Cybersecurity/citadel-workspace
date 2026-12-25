@@ -32,7 +32,7 @@ Both hosts carry people's calls. The proof is a guest there.
 | Rule | How |
 |---|---|
 | Its own service | a separate systemd unit and user; never a change to `coturn`, `wt-edge` or their timers |
-| Its own port | one UDP port, outside coturn's listening ports, its relay range, and the edge's UDP 443 |
+| No port of its own | its P2P UDP is on a port the system chooses; hole punching sends from both ends, so the host's established/related accept admits the replies. The run records whether the tunnel went direct or through a relay |
 | Its own device | a device name of its own |
 | The firewall | section 14.2.1: coturn's rendered file is not edited, but a table of our own is not enough by itself |
 | Forwarding only where needed | IPv4: switched on for the test device and the uplink only. IPv6: the per-interface switch if the kernel has it; otherwise the host-wide switch, with router advertisements still accepted on the uplink and a rule that drops every forwarded IPv6 packet that is not the tunnel's. Either way the host forwards for nobody it did not forward for before |
@@ -81,7 +81,7 @@ rendered table a proper place for a guest's rules instead of inserting into the 
 No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 
 1. **Inventory.** A per-host flag in `deploy/turn/inventory.json`, as `"webtransport": true` is
-   one: which role the host plays in the proof, and its port.
+   one: which role the host plays in the proof, and its uplink.
 2. **Binary.** Built and attested in CI, pinned by digest in a release record beside
    `deploy/turn/wt-edge-release.json`. Nothing is compiled on a host.
 3. **Render.** The unit, the start-up file, the firewall table and the limits are rendered from
@@ -103,7 +103,8 @@ No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 | 2a | UDP from the Mac to a destination port above 49152, and from a source port above 49152 | both exchanges complete. Each is shown failing once with its fix removed |
 | 3 | Leak suite on the Mac: capture the physical interface while canaries run, through the twelve moments of [13](13-testing.md) section 13.4 | nothing but the allowed traffic on the physical interface |
 | 4 | Pin the path through host 2 | the path card shows the relay; host 2's counters rise; the transfer continues |
-| 5 | Turn VPN relay off on host 2 mid-transfer | frames dropped with the reason; the Mac fails over to direct; the UI says so |
+| 5 | Turn VPN relay off on host 2 mid-transfer, the path still pinned | both ends stop sending, with the reason; the route stays where the pin holds it, and the UI says so. Turned back on, the transfer resumes on the same tunnel |
+| 5a | With VPN allowed on the staging workspace's relays: set Path to Automatic, then turn VPN relay off again | the route is made again on one of our relays and the transfer resumes; the UI names the new path |
 | 6 | Benchmarks, section 14.5 | results recorded; live relay probes green between runs |
 | 7 | Chaos: restart each test unit; kill the Mac's agent with the kill switch on, then off; sleep and wake the Mac; change its network | each ends in the state [12](12-robustness.md) says it should |
 | 8 | Remove from both hosts | |

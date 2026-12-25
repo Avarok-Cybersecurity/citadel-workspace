@@ -28,6 +28,7 @@ mod apps_settings;
 mod browser_console;
 mod connect;
 pub(crate) mod connect_install;
+mod connect_install_names;
 pub(crate) mod connect_mode;
 mod connect_open;
 mod conversation;
@@ -53,6 +54,7 @@ mod security_key;
 mod send_reliable;
 mod sign_in_management;
 pub(crate) mod topology;
+mod tray_network;
 mod turn_test;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
@@ -63,6 +65,8 @@ mod volunteer;
 mod vpn;
 pub(crate) use agent_own::{answer_local_db, send_message};
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::support_now as vpn_support_now;
 
 mod connection_management;
 mod connection_management_attach;
@@ -260,7 +264,9 @@ where
         }
         InternalServiceRequest::Message { .. } => message::handle(this, uuid, command).await,
         InternalServiceRequest::NoticeSubscribe { .. }
-        | InternalServiceRequest::NoticeSetMuted { .. } => {
+        | InternalServiceRequest::NoticeSetMuted { .. }
+        | InternalServiceRequest::NoticeNetworkUsage { .. }
+        | InternalServiceRequest::NoticeSetVolunteering { .. } => {
             notices::handle(this, uuid, command).await
         }
         InternalServiceRequest::ExportAccountRecords { .. }

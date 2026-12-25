@@ -1,8 +1,10 @@
 //! `exec` (docs/plans/vpn/02-pipelines.md §2.1): an exit. Each client's frames are answered
 //! (`opening`), reassembled, admitted and counted before they reach the egress; each response is
-//! mapped to its client, counted and split to that client's live budget.
+//! mapped to its client, counted and split to that client's live budget. What the meter passed
+//! is recorded per member per day ([`super::records`]).
 
 use super::link::Budget;
+use super::records::{Kept, Recording};
 use super::send::{send_frame, send_packet};
 use super::Ended;
 use bytes::BytesMut;
@@ -34,17 +36,25 @@ pub struct ExecPolicy {
 }
 
 struct Client<K> {
+    /// Which join this is: a client that joins again replaces its first stream, whose end and
+    /// late packets are then not its own.
+    joined: u64,
     in_audience: bool,
     sink: K,
     reassembler: Reassembler,
     next_id: u16,
 }
 
-type Arrival = (u64, Option<io::Result<Packet>>);
+type Arrival = (u64, u64, Option<io::Result<Packet>>);
 
 /// Runs the exit until the egress ends. A client whose stream ends, or whose sink fails, is
 /// dropped alone; the clients stream ending only stops new clients.
-pub async fn exec<C, S, K, V>(mut clients: C, serve: V, policy: ExecPolicy) -> Ended
+pub async fn exec<C, S, K, V>(
+    mut clients: C,
+    serve: V,
+    policy: ExecPolicy,
+    recording: Recording,
+) -> Ended
 where
     C: futures::Stream<Item = ClientStream<S, K>> + Unpin,
     S: PacketSource + 'static,
@@ -59,20 +69,26 @@ where
     let mut live: HashMap<u64, Client<K>> = HashMap::new();
     let mut arrivals: SelectAll<BoxStream<'static, Arrival>> = SelectAll::new();
     let mut joining = true;
+    let mut joins: u64 = 0;
+    let mut writing = citadel_io::time::interval(recording.every);
+    let mut kept = Kept::new(recording);
     loop {
         citadel_io::tokio::select! {
+            _ = writing.tick() => kept.write_finished(),
             client = clients.next(), if joining => match client {
                 None => joining = false,
                 Some(c) => {
                     let cid = c.cid;
-                    let ends = stream::once(async move { (cid, None) });
-                    arrivals.push(c.source.map(move |p| (cid, Some(p))).chain(ends).boxed());
-                    let client = Client { in_audience: c.in_audience, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
+                    joins += 1;
+                    let joined = joins;
+                    let ends = stream::once(async move { (cid, joined, None) });
+                    arrivals.push(c.source.map(move |p| (cid, joined, Some(p))).chain(ends).boxed());
+                    let client = Client { joined, in_audience: c.in_audience, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
                     let _ = live.insert(cid, client);
                 }
             },
-            Some((cid, arrival)) = arrivals.next() => {
-                let Some(client) = live.get_mut(&cid) else { continue };
+            Some((cid, joined, arrival)) = arrivals.next() => {
+                let Some(client) = live.get_mut(&cid).filter(|c| c.joined == joined) else { continue };
                 let frame = match arrival {
                     Some(Ok(packet)) => Frame::decode(packet.0.freeze()),
                     None | Some(Err(_)) => {
@@ -94,6 +110,7 @@ where
                         if meter.count(cid, packet.len(), now()) != Counted::Pass {
                             continue;
                         }
+                        kept.count(cid, packet.len());
                         match requests.send(Packet(BytesMut::from(&packet[..]))).await {
                             Ok(()) => Ok(()),
                             Err(err) => return Ended::Io(err),
@@ -117,6 +134,7 @@ where
                 if meter.count(cid, packet.0.len(), now()) != Counted::Pass {
                     continue;
                 }
+                kept.count(cid, packet.0.len());
                 if send_packet(&mut client.sink, packet, &mut client.next_id).await.is_err() {
                     let _ = live.remove(&cid);
                 }

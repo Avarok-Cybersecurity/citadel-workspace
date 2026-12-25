@@ -3,4 +3,4 @@
 /**
  * Why a `WorkspaceVpn` request was refused.
  */
-export type WorkspaceVpnRefusal = "Permission" | "Invalid" | "Internal";
+export type WorkspaceVpnRefusal = "Permission" | "Invalid" | "Internal" | "NotBuilt";

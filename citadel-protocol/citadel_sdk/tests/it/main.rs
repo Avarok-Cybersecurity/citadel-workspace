@@ -112,6 +112,7 @@ mod a_tls_server_serves_on_a_listener_bound_before_it_starts;
 mod a_transfer_outlives_the_rekeys_of_messages_sent_beside_it;
 mod a_vanished_client_is_released_by_the_keep_alive_policy;
 mod a_verified_transfer_is_not_failed_by_the_receivers_disconnect;
+mod a_vpn_hop_over_our_pair_relay;
 mod a_weaker_server_stamp_is_refused;
 mod abandon_session;
 mod an_accept_for_a_withdrawn_dial_is_refused;

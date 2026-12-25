@@ -112,10 +112,11 @@ bandwidth and the workspace's relay allowance.
 holds everywhere, and it is the client that enforces it. The admin's switch exists on both kinds
 of server.
 
-- Self-hosted: it opens the server's own relay and the TURN servers its admins added.
+- Self-hosted: it opens the TURN servers its admins added.
 - Hosted: it opens Citadel's relays, and any relay the workspace's admins ranked ahead of them,
   and the edge's datagram pairs. Citadel's count against the plan's relay allowance.
-- Never: the hosted server's own relay, and Cloudflare's relay, whose terms forbid VPN; nor any
+- Never: a workspace server's own relay, which carries no datagrams between members in this
+  release and, when hosted, is its host's; Cloudflare's relay, whose terms forbid VPN; and any
   relay not known to be ours. A relay nobody spoke for, or an older end that says nothing, reads
   as closed.
 - A connection that wants VPN and whose route fell to Cloudflare's relay has that route made
@@ -134,6 +135,11 @@ of server.
   they choose, and members are shown that before using the server. **Recommended.**
 - B. Connection records on by default, for abuse handling.
 - C. No records ever. An operator then cannot answer a complaint even if they want to.
+
+**As built in this release: counts only.** An exit writes one line a day per account to its own
+log, with the bytes it carried, and keeps nothing else ([07](07-exit.md), section 7.7). The
+operator's option to turn connection records on is not built: no exit can say anything but
+`counts`. It is a track of phase 2 ([16](16-phasing.md), section 16.5).
 
 ## 11. WebTransport datagrams
 

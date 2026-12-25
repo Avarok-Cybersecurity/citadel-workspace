@@ -1,75 +1,21 @@
 use citadel_internal_service_types::vpn::{
     VpnAction, VpnFailureReason, VpnServerChoice, VpnState, VpnStuck,
 };
-use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, VpnSettings, VpnSupport, VpnView,
-};
-use uuid::Uuid;
+use citadel_internal_service_types::{VpnSettings, VpnSupport};
 
-use super::{respond, Context};
+use super::test_support::{act, cx, get, on, refusal, set, view, ALICE, SERVER};
+use super::Context;
 use crate::kernel::conversations::kv::MemoryKv;
 use crate::kernel::vpn::KILL_SWITCH_HOLD_SECS;
-
-const ALICE: u64 = 42;
-const SERVER: &str = "server-key-digest";
-
-fn cx(store: &MemoryKv, support: VpnSupport) -> Context<'_> {
-    Context {
-        store,
-        support,
-        held: false,
-        server: Some(SERVER),
-        workspace_servers: &[5],
-    }
-}
-
-fn get() -> InternalServiceRequest {
-    InternalServiceRequest::GetVpnSettings {
-        request_id: Uuid::new_v4(),
-        cid: ALICE,
-    }
-}
-
-fn set(settings: VpnSettings) -> InternalServiceRequest {
-    InternalServiceRequest::SetVpnSettings {
-        request_id: Uuid::new_v4(),
-        cid: ALICE,
-        settings,
-    }
-}
-
-fn act(action: VpnAction) -> InternalServiceRequest {
-    InternalServiceRequest::VpnAct {
-        request_id: Uuid::new_v4(),
-        cid: ALICE,
-        action,
-    }
-}
-
-fn on() -> VpnSettings {
-    VpnSettings {
-        enabled: true,
-        ..VpnSettings::unchosen()
-    }
-}
-
-async fn view(cx: Context<'_>, request: InternalServiceRequest) -> VpnView {
-    match respond(cx, request).await {
-        InternalServiceResponse::VpnSettings(view) => view,
-        other => panic!("not a view: {other:?}"),
-    }
-}
-
-async fn refusal(cx: Context<'_>, request: InternalServiceRequest) -> VpnFailureReason {
-    match respond(cx, request).await {
-        InternalServiceResponse::VpnSettingsFailure(failure) => failure.reason,
-        other => panic!("not refused: {other:?}"),
-    }
-}
 
 #[tokio::test]
 async fn a_saved_choice_is_answered_with_the_view_and_read_back() {
     let store = MemoryKv::default();
+    view(
+        cx(&store, VpnSupport::Ready),
+        act(VpnAction::AgreeWorkspace),
+    )
+    .await;
     let saved = view(cx(&store, VpnSupport::Ready), set(on())).await;
     assert_eq!((saved.cid, saved.settings.clone()), (ALICE, on()));
     assert_eq!(saved.support, VpnSupport::Ready);
@@ -222,3 +168,8 @@ async fn a_new_server_is_acknowledged_only_under_an_agreement() {
     );
     assert!(consents.new_since_agreed(SERVER, 8));
 }
+
+#[path = "respond_offered_tests.rs"]
+mod offered;
+#[path = "respond_tunnel_tests.rs"]
+mod tunnel;

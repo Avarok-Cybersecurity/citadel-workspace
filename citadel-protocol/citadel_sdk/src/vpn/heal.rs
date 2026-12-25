@@ -3,7 +3,7 @@
 //! under a running pipeline, which never sees the change. Each restored channel is kept alive
 //! while its datagrams are used: dropping it would stop the route it rides.
 
-use super::link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource, Wants};
+use super::link::{get_vpn_packets, Budget, Room, VpnPacketSink, VpnPacketSource, Wants};
 use citadel_io::Mutex;
 use citadel_proto::prelude::{Ratchet, RestoredUdpChannels, UdpChannel, VpnWant};
 use citadel_vpn::Packet;
@@ -114,6 +114,13 @@ impl<K: Wants + Budget + Send + 'static> Wants for HealingSink<K> {
         let current = self.0.clone();
         let want = self.0.lock().want();
         want.reading(Arc::new(move || current.lock().budget().err()))
+    }
+}
+
+/// The room of whichever sink is current when asked.
+impl<K: Room> Room for HealingSink<K> {
+    fn room(&self) -> futures::future::BoxFuture<'static, ()> {
+        self.0.lock().room()
     }
 }
 

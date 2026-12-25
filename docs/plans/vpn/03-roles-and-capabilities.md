@@ -15,6 +15,14 @@ Using a VPN is not a role. Any node can run `read` toward a node whose role is `
 A role is declared **per connection**. A node may be `server` toward one peer and `off` toward
 everyone else. On the wire the role is two bits, `RELAY` and `SERVER`; neither set is `off`.
 
+**What reads `relay`.** The bit is the advertised role: what the agent, the page and the
+workspace server read. It decides nothing about a packet or a route. The SDK decides those by
+the volunteer's own word on its direct leg ([08](08-relay-and-paths.md), section 8.2), because
+the code that forwards and chooses routes cannot see a `Hello`: the lane is the agent's. One
+value feeds both, the SDK's volunteer VPN setting. The agent's `Hello` takes its bit from the
+settings it hands the SDK, not from a second reading of its own record, and a test holds the
+bit and the word equal for every setting.
+
 ## 3.2 One exchange: `Hello`
 
 Of the five things called capabilities (01, section 1.2), exactly one becomes the home of VPN
@@ -69,9 +77,9 @@ The body a node with the `SERVER` bit attaches. Small, and enough to choose and 
 | `v4_pool`, `v6_prefix` | the address ranges it grants from |
 | `resolvers` | the DNS servers a client should use while connected |
 | `mtu` | 1280 |
-| `records` | what it keeps: `Counts` or `Connections { days }` |
+| `records` | what it keeps: `Counts`, or `Connections { days }`, which no exit in this release can say ([07](07-exit.md), section 7.7) |
 | `limit` | per member and in total; each may be unlimited |
-| `audience` | `Workspace` or `Named`: whom it serves |
+| `audience` | `Workspace` or `Named`: whom it serves. `Workspace` is every member who holds *Use VPN* now; `Named` is the people its operator named; the offer does not list them ([07](07-exit.md), section 7.10) |
 
 ## 3.4 What the workspace server says: the list
 
@@ -86,7 +94,8 @@ flowchart LR
 ```
 
 - **How the server learns the candidates.** Every node's `Hello` reaches it on that node's own
-  client-server connection. Nothing new is asked of them.
+  client-server connection, and a node that runs an exit says `server` there, with its offer.
+  Nothing new is asked of them.
 - **Admin policy is applied here and nowhere else.** The admin, holding `ManageNetwork`, chooses
   which nodes are advertised. A node the admin did not choose is simply not in the list. There is
   no second enforcement layer.
@@ -125,6 +134,12 @@ And before using an entry:
 A mismatch refuses the entry, with a reason a person can act on: "This server's details changed.
 Ask your workspace admin."
 
+**To whom a node says `server`.** Per connection, as section 3.1 says, and with its offer each
+time. To its workspace server always, so that an admin can advertise it. To a peer only once that
+peer may use it: for named people that is being on the list, and for the workspace it is the
+server's yes ([07](07-exit.md), section 7.10). Every other peer hears `off`. Checks 4 and 5 read
+what the node said on the client's own connection with it.
+
 ## 3.5 Peers choosing for themselves
 
 Between two ordinary peers each still chooses its own role and says so in its `Hello` on their
@@ -132,6 +147,8 @@ connection. One may use the other as a relay or a server if both agree. This is 
 workspace server's list: the server does not see a peer connection's `Hello`.
 
 - A peer offers `server` only to people it names. "Everyone I am connected to" is not an option.
+- The agent reads each peer's own `Hello` for this. A peer whose `Hello` to you says `server`
+  with an offer is a person who shares their connection with you.
 - A peer's `relay` bit is the Volunteer → VPN relay switch, and applies to whoever the existing
   volunteer scope already covers.
 

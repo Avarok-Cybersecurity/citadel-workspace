@@ -26,6 +26,7 @@ fn the_view_round_trips_as_the_page_reads_it() {
             state: VpnState::Reconnecting {
                 attempt: 3,
                 next_try_ms: 8000,
+                because: Some(VpnRetryReason::RelayMayNotCarry),
             },
             server: Some(5),
             relay: None,

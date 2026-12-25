@@ -6,13 +6,15 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { VpnAdvertisePolicy } from 'citadel-workspace-client-ts';
 import { describeFailure } from '@/lib/failure-message';
-import type { VpnPolicyAnswer, VpnPolicyApi } from '@/lib/vpn/advertise-port';
+import { VpnPolicyRefusedError, type VpnPolicyAnswer, type VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { ADVERTISE_COPY } from '@/lib/vpn/copy';
 
 export interface VpnServersState {
   answer: VpnPolicyAnswer | undefined;
   /** Why the last read failed, in words. */
   problem: string | null;
+  /** The server says its own build has no VPN: the card is one sentence and nothing else. */
+  notBuilt: boolean;
   saving: boolean;
   reload: () => void;
   /** Resolves with why the save failed, or null when the server answered with the policy. */
@@ -22,6 +24,7 @@ export interface VpnServersState {
 export function useVpnServers(api: VpnPolicyApi): VpnServersState {
   const [answer, setAnswer] = useState<VpnPolicyAnswer | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notBuilt, setNotBuilt] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const generation: MutableRefObject<number> = useRef<number>(0);
 
@@ -30,7 +33,11 @@ export function useVpnServers(api: VpnPolicyApi): VpnServersState {
     setProblem(null);
     api.read().then(
       (read: VpnPolicyAnswer): void => { if (mine === generation.current) setAnswer(read); },
-      (e: unknown): void => { if (mine === generation.current) setProblem(describeFailure(e, ADVERTISE_COPY.readFailed)); },
+      (e: unknown): void => {
+        if (mine !== generation.current) return;
+        if (e instanceof VpnPolicyRefusedError && e.refusal === 'NotBuilt') setNotBuilt(true);
+        else setProblem(describeFailure(e, ADVERTISE_COPY.readFailed));
+      },
     );
   }, [api]);
   useEffect((): (() => void) => {
@@ -50,5 +57,5 @@ export function useVpnServers(api: VpnPolicyApi): VpnServersState {
     }
   }, [api]);
 
-  return { answer, problem, saving, reload, save };
+  return { answer, problem, notBuilt, saving, reload, save };
 }

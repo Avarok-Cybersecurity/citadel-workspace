@@ -344,8 +344,10 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// Server side: this server's path policy (see `proto::path_policy`). `None` on a client,
     /// and on a server built without one.
     pub(super) path_policy: Option<citadel_types::proto::PathPolicy>,
-    /// Server side: the relay's VPN gate, shared by every session of the server.
-    pub(super) vpn_relay: crate::proto::vpn_relay::ServerVpnRelay,
+    /// Server side: the admin's VPN switch, as the policy clients are sent reads it.
+    pub(super) vpn_policy: crate::proto::vpn_relay::ServerVpnPolicy,
+    /// Server side: the relay's drop of VPN-tagged packets, shared by every session.
+    pub(super) vpn_relay_drops: crate::proto::vpn_relay::ServerRelayVpnDrops,
     /// Server side: the WebSocket URL browsers reach this server at, told at connect.
     pub(super) web_endpoint: Option<citadel_io::WebSocketEndpoint>,
     /// The identity resume proofs are bound to (`link::ServerId`): on a server, its own, told at
@@ -488,10 +490,14 @@ pub struct ServerOnlySessionInitSettings {
     /// built without one, such as the server role of a serverless pair, whose peers then plan
     /// their paths themselves.
     pub path_policy: Option<citadel_types::proto::PathPolicy>,
-    /// The relay's VPN limits and drop counts (see [`ServerVpnRelay`]); unlimited by default.
+    /// The admin's VPN switch (see [`ServerVpnPolicy`]); off by default.
     ///
-    /// [`ServerVpnRelay`]: crate::proto::vpn_relay::ServerVpnRelay
-    pub vpn_relay: crate::proto::vpn_relay::ServerVpnRelay,
+    /// [`ServerVpnPolicy`]: crate::proto::vpn_relay::ServerVpnPolicy
+    pub vpn_policy: crate::proto::vpn_relay::ServerVpnPolicy,
+    /// What the relay dropped for being VPN-tagged (see [`ServerRelayVpnDrops`]).
+    ///
+    /// [`ServerRelayVpnDrops`]: crate::proto::vpn_relay::ServerRelayVpnDrops
+    pub vpn_relay_drops: crate::proto::vpn_relay::ServerRelayVpnDrops,
     /// The server's limits (see [`ServerLimits`](crate::proto::server_limits::ServerLimits)).
     /// `None` only on a node built without them, such as the server role of a serverless pair,
     /// which takes its one connection.
@@ -641,10 +647,15 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             .server_only_session_init_settings
             .as_ref()
             .and_then(|settings| settings.path_policy.clone());
-        let vpn_relay = session_init_params
+        let (vpn_policy, vpn_relay_drops) = session_init_params
             .server_only_session_init_settings
             .as_ref()
-            .map(|settings| settings.vpn_relay.clone())
+            .map(|settings| {
+                (
+                    settings.vpn_policy.clone(),
+                    settings.vpn_relay_drops.clone(),
+                )
+            })
             .unwrap_or_default();
         let web_endpoint = session_init_params
             .server_only_session_init_settings
@@ -727,7 +738,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             direct_path,
             max_security_level,
             path_policy,
-            vpn_relay,
+            vpn_policy,
+            vpn_relay_drops,
             web_endpoint,
             init_time,
             login_deadline,

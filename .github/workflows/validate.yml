@@ -1557,6 +1557,11 @@ jobs:
       - name: The agent's TLS mode matches every proxy that fronts it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-tls-matches-its-proxies.mjs
+      - name: Every smoke reaches the agent's loopback over post-quantum TLS
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The agent admits X25519MLKEM768 alone; a curl handshake fails against a healthy agent.
+        # 0.15.37's package smokes still used curl, and only Deploy runs them (run 51663135980).
+        run: node --test scripts/lib/loopback-tls-clients.test.mjs && node scripts/check-loopback-handshakes-are-post-quantum.mjs
       - name: The shipped agent verifies every server's certificate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-shipped-agent-verifies-server-certificates.mjs
@@ -2381,6 +2386,13 @@ jobs:
       - name: Cargo Test - citadel-workspace-server-kernel
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p citadel-workspace-server-kernel
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # The VPN exit, its advertising and its relay choice are tested only with the feature on;
+      # without this step those tests compile under clippy and never run.
+      - name: Cargo Test - citadel-workspace-server-kernel (vpn)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-workspace-server-kernel --features vpn
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
       - name: Cargo Test - citadel-workspace-executor
@@ -4399,7 +4411,7 @@ jobs:
             # Counted with awk: a grep count exits 1 at zero, which `set -e` turns into a silent stop.
             tagged="$(count 'comment "citadel-vpn-proof"' "$dir/listed-turn.txt")"
             masq="$(count 'masquerade to :10000-48999 fully-random' "$dir/listed-proof.txt")"
-            case "$role" in exit) want_tagged=5 want_masq=2 ;; client) want_tagged=2 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
+            case "$role" in exit) want_tagged=4 want_masq=2 ;; client) want_tagged=1 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
             if [ "$tagged" != "$want_tagged" ] || [ "$masq" != "$want_masq" ]; then
               echo "::error::$id ($role): $tagged tagged accepts in inet turn (want $want_tagged), $masq range masquerades (want $want_masq); as nft lists them:"
               cat "$dir/listed-turn.txt" "$dir/listed-proof.txt"
@@ -4417,6 +4429,16 @@ jobs:
           set -euo pipefail
           for mode in pass untracked nat; do
             sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-exit.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$mode"
+          done
+      # The proof opens no port for the agent's P2P UDP: its direct leg forms only because hole
+      # punching sends from both ends and coturn's established/related accept admits the replies.
+      # With that accept out of both hosts, neither family may go direct
+      # (deploy/turn/test/netns/vpn-proof-direct.sh).
+      - name: The VPN proof's direct leg forms through both hosts' tables with no port opened, and not without the established accept
+        run: |
+          set -euo pipefail
+          for mode in pass noestablished; do
+            sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-direct.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$RUNNER_TEMP/proof-turn2" "$mode"
           done
       - name: The units are valid
         run: |
@@ -4634,7 +4656,8 @@ jobs:
                 "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
               if [ "$status" -ne 0 ]; then
                 if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
-                sudo pkill -KILL -f "$bin" || true
+                # Anchored: the test and its children start with the binary; pkill's own sudo does not.
+                sudo pkill -KILL -f "^$bin" || true
                 failed="$failed $t::$name"
               fi
             done

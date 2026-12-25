@@ -297,7 +297,8 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                         kernel_ticket,
                                         Some(issued_resume_token),
                                         None,
-                                        session.path_policy.clone(),
+                                        // With the admin's VPN choice: what clients route by.
+                                        session.vpn_policy.policy(session.path_policy.as_ref()),
                                         packet_crafter::do_connect::FinalStatusDetail {
                                             resume_grant: admission.resume_grant,
                                             code: None,
@@ -332,7 +333,7 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                     channel: channel.into(),
                                     udp_rx_opt: udp_channel_rx,
                                     session_security_settings,
-                                    path_policy: session.path_policy.clone(),
+                                    path_policy: session.vpn_policy.policy(session.path_policy.as_ref()),
                                     server_id: session.server_id.get(),
                                     resume: None,
                                     resume_max_lifetime_s: None,

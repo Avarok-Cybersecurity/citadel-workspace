@@ -44,6 +44,8 @@ final class NoticeClient {
     var onRows: (([UInt64: NoticeRow]) -> Void)?
     /// A newer agent release (agent kernel/updates), from its announcement or a status answer.
     var onUpdate: ((AgentUpdate) -> Void)?
+    /// The agent's counters and Volunteer Mode (agent requests/tray_network), for the network rows.
+    var onNetwork: ((NetworkUsage) -> Void)?
     /// The agent hands this app the verified disk image to install.
     var onInstall: ((_ image: URL, _ version: String) -> Void)?
     /// An install that failed, for whichever agent runs next: it is the one still installed.
@@ -77,6 +79,20 @@ final class NoticeClient {
             NoticeClient.send(task, "NoticeSetMuted", ["token": token, "cid": NSNumber(value: cid), "muted": muted])
         }
     }
+
+    func askNetwork() { sendWithToken("NoticeNetworkUsage", [:]) }
+
+    /// The "Network" switch; the agent answers with the counters, through `onNetwork`.
+    func setVolunteering(_ enabled: Bool) { sendWithToken("NoticeSetVolunteering", ["enabled": enabled]) }
+
+    private func sendWithToken(_ variant: String, _ fields: [String: Any]) {
+        queue.async {
+            guard let task = self.task, let token = self.token else { return }
+            NoticeClient.send(task, variant, NoticeClient.withToken(fields, token))
+        }
+    }
+
+    static func withToken(_ fields: [String: Any], _ token: String) -> [String: Any] { fields.merging(["token": token]) { $1 } }
 
     /// "Restart to update": the agent hands the verified image back through `onInstall`.
     func applyUpdate() {
@@ -135,6 +151,8 @@ final class NoticeClient {
             case "NoticeRows":
                 let rows = NoticeClient.rows(body)
                 DispatchQueue.main.async { self.onRows?(rows) }
+            case "NoticeNetworkUsage":
+                if let usage = NetworkUsage(body) { DispatchQueue.main.async { self.onNetwork?(usage) } }
             case "NoticeFailure":
                 self.log.write("the agent refused the notice stream: \(body["message"] as? String ?? "no reason")")
             default:
@@ -146,11 +164,15 @@ final class NoticeClient {
 
     /// `{"Request":{"<Variant>":{"request_id":"<uuid>", ...}}}`: serde's externally tagged form.
     private static func send(_ task: URLSessionWebSocketTask, _ variant: String, _ fields: [String: Any]) {
+        guard let text = encode(variant, fields) else { return }
+        task.send(.string(text)) { _ in }
+    }
+
+    static func encode(_ variant: String, _ fields: [String: Any]) -> String? {
         var body = fields
         body["request_id"] = UUID().uuidString.lowercased()
-        guard let data = try? JSONSerialization.data(withJSONObject: ["Request": [variant: body]]),
-              let text = String(data: data, encoding: .utf8) else { return }
-        task.send(.string(text)) { _ in }
+        guard let data = try? JSONSerialization.data(withJSONObject: ["Request": [variant: body]]) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     private static func decode(_ message: URLSessionWebSocketTask.Message) -> (String, [String: Any])? {

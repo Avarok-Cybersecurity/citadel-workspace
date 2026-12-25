@@ -43,6 +43,7 @@ export function handleGeneratedVariants(
         name: response.Workspace.name,
         description: response.Workspace.description,
         metadata: response.Workspace.metadata || [],
+        acceptedDomains: response.Workspace.accepted_domains,
       },
       connection: connectionInfo,
     });

@@ -36,6 +36,7 @@ fn config_naming(content_dir: Option<&str>) -> ServerConfig {
         ended_pairs: None,
         wake: None,
         advertise: None,
+        vpn_exit: None,
     }
 }
 

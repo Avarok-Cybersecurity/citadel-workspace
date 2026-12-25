@@ -214,7 +214,7 @@ async fn a_server_without_the_setting_refuses_to_start() {
 async fn an_allow_legacy_production_server_registers_a_bare_name_and_reserves_its_handle() {
     citadel_logging::setup_log();
     let identity = pinned_identity_toml(&sign_in_dir(), TEST_CANONICAL_DOMAIN, "allow_legacy");
-    let addr = start_native_server_with_identity(&identity).await;
+    let addr = start_native_server_with_identity("", &identity).await;
     let bare = username("carol").replace(&format!("@{TEST_CANONICAL_DOMAIN}"), "");
     drive(move |remote| async move {
         remote

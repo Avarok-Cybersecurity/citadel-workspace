@@ -80,6 +80,16 @@ export const VPN_PROOF = {
   v6Prefix: "fd43:7661:7072::/64",
   resolvers: ["9.9.9.9", "2620:fe::fe"],
   exitKbps: 300_000,
+  // The exit's egress rules (citadel_vpn ExitRules), each written to the start-up file: the agent
+  // reads no default. Its NAT ports are natMin-natMax.
+  exitRules: { blockOutgoingMail: true, blockedPorts: [], newConnectionsPerSecond: 50, trackedConnections: 2000 },
+  // Both roles' device profile (citadel_tun Performance), and the client's path: direct when it
+  // forms, else a relay (the run records which).
+  profile: "balanced",
+  clientPath: "automatic",
+  // The exit's device offload (citadel_tun Offload). Off: what offload gains is one of phase 0's
+  // measurements, taken against this baseline.
+  exitOffload: "off",
   cpuQuota: "150%",
   memoryMax: "512M",
   tasksMax: 512,

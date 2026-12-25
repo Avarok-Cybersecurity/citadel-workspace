@@ -23,10 +23,12 @@ function useLoaded(load: () => Promise<{ default: ComponentType }>): ComponentTy
 
 const loadCalendar = (): Promise<{ default: ComponentType }> => import('@/components/calendar/background/CalendarNotificationsHere');
 const loadDevicePush = (): Promise<{ default: ComponentType }> => import('./DevicePushSettings');
+const loadWakeDisplay = (): Promise<{ default: ComponentType }> => import('./WakeDisplaySettings');
 
 export function NotificationsSettingsTab(): JSX.Element {
   const Calendar: ComponentType | 'loading' | 'failed' = useLoaded(loadCalendar);
   const DevicePush: ComponentType | 'loading' | 'failed' = useLoaded(loadDevicePush);
+  const WakeDisplay: ComponentType | 'loading' | 'failed' = useLoaded(loadWakeDisplay);
   return (
     <div className="space-y-5 border-t border-border pt-[14px]" data-testid="settings-notifications">
       <div className="space-y-1">
@@ -35,6 +37,8 @@ export function NotificationsSettingsTab(): JSX.Element {
       </div>
       {DevicePush === 'failed' && <RecoveryNotice recovery={recovery('push.control-unloaded', {})} message="This device's notification settings could not be loaded." />}
       {typeof DevicePush === 'function' && <DevicePush />}
+      {WakeDisplay === 'failed' && <RecoveryNotice recovery={recovery('push.control-unloaded', {})} message="What this device's notifications show could not be loaded." />}
+      {typeof WakeDisplay === 'function' && <WakeDisplay />}
       <section aria-labelledby="settings-notify-calendar" className="space-y-3 rounded-lg border border-border bg-card/40 p-3 sm:p-4">
         <h3 id="settings-notify-calendar" className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <CalendarDays className="h-4 w-4 text-primary-accent" aria-hidden="true" />

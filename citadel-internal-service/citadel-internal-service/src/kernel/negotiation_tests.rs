@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::volunteer::settings::volunteer_config;
 use citadel_internal_service_types::VolunteerMode;
 
 const BOTH: VpnRoles = VpnRoles {
@@ -18,26 +19,26 @@ fn every_channel_kind_says_the_roles() {
     }
 }
 
+/// The Hello's relay bit is the word the SDK's volunteer config gives, never a second read of the
+/// account's choice.
 #[test]
-fn a_relay_is_a_volunteer_with_its_vpn_relay_switch_on() {
-    let volunteering = VolunteerMode {
-        enabled: true,
-        vpn_relay: true,
-        ..VolunteerMode::OFF
-    };
-    assert!(roles(&volunteering, false).relay);
-    let switch_off = VolunteerMode {
-        vpn_relay: false,
-        ..volunteering
-    };
-    assert!(!roles(&switch_off, false).relay);
-    let not_volunteering = VolunteerMode {
-        enabled: false,
-        ..volunteering
-    };
-    assert!(!roles(&not_volunteering, false).relay);
-    assert!(roles(&VolunteerMode::OFF, true).server);
-    assert!(!roles(&VolunteerMode::OFF, false).server);
+fn the_relay_bit_is_the_vpn_relay_word_of_the_config_given_to_the_sdk() {
+    for enabled in [false, true] {
+        for vpn_relay in [false, true] {
+            let mode = VolunteerMode {
+                enabled,
+                vpn_relay,
+                ..VolunteerMode::OFF
+            };
+            let config = volunteer_config(mode).unwrap();
+            assert_eq!(config.vpn_relay(), enabled && vpn_relay, "{mode:?}");
+            for serves_exit in [false, true] {
+                let said = roles(&config, serves_exit);
+                assert_eq!(said.relay, config.vpn_relay(), "{mode:?}");
+                assert_eq!(said.server, serves_exit, "{mode:?}");
+            }
+        }
+    }
 }
 
 /// Peers negotiate a datagram pair in band; the client-server link has nothing to pair with.

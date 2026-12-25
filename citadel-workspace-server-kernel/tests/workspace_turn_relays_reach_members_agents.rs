@@ -7,6 +7,7 @@ use citadel_workspace_types::workspace_turn::{
     WorkspaceTurnResponse,
 };
 use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
+use common::citadel_relays_source::turn_kernel_with_citadel_relays;
 use common::roles_fixture::{GUEST_ROLE_ID, MEMBER_ROLE_ID, OWNER_ROLE_ID};
 use common::workspace_turn_test_utils::*;
 
@@ -23,7 +24,7 @@ fn grant_of(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_member_gets_enabled_servers_minted_for_them_ranked_by_priority() {
-    let kernel = turn_kernel().await;
+    let kernel = turn_kernel_with_citadel_relays().await;
     enrol(&kernel, "olive", OWNER_ROLE_ID).await;
     enrol(&kernel, "mia", MEMBER_ROLE_ID).await;
     ask(

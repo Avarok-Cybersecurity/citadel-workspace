@@ -52,7 +52,7 @@ fn a_shared_secret_is_minted_per_member_and_never_handed_out() {
         secret(),
         Some(600),
     );
-    let (grant, failures) = grant(&key, [&rest], "alice", 1_433_895_318);
+    let (grant, failures) = grant(&key, [&rest], "alice", 1_433_895_318, true);
     assert!(failures.is_empty());
     let grant = grant.expect("a grant");
     let ice = &grant.ice_servers[0];
@@ -73,7 +73,7 @@ fn a_shared_secret_is_minted_per_member_and_never_handed_out() {
 fn a_static_pair_is_handed_to_the_agent_and_reasked_hourly() {
     let key = AtRestKey::from_identity_seed(&[1; 32]);
     let fixed = stored(&key, "s", WorkspaceTurnPriority::AfterCitadel, pair(), None);
-    let (grant, _) = grant(&key, [&fixed], "alice", 1_000);
+    let (grant, _) = grant(&key, [&fixed], "alice", 1_000, true);
     let grant = grant.unwrap();
     assert_eq!(grant.ice_servers[0].username.as_deref(), Some("office"));
     assert_eq!(
@@ -96,7 +96,7 @@ fn the_grant_lasts_as_long_as_its_shortest_credential() {
         Some(120),
     );
     let fixed = stored(&key, "s", WorkspaceTurnPriority::OnlyOurs, pair(), None);
-    let (grant, _) = grant(&key, [&rest, &fixed], "alice", 1_000);
+    let (grant, _) = grant(&key, [&rest, &fixed], "alice", 1_000, true);
     let grant = grant.unwrap();
     assert_eq!(grant.expires_at, 1_120);
     assert!(grant.only_ours);
@@ -120,7 +120,7 @@ fn a_server_sealed_under_another_key_is_left_out_and_reported_by_id() {
         pair(),
         None,
     );
-    let (grant, failures) = grant(&key, [&foreign], "alice", 1_000);
+    let (grant, failures) = grant(&key, [&foreign], "alice", 1_000, true);
     assert!(grant.is_none());
     assert_eq!(failures.len(), 1);
     assert!(failures[0].contains("moved"), "{failures:?}");
@@ -158,7 +158,7 @@ fn the_admins_region_is_granted_as_given_and_never_invented() {
         None,
     );
     unnamed.region = None;
-    let (grant, _) = grant(&key, [&named, &unnamed], "alice", 1_000);
+    let (grant, _) = grant(&key, [&named, &unnamed], "alice", 1_000, true);
     let regions: Vec<Option<String>> = grant
         .unwrap()
         .ice_servers
@@ -206,7 +206,7 @@ fn the_admins_country_is_granted_as_given_and_an_older_record_has_none() {
         lifetime,
     );
     unchosen.country = None;
-    let (grant, _) = grant(&key, [&chosen, &unchosen], "alice", 1_000);
+    let (grant, _) = grant(&key, [&chosen, &unchosen], "alice", 1_000, true);
     let countries: Vec<Option<String>> = grant
         .unwrap()
         .ice_servers

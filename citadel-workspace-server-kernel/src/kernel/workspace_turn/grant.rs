@@ -30,6 +30,7 @@ fn ice_server(
     server: &StoredTurnServer,
     member_id: &str,
     now_s: u64,
+    citadel_relays: bool,
 ) -> Result<(IceServer, u64), String> {
     let (username, credential, expires_at) = match open_credentials(key, server)? {
         WorkspaceTurnCredentials::SharedSecret { secret } => {
@@ -49,27 +50,33 @@ fn ice_server(
         credential: Some(credential),
         label: Some(server.label.clone()),
         region: server.region.clone(),
-        priority: Some(server.priority.relay_rank()),
+        priority: Some(server.priority.relay_rank(citadel_relays)),
         country: server.country.clone(),
     };
     Ok((ice, expires_at))
 }
 
 /// The grant for `servers`, minted for `member_id`; `None` when none of them yields one. A
-/// server whose credentials do not open is left out and reported in the second value.
+/// server whose credentials do not open is left out and reported in the second value. With
+/// `citadel_relays` false (the host offers none), or one of `servers` only-ours, every server
+/// ranks as the workspace's own.
 pub fn grant<'a>(
     key: &AtRestKey,
     servers: impl IntoIterator<Item = &'a StoredTurnServer>,
     member_id: &str,
     now_s: u64,
+    citadel_relays: bool,
 ) -> (Option<WorkspaceRelayGrant>, Vec<String>) {
+    let servers: Vec<&StoredTurnServer> = servers.into_iter().collect();
+    let only_ours = servers
+        .iter()
+        .any(|s| s.priority == WorkspaceTurnPriority::OnlyOurs);
+    let citadel_relays = citadel_relays && !only_ours;
     let mut ice_servers = Vec::new();
     let mut expires_at = u64::MAX;
-    let mut only_ours = false;
     let mut failures = Vec::new();
     for server in servers {
-        only_ours |= server.priority == WorkspaceTurnPriority::OnlyOurs;
-        match ice_server(key, server, member_id, now_s) {
+        match ice_server(key, server, member_id, now_s, citadel_relays) {
             Ok((ice, until)) => {
                 ice_servers.push(ice);
                 expires_at = expires_at.min(until);

@@ -49,6 +49,10 @@ pub fn sh(cmd: &str) -> String {
 /// to its carrier, and, separately, those that are. `vn` also answers for every address the
 /// canaries are sent to: they are on the client's link, and a send whose neighbour never answers
 /// is never transmitted, so without an answer the watch could see neither a leak nor the carrier.
+/// `vc` does no duplicate-address detection, so its link-local address is not `tentative` in the
+/// first snapshot and settled in the next, and keeps its IPv6 addresses when the link is cut, as
+/// its IPv4 ones are kept: a link that returns is the link that left (by default Linux flushes
+/// them, and the gateway `fd20::1` is then unreachable).
 pub fn setup() {
     let _ = Command::new("sh")
         .arg("-c")
@@ -62,7 +66,7 @@ pub fn setup() {
     ));
     let c = format!("ip netns exec {CLIENT}");
     let n = format!("ip netns exec {NET}");
-    sh(&format!("{c} ip link set lo up && {c} ip addr add 10.200.0.2/24 dev vc && {c} ip addr add fd20::2/64 dev vc nodad && {c} ip link set vc up"));
+    sh(&format!("{c} sysctl -qw net.ipv6.conf.vc.accept_dad=0 net.ipv6.conf.vc.keep_addr_on_down=1 && {c} ip link set lo up && {c} ip addr add 10.200.0.2/24 dev vc && {c} ip addr add fd20::2/64 dev vc nodad && {c} ip link set vc up"));
     sh(&format!("{n} ip link set lo up && {n} ip addr add 10.200.0.1/24 dev vn && {n} ip addr add fd20::1/64 dev vn nodad && {n} ip link set vn up"));
     sh(&format!("{n} ip addr add 10.200.0.99/32 dev vn && {n} ip addr add 10.200.0.98/32 dev vn && {n} ip addr add {CARRIER}/32 dev vn && {n} ip addr add fd20::99/128 dev vn nodad"));
     default_routes();
