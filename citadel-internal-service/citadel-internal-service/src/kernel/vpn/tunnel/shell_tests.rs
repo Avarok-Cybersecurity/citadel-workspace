@@ -140,6 +140,7 @@ async fn a_pause_puts_everything_back_and_resume_asks_again() {
     let again = VpnState::Reconnecting {
         attempt: 1,
         next_try_ms: 1_000,
+        because: None,
     };
     reaches(&mut r.status, again).await;
 }

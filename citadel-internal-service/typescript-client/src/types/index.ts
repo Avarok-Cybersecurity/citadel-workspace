@@ -396,6 +396,7 @@ export * from './VpnPath.js';
 export * from './VpnProfile.js';
 export * from './VpnRecords.js';
 export * from './VpnRelayLimits.js';
+export * from './VpnRetryReason.js';
 export * from './VpnSendThrough.js';
 export * from './VpnServerChoice.js';
 export * from './VpnServerSource.js';

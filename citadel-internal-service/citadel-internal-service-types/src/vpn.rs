@@ -16,7 +16,7 @@ use uuid::Uuid;
 use ts_rs::TS;
 
 pub use crate::vpn_act::{VpnAction, VpnFamilies};
-pub use crate::vpn_status::{VpnFailureReason, VpnState, VpnStatus, VpnStopReason};
+pub use crate::vpn_status::{VpnFailureReason, VpnRetryReason, VpnState, VpnStatus, VpnStopReason};
 
 /// What this agent's VPN support is: the greeting's field. Absent (`None`) means the agent was
 /// built without VPN.

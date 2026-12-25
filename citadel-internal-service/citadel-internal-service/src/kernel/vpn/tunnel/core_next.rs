@@ -1,6 +1,6 @@
 //! How the tunnel moves from phase to phase: [`Tunnel::on`], the decisions' one entry.
 
-use citadel_internal_service_types::vpn::VpnStopReason;
+use citadel_internal_service_types::vpn::{VpnRetryReason, VpnStopReason};
 use citadel_sdk::vpn::citadel_vpn::{
     plan, ClientChoices, CloseReason, Grant, PlanBuildError, RefuseReason,
 };
@@ -77,21 +77,34 @@ impl Tunnel {
                 commands.insert(0, Command::Hold);
                 (next, commands)
             }
-            Ending::Lost => match REOPEN_DELAYS_MS.get(attempt as usize) {
-                Some(&ms) => {
-                    let attempt = attempt + 1;
-                    let waiting = Phase::Waiting {
-                        server,
-                        attempt,
-                        next_ms: ms,
-                    };
-                    (Some(waiting), vec![Command::RetryIn { ms }])
-                }
-                None if self.block_when_dropped => {
-                    (Some(Phase::Blocked { server }), vec![Command::Hold])
-                }
-                None => stopped(Phase::Off),
-            },
+            Ending::Lost => self.retry(server, attempt, None),
+            Ending::Retry(why) => self.retry(server, attempt, Some(why)),
+        }
+    }
+
+    /// Another attempt after the next delay, or, with none left, what the kill switch says.
+    fn retry(
+        &mut self,
+        server: u64,
+        attempt: u32,
+        because: Option<VpnRetryReason>,
+    ) -> (Option<Phase>, Vec<Command>) {
+        let stopped = |phase| (Some(phase), vec![Command::Stop]);
+        match REOPEN_DELAYS_MS.get(attempt as usize) {
+            Some(&ms) => {
+                let attempt = attempt + 1;
+                let waiting = Phase::Waiting {
+                    server,
+                    attempt,
+                    next_ms: ms,
+                    because,
+                };
+                (Some(waiting), vec![Command::RetryIn { ms }])
+            }
+            None if self.block_when_dropped => {
+                (Some(Phase::Blocked { server }), vec![Command::Hold])
+            }
+            None => stopped(Phase::Off),
         }
     }
 
