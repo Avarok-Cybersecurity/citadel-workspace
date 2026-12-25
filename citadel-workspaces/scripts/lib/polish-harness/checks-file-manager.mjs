@@ -243,7 +243,29 @@ async function aNarrowListStillNamesItsFiles({ page, url, viewport }) {
   }
 }
 
+/**
+ * Beside the sidebar on a tablet the bars are as narrow as a large phone's, though the window is not: whose
+ * files these are, and which folder is open, keep their names. The labels gave way last and the peer read "A..".
+ */
+async function aNarrowBarStillNamesThePlace({ page, url, viewport }) {
+  if (viewport.width < 768) return; // a phone has its own bar (thePhonesFilesStartHigh)
+  for (const scene of ['file-manager', 'file-manager-deep']) {
+    await openScene(page, url, scene);
+    for (const width of [504, 556, 636, 768]) {
+      await page.locator(READY).evaluate((el, w) => { el.style.width = `${w}px`; }, width);
+      await settled(page);
+      const names = await page.evaluate(() => [
+        ['the peer', '[data-testid="storage-peer-picker"] span'], ['the open folder', '[data-testid="vfs-address-bar"] [aria-current="page"] span'],
+      ].map(([what, selector]) => { const el = document.querySelector(selector); return { what, name: el.textContent, width: Math.round(el.getBoundingClientRect().width), needs: el.scrollWidth }; }));
+      for (const n of names) assert.ok(n.width >= Math.min(n.needs, 100), `${scene} at ${width}px: ${n.what}, "${n.name}", has ${n.width}px of the ${n.needs}px its name needs`);
+      const out = await page.locator(READY).evaluate((el) => { const edge = el.getBoundingClientRect().right; return [...el.querySelectorAll('button')].filter((b) => b.checkVisibility() && b.getBoundingClientRect().right > edge + 0.5).map((b) => b.getAttribute('aria-label') ?? b.textContent); });
+      assert.deepEqual(out, [], `${scene} at ${width}px: past the edge: ${out.join(' | ')}`);
+    }
+  }
+}
+
 export const FILE_MANAGER_CHECKS = {
+  aNarrowBarStillNamesThePlace,
   aNarrowListStillNamesItsFiles,
   thePhonesFilesStartHigh,
   theBarsStayCompactForAMouse,

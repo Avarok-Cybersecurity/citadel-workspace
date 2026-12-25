@@ -777,6 +777,18 @@ h1, h2, h3, h4, h5, h6 {
     min-width: var(--touch-target);
     min-height: var(--touch-target);
   }
+
+  /* A switch, a checkbox or a radio, drawn at its own size and reached over the whole target: a tap
+   * beside it counts. Nothing is drawn, so nothing moves. The element must be positioned. */
+  .tap-reach::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--touch-target));
+    height: max(100%, var(--touch-target));
+    transform: translate(-50%, -50%);
+  }
 }
 
 /* A phone toast must clear the fixed header.

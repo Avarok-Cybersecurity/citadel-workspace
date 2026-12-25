@@ -35,7 +35,7 @@ const OPTION: string = `flex items-center gap-3 ${BOX}`;
 const STACKED: string = `grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 ${BOX}`;
 const LEGEND: string = 'mb-2 text-sm font-semibold text-foreground';
 /** A native checkbox drawn as a switch, so the whole row is its 44px target (the Radix switch is a 24px button). */
-const SWITCH: string = "relative h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-muted-foreground bg-input transition-colors checked:border-transparent checked:bg-primary focus-visible:outline-none before:absolute before:left-0 before:top-0 before:h-5 before:w-5 before:rounded-full before:bg-background before:shadow before:transition-transform before:content-[''] checked:before:translate-x-5";
+const SWITCH: string = "tap-reach relative h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-muted-foreground bg-input transition-colors checked:border-transparent checked:bg-primary focus-visible:outline-none before:absolute before:left-0 before:top-0 before:h-5 before:w-5 before:rounded-full before:bg-background before:shadow before:transition-transform before:content-[''] checked:before:translate-x-5";
 
 function Preview({ prefs }: { prefs: NotifyPrefs }): JSX.Element {
   const on: boolean = prefs.enabled && prefs.kinds.reminders;
