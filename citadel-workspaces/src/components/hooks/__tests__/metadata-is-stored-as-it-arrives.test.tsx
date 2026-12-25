@@ -91,6 +91,18 @@ describe('workspace metadata in state', () => {
     expect(h.state().needsWorkspaceInitialization).toBe(false);
   });
 
+  it('keeps the server\'s names beside them, for the notification designer', async () => {
+    const h: ReturnType<typeof harness> = harness();
+    await act(async (): Promise<void> => {
+      eventEmitter.emit('workspace:loaded', {
+        workspace: { id: 'w1', name: 'W', metadata: bytesOf({ initialized: true }), acceptedDomains: ['acme.example'] },
+        connection: {},
+      });
+      await Promise.resolve();
+    });
+    expect(h.state().workspace?.acceptedDomains).toEqual(['acme.example']);
+  });
+
   it('leaves the theme readable from what is stored', () => {
     // The consumer's whole job: bytes in, theme out.
     //

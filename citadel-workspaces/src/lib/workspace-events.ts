@@ -22,6 +22,8 @@ export interface WorkspacePayload {
     name: string;
     description?: string;
     metadata?: Record<string, unknown>;
+    /** `Workspace.accepted_domains`: the names the server answers to, its canonical one first; empty for a server with no identity. */
+    acceptedDomains: string[];
   };
   connection: ConnectionInfo;
 }

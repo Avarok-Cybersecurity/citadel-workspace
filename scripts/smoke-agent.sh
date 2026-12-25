@@ -36,15 +36,9 @@ trap cleanup EXIT
 # variables, and an `exit` in one ends the smoke.
 LIB="$(dirname "$0")/lib"
 
-# The TLS client the handshake, certificate and Register checks speak through: the agent's
-# loopback admits the browser's post-quantum key exchange alone (docs/plans/aws-lc-rs.md), and
-# curl, openssl s_client and Python's ssl offer none on most runners. Its own target dir, so a
-# CARGO_TARGET_DIR set for the agent's build does not move it.
-PQ_TOOL="$(cd "$(dirname "$0")/../tools/pq-handshake" && pwd)"
-cargo build --quiet --release --locked --manifest-path "$PQ_TOOL/Cargo.toml" --target-dir "$PQ_TOOL/target"
-PQ_HANDSHAKE="$PQ_TOOL/target/release/pq-handshake"
-[ -x "$PQ_HANDSHAKE" ] || PQ_HANDSHAKE="$PQ_HANDSHAKE.exe"
-[ -x "$PQ_HANDSHAKE" ] || { echo "::error::tools/pq-handshake built no binary at $PQ_HANDSHAKE" >&2; exit 1; }
+# The TLS client the handshake, certificate and Register checks speak through (PQ_HANDSHAKE).
+# shellcheck source=scripts/lib/pq-handshake.sh
+. "$LIB/pq-handshake.sh"
 
 # shellcheck source=scripts/lib/smoke-unpack.sh
 . "$LIB/smoke-unpack.sh"

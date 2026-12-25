@@ -4,7 +4,8 @@
 //! ([`PathBytes`], read with `PeerChannel::path_bytes`), and every node counts its traffic by
 //! class ([`NodeTraffic`], read with `NodeRemote::traffic`): direct and TURN P2P traffic, P2P
 //! traffic relayed through the Citadel server, client-server traffic, and group broadcasts.
-//! A node acting as the server counts what it relays in the same classes.
+//! A node acting as the server counts what it relays in the same classes. What a node forwards
+//! as a volunteer for two other peers is no Citadel packet of its own and is counted apart.
 //!
 //! Counted are Citadel packet bytes (header plus ciphertext) as they enter or leave a stream,
 //! not the QUIC, TCP, UDP or TURN framing around them. Packets are classified by their header's
@@ -136,9 +137,15 @@ struct NodeTrafficInner {
     relayed_p2p: ByteCounter,
     client_server: ByteCounter,
     group_broadcast: ByteCounter,
+    volunteer_forwarded: ByteCounter,
 }
 
 impl NodeTraffic {
+    /// Tunnel frames forwarded as a volunteer (`peer::volunteer::hubs`).
+    pub(crate) fn volunteer_forwarded(&self) -> &ByteCounter {
+        &self.0.volunteer_forwarded
+    }
+
     pub(crate) fn class(&self, class: TrafficClass) -> &ByteCounter {
         let inner = &*self.0;
         match class {
@@ -161,6 +168,7 @@ impl NodeTraffic {
             relayed_p2p: inner.relayed_p2p.read(),
             client_server: inner.client_server.read(),
             group_broadcast: inner.group_broadcast.read(),
+            volunteer_forwarded: inner.volunteer_forwarded.read(),
         }
     }
 }
@@ -184,6 +192,10 @@ pub struct NodeTrafficSnapshot {
     /// Group broadcast packets: on a client, its group traffic to and from the server; on the
     /// server, the broadcasts it receives and the fan-out it sends to members.
     pub group_broadcast: ByteCount,
+    /// Tunnel frames this node forwarded as a volunteer between two other peers: `rx` every
+    /// frame that reached its forwarding plane, `tx` those it sent on. Not this node's own
+    /// traffic, which the classes above count.
+    pub volunteer_forwarded: ByteCount,
 }
 
 impl NodeTrafficSnapshot {

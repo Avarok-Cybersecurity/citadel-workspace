@@ -170,3 +170,4 @@ export type { WorkspaceVpnResponse } from './generated/WorkspaceVpnResponse.js';
 export type { WorkspaceVpnRefusal } from './generated/WorkspaceVpnRefusal.js';
 export type { WebTransportRoute } from './generated/WebTransportRoute.js';
 export type { WebTransportTrust } from './generated/WebTransportTrust.js';
+export type { WakeKind } from './generated/WakeKind.js';
