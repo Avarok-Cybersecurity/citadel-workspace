@@ -76,6 +76,9 @@ export const VPN_PROOF = {
   comment: "citadel-vpn-proof",
   natMin: 10000,
   natMax: 48999,
+  // An exit serving its whole workspace (`--audience workspace`): it names its peers to the
+  // workspace server again every 5 minutes, and a verdict stays good an hour without it (07 §7.10).
+  workspaceAudience: { restateEverySecs: 300, verdictGoodForSecs: 3600 },
   v4Pool: "10.77.0.0/24",
   v6Prefix: "fd43:7661:7072::/64",
   resolvers: ["9.9.9.9", "2620:fe::fe"],

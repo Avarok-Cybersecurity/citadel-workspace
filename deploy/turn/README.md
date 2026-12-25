@@ -305,7 +305,10 @@ on one relay and as a client on the other, beside coturn and the edge, for one r
 without a trace. Each server's role and uplink are its `vpn_proof` in `inventory.json`, and `vpn_proof_window` the only UTC hours a run may start, kept 60 minutes clear of both hosts' update and reboot hours. The staging workspace it signs in to is never committed (this repository is public): the
 operator sets `VPN_PROOF_SERVER=<host>:<port>` for `setup.sh` and `plan.mjs --vpn-proof`, which refuse
 to render without it. Removing the proof does not need it. The client's public test endpoints are
-the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day).
+the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day). With
+`VPN_PROOF_AUDIENCE=workspace` the exit serves every member the workspace server says holds Use
+VPN (`[peers.workspace]` in its start-up file, `docs/plans/vpn/07` §7.10) instead of the
+inventory's named peers; the renderer refuses it for the client.
 
 What makes it a guest, each enforced and tested in `test/`:
 

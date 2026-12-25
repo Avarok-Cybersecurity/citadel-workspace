@@ -14,7 +14,9 @@
 #                                 vpn_proof role, or its removal (README.md "VPN proof"); the account's
 #                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown, the
 #                                 staging workspace from VPN_PROOF_SERVER (<host>:<port>), and the
-#                                 client's public test endpoints from VPN_PROOF_TARGETS (a,b,...)
+#                                 client's public test endpoints from VPN_PROOF_TARGETS (a,b,...);
+#                                 VPN_PROOF_AUDIENCE=workspace has the exit serve every member the
+#                                 workspace server allows, instead of the inventory's named peers
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
 # A server whose entry says "webtransport": true also gets the edge (README.md "WebTransport edge"),
@@ -82,6 +84,8 @@ stage_proof() {
   elif [ "$PROOF_ROLE" = client ]; then
     [ -n "${VPN_PROOF_TARGETS:-}" ] || fail "VPN_PROOF_TARGETS is not set to the public test endpoints' addresses (README.md \"VPN proof\")"
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER" --targets "$VPN_PROOF_TARGETS"
+  elif [ -n "${VPN_PROOF_AUDIENCE:-}" ]; then
+    node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER" --audience "$VPN_PROOF_AUDIENCE"
   else
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
   fi

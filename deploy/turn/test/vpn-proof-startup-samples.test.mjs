@@ -1,6 +1,6 @@
 /**
  * The start-up files the renderer writes, kept beside it: the agent's own parser reads these same
- * two files in its tests (kernel/vpn/startup/tests.rs), so a field one side changes and the other
+ * three files in its tests (kernel/vpn/startup/tests.rs), so a field one side changes and the other
  * does not fails on both sides.
  */
 import assert from "node:assert/strict";
@@ -20,6 +20,19 @@ test("the client's start-up file is the sample the agent's parser reads", () => 
   assert.equal(files["vpn-proof.toml"], sample("client"));
 });
 
+test("an exit serving its workspace has the sample the agent's parser reads, and names nobody", () => {
+  const files = renderVpnProof(proofInventory(), "turn1", { workspaceServer: WORKSPACE, audience: "workspace" });
+  assert.equal(files["vpn-proof.toml"], sample("exit-workspace"));
+  assert.doesNotMatch(files["vpn-proof.toml"], /^accept/m);
+});
+
+test("only an exit serves the workspace, and the audience is a known one", () => {
+  const client = { workspaceServer: WORKSPACE, targets: TARGETS, audience: "workspace" };
+  assert.throws(() => renderVpnProof(proofInventory(), "turn2", client), /the exit's/);
+  const unknown = { workspaceServer: WORKSPACE, audience: "everyone" };
+  assert.throws(() => renderVpnProof(proofInventory(), "turn1", unknown), /--audience is "workspace" or absent/);
+});
+
 test("no start-up file names a key the agent retired", () => {
-  for (const role of ["exit", "client"]) assert.doesNotMatch(sample(role), /hold_limit_secs/);
+  for (const role of ["exit", "client", "exit-workspace"]) assert.doesNotMatch(sample(role), /hold_limit_secs/);
 });

@@ -1,4 +1,4 @@
-//! The parser against the two files deploy/turn's renderer writes (its own test keeps them equal
+//! The parser against the three files deploy/turn's renderer writes (its own test keeps them equal
 //! to what it renders), and each refusal against one changed line of them.
 
 use super::*;
@@ -10,6 +10,8 @@ use citadel_sdk::vpn::os::{Offload, Performance};
 const EXIT: &str = include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit.toml");
 const CLIENT: &str =
     include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-client.toml");
+const EXIT_WORKSPACE: &str =
+    include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit-workspace.toml");
 
 fn net(text: &str) -> IpNet {
     let (addr, prefix) = text.split_once('/').unwrap();
@@ -192,10 +194,12 @@ fn workspace(restate: u64, good_for: u64) -> String {
     )
 }
 
-/// 07 §7.10: an exit may serve the workspace, with the two times required in the file.
+/// 07 §7.10: an exit may serve the workspace, with the two times required in the file; the
+/// renderer's `--audience workspace` writes it.
 #[test]
 fn an_exit_may_serve_the_workspace_with_both_times_given() {
-    let startup = parse(&swapped(EXIT, NAMED, &workspace(300, 3600))).unwrap();
+    let startup = parse(EXIT_WORKSPACE).unwrap();
+    assert!(matches!(startup.role, Role::Exit(_)));
     let checks = WorkspaceChecks {
         restate_every: std::time::Duration::from_secs(300),
         good_for: std::time::Duration::from_secs(3600),

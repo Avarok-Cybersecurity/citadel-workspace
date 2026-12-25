@@ -4,10 +4,12 @@
  * inventory.json and limits.mjs. Pure; nothing here is secret (the account's password is sent by
  * setup.sh from the operator's environment and never rendered).
  *
- *   node render-vpn-proof.mjs <server-id> <empty-directory> (--workspace-server <host:port> [--targets <a,b>] | --removal) [--inventory <path>]
+ *   node render-vpn-proof.mjs <server-id> <empty-directory> (--workspace-server <host:port> [--targets <a,b>] [--audience workspace] | --removal) [--inventory <path>]
  *
  * --workspace-server is the staging workspace the proof signs in to: the operator's, never committed.
  * --targets, the client's only, are the public test endpoints its tunnel carries (vpn-proof-targets.mjs).
+ * --audience workspace, the exit's only, has it serve every member the workspace server says holds
+ * Use VPN, instead of the inventory's named peers.
  * --removal renders only what removing the proof reads, so taking it out never waits on that value.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,7 +33,14 @@ const list = (items) => `[${items.map((i) => JSON.stringify(i)).join(", ")}]`;
  * The agent's unattended start-up file (`--vpn-startup`): the format lane vpn-sdk implements, TOML,
  * every field required, unknown keys refused. The one function that knows its field names.
  */
-export function startupToml(entry, workspaceServer, routes) {
+export function startupToml(entry, workspaceServer, routes, audience) {
+  const { restateEverySecs, verdictGoodForSecs } = VPN_PROOF.workspaceAudience;
+  const peers = audience === "workspace"
+    ? `[peers.workspace]
+restate_every_secs = ${restateEverySecs}
+verdict_good_for_secs = ${verdictGoodForSecs}`
+    : `[peers]
+accept = ${list(entry.peers)}`;
   const head = `# Rendered by deploy/turn/render-vpn-proof.mjs for ${entry.id}. Do not edit: the next setup replaces it.
 version = 1
 
@@ -40,8 +49,7 @@ server = ${JSON.stringify(workspaceServer)}
 username = ${JSON.stringify(entry.username)}
 password_file = ${JSON.stringify(PASSWORD_CREDENTIAL)}
 
-[peers]
-accept = ${list(entry.peers)}
+${peers}
 `;
   if (entry.role === "client") {
     return `${head}
@@ -114,14 +122,16 @@ function entryOf(inventory, id) {
 }
 
 /** Every file the proof gives `id`, by the name setup.sh stages it under. */
-export function renderVpnProof(inventory, id, { workspaceServer, targets }) {
+export function renderVpnProof(inventory, id, { workspaceServer, targets, audience }) {
   readWorkspaceServer(workspaceServer);
   const { valid, entry } = entryOf(inventory, id);
   const client = entry.role === "client";
   if (!client && targets !== undefined) throw new Error("--targets is the client's: the exit sends nothing through a tunnel");
+  if (audience !== undefined && audience !== "workspace") throw new Error(`--audience is "workspace" or absent, not ${JSON.stringify(audience)}`);
+  if (client && audience !== undefined) throw new Error("--audience is the exit's: a client serves nobody");
   const routes = client ? sendThrough(targets, valid.servers) : null;
   return {
-    "vpn-proof.toml": startupToml(entry, workspaceServer, routes),
+    "vpn-proof.toml": startupToml(entry, workspaceServer, routes, audience),
     [`${VPN_PROOF.unit}.service`]: unit(entry),
     ...(client ? { [`${VPN_PROOF.helper.unit}.service`]: helperUnit(entry), "vpn-proof-targets.txt": lines(routes.map((r) => r.split("/")[0])), "vpn-proof-keep.txt": lines(valid.servers.flatMap((s) => [s.ipv4, s.ipv6])) } : {}),
     "vpn-proof.env": installEnv(entry),
@@ -137,14 +147,14 @@ export function removalFiles(inventory, id) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const options = { "workspace-server": { type: "string" }, targets: { type: "string" }, removal: { type: "boolean" }, inventory: { type: "string" } };
+  const options = { "workspace-server": { type: "string" }, targets: { type: "string" }, audience: { type: "string" }, removal: { type: "boolean" }, inventory: { type: "string" } };
   const { values, positionals } = parseArgs({ options, allowPositionals: true });
   const [id, out] = positionals;
-  if (!id || !out || positionals.length !== 2 || (values.removal && (values["workspace-server"] ?? values.targets) !== undefined)) {
-    throw new Error("usage: node render-vpn-proof.mjs <server-id> <empty-directory> (--workspace-server <host:port> [--targets <a,b>] | --removal) [--inventory <path>]");
+  if (!id || !out || positionals.length !== 2 || (values.removal && (values["workspace-server"] ?? values.targets ?? values.audience) !== undefined)) {
+    throw new Error("usage: node render-vpn-proof.mjs <server-id> <empty-directory> (--workspace-server <host:port> [--targets <a,b>] [--audience workspace] | --removal) [--inventory <path>]");
   }
   const inventory = JSON.parse(readFileSync(values.inventory ?? fileURLToPath(new URL("./inventory.json", import.meta.url)), "utf8"));
-  const files = values.removal ? removalFiles(inventory, id) : renderVpnProof(inventory, id, { workspaceServer: values["workspace-server"], targets: values.targets });
+  const files = values.removal ? removalFiles(inventory, id) : renderVpnProof(inventory, id, { workspaceServer: values["workspace-server"], targets: values.targets, audience: values.audience });
   mkdirSync(out, { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(out, name), text, { flag: "wx" });
 }
