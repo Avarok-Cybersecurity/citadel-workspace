@@ -9,7 +9,7 @@
 
 mod driver;
 
-use citadel_proto::prelude::{PairSeat, PathPolicy};
+use citadel_proto::prelude::{NativeClientConfig, PairSeat, PathPolicy};
 use futures::future::BoxFuture;
 
 /// One end's seat, as its workspace server granted it.
@@ -41,3 +41,12 @@ pub trait PairIo: Send + Sync + 'static {
 }
 
 pub use driver::{take, PairHandle};
+
+/// The client configuration a production seat is opened with: an edge with a WebPKI certificate,
+/// verified against the system's roots.
+pub async fn web_pki_client() -> std::io::Result<NativeClientConfig> {
+    let roots = citadel_wire::tls::load_native_certs_async().await?;
+    let config = citadel_wire::tls::create_rustls_client_config(&roots)
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(NativeClientConfig::new(std::sync::Arc::new(config)))
+}

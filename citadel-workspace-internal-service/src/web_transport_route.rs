@@ -12,7 +12,7 @@ use citadel_internal_service::kernel::web_transport::{
 };
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{Ratchet, WebTransportPathTrust};
 use citadel_workspace_types::web_transport_route as wire;
 use citadel_workspace_types::workspace_turn::{WorkspaceTurnRequest, WorkspaceTurnResponse};
 use citadel_workspace_types::{
@@ -40,7 +40,10 @@ pub fn configured<T: IOInterface, R: Ratchet>(
             Arc::new(WebTransportRouteCodecJson),
             Arc::new(NativeProber),
         )
-        .with_datagram_pairs(Box::new(crate::datagram_pair::DatagramPairCodecJson))
+        .with_datagram_pairs(
+            Box::new(crate::datagram_pair::DatagramPairCodecJson),
+            WebTransportPathTrust::WebPki,
+        )
 }
 
 fn route(route: wire::WebTransportRoute) -> WebTransportRoute {

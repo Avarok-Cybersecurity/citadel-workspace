@@ -4428,23 +4428,44 @@ jobs:
 
   # The WebTransport edge's tests (deploy/wt-edge; linted in `clippy`). They run a real QUIC edge
   # between a WebTransport client and a WebSocket server, on loopback, with handshake and reply
-  # budgets in seconds.
+  # budgets in seconds. Then the datagram pair end to end: two SDK peers against this edge.
   wt-edge-tests:
     needs: [fast-gates]
     name: WebTransport edge - tests
     # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
-    # half a minute; this is headroom, not a target.
-    timeout-minutes: 20
+    # half a minute; the SDK's test binary, built cold for the pair step, is most of this budget.
+    # Headroom, not a target.
+    timeout-minutes: 60
     # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
     # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
       - id: ready
         uses: ./.github/actions/rust-toolchain
       - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The SDK's datagram pair against this edge, both from this commit
+      # (citadel-protocol/citadel_sdk/tests/it/datagram_pair_edge.rs). Ignored where the edge is not
+      # built, so it is run here by its exact name, and the step fails unless that one test ran
+      # and passed: a rename or a filter that matches nothing cannot pass it.
+      - name: The SDK's datagram pair crosses the edge
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        shell: bash
+        run: |
+          cargo build --locked --manifest-path deploy/wt-edge/Cargo.toml --bin citadel-wt-edge --example pair_seat_fixture
+          export CITADEL_WT_EDGE_BIN="$PWD/deploy/wt-edge/target/debug/citadel-wt-edge"
+          export CITADEL_WT_EDGE_FIXTURE="$PWD/deploy/wt-edge/target/debug/examples/pair_seat_fixture"
+          cd citadel-protocol
+          # The SDK's own pin (its rust-toolchain.toml), installed by name rather than on first use.
+          rustup toolchain install
+          cargo test --locked -p citadel_sdk --features localhost-testing --test it -- \
+            --ignored --exact datagram_pair_edge::tests::the_unreliable_channel_crosses_the_real_edge \
+            2>&1 | tee "$RUNNER_TEMP/pair-edge.log"
+          grep -q "^test result: ok. 1 passed; 0 failed" "$RUNNER_TEMP/pair-edge.log"
 
   # The `vpn` cargo feature, off and on (docs/plans/vpn/09-build-flag.md §9.4), for this repository's
   # own workspaces; the SDK's are checked by its own suite (citadel-protocol/.github/workflows/validate.yml).

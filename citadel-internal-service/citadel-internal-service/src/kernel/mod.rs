@@ -91,6 +91,8 @@ pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
 pub mod citadel_relays;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod datagram_pair_io;
 pub mod datagram_pairs;
 pub(crate) mod files;
 mod hosted_records;
@@ -767,6 +769,8 @@ pub struct Connection<R: Ratchet> {
     pub(crate) handoff: reconnect::Handoff,
     /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
     pub(crate) hellos: negotiation::Hellos<R>,
+    /// The path policy the server sent at sign-in: whether VPN traffic may ride our relays.
+    pub(crate) server_policy: Option<citadel_sdk::prelude::PathPolicy>,
 }
 
 #[allow(dead_code)]
@@ -870,6 +874,7 @@ impl<R: Ratchet> Connection<R> {
             handoff: reconnect::Handoff::default(),
             // A new session says no roles until its account's choice is read (volunteer::apply).
             hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
+            server_policy: None,
         }
     }
 
