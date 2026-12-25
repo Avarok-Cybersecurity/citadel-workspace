@@ -18,16 +18,22 @@ use crate::kernel::conversations::kv::ConversationKv;
 pub(crate) struct Context<'a> {
     pub(crate) store: &'a dyn ConversationKv,
     pub(crate) support: VpnSupport,
+    /// A kill-switch hold left by a tunnel that ended blocks the internet now.
+    pub(crate) held: bool,
     /// The workspace server's identity as the agent holds it; `None` when it holds none.
     pub(crate) server: Option<&'a str>,
     /// The VPN servers this session's workspace offers it now.
     pub(crate) workspace_servers: &'a [u64],
 }
 
-/// No tunnel runs yet: the state every view carries until the tunnel driver reports one.
-fn off() -> VpnStatus {
+/// No tunnel runs yet: off, or blocked by a hold a tunnel left.
+fn idle(held: bool) -> VpnStatus {
     VpnStatus {
-        state: VpnState::Off,
+        state: if held {
+            VpnState::Blocked
+        } else {
+            VpnState::Off
+        },
         server: None,
         relay: None,
         rtt_ms: None,
@@ -111,7 +117,7 @@ fn view(
         cid,
         request_id: Some(request_id),
         settings,
-        status: off(),
+        status: idle(cx.held),
         support: cx.support,
         // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
         offered: Vec::new(),

@@ -17,6 +17,7 @@ fn cx(store: &MemoryKv, support: VpnSupport) -> Context<'_> {
     Context {
         store,
         support,
+        held: false,
         server: Some(SERVER),
         workspace_servers: &[5],
     }
@@ -85,6 +86,16 @@ async fn the_page_is_told_the_agents_hold_of_ten_minutes() {
     let read = view(cx(&store, VpnSupport::Ready), get()).await;
     assert_eq!(read.kill_switch_hold_secs, 600);
     assert_eq!(KILL_SWITCH_HOLD_SECS, 600);
+}
+
+#[tokio::test]
+async fn a_hold_left_by_an_ended_tunnel_reads_as_blocked() {
+    let store = MemoryKv::default();
+    let held = Context {
+        held: true,
+        ..cx(&store, VpnSupport::Ready)
+    };
+    assert_eq!(view(held, get()).await.status.state, VpnState::Blocked);
 }
 
 #[tokio::test]

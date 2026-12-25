@@ -38,9 +38,11 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         .get(&cid)
         .and_then(|conn| conn.resumes_under)
         .map(|id| hex::encode(id.as_bytes()));
+    let reading = current_reading().await;
     let cx = Context {
         store: &store,
-        support: current_support().await,
+        support: reading.support,
+        held: reading.held,
         server: server.as_deref(),
         // The workspace's list reaches the agent with the signed list (03 §3.4); none yet.
         workspace_servers: &[],
@@ -60,21 +62,27 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
 /// The greeting's `vpn` field: absent from a build without VPN.
 #[cfg(feature = "vpn")]
 pub(crate) async fn greeting_support() -> Option<VpnSupport> {
-    Some(current_support().await)
+    Some(current_reading().await.support)
 }
 
 /// How long a status check waits for the helper to greet.
 #[cfg(feature = "vpn")]
 const HELPER_STATUS_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// No tunnel runs on this agent yet, so none of its own holds the helper.
+#[cfg(feature = "vpn")]
+const OUR_TUNNEL_HOLDS_THE_HELPER: bool = false;
+
 /// What the helper says now, asked off the event loop: its client blocks.
 #[cfg(feature = "vpn")]
-async fn current_support() -> VpnSupport {
-    use crate::kernel::vpn::support::{support, this_build, DeviceSource};
+async fn current_reading() -> crate::kernel::vpn::support::Reading {
+    use crate::kernel::vpn::support::{read, this_build, DeviceSource};
     use citadel_vpn_helper_client::HelperStatus;
     let device = this_build();
     if device == DeviceSource::None {
-        return support(device, || HelperStatus::Missing);
+        return read(device, OUR_TUNNEL_HOLDS_THE_HELPER, || {
+            HelperStatus::Missing
+        });
     }
     let status = match crate::rt::spawn_blocking(helper_status).await {
         Ok(status) => status,
@@ -83,7 +91,7 @@ async fn current_support() -> VpnSupport {
             HelperStatus::Missing
         }
     };
-    support(device, || status)
+    read(device, OUR_TUNNEL_HOLDS_THE_HELPER, || status)
 }
 
 #[cfg(all(feature = "vpn", unix))]
