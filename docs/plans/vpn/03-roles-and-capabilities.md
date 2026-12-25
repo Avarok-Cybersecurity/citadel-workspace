@@ -38,6 +38,13 @@ Four small changes, all to that mechanism:
 With that, every Citadel connection opens the same way, and each side learns the other's role at
 establishment and at every change. Nothing is added to the connect or register packets.
 
+One thing changes in the agent, and it is new there. Today the agent splits every channel, to its
+server and to peers, without opening the lane, so the SDK sends an empty `Hello` for it. The agent
+now opens the lane once per channel, before splitting it, with one `Hello` built in one place: the
+roles from here and, on a peer channel, the datagram pair's setting from 15, section 15.6. A
+`Hello` sent again is that same one with the roles replaced, never one built afresh, because the
+SDK refuses a replacement that drops a setting already in use.
+
 Registration carries nothing, as today. A new account's first connect follows it, and capabilities
 arrive with that.
 
