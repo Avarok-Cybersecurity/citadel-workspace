@@ -104,9 +104,12 @@ ENV DOCKER_CONTAINER=1
 FROM builder-base AS builder
 ARG CITADEL_DEPLOY
 
-# Build release binary to avoid dev-dependency features leaking through
-RUN cargo build --release --bin citadel-workspace-server-kernel
+# Build release binary to avoid dev-dependency features leaking through. `vpn`: an agent built with
+# it needs a server built with it (scripts/check-vpn-builds-agree.mjs); the grep holds that the VPN
+# code really is in the binary (citadel_proto's VPN_MARKER; this image has no node for the scan).
+RUN cargo build --release --bin citadel-workspace-server-kernel --features citadel-workspace-server-kernel/vpn
 RUN ./scripts/ci-first-party-key.sh absent ./target/release/citadel-workspace-server-kernel
+RUN grep -qF 'citadel-vpn-surface:compiled-in' ./target/release/citadel-workspace-server-kernel
 
 # Copy binary to /usr/local/bin so it is not shadowed by the target_cache volume
 # mount the dev compose file attaches at /usr/src/app/target.
@@ -126,8 +129,9 @@ FROM builder-base AS builder-ci-first-party
 COPY --from=first-party-signed . /usr/src/app/first-party-signed
 ENV CITADEL_FIRST_PARTY_SIGNED_DIR=/usr/src/app/first-party-signed
 
-RUN cargo build --release --bin citadel-workspace-server-kernel --features citadel-workspace-server-kernel/ci-first-party-root
+RUN cargo build --release --bin citadel-workspace-server-kernel --features citadel-workspace-server-kernel/ci-first-party-root,citadel-workspace-server-kernel/vpn
 RUN ./scripts/ci-first-party-key.sh present ./target/release/citadel-workspace-server-kernel
+RUN grep -qF 'citadel-vpn-surface:compiled-in' ./target/release/citadel-workspace-server-kernel
 
 RUN cp ./target/release/citadel-workspace-server-kernel /usr/local/bin/
 COPY --chmod=0755 ./docker/workspace-server/start.sh /usr/local/bin/start-workspace-server
