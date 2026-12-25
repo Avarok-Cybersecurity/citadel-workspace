@@ -8,6 +8,10 @@ use std::time::Duration;
 
 use super::ADVERT_INTERVAL;
 
+/// What the release scan finds in a build that tells this word, and must not find in one
+/// without the `vpn` feature (docs/plans/vpn/09-build-flag.md §9.4): read whenever it is told.
+const MARKER: &str = "citadel-vpn-surface:volunteer-vpn-word";
+
 /// What the volunteer last told each peer, and when.
 #[derive(Clone, Debug, Default)]
 pub struct VpnRoleTeller {
@@ -24,6 +28,7 @@ impl VpnRoleTeller {
             return None;
         }
         self.told.insert(peer, (on, now));
+        let _ = std::hint::black_box(MARKER);
         Some(on)
     }
 }

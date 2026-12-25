@@ -88,9 +88,12 @@ mod volunteer_role_close_tests;
 mod volunteer_role_fixtures;
 #[cfg(test)]
 mod volunteer_role_tests;
+#[cfg(feature = "vpn")]
 mod vpn_role;
-#[cfg(test)]
+#[cfg(all(test, feature = "vpn"))]
 mod vpn_role_tests;
+#[cfg(all(test, not(feature = "vpn")))]
+mod vpn_word_off_tests;
 
 pub use admission::{
     admit, Admission, LegState, OpenTunnels, TunnelAsk, VolunteerRefusal, WireAnswer,
@@ -124,4 +127,5 @@ pub use tunnel_types::{
     ClosedTunnel, Forward, TunnelCloseReason, TunnelEnd, TunnelId, TunnelOpenError,
 };
 pub use volunteer_role::{IncomingRequest, RequestView, VolunteerRole, OFFER_TIMEOUT};
+#[cfg(feature = "vpn")]
 pub use vpn_role::{VpnRoleBook, VpnRoleTeller};

@@ -20,15 +20,18 @@ pub(crate) struct VolunteerCarrier {
     forwarder: u64,
 }
 
-/// Whether a route through `forwarder` gets a VPN channel: the peer, on `peer_version`, and the
-/// volunteer are at `VOLUNTEER_VPN_SINCE`, as this end is. Without one the route carries no VPN.
+/// Whether a route through `forwarder` gets a VPN channel: this build has the `vpn` feature, and
+/// the peer, on `peer_version`, and the volunteer are at `VOLUNTEER_VPN_SINCE`, as this end is.
+/// Without one the route carries no VPN.
 pub(crate) fn has_vpn_channel(
     peer_version: Option<u32>,
     hub: &VolunteerHub,
     forwarder: u64,
 ) -> bool {
     use citadel_types::proto::volunteer::PeerDirectory;
-    protocol_version_at_least(peer_version, VOLUNTEER_VPN_SINCE) && hub.peers.at_vpn_tag(forwarder)
+    cfg!(feature = "vpn")
+        && protocol_version_at_least(peer_version, VOLUNTEER_VPN_SINCE)
+        && hub.peers.at_vpn_tag(forwarder)
 }
 
 impl VolunteerCarrier {

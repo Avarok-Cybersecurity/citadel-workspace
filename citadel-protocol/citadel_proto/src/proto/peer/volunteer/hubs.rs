@@ -112,9 +112,16 @@ impl VolunteerHub {
         })
     }
 
-    /// Whether `volunteer` relays VPN frames now, by its last word; off until it said.
+    /// Whether `volunteer` relays VPN frames now, by its last word; off until it said, and always
+    /// off in a build without the `vpn` feature, which reads no word.
     pub(crate) fn relays_vpn(&self, volunteer: u64) -> bool {
-        self.plane.node.lock().vpn_relays(volunteer)
+        #[cfg(feature = "vpn")]
+        return self.plane.node.lock().vpn_relays(volunteer);
+        #[cfg(not(feature = "vpn"))]
+        return {
+            let _ = volunteer;
+            false
+        };
     }
 
     /// Each word a volunteer says of its VPN relay, from now on.
