@@ -13,18 +13,16 @@
 //! back.
 
 use super::platform_ops::PlatformOps;
-use super::session_datagram_probe::{echo_until_taken, proven};
+use super::session_datagram_probe::{echo_until_taken, probe_until_taken};
 use super::udp_internal_interface::{SessionDatagrams, StreamCarried, UdpSplittableTypes};
 use super::udp_replant::{Origin, Replant};
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
-use crate::proto::packet_processor::preconnect_datagrams::PROBE_ECHO_LIMIT;
 use crate::proto::peer::coordination::COORDINATION_WIRE;
 use crate::proto::peer::hole_punch_compat_sink_stream::{
     CompatStreamKey, ReliableOrderedCompatStream,
 };
 use crate::proto::session::{CitadelSession, WeakSession};
 use citadel_crypt::ratchets::Ratchet;
-use citadel_io::time::Instant;
 use citadel_types::crypto::SecurityLevel;
 use netbeam::sync::RelativeNodeType;
 use std::sync::atomic::Ordering;
@@ -67,7 +65,7 @@ async fn rearm<R: Ratchet, T: PlatformOps>(
             };
             let taken = match is_server {
                 true => echo_until_taken(datagrams).await,
-                false => probe_until(datagrams).await,
+                false => probe_until_taken(datagrams).await,
             };
             if let Some(datagrams) = taken {
                 send(UdpSplittableTypes::WebTransport(datagrams));
@@ -79,19 +77,6 @@ async fn rearm<R: Ratchet, T: PlatformOps>(
             }
         }
     }
-}
-
-/// The client: probes until one comes back, for as long as a server answers probes after its
-/// own adopt, which may come after this end's.
-async fn probe_until(datagrams: SessionDatagrams) -> Option<SessionDatagrams> {
-    let deadline = Instant::now() + PROBE_ECHO_LIMIT;
-    while Instant::now() < deadline {
-        if proven(&datagrams).await {
-            return Some(datagrams);
-        }
-    }
-    log::warn!(target: "citadel", "The healed link's datagrams did not answer a full-size probe; staying on the stream");
-    None
 }
 
 /// The reliable stream as a carrier, when both ends agreed to it.
