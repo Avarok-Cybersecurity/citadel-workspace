@@ -27,7 +27,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     use super::tunnel::helper_socket::HelperSocket;
     use crate::kernel::session_route::SessionRoute;
 
-    let Some(socket) = citadel_vpn_helper_client::socket_path() else {
+    let Some(socket) = helper_socket(this) else {
         return;
     };
     let carriers = resolve(address).await;
@@ -56,6 +56,21 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         route,
     ));
     super::drive::install(this, cid, TunnelHandle::new(settings, asks, status));
+}
+
+/// The helper's socket: the start-up file's, for an unattended client, else the system's.
+pub(crate) fn helper_socket<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+) -> Option<std::path::PathBuf> {
+    use super::startup::Role;
+    match this
+        .vpn_startup
+        .as_deref()
+        .map(|unattended| &unattended.startup.role)
+    {
+        Some(Role::Client(client)) => Some(client.helper_socket.clone()),
+        _ => citadel_vpn_helper_client::socket_path().map(std::path::Path::to_path_buf),
+    }
 }
 
 /// No helper serves this platform yet (Windows is phase 2), so no agent here reports `Ready`.

@@ -5,7 +5,7 @@ use citadel_sdk::vpn::citadel_vpn::{Plan, Step};
 use citadel_sdk::vpn::os::{get_from_os, DeviceSource, Offload, OsPackets, Performance};
 use citadel_vpn_helper_client::HelperClient;
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use super::ports::{Device, Helper};
@@ -13,14 +13,14 @@ use super::ports::{Device, Helper};
 /// One greeted connection to the helper, opened at the first plan and kept while the tunnel
 /// is: closing it without a stop is what the helper's hold is for.
 pub(crate) struct HelperSocket {
-    pub(crate) socket: &'static Path,
+    pub(crate) socket: PathBuf,
     pub(crate) deadline: Duration,
     pub(crate) profile: Performance,
     client: Option<HelperClient>,
 }
 
 impl HelperSocket {
-    pub(crate) fn new(socket: &'static Path, deadline: Duration, profile: Performance) -> Self {
+    pub(crate) fn new(socket: PathBuf, deadline: Duration, profile: Performance) -> Self {
         Self {
             socket,
             deadline,
@@ -49,7 +49,7 @@ impl Helper for HelperSocket {
         let client = match &mut self.client {
             Some(client) => client,
             None => self.client.insert(
-                HelperClient::connect(self.socket, self.deadline).map_err(|e| format!("{e:?}"))?,
+                HelperClient::connect(&self.socket, self.deadline).map_err(|e| format!("{e:?}"))?,
             ),
         };
         let hold = Duration::from_secs(u64::from(hold_limit_secs));

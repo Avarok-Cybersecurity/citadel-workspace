@@ -191,6 +191,7 @@ mod the_network_view_shows_peers_and_holds_pins;
 mod the_phrase_recovers_the_files;
 mod the_phrase_recovers_the_groups;
 mod transfer_ticks_name_their_request;
+mod unattended_agents_reach_each_other_and_carry_vpn;
 mod updater_engine;
 mod updater_install_refusals;
 mod updater_launch_settings;
