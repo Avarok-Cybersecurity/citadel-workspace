@@ -105,7 +105,7 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
 
 ## What changed while this was written
 
-The owner added seven directions during planning. All are folded in:
+The owner added directions during planning, and three decisions after it. All are folded in:
 
 - every node has a role, exchanged on every connection, client-server and peer alike;
 - the admin controls what the workspace server advertises, and that is the only admin control;
@@ -113,6 +113,12 @@ The owner added seven directions during planning. All are folded in:
 - prefer what exists; every new component is listed with its reason in 02-pipelines.md;
 - the three-pipeline shape above, with the I/O profiles hidden inside `get_from_os()`;
 - VPN relaying is the existing relaying plus one drop check;
-- IPv6 is an upgrade to IPv4 everywhere: start on what works, then move up ([18](18-ipv6.md)).
+- IPv6 is an upgrade to IPv4 everywhere: start on what works, then move up ([18](18-ipv6.md));
+- the order a client-server connection tries for datagrams is kept
+  ([15](15-webtransport-datagrams.md), section 15.5);
+- with Citadel itself stopped, the kill switch holds for ten minutes
+  ([12](12-robustness.md), section 12.3);
+- during a call the address family changes only when the link must be replaced anyway
+  ([18](18-ipv6.md), section 18.4).
 
 What that removed from earlier drafts is listed at the end of [02-pipelines.md](02-pipelines.md).

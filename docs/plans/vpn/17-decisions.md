@@ -20,6 +20,7 @@ one integration pull request, 564. The questions are kept as they were asked.
 | IPv6 is an upgrade to IPv4 for the whole stack: start on what works, then move up, and keep trying ([18](18-ipv6.md)) | the owner |
 | The order a client-server connection tries for datagrams is kept: its own QUIC link, then its own WebTransport link, then a hole punch ([15](15-webtransport-datagrams.md), section 15.5) | the owner |
 | With Citadel itself stopped, the kill switch holds for ten minutes and then the internet returns; one line under the switch says so ([12](12-robustness.md), section 12.3) | the owner |
+| During a call the address family changes only when the link must be replaced anyway, lost or past the quality floor. A call starts on IPv6 if it establishes; a move only because IPv6 appeared, and the measured move back, wait for the call to end ([18](18-ipv6.md), sections 18.1 and 18.4) | the owner |
 
 ## 1. What does the next release carry? (blocks phase 1)
 
@@ -147,13 +148,6 @@ Recommended together; any one can be changed without touching the rest.
 - **Naming.** The UI says "server" and "relay", never "exit node" or "hop". The kill switch is
   "Block internet if the VPN drops".
 - **Not claimed.** The UI never says "anonymous".
-
-## Still with the owner
-
-- **Does an IPv6 move wait for a call to end?** A route move interrupts media for a moment. The
-  plan holds a move between address families while a call is on and runs it when the call ends
-  ([18](18-ipv6.md), section 18.4), and it is built that way. The other choice is to move at
-  once, for a brief glitch. A route that falls below the quality floor moves at once either way.
 
 ## Consequences worth knowing, not decisions
 
