@@ -21,6 +21,8 @@ mod journal_tests;
 #[cfg(test)]
 mod lan_tests;
 #[cfg(test)]
-mod packet;
+pub(crate) mod packet;
 #[cfg(test)]
 mod render_tests;
+#[cfg(test)]
+mod split_tests;

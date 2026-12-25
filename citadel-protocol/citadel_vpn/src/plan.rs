@@ -56,6 +56,9 @@ pub enum FirewallRule {
     DnsOnlyTo { resolvers: Vec<IpAddr> },
     /// IPv6 is captured and answered "no route" at once (an exit without IPv6, 06 §6.5).
     RefuseIpv6,
+    /// These networks may leave only by the tunnel; every other one is left alone (a tunnel for
+    /// chosen networks). Says nothing of DNS: names in them are asked of the system's resolver.
+    OnlyByTunnel { networks: Vec<IpNet> },
 }
 
 /// An exit's egress policy (07 §7.6), rendered by the pure `ruleset` transform.

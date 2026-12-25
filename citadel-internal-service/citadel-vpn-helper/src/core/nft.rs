@@ -40,7 +40,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         Some(d) => return Err(format!("device name {d:?}")),
         None => None,
     };
-    let guard = rules.tunnel_only().is_some() || rules.refuses_ipv6();
+    let guard = rules.guards();
     let mut t = String::new();
     let w = &mut t;
     let _ = writeln!(w, "table inet {CLIENT_TABLE} {{");
@@ -78,6 +78,15 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
             w,
             "    icmpv6 type {{ nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert }} accept"
         );
+    }
+    for (family, v4) in FAMILIES {
+        let chosen = texts(rules.only_by_tunnel(), v4).join(", ");
+        if !chosen.is_empty() {
+            let _ = writeln!(
+                w,
+                "    {outside}{family} daddr {{ {chosen} }} reject with icmpx type admin-prohibited"
+            );
+        }
     }
     if let Some(local) = rules.tunnel_only() {
         // The exit's own addresses before the local network's: a network that uses the same

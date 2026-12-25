@@ -8,6 +8,7 @@ use std::net::IpAddr;
 
 use crate::frame::Grant;
 use crate::if_addr::IfAddr;
+use crate::local_net::widest;
 use crate::net::IpNet;
 use crate::plan::*;
 
@@ -129,6 +130,7 @@ pub fn plan(
     if !choices.accept_overlap {
         no_overlap(&carried, local)?;
     }
+    let chosen = widest(&routes);
     steps.extend(routes.into_iter().map(|net| Step::AddRoute {
         net,
         via: Via::Tunnel,
@@ -149,6 +151,10 @@ pub fn plan(
         }
         steps.push(Step::Firewall(FirewallRule::TunnelOnly {
             local_network: choices.local_network,
+        }));
+    } else {
+        steps.push(Step::Firewall(FirewallRule::OnlyByTunnel {
+            networks: chosen,
         }));
     }
     let plan = Plan {

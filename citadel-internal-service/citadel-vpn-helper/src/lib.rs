@@ -25,6 +25,8 @@ mod engine_follow_tests;
 #[cfg(test)]
 mod engine_hold_tests;
 #[cfg(test)]
+mod engine_split_tests;
+#[cfg(test)]
 mod engine_stuck_tests;
 #[cfg(test)]
 mod engine_tests;

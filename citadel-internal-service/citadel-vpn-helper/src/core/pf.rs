@@ -11,6 +11,10 @@ use crate::core::rules::{local_texts, texts, Rules};
 /// The anchor's name, loaded with `pfctl -a`.
 pub const ANCHOR: &str = "com.apple/250.CitadelVPN";
 
+/// A state made in the tunnel holds only there. pf's default matches a state on any interface, so
+/// a connection begun in the tunnel could go on outside it once the device is gone.
+const IN_TUNNEL: &str = "keep state (if-bound)";
+
 /// pf's address families, and whether each is IPv4.
 const FAMILIES: [(&str, bool); 2] = [("inet", true), ("inet6", false)];
 
@@ -32,7 +36,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         Some(d) => return Err(format!("device name {d:?}")),
         None => None,
     };
-    let guard = rules.tunnel_only().is_some() || rules.refuses_ipv6();
+    let guard = rules.guards();
     let mut t = String::new();
     let w = &mut t;
     if guard && !rules.carriers.is_empty() {
@@ -48,7 +52,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         if let Some(d) = dev {
             let _ = writeln!(
                 w,
-                "pass out quick on {d} proto {{ tcp udp }} to <citadel_dns> port {{ 53 853 }}"
+                "pass out quick on {d} proto {{ tcp udp }} to <citadel_dns> port {{ 53 853 }} {IN_TUNNEL}"
             );
         }
     }
@@ -81,6 +85,15 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         );
     }
     let outside = dev.map(|d| format!("on ! {d} ")).unwrap_or_default();
+    for (family, v4) in FAMILIES {
+        let chosen = texts(rules.only_by_tunnel(), v4).join(" ");
+        if !chosen.is_empty() {
+            let _ = writeln!(
+                w,
+                "block return out quick {outside}{family} to {{ {chosen} }}"
+            );
+        }
+    }
     if let Some(local) = rules.tunnel_only() {
         // The exit's own addresses before the local network's: a network that uses the same
         // ones never gets what is meant for the exit.
@@ -110,7 +123,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
     }
     if rules.tunnel_only().is_some() {
         if let Some(d) = dev {
-            let _ = writeln!(w, "pass out quick on {d} all");
+            let _ = writeln!(w, "pass out quick on {d} all {IN_TUNNEL}");
         }
         let _ = writeln!(w, "block return out quick all");
     }

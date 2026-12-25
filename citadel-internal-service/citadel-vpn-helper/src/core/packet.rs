@@ -6,11 +6,29 @@ use std::net::IpAddr;
 
 use citadel_vpn::IpNet;
 
+use crate::core::rules::Rules;
+use crate::core::{nft, pf};
+
 /// A TCP packet on its way out by `dev`.
 pub struct Out<'a> {
     pub dev: &'a str,
     pub to: IpAddr,
     pub port: u16,
+}
+
+/// Whether a packet to `to`, by `dev`, leaves under `r`. Both firewalls must agree; `lo` is each
+/// one's own loopback.
+pub fn leaves(r: &Rules, dev: &str, to: &str, port: u16) -> bool {
+    let out = |dev| Out {
+        dev,
+        to: to.parse().unwrap(),
+        port,
+    };
+    let n = nft_lets_out(&nft::render(r).unwrap().unwrap(), &out(dev));
+    let mac = if dev == "lo" { "lo0" } else { dev };
+    let p = pf_lets_out(&pf::render(r).unwrap().unwrap(), &out(mac));
+    assert_eq!(n, p, "nft and pf disagree on {to}:{port} by {dev}");
+    n
 }
 
 fn among(list: &str, to: IpAddr) -> bool {
@@ -111,7 +129,7 @@ fn pf_rule(line: &str, p: &Out<'_>, tables: &[(&str, &str)]) -> Option<bool> {
     };
     loop {
         l = l.trim_start();
-        if l.is_empty() || l == "no state" {
+        if ["", "no state", "keep state (if-bound)"].contains(&l) {
             return Some(verdict);
         }
         // Address configuration: other protocols or ports than any packet asked about here.

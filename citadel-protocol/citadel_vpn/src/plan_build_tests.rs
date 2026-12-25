@@ -166,6 +166,12 @@ fn split_routes_only_what_was_chosen_and_granted() {
         .steps
         .iter()
         .any(|s| matches!(s, Step::Firewall(FirewallRule::TunnelOnly { .. }))));
+    // What was chosen leaves by the tunnel or not at all, whatever becomes of the tunnel.
+    assert!(p
+        .steps
+        .contains(&Step::Firewall(FirewallRule::OnlyByTunnel {
+            networks: vec![net("172.20.0.0", 16)]
+        })));
     // The system's DNS is left alone, though the grant names resolvers.
     assert!(!p.steps.iter().any(|s| matches!(
         s,
@@ -179,6 +185,40 @@ fn split_routes_only_what_was_chosen_and_granted() {
     assert_eq!(
         plan(&served, &choices(wider), &[]),
         Err(PlanBuildError::NotGranted(net("172.0.0.0", 8)))
+    );
+}
+
+/// An exit that grants less than everything is a tunnel for its networks, chosen or not, and one
+/// inside another is said once: a firewall's list may not overlap.
+#[test]
+fn whatever_the_tunnel_carries_is_kept_in_it() {
+    let mut served = grant(true);
+    served.routes = vec![
+        net("172.20.0.0", 16),
+        net("172.20.1.0", 24),
+        net("fd99::", 48),
+    ];
+    let p = plan(&served, &choices(SendThrough::All), &[]).unwrap();
+    assert!(p
+        .steps
+        .contains(&Step::Firewall(FirewallRule::OnlyByTunnel {
+            networks: vec![net("172.20.0.0", 16), net("fd99::", 48)]
+        })));
+    let mut unguarded = p.clone();
+    unguarded.steps.retain(|s| !matches!(s, Step::Firewall(_)));
+    assert_eq!(
+        unguarded.check(),
+        Err(crate::PlanError::Unguarded(net("172.20.0.0", 16)))
+    );
+    let mut half = p;
+    for s in &mut half.steps {
+        if let Step::Firewall(FirewallRule::OnlyByTunnel { networks }) = s {
+            networks.pop();
+        }
+    }
+    assert_eq!(
+        half.check(),
+        Err(crate::PlanError::Unguarded(net("fd99::", 48)))
     );
 }
 

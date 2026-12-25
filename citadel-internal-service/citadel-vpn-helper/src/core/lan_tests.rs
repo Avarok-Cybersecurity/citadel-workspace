@@ -2,13 +2,10 @@
 //! first-match list, and asked about real packets, so an order or a range that lets the wrong one
 //! out fails here whichever renderer wrote it.
 
-use std::net::IpAddr;
-
 use citadel_vpn::{FirewallRule, IpNet};
 
-use crate::core::packet::{nft_lets_out, pf_lets_out, Out};
+use crate::core::packet::leaves;
 use crate::core::rules::Rules;
-use crate::core::{nft, pf};
 
 fn rules(device: Option<&str>, v6_exit: bool, local_network: bool) -> Rules {
     let net = |a: &str, p| IpNet::new(a.parse().unwrap(), p).unwrap();
@@ -24,19 +21,6 @@ fn rules(device: Option<&str>, v6_exit: bool, local_network: bool) -> Rules {
         carriers: vec!["203.0.113.7".parse().unwrap()],
         reserved: vec![net("10.77.0.0", 16)],
     }
-}
-
-/// Whether a packet to `to`, by `dev`, leaves. Both firewalls must agree.
-fn leaves(r: &Rules, dev: &str, to: &str, port: u16) -> bool {
-    let out = Out {
-        dev,
-        to: to.parse::<IpAddr>().unwrap(),
-        port,
-    };
-    let n = nft_lets_out(&nft::render(r).unwrap().unwrap(), &out);
-    let p = pf_lets_out(&pf::render(r).unwrap().unwrap(), &out);
-    assert_eq!(n, p, "nft and pf disagree on {to}:{port} by {dev}");
-    n
 }
 
 const LOCAL: [&str; 9] = [

@@ -34,6 +34,23 @@ impl Rules {
         })
     }
 
+    /// The networks that may leave only by the device while every other one is left alone.
+    pub fn only_by_tunnel(&self) -> &[IpNet] {
+        self.rules
+            .iter()
+            .find_map(|r| match r {
+                FirewallRule::OnlyByTunnel { networks } => Some(networks.as_slice()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// Whether anything but DNS may be refused, so the agent's servers and address configuration
+    /// need their exceptions.
+    pub fn guards(&self) -> bool {
+        self.tunnel_only().is_some() || self.refuses_ipv6() || !self.only_by_tunnel().is_empty()
+    }
+
     pub fn refuses_ipv6(&self) -> bool {
         self.has(|r| matches!(r, FirewallRule::RefuseIpv6))
     }
