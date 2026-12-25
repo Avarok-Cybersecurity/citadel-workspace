@@ -33,6 +33,7 @@ const blocked = (sentence: string, action: BlockedAction | null = null, more: st
 export function whyBlocked({ support, offeredCount, workspace, managesNetwork, refusal }: AvailabilityInput): Blocked | null {
   if (support === 'NoDevice') return blocked(BLOCKED_COPY.noDevice, 'get-app');
   if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper, 'allow');
+  if (support === 'HelperInUse' || refusal === 'HelperInUse') return blocked(BLOCKED_COPY.helperInUse);
   if (typeof support === 'object') {
     return 'HelperRecoveryFailed' in support ? blocked(STUCK_COPY[support.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.helperOutdated, 'update');
   }

@@ -84,6 +84,8 @@ pub(crate) mod retry_notice;
 pub mod supervisor;
 pub(crate) mod topology;
 pub(crate) mod volunteer;
+#[cfg(feature = "vpn")]
+pub(crate) mod vpn;
 
 use reconnect::policy::ReconnectPolicy;
 pub(crate) mod account_server;

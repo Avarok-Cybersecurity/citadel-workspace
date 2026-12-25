@@ -54,4 +54,25 @@ describe('the VPN servers card', () => {
     expect(screen.getByTestId('vpn-advertise-hosted')).toHaveTextContent("This workspace's own server cannot carry VPN traffic.");
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('on a hosted workspace the relay switch is unavailable, and a saved "on" is never shown as in effect', async () => {
+    const { api, saved } = fakeServer({ policy: { advertised: [], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: true });
+    show(api);
+    const relays: HTMLElement = await screen.findByRole('switch', { name: 'Allow VPN through Citadel relays when nothing else connects' });
+    expect(relays).toBeDisabled();
+    expect(relays).not.toBeChecked();
+    expect(relays).toHaveAccessibleDescription('Not available on hosted workspaces.');
+    fireEvent.click(relays);
+    expect(saved).toEqual([]);
+  });
+
+  it('elsewhere the relay switch shows the saved value and saves the whole policy', async () => {
+    const { api, saved } = fakeServer({ policy: { advertised: [FRANKFURT.cid], allow_citadel_relays: true }, candidates: [FRANKFURT], hosted: false });
+    show(api);
+    const relays: HTMLElement = await screen.findByRole('switch', { name: 'Allow VPN through Citadel relays when nothing else connects' });
+    expect(relays).toBeChecked();
+    expect(relays).toHaveAccessibleDescription("Uses your plan's relay allowance.");
+    fireEvent.click(relays);
+    await waitFor((): void => expect(saved).toEqual([{ advertised: [FRANKFURT.cid], allow_citadel_relays: false }]));
+  });
 });

@@ -6,7 +6,7 @@ import type { VpnStuck, VpnSupport } from 'citadel-internal-service-wasm-client'
 import { warnLog } from '@/lib/debug-config';
 import { everyMember } from '@/types/every-member';
 
-const STUCK: readonly VpnStuck[] = everyMember<VpnStuck>()(['Settings', 'Route', 'Dns', 'Rules']);
+const STUCK: readonly VpnStuck[] = everyMember<VpnStuck>()(['Device', 'Route', 'Dns', 'Rules', 'Journal', 'Tool']);
 
 function stuckAt(value: object): boolean {
   const at: unknown = (value as { HelperRecoveryFailed?: { at?: unknown } }).HelperRecoveryFailed?.at;
@@ -17,7 +17,7 @@ function stuckAt(value: object): boolean {
 export function greetingVpn(greeting: Record<string, unknown>): VpnSupport | null {
   const value: unknown = greeting.vpn;
   if (value == null) return null;
-  if (value === 'NoDevice' || value === 'NeedsHelper' || value === 'Ready') return value;
+  if (value === 'NoDevice' || value === 'NeedsHelper' || value === 'Ready' || value === 'HelperInUse') return value;
   if (typeof value === 'object' && 'HelperOutdated' in value) return value as VpnSupport;
   if (typeof value === 'object' && 'HelperRecoveryFailed' in value && stuckAt(value)) return value as VpnSupport;
   // A value this page does not know is a newer agent's, in a state this page cannot draw truthfully:

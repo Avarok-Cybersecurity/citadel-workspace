@@ -1008,6 +1008,7 @@ dependencies = [
  "citadel-kem-seal",
  "citadel-multipath",
  "citadel-release-signature",
+ "citadel-vpn-helper-client",
  "citadel-wtransport",
  "citadel_crypt",
  "citadel_io",
