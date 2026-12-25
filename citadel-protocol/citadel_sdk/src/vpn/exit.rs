@@ -5,6 +5,7 @@
 
 use super::exec::{exec, ClientStream, ExecPolicy};
 use super::link::Budget;
+use super::records::Recording;
 use super::Ended;
 use citadel_io::time::Duration;
 use citadel_tun::{
@@ -25,6 +26,8 @@ pub struct ExitSetup {
     pub profile: Performance,
     pub offload: Offload,
     pub policy: ExecPolicy,
+    /// What the exit records, and where.
+    pub recording: Recording,
     /// How often the forwarding switches the exit set are checked; one found reset ends it.
     pub forwarding_check: Duration,
 }
@@ -52,7 +55,7 @@ where
     };
     let (serve, _guard, watch) =
         exit_serve(device, &setup.device, &setup.rules, &setup.uplink, port)?;
-    let served = exec(clients, serve, setup.policy);
+    let served = exec(clients, serve, setup.policy, setup.recording);
     futures::pin_mut!(served);
     let mut every = citadel_io::time::interval(setup.forwarding_check);
     loop {
@@ -124,6 +127,7 @@ mod tests {
                 block_internal: true,
             },
             forwarding_check: Duration::from_secs(5),
+            recording: crate::vpn::exec_records_tests::recording(0).0,
         };
         let clients = futures::stream::pending::<ClientStream<Source, MemSink>>();
         let refused = serve_exit(setup, Untouched, clients).await.unwrap_err();

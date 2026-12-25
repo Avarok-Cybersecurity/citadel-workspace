@@ -3,7 +3,7 @@
 
 use citadel_sdk::vpn::citadel_vpn::Audience;
 use citadel_sdk::vpn::os::EgressPort;
-use citadel_sdk::vpn::{serve_exit, ClientStream, Ended};
+use citadel_sdk::vpn::{serve_exit, ClientStream, Ended, Recording};
 use futures::Stream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +17,8 @@ use crate::kernel::vpn::tunnel::ports::CitadelEnds;
 
 /// How often the forwarding switches the exit set are checked.
 const FORWARDING_CHECK: Duration = Duration::from_secs(5);
+/// How often the exit looks for a finished day to write its members' lines.
+const RECORDS_CHECK: Duration = Duration::from_secs(60);
 
 type Client = ClientStream<<TapEnds as CitadelEnds>::Source, <TapEnds as CitadelEnds>::Sink>;
 
@@ -30,7 +32,13 @@ pub(super) async fn serve<P: EgressPort>(
     let audience = Audience::Named(accepted.lock().cids());
     let arrivals = taps.lock().arrivals();
     let clients = clients(TapEnds(taps), arrivals, accepted);
-    serve_exit(exit.setup(audience, FORWARDING_CHECK), port, clients).await
+    let recording = Recording::to_log(RECORDS_CHECK);
+    serve_exit(
+        exit.setup(audience, FORWARDING_CHECK, recording),
+        port,
+        clients,
+    )
+    .await
 }
 
 /// Each arriving peer's ends, followed through the pairs a recovery restores. Whether it is in

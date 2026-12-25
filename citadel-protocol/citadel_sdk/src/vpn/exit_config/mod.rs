@@ -69,12 +69,14 @@ impl ExitRole {
     }
 
     /// What [`super::serve_exit`] is started with for `audience`, its forwarding checked every
-    /// `forwarding_check`. Internal destinations are refused as the section's rules say.
+    /// `forwarding_check`, recording as `recording` says. Internal destinations are refused as the
+    /// section's rules say.
     #[cfg(unix)]
     pub fn setup(
         &self,
         audience: Audience,
         forwarding_check: citadel_io::time::Duration,
+        recording: super::Recording,
     ) -> super::ExitSetup {
         super::ExitSetup {
             device: self.device.clone(),
@@ -88,6 +90,7 @@ impl ExitRole {
                 block_internal: self.rules.block_private_destinations,
             },
             forwarding_check,
+            recording,
         }
     }
 }

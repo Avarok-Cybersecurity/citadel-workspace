@@ -78,6 +78,65 @@ fn no_destination_ever_appears_in_what_an_exit_keeps_or_logs() {
     }
     assert_eq!(
         r.day(100)[0].to_string(),
-        "VPN exit day 100: member 7 carried 600 bytes"
+        "VPN exit 1970-04-11: member 7 carried 600 bytes"
     );
+}
+
+#[test]
+fn the_line_names_the_utc_date_and_nothing_else() {
+    let line = |day| {
+        MemberDay {
+            day,
+            member: 7,
+            bytes: 9,
+        }
+        .to_string()
+    };
+    assert_eq!(line(0), "VPN exit 1970-01-01: member 7 carried 9 bytes");
+    assert_eq!(
+        line(11_016),
+        "VPN exit 2000-02-29: member 7 carried 9 bytes"
+    );
+    assert_eq!(
+        line(20_812),
+        "VPN exit 2026-12-25: member 7 carried 9 bytes"
+    );
+}
+
+#[test]
+fn finished_days_are_taken_once_and_today_is_kept() {
+    let mut r = records(2);
+    r.count(7, 10, at(100, 0));
+    r.count(8, 20, at(100, 5));
+    r.count(7, 30, at(101, 0));
+    let taken = r.take_finished(at(101, 9));
+    assert_eq!(
+        taken,
+        vec![
+            MemberDay {
+                day: 100,
+                member: 7,
+                bytes: 10
+            },
+            MemberDay {
+                day: 100,
+                member: 8,
+                bytes: 20
+            },
+        ]
+    );
+    assert!(
+        r.take_finished(at(101, 9)).is_empty(),
+        "a day is written once"
+    );
+    assert_eq!(r.bytes(7, 101), 30, "today is not finished");
+    assert_eq!(
+        r.take_all(),
+        vec![MemberDay {
+            day: 101,
+            member: 7,
+            bytes: 30
+        }]
+    );
+    assert!(r.take_all().is_empty());
 }

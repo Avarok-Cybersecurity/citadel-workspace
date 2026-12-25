@@ -12,9 +12,12 @@ pub mod exit_config;
 mod heal;
 mod link;
 mod read;
+mod records;
 mod revocable;
 mod send;
 
+#[cfg(test)]
+mod exec_records_tests;
 #[cfg(test)]
 mod exec_rejoin_tests;
 #[cfg(test)]
@@ -43,4 +46,5 @@ pub use exit::{serve_exit, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
 pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource, Wants};
 pub use read::{open, read};
+pub use records::{Recording, RecordsPort, WallClock};
 pub use revocable::{Admission, Admitted, ExitClients, Lease, SharedSink};
