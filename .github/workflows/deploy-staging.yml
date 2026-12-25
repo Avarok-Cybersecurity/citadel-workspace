@@ -3,15 +3,18 @@
 # with the same action, build and gates production uses (.github/actions/tenant-worker-deploy),
 # so staging runs what production runs:
 #
-#   - after every successful production Deploy: the commit that run deployed (its title,
-#     "Deploy <sha>", is the one deploy.yml's run-name renders from its input);
+#   - after every successful production Deploy: deploy.yml's last job (staging) dispatches this
+#     with the commit production just deployed and verified. It was a workflow_run trigger, which
+#     never fired: Deploy is itself dispatched, and GitHub starts no workflow_run from a run the
+#     workflow token started (live audit D6, 2026-12-25);
 #   - by hand, any branch or commit, to test it live before it is merged.
 #
 # No agent release, and no Stripe key: staging takes no payments, and deploy.sh --env staging
 # refuses one. Its own concurrency group and environment, so a staging deploy never queues behind,
 # or cancels, a production one. STAGING.md is the runbook.
 name: Deploy staging
-run-name: Deploy staging ${{ inputs.ref || github.event.workflow_run.display_title }}
+# The title scripts/dispatch-workflow.mjs finds Deploy's dispatch by: it renders this line from the input.
+run-name: Deploy staging ${{ inputs.ref }}
 
 on:
   workflow_dispatch:
@@ -20,10 +23,6 @@ on:
         description: 'The branch or commit to deploy to staging.avarok.net.'
         required: true
         type: string
-  workflow_run:
-    workflows: [Deploy]
-    types: [completed]
-    branches: [master]
 
 # One staging deploy at a time, never cancelled halfway (a half-applied D1 migration is the state
 # that would leave staging broken for the next one).
@@ -37,7 +36,6 @@ permissions:
 jobs:
   deploy:
     name: Deploy staging
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     environment: staging
@@ -46,15 +44,9 @@ jobs:
         id: commit
         env:
           DISPATCHED: ${{ inputs.ref }}
-          PRODUCTION_TITLE: ${{ github.event.workflow_run.display_title }}
         run: |
           set -euo pipefail
-          if [ -n "$DISPATCHED" ]; then
-            ref="$DISPATCHED"
-          else
-            ref="${PRODUCTION_TITLE#Deploy }"
-            [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the production run's title '$PRODUCTION_TITLE' names no commit"; exit 1; }
-          fi
+          ref="$DISPATCHED"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "Deploying $ref to staging.avarok.net" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4

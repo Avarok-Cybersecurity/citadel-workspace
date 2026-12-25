@@ -91,8 +91,11 @@ node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0)).verifier
 
 ## Deploying
 
-Automatically: after every successful production "Deploy" run, "Deploy staging" deploys the commit
-that run deployed, with the same action, build and gates (`deploy-staging.yml`). By hand: Actions,
+Automatically: the production "Deploy" run's last job, once production has deployed and verified,
+dispatches "Deploy staging" with the commit it deployed; staging then builds it with the same action,
+build and gates (`deploy-staging.yml`). It is a dispatch, not a `workflow_run` trigger: Deploy is
+itself dispatched, GitHub starts no `workflow_run` from a run the workflow token started, and the
+trigger that stood here never fired (staging stayed on hand deploys until 2026-12-25). By hand: Actions,
 "Deploy staging", Run workflow, with `ref` set to a branch or commit. Or from a machine that has the
 signed first-party apps (`CITADEL_FIRST_PARTY_SIGNED_DIR`, DEPLOY.md):
 

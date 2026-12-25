@@ -9,7 +9,9 @@ One Worker, `citadel-tenant`, serves everything that is not the visitor's own ag
 | `<slug>.work.avarok.net` | that tenant's Durable Object: a WebSocket upgrade reaches its workspace server (from a browser, only when its `Origin` is in `ALLOWED_ORIGINS`; `403` otherwise); anything else is `426` with no content |
 
 `wrangler.toml`'s top level is the production configuration and `deploy.sh --env production`
-deploys exactly it. Staging (`staging.avarok.net`, `[env.staging]`, no billing) is STAGING.md.
+deploys exactly it. Staging (`staging.avarok.net`, `[env.staging]`, no billing) is STAGING.md; the
+production Deploy run's last job starts the staging deploy of the same commit once production has
+deployed and verified (`scripts/lib/staging-workflows.test.mjs` holds that job to it).
 Every step below is the operator's.
 
 ## Before the first deploy (once)
