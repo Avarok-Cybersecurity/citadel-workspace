@@ -33,7 +33,7 @@ test("begin refuses outside the window and before both dry runs were looked at",
   const begin = arm("begin");
   assert.ok(begin.indexOf("in_window ||") < begin.indexOf("snapshot \"$id\" before"));
   assert.match(begin, /dry-run-\$id\.txt" \] \|\| fail/);
-  assert.ok(begin.indexOf("probe || fail") < begin.indexOf("./setup.sh \"$id\" vpn-proof ||"), "probed before anything is installed");
+  assert.ok(begin.indexOf("probe || {") < begin.indexOf("./setup.sh \"$id\" vpn-proof ||"), "probed before anything is installed");
   assert.match(begin, /\.\/setup\.sh "\$id" vpn-proof \|\| \{ teardown; fail/);
 });
 
@@ -103,4 +103,13 @@ test("the wait, run: it ends when the tunnel is up, when its time is up, and whe
   const stopped = awaitTunnel("return 1", (dir) => writeFileSync(join(dir, "stop"), ""));
   assert.equal(stopped.status, 1);
   assert.equal(stopped.asked, "", "nothing is asked of a host once the run is stopped");
+});
+
+test("the relays' secrets reach the probes only through their script, and teardown deletes them however it ends", () => {
+  assert.match(body("probe"), /\.\/vpn-proof-secrets\.sh probe "\$\{VPN_PROOF_SECRETS:\?/);
+  assert.doesNotMatch(source, /TURN_SECRET/);
+  const t = body("teardown");
+  const [last, gone, verdict] = ["probe || failed=1", 'vpn-proof-secrets.sh delete "$VPN_PROOF_SECRETS" || failed=1', 'if [ "$failed" = 1 ]'].map((x) => t.indexOf(x));
+  assert.ok(last > 0 && last < gone && gone < verdict, "after the last probe, before the verdict, on either path");
+  assert.match(arm("begin"), /probe \|\| \{ \.\/vpn-proof-secrets\.sh delete/, "called off before anything was installed");
 });
