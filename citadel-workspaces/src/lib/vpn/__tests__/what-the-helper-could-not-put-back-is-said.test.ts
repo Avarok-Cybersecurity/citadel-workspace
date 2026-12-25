@@ -11,7 +11,7 @@ import { failureSentence } from '../copy';
 import { greetingVpn } from '../greeting';
 import { holdWords } from '../duration';
 
-const input = (over: Partial<AvailabilityInput> = {}): AvailabilityInput => ({ support: 'Ready', offeredCount: 2, workspace: 'Tidewater Labs', managesNetwork: false, refusal: null, ...over });
+const input = (over: Partial<AvailabilityInput> = {}): AvailabilityInput => ({ support: 'Ready', offeredCount: 2, serverVpn: 'known', hosted: false, workspace: 'Tidewater Labs', managesNetwork: false, refusal: null, ...over });
 const STUCK: readonly VpnStuck[] = ['Device', 'Route', 'Dns', 'Rules', 'Journal', 'Tool'];
 
 describe('what the helper could not put back', () => {

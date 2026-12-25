@@ -17,6 +17,8 @@ import { failureSentence, VPN_COPY } from '@/lib/vpn/copy';
 import { agreeAction, consentDue, consentsGiven, serversToAnnounce, withdrawAction, type ConsentSubject } from '@/lib/vpn/consent';
 import { serverLabel } from '@/lib/vpn/state';
 import { SETTING_BLOCK } from '../setting-row';
+import type { VpnPolicyApi } from '@/lib/vpn/advertise-port';
+import { useServerVpn, type ServerVpnHeld } from './use-server-vpn';
 import { useVpn, type VpnFailed, type VpnHeld } from './use-vpn';
 import { VpnSwitchRow } from './VpnSwitchRow';
 import { VpnServerSelect } from './VpnServerSelect';
@@ -33,11 +35,15 @@ export interface VpnPanelProps {
   workspace: string;
   /** Holds ManageNetwork: told where to add a server when none is offered. */
   managesNetwork: boolean;
+  /** The workspace server's own answers about VPN; null until the session is known. */
+  policyApi: VpnPolicyApi | null;
+  /** Hosted by Citadel; null while the address is not known. */
+  hosted: boolean | null;
   /** The session's network graph (lib/network-path/session-network.ts); null until the agent sent one. */
   graph: TopologyGraph | null;
 }
 
-export function VpnPanel({ resolveCid, workspace, managesNetwork, graph }: VpnPanelProps): JSX.Element | null {
+export function VpnPanel({ resolveCid, workspace, managesNetwork, policyApi, hosted, graph }: VpnPanelProps): JSX.Element | null {
   // A refusal is said in the row as what to do; only a request that never got an answer is a toast,
   // whose retry sends the same request again.
   const onFailed: VpnFailed = useCallback((reason, message, retry): void => {
@@ -45,6 +51,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, graph }: VpnPa
     recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { retry(); } }), { title: VPN_COPY.failed, description: message ?? undefined });
   }, []);
   const held: VpnHeld = useVpn(resolveCid, onFailed);
+  const serverVpn: ServerVpnHeld = useServerVpn(policyApi);
   const serverSelect: React.RefObject<HTMLSelectElement> = useRef<HTMLSelectElement>(null);
   const [asking, setAsking] = useState<{ subject: ConsentSubject; next: VpnSettings } | null>(null);
 
@@ -68,7 +75,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, graph }: VpnPa
   };
   return (
     <div className="min-w-0" data-testid="vpn-panel">
-      <VpnSwitchRow view={view} held={held} workspace={workspace} managesNetwork={managesNetwork} graph={graph}
+      <VpnSwitchRow view={view} held={held} workspace={workspace} managesNetwork={managesNetwork} serverVpn={serverVpn} hosted={hosted} graph={graph}
         onEnabled={(enabled: boolean): void => set({ enabled })} onChooseAnother={(): void => serverSelect.current?.focus()}
         onAct={(action): void => held.act(action, null)} />
       <VpnNewServerNotice servers={serversToAnnounce(view)} busy={held.saving} onAllow={(cid: bigint): void => held.act({ AcknowledgeNewServer: { cid } }, null)} />

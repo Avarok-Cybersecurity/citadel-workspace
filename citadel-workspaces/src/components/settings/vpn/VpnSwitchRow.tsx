@@ -20,13 +20,17 @@ import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from
 import { agentActionFor, describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
 import { relayName } from '@/lib/vpn/path';
 import { SETTING_BLOCK } from '../setting-row';
+import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
 import type { VpnHeld } from './use-vpn';
+import type { ServerVpnHeld } from './use-server-vpn';
 
 interface Props {
   view: VpnView;
   held: VpnHeld;
   workspace: string;
   managesNetwork: boolean;
+  serverVpn: ServerVpnHeld;
+  hosted: boolean | null;
   graph: TopologyGraph | null;
   onEnabled: (enabled: boolean) => void;
   onChooseAnother: () => void;
@@ -56,13 +60,14 @@ function useNow(ticking: boolean): number {
 type HelperAction = Extract<BlockedAction, 'allow' | 'update' | 'retry-helper'>;
 const HELPER_LABEL: Readonly<Record<HelperAction, string>> = { allow: BLOCKED_COPY.allow, update: BLOCKED_COPY.update, 'retry-helper': BLOCKED_COPY.retryHelper };
 
-function BlockedLine({ blocked, busy, onAct }: { blocked: Blocked; busy: boolean; onAct: (action: VpnAction) => void }): JSX.Element {
+function BlockedLine({ blocked, busy, onAct, onAskAgain }: { blocked: Blocked; busy: boolean; onAct: (action: VpnAction) => void; onAskAgain: () => void }): JSX.Element {
   return (
     <div className="space-y-[2px]" data-testid="vpn-blocked">
       <p className="text-xs text-muted-foreground">{blocked.sentence}</p>
       {blocked.more !== null && <p className="text-xs text-muted-foreground">{blocked.more}</p>}
       {blocked.action === 'get-app' && <AgentDownloadLink>{BLOCKED_COPY.noDeviceAction}</AgentDownloadLink>}
       {blocked.action === 'open-network' && <Link className={LINK} to={settingsPath('network', true)}>{BLOCKED_COPY.openNetwork}</Link>}
+      {blocked.action === 'ask-again' && <Button type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" onClick={onAskAgain}>{BLOCKED_COPY.askAgain}</Button>}
       {blocked.action !== null && blocked.action in HELPER_LABEL && (
         <Button type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" disabled={busy} onClick={(): void => onAct('PrepareHelper')}>
           {HELPER_LABEL[blocked.action as HelperAction]}
@@ -77,12 +82,14 @@ const ACTION_LABEL: Readonly<Record<StateAction, string>> = {
   pause: ACTION_COPY.pause, resume: ACTION_COPY.resume, continue: ACTION_COPY.continue, 'open-system-settings': ACTION_COPY.openSystemSettings,
 };
 
-export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onEnabled, onChooseAnother, onAct }: Props): JSX.Element {
+export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn, hosted, graph, onEnabled, onChooseAnother, onAct }: Props): JSX.Element {
   const { state } = view.status;
   const counting: boolean = typeof state === 'object' && ('Reconnecting' in state || 'Paused' in state);
   const nowMs: number = useNow(counting);
-  const line: StateLine = describeState(view.status, view.offered, { workspace, nowMs, receivedAtMs: held.receivedAtMs });
-  const blocked: Blocked | null = whyBlocked({ support: view.support, offeredCount: view.offered.length, workspace, managesNetwork, refusal: held.refusal });
+  const line: StateLine = describeState(view.status, view.offered, {
+    workspace, nowMs, receivedAtMs: held.receivedAtMs, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
+  });
+  const blocked: Blocked | null = whyBlocked({ support: view.support, offeredCount: view.offered.length, serverVpn: serverVpn.server, hosted, workspace, managesNetwork, refusal: held.refusal });
   const refusal: string | null = held.refusal !== null && blocked === null ? failureSentence(held.refusal, workspace) : null;
   const on: boolean = view.settings.enabled;
   const server: string = serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer;
@@ -105,10 +112,10 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, graph, onE
           <p className="text-xs text-muted-foreground">{VPN_COPY.what(server)}</p>
           {line.sentence !== null && <p className="text-sm text-foreground" data-testid="vpn-sentence">{line.sentence}</p>}
           {held.pathNote !== null && <p className="text-xs text-muted-foreground" data-testid="vpn-path-note">{relayName(graph, held.pathNote.relay)}</p>}
-          {blocked !== null && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} />}
+          {blocked !== null && blocked.sentence !== line.sentence && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} onAskAgain={serverVpn.askAgain} />}
           {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}
         </div>
-        <Switch id="vpn-switch" checked={on} disabled={blocked !== null || held.saving} onCheckedChange={onEnabled} />
+        <Switch id="vpn-switch" checked={on} disabled={(blocked !== null && !on) || held.saving} onCheckedChange={onEnabled} />
       </div>
       {line.actions.length > 0 && (
         <div className="flex flex-wrap gap-[8px]">

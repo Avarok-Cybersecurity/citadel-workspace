@@ -8,13 +8,17 @@ import { describe, expect, it } from 'vitest';
 import type { VpnAdvertisePolicy } from 'citadel-workspace-client-ts';
 import { eventEmitter } from '@/lib/event-emitter';
 import { movedBy, withAdvertised } from '../advertise';
-import { VpnPolicyRefusedError, vpnPolicyPort, type VpnPolicyAnswer, type VpnWireRequest } from '../advertise-port';
+import { VpnPolicyRefusedError, VpnUnknownToServerError, vpnPolicyPort, type VpnPolicyAnswer, type VpnWireRequest } from '../advertise-port';
 
 const CID: bigint = 14741090851496596846n;
 const POLICY: string = '{"Response":{"WorkspaceVpn":{"Policy":{"policy":{"advertised":[9001],"allow_citadel_relays":false},'
   + '"candidates":[{"cid":9001,"label":"Frankfurt","operator":"ops","region":"Germany","records":"Counts","online":true},'
   + '{"cid":9002,"label":"Lisbon","operator":"ops","region":null,"records":{"Connections":{"days":7}},"online":false}],"hosted":false,"own_turn":true}}}}';
 const REFUSED: string = '{"Response":{"WorkspaceVpn":{"Refused":{"refusal":"Permission","reason":"Only admins can change this."}}}}';
+
+/** What a server from before VPN answers any WorkspaceVpn request, whoever asks (its frame decoder). */
+const olderServer = (variant: string): string =>
+  JSON.stringify({ Response: { Error: `Invalid command. Failed serde_json deserialization: unknown variant \`${variant}\`, expected one of \`GetWorkspace\`, \`ListNodes\` at line 1 column 26` } });
 
 const envelope = (cid: bigint, body: string): Record<string, unknown> =>
   ({ MessageNotification: { cid, peer_cid: 0n, request_id: 'server-side-id', message: new TextEncoder().encode(body) } });
@@ -46,6 +50,16 @@ describe("the admins' VPN policy port", () => {
     expect(sent).toEqual([{ WorkspaceVpn: { SetPolicy: { policy } } }]);
     expect(failed).toBeInstanceOf(VpnPolicyRefusedError);
     expect((failed as VpnPolicyRefusedError).refusal).toBe('Permission');
+  });
+
+  it("a server from before VPN is told apart at once, by its error naming this request on this session", async () => {
+    const failed: unknown = await port((): Array<[bigint, string]> => [[CID, olderServer('WorkspaceVpn')]], []).read().catch((e: unknown): unknown => e);
+    expect(failed).toBeInstanceOf(VpnUnknownToServerError);
+  });
+
+  it("another request's error, or another session's, is not this request's answer", async () => {
+    const played: Array<[bigint, string]> = [[CID, olderServer('ClaimNewFeatures')], [5n, olderServer('WorkspaceVpn')], [CID, POLICY]];
+    expect((await port((): Array<[bigint, string]> => played, []).read()).candidates).toHaveLength(2);
   });
 });
 

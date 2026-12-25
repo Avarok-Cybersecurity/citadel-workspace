@@ -5,6 +5,7 @@
  * (lib/vpn/advertise-wire.ts). The I/O half; NetworkSettings draws.
  */
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useWorkspaceIsHosted } from '@/hooks/use-workspace-is-hosted';
 import { connectionManager } from '@/lib/connection/service';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
@@ -20,7 +21,7 @@ import type { VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { NetworkSettings } from './NetworkSettings';
 
 // Loaded by import(), and only in a build with VPN: a build without it holds none of its words.
-const VpnServers: ComponentType<{ api: VpnPolicyApi }> | null = __VPN__
+const VpnServers: ComponentType<{ api: VpnPolicyApi; hosted: boolean | null }> | null = __VPN__
   ? lazy(() => import('./VpnServersCard').then((m) => ({ default: m.VpnServersCard }))) : null;
 
 function useSessionCid(): bigint | null {
@@ -54,11 +55,12 @@ export function NetworkSection(): JSX.Element {
   const cid: bigint | null = useSessionCid();
   const api: TurnServersApi | null = useMemo((): TurnServersApi | null => (cid === null ? null : workspaceTurnServersApi(cid)), [cid]);
   const vpn: VpnPolicyApi | null = useMemo((): VpnPolicyApi | null => (!__VPN__ || cid === null ? null : workspaceVpnPolicyApi(cid)), [cid]);
+  const hosted: boolean | null = useWorkspaceIsHosted();
   const lookup: RelayLookup | null = useRelayLookup(cid);
   return (
     <div className="grid gap-[16px]">
       <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} />
-      {vpn !== null && VpnServers !== null && <Suspense fallback={null}><VpnServers api={vpn} /></Suspense>}
+      {vpn !== null && VpnServers !== null && <Suspense fallback={null}><VpnServers api={vpn} hosted={hosted} /></Suspense>}
     </div>
   );
 }

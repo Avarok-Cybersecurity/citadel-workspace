@@ -5,10 +5,10 @@
  * VpnPolicyApi port (its wire is the-vpn-policy-port-hears-only-its-sessions-answer.test.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { VpnAdvertisePolicy, VpnServerCandidate } from 'citadel-workspace-client-ts';
-import { VpnPolicyRefusedError, type VpnPolicyAnswer, type VpnPolicyApi } from '@/lib/vpn/advertise-port';
+import { VpnPolicyRefusedError, VpnUnknownToServerError, type VpnPolicyAnswer, type VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { VpnServersCard } from '../VpnServersCard';
 
 const FRANKFURT: VpnServerCandidate = { cid: 9001n, label: 'Frankfurt', operator: 'ops@tidewater', region: 'Germany', records: 'Counts', online: true };
@@ -23,7 +23,7 @@ function fakeServer(start: VpnPolicyAnswer): { api: VpnPolicyApi; saved: VpnAdve
   } };
 }
 
-const show = (api: VpnPolicyApi): void => { render(<MemoryRouter><VpnServersCard api={api} /></MemoryRouter>); };
+const show = (api: VpnPolicyApi, hosted: boolean | null = false): void => { render(<MemoryRouter><VpnServersCard api={api} hosted={hosted} /></MemoryRouter>); };
 
 describe('the VPN servers card', () => {
   it('lists each candidate and advertises one through a whole-policy save', async () => {
@@ -97,11 +97,24 @@ describe('the VPN servers card', () => {
       save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
     };
     show(api);
-    expect(await screen.findByTestId('vpn-advertise-not-built')).toHaveTextContent("VPN is not available on this workspace's server yet.");
+    expect(await screen.findByTestId('vpn-advertise-no-vpn')).toHaveTextContent("VPN is not available on this workspace's server yet.");
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByText(/Add a server you run|No VPN servers have joined|Roles/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('built without vpn')).toBeNull();
+  });
+
+  it("a server older than VPN names the update on a self-hosted workspace, and does not on a hosted one", async () => {
+    const older: VpnPolicyApi = {
+      read: async (): Promise<VpnPolicyAnswer> => { throw new VpnUnknownToServerError('unknown variant `WorkspaceVpn`'); },
+      save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
+    };
+    show(older);
+    expect((await screen.findByTestId('vpn-advertise-no-vpn')).textContent).toBe("This workspace's server doesn't allow VPN. Update the workspace server to use it.");
+    cleanup();
+    show(older, true);
+    expect((await screen.findByTestId('vpn-advertise-no-vpn')).textContent).toBe("VPN isn't available on this workspace yet.");
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('any other refusal is still a readable failure with Try again', async () => {
@@ -111,6 +124,6 @@ describe('the VPN servers card', () => {
     };
     show(api);
     expect(await screen.findByText(/the store failed/)).toBeInTheDocument();
-    expect(screen.queryByTestId('vpn-advertise-not-built')).toBeNull();
+    expect(screen.queryByTestId('vpn-advertise-no-vpn')).toBeNull();
   });
 });

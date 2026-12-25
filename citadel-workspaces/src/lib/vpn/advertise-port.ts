@@ -18,6 +18,12 @@ export class VpnPolicyRefusedError extends Error {
   constructor(readonly refusal: WorkspaceVpnRefusal, reason: string) { super(reason); this.name = 'VpnPolicyRefusedError'; }
 }
 
+/** A server from before VPN cannot read the request: its frame decoder names the variant, whoever asked. */
+export class VpnUnknownToServerError extends Error {
+  constructor(said: string) { super(said); this.name = 'VpnUnknownToServerError'; }
+}
+const UNKNOWN_REQUEST: RegExp = /unknown variant `WorkspaceVpn`/;
+
 export interface VpnPolicyApi {
   read: () => Promise<VpnPolicyAnswer>;
   save: (policy: VpnAdvertisePolicy) => Promise<VpnPolicyAnswer>;
@@ -43,6 +49,12 @@ export function readVpnPolicyAnswer(response: WorkspaceProtocolResponse | null):
   return null;
 }
 
+/** What an older server said of the request, or null for any other response: its error names no session's request but this one. */
+function unknownToServer(response: WorkspaceProtocolResponse | null): string | null {
+  if (response === null || typeof response !== 'object' || !('Error' in response)) return null;
+  return typeof response.Error === 'string' && UNKNOWN_REQUEST.test(response.Error) ? response.Error : null;
+}
+
 function ask(cid: bigint, deps: VpnPolicyPortDeps, request: WorkspaceVpnRequest): Promise<VpnPolicyAnswer> {
   return new Promise<VpnPolicyAnswer>((resolve: (a: VpnPolicyAnswer) => void, reject: (e: Error) => void): void => {
     const cleanup = (): void => {
@@ -52,7 +64,14 @@ function ask(cid: bigint, deps: VpnPolicyPortDeps, request: WorkspaceVpnRequest)
     };
     const onMessage = (raw: unknown): void => {
       if (envelopeCid(raw) !== cid) return;
-      const answer: WorkspaceVpnResponse | null = readVpnPolicyAnswer(extractWorkspaceResponse(raw));
+      const response: WorkspaceProtocolResponse | null = extractWorkspaceResponse(raw);
+      const older: string | null = unknownToServer(response);
+      if (older !== null) {
+        cleanup();
+        reject(new VpnUnknownToServerError(older));
+        return;
+      }
+      const answer: WorkspaceVpnResponse | null = readVpnPolicyAnswer(response);
       if (answer === null) return;
       cleanup();
       if ('Policy' in answer) resolve(answer.Policy); else reject(new VpnPolicyRefusedError(answer.Refused.refusal, answer.Refused.reason));
