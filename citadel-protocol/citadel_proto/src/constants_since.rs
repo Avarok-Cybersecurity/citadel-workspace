@@ -196,6 +196,11 @@ pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
 /// server, agent and SDK together, when the lead bumps `PATCH_VERSION`.
 pub const C2S_NEGOTIATION_SINCE: (u8, u8, u8) = (0, 12, 19);
 
+/// A server's connect SUCCESS carries the listener addresses it advertises
+/// (`ServerMiscSettings::advertised_listeners`): sent only to a client at this release or later,
+/// and read only from a server at it, so neither end sees a field it was not built for.
+pub const LISTENER_ADVERT_SINCE: (u8, u8, u8) = (0, 12, 20);
+
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {

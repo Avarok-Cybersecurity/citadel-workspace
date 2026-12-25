@@ -18,6 +18,7 @@ mod group_limits;
 mod group_order;
 mod link_estimator;
 mod link_rank;
+mod listener_advert;
 mod nat_class;
 mod offer_strength;
 mod path_decision;
@@ -53,6 +54,7 @@ pub use group_order::{
 };
 pub use link_estimator::{LinkEstimator, LinkSample, PathMeasurement};
 pub use link_rank::{hop_rank, HopCost, LOSS_WEIGHT_MS};
+pub use listener_advert::{AdvertisedListeners, ListenerAdvertError, MAX_ADVERTISED_LISTENERS};
 pub use nat_class::{IpTranslationClass, NatClass, PortTranslationClass};
 pub use offer_strength::{falls_short_of, stronger_offer};
 pub use path_decision::{

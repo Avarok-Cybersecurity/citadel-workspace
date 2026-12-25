@@ -153,8 +153,10 @@ impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
             return Ok(());
         }
         let mut done = Some(done);
+        let to = super::swap::stream_peer::<T>(&stream);
         let moved = self.client_moves_to(stream, &b, confirm, &mut done).await;
         if moved.is_ok() {
+            self.session.link.path().ran_on(to);
             if let Some(held) = self.session.link.resume().as_mut() {
                 held.advance(b.epoch + 1, next);
             }
