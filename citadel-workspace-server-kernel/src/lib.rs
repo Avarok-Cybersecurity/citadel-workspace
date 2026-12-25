@@ -161,6 +161,10 @@ pub mod config {
         /// and which. Required by the native server, with no default; refused by a hosted one.
         /// See `crate::listener_advert`.
         pub advertise: Option<crate::listener_advert::AdvertiseConfig>,
+        /// `[vpn_exit]`: this server as a VPN exit to members who hold Use VPN
+        /// (`kernel::workspace_vpn::exit_config`). Off without it; refused by a build without VPN
+        /// and by a hosted server.
+        pub vpn_exit: Option<toml::Table>,
     }
 
     /// What server egress must know about the deployment it runs in: the host its pages are
@@ -968,6 +972,9 @@ pub async fn run_server_on<T: PlatformOps>(
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
+    // A hosted server is never a VPN exit: a `[vpn_exit]` in its config is refused.
+    let _ = kernel::workspace_vpn::exit_config::resolve(config.vpn_exit.as_ref(), true)
+        .map_err(NetworkError::msg)?;
 
     let node_type =
         NodeType::server(bind_address).map_err(|e| NetworkError::generic(e.to_string()))?;
@@ -1206,6 +1213,11 @@ pub async fn run_server_with_site_verify(
 
     #[cfg(feature = "vpn")]
     kernel.set_vpn_policy(builder.vpn_policy());
+    let vpn_exit = kernel::workspace_vpn::exit_config::resolve(config.vpn_exit.as_ref(), false)
+        .map_err(NetworkError::msg)?;
+    if let Some(role) = vpn_exit {
+        kernel::workspace_vpn::exit_config::start(&kernel, role).map_err(NetworkError::msg)?;
+    }
 
     // Build and await server execution
     builder
@@ -1352,6 +1364,7 @@ mod server_config_debug_tests {
             wake: None,
             web: None,
             advertise: None,
+            vpn_exit: None,
         }
     }
 

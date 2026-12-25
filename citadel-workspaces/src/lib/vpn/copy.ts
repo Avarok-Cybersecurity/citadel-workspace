@@ -108,6 +108,7 @@ export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspac
 /** Why a tunnel that is retrying waits, beyond a lost connection (VpnState::Reconnecting.because). */
 export const RETRY_COPY: Readonly<Record<VpnRetryReason, (server: string) => string>> = {
   RelayMayNotCarry: (server: string): string => `The relay that reaches ${server} right now cannot carry VPN.`,
+  CouldNotCheck: (server: string): string => `${server} could not check your access right now.`,
   VolunteerNotRelaying: (server: string): string => `The member relaying to ${server} has turned VPN relay off.`,
 };
 

@@ -7,6 +7,9 @@
 pub mod advertise;
 #[cfg(feature = "vpn")]
 pub mod exit;
+pub mod exit_config;
+#[cfg(test)]
+mod exit_config_tests;
 #[cfg(feature = "vpn")]
 pub mod issuer;
 #[cfg(feature = "vpn")]

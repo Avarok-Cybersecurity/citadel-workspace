@@ -1,8 +1,10 @@
 //! `exec` (docs/plans/vpn/02-pipelines.md §2.1): an exit. Each client's frames are answered
 //! (`opening`), reassembled, admitted and counted before they reach the egress; each response is
-//! mapped to its client, counted and split to that client's live budget.
+//! mapped to its client, counted and split to that client's live budget. What the meter passed
+//! is recorded per member per day ([`super::records`]).
 
 use super::link::Budget;
+use super::records::{Kept, Recording};
 use super::send::{send_frame, send_packet};
 use super::Ended;
 use bytes::BytesMut;
@@ -47,7 +49,12 @@ type Arrival = (u64, u64, Option<io::Result<Packet>>);
 
 /// Runs the exit until the egress ends. A client whose stream ends, or whose sink fails, is
 /// dropped alone; the clients stream ending only stops new clients.
-pub async fn exec<C, S, K, V>(mut clients: C, serve: V, policy: ExecPolicy) -> Ended
+pub async fn exec<C, S, K, V>(
+    mut clients: C,
+    serve: V,
+    policy: ExecPolicy,
+    recording: Recording,
+) -> Ended
 where
     C: futures::Stream<Item = ClientStream<S, K>> + Unpin,
     S: PacketSource + 'static,
@@ -63,8 +70,11 @@ where
     let mut arrivals: SelectAll<BoxStream<'static, Arrival>> = SelectAll::new();
     let mut joining = true;
     let mut joins: u64 = 0;
+    let mut writing = citadel_io::time::interval(recording.every);
+    let mut kept = Kept::new(recording);
     loop {
         citadel_io::tokio::select! {
+            _ = writing.tick() => kept.write_finished(),
             client = clients.next(), if joining => match client {
                 None => joining = false,
                 Some(c) => {
@@ -100,6 +110,7 @@ where
                         if meter.count(cid, packet.len(), now()) != Counted::Pass {
                             continue;
                         }
+                        kept.count(cid, packet.len());
                         match requests.send(Packet(BytesMut::from(&packet[..]))).await {
                             Ok(()) => Ok(()),
                             Err(err) => return Ended::Io(err),
@@ -123,6 +134,7 @@ where
                 if meter.count(cid, packet.0.len(), now()) != Counted::Pass {
                     continue;
                 }
+                kept.count(cid, packet.0.len());
                 if send_packet(&mut client.sink, packet, &mut client.next_id).await.is_err() {
                     let _ = live.remove(&cid);
                 }

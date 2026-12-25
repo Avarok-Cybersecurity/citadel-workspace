@@ -1,4 +1,5 @@
 use super::*;
+use citadel_internal_service_types::vpn::VpnRetryReason;
 use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
 use std::net::Ipv4Addr;
 
@@ -107,11 +108,16 @@ fn an_exit_that_could_not_check_is_asked_again() {
         Ending::Closed(CloseReason::CouldNotCheck),
     ] {
         let mut t = connected(true);
+        let ms = REOPEN_DELAYS_MS[0];
+        assert_eq!(t.on(Event::Ended(ending)), vec![Command::RetryIn { ms }]);
         assert_eq!(
-            t.on(Event::Ended(ending)),
-            vec![Command::RetryIn {
-                ms: REOPEN_DELAYS_MS[0]
-            }]
+            t.state(),
+            VpnState::Reconnecting {
+                attempt: 1,
+                next_try_ms: ms,
+                because: Some(VpnRetryReason::CouldNotCheck),
+            },
+            "the wait says the server could not check"
         );
     }
 }

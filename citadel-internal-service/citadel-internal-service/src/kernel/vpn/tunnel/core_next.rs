@@ -74,11 +74,13 @@ impl Tunnel {
                 commands.insert(0, Command::Hold);
                 (next, commands)
             }
+            Ending::Lost => self.retry(server, attempt, None),
             // A member's exit could not ask its workspace server: no answer is not a no, so it
-            // is asked again like a lost connection.
-            Ending::Lost
-            | Ending::Refused(RefuseReason::CouldNotCheck)
-            | Ending::Closed(CloseReason::CouldNotCheck) => self.retry(server, attempt, None),
+            // is asked again like a lost connection, and the wait says why.
+            Ending::Refused(RefuseReason::CouldNotCheck)
+            | Ending::Closed(CloseReason::CouldNotCheck) => {
+                self.retry(server, attempt, Some(VpnRetryReason::CouldNotCheck))
+            }
             Ending::Retry(why) => self.retry(server, attempt, Some(why)),
         }
     }

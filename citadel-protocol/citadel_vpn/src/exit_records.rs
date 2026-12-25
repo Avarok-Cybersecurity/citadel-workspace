@@ -22,9 +22,30 @@ impl fmt::Display for MemberDay {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "VPN exit day {}: member {} carried {} bytes",
-            self.day, self.member, self.bytes
+            "VPN exit {}: member {} carried {} bytes",
+            Date(self.day),
+            self.member,
+            self.bytes
         )
+    }
+}
+
+/// A count of days since the Unix epoch, written as its UTC date.
+struct Date(u64);
+
+impl fmt::Display for Date {
+    /// The proleptic Gregorian date of a day count, by whole 400-year eras.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let z = self.0 + 719_468;
+        let era = z / 146_097;
+        let doe = z % 146_097;
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = yoe + era * 400 + u64::from(month <= 2);
+        write!(f, "{year:04}-{month:02}-{day:02}")
     }
 }
 
@@ -55,6 +76,25 @@ impl ExitRecords {
     /// `member`'s bytes on `day`.
     pub fn bytes(&self, member: u64, day: u64) -> u64 {
         self.bytes.get(&(day, member)).copied().unwrap_or(0)
+    }
+
+    /// Takes every day before the one `now` falls in, by day and member: each is taken once.
+    pub fn take_finished(&mut self, now: Duration) -> Vec<MemberDay> {
+        let today = now.as_secs() / SECS_PER_DAY;
+        let kept = self.bytes.split_off(&(today, 0));
+        Self::lines(std::mem::replace(&mut self.bytes, kept))
+    }
+
+    /// Takes every day still held, today's unfinished one included.
+    pub fn take_all(&mut self) -> Vec<MemberDay> {
+        Self::lines(std::mem::take(&mut self.bytes))
+    }
+
+    fn lines(bytes: BTreeMap<(u64, u64), u64>) -> Vec<MemberDay> {
+        bytes
+            .into_iter()
+            .map(|((day, member), bytes)| MemberDay { day, member, bytes })
+            .collect()
     }
 
     /// Every member's bytes on `day`, by member.

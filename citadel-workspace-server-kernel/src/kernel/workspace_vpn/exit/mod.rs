@@ -18,6 +18,10 @@ use std::sync::Arc;
 
 mod link;
 pub use link::{connected, ExitLink};
+#[cfg(target_os = "linux")]
+mod start;
+#[cfg(target_os = "linux")]
+pub use start::start;
 
 /// A member's VPN source, as the exit holds it.
 pub type ExitSource = Box<dyn PacketSource>;
@@ -49,6 +53,12 @@ impl ServerExit {
 
     fn serving(&self) -> Option<UnboundedSender<ExitClient>> {
         self.serving.lock().clone()
+    }
+
+    /// Stops serving: members who connect from now on are not offered the exit.
+    pub fn stop(&self) {
+        *self.serving.lock() = None;
+        *self.offer.lock() = None;
     }
 
     /// Starts serving as `offer`: members who connect from now on join, and the clients the

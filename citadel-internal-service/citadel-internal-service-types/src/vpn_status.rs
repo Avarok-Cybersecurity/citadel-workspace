@@ -32,6 +32,8 @@ pub enum VpnRetryReason {
     /// The relay that reaches the server right now may not carry VPN traffic; the route is being
     /// made again.
     RelayMayNotCarry,
+    /// The exit could not ask its workspace server whether this account may use it; asked again.
+    CouldNotCheck,
     /// The member relaying to the server has turned VPN relay off; it waits for them to turn it
     /// on, or for a route that carries VPN.
     VolunteerNotRelaying,

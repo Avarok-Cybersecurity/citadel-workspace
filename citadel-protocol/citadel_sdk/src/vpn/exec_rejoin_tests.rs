@@ -19,7 +19,12 @@ async fn the_first_streams_end_leaves_the_client_that_replaced_it_served() {
         offer: offer(),
         block_internal: true,
     };
-    let _exit = tokio::spawn(exec(clients, Egress(requests, responses), policy));
+    let _exit = tokio::spawn(exec(
+        clients,
+        Egress(requests, responses),
+        policy,
+        super::exec_records_tests::recording(0).0,
+    ));
 
     let (first_in, first_source) = source();
     let (first_sink, _first_heard) = sink(1200);
