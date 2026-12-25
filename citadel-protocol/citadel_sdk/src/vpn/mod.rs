@@ -15,6 +15,8 @@ mod read;
 mod send;
 
 #[cfg(test)]
+mod exec_rejoin_tests;
+#[cfg(test)]
 mod exec_tests;
 #[cfg(test)]
 mod heal_tests;
