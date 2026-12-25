@@ -22,22 +22,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-/// Where this end's VPN frames leave: its leg to the volunteer.
-pub(crate) trait VpnOutlet: Send + Sync + std::fmt::Debug {
-    fn send(&self, frame: Bytes) -> std::io::Result<()>;
-    /// Bytes the leg holds unsent now, and the most it holds; `None` while there is no leg.
-    fn backlog(&self) -> Option<(usize, usize)>;
-}
-
-/// This end of a volunteer route's VPN channel.
-pub(crate) struct VpnChannelEnd {
-    pub(crate) tid: u32,
-    pub(crate) outlet: Arc<dyn VpnOutlet>,
-    /// The VPN channel's frames as they arrive, their header removed.
-    pub(crate) inbound: mpsc::Receiver<Bytes>,
-    /// The route's agreed inner MTU: no larger VPN packet leaves.
-    pub(crate) mtu: usize,
-}
+// The VPN channel itself is compiled only with the `vpn` feature (docs/plans/vpn/09-build-flag.md
+// §9.1); without it a route has none, and every VPN packet is dropped and counted.
+#[cfg(feature = "vpn")]
+#[path = "volunteer_channel.rs"]
+mod channel;
+#[cfg(not(feature = "vpn"))]
+#[path = "volunteer_channel_off.rs"]
+mod channel;
+pub(crate) use channel::VpnChannelEnd;
+#[cfg(feature = "vpn")]
+pub(crate) use channel::VpnOutlet;
 
 /// What this end dropped of a volunteer route's VPN traffic, by reason.
 #[derive(Debug, Default)]
@@ -82,11 +77,8 @@ impl DatagramCitadelSocket for VolunteerDatagrams {
     fn into_split(self) -> (Self::Sender, Self::Receiver) {
         let addr = self.quic.peer_addr().receive_address;
         let (quic_tx, quic_rx) = self.quic.into_split();
-        let (out, inbound) = match self.vpn {
-            Some(end) => {
-                let out = VpnOut::new(end.tid, end.outlet, end.mtu);
-                (Some(out), Some(end.inbound))
-            }
+        let (out, inbound) = match self.vpn.map(VpnChannelEnd::split) {
+            Some((out, inbound)) => (Some(out), Some(inbound)),
             None => (None, None),
         };
         let sink = VolunteerDatagramSink::new(quic_tx, out, self.drops.clone());
@@ -122,7 +114,6 @@ impl DatagramCitadelSocket for VolunteerDatagrams {
 #[path = "volunteer_sink.rs"]
 mod sink;
 pub use sink::VolunteerDatagramSink;
-use sink::VpnOut;
 
 pub struct VolunteerDatagramStream {
     quic: QuicUdpRecvHalf,
@@ -186,3 +177,7 @@ impl Stream for VolunteerDatagramStream {
 #[cfg(test)]
 #[path = "volunteer_tests.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "vpn"))]
+#[path = "volunteer_channel_tests.rs"]
+mod channel_tests;

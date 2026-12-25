@@ -22,7 +22,6 @@ use crate::proto::misc::native_connect::{p2p_connect_over_tunnel, p2p_listener_o
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pRoute;
-use crate::proto::peer::p2p_volunteer_vpn::VolunteerVpn;
 use crate::proto::peer::quic_binding::{QuicBinding, TransportBinding};
 use crate::proto::peer::volunteer::hub_tunnels::TunnelNotice;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;
@@ -114,7 +113,7 @@ async fn hold_and_measure<R: Ratchet, T: PlatformOps>(
         if !ctx.volunteer_route.holds(epoch) {
             return;
         }
-        held_carries_vpn(ctx, hub, notice.forwarder, channel);
+        ctx.cell.record_held_vpn(hub, notice.forwarder, channel);
         let lost = conn.close_reason().is_some() || !slot.observe(epoch, |at| reading(&conn, at));
         if lost || faulty(ctx, hub, notice.forwarder, avoided) {
             ctx.volunteer_route.drop_epoch(epoch);
@@ -164,7 +163,8 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
     if bound.await.ok()? != TransportBinding::Bound {
         return None;
     }
-    held_carries_vpn(ctx, hub, agreed.forwarder, volunteer.has_channel());
+    ctx.cell
+        .record_held_vpn(hub, agreed.forwarder, volunteer.has_channel());
     let epoch = ctx
         .cell
         .volunteer_slot()
@@ -184,18 +184,6 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
         epoch,
         endpoint,
     })
-}
-
-/// Records whether the route held through `forwarder` would carry VPN (`relay_remake` reads it):
-/// it has a VPN `channel` and the volunteer's last word says it relays VPN frames.
-fn held_carries_vpn<R: Ratchet, T: PlatformOps>(
-    ctx: &P2pLinkContext<R, T>,
-    hub: &VolunteerHub,
-    forwarder: u64,
-    channel: bool,
-) {
-    let vpn = VolunteerVpn::of(channel, hub.relays_vpn(forwarder));
-    ctx.cell.set_held_carries_vpn(vpn == VolunteerVpn::Relays);
 }
 
 /// Relay health on the held route: a fault at its volunteer (`relay_fault`) avoids that volunteer

@@ -91,6 +91,19 @@ impl P2pPathCell {
             .store(carries, Ordering::Release);
     }
 
+    /// Records whether the route held through `forwarder` would carry VPN (`relay_remake` reads
+    /// it): it has a VPN `channel`, and the volunteer's last word, as `hub` holds it, says it
+    /// relays VPN frames.
+    pub(crate) fn record_held_vpn(
+        &self,
+        hub: &super::volunteer::hubs::VolunteerHub,
+        forwarder: u64,
+        channel: bool,
+    ) {
+        let vpn = VolunteerVpn::of(channel, hub.relays_vpn(forwarder));
+        self.set_held_carries_vpn(vpn == VolunteerVpn::Relays);
+    }
+
     /// The volunteer whose route both ends hold, by what the peer last told, while it is not
     /// winding down.
     pub(crate) fn both_hold(&self) -> Option<u64> {

@@ -95,8 +95,10 @@ pub use quic::QuicUdpSocketConnector;
 pub use raw::RawUdpSocketConnector;
 #[cfg(not(target_family = "wasm"))]
 pub use volunteer::VolunteerDatagrams;
+#[cfg(all(not(target_family = "wasm"), feature = "vpn"))]
+pub(crate) use volunteer::VpnOutlet;
 #[cfg(not(target_family = "wasm"))]
-pub(crate) use volunteer::{VpnCarrierDrops, VpnChannelEnd, VpnOutlet};
+pub(crate) use volunteer::{VpnCarrierDrops, VpnChannelEnd};
 #[cfg(not(target_family = "wasm"))]
 pub use webrtc::RtcDatagrams;
 #[cfg(not(target_family = "wasm"))]

@@ -16,7 +16,9 @@ use crate::proto::link::p2p::volunteer_vpn::has_vpn_channel;
 use crate::proto::misc::udp_internal_interface::{
     DatagramCitadelSocket, QuicUdpSocketConnector, VolunteerDatagrams, VpnCarrierDrops,
 };
-use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
+#[cfg(feature = "vpn")]
+use crate::proto::peer::p2p_path::P2pPathCell;
+use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::vpn_route_fixtures::{gates, on_turn};
 
 const BRIEF: Duration = Duration::from_millis(400);
@@ -134,6 +136,7 @@ async fn send_both(r: &mut Route) {
     r.a.0.send(packet(STREAM, 301)).await.unwrap();
 }
 
+#[cfg(feature = "vpn")]
 #[tokio::test]
 async fn a_volunteer_with_vpn_relay_off_drops_and_counts_vpn_frames_and_chat_crosses() {
     local(async {
@@ -152,6 +155,7 @@ async fn a_volunteer_with_vpn_relay_off_drops_and_counts_vpn_frames_and_chat_cro
     .await
 }
 
+#[cfg(feature = "vpn")]
 #[tokio::test]
 async fn with_vpn_relay_on_vpn_frames_cross_tagged_on_the_routes_own_tunnel() {
     local(async {
@@ -197,5 +201,27 @@ async fn an_older_volunteer_means_no_vpn_and_nothing_tagged_is_sent() {
     .await
 }
 
+/// A build without VPN asks for a VPN channel and gets none, reads no word though B says it
+/// relays, and sends nothing tagged: every VPN packet is dropped at the sender and counted.
+/// Control: drop `cfg!(feature = "vpn")` from `has_vpn_channel`, or answer `true` from the
+/// off branch of `relays_vpn`, and it fails.
+#[cfg(not(feature = "vpn"))]
+#[tokio::test]
+async fn a_build_without_vpn_opens_no_channel_reads_no_word_and_sends_nothing_tagged() {
+    local(async {
+        let w = tunnel_up_at(Settings::First, vpn_tag(), true).await;
+        let a = hub(&w.a, A);
+        assert!(!has_vpn_channel(vpn_tag(), &a, B), "a channel without vpn");
+        let mut r = route(&w, true).await;
+        send_both(&mut r).await;
+        assert_eq!(delivered(&mut r).await, [301], "chat crosses, VPN does not");
+        assert_eq!(r.a_drops.no_channel.load(Ordering::Relaxed), 1);
+        assert!(tagged(&r.to_c).is_empty());
+        assert!(!a.relays_vpn(B), "a word read without vpn");
+    })
+    .await
+}
+
+#[cfg(feature = "vpn")]
 #[path = "hub_vpn_word_tests.rs"]
 mod word;
