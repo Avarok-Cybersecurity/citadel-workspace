@@ -160,6 +160,14 @@ export const VOLUNTEER_VPN_COPY = {
   title: 'VPN relay',
   what: 'Also forward VPN traffic for members of this workspace. It is heavier than chat and calls. You cannot read it, and it does not leave from your connection.',
   needsVolunteer: 'Turn on Volunteer Mode first.',
+  limitsIntro: 'What VPN traffic may use of this connection, apart from the limits above.',
+  total: 'VPN traffic: in all',
+  perPeer: 'for any one person',
+  unlimited: 'Unlimited',
+  atMost: 'At most (Mbit/s)',
+  invalid: 'Enter a speed above 0 Mbit/s.',
+  perPeerAboveTotal: 'For any one person cannot be more than in all.',
+  save: 'Save VPN limits',
 } as const;
 
 /** 10 §10.9: Settings → Network, the VPN servers card (admins). */
@@ -179,6 +187,8 @@ export const ADVERTISE_COPY = {
   throughRelays: 'Allow VPN through Citadel relays when nothing else connects',
   throughRelaysWhy: "Uses your plan's relay allowance.",
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
-  empty: 'No server in this workspace offers VPN yet.',
-  guide: 'How to set one up',
+  empty: 'No VPN servers have joined this workspace yet.',
+  readFailed: 'The VPN servers could not be read.',
+  reading: 'Reading the VPN servers…',
+  saveFailed: 'The VPN servers were not saved',
 } as const;
