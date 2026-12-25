@@ -85,7 +85,7 @@ stage_proof() {
   else
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
   fi
-  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-udp.py server/put.sh vpn-proof-release.json "$LOCAL/files/"
+  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-udp.py server/vpn-proof-flags.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
   if [ -z "$REMOVE" ]; then
     fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent
     fetch_pinned vpn-proof-release.json tun_profile_bench bench_
@@ -170,6 +170,7 @@ case "$2" in
     stage_proof
     mode=install
     [ -z "$REMOVE" ] || mode=remove
+    if [ "$mode" = install ]; then fresh 'bash turn-setup/vpn-proof-flags.sh || { rm -rf turn-setup; exit 1; }'; fi
     # The password leaves the server's disk whatever happens; the installed copy is the credential.
     fresh "sudo -n bash turn-setup/install-vpn-proof.sh $mode $DRY_RUN; status=\$?; rm -f turn-setup/password; exit \$status"
     if [ "$mode" = install ] && [ -z "$DRY_RUN" ]; then
