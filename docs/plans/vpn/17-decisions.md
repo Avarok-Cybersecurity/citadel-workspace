@@ -21,6 +21,7 @@ one integration pull request, 564. The questions are kept as they were asked.
 | The order a client-server connection tries for datagrams is kept: its own QUIC link, then its own WebTransport link, then a hole punch ([15](15-webtransport-datagrams.md), section 15.5) | the owner |
 | With Citadel itself stopped, the kill switch holds for ten minutes and then the internet returns; one line under the switch says so ([12](12-robustness.md), section 12.3) | the owner |
 | Connection records are in this release: the exit operator's on/off setting, off unless turned on, shown to members before use, held by the operator only for a stated time, never by Avarok ([19](19-connection-records.md)) | the owner |
+| The operator's setting is the exit's default, and each member can override it for their own connections, either way. When a record cannot be written that connection stops, and the member and the operator are both told. The default is a switch on the admin's card, which an exit's own file may fix instead; the member's is in Settings → VPN. The port a destination saw is not recorded ([19](19-connection-records.md)) | the owner |
 | The line under the kill switch: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." ([10](10-ui-ux.md), section 10.2) | the owner |
 | WebTransport stays post-quantum only: Chromium gets no WebTransport, and so none of its datagrams, until it offers a post-quantum hybrid there; it uses the WebSocket paths, and the bridge at the agent's old address stays. Safari and Firefox are admitted and keep it ([15](15-webtransport-datagrams.md), section 15.7) | the owner |
 | VPN through relays reaches hosted workspaces in this release, on relays known to be ours only: closed for Cloudflare's and for any relay nobody spoke for; a route that fell to Cloudflare's is made again on ours ([08](08-relay-and-paths.md), section 8.3) | the owner |
@@ -28,7 +29,8 @@ one integration pull request, 564. The questions are kept as they were asked.
 
 ## 1. What does the next release carry? (blocks phase 1)
 
-Phase 1 is about three weeks with four lanes ([16](16-phasing.md)).
+Phase 1 was about three weeks with four lanes when this was put, and is about four now
+([16](16-phasing.md)).
 
 - **A. Merge behind the flag, release when its gates pass.** Other work ships meanwhile.
   **Recommended.**
@@ -146,6 +148,14 @@ exit's operator only, for a time the operator states, never by Avarok. What a re
 switches it, how long it is kept, where it is and how it leaves are in
 [19](19-connection-records.md).
 
+**Further still, the same day: a default, and each member's override.** In the owner's words:
+"Like usual, the server operator sets the default rule for the workspace, then, each user can
+override it." So the operator's setting is the exit's default, and a member can turn records on
+or off for their own connections. When a record cannot be written: "Stop serving/stop the
+connection, both users get a proper error message/notification." Both settings are switches in
+the page, and a headless exit's file can still fix its default. The port a destination saw
+stays unrecorded, so the data stays minimal.
+
 ## 11. WebTransport datagrams
 
 Not used today ([15](15-webtransport-datagrams.md)).
@@ -192,8 +202,11 @@ Recommended together; any one can be changed without touching the rest.
 - A phone gets no tunnel until there is a native app.
 - A tunnel through a member's server lasts only as long as both ends' sessions with the
   workspace server: about a minute without it. It is then opened again by itself once the
-  session is back, and the kill switch covers the gap. Two ways to outlast the server are sized
-  in [16](16-phasing.md), section 16.5, and are still to be chosen ([07](07-exit.md), section
-  7.11).
+  session is back. With the kill switch on, the block in between lasts ten minutes at most;
+  then the VPN turns off and that machine sends unprotected, as the line under the switch
+  says. Two ways to outlast the server are sized in [16](16-phasing.md), section 16.5, and are
+  still to be chosen ([21](21-without-the-workspace-server.md)).
+- An operator cannot decline to hold a member's records. A member who turns records on is
+  recorded at any exit, for the days that exit states and within the size it allows.
 - Citadel's own connections stay outside the tunnel, so a person you call directly still sees
   your address unless the call is relayed.

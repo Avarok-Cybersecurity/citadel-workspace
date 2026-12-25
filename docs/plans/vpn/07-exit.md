@@ -143,10 +143,10 @@ Traffic leaves from the operator's address. Whoever runs the exit is who a compl
   in memory, and nothing on disk. There is no store, no request and no admin view in this
   release: an operator reads the log, and how long a log is kept is theirs. A day's total shows
   which days an account used the exit, and nothing finer.
-- **Connection records are the operator's switch, off unless turned on.** One record for each
-  connection: its time, account, destination address and port, and bytes, kept for the days the
-  operator states and held by the operator alone. The offer and every grant say so, and a member
-  is shown it before the server is used. All of it is in [19](19-connection-records.md).
+- **Connection records are off unless turned on.** The operator sets the exit's default, and
+  each member can override it for their own connections. One record for each connection: its
+  time, account, destination address and port, and bytes, kept for the days the operator states
+  and held by the operator alone. All of it is in [19](19-connection-records.md).
 - With counts alone, a complaint cannot be tied to a member. That trade is the operator's, and
   is said in the set-up text.
 - What the offer says is the operator's own statement. The UI words it that way.
@@ -225,23 +225,6 @@ now. The advertised list only decides who is shown a server; it admits nobody.
 ## 7.11 Without the workspace server
 
 A tunnel through a member's exit crosses no server, yet it lasts only as long as both ends'
-sessions with their workspace server. Measured by the lane that built the exit: the connection
-ended 62 seconds after the server was killed.
-
-- **Why.** A session whose server cannot be reached is healed six times in about a minute, and
-  one whose server restarted is refused at the first try. Then the session ends, and its peer
-  connections end with it, as every peer connection does. So an exit never serves for long
-  without its server. An earlier draft let a verdict stand for an hour; no connection lives
-  that long.
-- **The tunnel comes back by itself.** The agent's own reconnect goes on for up to ten minutes.
-  When it restores the session, the tunnel is opened again with nothing asked of the person:
-  the agent waits for the session, then for its connection to the exit, then asks again. It
-  does not run out of tries while the session is still being reconnected.
-- **Nothing leaks meanwhile.** With the kill switch on, the block stays for the whole gap. The
-  agent is alive and holds it; the ten-minute limit of [12](12-robustness.md), section 12.3, is
-  for an agent that is gone, and does not run here. With the kill switch off, traffic goes out
-  normally until the tunnel is back, as the page says.
-- **If the reconnect gives up,** the account is signed out, its tunnel stops and the internet
-  returns: the same end, after the same ten minutes, as when Citadel itself stops.
-- **Two ways to outlast the server** are sized in [16](16-phasing.md), section 16.5, and are
-  the owner's to choose: healing for longer, and a peer connection that outlives its session.
+sessions with their workspace server: about a minute after the server is lost. It comes back by
+itself when the session does, and with the kill switch on the block in between lasts ten minutes
+at most. All of it is in [21](21-without-the-workspace-server.md).

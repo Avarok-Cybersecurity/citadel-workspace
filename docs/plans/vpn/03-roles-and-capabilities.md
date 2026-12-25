@@ -77,7 +77,7 @@ The body a node with the `SERVER` bit attaches. Small, and enough to choose and 
 | `v4_pool`, `v6_prefix` | the address ranges it grants from |
 | `resolvers` | the DNS servers a client should use while connected |
 | `mtu` | 1280 |
-| `records` | what it keeps: `Counts`, or `Connections { days }` when its operator turned connection records on ([19](19-connection-records.md)) |
+| `records` | what it keeps by default, byte counts or connection records, and the days a record is kept. A member's own choice can differ, and the grant says the outcome for each tunnel ([19](19-connection-records.md), section 19.4) |
 | `limit` | per member and in total; each may be unlimited |
 | `audience` | `Workspace` or `Named`: whom it serves. `Workspace` is every member who holds *Use VPN* now; `Named` is the people its operator named; the offer does not list them ([07](07-exit.md), section 7.10) |
 
@@ -105,9 +105,9 @@ flowchart LR
   the permission is told `off`, and an ask from them is refused with a reason.
 - **Relays are not in the list.** A relay is found by the relay system that exists
   ([08](08-relay-and-paths.md)).
-- **When a new list goes out.** When the admin saves, when a node starts or stops offering or its
-  link ends, when a member's role changes, and before the last one expires. Changes that arrive
-  within a moment of each other go out as one list.
+- **When a new list goes out.** When the admin saves, when a node starts or stops offering,
+  changes its offer or loses its link, when a member's role changes, and before the last one
+  expires. Changes that arrive within a moment of each other go out as one list.
 
 Each entry: the node's account id, its label and region, its role bits, the fingerprint of its
 identity key, and a digest of its offer.

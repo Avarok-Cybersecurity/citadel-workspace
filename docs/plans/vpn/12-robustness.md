@@ -22,7 +22,7 @@
 | The helper process | the agent: its socket closes; the OS restarts the helper | the helper replays its journal; `read` ends and is started again | "Reconnecting…" |
 | The device is removed underneath us | `get_from_os`'s source ends with an error | `read` ends; one restart; then stop with the reason | "The VPN device was removed" with *Turn on again* |
 | The link to the workspace server drops | the existing supervisor | the existing heal, for about a minute; a peer connection is untouched while it lasts | "Reconnecting (attempt n…)" |
-| The workspace server is out of reach for over a minute, or restarts | the heal gives up, or is refused at once | the session ends and every peer connection with it, a tunnel through a member's exit included. The agent reconnects for up to ten minutes and opens the tunnel again when the session is back, with nothing asked of the person. If it gives up, the account is signed out, the tunnel stops and the internet returns ([07](07-exit.md), section 7.11) | "Reconnecting (attempt n…). Internet is paused." |
+| The workspace server is out of reach for over a minute, or restarts | the heal gives up, or is refused at once | the session ends and every peer connection with it, a tunnel through a member's exit included. The agent reconnects, and opens the tunnel again when the session is back, with nothing asked of the person. With the kill switch on the block lasts ten minutes at most, counted from when it began: then the tunnel goes off, the machine is put back and the person is told why. If the reconnect gives up first, the account is signed out, the tunnel stops and the internet returns ([21](21-without-the-workspace-server.md)) | "Reconnecting (attempt n…). Internet is paused." Past the limit: "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." |
 | The datagram channel is gone after a heal | `get_vpn_packets` ends | on a peer connection the channel follows the route, as today; on a client-server connection it is restored by the fix this plan lists (01, gap 4) | "Reconnecting…" |
 | The exit stops answering | no grant refresh for 60 s | `read` ends with "server not answering"; choose again | "Trying {next}" |
 | The exit turns its role off | its `Hello`, and its refusals | `read` ends with "stopped offering"; choose again | "{server} stopped. Trying {next}" |
@@ -37,6 +37,8 @@
 | Granted addresses overlap the local network | the pure `plan`, before anything changes | nothing is changed until the person chooses | the overlap notice |
 | The exit's address pool is full | `opening` | a refusal with that reason | "{server} is full" |
 | A limit is reached | `count` | packets over it are dropped; one notice per minute at most | "Limited" |
+| An exit cannot write a connection record, or its records reach their size | the writer's answer | it ends each tunnel it was recording and refuses new ones that would be recorded, until a write succeeds; members who are not recorded are served as before; the operator is told once ([19](19-connection-records.md), section 19.8) | "{server} couldn't write its connection records, so it ended your connection." |
+| A member changes their choice about records while connected | the next `ask`, sent at once | the grant says the new outcome and the tunnel stays up; turning records off, `read` takes nothing from the device until the grant confirms ([19](19-connection-records.md), section 19.4) | the status line follows the grant |
 | The exit's egress queue is full | the bounded queue | new packets dropped and counted | slower, never stuck |
 | Helper and agent versions differ | their greeting | the switch stays off; a block the helper holds can still be turned off | "VPN support needs updating" |
 | The agent updates itself while connected | the updater's swap | the helper holds by the kill-switch setting; the new agent reconnects and takes the device back | "Reconnecting…" |
@@ -75,10 +77,12 @@ Four rules keep "never blocked for ever" true:
   the journal again instead of holding it ([06](06-client-os.md), section 6.6).
 
 **The limit is ten minutes,** decided by the owner on 2026-12-24. The helper accepts up to a day,
-as a bound on what any agent may ask. The agent sends ten minutes: one named value in its VPN
-policy, required like the others. One line under the kill switch says so, and its number comes
-with the settings view, never written into the page, because a person whose Citadel has stopped
-should not have to guess when the internet returns.
+as a bound on what any agent may ask. The agent sends the time after which its own reconnect
+gives up on a server it cannot reach: one value, written once, which also limits a block held
+because the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3).
+One line under the kill switch speaks for both, and its number comes with the settings view,
+never written into the page, because a person whose Citadel has stopped should not have to
+guess when the internet returns.
 
 ## 12.4 Bounds
 
@@ -91,7 +95,8 @@ should not have to guess when the internet returns.
 | The exit's queue per client | that client's own outbound datagram queue, 512 | drops the oldest. The exit never waits on one client |
 | VPN frames waiting for a volunteer's leg | the same outbound queue, 512 | drops the oldest; a frame goes on only while the leg is at most half full (08, section 8.1) |
 | An exit's byte counts | two days, in memory | a day is written to the log and forgotten (07, section 7.7) |
-| An exit's connection records | open connections up to the cap per client; on disk, the stated days and the stated size | at the cap the idle one is written early; at the size the exit stops serving (19, section 19.5) |
+| An exit's connection records | open connections up to the cap per client; on disk, the stated days and the stated size | at the cap the idle one is written early; at the size the exit stops the tunnels it records and serves the rest (19, section 19.8) |
+| A block held because the workspace cannot be reached | ten minutes from when it began; a second loss does not start it again | the tunnel goes off and the machine is put back (21, section 21.3) |
 | The exit's table | the pool's size, and a client limit | refuses with "full" |
 | Addresses kept for absent clients | one day | freed |
 | The fallback lane, phase 2 | a few dozen packets | drops the new one |
@@ -109,7 +114,8 @@ should not have to guess when the internet returns.
 - round trip and loss, from the estimator that exists; the live datagram budget.
 
 **Logged** (state changes only): the switch on and off; each state of section 10.4; each refusal
-reason; each helper step, by its kind.
+reason; each helper step, by its kind; an exit's records default changed, and by whom; an exit
+that cannot write its records, and when it can again.
 
 **Never logged or sent anywhere**, at any level, by any node:
 
@@ -120,14 +126,14 @@ reason; each helper step, by its kind.
 A gate searches the VPN crates for log calls that take a `Packet` or an address type. The one
 line an exit logs about a member is a day's byte total for an account ([07](07-exit.md), section
 7.7): no address and no time of day. It stays in the exit's own log, and nothing we receive
-carries it. Connection records, where an operator turned them on, are written to files of their
+carries it. Connection records, for members who are recorded, are written to files of their
 own on the exit and are not a log; no log line carries one ([19](19-connection-records.md)).
 
 **Who can see what:**
 
 - the person: the VPN section, and the agent's own log;
 - an exit's operator: a day's byte total per account, in the exit's log, and the connection
-  records if they turned them on;
+  records of members who are recorded;
 - a relay's owner: the tunnels they carry, as today;
 - us: the opt-in diagnostics that exist receive state changes and refusal reasons, never traffic.
 

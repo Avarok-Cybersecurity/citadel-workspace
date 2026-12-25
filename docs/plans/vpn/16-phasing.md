@@ -10,7 +10,7 @@ machines and hand checks more than on typing.
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback. Chromium waits until it offers post-quantum key exchange in WebTransport ([15](15-webtransport-datagrams.md), section 15.7) | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 95 (82 to 107) | high: OS integration |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 105 (92 to 117) | high: OS integration |
 | **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks, and two options the owner has yet to choose | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
@@ -40,10 +40,10 @@ change before phase 1 is sized, not after.
 | **E. UI** | Settings → VPN with every state; the path card; the Volunteer row and limits; the admin card; consent dialogs; terms 5; the what's-new slide | 8 |
 | **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |
 | **Since.** Relays on a hosted workspace | whose relay a route is on, said by the end that allocated it; the gate that reads it; a route that fell to a third party's relay made again on ours; the hosted TURN rule; the wording | about 5, an estimate |
-| **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, and one value behind the word and the `Hello` bit | about 4, an estimate |
+| **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, one value behind the word and the `Hello` bit, and the limit on blocking without the workspace | about 5, an estimate |
 | **Since.** A member's node as an advertised server | the five pieces under "Whom an exit serves" below | 3 to 4, an estimate |
-| **Since.** Connection records | the owner's decision of 2026-12-25 to have them in this release: [19](19-connection-records.md), sized there by lane | about 9, an estimate |
-| | | **95** |
+| **Since.** Connection records | the owner's two rulings of 2026-12-25: in this release; then the operator's default with each member's override, the switches in the page and the notifications ([19](19-connection-records.md)). Sized by lane in [20](20-connection-records-in-use.md), section 20.6 | about 18.5, an estimate |
+| | | **105** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
@@ -84,7 +84,7 @@ not be advertised at all as first built, so it is five pieces, in this order:
    the server's yes.
 5. The agent reads a peer's own `Hello`, so a person who shares their connection is listed.
 
-**Found while the lanes built, and in this release.** Four things this plan had wrong or had left
+**Found while the lanes built, and in this release.** Five things this plan had wrong or had left
 open, each with its owner:
 
 - A volunteer's own word on whether it relays VPN; a VPN frame waiting for a volunteer's leg;
@@ -98,11 +98,14 @@ open, each with its owner:
   The lane that builds the server as an exit; an unattended exit gets it through the same `exec`.
 - One value behind a volunteer's word and its `Hello` bit, and the test that holds them equal
   ([03](03-roles-and-capabilities.md), section 3.1). The lane that owns the agent's `Hello`.
+- A limit on blocking when the workspace cannot be reached
+  ([21](21-without-the-workspace-server.md), section 21.3). The plan had the block last as long
+  as the reconnect, which can be an hour. The lane that builds the server as an exit.
 
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
 
-**With four lanes: about three weeks.**
+**With four lanes: about four weeks.** It was about three when phase 1 was 73 agent-days.
 
 ### What phase 1 must show before the flag is turned on in a release
 
@@ -137,15 +140,15 @@ Phones. The tray row. Exits we operate. Per-app splitting.
 ## 16.4 Does it fit the next release?
 
 The request was "for the next release". Stated plainly: a tunnel with a privileged helper, leak
-protection, crash-safe clean-up and a review is about three weeks with four lanes. Releases here
-have been days apart.
+protection, crash-safe clean-up and a review was about three weeks with four lanes when this was
+put, and is about four now. Releases here have been days apart.
 
 Three ways to square that. Decision 1; the owner chose A.
 
 | Option | The next release has | Judgement |
 |---|---|---|
 | **A. Merge behind the flag; release when the gates pass** (recommended) | everything else that is ready; VPN joins the first release after its gates pass | nothing waits on VPN, and VPN never ships half-safe. It fits the one-release rule: one batch, and VPN is in it when it is ready |
-| B. Hold the next release for phase 1 | the whole tunnel | three weeks without a release for everything else |
+| B. Hold the next release for phase 1 | the whole tunnel | weeks without a release for everything else |
 | C. Ship a thinner tunnel sooner: no kill switch, no leak rules, Linux only | a tunnel that leaks when it drops | not recommended. The first impression of a VPN that leaks is the one people keep |
 
 Under A the parts with no privileges land early and are useful by themselves: the roles in
@@ -164,7 +167,7 @@ changes on real connections before any device is opened.
 | Relay chains | extension A of [08](08-relay-and-paths.md) | 12 | a design in the relay system's own document |
 | A route per direction | extension B | 8 | the same |
 | Performance | offload defaults, more than one device queue on busy exits | 4 | phase 1's benchmark results |
-| A tunnel that outlasts its workspace server: healing for longer | a lost server link is healed for about a minute today, though the server holds the session for five. Healing for the five keeps every peer connection, tunnels included, through a server that is out of reach and still running. Not through a restart, which refuses the session at once. One policy value; it changes how long every session shows "Reconnecting", so it is a session decision, not a VPN one | about half a day | the owner's decision ([07](07-exit.md), section 7.11) |
+| A tunnel that outlasts its workspace server: healing for longer | a lost server link is healed for about a minute today, though the server holds the session for five. Healing for the five keeps every peer connection, tunnels included, through a server that is out of reach and still running. Not through a restart, which refuses the session at once. One policy value; it changes how long every session shows "Reconnecting", so it is a session decision, not a VPN one | about half a day | the owner's decision ([21](21-without-the-workspace-server.md), section 21.6) |
 | A tunnel that outlasts its workspace server: a peer connection that outlives its session | the only thing that survives a server restart. SDK core work: the session owns its peer connections, their keys and their teardown. It changes what signing out and removing a member mean for a live pair, so it needs a security review | 10 to 15, an estimate | the owner's decision; a design in the SDK's own document |
 
 Chains, a route per direction and the two transport tracks are relay-system and transport work.
