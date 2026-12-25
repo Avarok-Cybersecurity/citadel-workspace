@@ -39,7 +39,6 @@ version = 1
 server = ${JSON.stringify(workspaceServer)}
 username = ${JSON.stringify(entry.username)}
 password_file = ${JSON.stringify(PASSWORD_CREDENTIAL)}
-udp_port = ${entry.port}
 
 [peers]
 accept = ${list(entry.peers)}
@@ -51,6 +50,8 @@ exit = ${JSON.stringify(entry.exitUsername)}
 send_through = ${list(routes)}
 local_network = false
 on_agent_gone = "restore"
+profile = ${JSON.stringify(VPN_PROOF.profile)}
+path = ${JSON.stringify(VPN_PROOF.clientPath)}
 helper_socket = ${JSON.stringify(VPN_PROOF.helper.socket)}
 `;
   }
@@ -63,8 +64,16 @@ v4_pool = ${JSON.stringify(VPN_PROOF.v4Pool)}
 v6_prefix = ${JSON.stringify(VPN_PROOF.v6Prefix)}
 resolvers = ${list(VPN_PROOF.resolvers)}
 block_private_destinations = true
+block_outgoing_mail = ${VPN_PROOF.exitRules.blockOutgoingMail}
+blocked_ports = [${VPN_PROOF.exitRules.blockedPorts.join(", ")}]
+new_connections_per_second = ${VPN_PROOF.exitRules.newConnectionsPerSecond}
+tracked_connections = ${VPN_PROOF.exitRules.trackedConnections}
+masquerade_ports = "${VPN_PROOF.natMin}-${VPN_PROOF.natMax}"
 bandwidth_kbps_total = ${VPN_PROOF.exitKbps}
 bandwidth_kbps_per_peer = "unlimited"
+records = "counts"
+profile = ${JSON.stringify(VPN_PROOF.profile)}
+offload = ${JSON.stringify(VPN_PROOF.exitOffload)}
 nft = ${JSON.stringify(NFT)}
 `;
 }
@@ -72,7 +81,6 @@ nft = ${JSON.stringify(NFT)}
 /** What install-vpn-proof.sh is told: every name it uses, decided here. */
 export const installEnv = (entry) => `# Rendered by deploy/turn/render-vpn-proof.mjs for ${entry.id}.
 ROLE=${entry.role}
-PORT=${entry.port}
 DEVICE=${VPN_PROOF.device}
 UPLINK=${entry.uplink}
 UNIT=${VPN_PROOF.unit}

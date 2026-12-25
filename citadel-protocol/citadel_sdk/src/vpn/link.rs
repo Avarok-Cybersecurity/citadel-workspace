@@ -3,17 +3,24 @@
 //! holds one encoded VPN frame, not an IP packet.
 
 use bytes::BytesMut;
-use citadel_proto::prelude::{Ratchet, SecBuffer, UdpChannel, VpnSender};
+use citadel_proto::prelude::{Ratchet, SecBuffer, UdpChannel, VpnSender, VpnWant};
+use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_vpn::Packet;
 use futures::{Sink, Stream};
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-/// The largest frame an end takes now. Read before every packet: a path change takes effect on
-/// the next one (04 §4.5).
+/// The largest frame an end takes now, or why its path may not carry VPN traffic at all. Read
+/// before every packet: a path change takes effect on the next one (04 §4.5, 08 §8.3).
 pub trait Budget {
-    fn budget(&self) -> usize;
+    fn budget(&self) -> Result<usize, VpnPathRefusal>;
+}
+
+/// An end that can want VPN carried on its connection until the guard drops (08 §8.3): while a
+/// tunnel holds the want, a route on a relay that may not carry VPN is made again on one of ours.
+pub trait Wants {
+    fn want(&self) -> VpnWant;
 }
 
 /// The VPN datagrams of `channel`: the source of what arrived tagged and the tagged sink. `None`
@@ -43,9 +50,15 @@ impl Stream for VpnPacketSource {
 #[derive(Clone, Debug)]
 pub struct VpnPacketSink(VpnSender);
 
+impl Wants for VpnPacketSink {
+    fn want(&self) -> VpnWant {
+        self.0.want()
+    }
+}
+
 impl Budget for VpnPacketSink {
-    fn budget(&self) -> usize {
-        self.0.max_payload_len()
+    fn budget(&self) -> Result<usize, VpnPathRefusal> {
+        self.0.budget()
     }
 }
 

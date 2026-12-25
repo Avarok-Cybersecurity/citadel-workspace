@@ -70,6 +70,11 @@ pub struct ServerMiscSettings {
     /// say who ended a contact it finds gone. `None` keeps no record, as before; a deployment
     /// that keeps them sets both bounds explicitly.
     pub ended_pairs: Option<citadel_types::proto::EndedPairRetention>,
+    /// The addresses this server tells its clients it listens on, sealed in each connect's
+    /// SUCCESS to a client at or after `LISTENER_ADVERT_SINCE`, so a client can race, heal onto
+    /// and upgrade to its other address family (IPv6 as an upgrade to IPv4). `None` advertises
+    /// nothing, as every server did before; a deployment that advertises names them explicitly.
+    pub advertised_listeners: Option<citadel_types::proto::AdvertisedListeners>,
 }
 
 impl Default for ServerMiscSettings {
@@ -78,7 +83,8 @@ impl Default for ServerMiscSettings {
     /// identity (its CID) for as long as it is connected, and allowing it keeps existing servers
     /// and clients working as before. A server turns it off with `allow_transient_connections:
     /// false` (or `NodeBuilder::with_transient_accounts(false)`). No record of ended pairs is
-    /// kept unless a server asks for one: that keeps what every server did before.
+    /// kept unless a server asks for one, and no listener is advertised unless a server names them:
+    /// that keeps what every server did before.
     fn default() -> Self {
         Self {
             allow_transient_connections: true,
@@ -86,6 +92,7 @@ impl Default for ServerMiscSettings {
             pq_sign_in: None,
             admission: None,
             ended_pairs: None,
+            advertised_listeners: None,
         }
     }
 }

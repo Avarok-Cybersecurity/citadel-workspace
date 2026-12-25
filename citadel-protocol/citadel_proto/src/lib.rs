@@ -622,6 +622,13 @@ pub mod prelude {
         ServerId, PRODUCTION_FAMILY_POLICY, PRODUCTION_LINK_POLICY,
     };
     pub use crate::proto::misc::datagram_carriage::DatagramCarrier;
+    #[cfg(not(target_family = "wasm"))]
+    pub use crate::proto::misc::pair_seat::{
+        open_pair_seat, PairOpenError, PairSeat, PAIR_OPEN_TIMEOUT,
+    };
+    /// The SDK's minimal pair relay, for tests only; it never ships.
+    #[cfg(all(feature = "localhost-testing", not(target_family = "wasm")))]
+    pub use crate::proto::misc::pair_test_relay::{RelayRules, TestRelay, EDGE_RULES};
     pub use crate::proto::misc::panic_future::ExplicitPanicFuture;
     #[doc(hidden)]
     pub use crate::proto::misc::safe_split_stream;
@@ -630,6 +637,8 @@ pub mod prelude {
         DEFAULT_SESSION_CRYPTO_PARAMS,
     };
     pub use crate::proto::misc::udp_internal_interface::engine_takes_wt_datagrams;
+    #[cfg(not(target_family = "wasm"))]
+    pub use crate::proto::misc::udp_internal_interface::PairDatagrams;
     pub use crate::proto::node::CitadelNode;
     pub use crate::proto::outbound_sender::OutboundUdpSender;
     pub use crate::proto::packet_processor::peer::group_broadcast::GroupBroadcast;
@@ -639,6 +648,19 @@ pub mod prelude {
     };
     pub use crate::proto::peer::channel::*;
     pub use crate::proto::peer::class_gates::ClassGates;
+    #[cfg(not(target_family = "wasm"))]
+    pub use crate::proto::peer::datagram_pair::attach::AttachDatagramPair;
+    pub use crate::proto::peer::datagram_pair::lifetime::{
+        edge_close_code, renew_at, SeatEnded, SeatStep, RENEW_AT_PERCENT,
+    };
+    pub use crate::proto::peer::datagram_pair::policy::{
+        best_peer_datagram_path, opens_datagram_pair, pair_carries_vpn, PeerDatagramPath,
+        PEER_DATAGRAM_ORDER,
+    };
+    pub use crate::proto::peer::datagram_pair::probe::PAIR_DATAGRAM_BUDGET;
+    pub use crate::proto::peer::datagram_pair::shell::{
+        PairCoordinates, PairEvent, PairShell, PairStep, PAIR_ATTEMPTS,
+    };
     pub use crate::proto::peer::group_channel::{
         GroupBroadcastPayload, GroupChannel, GroupChannelRecvHalf, GroupChannelSendHalf,
     };
@@ -667,6 +689,8 @@ pub mod prelude {
     };
     #[cfg(feature = "vpn")]
     pub use crate::proto::peer::vpn_datagrams::{VpnDatagrams, VpnSender};
+    #[cfg(feature = "vpn")]
+    pub use crate::proto::peer::vpn_want::VpnWant;
     pub use crate::proto::remote::Ticket;
     pub use crate::proto::server_probe::{ServerProbeOutcome, ServerProbeResult};
     pub use crate::proto::session_ledger::SessionFootprint;
@@ -730,7 +754,7 @@ pub mod prelude {
     pub use crate::proto::server_limits::{GroupMailLimits, LegacyRegistration, ServerLimits};
     pub use crate::proto::session::ServerOnlySessionInitSettings;
     pub use crate::proto::session::TurnServerConfig;
-    pub use crate::proto::vpn_relay::ServerVpnRelay;
+    pub use crate::proto::vpn_relay::{ServerRelayVpnDrops, ServerVpnPolicy, VpnRelayDropped};
     pub use citadel_crypt::scramble::streaming_crypt_scrambler::ObjectSource;
     pub use citadel_types::crypto::EncryptionAlgorithm;
     pub use citadel_types::crypto::KemAlgorithm;

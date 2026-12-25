@@ -11,6 +11,8 @@ use super::{
 pub trait PeerDirectory {
     /// The peer runs at or above `PEER_RELAY_SINCE`.
     fn at_gate(&self, peer: u64) -> bool;
+    /// The peer runs at or above the version whose tunnels carry VPN frames on their own channel.
+    fn at_vpn_tag(&self, peer: u64) -> bool;
     fn leg(&self, peer: u64) -> LegState;
     /// Bytes a datagram the direct link to `peer` carries, when there is one.
     fn leg_datagram(&self, peer: u64) -> Option<usize>;

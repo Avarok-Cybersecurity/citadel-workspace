@@ -85,6 +85,27 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         sessions.get(&cid)?.hellos.server_lane().cloned()
     }
 
+    /// The path policy session `cid` holds from its server (kernel/datagram_pair_io).
+    pub fn server_policy_of(&self, cid: u64) -> Option<citadel_sdk::prelude::PathPolicy> {
+        let sessions = self.server_connection_map.read();
+        sessions.get(&cid)?.server_policy.clone()
+    }
+
+    /// Forgets session `cid`'s policy, as a link from before any policy would have left it.
+    pub fn forget_server_policy(&self, cid: u64) {
+        if let Some(conn) = self.server_connection_map.write().get_mut(&cid) {
+            conn.server_policy = None;
+        }
+    }
+
+    /// Whether session `cid`'s channel with `peer_cid` holds an up datagram pair.
+    pub fn pair_up_of(&self, cid: u64, peer_cid: u64) -> bool {
+        let sessions = self.server_connection_map.read();
+        sessions
+            .get(&cid)
+            .is_some_and(|conn| conn.hellos.pair_up(peer_cid))
+    }
+
     /// The lane session `cid`'s channel with `peer_cid` said its Hello on.
     pub fn peer_lane_of(&self, cid: u64, peer_cid: u64) -> Option<NegotiationLane<R>> {
         let sessions = self.server_connection_map.read();
@@ -97,5 +118,20 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
     pub fn with_dial_seam(mut self, seam: Arc<dyn DialSeam>) -> Self {
         self.seams.dial = Some(seam);
         self
+    }
+}
+
+#[cfg(feature = "vpn")]
+impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// The VPN datagrams waiting for a tunnel on session `cid`'s connection to `peer_cid`
+    /// (kernel/vpn/taps.rs), taken as a tunnel takes them.
+    pub fn take_vpn_datagrams_of(
+        &self,
+        cid: u64,
+        peer_cid: u64,
+    ) -> Option<crate::kernel::vpn::tap_udp::VpnPair> {
+        let sessions = self.server_connection_map.read();
+        let taken = sessions.get(&cid)?.vpn_taps.lock().follow(peer_cid);
+        taken.map(|(pair, _newer)| pair)
     }
 }

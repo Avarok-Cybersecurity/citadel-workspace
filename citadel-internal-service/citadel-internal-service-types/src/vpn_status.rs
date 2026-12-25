@@ -20,6 +20,18 @@ pub enum VpnStopReason {
     PathTooNarrow,
     /// The server refused: not for this account.
     NotForYou,
+    /// Only a relay reaches the server, and the workspace's rules do not let a relay carry VPN.
+    RelayRuleClosed,
+}
+
+/// Why a tunnel that is retrying waits, beyond a lost connection.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum VpnRetryReason {
+    /// The relay that reaches the server right now may not carry VPN traffic; the route is being
+    /// made again.
+    RelayMayNotCarry,
 }
 
 /// One pill, one sentence, one action.
@@ -38,6 +50,10 @@ pub enum VpnState {
         /// The delay until the next try, from when this was sent (as
         /// `SupervisorNotification.next_retry_ms`).
         next_try_ms: u32,
+        /// Why, when it is more than a lost connection; absent from an older agent.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        because: Option<VpnRetryReason>,
     },
     /// The server in use stopped; trying the next.
     ChangingServer {

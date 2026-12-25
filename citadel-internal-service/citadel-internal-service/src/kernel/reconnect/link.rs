@@ -30,6 +30,9 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     admit: impl FnOnce(&mut Connection<R>) -> bool,
 ) -> bool {
     let roles = crate::kernel::negotiation::session_roles(&this.server_connection_map, cid);
+    // The server's current policy, never the one the dropped link signed in under: it alone
+    // decides whether VPN traffic may ride our relays (kernel/datagram_pair_io).
+    let server_policy = connected.path_policy.clone();
     let (sink, stream, handle, server_hello) = match crate::kernel::sign_in::open(connected, roles)
     {
         Ok(opened) => opened,
@@ -49,6 +52,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.client_server_remote = remote.clone();
                 conn.sign_in.handle = handle;
                 conn.hellos.server_link(server_hello);
+                conn.server_policy = server_policy;
                 conn.link = LinkState::Up;
                 conn.heal.installed();
                 conn.subscribers.clone()
@@ -69,6 +73,8 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
         this.c2s_readers(),
     );
     this.supervisors.signal(cid, Signal::Link(LinkStatus::Up));
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::advertised_watch::watch(this, cid);
     let windows = crate::kernel::membership::windows_of(this, cid);
     crate::kernel::peer_sync::sync_after_connect(this.remote(), cid, windows);
     // Consent may have changed while the link was down, from another device.

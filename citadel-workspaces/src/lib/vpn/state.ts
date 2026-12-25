@@ -5,8 +5,8 @@
  * `enabled: true` on the person's click, Choose another opens the server select; Pause, Resume,
  * Continue and Open System Settings are the agent's `VpnAct` (agentActionFor).
  */
-import type { VpnAction, VpnOfferedServer, VpnState, VpnStatus } from 'citadel-internal-service-wasm-client';
-import { STATE_COPY, STOP_COPY, VPN_COPY } from './copy';
+import type { VpnAction, VpnOfferedServer, VpnRetryReason, VpnState, VpnStatus } from 'citadel-internal-service-wasm-client';
+import { RETRY_COPY, STATE_COPY, STOP_COPY, VPN_COPY } from './copy';
 
 export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again' | 'pause' | 'resume' | 'continue' | 'open-system-settings';
 
@@ -63,6 +63,8 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
   const state: VpnState = status.state;
   if (typeof state === 'object') {
     if ('Reconnecting' in state) {
+      const because: VpnRetryReason | null | undefined = state.Reconnecting.because;
+      if (because != null) return line(STATE_COPY.reconnecting, 'warn', RETRY_COPY[because](server), ['turn-off']);
       const left: number = Math.max(0, Math.ceil((ctx.receivedAtMs + ms(state.Reconnecting.next_try_ms) - ctx.nowMs) / 1000));
       return line(STATE_COPY.reconnecting, 'warn', STATE_COPY.healing(state.Reconnecting.attempt, left), ['turn-off']);
     }
@@ -73,6 +75,8 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
       return line(STATE_COPY.paused(clock(Math.ceil((ms(state.Paused.until_ms) - ctx.nowMs) / 1000))), 'warn', STATE_COPY.pausedWhy, ['resume']);
     }
     const why: string = capital(STOP_COPY[state.Stopped](server, ctx.workspace));
+    // Access removed: reconnecting would not help, so nothing is retried and the way out is off (10 §10.3).
+    if (state.Stopped === 'NotForYou') return line(STATE_COPY.blocked, 'bad', why, ['turn-off']);
     const retry: boolean = state.Stopped === 'NoDatagramPath' || state.Stopped === 'PathTooNarrow';
     return line(STATE_COPY.off, 'bad', why, [retry ? 'try-again' : 'choose-another']);
   }

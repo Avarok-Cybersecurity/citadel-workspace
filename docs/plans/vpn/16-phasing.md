@@ -8,9 +8,9 @@ machines and hand checks more than on typing.
 | Phase | What ships | Agent-days | Risk |
 |---|---|---|---|
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback | about 16 | medium |
-| **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back ([18](18-ipv6.md)) | about 11 | medium |
+| **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, leak protection, the settings | about 73 (60 to 85) | high: OS integration |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 78 (65 to 90) | high: OS integration |
 | **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths | about 44, in separate tracks | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
@@ -33,13 +33,14 @@ change before phase 1 is sized, not after.
 
 | Lane | Work | Days |
 |---|---|---|
-| **A. SDK vocabulary and forwarding** | the tag and its delivery; the class; the drop check in both forwarders and its setting; `Hello` with the setting, bodies and re-send; the lane on client-server connections; the unlimited limit value; the datagram channel after a heal; the egress scope; the two stale relay lines | 14 |
+| **A. SDK vocabulary and forwarding** | the tag and its delivery; the class, and its gate where VPN datagrams are sent; the drop check in both forwarders and its setting; `Hello` with the setting, bodies and re-send; the lane on client-server connections; the unlimited limit value; the datagram channel after a heal; the egress scope; the two stale relay lines | 14 |
 | **B. The pipelines** | the pure crate with its property tests; `read` and `exec`; `get_from_os` on tun-rs with both profiles and Linux offload; conformance | 12 |
 | **C. The client's OS** | the helper core, journal, validation and fuzzing; macOS daemon, `pf`, DNS, route watch; Linux service, `nftables`, resolver, polkit; packaging for the app bundle, the `.deb` and the AppImage | 14 |
 | **D. The exit and the workspace** | the rule renderer and exit `Plan`; the kernel's policy, list and signature; the permission; the unattended start-up file; the agent's messages, settings and own-server address cache | 12 |
 | **E. UI** | Settings → VPN with every state; the path card; the Volunteer row and limits; the admin card; consent dialogs; terms 5; the what's-new slide | 8 |
 | **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |
-| | | **73** |
+| **Since.** Relays on a hosted workspace | whose relay a route is on, said by the end that allocated it; the gate that reads it; a route that fell to a third party's relay made again on ours; the hosted TURN rule; the wording | about 5, an estimate |
+| | | **78** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
@@ -48,6 +49,27 @@ for two shapes this list first left out, which the UI cannot be wired without: t
 settings' VPN relay bit and limits, and the workspace's advertise policy with its permission.
 Until a shape exists, its control is not mounted in the page: a switch that saves nothing is
 never shown.
+
+**The self-hosted server as an exit** ([07](07-exit.md), section 7.8: the owner's "straight to
+the server") is in this release. The lane that builds the server's list builds it next, on the
+exit table and meter an unattended node uses: one implementation of an exit, not two. Three
+things land together on the server's side of the exchange: its `Hello` says `server`, with its
+offer, to members who hold *Use VPN* and to no one else; the offer and the list travel in one
+body; and an ask from anyone else is refused with a reason, never left unanswered.
+
+**VPN through relays on a hosted workspace** is in this release too: the owner's decision of
+2026-12-25, where this plan had placed it in phase 2. Only relays known to be ours carry it
+([08](08-relay-and-paths.md), section 8.3). Three lanes share it. The SDK lane that builds the
+datagram pair builds the client's class gate first, then the statement of whose relay a route is
+on, the gate that reads it, and the making-again of a route that fell to a third party's relay.
+The lane that builds the server's list opens the TURN rule on a hosted server and has a
+self-hosted server rank all its own relays as its own. The UI lane words the switch for each kind
+of server.
+
+**Whom an exit serves** ([07](07-exit.md), section 7.10) is in this release, with the lane that
+builds the server as an exit, after it: the one request and its handler, and a member's exit
+asking and ending streams. It reuses the streams that lane makes endable for the server's own
+live check.
 
 **Critical path.** Lane C and lane F, not the SDK. The helper has to exist on real machines before
 the leak suite can pass, and the first-run approval on macOS is checked by hand.
@@ -64,10 +86,24 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
 6. The helper reviewed by someone who did not write it.
 7. First-run approval walked through on a clean macOS user and a clean Linux user.
 8. The terms text and consent wording agreed.
+9. No VPN datagram leaves on a path the policy closed, or on a relay not known to be ours: the
+   sender's check green on a TURN route, toward the server's relay, on a pair, and on a route
+   through Cloudflare's relay with the admin's switch on; each shown red once
+   ([08](08-relay-and-paths.md), section 8.3).
+10. Before the hosted server's build turns the feature on: its advertised list is refreshed
+    before it expires when no member connects or speaks for a day, by something its host really
+    fires.
+
+Item 10 is in this release, with the lane that builds the server's list unless the lead moves
+it: the hosted server's build turns the feature on for advertising, as [09](09-build-flag.md)
+says, once that refresh exists. So a hosted workspace can advertise the Linux exits its members
+run (decision 3). A server built without the feature says so of itself, and its pages say that
+instead of inviting an admin to add a server ([10](10-ui-ux.md), section 10.9).
 
 ### What phase 1 does not include
 
-Windows. Networks without UDP. Chains of relays, and a separate return path. Peers as exits.
+Windows. The fallback for networks where no datagram path forms at all. Chains of relays, and a
+separate return path. Peers as exits.
 Phones. The tray row. Exits we operate. Per-app splitting.
 
 ## 16.4 Does it fit the next release?
@@ -93,7 +129,7 @@ changes on real connections before any device is opened.
 | Track | Work | Days | Needs |
 |---|---|---|---|
 | Windows | the service, Wintun, filtering-platform rules, MSI component, the runner job | 14 | signed binaries (decision 6) |
-| Networks without UDP | the bounded fallback lane; or TURN over TLS where the admin allows it | 6 | decision 8 |
+| Networks without UDP | the bounded fallback lane, for a network where no datagram path forms at all. Where an admin allows relays, a TURN relay over TLS already carries VPN in this release. With the lane, a self-hosted server's own relay may carry VPN where its admin allows; the server's check then has to read the lane's form of a VPN frame too | 6 | |
 | Tray | the VPN row on macOS | 2 | the network row that is in flight, landed |
 | WebTransport datagrams | the datagram socket in the SDK, browser and native; measurement first | 8 | **moved first** by decision 11 |
 | The edge as a datagram relay | relaying between two members' sessions | 8 | **moved first**, with the track above |

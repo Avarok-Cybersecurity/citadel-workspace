@@ -29,7 +29,7 @@ ENV=vpn-proof.env
 grep -qvE '^(#.*|[A-Z][A-Z0-9_]*=[A-Za-z0-9_./:-]*)$' "$ENV" && fail "$ENV holds a line that is not NAME=value"
 # shellcheck source=/dev/null
 . "./$ENV"
-for name in ROLE PORT DEVICE UPLINK UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
+for name in ROLE DEVICE UPLINK UNIT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
   [ -n "${!name:-}" ] || fail "$ENV sets no $name"
 done
 case "$ROLE" in exit | client) ;; *) fail "$ENV: ROLE is exit or client, not '$ROLE'" ;; esac
@@ -93,7 +93,6 @@ route="$(ip -o -4 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
 route6="$(ip -o -6 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
 [ -z "$route6" ] || [ "$route6" = "$UPLINK" ] || fail "the IPv6 default route leaves by '$route6', not '$UPLINK'"
 if [ "$ROLE" = client ]; then client_precheck; fi
-if [ -n "$(ss -Hlun "sport = :$PORT")" ] && ! systemctl is-active --quiet "$UNIT"; then fail "UDP $PORT is taken by something else"; fi
 
 say "the binary, as CI built it"
 pin() { python3 -c 'import json,sys; v=json.load(open("vpn-proof-release.json"))[sys.argv[1]]; assert v, sys.argv[1]; print(v)' "$1"; }

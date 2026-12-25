@@ -14,6 +14,7 @@ fn on_turn(relay: &TurnRelayIdentity) -> P2pPathCell {
         relay: RelayChoice {
             relay: Some(relay.clone()),
             samples: Vec::new(),
+            owner: None,
         },
         rtt: None,
     };

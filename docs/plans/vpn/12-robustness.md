@@ -37,7 +37,7 @@
 | Helper and agent versions differ | their greeting | the switch stays off; a block the helper holds can still be turned off | "VPN support needs updating" |
 | The agent updates itself while connected | the updater's swap | the helper holds by the kill-switch setting; the new agent reconnects and takes the device back | "Reconnecting…" |
 | The agent returns to a helper that is holding | the helper's greeting | the agent shows the block and starts the tunnel again, or the person turns it off | "Blocked" with *Turn VPN off* |
-| An undo fails | the helper | the rules follow what the person chose (06, section 6.6); the journal is kept and the undo tried again | "VPN support could not put back {what}", with the internet as chosen |
+| An undo fails | the helper | the rules follow what the person chose (06, section 6.6); the journal is kept and the undo tried again; a restart clears what is left | "VPN support could not put back {what}", and "If it stays, restart your computer" |
 | The machine loses power | next boot | routes were never persistent; the helper puts DNS back first thing, then holds or restores by its journal | nothing, or "Blocked" until the agent is back |
 | Clock jumps | not relied on | deadlines use a monotonic clock; a list's expiry has slack and is re-sent well before it | nothing |
 | Two accounts want the tunnel | the agent: one device per machine | the second is asked whether to take over | "VPN is on through {other}" |
@@ -56,7 +56,7 @@ What the helper does on start, before accepting a connection:
 
 Every step is safe to repeat. The kill-between-steps test proves it.
 
-Three rules keep "never blocked for ever" true:
+Four rules keep "never blocked for ever" true:
 
 - **The hold's clock starts when a tunnel that was up loses its agent,** or when the helper
   restarts over one. Nothing restarts it but a tunnel coming up: not a connection that opens and
@@ -66,6 +66,9 @@ Three rules keep "never blocked for ever" true:
   ([06](06-client-os.md), section 6.6).
 - **The helper does not exit over a failure.** It keeps listening, names what is stuck when the
   agent greets, refuses a new `Plan` until the old one is undone, and tries again.
+- **A stuck undo ends at a restart at the latest.** That is the bound when the helper cannot
+  remove its own rules, and the page says so. What the kernel held is gone, and the helper undoes
+  the journal again instead of holding it ([06](06-client-os.md), section 6.6).
 
 **The limit is ten minutes,** decided by the owner on 2026-12-24. The helper accepts up to a day,
 as a bound on what any agent may ask. The agent sends ten minutes: one named value in its VPN

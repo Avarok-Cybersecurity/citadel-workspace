@@ -32,7 +32,7 @@ async fn a_restored_pair_takes_over_both_directions() {
         .unwrap();
     second_in.unbounded_send(Ok(hello.clone())).unwrap();
     assert_eq!(packets.next().await.unwrap().unwrap(), hello);
-    assert_eq!(out.budget(), 900, "the live budget is the new path's");
+    assert_eq!(out.budget(), Ok(900), "the live budget is the new path's");
     out.send(hello.clone()).await.unwrap();
     assert_eq!(unframe(second_out.next().await.unwrap()), unframe(hello));
     assert!(

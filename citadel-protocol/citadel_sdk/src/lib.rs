@@ -344,6 +344,8 @@ pub mod prelude {
 mod answer_wait;
 pub mod backend_kv_store;
 mod builder;
+#[cfg(not(target_family = "wasm"))]
+pub mod datagram_pair;
 /// Convenience functions for interacting with the remote encrypted virtual filesystem (RE-VFS)
 pub mod fs;
 /// Extension implementations endowed upon the [NodeRemote](crate::prelude::NodeRemote)

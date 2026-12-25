@@ -12,6 +12,10 @@ mod clock;
 pub(crate) mod cutover;
 mod deadline;
 pub(crate) mod drain;
+#[cfg(not(target_family = "wasm"))]
+mod family_upgrade;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod family_upgrade_ports;
 pub(crate) mod journal;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod manager;
@@ -19,6 +23,7 @@ pub(crate) mod merge;
 mod mode;
 pub(crate) mod p2p;
 pub(crate) mod path_dialer;
+mod path_record;
 mod production;
 pub(crate) mod reattach;
 pub(crate) mod rewind;

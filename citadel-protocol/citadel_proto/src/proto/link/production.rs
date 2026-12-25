@@ -27,8 +27,9 @@ const fn secs(n: u64) -> Duration {
 /// connection attempt delay), so a network whose IPv6 goes nowhere costs a quarter second. A link
 /// on IPv4 samples its IPv6 candidate every 30 s and moves once it is within 20 ms and 1% loss
 /// twice running; 60 ms or 5% three times running sends it back for ten minutes: the bars of the
-/// agent's WebTransport upgrade, the same motion on another axis. No move while a call holds the
-/// route.
+/// agent's WebTransport upgrade, the same motion on another axis. Neither the upgrade nor the way
+/// back runs while a call holds the route; a heal, or a floor breach, may change family mid-call. A pair that earns its hold again holds twice as long each time, up to two hours, and
+/// back to ten minutes once its route on IPv6 has held for an hour.
 pub const PRODUCTION_FAMILY_POLICY: FamilyPolicy = FamilyPolicy {
     ipv6_head_start: Duration::from_millis(250),
     bars: PreferenceBars {
@@ -43,6 +44,8 @@ pub const PRODUCTION_FAMILY_POLICY: FamilyPolicy = FamilyPolicy {
     sample_every: secs(30),
     probe_timeout: secs(5),
     during_call: DuringCall::Wait,
+    max_hold_down: secs(2 * 3600),
+    hold_reset_after: secs(3600),
 };
 
 /// Every bound of a production link.
@@ -72,6 +75,14 @@ pub const PRODUCTION_LINK_POLICY: LinkPolicy = LinkPolicy {
         first_wait: secs(5),
         factor: 2,
         max_wait: secs(300),
+    },
+    // A route on Cloudflare's relay that VPN wants is made again on ours after 30 s, then each
+    // failure doubles the wait, up to 10 minutes: an outage of ours costs a handful of attempts
+    // an hour, while the route on Cloudflare keeps carrying everything else.
+    relay_remake: Backoff {
+        first_wait: secs(30),
+        factor: 2,
+        max_wait: secs(600),
     },
     // Acknowledged every 64 frames, the journal holds what is in flight: far below its bounds
     // unless the other end stops reading. 8192 frames or 32 MiB, whichever comes first, is a few

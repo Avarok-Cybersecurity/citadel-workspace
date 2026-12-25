@@ -16,7 +16,7 @@ import { gateOf } from "./portolan-gates.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const bin = portolanBinary(ROOT);
 
-const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8" })
+const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 })
   .split("\0").filter(Boolean)
   .filter((f) => /\.(rs|ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(f) || /^(portolan\.toml|deploy\/(ports|profiles|contract\/environments)\/|deploy\/tenant-worker\/wrangler\.toml$)/.test(f));
 const scratch = mkdtempSync(join(tmpdir(), "portolan-controls-"));

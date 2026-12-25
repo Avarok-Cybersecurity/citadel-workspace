@@ -3,4 +3,4 @@
 /**
  * Why the tunnel stopped by itself.
  */
-export type VpnStopReason = "NoLongerOffered" | "NoDatagramPath" | "PathTooNarrow" | "NotForYou";
+export type VpnStopReason = "NoLongerOffered" | "NoDatagramPath" | "PathTooNarrow" | "NotForYou" | "RelayRuleClosed";

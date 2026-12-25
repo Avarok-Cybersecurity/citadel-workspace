@@ -25,7 +25,7 @@ function Hop({ hop }: { hop: PathHop }): JSX.Element {
   return (
     <div className="relative min-w-0 rounded-[10px] border border-border bg-card px-[10px] py-[8px]" data-testid="vpn-hop" data-kind={hop.kind}>
       {hop.volunteer && (
-        <span className="mb-[4px] flex w-fit items-center gap-[3px] rounded-[4px] bg-success-emphasis px-[4px] text-[10px] font-semibold tracking-[0.02em] text-background" data-testid="vpn-volunteer-ribbon">
+        <span className="mb-[4px] flex w-fit items-center gap-[3px] rounded-[4px] bg-success-emphasis px-[4px] text-xs font-semibold tracking-[0.02em] text-background" data-testid="vpn-volunteer-ribbon">
           <HeartHandshake className="h-[11px] w-[11px]" aria-hidden="true" />VOLUNTEER
         </span>
       )}
@@ -37,7 +37,7 @@ function Hop({ hop }: { hop: PathHop }): JSX.Element {
 function Link({ link, flowing }: { link: PathLink; flowing: boolean }): JSX.Element {
   return (
     <div className="flex min-w-[48px] flex-1 flex-col items-center justify-center gap-[4px]" data-testid="vpn-link" data-quality={link.quality}>
-      {link.pill !== null && <span className="rounded-full bg-muted px-[6px] text-[11px] tabular-nums text-foreground">{link.pill}</span>}
+      {link.pill !== null && <span className="rounded-full bg-muted px-[6px] text-xs tabular-nums text-foreground">{link.pill}</span>}
       <div className={cn('vpn-link w-full', link.quality !== 'good' && link.quality, flowing && link.quality === 'good' && 'flowing')} />
     </div>
   );

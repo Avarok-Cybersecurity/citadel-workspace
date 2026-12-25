@@ -7,11 +7,11 @@
 //! one always did and its application signs in again. Every step is reported to the kernel
 //! ([`super::heal_event`]).
 
-use super::heal_event::{wait_until, HealFailure, HealStep, LinkHealEvent};
+pub(super) use super::heal_event::report;
+use super::heal_event::{wait_until, HealFailure, HealStep};
 use super::ReattachRefusal;
 use crate::proto::link::{ManagedLinks, Millis};
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::node_result::NodeResult;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
@@ -78,23 +78,6 @@ pub(crate) struct Failure {
 
 pub(super) fn failed(reason: HealFailure) -> impl FnOnce(NetworkError) -> Failure {
     move |err| Failure { reason, err }
-}
-
-/// Tells the session's kernel of one step of the heal. A kernel that is gone has nobody to tell.
-pub(super) fn report<R: Ratchet, T: PlatformOps>(
-    session: &CitadelSession<R, T>,
-    cid: u64,
-    attempt: u32,
-    step: HealStep,
-) {
-    let event = NodeResult::LinkHeal(LinkHealEvent {
-        session_cid: cid,
-        attempt,
-        step,
-    });
-    if session.kernel_tx.unbounded_send(event).is_err() {
-        log::trace!(target: "citadel", "Kernel gone before C2S session {cid}'s heal step could be delivered");
-    }
 }
 
 /// Heals `session`'s dropped path; `Some` is the new stream the session carries on over. Each

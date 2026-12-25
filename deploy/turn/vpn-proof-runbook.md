@@ -7,12 +7,20 @@ What makes the proof a guest on the relays is in README.md, "VPN proof".
 
 | Needed | From |
 |---|---|
-| `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256`, `helper_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` (`-f publish=true`) once the agent's `vpn` feature, its `--vpn-startup` file with `[client]`, and the helper's `--socket` are in |
+| `vpn-proof-release.json` pinned: `tag`, `sha256`, `bench_sha256`, `helper_sha256` | a dispatch of `.github/workflows/vpn-proof-release.yml` from `feat/vpn` (`-f publish=true`), pinned as below |
 | `VPN_PROOF_SERVER=<host>:<port>` in the operator's environment, never committed | the staging workspace the two accounts live in (its details are the operator's, in 0600 files) |
 | The accounts `vpnproof-turn1` (the exit) and `vpnproof-turn2` (the client) created in it beforehand (the agent signs in only, never registers; a failed sign-in stops it), and each host's password in `VPN_PROOF_PASSWORD_TURN1` / `_TURN2` | whoever runs the staging workspace |
 | `VPN_PROOF_TARGETS=<a>,<b>,...`: the literal addresses of a public dual-stack iperf3 server and a STUN server on UDP 3478, picked on the day; the granted resolvers are always added | the operator. `setup.sh` refuses private, documentation and relay addresses; the client's install refuses any that is turn2's own resolver or an SSH peer of it |
 | `TURN_SECRET_TURN1`, `TURN_SECRET_TURN2` | the same as for `probe/cli.mjs` |
 | Both hosts' `uplink` in `inventory.json` right | the dry run refuses when the default route leaves by another device |
+
+**Pinning the release.** `gh workflow run vpn-proof-release.yml --ref feat/vpn -f publish=true`
+builds three binaries: the agent, `tun_profile_bench` and the helper. Once it is green, the release
+`vpn-proof-agent-<12-character sha>` names in its notes the hashes to pin. Set `version` and `tag`
+to that tag, and `sha256`, `bench_sha256` and `helper_sha256` from the notes. Check each against
+the release's own files (`gh release download <tag> --pattern '*.sha256'`) and run
+`gh attestation verify` on each binary, then commit the record. `./plan.mjs turn1 --vpn-proof`
+then prints the hashes where it said "setup.sh refuses".
 
 There is no third machine (the owner's decision) and no Mac in the run: **the client is turn2**,
 its agent the unprivileged proof user, its tunnel opened by the proof's own helper. The tunnel
@@ -39,10 +47,11 @@ targets, or a failing TURN check, and the watch removes the proof from both host
 
 | Step | Command | Passes when |
 |---|---|---|
-| look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | every file, command and switch in both dry runs is expected; nothing names coturn or the edge; turn2's routes are the targets only |
+| look | `./plan.mjs turn1 --vpn-proof`, same for `turn2`; then `./vpn-proof-run.sh look $RUN` | every file, command and switch in both dry runs is expected; nothing names coturn or the edge; turn2's routes are the targets only; both pass the uplink check (each host's IPv4 and IPv6 default routes leave by its `uplink`, `ens3`) |
 | 0, 1 | `./vpn-proof-run.sh begin $RUN` | it snapshotted both hosts, probed both families, installed the exit then the client, the client's scope check passed, it probed again, and started the watch (`$RUN/watch.log`) |
 | 2 | on turn2: `ip route get <each target>` and `curl -4`/`curl -6 --resolve` to the iperf3 server's address; `resolvectl status` unchanged | each target leaves by the tunnel's device; turn1's addresses are the ones the far end sees (the iperf3 server's own report); turn2's DNS settings are as in the step 0 snapshot |
 | 2a | on turn2, the STUN binding and the source-port-50000 `dig` below | both families answer through the tunnel. Each was shown failing once with its fix out (below); the port-above-49152 case is CI's |
+| 2b | on turn2, as root: `ss -Hunp \| grep "pid=$(systemctl show -p MainPID --value citadel-vpn-proof),"` (the process name is cut to 15 characters, so match the PID); `ip route get` and `dig example.com @` each granted resolver | the path is recorded: **direct** when the agent's UDP peer is turn1, **relay** otherwise (which relay by name, never its address); both resolvers answer, each by the tunnel's device |
 | 3 | the leak suite, below | on turn2's physical interface, nothing to a target except inside the carrier to turn1 |
 | 4, 5 | the one-relay hop and the relay switched off | not on these hosts: CI's (below) |
 | 6 | the benchmarks, below | every cell recorded; the watch's probes green between runs |
@@ -75,7 +84,7 @@ On turn2, for the whole of each moment, capture its physical interface (not the 
 
 with canaries running on turn2 as the proof's user: `curl -4` and `curl -6` to each target,
 `dig @9.9.9.9` and `dig @2620:fe::fe`. Allowed to a target on the physical interface: **nothing**;
-its traffic must appear only as the carrier between turn2 and turn1 on the proof's UDP port.
+its traffic must appear only as the carrier between turn2 and turn1 (direct, or through a relay: record which).
 Everything else on the interface is the relay's own (coturn, the edge, the workspace, address
 configuration) and is not judged. Each of:
 
@@ -100,7 +109,8 @@ Each run at most a minute. The watch keeps probing; a stop removes everything, a
     ./vpn-proof-run.sh bench $RUN turn1 max      off 30 1200
     ./vpn-proof-run.sh bench $RUN turn1 max      on  30 1200
 
-and the same for turn2. Each appends one JSON line to `$RUN/bench.jsonl`: packets and Mbit/s each
+and the same for turn2. The exit runs with offload off (its start-up file's `offload = "off"`), the
+baseline: these rows are the offload measurement. Each appends one JSON line to `$RUN/bench.jsonl`: packets and Mbit/s each
 way, CPU as a share of one core, peak memory, drops.
 
 **Through the tunnel**, on turn2 against the public iperf3 server (its address is a target):

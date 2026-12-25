@@ -71,8 +71,14 @@ async fn a_pair_s_own_quic_runs_through_the_volunteer_s_hub() {
         let (a, b, c) = (hub(&w.a, A), hub(&w.b, B), hub(&w.c, C));
         link((A, &a), (B, &b));
         link((B, &b), (C, &c));
-        let at_a = a.open_endpoint(B, w.ready.tid).expect("A's end is free");
-        let at_c = c.open_endpoint(B, w.accepted.tid).expect("C's end is free");
+        let at_a = a
+            .open_endpoint(B, w.ready.tid, None)
+            .expect("A's end is free")
+            .socket;
+        let at_c = c
+            .open_endpoint(B, w.accepted.tid, None)
+            .expect("C's end is free")
+            .socket;
 
         let mtu = inner_mtu(1252, 1252).unwrap();
         let (id_a, id_c) = (
@@ -118,8 +124,8 @@ async fn an_end_the_volunteer_forwards_on_is_never_taken_as_an_endpoint() {
         let b = hub(&w.b, B);
         let ends = b.plane.node.lock().plane_mut().table().ends();
         let (_, a_end, c_end) = ends[0];
-        assert!(b.open_endpoint(a_end.peer, a_end.tid).is_none());
-        assert!(b.open_endpoint(c_end.peer, c_end.tid).is_none());
+        assert!(b.open_endpoint(a_end.peer, a_end.tid, None).is_none());
+        assert!(b.open_endpoint(c_end.peer, c_end.tid, None).is_none());
     })
     .await
 }
@@ -133,12 +139,12 @@ async fn a_closed_endpoint_frees_its_end() {
             peer: B,
             tid: w.ready.tid,
         };
-        let socket = a.open_endpoint(B, end.tid).expect("free");
-        assert!(a.open_endpoint(B, end.tid).is_none(), "held once");
+        let socket = a.open_endpoint(B, end.tid, None).expect("free").socket;
+        assert!(a.open_endpoint(B, end.tid, None).is_none(), "held once");
         drop(socket);
         a.close_endpoint(B, end.tid);
         assert!(!a.plane.node.lock().plane_mut().table().is_reserved(end));
-        assert!(a.open_endpoint(B, end.tid).is_some());
+        assert!(a.open_endpoint(B, end.tid, None).is_some());
     })
     .await
 }
@@ -170,8 +176,8 @@ async fn routes(w: &World) -> (GenericNetworkStream, GenericNetworkStream) {
     link((A, &a), (B, &b));
     link((B, &b), (C, &c));
     let mtu = inner_mtu(1252, 1252).unwrap();
-    let at_a = a.open_endpoint(B, w.ready.tid).unwrap();
-    let at_c = c.open_endpoint(B, w.accepted.tid).unwrap();
+    let at_a = a.open_endpoint(B, w.ready.tid, None).unwrap().socket;
+    let at_c = c.open_endpoint(B, w.accepted.tid, None).unwrap().socket;
     let id = QuicIdentity::generate().unwrap();
     let listener = p2p_listener_over_tunnel(at_a, &id, mtu).unwrap();
     let accepted = tokio::task::spawn_local(accept_one(listener));
@@ -222,16 +228,19 @@ async fn an_end_whose_route_is_gone_is_free_again_at_the_next_frame() {
     local(async {
         let w = tunnel_up(Settings::First).await;
         let a = hub(&w.a, A);
-        let socket = a.open_endpoint(B, w.ready.tid).unwrap();
-        assert!(a.open_endpoint(B, w.ready.tid).is_none(), "held");
+        let socket = a.open_endpoint(B, w.ready.tid, None).unwrap().socket;
+        assert!(a.open_endpoint(B, w.ready.tid, None).is_none(), "held");
         drop(socket);
         let mut frame = Vec::new();
         encode_tunnel(w.ready.tid, b"late", &mut frame);
         a.on_frame(B, Bytes::from(frame));
-        assert!(a.open_endpoint(B, w.ready.tid).is_some(), "freed");
+        assert!(a.open_endpoint(B, w.ready.tid, None).is_some(), "freed");
     })
     .await
 }
 
 #[path = "hub_stop_tests.rs"]
 mod stop;
+
+#[path = "hub_vpn_tests.rs"]
+mod vpn;

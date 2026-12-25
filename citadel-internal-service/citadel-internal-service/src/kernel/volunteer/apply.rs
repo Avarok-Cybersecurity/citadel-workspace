@@ -25,9 +25,12 @@ pub(crate) async fn give<T: IOInterface + Sync, R: Ratchet>(
 ) -> Result<(), NetworkError> {
     let node = node_settings(settings).map_err(|why| NetworkError::msg(why.to_string()))?;
     this.remote().set_volunteer_relay(cid, node, None).await?;
-    // @human-review: no session runs an exit until the start-up file's `[exit]` is read (vpn
-    // lane step 5); until then the server role is never said.
-    let roles = negotiation::roles(&settings.mode, false);
+    // Only the unattended exit's session serves: an account a window signs in to never does.
+    #[cfg(feature = "vpn")]
+    let serves_exit = crate::kernel::vpn::unattended::runs_exit(this, cid);
+    #[cfg(not(feature = "vpn"))]
+    let serves_exit = false;
+    let roles = negotiation::roles(&settings.mode, serves_exit);
     if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
         conn.hellos.set_roles(roles);
     }

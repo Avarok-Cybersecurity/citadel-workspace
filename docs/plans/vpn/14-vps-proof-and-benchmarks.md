@@ -32,7 +32,7 @@ Both hosts carry people's calls. The proof is a guest there.
 | Rule | How |
 |---|---|
 | Its own service | a separate systemd unit and user; never a change to `coturn`, `wt-edge` or their timers |
-| Its own port | one UDP port, outside coturn's listening ports, its relay range, and the edge's UDP 443 |
+| No port of its own | its P2P UDP is on a port the system chooses; hole punching sends from both ends, so the host's established/related accept admits the replies. The run records whether the tunnel went direct or through a relay |
 | Its own device | a device name of its own |
 | The firewall | section 14.2.1: coturn's rendered file is not edited, but a table of our own is not enough by itself |
 | Forwarding only where needed | IPv4: switched on for the test device and the uplink only. IPv6: the per-interface switch if the kernel has it; otherwise the host-wide switch, with router advertisements still accepted on the uplink and a rule that drops every forwarded IPv6 packet that is not the tunnel's. Either way the host forwards for nobody it did not forward for before |
@@ -81,7 +81,7 @@ rendered table a proper place for a guest's rules instead of inserting into the 
 No ad-hoc SSH. The proof is installed the way the WebTransport edge was.
 
 1. **Inventory.** A per-host flag in `deploy/turn/inventory.json`, as `"webtransport": true` is
-   one: which role the host plays in the proof, and its port.
+   one: which role the host plays in the proof, and its uplink.
 2. **Binary.** Built and attested in CI, pinned by digest in a release record beside
    `deploy/turn/wt-edge-release.json`. Nothing is compiled on a host.
 3. **Render.** The unit, the start-up file, the firewall table and the limits are rendered from

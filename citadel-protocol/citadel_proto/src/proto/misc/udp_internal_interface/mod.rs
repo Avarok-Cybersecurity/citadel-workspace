@@ -63,9 +63,13 @@ pub(crate) use stream_carried::StreamCarried;
 #[cfg(not(target_family = "wasm"))]
 mod native;
 #[cfg(not(target_family = "wasm"))]
+mod pair;
+#[cfg(not(target_family = "wasm"))]
 mod quic;
 #[cfg(not(target_family = "wasm"))]
 mod raw;
+#[cfg(not(target_family = "wasm"))]
+mod volunteer;
 #[cfg(target_family = "wasm")]
 mod wasm;
 #[cfg(target_family = "wasm")]
@@ -79,6 +83,8 @@ mod webtransport;
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use native::*;
+#[cfg(not(target_family = "wasm"))]
+pub use pair::PairDatagrams;
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) use quic::loopback;
 #[cfg(not(target_family = "wasm"))]
@@ -87,6 +93,10 @@ pub(crate) use quic::LinkDemux;
 pub use quic::QuicUdpSocketConnector;
 #[cfg(not(target_family = "wasm"))]
 pub use raw::RawUdpSocketConnector;
+#[cfg(not(target_family = "wasm"))]
+pub use volunteer::VolunteerDatagrams;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use volunteer::{VpnCarrierDrops, VpnChannelEnd, VpnOutlet};
 #[cfg(not(target_family = "wasm"))]
 pub use webrtc::RtcDatagrams;
 #[cfg(not(target_family = "wasm"))]

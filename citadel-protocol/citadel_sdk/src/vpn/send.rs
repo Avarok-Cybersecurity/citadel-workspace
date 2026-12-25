@@ -7,7 +7,11 @@ use citadel_vpn::{outbound, CloseReason, Frame, OutboundError, Packet, PacketSin
 use futures::SinkExt;
 
 /// Sends one frame.
-pub(super) async fn send_frame<K: PacketSink>(sink: &mut K, frame: &Frame) -> Result<(), Ended> {
+pub(super) async fn send_frame<K: PacketSink + Budget>(
+    sink: &mut K,
+    frame: &Frame,
+) -> Result<(), Ended> {
+    let _ = sink.budget().map_err(Ended::PathRefused)?;
     sink.send(Packet(BytesMut::from(&frame.encode()[..])))
         .await
         .map_err(Ended::Io)
@@ -20,7 +24,7 @@ pub(super) async fn send_packet<K: PacketSink + Budget>(
     packet: Packet,
     next_id: &mut u16,
 ) -> Result<(), Ended> {
-    let budget = sink.budget();
+    let budget = sink.budget().map_err(Ended::PathRefused)?;
     match outbound(packet.0.freeze(), budget, *next_id) {
         Ok(frames) => {
             if frames.len() > 1 {

@@ -38,6 +38,8 @@ impl NodeRequest {
             NodeRequest::RepathSession(RepathSession { session_cid }) => Some(*session_cid),
             NodeRequest::MigrateSession(MigrateSession { session_cid, .. }) => Some(*session_cid),
             NodeRequest::AbortLink(_) => None,
+            #[cfg(not(target_family = "wasm"))]
+            NodeRequest::AttachDatagramPair(request) => Some(request.session_cid),
             NodeRequest::GetActiveSessions => None,
             NodeRequest::Shutdown => None,
         }

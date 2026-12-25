@@ -93,6 +93,9 @@ pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
 pub mod citadel_relays;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod datagram_pair_io;
+pub mod datagram_pairs;
 pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
@@ -238,11 +241,17 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// Citadel's relays as the agent asks for them itself (kernel/citadel_relays); `None` dials
     /// with a window's relays alone.
     pub(crate) citadel_relays: Option<Arc<citadel_relays::CitadelRelays>>,
+    /// The unattended VPN start-up file's account and role, when the binary was given one.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_startup: Option<Arc<vpn::unattended::UnattendedVpn>>,
     /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
     pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
     /// set `WebTransportUpgrade::Measure`; `None` asks nothing and dials nothing.
     pub(crate) web_transport: Option<Arc<web_transport::WebTransportStandby>>,
+    /// The agent's questions for datagram pair seats, whose answers no window ever sees
+    /// (kernel/datagram_pairs); `None` until the binary supplies the codec.
+    pub(crate) datagram_pairs: Option<Arc<datagram_pairs::DatagramPairs>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -329,8 +338,11 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
             citadel_relays: self.citadel_relays.clone(),
+            #[cfg(feature = "vpn")]
+            vpn_startup: self.vpn_startup.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
+            datagram_pairs: self.datagram_pairs.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
@@ -409,11 +421,14 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             identity: None,
             workspace_relays: None,
             citadel_relays: None,
+            #[cfg(feature = "vpn")]
+            vpn_startup: None,
             relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
                 Arc::new(topology::relay_ips::SystemResolver),
                 topology::relay_ips::RELAY_IP_TIMING,
             )),
             web_transport: None,
+            datagram_pairs: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),
@@ -763,6 +778,17 @@ pub struct Connection<R: Ratchet> {
     pub(crate) handoff: reconnect::Handoff,
     /// The roles the session says and the lanes it said them on. See kernel/negotiation.rs.
     pub(crate) hellos: negotiation::Hellos<R>,
+    /// The path policy the server sent at sign-in: whether VPN traffic may ride our relays.
+    pub(crate) server_policy: Option<citadel_sdk::prelude::PathPolicy>,
+    /// The workspace's advertised VPN servers, as last accepted (kernel/vpn/advertised.rs).
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_list: Option<citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
+    /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
+    /// The account's tunnel, while one runs. Dropped with the session, it puts everything back.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_tunnel: Option<vpn::tunnel::handle::TunnelHandle>,
 }
 
 #[allow(dead_code)]
@@ -866,6 +892,13 @@ impl<R: Ratchet> Connection<R> {
             handoff: reconnect::Handoff::default(),
             // A new session says no roles until its account's choice is read (volunteer::apply).
             hellos: negotiation::Hellos::new(VpnRoles::OFF, server_hello),
+            server_policy: None,
+            #[cfg(feature = "vpn")]
+            vpn_list: None,
+            #[cfg(feature = "vpn")]
+            vpn_taps: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_tunnel: None,
         }
     }
 
@@ -904,6 +937,8 @@ impl<R: Ratchet> Connection<R> {
         remote: Option<PeerRemote<R>>,
         udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
     ) {
+        #[cfg(feature = "vpn")]
+        let udp_rx = udp_rx.map(|rx| vpn::tap_udp::tap_offer(&self.vpn_taps, peer_cid, rx));
         match self.peers.entry(peer_cid) {
             std::collections::hash_map::Entry::Occupied(mut entry) => {
                 let peer = entry.get_mut();
@@ -955,7 +990,7 @@ impl<R: Ratchet> Connection<R> {
         &mut self,
         peer_cid: u64,
         of: media::OfConnection,
-        channel: UdpChannel<R>,
+        #[cfg_attr(not(feature = "vpn"), allow(unused_mut))] mut channel: UdpChannel<R>,
     ) -> bool {
         let session_cid = self.session_cid();
         let Some(peer) = self.peers.get_mut(&peer_cid) else {
@@ -966,6 +1001,8 @@ impl<R: Ratchet> Connection<R> {
         if !media::belongs(of, peer.instance) {
             return false;
         }
+        #[cfg(feature = "vpn")]
+        vpn::tap_udp::tap_channel(&self.vpn_taps, peer_cid, &mut channel);
         if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
             let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {
@@ -1086,6 +1123,8 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
 
     async fn on_start(&self) -> Result<(), NetworkError> {
         self.was_away().await;
+        #[cfg(feature = "vpn")]
+        vpn::unattended::start(self);
         let this = self.clone();
         let remote = self.remote.clone().ok_or_else(|| {
             NetworkError::msg("Kernel remote not initialized when on_start called")

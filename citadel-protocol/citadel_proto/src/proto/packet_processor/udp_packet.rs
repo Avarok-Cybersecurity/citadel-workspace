@@ -42,6 +42,16 @@ pub(crate) fn delivered(cmd_aux: u8) -> Option<bool> {
     (cmd_aux == packet_flags::cmd::aux::udp::STREAM || vpn).then_some(vpn)
 }
 
+/// Whether `packet`, sealed and not yet opened, is tagged VPN. Its header is the AEAD's associated
+/// data, so a tag altered on the way fails to open later: reading it first is only a routing look.
+pub(crate) fn tagged_vpn(packet: &[u8]) -> bool {
+    let (primary, aux) = (
+        packet_flags::cmd::primary::UDP,
+        packet_flags::cmd::aux::udp::VPN,
+    );
+    matches!(packet, [p, a, ..] if *p == primary && *a == aux)
+}
+
 /// This will handle an inbound group packet
 #[cfg_attr(feature = "localhost-testing", tracing::instrument(
     level = "trace",

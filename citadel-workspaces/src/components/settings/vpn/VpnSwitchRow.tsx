@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { RELEASES_PAGE } from '@/lib/agent-download';
+import { AgentDownloadLink } from '@/components/agent-setup/AgentDownloadLink';
 import { settingsPath } from '@/lib/settings/sections';
 import type { TopologyGraph } from '@/lib/network-path/model';
 import { whyBlocked, type Blocked, type BlockedAction } from '@/lib/vpn/availability';
@@ -61,7 +61,7 @@ function BlockedLine({ blocked, busy, onAct }: { blocked: Blocked; busy: boolean
     <div className="space-y-[2px]" data-testid="vpn-blocked">
       <p className="text-xs text-muted-foreground">{blocked.sentence}</p>
       {blocked.more !== null && <p className="text-xs text-muted-foreground">{blocked.more}</p>}
-      {blocked.action === 'get-app' && <a className={LINK} href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">{BLOCKED_COPY.noDeviceAction}</a>}
+      {blocked.action === 'get-app' && <AgentDownloadLink>{BLOCKED_COPY.noDeviceAction}</AgentDownloadLink>}
       {blocked.action === 'open-network' && <Link className={LINK} to={settingsPath('network', true)}>{BLOCKED_COPY.openNetwork}</Link>}
       {blocked.action !== null && blocked.action in HELPER_LABEL && (
         <Button type="button" variant="outline" size="sm" className="min-h-[44px] md:min-h-[32px]" disabled={busy} onClick={(): void => onAct('PrepareHelper')}>

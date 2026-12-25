@@ -28,6 +28,7 @@ mod apps_settings;
 mod browser_console;
 mod connect;
 pub(crate) mod connect_install;
+mod connect_install_names;
 pub(crate) mod connect_mode;
 mod connect_open;
 mod conversation;
@@ -63,6 +64,8 @@ mod volunteer;
 mod vpn;
 pub(crate) use agent_own::{answer_local_db, send_message};
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::support_now as vpn_support_now;
 
 mod connection_management;
 mod connection_management_attach;

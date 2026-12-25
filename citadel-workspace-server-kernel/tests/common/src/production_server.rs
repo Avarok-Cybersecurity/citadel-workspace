@@ -26,6 +26,9 @@ pub fn test_stun_servers_toml() -> String {
     format!("stun_servers = [{}]", quoted.join(", "))
 }
 
+/// `kernel.toml`'s required `[advertise]`, off: a loopback test server has nothing to advertise.
+pub const TEST_ADVERTISE_TOML: &str = "[advertise]\nenabled = false";
+
 /// `kernel.toml`'s required `[path_policy]`: every path for every class, in the shipped order.
 /// A table, so it goes after every top-level key.
 pub fn test_path_policy_toml() -> String {
@@ -177,20 +180,24 @@ pub async fn start_server_named_localhost_taking(names: &str) -> (String, String
     let name = format!("localhost:{}", addr.port());
     let dir = sign_in_dir();
     let identity = pinned_identity_toml(&dir, &name, names);
-    let parsed: toml::Value = toml::from_str(&identity).expect("[identity]");
-    let config: IdentityConfig = parsed["identity"].clone().try_into().expect("[identity]");
-    let key = native_identity(Some(&config), 0).expect("the server's identity");
-    let fp = citadel_identity::fingerprint(key.key().public_key());
+    let fp = citadel_identity::fingerprint(&identity_key_of(&identity));
     let tail = sign_in_without_admission(&dir);
     start_native_server_on(addr, &tail, None, &identity).await;
     (name, fp)
 }
 
-/// The production server, post-quantum sign-in without a human check, with `identity` as its
-/// `[identity]` section.
-pub async fn start_native_server_with_identity(identity: &str) -> SocketAddr {
-    let tail = sign_in_without_admission(&sign_in_dir());
+/// The production server (PQ sign-in, no human check) with `extra_toml` and `identity` added.
+pub async fn start_native_server_with_identity(extra_toml: &str, identity: &str) -> SocketAddr {
+    let tail = extra_toml.to_owned() + "\n" + &sign_in_without_admission(&sign_in_dir());
     start_native_server_on(free_addr(), &tail, None, identity).await
+}
+
+/// The public key a server configured with `identity` (an `[identity]` section) signs with.
+pub fn identity_key_of(identity: &str) -> citadel_identity::MlDsa65Pk {
+    let parsed: toml::Value = toml::from_str(identity).expect("[identity]");
+    let config: IdentityConfig = parsed["identity"].clone().try_into().expect("[identity]");
+    let key = native_identity(Some(&config), 0).expect("the server's identity");
+    key.key().public_key().clone()
 }
 
 async fn start_native_server_on(
@@ -205,13 +212,14 @@ async fn start_native_server_on(
     );
     // The shipped `[documents]` limits, after `extra_toml`: a table takes every key after it.
     let config: ServerConfig = toml::from_str(&format!(
-        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         test_stun_servers_toml(),
         shipped_mailbox_toml(),
         shipped_ended_pairs_toml(),
         shipped_wake_toml(),
         crate::documents_test_utils::shipped_documents_section(),
         test_path_policy_toml(),
+        TEST_ADVERTISE_TOML,
         identity
     ))
     .expect("config");

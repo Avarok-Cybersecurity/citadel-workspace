@@ -104,4 +104,7 @@ pub enum VolunteerControl {
     TunnelClose { tid: u32 },
     /// Volunteer → each direct peer at most once per [`ADVERT_INTERVAL`](super::ADVERT_INTERVAL).
     Advert(VolunteerAdvert),
+    /// Volunteer → each direct peer at the VPN tag's version, on every change and again each
+    /// [`ADVERT_INTERVAL`](super::ADVERT_INTERVAL): whether it relays VPN frames now. Last wins.
+    VpnRelay { on: bool },
 }
