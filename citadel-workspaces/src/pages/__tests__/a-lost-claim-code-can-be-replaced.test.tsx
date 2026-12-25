@@ -73,7 +73,7 @@ describe('on the page that created the workspace', () => {
     const fake: ContractFake = contractFake();
     fake.createReplies.push({ status: 201, body: { checkout_url: 'https://checkout.stripe.com/c/pay/cs_1', reservation_token: 'r', reissue_secret: SECRET } });
     const redirect: (url: string) => void = vi.fn();
-    const first = renderFlow(fake, '/create', redirect);
+    const first: ReturnType<typeof renderFlow> = renderFlow(fake, '/create', redirect);
     await throughToReview(() => fireEvent.click(screen.getByTestId('plan-team')));
     await submitWithTerms();
     await waitFor(() => expect(redirect).toHaveBeenCalled());
