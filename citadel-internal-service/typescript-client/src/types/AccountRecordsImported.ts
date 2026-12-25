@@ -7,4 +7,15 @@ export type AccountRecordsImported = { cid: bigint, lease: WriterLease,
  * The records that were newer than the importer's and were written: kinds and CIDs, never
  * their contents.
  */
-written: Array<AccountRecordKey>, request_id: string | null, };
+written: Array<AccountRecordKey>, request_id: string | null, 
+/**
+ * Every account the importer holds after it, so an asker can say of one the copy left out
+ * whether an earlier copy is still here. Absent from an older agent.
+ */
+holds?: Array<bigint> | null, 
+/**
+ * The accounts a browser kept its own copy of, because it holds a recovery root the installed
+ * agent does not. The asker gives this browser's records to that agent, which adds the root,
+ * and mirrors again. Absent from an older agent.
+ */
+kept_own?: Array<bigint> | null, };

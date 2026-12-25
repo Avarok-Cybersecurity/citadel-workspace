@@ -53,7 +53,7 @@ function leaseOf(lease: WriterLease | null | undefined): WriterLease | null {
  */
 export async function exportAccountRecords(port: HandoverPort, renewLeaseForMs: bigint | null): Promise<AccountRecords> {
     const response = await port.request({
-        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true },
+        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true, with_file_keys: false },
     });
     const { records } = answer(response, 'AccountRecordsExported') as { records: AccountRecords };
     return { ...records, lease: leaseOf(records.lease) };
