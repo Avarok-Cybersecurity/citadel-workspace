@@ -222,7 +222,29 @@ async function theBarsStayCompactForAMouse({ page, url, viewport }) {
   assert.equal(Math.round((await page.getByRole('navigation', { name: 'Folder path' }).boundingBox()).height), 34);
 }
 
+/**
+ * The list follows the room it has, not the window's: beside the sidebar on a 768px tablet it is about 500px
+ * wide, and with the desktop's columns the name was 0px wide (live audit D19). The widths are what a 768, 820
+ * and 900px window leaves with the sidebar open, then closed. Every name is readable at each
+ * width, and From and Modified come back where they fit.
+ */
+async function aNarrowListStillNamesItsFiles({ page, url, viewport }) {
+  await openScene(page, url, 'file-manager');
+  for (const width of [viewport.width, 504, 556, 636, 768, 820, 900].filter((w) => w <= viewport.width)) {
+    await page.locator(READY).evaluate((el, w) => { el.style.width = `${w}px`; }, width);
+    await settled(page);
+    const rows = await page.locator('[data-vfs-item]').evaluateAll((els) => els.map((el) => {
+      const name = el.querySelector('span.font-medium');
+      return { name: name.textContent, width: Math.round(name.getBoundingClientRect().width), columns: [...el.children].filter((c) => c.getBoundingClientRect().width > 0).length };
+    }));
+    assert.ok(rows.length > 0, 'the list has rows');
+    for (const row of rows) assert.ok(row.width >= 120, `at ${width}px "${row.name}" has ${row.width}px for its name`);
+    if (width >= 768) assert.ok(rows.some((row) => row.columns >= 4), `at ${width}px From and Modified are hidden though they fit`);
+  }
+}
+
 export const FILE_MANAGER_CHECKS = {
+  aNarrowListStillNamesItsFiles,
   thePhonesFilesStartHigh,
   theBarsStayCompactForAMouse,
   touchTargetsInTheFileManager: touchTargetsInTheFileManager('file-manager'),

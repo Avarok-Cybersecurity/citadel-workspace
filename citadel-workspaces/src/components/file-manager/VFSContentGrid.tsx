@@ -20,7 +20,7 @@ import { VFSEmptyFolder, VFSFolderNotFound, VFSNoMatches } from './VFSEmptyState
 import { sortItems, type SortField, type SortDirection } from './vfs-content-helpers';
 import { formatModified } from './item-format';
 import { useVFSKeyboardShortcuts } from './useVFSKeyboardShortcuts';
-import { LIST_COLUMNS, type VFSItemViewProps } from './vfs-item-view';
+import { LIST_BOX, LIST_COLUMNS, LIST_WIDE_ONLY, type VFSItemViewProps } from './vfs-item-view';
 import type { VFSItemActions } from './vfs-item-actions';
 import type { UploadAvailability } from './upload-refusal';
 
@@ -59,7 +59,7 @@ export interface VFSContentGridProps {
 function ListHeader(): JSX.Element {
   return (
     <div className={cn(LIST_COLUMNS, 'border-b border-border px-[14px] py-[8px] text-xs font-semibold text-muted-foreground')} aria-hidden="true">
-      <span>Name</span><span className="hidden md:block">From</span><span className="text-right">Size</span><span className="hidden md:block">Modified</span><span />
+      <span>Name</span><span className={LIST_WIDE_ONLY}>From</span><span className="text-right">Size</span><span className={LIST_WIDE_ONLY}>Modified</span><span />
     </div>
   );
 }
@@ -117,7 +117,7 @@ export function VFSContentGrid(props: VFSContentGridProps): JSX.Element {
           ? <VFSNoMatches filterText={filterText} onClearFilter={onClearFilter} />
           : <VFSEmptyFolder folder={currentPath} upload={upload} onUpload={() => actions.upload(currentPath)} />)}
         {items.length > 0 && view === 'list' && (
-          <div className="shrink-0 overflow-hidden rounded-[6px] border border-border bg-card" aria-label="Items in this folder" role="group">
+          <div className={cn(LIST_BOX, 'shrink-0 overflow-hidden rounded-[6px] border border-border bg-card')} aria-label="Items in this folder" role="group">
             <ListHeader />
             {items.map((node: RevfsNode) => <VFSListRow key={node.path} {...itemProps(node)} />)}
           </div>
