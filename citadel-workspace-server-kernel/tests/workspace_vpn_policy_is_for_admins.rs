@@ -7,8 +7,12 @@
 //! A server built without VPN answers an admin `NotBuilt`, so the card can say VPN is not
 //! available on this workspace's server yet; anyone else is still refused for permission.
 //!
+//! The answer says whether the workspace has an enabled TURN server of its own, the one relay the
+//! admin's switch can open on a self-hosted server with no Citadel relays.
+//!
 //! Control: drop the `ManageNetwork` check in `kernel::workspace_vpn::answer` → the member and
-//! guest rows go red. Drop the `BUILT` check → the build without VPN's row goes red.
+//! guest rows go red. Drop the `BUILT` check → the build without VPN's row goes red. Answer
+//! `own_turn: true` always → the TURN row goes red.
 
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
 use citadel_workspace_types::workspace_vpn::{
@@ -39,6 +43,31 @@ fn policy_of(answer: WorkspaceVpnResponse) -> VpnAdvertisePolicy {
         }
         other => panic!("refused: {other:?}"),
     }
+}
+
+#[cfg(feature = "vpn")]
+fn own_turn_of(answer: WorkspaceVpnResponse) -> bool {
+    match answer {
+        WorkspaceVpnResponse::Policy { own_turn, .. } => own_turn,
+        other => panic!("refused: {other:?}"),
+    }
+}
+
+#[cfg(feature = "vpn")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_answer_says_whether_the_workspace_has_a_turn_server_of_its_own() {
+    use citadel_workspace_types::workspace_turn::{WorkspaceTurnPriority, WorkspaceTurnRequest};
+    use common::workspace_turn_test_utils::secret_draft;
+    let kernel = turn_kernel().await;
+    enrol(&kernel, "olive", OWNER_ROLE_ID).await;
+    assert!(!own_turn_of(ask(&kernel, "olive", Req::GetPolicy).await));
+
+    let add = WorkspaceTurnRequest::Add {
+        server: secret_draft(WorkspaceTurnPriority::AfterCitadel),
+    };
+    let _ = common::workspace_turn_test_utils::ask(&kernel, "olive", add).await;
+
+    assert!(own_turn_of(ask(&kernel, "olive", Req::GetPolicy).await));
 }
 
 fn refusal_of(answer: WorkspaceVpnResponse) -> WorkspaceVpnRefusal {

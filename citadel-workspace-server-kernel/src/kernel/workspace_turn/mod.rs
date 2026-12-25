@@ -215,6 +215,19 @@ pub async fn only_ours<R: Ratchet + Send + Sync + 'static>(
     Ok(grant::only_ours(&stored.servers))
 }
 
+/// Whether the workspace has a TURN server of its own that is enabled: the one TURN the admin's
+/// "Allow VPN through Citadel relays" can open on a self-hosted server with no Citadel relays.
+pub async fn has_own<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Result<bool, NetworkError> {
+    let stored = kernel
+        .domain_operations
+        .backend_tx_manager
+        .workspace_turn_servers()
+        .await?;
+    Ok(stored.servers.iter().any(|s| s.enabled))
+}
+
 /// A member was removed or banned: every server holding a static pair is flagged, since that
 /// member's agent may hold the pair until it is changed on the TURN server. A derived pair needs
 /// nothing: it expires on its own.

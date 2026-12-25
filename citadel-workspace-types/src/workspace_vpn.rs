@@ -94,6 +94,10 @@ pub enum WorkspaceVpnResponse {
         /// A hosted workspace, whose own server cannot carry VPN traffic: the card says so and
         /// links the set-up guide.
         hosted: bool,
+        /// The workspace has an enabled TURN server of its own: on a self-hosted server with no
+        /// Citadel relays, the only relay "Allow VPN through Citadel relays" can open, so the card
+        /// hides the switch when there is none.
+        own_turn: bool,
     },
     Refused {
         refusal: WorkspaceVpnRefusal,
