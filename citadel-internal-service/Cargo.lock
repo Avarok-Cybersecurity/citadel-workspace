@@ -1025,6 +1025,7 @@ dependencies = [
  "futures",
  "futures-util",
  "intersession-layer-messaging",
+ "libc",
  "log",
  "parking_lot",
  "rand 0.8.8",

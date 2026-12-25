@@ -10,6 +10,8 @@ pub mod handshake_guard;
 mod handshake_log;
 pub mod in_memory;
 #[cfg(feature = "websockets")]
+pub mod local_owner;
+#[cfg(feature = "websockets")]
 pub mod origin_policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod tcp;

@@ -1023,6 +1023,7 @@ dependencies = [
  "futures",
  "futures-util",
  "intersession-layer-messaging",
+ "libc",
  "log",
  "parking_lot",
  "rustls-pemfile",

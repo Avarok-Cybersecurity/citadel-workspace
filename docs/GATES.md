@@ -73,6 +73,7 @@ there is judged as sampled and named.
 | `check-admin-promotions-are-gated.mjs` | Every write that gives somebody a role must sit behind a gate. |
 | `check-agent-binds-loopback.mjs` | The agent may only ever listen on loopback — where its network namespace is the host's. |
 | `check-agent-certificate-is-verified.mjs` | Every agent build verifies the certificate it compiles in, against an explicit floor: 30 days for a published build, 0 (valid now) for a dry run or a PR's agent legs. |
+| `check-agent-connections-are-owned.mjs` | The local connection belongs to the person running the agent. |
 | `check-agent-docs-name-real-things.mjs` | The agent instructions in CLAUDE.md and .claude/agents/ are executed, not read. |
 | `check-agent-docs-name-real-ui.mjs` | A UI-testing agent must not be told to click something that does not exist. |
 | `check-agent-readme-names-the-data-dir.mjs` | The agent README must name the directory the agent really writes to. |

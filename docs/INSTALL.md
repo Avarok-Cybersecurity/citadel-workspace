@@ -113,6 +113,12 @@ is served from, e.g. `https://work.example.com`. The agent exits at startup
 without it, because an agent that accepts any origin can be driven by any page
 the user happens to visit. Pass `*` on a development box only.
 
+`INTERNAL_SERVICE_CONNECTION_OWNER`. Not one of the five: the compose files set it to
+`any-user`. The agent otherwise takes connections only from programs run by its own user, and in
+these containers the page's proxy runs as another. With your own compose file, add
+`INTERNAL_SERVICE_CONNECTION_OWNER=any-user` to the agent's environment; an agent installed on a
+computer must not have it.
+
 `INTERNAL_SERVICE_STUN_SERVERS`. Exactly three STUN servers, `host:port` separated by
 commas, that the agent learns its public address from for peer-to-peer connections, e.g.
 `stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302` (the value in

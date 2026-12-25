@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+/**
+ * Real, released browsers against a local agent, over the W3C WebDriver protocol, so nothing is
+ * installed and the browser is the one people have.
+ *
+ *   browse.mjs ways  <driver url> <chrome|firefox|safari> <page url> <agent port> <link file>
+ *       opens the page and connects on each way in; prints {webtransport, bridge, native}, each
+ *       "served in N ms" or "refused in N ms: why".
+ *   browse.mjs page  (as ways)
+ *       lets the page's own released code choose (RELEASED_PAGE: released_page.ts, bundled), with
+ *       the certificate hash already in its store; prints {winner, chosenAfterMs, first}.
+ *
+ * "served" means the agent's first message arrived. Node's own fetch, no packages.
+ */
+import { readFileSync } from 'node:fs';
+
+const [mode, driver, browser, page, port, link] = process.argv.slice(2);
+const CAPABILITIES = {
+  chrome: { browserName: 'chrome', 'goog:chromeOptions': { args: ['--headless=new', '--no-first-run', '--disable-dev-shm-usage'] } },
+  firefox: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'] } },
+  safari: { browserName: 'safari' },
+};
+const call = async (method, path, body) => {
+  const r = await fetch(`${driver}${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+  const { value } = await r.json();
+  if (!r.ok) throw new Error(`${method} ${path}: ${value.error}: ${value.message}`);
+  return value;
+};
+
+const inPage = {
+  page(port, hash, done) {
+    window.reach(port, hash).then(done, (e) => done({ failed: String(e) }));
+  },
+  async ways(port, hash, done) {
+    const timed = async (attempt) => {
+      const start = performance.now();
+      const late = new Promise((_, no) => setTimeout(() => no(new Error('nothing within 15 s')), 15000));
+      try {
+        await Promise.race([attempt(), late]);
+        return `served in ${Math.round(performance.now() - start)} ms`;
+      } catch (e) {
+        return `refused in ${Math.round(performance.now() - start)} ms: ${e.message ?? e}`;
+      }
+    };
+    const socket = (url) => () => new Promise((yes, no) => {
+      const s = new WebSocket(url);
+      s.onmessage = () => yes();
+      s.onclose = (e) => no(new Error(`close ${e.code} ${JSON.stringify(e.reason)}`));
+    });
+    done({
+      webtransport: typeof WebTransport === 'undefined' ? 'no WebTransport in this browser' : await timed(async () => {
+        const value = Uint8Array.from(hash.match(/../g), (h) => parseInt(h, 16));
+        const t = new WebTransport(`https://127.0.0.1:${port}/citadel-agent/v1`, { serverCertificateHashes: [{ algorithm: 'sha-256', value }] });
+        t.closed.catch(() => {});
+        await t.ready;
+        const { readable, writable } = await t.createBidirectionalStream();
+        // The start of a frame: opening a stream alone sends nothing the agent could see, and an
+        // empty frame is answered by ending the session.
+        await writable.getWriter().write(new Uint8Array(1));
+        const { value: first, done: ended } = await readable.getReader().read();
+        if (ended || !first?.length) throw new Error('the session ended before the first message');
+      }),
+      bridge: await timed(socket(`wss://local.avarok.net:${port}/`)),
+      native: await timed(socket(`ws://127.0.0.1:${port}/`)),
+    });
+  },
+};
+
+const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: CAPABILITIES[browser] } });
+try {
+  await call('POST', `/session/${sessionId}/timeouts`, { script: 55_000 });
+  await call('POST', `/session/${sessionId}/url`, { url: page });
+  const hash = readFileSync(link, 'utf8').trim().split('.')[1];
+  if (mode === 'page') await call('POST', `/session/${sessionId}/execute/sync`, { script: readFileSync(process.env.RELEASED_PAGE, 'utf8') + ';', args: [] });
+  const script = `(${inPage[mode].toString().replace(/^(async )?(\w+)\(/, '$1function $2(')})(...arguments)`;
+  const value = await call('POST', `/session/${sessionId}/execute/async`, { script, args: [Number(port), hash] });
+  console.log(JSON.stringify({ browser, version: capabilities.browserVersion, result: value }));
+} finally {
+  await call('DELETE', `/session/${sessionId}`).catch(() => {});
+}

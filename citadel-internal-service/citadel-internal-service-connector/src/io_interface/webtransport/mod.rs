@@ -16,6 +16,7 @@ pub mod frame_codec;
 pub mod session;
 pub mod tls;
 
+use crate::io_interface::local_owner::{Connection, OwnerCheck, Protocol};
 use crate::io_interface::origin_policy::OriginPolicy;
 use crate::io_interface::IOInterface;
 use admission::{admit, ConnectRequest};
@@ -27,11 +28,12 @@ use citadel_io::tokio::time::timeout;
 use endpoint::LoopbackEndpoint;
 use session::{announce, spawn_pumps, WebTransportSink, WebTransportStream};
 use std::io;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use wtransport::endpoint::IncomingSessionFuture;
 use wtransport::tls::rustls::crypto::CryptoProvider;
-use wtransport::ServerConfig;
+use wtransport::{quinn, ServerConfig};
 
 /// How long each phase of opening a session may take (request, accept, control stream). A browser takes
 /// milliseconds; the bound keeps half-finished sessions from accumulating.
@@ -44,6 +46,7 @@ pub struct WebTransportInterface {
     endpoint: Option<Arc<LoopbackEndpoint>>,
     port: u16,
     origins: OriginPolicy,
+    owners: OwnerCheck,
     certs: watch::Receiver<ServedCerts>,
     provider: Arc<CryptoProvider>,
     incoming: Option<UnboundedReceiver<(WebTransportSink, WebTransportStream)>>,
@@ -64,6 +67,7 @@ impl WebTransportInterface {
     pub fn bind(
         port: u16,
         origins: OriginPolicy,
+        owners: OwnerCheck,
         certs: watch::Receiver<ServedCerts>,
         provider: Arc<CryptoProvider>,
     ) -> io::Result<Self> {
@@ -74,6 +78,7 @@ impl WebTransportInterface {
             endpoint: Some(Arc::new(endpoint)),
             port,
             origins,
+            owners,
             certs,
             provider,
             incoming: None,
@@ -123,14 +128,33 @@ fn timed_out(what: &str) -> io::Error {
     )
 }
 
-/// Admission, then the control stream, each bounded by `HANDSHAKE_TIMEOUT`. A session that never
+fn from(client: SocketAddr, port: u16) -> Connection {
+    Connection::new(Protocol::Udp, client, tls::loopback(port))
+}
+
+/// Whose port the client is on, admission, then the control stream, each bounded by `HANDSHAKE_TIMEOUT`. A session that never
 /// opens its control stream is closed, so neither it nor its announcements outlive the bound.
+///
+/// The port is checked twice, before anything is read and once the control stream is open: UDP
+/// has no connection to look up, so this shows the port was this user's at both ends of the
+/// handshake, and the session cannot leave it (tls.rs).
 async fn handshake(
-    incoming: IncomingSessionFuture,
+    incoming: quinn::Incoming,
     port: u16,
     origins: &OriginPolicy,
+    owners: &OwnerCheck,
     certs: watch::Receiver<ServedCerts>,
 ) -> io::Result<Option<Admitted>> {
+    // A refusal is written down by the check itself.
+    if owners
+        .admit(from(incoming.remote_address(), port))
+        .await
+        .is_err()
+    {
+        incoming.refuse();
+        return Ok(None);
+    }
+    let incoming = IncomingSessionFuture::with_quic_incoming(incoming);
     let request = timeout(HANDSHAKE_TIMEOUT, incoming)
         .await
         .map_err(|_| timed_out("the session request"))?
@@ -178,6 +202,14 @@ async fn handshake(
             return Err(timed_out("the control stream"));
         }
     };
+    if owners
+        .admit(from(connection.remote_address(), port))
+        .await
+        .is_err()
+    {
+        connection.close(0u32.into(), b"");
+        return Ok(None);
+    }
     Ok(Some(spawn_pumps(recv, send, origin)))
 }
 
@@ -185,13 +217,15 @@ async fn accept_loop(
     endpoint: Arc<LoopbackEndpoint>,
     port: u16,
     origins: OriginPolicy,
+    owners: OwnerCheck,
     certs: watch::Receiver<ServedCerts>,
     tx: UnboundedSender<Admitted>,
 ) {
     while let Some(incoming) = endpoint.accept().await {
-        let (origins, certs, tx) = (origins.clone(), certs.clone(), tx.clone());
+        let (origins, owners) = (origins.clone(), owners.clone());
+        let (certs, tx) = (certs.clone(), tx.clone());
         drop(citadel_io::tokio::task::spawn(async move {
-            match handshake(incoming, port, &origins, certs).await {
+            match handshake(incoming, port, &origins, &owners, certs).await {
                 Ok(Some(admitted)) => {
                     let _ = tx.send(admitted);
                 }
@@ -235,6 +269,7 @@ impl IOInterface for WebTransportInterface {
                 endpoint,
                 self.port,
                 self.origins.clone(),
+                self.owners.clone(),
                 self.certs.clone(),
                 tx,
             )));
@@ -243,6 +278,8 @@ impl IOInterface for WebTransportInterface {
     }
 }
 
+#[cfg(test)]
+mod owner_tests;
 #[cfg(test)]
 #[path = "listener_tests.rs"]
 mod tests;

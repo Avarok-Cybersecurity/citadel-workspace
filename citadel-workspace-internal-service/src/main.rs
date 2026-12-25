@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use citadel_internal_service::kernel::web_transport::{self, WebTransportUpgrade};
+use citadel_internal_service::local_owner::{ConnectionOwner, CONNECTION_OWNER_ENV};
 use citadel_internal_service::tenant_host::{TenantHostSuffix, TENANT_HOST_SUFFIX_ENV};
 use clap::Parser;
 use std::error::Error;
@@ -153,6 +154,12 @@ struct Options {
     /// Required; INTERNAL_SERVICE_WEBTRANSPORT overrides it.
     #[arg(long)]
     webtransport: Option<String>,
+    /// Whose local connections are taken. Leave it out for programs of the user running the
+    /// agent only. `same-user-strict`: stricter on macOS, where Firefox and Safari then use the
+    /// wss bridge. `any-user` takes every user's: for an agent in a container behind its own
+    /// page. INTERNAL_SERVICE_CONNECTION_OWNER overrides it.
+    #[arg(long)]
+    connection_owner: Option<String>,
 }
 
 impl Options {
@@ -162,6 +169,14 @@ impl Options {
         TenantHostSuffix::resolve(
             std::env::var(TENANT_HOST_SUFFIX_ENV).ok().as_deref(),
             self.tenant_host_suffix.as_deref(),
+        )
+    }
+
+    /// Whose local connections the agent takes (the connector's local_owner).
+    fn connection_owner(&self) -> Result<ConnectionOwner, String> {
+        ConnectionOwner::resolve(
+            std::env::var(CONNECTION_OWNER_ENV).ok().as_deref(),
+            self.connection_owner.as_deref(),
         )
     }
 

@@ -15,6 +15,8 @@ use citadel_internal_service_connector::io_interface::in_memory::{
     InMemoryInterface, InMemorySink, InMemoryStream,
 };
 #[cfg(feature = "websockets")]
+use citadel_internal_service_connector::io_interface::local_owner::OwnerCheck;
+#[cfg(feature = "websockets")]
 use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
 #[cfg(not(target_arch = "wasm32"))]
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
@@ -630,13 +632,14 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
     pub async fn new_websocket(
         bind_address: SocketAddr,
         origins: OriginPolicy,
+        owners: OwnerCheck,
         reconnect_policy: ReconnectPolicy,
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
         tenant_hosts: TenantHostSuffix,
     ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
-        let ws_server_io = WebSocketInterface::new(bind_address, origins).await?;
+        let ws_server_io = WebSocketInterface::new(bind_address, origins, owners).await?;
         Ok(CitadelWorkspaceService::new(
             ws_server_io,
             reconnect_policy,
