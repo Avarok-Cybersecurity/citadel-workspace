@@ -10,7 +10,7 @@ machines and hand checks more than on typing.
 | **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
-| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 82 (69 to 94) | high: OS integration |
+| **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 86 (73 to 98) | high: OS integration |
 | **2. Reach** | Windows; the fallback for networks without UDP; the tray row; the relay system's chains and split paths; connection records on an exit | about 49, in separate tracks | medium to high |
 | **3. Everywhere** | peers as exits on macOS and Windows; phones; exits we operate | 60 and up | high, partly unknown |
 
@@ -41,7 +41,8 @@ change before phase 1 is sized, not after.
 | **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |
 | **Since.** Relays on a hosted workspace | whose relay a route is on, said by the end that allocated it; the gate that reads it; a route that fell to a third party's relay made again on ours; the hosted TURN rule; the wording | about 5, an estimate |
 | **Since.** Found while the lanes built | what is listed under that heading below: a volunteer's word, the wait for its leg, the heal by target with its guards, `read` waiting for room, an exit's byte counts, and one value behind the word and the `Hello` bit | about 4, an estimate |
-| | | **82** |
+| **Since.** A member's node as an advertised server | the five pieces under "Whom an exit serves" below | 3 to 4, an estimate |
+| | | **86** |
 
 **Order.** Day one, before any lane codes: the agent's four message shapes, the `Hello` body, the
 frame kinds and the `Plan` format are written down as types with tests, so E and C can build
@@ -68,9 +69,19 @@ self-hosted server rank all its own relays as its own. The UI lane words the swi
 of server.
 
 **Whom an exit serves** ([07](07-exit.md), section 7.10) is in this release, with the lane that
-builds the server as an exit, after it: the one request and its handler, and a member's exit
-asking and ending streams. It reuses the streams that lane makes endable for the server's own
-live check.
+builds the server as an exit, after it. It reuses the streams that lane makes endable for the
+server's own live check. This plan first sized it as the question alone. A member's node could
+not be advertised at all as first built, so it is five pieces, in this order:
+
+1. An exit's `Hello` carries its offer, and `server` is said per connection: to the workspace
+   server always, to a peer only once that peer may use it
+   ([03](03-roles-and-capabilities.md), section 3.4). Until then the server has no member to list.
+2. The client checks a listed entry before using it: the identity the key exchange proved, and
+   the node's own offer (checks 4 and 5). The check existed as a function nothing called.
+3. The accounts an exit names and the server's verdicts, in the two `Hello` bodies.
+4. A start-up file can say its audience is the workspace, and such an exit accepts a peer on
+   the server's yes.
+5. The agent reads a peer's own `Hello`, so a person who shares their connection is listed.
 
 **Found while the lanes built, and in this release.** Four things this plan had wrong or had left
 open, each with its owner:
