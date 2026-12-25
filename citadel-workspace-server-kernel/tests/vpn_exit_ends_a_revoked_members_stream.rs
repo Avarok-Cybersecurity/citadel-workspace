@@ -8,7 +8,7 @@
 
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, Frame, Packet};
 use citadel_sdk::vpn::Budget;
-use citadel_types::proto::vpn::VpnPathRefusal;
+use citadel_sdk::vpn::VpnPathRefusal;
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
 use citadel_workspace_server_kernel::kernel::workspace_vpn::exit::{self, ExitSource};
 use citadel_workspace_types::WorkspaceProtocolRequest;

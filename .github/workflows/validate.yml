@@ -4391,7 +4391,7 @@ jobs:
             # Counted with awk: a grep count exits 1 at zero, which `set -e` turns into a silent stop.
             tagged="$(count 'comment "citadel-vpn-proof"' "$dir/listed-turn.txt")"
             masq="$(count 'masquerade to :10000-48999 fully-random' "$dir/listed-proof.txt")"
-            case "$role" in exit) want_tagged=5 want_masq=2 ;; client) want_tagged=2 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
+            case "$role" in exit) want_tagged=4 want_masq=2 ;; client) want_tagged=1 want_masq=0 ;; *) echo "::error::$id: role '$role'"; exit 1 ;; esac
             if [ "$tagged" != "$want_tagged" ] || [ "$masq" != "$want_masq" ]; then
               echo "::error::$id ($role): $tagged tagged accepts in inet turn (want $want_tagged), $masq range masquerades (want $want_masq); as nft lists them:"
               cat "$dir/listed-turn.txt" "$dir/listed-proof.txt"
@@ -4409,6 +4409,16 @@ jobs:
           set -euo pipefail
           for mode in pass untracked nat; do
             sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-exit.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$mode"
+          done
+      # The proof opens no port for the agent's P2P UDP: its direct leg forms only because hole
+      # punching sends from both ends and coturn's established/related accept admits the replies.
+      # With that accept out of both hosts, neither family may go direct
+      # (deploy/turn/test/netns/vpn-proof-direct.sh).
+      - name: The VPN proof's direct leg forms through both hosts' tables with no port opened, and not without the established accept
+        run: |
+          set -euo pipefail
+          for mode in pass noestablished; do
+            sudo env "PATH=$PATH" deploy/turn/test/netns/vpn-proof-direct.sh "$RUNNER_TEMP/turn1/nftables.conf" "$RUNNER_TEMP/proof-turn1" "$RUNNER_TEMP/proof-turn2" "$mode"
           done
       - name: The units are valid
         run: |

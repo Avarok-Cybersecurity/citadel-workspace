@@ -31,6 +31,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let (cid, _) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
     use crate::kernel::vpn::drive;
+    use crate::kernel::vpn::start::helper_socket;
     let (server, advertised) = this
         .server_connection_map
         .read()
@@ -39,7 +40,11 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
             (drive::server_key(conn), conn.vpn_list.clone())
         });
     let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
-    let reading = current_reading().await;
+    let reading = current_reading(
+        drive::ours_holds(&this.server_connection_map),
+        helper_socket(this),
+    )
+    .await;
     let cx = Context {
         store: &store,
         support: reading.support,
@@ -63,57 +68,72 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     failure(cid, request_id, VpnFailureReason::NotBuilt)
 }
 
-/// The greeting's `vpn` field: absent from a build without VPN.
+/// The greeting's `vpn` field: absent from a build without VPN. A window greets an agent whose
+/// helper is the system's own; an unattended agent has no windows.
 #[cfg(feature = "vpn")]
-pub(crate) async fn greeting_support() -> Option<VpnSupport> {
-    Some(current_reading().await.support)
+pub(crate) async fn greeting_support<R: Ratchet>(
+    sessions: &parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
+) -> Option<VpnSupport> {
+    let ours = crate::kernel::vpn::drive::ours_holds(sessions);
+    let socket = citadel_vpn_helper_client::socket_path().map(std::path::Path::to_path_buf);
+    Some(current_reading(ours, socket).await.support)
+}
+
+/// This agent's support now, read from the helper the session's tunnel would use.
+#[cfg(feature = "vpn")]
+pub(crate) async fn support_now<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+) -> VpnSupport {
+    use crate::kernel::vpn::{drive::ours_holds, start::helper_socket};
+    current_reading(ours_holds(&this.server_connection_map), helper_socket(this))
+        .await
+        .support
 }
 
 /// How long a status check waits for the helper to greet.
 #[cfg(feature = "vpn")]
 const HELPER_STATUS_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// No tunnel runs on this agent yet, so none of its own holds the helper.
-#[cfg(feature = "vpn")]
-const OUR_TUNNEL_HOLDS_THE_HELPER: bool = false;
-
 /// What the helper says now, asked off the event loop: its client blocks.
 #[cfg(feature = "vpn")]
-async fn current_reading() -> crate::kernel::vpn::support::Reading {
+async fn current_reading(
+    ours: bool,
+    socket: Option<std::path::PathBuf>,
+) -> crate::kernel::vpn::support::Reading {
     use crate::kernel::vpn::support::{read, this_build, DeviceSource};
     use citadel_vpn_helper_client::HelperStatus;
     let device = this_build();
     if device == DeviceSource::None {
-        return read(device, OUR_TUNNEL_HOLDS_THE_HELPER, || {
-            HelperStatus::Missing
-        });
+        return read(device, ours, || HelperStatus::Missing);
     }
-    let status = match crate::rt::spawn_blocking(helper_status).await {
+    let status = match crate::rt::spawn_blocking(move || helper_status(socket)).await {
         Ok(status) => status,
         Err(why) => {
             log::warn!(target: "citadel", "[VPN] the helper's status check did not finish: {why}");
             HelperStatus::Missing
         }
     };
-    read(device, OUR_TUNNEL_HOLDS_THE_HELPER, || status)
+    read(device, ours, || status)
 }
 
 #[cfg(all(feature = "vpn", unix))]
-fn helper_status() -> citadel_vpn_helper_client::HelperStatus {
-    match citadel_vpn_helper_client::socket_path() {
-        Some(socket) => citadel_vpn_helper_client::status(socket, HELPER_STATUS_DEADLINE),
+fn helper_status(socket: Option<std::path::PathBuf>) -> citadel_vpn_helper_client::HelperStatus {
+    match socket {
+        Some(socket) => citadel_vpn_helper_client::status(&socket, HELPER_STATUS_DEADLINE),
         None => citadel_vpn_helper_client::HelperStatus::Missing,
     }
 }
 
 /// No helper serves this platform yet (Windows is phase 2).
 #[cfg(all(feature = "vpn", not(unix)))]
-fn helper_status() -> citadel_vpn_helper_client::HelperStatus {
+fn helper_status(_: Option<std::path::PathBuf>) -> citadel_vpn_helper_client::HelperStatus {
     citadel_vpn_helper_client::HelperStatus::Missing
 }
 
 #[cfg(not(feature = "vpn"))]
-pub(crate) async fn greeting_support() -> Option<VpnSupport> {
+pub(crate) async fn greeting_support<R: Ratchet>(
+    _sessions: &parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
+) -> Option<VpnSupport> {
     None
 }
 

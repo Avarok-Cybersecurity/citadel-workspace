@@ -50,6 +50,8 @@ fn status(cx: &Context<'_>) -> VpnStatus {
 }
 
 /// Whether the chosen server can be used now: a workspace's must be offered and agreed to.
+/// Automatic picks among the workspace's servers, so it needs the agreement too, and one of them
+/// shown when it was given: a save no tunnel could ever act on is refused, never kept.
 fn reachable(
     cx: &Context<'_>,
     settings: &VpnSettings,
@@ -58,10 +60,17 @@ fn reachable(
     let agreed = cx
         .server
         .is_some_and(|server| consents.workspace_for(server).is_some());
+    let all_new = cx.server.is_some_and(|server| {
+        cx.workspace_servers
+            .iter()
+            .all(|cid| consents.new_since_agreed(server, *cid))
+    });
     match settings.server {
         VpnServerChoice::Automatic if cx.workspace_servers.is_empty() => {
             Err(VpnFailureReason::NotOffered)
         }
+        VpnServerChoice::Automatic if !agreed => Err(VpnFailureReason::NoConsent),
+        VpnServerChoice::Automatic if all_new => Err(VpnFailureReason::NotOffered),
         VpnServerChoice::WorkspaceServer { cid } if !cx.workspace_servers.contains(&cid) => {
             Err(VpnFailureReason::NotOffered)
         }
@@ -186,3 +195,11 @@ pub(crate) fn failure(
 #[cfg(test)]
 #[path = "respond_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "respond_test_support.rs"]
+mod test_support;
+
+#[cfg(test)]
+#[path = "respond_reach_tests.rs"]
+mod reach_tests;

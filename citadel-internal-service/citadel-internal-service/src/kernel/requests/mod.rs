@@ -64,6 +64,8 @@ mod volunteer;
 mod vpn;
 pub(crate) use agent_own::{answer_local_db, send_message};
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::support_now as vpn_support_now;
 
 mod connection_management;
 mod connection_management_attach;

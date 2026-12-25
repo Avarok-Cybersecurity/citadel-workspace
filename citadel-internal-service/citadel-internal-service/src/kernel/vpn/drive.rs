@@ -11,6 +11,17 @@ use super::tunnel::ask::{Ask, TunnelStatus};
 use super::tunnel::handle::{automatic_server, chosen_server, TunnelHandle};
 use crate::kernel::CitadelWorkspaceService;
 
+/// Whether a tunnel of this agent holds the helper: it is the machine's one, and this agent's
+/// tunnels are its only callers here.
+pub(crate) fn ours_holds<R: Ratchet>(
+    sessions: &parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
+) -> bool {
+    sessions
+        .read()
+        .values()
+        .any(|conn| conn.vpn_tunnel.is_some())
+}
+
 /// The running tunnel's status, for a view.
 pub(crate) fn tunnel_status<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
@@ -63,7 +74,7 @@ pub(crate) async fn after<T: IOInterface + Sync, R: Ratchet>(
     }
 }
 
-async fn set<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) async fn set<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     settings: &VpnSettings,

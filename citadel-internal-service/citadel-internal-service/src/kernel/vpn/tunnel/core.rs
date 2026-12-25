@@ -20,6 +20,8 @@ pub(crate) enum Ending {
     Closed(CloseReason),
     GrantChanged(Grant),
     PathTooNarrow,
+    /// The SDK's path gate carries VPN on no path this route has.
+    PathRefused,
     /// The device or the connection went away, or I/O failed: worth another attempt.
     Lost,
 }

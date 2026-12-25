@@ -29,7 +29,7 @@ pub(super) fn offer() -> ServerOffer {
 
 /// An egress whose requests come out of the returned receiver, and whose responses the test
 /// feeds.
-struct Egress(MemSink, Source);
+pub(super) struct Egress(pub(super) MemSink, pub(super) Source);
 
 impl citadel_vpn::Serve for Egress {
     type Requests = MemSink;

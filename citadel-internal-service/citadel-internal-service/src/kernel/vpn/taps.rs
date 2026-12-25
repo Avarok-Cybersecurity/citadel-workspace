@@ -15,12 +15,15 @@ struct Tap<T> {
 
 pub(crate) struct Taps<T> {
     peers: HashMap<u64, Tap<T>>,
+    /// Told the peer of each pair left waiting: an exit takes its clients this way.
+    arrivals: Option<UnboundedSender<u64>>,
 }
 
 impl<T> Default for Taps<T> {
     fn default() -> Self {
         Self {
             peers: HashMap::new(),
+            arrivals: None,
         }
     }
 }
@@ -44,6 +47,24 @@ impl<T> Taps<T> {
             None => pair,
         };
         tap.waiting = Some(pair);
+        if let Some(arrivals) = &self.arrivals {
+            if arrivals.send(peer).is_err() {
+                self.arrivals = None;
+            }
+        }
+    }
+
+    /// Each peer whose pair waits, those waiting now first. A second call replaces the first.
+    #[cfg_attr(not(any(test, feature = "test-seams", unix)), allow(dead_code))]
+    pub(crate) fn arrivals(&mut self) -> UnboundedReceiver<u64> {
+        let (tx, rx) = unbounded_channel();
+        for (peer, tap) in &self.peers {
+            if tap.waiting.is_some() {
+                let _ = tx.send(*peer);
+            }
+        }
+        self.arrivals = Some(tx);
+        rx
     }
 
     /// The pair waiting for `peer`, and the newer ones as they come; `None` with none waiting.
