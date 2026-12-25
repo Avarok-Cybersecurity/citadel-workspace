@@ -18,9 +18,12 @@ use std::sync::Arc;
 /// A wasm build is treated as hosted: it runs only in the browser host (docs/plans/vpn/08 §8.2).
 const HOSTED: bool = cfg!(target_family = "wasm");
 
+/// A build without the `vpn` feature carries VPN on no path, and tells its clients so.
+const BUILT: bool = cfg!(feature = "vpn");
+
 /// Whether this server's policy lets it relay VPN-tagged packets between two of its clients.
 pub(crate) fn server_relays_vpn(policy: Option<&PathPolicy>) -> bool {
-    cfg!(feature = "vpn")
+    BUILT
         && policy.is_some_and(|p| {
             let relay = p.rule(PathKind::ServerRelay);
             relay.enabled && relay.classes.contains(PathClass::Vpn)
@@ -62,7 +65,7 @@ impl ServerVpnRelay {
 
     /// `base`, the operator's policy, with the VPN class placed for this server.
     pub fn policy(&self, base: Option<&PathPolicy>) -> Option<PathPolicy> {
-        base.map(|p| p.with_vpn_classes(HOSTED, self.through_relays()))
+        base.map(|p| p.with_vpn_classes(HOSTED, self.through_relays(), BUILT))
     }
 
     /// VPN packets this server's relay dropped, by reason.

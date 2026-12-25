@@ -79,9 +79,28 @@ fn the_admins_choice_is_what_relays_and_what_clients_are_sent() {
         rule.classes.contains(PathClass::Vpn)
             && p.rule(PathKind::Turn).classes.contains(PathClass::Vpn)
     });
-    assert!(sent_carries, "every session sees the change: {sent:?}");
+    assert_eq!(
+        sent_carries,
+        cfg!(feature = "vpn"),
+        "every session sees the change: {sent:?}"
+    );
     assert_eq!(server_relays_vpn(sent.as_ref()), cfg!(feature = "vpn"));
     assert_eq!(relay.policy(None), None);
+}
+
+/// The policy clients are sent puts VPN on even the direct path only in a build with VPN (8b).
+#[test]
+fn only_a_build_with_vpn_sends_the_vpn_class_at_all() {
+    let sent = ServerVpnRelay::default()
+        .policy(Some(&policy(false)))
+        .expect("a policy");
+    for kind in [PathKind::Direct, PathKind::PeerRelay] {
+        assert_eq!(
+            sent.rule(kind).classes.contains(PathClass::Vpn),
+            cfg!(feature = "vpn"),
+            "{kind:?}"
+        );
+    }
 }
 
 #[cfg(feature = "vpn")]
