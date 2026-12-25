@@ -57,8 +57,10 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
 
     // Split the channel into send and receive halves
     let roles = negotiation::session_roles(&this.server_connection_map, session_cid);
-    let hello = negotiation::open(&mut channel, roles, ChannelKind::Peer);
-    // datagram pair: hand `hello`'s lane to citadel_sdk::datagram_pair::take here.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    let mut hello = negotiation::open(&mut channel, roles, ChannelKind::Peer);
+    #[cfg(not(target_arch = "wasm32"))]
+    this.take_datagram_pair(&channel, &mut hello).await;
     let (sink, stream) = channel.split();
     let instance = sink.connection_id();
 

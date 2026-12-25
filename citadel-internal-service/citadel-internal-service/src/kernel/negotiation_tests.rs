@@ -39,3 +39,12 @@ fn a_relay_is_a_volunteer_with_its_vpn_relay_switch_on() {
     assert!(roles(&VolunteerMode::OFF, true).server);
     assert!(!roles(&VolunteerMode::OFF, false).server);
 }
+
+/// Peers negotiate a datagram pair in band; the client-server link has nothing to pair with.
+#[test]
+fn only_a_peer_channel_offers_the_datagram_pair() {
+    use citadel_sdk::citadel_negotiation::PeerSupport;
+    let support = |kind| agent_hello(VpnRoles::OFF, kind).support_for(SettingId::DATAGRAM_PAIR);
+    assert_eq!(support(ChannelKind::Peer), PeerSupport::InBand);
+    assert_ne!(support(ChannelKind::ClientServer), PeerSupport::InBand);
+}

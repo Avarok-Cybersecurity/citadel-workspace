@@ -9,7 +9,7 @@
 use crate::kernel::Connection;
 use citadel_internal_service_types::VolunteerMode;
 use citadel_proto::prelude::NegotiationLane;
-use citadel_sdk::citadel_negotiation::{Hello, VpnRoles};
+use citadel_sdk::citadel_negotiation::{CapabilityBits, Hello, SettingId, VpnRoles};
 use citadel_sdk::logging::debug;
 use citadel_sdk::prelude::{PeerChannel, Ratchet};
 use parking_lot::RwLock;
@@ -26,8 +26,8 @@ pub(crate) enum ChannelKind {
 pub(crate) fn agent_hello(roles: VpnRoles, kind: ChannelKind) -> Hello {
     let settings = match kind {
         ChannelKind::ClientServer => Vec::new(),
-        // datagram pair: list (SettingId::DATAGRAM_PAIR, CapabilityBits::IN_BAND) here.
-        ChannelKind::Peer => Vec::new(),
+        // The peer connection's datagram pair through our relay (kernel/datagram_pair_io).
+        ChannelKind::Peer => vec![(SettingId::DATAGRAM_PAIR, CapabilityBits::IN_BAND)],
     };
     Hello::new(*citadel_proto::constants::PROTOCOL_VERSION, settings).with_vpn_roles(roles)
 }
@@ -56,6 +56,9 @@ pub(crate) fn session_roles<R: Ratchet>(
 pub(crate) struct Sent<R: Ratchet> {
     pub(crate) lane: NegotiationLane<R>,
     hello: Hello,
+    /// The channel's datagram pair, ended with the lane's entry (kernel/datagram_pair_io).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) pair: Option<citadel_sdk::datagram_pair::PairHandle>,
 }
 
 /// Opens `channel`'s lane with this session's Hello. `None` on a channel with no lane (an older
@@ -67,7 +70,12 @@ pub(crate) fn open<R: Ratchet>(
 ) -> Option<Sent<R>> {
     let hello = agent_hello(roles, kind);
     match channel.open_negotiation(hello.clone()) {
-        Ok(lane) => Some(Sent { lane, hello }),
+        Ok(lane) => Some(Sent {
+            lane,
+            hello,
+            #[cfg(not(target_arch = "wasm32"))]
+            pair: None,
+        }),
         Err(why) => {
             debug!(target: "citadel", "[Negotiation] {kind:?} channel: no lane ({why}); sending no Hello");
             None
