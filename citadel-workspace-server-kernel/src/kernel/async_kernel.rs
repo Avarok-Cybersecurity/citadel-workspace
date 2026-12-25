@@ -660,7 +660,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     }
 
     #[cfg(feature = "vpn")]
-    pub(crate) fn vpn_exit(&self) -> &crate::kernel::workspace_vpn::exit::ServerExit {
+    pub fn vpn_exit(&self) -> &crate::kernel::workspace_vpn::exit::ServerExit {
         &self.vpn_exit
     }
 
