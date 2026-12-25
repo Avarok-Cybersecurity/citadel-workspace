@@ -98,7 +98,7 @@ export const STATE_COPY = {
 } as const;
 
 export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspace: string) => string>> = {
-  NoLongerOffered: (server: string, workspace: string): string => `${server} is no longer offered by ${workspace}.`,
+  NoLongerOffered: (server: string): string => `${server} is not available right now.`,
   NoDatagramPath: (): string => 'This network blocks the kind of connection the VPN needs.',
   PathTooNarrow: (): string => 'This network cannot carry the VPN\'s packets whole.',
   NotForYou: (server: string): string => `${server} does not serve your account.`,
@@ -204,9 +204,9 @@ export const ADVERTISE_COPY = {
   order: 'The order breaks ties when choosing.',
   shownTo: 'Shown to: roles with Use VPN.',
   roles: 'Roles',
-  throughRelays: 'Allow VPN through Citadel relays when nothing else connects',
-  throughRelaysWhy: "Uses your plan's relay allowance.",
-  throughRelaysHosted: 'Not available on hosted workspaces.',
+  throughRelays: "Allow VPN through this workspace's relays when nothing else connects",
+  throughRelaysWhy: "Uses this server's own relay and any TURN servers you added.",
+  hostedPaths: "VPN traffic reaches your servers directly, or through members who volunteer to relay. It does not use Citadel's relays.",
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
   empty: 'No VPN servers have joined this workspace yet.',
   readFailed: 'The VPN servers could not be read.',
