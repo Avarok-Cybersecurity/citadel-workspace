@@ -34,6 +34,11 @@ below. A `Plan` outside those is refused whole.
 each other with a protocol number; on a mismatch the agent offers one action, "Update VPN support",
 which re-registers the helper. The switch stays off until they agree.
 
+Two things hold in every version, so that a block can always be seen and always be lifted. The
+helper's greeting says whether it is holding a block and for how long. And a stop is honoured from
+the installed agent whatever version it greeted with: an agent update is exactly when the helper
+holds, and the new agent may speak a later version.
+
 ## 6.2 Per OS
 
 | | macOS | Linux | Windows (phase 2) |
@@ -107,6 +112,12 @@ Two different things, and only the second is a setting.
   actions, "Turn VPN off" and "Pause for 5 minutes";
 - with the kill switch off, the rules and routes are removed and traffic flows normally.
 
+A change of server, a new `Plan` and a restart of the tunnel that fails are all "the tunnel ended
+without the user turning it off". With the kill switch on, the helper passes through the hold for
+each, never through a restore, so there is no moment between two tunnels when the rules are off. A
+new `Plan` applied over a hold carries that hold in its journal until its own rules are in force;
+a failure or a crash on the way goes back to it.
+
 Rule shapes are fixed in the helper. On Windows the allowance for the agent is by program; on
 Linux by the agent's control group where it runs as a service, otherwise by its servers' current
 addresses; on macOS by those addresses.
@@ -117,11 +128,27 @@ addresses; on macOS by those addresses.
 |---|---|
 | The agent | the helper sees the socket close, and applies the kill-switch choice: hold, or restore |
 | The helper | the OS restarts it; on start it reads its journal and either re-applies or restores, by the same choice |
-| The machine | routes died with the device; on macOS and Windows the firewall rules were never persistent; on Linux the table is removed by the helper's start; DNS is restored from the journal before anything else |
+| The machine | routes died with the device, and the firewall rules were never persistent; on start the helper re-applies the hold or restores, by the journal, and DNS is put back before anything else |
 | A half-applied `Plan` | each step was journalled first, so restore undoes exactly the steps taken, newest first |
 
 The journal is one small file owned by root, written with a rename. A test kills the helper
 between every pair of steps and checks the machine is clean afterwards ([13](13-testing.md)).
+
+**When an undo fails, the rules follow what the person chose,** never whether the undo succeeded:
+
+| Why the helper is undoing | The rules |
+|---|---|
+| The person turned the VPN off | come off, even when another undo fails |
+| The agent went, and the kill switch is off | the same |
+| A hold ran out | the same: the block has ended |
+| A first start failed | the same: nothing was protected yet |
+| Anything else with the kill switch on | stay, in their hold form: that is a hold, not a restore |
+
+A failed undo keeps the journal, is tried again, and is named to the agent when it greets. It never
+adds a block. The helper is the only thing that could lift one, so a block it cannot lift would be
+for ever, and "Turn VPN off" is itself an undo. If the rules themselves are what cannot be removed,
+they stay because they must, and the agent says so. An undo whose target is already gone counts as
+done, which leaves only failures that trying again can clear.
 
 ## 6.7 Sleep, wake and changing networks
 

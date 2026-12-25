@@ -34,9 +34,11 @@
 | The exit's address pool is full | `opening` | a refusal with that reason | "{server} is full" |
 | A limit is reached | `count` | packets over it are dropped; one notice per minute at most | "Limited" |
 | The exit's egress queue is full | the bounded queue | new packets dropped and counted | slower, never stuck |
-| Helper and agent versions differ | their greeting | the switch stays off | "VPN support needs updating" |
+| Helper and agent versions differ | their greeting | the switch stays off; a block the helper holds can still be turned off | "VPN support needs updating" |
 | The agent updates itself while connected | the updater's swap | the helper holds by the kill-switch setting; the new agent reconnects and takes the device back | "Reconnecting…" |
-| The machine loses power | next boot | routes were never persistent; the helper restores DNS and rules from its journal first thing | nothing |
+| The agent returns to a helper that is holding | the helper's greeting | the agent shows the block and starts the tunnel again, or the person turns it off | "Blocked" with *Turn VPN off* |
+| An undo fails | the helper | the rules follow what the person chose (06, section 6.6); the journal is kept and the undo tried again | "VPN support could not put back {what}", with the internet as chosen |
+| The machine loses power | next boot | routes were never persistent; the helper puts DNS back first thing, then holds or restores by its journal | nothing, or "Blocked" until the agent is back |
 | Clock jumps | not relied on | deadlines use a monotonic clock; a list's expiry has slack and is re-sent well before it | nothing |
 | Two accounts want the tunnel | the agent: one device per machine | the second is asked whether to take over | "VPN is on through {other}" |
 
@@ -46,12 +48,30 @@ What the helper does on start, before accepting a connection:
 
 1. Read the journal. Empty: nothing was changed; go on.
 2. If the last record is "hold": re-apply the blocking rules and wait for the agent, up to the
-   pause the user chose, then restore. A machine is never left blocked for ever with no agent.
+   limit the agent set with the `Plan`, then restore. A machine is never left blocked for ever
+   with no agent.
 3. Otherwise restore, newest change first: firewall rules, DNS, any exception routes.
 4. Remove a stale device if one of ours is left.
 5. Truncate the journal.
 
 Every step is safe to repeat. The kill-between-steps test proves it.
+
+Three rules keep "never blocked for ever" true:
+
+- **The hold's clock starts when a tunnel that was up loses its agent,** or when the helper
+  restarts over one. Nothing restarts it but a tunnel coming up: not a connection that opens and
+  closes (the agent's own status check is one), not a greeting in another version, not a start
+  that failed, which returns to the hold with the clock it had.
+- **A failed undo never adds a block.** The rules follow why the helper is undoing
+  ([06](06-client-os.md), section 6.6).
+- **The helper does not exit over a failure.** It keeps listening, names what is stuck when the
+  agent greets, refuses a new `Plan` until the old one is undone, and tries again.
+
+**The limit is ten minutes,** decided by the owner on 2026-12-24. The helper accepts up to a day,
+as a bound on what any agent may ask. The agent sends ten minutes: one named value in its VPN
+policy, required like the others. One line under the kill switch says so, and its number comes
+with the settings view, never written into the page, because a person whose Citadel has stopped
+should not have to guess when the internet returns.
 
 ## 12.4 Bounds
 

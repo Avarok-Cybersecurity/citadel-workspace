@@ -28,7 +28,7 @@ pill, the recovery notice for errors.
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
 | Reach devices on my local network | switch, on | printers, casting |
 | *Protection* | | |
-| Block internet if the VPN drops | switch, on | the kill switch, in plain words |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If Citadel itself stops, blocking ends after {limit}." The limit is ten minutes and comes with the settings view |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
 | *Advanced* (a disclosure, closed) | | |
@@ -48,6 +48,7 @@ Disabled, with one sentence under the label and at most one action. Never a dead
 | The app was built without VPN | "This version of the Citadel app has no VPN." | |
 | The helper is not installed or approved | "Citadel needs your permission to manage VPN connections." | Allow… |
 | Helper and app out of step | "VPN support needs updating." | Update |
+| An earlier tunnel could not be fully undone | "VPN support could not put back {your DNS settings / a route}. It keeps trying." Only when its own firewall rules are what is stuck: "…could not remove its firewall rules, so the internet is still blocked. Restarting the computer clears them." | Try again |
 | Nothing is offered | "{workspace} does not offer a VPN server." An admin also sees: "Add one in Network settings." | Open Network |
 | The terms changed | "Accept the updated terms to use VPN." | Review |
 | On through another account | "VPN is on through {other workspace}." | Switch to this one |

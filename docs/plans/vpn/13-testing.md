@@ -73,12 +73,24 @@ network when that option is on. **Anything else fails the test**, in each of the
 7. a second network appears and becomes the default;
 8. sleep and wake, simulated by link down and up;
 9. the exit stops answering;
-10. fail-over to another exit.
+10. fail-over to another exit;
+11. a new `Plan` over a running tunnel, after a setting changed;
+12. the agent returns to a helper that is holding.
+
+Moments 10 to 12 run with the kill switch on: the rules must never be off between two tunnels.
 
 ## 13.5 Chaos
 
 - Kill the helper between **every** pair of `Plan` steps, on each OS, then check routes, DNS and
   rules against a snapshot taken before.
+- Kill the helper between every pair of steps of a `Plan` applied over a hold: the block is still
+  there at the next start. At the engine's port, where a step can be made to fail, fail each step
+  of a `Plan` applied over a hold and over a running tunnel: the block is still there.
+- Make each undo fail in turn, after "off", after a hold runs out and after a first start fails:
+  the rules are off, the journal is kept, the greeting names what is stuck, and the next try
+  clears it. Remove each undo's target first: the undo counts as done.
+- Greet a holding helper a hundred times, and once in another version: the end of the hold does
+  not move, and a stop from that other version lifts it.
 - Kill the agent mid-transfer with the kill switch on, then off.
 - Restart the exit; restart the workspace server; restart the relay.
 - Flip a relay's VPN relay setting ten times a second for a minute.
@@ -118,6 +130,9 @@ guards, and the removal is then verified reverted.
 | DNS leak | remove the DNS block rule |
 | IPv6 leak | stop capturing IPv6 |
 | Kill-switch leak | turn the hold into a restore |
+| No gap between two tunnels | restore before a new `Plan` instead of holding |
+| The hold's bound | restart its clock whenever a connection closes |
+| Off is never a block | install the hold form when an undo fails |
 | Forged source dropped | skip `admit` |
 | VPN relay off drops | make `forwards` return true |
 | Fragment reassembly | return the first fragment as the packet |

@@ -89,7 +89,8 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
    a NetworkExtension tunnel later, when the iOS app needs one anyway.
 6. **Windows.** A system service and Wintun need signed binaries. **Turn code signing on first;
    Windows follows in phase 2.**
-7. **Kill switch default.** **On**: if the tunnel drops, traffic waits instead of leaking.
+7. **Kill switch default.** **On**: if the tunnel drops, traffic waits instead of leaking. Decided
+   since: if Citadel itself stops, the block ends after **ten minutes**.
 8. **VPN through our TURN relays when nothing else connects.** **No by default; an admin may
    allow it, counted against the relay allowance.**
 9. **Terms.** **Bump the platform terms to version 5 in the same release**, as version 4 did for
