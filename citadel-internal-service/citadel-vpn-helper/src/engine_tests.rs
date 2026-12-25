@@ -6,6 +6,8 @@ use crate::fake::{FakeJournal, FakeOs, Machine, World};
 use crate::test_plan::{apply, plan_with};
 
 type E = Engine<FakeOs, FakeJournal>;
+/// When these applies happen; the hold tests name their own later times.
+const NOW: u64 = 900;
 type Change = Box<dyn Fn(&mut citadel_vpn_helper_client::wire::Apply)>;
 
 fn engine(world: &World) -> E {
@@ -22,7 +24,9 @@ fn applying_then_stopping_leaves_the_machine_as_it_was() {
         let world = World::new();
         let before = machine(&world);
         let mut e = engine(&world);
-        let up = e.apply(apply(plan_with(OnAgentGone::Hold, v6))).unwrap();
+        let up = e
+            .apply(apply(plan_with(OnAgentGone::Hold, v6)), NOW)
+            .unwrap();
         let on = machine(&world);
         assert_eq!(
             on.devices.get(&up.device),
@@ -52,7 +56,7 @@ fn applying_then_stopping_leaves_the_machine_as_it_was() {
 fn each_step_is_journalled_before_it_is_taken() {
     let world = World::new();
     let plan = plan_with(OnAgentGone::Restore, true);
-    let _up = engine(&world).apply(apply(plan.clone())).unwrap();
+    let _up = engine(&world).apply(apply(plan.clone()), NOW).unwrap();
     let events = world.events.borrow().clone();
     let mut begun = 0usize;
     let mut changes = 0usize;
@@ -73,7 +77,9 @@ fn the_kill_switch_holds_when_the_agent_goes_and_lets_go_when_the_time_is_up() {
     let world = World::new();
     let before = machine(&world);
     let mut e = engine(&world);
-    let up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
+    let up = e
+        .apply(apply(plan_with(OnAgentGone::Hold, false)), NOW)
+        .unwrap();
     drop(up); // the agent died: its descriptor closed
     let left = e.agent_gone(1000).unwrap();
     assert_eq!(left.map(|d| d.as_secs()), Some(300));
@@ -106,7 +112,7 @@ fn with_the_kill_switch_off_a_vanished_agent_restores_everything() {
     let before = machine(&world);
     let mut e = engine(&world);
     drop(
-        e.apply(apply(plan_with(OnAgentGone::Restore, false)))
+        e.apply(apply(plan_with(OnAgentGone::Restore, false)), NOW)
             .unwrap(),
     );
     assert_eq!(e.agent_gone(1000).unwrap(), None);
@@ -118,11 +124,11 @@ fn new_carriers_change_only_the_rules() {
     let world = World::new();
     let mut e = engine(&world);
     let plan = plan_with(OnAgentGone::Hold, false);
-    let first = e.apply(apply(plan.clone())).unwrap();
+    let first = e.apply(apply(plan.clone()), NOW).unwrap();
     world.events.borrow_mut().clear();
     let mut moved = apply(plan);
     moved.carriers = vec!["198.51.100.9".parse().unwrap()];
-    let second = e.apply(moved).unwrap();
+    let second = e.apply(moved, NOW).unwrap();
     assert_eq!(second.device, first.device);
     let events = world.events.borrow().clone();
     assert_eq!(events.len(), 2, "{events:?}");
@@ -135,10 +141,15 @@ fn new_carriers_change_only_the_rules() {
 fn a_new_agent_takes_over_a_hold_without_a_gap_in_the_rules() {
     let world = World::new();
     let mut e = engine(&world);
-    drop(e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap());
+    drop(
+        e.apply(apply(plan_with(OnAgentGone::Hold, false)), NOW)
+            .unwrap(),
+    );
     e.agent_gone(1000).unwrap();
     world.events.borrow_mut().clear();
-    let _up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
+    let _up = e
+        .apply(apply(plan_with(OnAgentGone::Hold, false)), NOW)
+        .unwrap();
     let events = world.events.borrow().clone();
     assert!(!events.iter().any(|e| e == "remove_rules"), "{events:?}");
     assert!(!e.holding());
@@ -151,7 +162,7 @@ fn a_failed_step_undoes_every_step_taken() {
         let before = machine(&world);
         *world.fail_on.borrow_mut() = Some(failing);
         let mut e = engine(&world);
-        let refused = e.apply(apply(plan_with(OnAgentGone::Hold, true)));
+        let refused = e.apply(apply(plan_with(OnAgentGone::Hold, true)), NOW);
         assert!(matches!(refused, Err(Refusal::Failed { .. })), "{failing}");
         *world.fail_on.borrow_mut() = None;
         assert_eq!(machine(&world), before, "{failing}");
@@ -197,7 +208,7 @@ fn every_refusal_changes_nothing() {
     for (change, want) in cases {
         let mut a = apply(plan_with(OnAgentGone::Hold, false));
         change(&mut a);
-        assert_eq!(e.apply(a).err(), Some(want));
+        assert_eq!(e.apply(a, NOW).err(), Some(want));
     }
     assert!(
         world.events.borrow().is_empty(),

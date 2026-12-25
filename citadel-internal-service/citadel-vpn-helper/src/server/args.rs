@@ -1,6 +1,7 @@
-//! The command line: every path named, no defaults (the launchd plist and the systemd unit name
-//! them; a person never starts the helper by hand).
+//! The command line: every path and period named, no defaults (the launchd plist and the systemd
+//! unit name them; a person never starts the helper by hand).
 
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -9,6 +10,8 @@ pub enum Command {
         socket: PathBuf,
         journal_dir: PathBuf,
         callers: PathBuf,
+        /// How often an unfinished restore is tried again, in seconds.
+        recovery_retry: NonZeroU64,
     },
     /// Linux, through pkexec: adds the user polkit authorised to the callers file.
     AuthorizeUser { callers: PathBuf, uid: u32 },
@@ -42,6 +45,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             socket: path(take("--socket")?)?,
             journal_dir: path(take("--journal-dir")?)?,
             callers: path(take("--callers")?)?,
+            recovery_retry: take("--recovery-retry-secs")?
+                .parse()
+                .map_err(|_| "--recovery-retry-secs is a whole number of seconds, at least 1")?,
         },
         "authorize-user" => Command::AuthorizeUser {
             callers: path(take("--callers")?)?,
@@ -64,13 +70,20 @@ mod tests {
     }
 
     #[test]
-    fn every_path_is_required_and_absolute() {
+    fn every_path_and_the_retry_period_are_required() {
         let ok = parse(&args(
-            "serve --socket /run/h.sock --journal-dir /var/lib/h --callers /etc/h/callers",
+            "serve --socket /run/h.sock --journal-dir /var/lib/h --callers /etc/h/callers \
+             --recovery-retry-secs 30",
         ));
-        assert!(matches!(ok, Ok(Command::Serve { .. })));
+        assert!(
+            matches!(ok, Ok(Command::Serve { recovery_retry, .. }) if recovery_retry.get() == 30)
+        );
         for bad in [
             "",
+            "serve --socket /run/h.sock --journal-dir /var/lib/h --callers /etc/h/callers",
+            "serve --socket /a --journal-dir /b --callers /c --recovery-retry-secs 0",
+            "serve --socket /a --journal-dir /b --callers /c --recovery-retry-secs -5",
+            "serve --socket /a --journal-dir /b --callers /c --recovery-retry-secs soon",
             "serve --socket /run/h.sock --journal-dir /var/lib/h",
             "serve --socket h.sock --journal-dir /var/lib/h --callers /etc/c",
             "serve --socket /a --journal-dir /b --callers /c --extra /d",

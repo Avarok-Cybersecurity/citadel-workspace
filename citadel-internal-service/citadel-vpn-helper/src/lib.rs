@@ -3,20 +3,26 @@
 //! every change before making it, and puts the machine back when the agent stops, goes away, or
 //! this process is killed.
 //!
-//! [`core`] and [`engine`] are pure (the engine is written against [`ports`]); `os` and `server`
+//! [`core`], [`engine`] and [`service`] are pure (written against [`ports`]); `os` and `server`
 //! are the thin Unix ends.
 
 pub mod core;
 pub mod engine;
+mod engine_apply;
 mod engine_hold;
 mod engine_undo;
 pub mod ports;
+pub mod service;
 
 #[cfg(unix)]
 pub mod os;
 #[cfg(unix)]
 pub mod server;
 
+#[cfg(test)]
+mod engine_hold_tests;
+#[cfg(test)]
+mod engine_stuck_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
@@ -25,5 +31,9 @@ mod fake;
 mod fake_journal;
 #[cfg(test)]
 mod kill_tests;
+#[cfg(test)]
+mod service_hold_tests;
+#[cfg(test)]
+mod service_tests;
 #[cfg(test)]
 pub(crate) mod test_plan;

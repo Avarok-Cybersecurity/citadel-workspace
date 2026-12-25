@@ -1,0 +1,177 @@
+//! The kill switch is never lifted by an apply that did not finish, and its clock is the hold's
+//! alone (06 §6.5, §6.6; 13.4 leak moments 10 to 12). Over the in-memory ports (fake.rs).
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::time::Duration;
+
+use citadel_vpn::OnAgentGone;
+use citadel_vpn_helper_client::wire::Refusal;
+
+use crate::engine::Engine;
+use crate::fake::{FakeJournal, FakeOs, Machine, World};
+use crate::test_plan::{apply, plan_with};
+
+type E = Engine<FakeOs, FakeJournal>;
+
+fn engine(world: &World) -> E {
+    Engine::new(FakeOs::new(world), FakeJournal(world.clone()))
+}
+
+fn machine(world: &World) -> Machine {
+    world.machine.borrow().clone()
+}
+
+/// Blocking, with nothing allowed out by a device, and the agent's server still reachable.
+fn assert_held(world: &World, what: &str) {
+    let rules = machine(world)
+        .rules
+        .unwrap_or_else(|| panic!("{what}: no rules"));
+    assert!(
+        rules.contains("reject with icmpx type admin-prohibited"),
+        "{what}"
+    );
+    assert!(
+        !rules.contains("oifname \"citvpn0\" accept"),
+        "{what}: a device is allowed"
+    );
+    assert!(rules.contains("203.0.113.7"), "{what}");
+}
+
+fn never_removed(world: &World, what: &str) {
+    let events = world.events.borrow();
+    assert!(
+        !events.iter().any(|e| e == "remove_rules"),
+        "{what}: {events:?}"
+    );
+}
+
+/// A kill-switch tunnel up, its agent gone at 1000: held, with 300 s.
+fn held_at_1000(world: &World) -> E {
+    let mut e = engine(world);
+    drop(
+        e.apply(apply(plan_with(OnAgentGone::Hold, false)), 900)
+            .unwrap(),
+    );
+    assert_eq!(e.agent_gone(1000).unwrap(), Some(Duration::from_secs(300)));
+    e
+}
+
+#[test]
+fn a_new_plan_over_a_tunnel_with_the_kill_switch_never_opens_a_gap() {
+    for fails in [None, Some("add_route")] {
+        let world = World::new();
+        let mut e = engine(&world);
+        drop(
+            e.apply(apply(plan_with(OnAgentGone::Hold, false)), 900)
+                .unwrap(),
+        );
+        world.events.borrow_mut().clear();
+        *world.fail_on.borrow_mut() = fails;
+        let other = apply(plan_with(OnAgentGone::Hold, true));
+        let r = e.apply(other, 1000);
+        never_removed(&world, &format!("{fails:?}"));
+        match fails {
+            None => assert!(r.is_ok() && !e.holding()),
+            Some(_) => {
+                assert!(matches!(r, Err(Refusal::Failed { .. })), "{:?}", r.err());
+                assert_held(&world, "the fail-over failed");
+                assert_eq!(
+                    e.hold_left(1000),
+                    Some(Duration::from_secs(300)),
+                    "from now"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_failed_apply_over_a_hold_goes_back_to_it_with_its_own_clock() {
+    for gone in [OnAgentGone::Hold, OnAgentGone::Restore] {
+        let world = World::new();
+        let mut e = held_at_1000(&world);
+        world.events.borrow_mut().clear();
+        *world.fail_on.borrow_mut() = Some("add_route");
+        let r = e.apply(apply(plan_with(gone, true)), 1100);
+        assert!(matches!(r, Err(Refusal::Failed { .. })), "{gone:?}");
+        never_removed(&world, &format!("{gone:?}"));
+        assert_held(&world, &format!("{gone:?}"));
+        assert!(e.holding());
+        assert_eq!(
+            e.hold_left(1100),
+            Some(Duration::from_secs(200)),
+            "{gone:?}"
+        );
+        assert!(
+            machine(&world).devices.is_empty(),
+            "{gone:?}: its device went"
+        );
+    }
+}
+
+#[test]
+fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
+    for k in 0.. {
+        let world = World::new();
+        let before = {
+            let e = held_at_1000(&world);
+            drop(e);
+            machine(&world)
+        };
+        world.budget.set(Some(k));
+        let done = catch_unwind(AssertUnwindSafe(|| {
+            let mut e = engine(&world);
+            e.recover(1050).unwrap();
+            let up = e.apply(apply(plan_with(OnAgentGone::Restore, true)), 1100);
+            drop(up);
+        }))
+        .is_ok();
+        world.budget.set(None);
+        if done {
+            assert!(k > 5, "the apply has many changes");
+            break;
+        }
+        let mut e = engine(&world);
+        assert_eq!(
+            e.recover(1100).unwrap(),
+            Some(Duration::from_secs(200)),
+            "killed at {k}"
+        );
+        assert_held(&world, &format!("killed at {k}"));
+        e.stop().unwrap();
+        assert_eq!(machine(&world).rules, None, "killed at {k}");
+        assert_eq!(machine(&world).dns, before.dns, "killed at {k}");
+    }
+}
+
+#[test]
+fn only_a_tunnel_losing_its_agent_starts_the_clock() {
+    let world = World::new();
+    let mut e = held_at_1000(&world);
+    for probe in [1100, 1200] {
+        // A status probe, or an agent in another version, connecting and going again.
+        let left = e.agent_gone(probe).unwrap();
+        assert_eq!(left, Some(Duration::from_secs(1300 - probe)), "at {probe}");
+    }
+    assert_eq!(e.tick(1300).unwrap(), None, "the hold still ends on time");
+    assert!(!e.holding());
+    assert_eq!(engine(&World::new()).agent_gone(1000).unwrap(), None);
+}
+
+#[test]
+fn a_release_the_hold_still_owes_is_finished_before_anything_is_begun_over_it() {
+    let world = World::new();
+    let mut e = held_at_1000(&world);
+    world.events.borrow_mut().clear();
+    *world.fail_on.borrow_mut() = Some("restore_dns");
+    let r = e.apply(apply(plan_with(OnAgentGone::Hold, false)), 1100);
+    let at = citadel_vpn_helper_client::wire::Stuck::Dns;
+    assert_eq!(r.err(), Some(Refusal::RecoveryFailed { at }));
+    assert!(e.holding(), "the hold stays");
+    assert_held(&world, "refused over an owed release");
+    assert!(machine(&world).devices.is_empty(), "nothing was begun");
+    *world.fail_on.borrow_mut() = None;
+    assert!(e
+        .apply(apply(plan_with(OnAgentGone::Hold, false)), 1100)
+        .is_ok());
+}
