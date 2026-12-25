@@ -28,8 +28,11 @@ vi.mock('@/lib/websocket-service', async () => {
   const { eventEmitter } = await import('@/lib/event-emitter');
   return {
     websocketService: {
+      // As the one sender of a claim does (websocket/session-management.ts): a refusal passes `joinHeld`.
       claimSession: async (cid: bigint): Promise<void> => {
-        if (h.held) throw new Error(`Session ${cid} is held: it is joined with its token or by signing in`);
+        if (!h.held) return;
+        const { joinHeld } = await import('../held-session');
+        await joinHeld(cid, new Error(`Session ${cid} is held: it is joined with its token or by signing in (not orphaned)`));
       },
       sendRequest: async (request: Record<string, unknown>): Promise<void> => {
         const body: { request_id: string; management_command: Command } = request.ConnectionManagement as { request_id: string; management_command: Command };
@@ -42,8 +45,11 @@ vi.mock('@/lib/websocket-service', async () => {
 });
 
 import { claimSessionForThisTab } from '../claim-session';
+import { joinHeld } from '../held-session';
 import { rememberJoin, recallJoin, forgetJoin, browserJoinTokens } from '../join-token';
 import { greetAs } from '@/lib/agent-conversations/__tests__/agent-greeting';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 beforeEach(async () => {
   h.commands = [];
@@ -52,15 +58,28 @@ beforeEach(async () => {
   await greetAs();
 });
 
-describe('a held session that has no window', () => {
+describe('a held session that no connection has', () => {
   it('comes back with the token this browser kept', async () => {
     await rememberJoin(browserJoinTokens, 7n, Uint8Array.from(TOKEN));
     expect(await claimSessionForThisTab(7n)).toEqual({ status: 'claimed' });
-    expect(h.commands).toEqual([{ AttachSession: { session_cid: 7n, proof: { Token: TOKEN }, security_key: false } }]);
+    expect(h.commands[0]).toEqual({ AttachSession: { session_cid: 7n, proof: { Token: TOKEN }, security_key: false } });
   });
 
   it('is offered for sign-in to a browser that kept no token, and nothing is sent', async () => {
     expect(await claimSessionForThisTab(7n)).toEqual({ status: 'held-by-another-connection' });
+    expect(h.commands).toEqual([]);
+  });
+
+  it('is refused, without a token, in words no reader takes for another connection having it', async () => {
+    const refusal: Error = new Error('Session 7 is held: it is joined with its token or by signing in (not orphaned)');
+    const told: unknown = await joinHeld(7n, refusal).then((): null => null, (error: unknown): unknown => error);
+    expect(String(told)).toMatch(/Session 7 is held, and this browser kept no token/);
+    expect(String(told)).not.toMatch(/not orphaned|in use by another connection/);
+  });
+
+  it('leaves any other refusal as it came', async () => {
+    const other: Error = new Error('Session 7 is not orphaned');
+    await expect(joinHeld(7n, other)).rejects.toBe(other);
     expect(h.commands).toEqual([]);
   });
 });
@@ -73,5 +92,25 @@ describe('a session claimed without a token', () => {
       expect(await recallJoin(browserJoinTokens, 7n)).toEqual(TOKEN);
     });
     expect(h.commands).toEqual([{ HoldSession: { session_cid: 7n } }]);
+  });
+});
+
+/** Every `.ts`/`.tsx` under `dir` that is not a test. */
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry): string[] => {
+    const path: string = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === '__tests__' || entry.name === 'node_modules' ? [] : sources(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+describe('a claim', () => {
+  it('is put on the wire in one place, the one that presents the token', () => {
+    const src: string = join(__dirname, '..', '..', '..');
+    const senders: string[] = sources(src)
+      .filter((path: string): boolean => /\bClaimSession\s*:\s*\{/.test(readFileSync(path, 'utf8')))
+      .map((path: string): string => path.slice(src.length + 1));
+    expect(senders).toEqual(['lib/websocket/session-management.ts']);
+    expect(readFileSync(join(src, 'lib/websocket/session-management.ts'), 'utf8')).toMatch(/joinHeld\(/);
   });
 });
