@@ -61,9 +61,10 @@ function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boo
       <div className={ROW}>
         <div className="min-w-0 flex-1 space-y-[2px]">
           <Label htmlFor="vpn-through-relays" className="cursor-pointer text-sm font-medium">{ADVERTISE_COPY.throughRelays}</Label>
-          <p className={MUTED}>{ADVERTISE_COPY.throughRelaysWhy}</p>
+          <p className={MUTED} id="vpn-through-relays-why">{hosted ? ADVERTISE_COPY.throughRelaysHosted : ADVERTISE_COPY.throughRelaysWhy}</p>
         </div>
-        <Switch id="vpn-through-relays" checked={policy.allow_citadel_relays} disabled={saving}
+        {/* A hosted workspace's relays never carry VPN: the saved value is not in effect, so it is not shown as on. */}
+        <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={!hosted && policy.allow_citadel_relays} disabled={saving || hosted}
           onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
       </div>
     </>

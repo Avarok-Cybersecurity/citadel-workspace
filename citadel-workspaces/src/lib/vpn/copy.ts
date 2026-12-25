@@ -61,6 +61,7 @@ export const BLOCKED_COPY = {
   notBuilt: 'This version of the Citadel app has no VPN.',
   needsHelper: 'Citadel needs your permission to manage VPN connections.',
   helperOutdated: 'VPN support needs updating.',
+  helperInUse: 'VPN support is in use by another account on this computer.',
   allow: 'Allow…',
   update: 'Update',
   retryHelper: 'Try again',
@@ -131,10 +132,12 @@ export const FAMILIES_COPY = {
 
 /** 10 §10.3: what VPN support could not put back after an earlier tunnel. Only Rules leaves the internet blocked. */
 export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
-  Settings: 'VPN support could not put back your network settings. It keeps trying.',
-  Route: 'VPN support could not put back a route. It keeps trying.',
+  Device: 'VPN support could not close its network device. It keeps trying.',
+  Route: 'VPN support could not remove a route. It keeps trying.',
   Dns: 'VPN support could not put back your DNS settings. It keeps trying.',
   Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
+  Journal: 'VPN support could not clear its own record. It keeps trying.',
+  Tool: 'VPN support could not run a system tool it needs.',
 };
 
 /** Said after every stuck sentence: the rules live only in the kernel, and the next start undoes rather than holds. */
@@ -148,6 +151,7 @@ export function failureSentence(reason: VpnFailureReason, workspace: string): st
     case 'NotBuilt': return BLOCKED_COPY.notBuilt;
     case 'NoDevice': return BLOCKED_COPY.noDevice;
     case 'NeedsHelper': return BLOCKED_COPY.needsHelper;
+    case 'HelperInUse': return BLOCKED_COPY.helperInUse;
     case 'NotOffered': return BLOCKED_COPY.notOffered(workspace);
     case 'NoConsent': return 'Confirm who will handle your traffic first.';
     case 'BadNetwork': return VPN_COPY.networkInvalid;
@@ -202,6 +206,7 @@ export const ADVERTISE_COPY = {
   roles: 'Roles',
   throughRelays: 'Allow VPN through Citadel relays when nothing else connects',
   throughRelaysWhy: "Uses your plan's relay allowance.",
+  throughRelaysHosted: 'Not available on hosted workspaces.',
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
   empty: 'No VPN servers have joined this workspace yet.',
   readFailed: 'The VPN servers could not be read.',
