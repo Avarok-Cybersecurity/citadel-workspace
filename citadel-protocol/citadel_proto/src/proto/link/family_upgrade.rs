@@ -7,7 +7,9 @@
 //!
 //! It is retried on its own tick and after every heal: a heal forgets the counts (the network
 //! that healed may not be the one that dropped) and keeps the hold-down. A failed move leaves the
-//! session where it was. A client-server move interrupts no call, so it never waits for one.
+//! session where it was. While a call holds one of the session's routes neither the upgrade nor
+//! the way back runs (a call relayed by the server rides this link); a heal still may land on
+//! either family.
 
 use crate::macros::{ContextRequirements, FutureRequirements};
 use citadel_link::{Clock, FamilyMove, FamilyPolicy, FamilyUpgrade, Measure, PreferenceSample};
@@ -35,6 +37,8 @@ pub(crate) trait UpgradePorts: ContextRequirements {
     fn probe(&self, addr: SocketAddr, timeout: Duration) -> Pending<Option<Measure>>;
     /// Moves the session onto `addr`; `Err` leaves it where it was.
     fn migrate(&self, addr: SocketAddr) -> Pending<Result<(), String>>;
+    /// A call holds one of the session's routes.
+    fn call_holds(&self) -> bool;
 }
 
 /// Runs the upgrade of the session behind `ports` until it ends.
@@ -66,7 +70,7 @@ async fn tick<P: UpgradePorts>(ports: &P, link: &mut FamilyUpgrade, clock: &dyn 
     let Some(current) = ports.current() else {
         return;
     };
-    let Some(measured) = link.to_measure(current, &ports.advertised(), false) else {
+    let Some(measured) = link.to_measure(current, &ports.advertised(), ports.call_holds()) else {
         return;
     };
     let timeout = link.policy().probe_timeout;
@@ -96,3 +100,7 @@ async fn tick<P: UpgradePorts>(ports: &P, link: &mut FamilyUpgrade, clock: &dyn 
 #[cfg(test)]
 #[path = "family_upgrade_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "family_upgrade_call_tests.rs"]
+mod call_tests;

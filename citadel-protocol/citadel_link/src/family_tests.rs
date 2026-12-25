@@ -1,23 +1,5 @@
 use super::*;
-use crate::preference::PreferenceBars;
-
-fn policy(during_call: DuringCall) -> FamilyPolicy {
-    FamilyPolicy {
-        ipv6_head_start: Duration::from_millis(250),
-        bars: PreferenceBars {
-            upgrade_rtt_margin: Duration::from_millis(20),
-            upgrade_max_loss_permille: 10,
-            upgrade_after: 2,
-            fallback_rtt_margin: Duration::from_millis(60),
-            fallback_max_loss_permille: 50,
-            fallback_after: 3,
-            hold_down: Duration::from_secs(600),
-        },
-        sample_every: Duration::from_secs(30),
-        probe_timeout: Duration::from_secs(5),
-        during_call,
-    }
-}
+use crate::family_upgrade::tests::policy;
 
 fn addr(text: &str) -> SocketAddr {
     text.parse().unwrap()
@@ -77,4 +59,24 @@ fn a_policy_that_spins_or_stalls_a_dial_is_refused() {
         stalls.validate(),
         Err(FamilyPolicyError::HeadStartNotBelowProbe)
     );
+    let never_doubles = FamilyPolicy {
+        max_hold_down: Duration::from_secs(60),
+        ..policy(DuringCall::Wait)
+    };
+    assert_eq!(
+        never_doubles.validate(),
+        Err(FamilyPolicyError::MaxHoldBelowHold)
+    );
+}
+
+/// Control: return `bars.hold_down` from `hold_for` and the second assertion fails.
+#[test]
+fn a_hold_doubles_each_time_it_is_earned_and_stops_at_the_bound() {
+    let policy = policy(DuringCall::Wait);
+    let hold = policy.bars.hold_down;
+    assert_eq!(policy.hold_for(1), hold);
+    assert_eq!(policy.hold_for(2), hold * 2);
+    assert_eq!(policy.hold_for(3), hold * 4);
+    assert_eq!(policy.hold_for(40), policy.max_hold_down);
+    assert_eq!(policy.hold_for(0), hold);
 }

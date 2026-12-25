@@ -7,7 +7,8 @@ use std::time::Duration;
 
 const HOLD: Duration = Duration::from_secs(600);
 
-fn policy(during_call: DuringCall) -> FamilyPolicy {
+/// The policy the upgrade tests run under (`peer_family_tests` too).
+pub(crate) fn policy(during_call: DuringCall) -> FamilyPolicy {
     FamilyPolicy {
         ipv6_head_start: Duration::from_millis(250),
         bars: PreferenceBars {
@@ -22,6 +23,8 @@ fn policy(during_call: DuringCall) -> FamilyPolicy {
         sample_every: Duration::from_secs(30),
         probe_timeout: Duration::from_secs(5),
         during_call,
+        max_hold_down: HOLD * 8,
+        hold_reset_after: Duration::from_secs(3600),
     }
 }
 

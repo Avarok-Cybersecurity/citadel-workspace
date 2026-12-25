@@ -5,8 +5,11 @@
 //! reached through a WebSocket URL races what its host resolves to instead (`family_race`).
 //!
 //! The candidate is measured by a TCP handshake to it: one round trip, nothing the server must
-//! answer above the socket, and no loss to tell beyond whether it answered. A server reached over
-//! QUIC alone answers none, so its sessions never move (a missed upgrade, never a broken session).
+//! answer above the socket, and no loss to tell beyond whether it answered. Every native server
+//! answers it, a QUIC one included: a client reaches a QUIC server through its TCP listener,
+//! which sends the first packet that redirects it (`native_connect::c2s_connect`,
+//! `TcpToQuicUpgrade`). A candidate whose TCP opens but whose UDP is blocked fails the migrate
+//! instead, which leaves the session where it was and holds.
 
 use super::family_upgrade::{run_upgrade, Pending, UpgradePorts};
 use super::path_dialer::C2sPathDialer;
@@ -109,5 +112,10 @@ impl<R: Ratchet, T: PlatformOps> UpgradePorts for SessionPorts<R, T> {
                 .await
                 .map_err(|err| err.into_string())
         })
+    }
+
+    fn call_holds(&self) -> bool {
+        self.session()
+            .is_some_and(|session| inner_state!(session.state_container).a_call_holds_a_route())
     }
 }

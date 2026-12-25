@@ -114,4 +114,4 @@ impl FamilyUpgrade {
 
 #[cfg(test)]
 #[path = "family_upgrade_tests.rs"]
-mod tests;
+pub(crate) mod tests;

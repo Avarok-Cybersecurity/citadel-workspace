@@ -9,8 +9,10 @@ use crate::socket_helpers::get_udp_socket;
 use crate::udp_traversal::attempt_commit::AttemptCommit;
 use crate::udp_traversal::hole_punch_config::HolePunchConfig;
 use crate::udp_traversal::linear::encrypted_config_container::identity_for_tests;
+use crate::udp_traversal::punch_budget::PunchFamilies;
 use citadel_io::tokio;
 use citadel_io::tokio::net::UdpSocket;
+use citadel_types::proto::Family;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::subscription::Subscribable;
 use netbeam::sync::test_utils::create_streams_with_addrs;
@@ -22,6 +24,8 @@ use std::time::Duration;
 const RELAY_DELAY: Duration = Duration::from_millis(60);
 /// Well above the IPv6 round trip through the relay (two holds each way).
 const HEAD_START: Duration = Duration::from_millis(400);
+const IPV6_ONLY: PunchFamilies = PunchFamilies::Only(Family::V6);
+const IPV4_ONLY: PunchFamilies = PunchFamilies::Only(Family::V4);
 
 /// A one-client UDP relay on `[::1]` to `target`: what arrives from `target` goes to whoever
 /// last wrote to the relay; anything else goes to `target`. Every datagram waits `RELAY_DELAY`.
@@ -63,7 +67,7 @@ fn puncher(
     app: NetworkEndpoint,
     peer: &[SocketAddr],
     mine: Vec<UdpSocket>,
-    head_start: Duration,
+    families: PunchFamilies,
 ) -> DualStackUdpHolePuncher {
     let config = HolePunchConfig::new(&NatType::default(), peer, &[], mine).unwrap();
     let commit = AttemptCommit::new();
@@ -73,7 +77,7 @@ fn puncher(
         config,
         app,
         commit,
-        head_start,
+        families,
     )
     .unwrap()
 }
@@ -96,8 +100,22 @@ async fn punched_families(head_start: Duration, ipv6_open: bool) -> (bool, bool)
     let (to_a_v6, relay_a) = delaying_relay(if ipv6_open { a_v6 } else { closed }).await;
     let (res_a, res_b) = tokio::time::timeout(Duration::from_secs(30), async {
         tokio::join!(
-            puncher(a, &[to_b_v6, b_v4], a_sockets, head_start),
-            puncher(b, &[to_a_v6, a_v4], b_sockets, head_start)
+            puncher(
+                a,
+                &[to_b_v6, b_v4],
+                a_sockets,
+                PunchFamilies::Both {
+                    ipv4_after: head_start
+                }
+            ),
+            puncher(
+                b,
+                &[to_a_v6, a_v4],
+                b_sockets,
+                PunchFamilies::Both {
+                    ipv4_after: head_start
+                }
+            )
         )
     })
     .await
@@ -125,4 +143,68 @@ async fn where_both_families_open_ipv6_carries_the_route() {
 #[tokio::test]
 async fn with_ipv6_closed_ipv4_still_connects() {
     assert_eq!(punched_families(HEAD_START, false).await, (false, false));
+}
+
+/// An IPv6-only punch (the move of a direct route on IPv4 onto IPv6) never takes IPv4: with IPv6
+/// closed it does not connect, where an ordinary punch connects over IPv4 (above).
+#[tokio::test]
+async fn an_ipv6_only_punch_never_takes_ipv4() {
+    let (a, b) = create_streams_with_addrs().await;
+    let (a_sockets, b_sockets) = (side(), side());
+    let (a_v4, b_v4) = (
+        a_sockets[1].local_addr().unwrap(),
+        b_sockets[1].local_addr().unwrap(),
+    );
+    let black_hole = std::net::UdpSocket::bind("[::1]:0").unwrap();
+    let closed = black_hole.local_addr().unwrap();
+    let punch = async {
+        tokio::join!(
+            puncher(a, &[closed, b_v4], a_sockets, IPV6_ONLY),
+            puncher(b, &[closed, a_v4], b_sockets, IPV6_ONLY)
+        )
+    };
+    let finished = tokio::time::timeout(Duration::from_secs(3), punch).await;
+    assert!(finished.is_err(), "an IPv6-only punch connected over IPv4");
+}
+
+/// With no IPv6 socket to punch from, an IPv6-only punch fails at once instead of waiting out
+/// its attempt.
+#[tokio::test]
+async fn an_ipv6_only_punch_without_ipv6_fails_at_once() {
+    let (a, _b) = create_streams_with_addrs().await;
+    let peer = ["127.0.0.1:41000".parse::<SocketAddr>().unwrap()];
+    let mine = vec![get_udp_socket("127.0.0.1:0").unwrap()];
+    let config = HolePunchConfig::new(&NatType::default(), &peer, &[], mine).unwrap();
+    let node_type = a.node_type();
+    let made = DualStackUdpHolePuncher::new(
+        node_type,
+        identity_for_tests(),
+        config,
+        a,
+        AttemptCommit::new(),
+        IPV6_ONLY,
+    );
+    assert!(made.is_err());
+}
+
+/// A pair holding IPv6 back punches IPv4 alone: with IPv4 closed it does not connect, though
+/// IPv6 is open.
+#[tokio::test]
+async fn an_ipv4_only_punch_never_takes_ipv6() {
+    let (a, b) = create_streams_with_addrs().await;
+    let (a_sockets, b_sockets) = (side(), side());
+    let (a_v6, b_v6) = (
+        a_sockets[0].local_addr().unwrap(),
+        b_sockets[0].local_addr().unwrap(),
+    );
+    let black_hole = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let closed = black_hole.local_addr().unwrap();
+    let punch = async {
+        tokio::join!(
+            puncher(a, &[b_v6, closed], a_sockets, IPV4_ONLY),
+            puncher(b, &[a_v6, closed], b_sockets, IPV4_ONLY)
+        )
+    };
+    let finished = tokio::time::timeout(Duration::from_secs(3), punch).await;
+    assert!(finished.is_err(), "an IPv4-only punch connected over IPv6");
 }

@@ -9,31 +9,32 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-fn v4() -> SocketAddr {
+pub(super) fn v4() -> SocketAddr {
     "203.0.113.5:12349".parse().unwrap()
 }
 
-fn v6() -> SocketAddr {
+pub(super) fn v6() -> SocketAddr {
     "[2001:db8::5]:12349".parse().unwrap()
 }
 
-struct State {
+pub(super) struct State {
     alive: bool,
-    current: SocketAddr,
-    heals: u64,
+    pub(super) current: SocketAddr,
+    pub(super) heals: u64,
     /// IPv6 answers probes at all (held back or black-holed when not).
     v6_answers: bool,
     v4_rtt_ms: u64,
-    v6_rtt_ms: u64,
+    pub(super) v6_rtt_ms: u64,
     migrate_ok: bool,
     moves: Vec<SocketAddr>,
+    pub(super) call_holds: bool,
 }
 
 #[derive(Clone)]
-struct Net(Arc<Mutex<State>>);
+pub(super) struct Net(Arc<Mutex<State>>);
 
 impl Net {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Net(Arc::new(Mutex::new(State {
             alive: true,
             current: v4(),
@@ -43,10 +44,11 @@ impl Net {
             v6_rtt_ms: 35,
             migrate_ok: true,
             moves: Vec::new(),
+            call_holds: false,
         })))
     }
 
-    fn with<O>(&self, f: impl FnOnce(&mut State) -> O) -> O {
+    pub(super) fn with<O>(&self, f: impl FnOnce(&mut State) -> O) -> O {
         f(&mut self.0.lock().unwrap())
     }
 
@@ -65,11 +67,11 @@ impl Net {
         });
     }
 
-    fn moves(&self) -> Vec<SocketAddr> {
+    pub(super) fn moves(&self) -> Vec<SocketAddr> {
         self.with(|s| s.moves.clone())
     }
 
-    fn current(&self) -> SocketAddr {
+    pub(super) fn current(&self) -> SocketAddr {
         self.with(|s| s.current)
     }
 }
@@ -105,6 +107,9 @@ impl UpgradePorts for Net {
         });
         Box::pin(async move { moved.then_some(()).ok_or_else(|| "refused".to_string()) })
     }
+    fn call_holds(&self) -> bool {
+        self.with(|s| s.call_holds)
+    }
 }
 
 const TICK: Duration = PRODUCTION_FAMILY_POLICY.sample_every;
@@ -114,26 +119,23 @@ fn hold_ticks() -> u32 {
     (PRODUCTION_FAMILY_POLICY.bars.hold_down.as_secs() / TICK.as_secs()) as u32
 }
 
-fn start(net: &Net) -> tokio::task::JoinHandle<()> {
-    let clock = Arc::new(RuntimeClock::new());
-    tokio::task::spawn_local(run_upgrade(net.clone(), PRODUCTION_FAMILY_POLICY, clock))
-}
-
 /// A single-threaded node's session tasks are local (`spawn!`), so its ports need not be `Send`:
 /// the loop runs on a `LocalSet` here as it does there.
-async fn local(test: impl std::future::Future<Output = ()>) {
+pub(super) async fn local(test: impl std::future::Future<Output = ()>) {
     tokio::task::LocalSet::new().run_until(test).await
 }
 
 /// Lets `n` more ticks run.
-async fn ticks(n: u32) {
+pub(super) async fn ticks(n: u32) {
     tokio::time::sleep(TICK * n).await;
 }
 
 /// Starts the loop and lets the first tick fall half a tick ago, so each `ticks(n)` then ends
 /// between two ticks.
-async fn started(net: &Net) -> tokio::task::JoinHandle<()> {
-    let task = start(net);
+pub(super) async fn started(net: &Net) -> tokio::task::JoinHandle<()> {
+    let clock = Arc::new(RuntimeClock::new());
+    let upgrade = run_upgrade(net.clone(), PRODUCTION_FAMILY_POLICY, clock);
+    let task = tokio::task::spawn_local(upgrade);
     tokio::time::sleep(TICK / 2).await;
     task
 }

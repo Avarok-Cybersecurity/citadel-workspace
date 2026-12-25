@@ -17,6 +17,9 @@ use citadel_wire::udp_traversal::udp_hole_puncher::{
 };
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
+use crate::proto::link::LinkManagerMode;
+use citadel_types::proto::Family;
+
 use crate::proto::misc::native_connect::{p2p_connect_from_socket, p2p_listener_from_socket};
 use crate::proto::misc::net::{GenericNetworkListener, GenericNetworkStream};
 use crate::proto::peer::coordination::DIRECT_READY;
@@ -35,6 +38,49 @@ pub(crate) struct DirectStage {
     /// What this end presents on the QUIC connection, and holds the peer to.
     pub(crate) binding: QuicBinding,
     pub(crate) budget: PunchBudget,
+}
+
+/// Which address families a direct stage punches.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Families {
+    /// IPv6 first, IPv4 beside it once the family policy's head start has passed.
+    Both,
+    /// IPv6 alone: a direct route moving onto IPv6 (`family_move`).
+    Ipv6Only,
+    /// IPv4 alone: a direct route going back to IPv4, or any punch while IPv6 is held.
+    Ipv4Only,
+}
+
+impl Families {
+    /// The punch budget of a stage of `stage` on a node in `mode`.
+    pub(crate) fn budget(self, stage: Duration, mode: LinkManagerMode) -> PunchBudget {
+        let budget = PunchBudget::within_stage(stage, crate::proto::link::ipv6_head_start(mode));
+        match self {
+            Families::Both => budget,
+            Families::Ipv6Only => budget.only(Family::V6),
+            Families::Ipv4Only => budget.only(Family::V4),
+        }
+    }
+
+    /// These families, with IPv6 left out of a punch of both while the pair holds it back.
+    pub(crate) fn narrowed(self, ipv6_held: bool) -> Self {
+        match (self, ipv6_held) {
+            (Families::Both, true) => Families::Ipv4Only,
+            (families, _) => families,
+        }
+    }
+
+    /// What a direct punch of both families tries for this pair: IPv6 alone where its IPv4 NATs
+    /// cannot be punched (`DirectVerdict`), whatever is held, since IPv4 cannot carry it; IPv4
+    /// alone while IPv6 is held; else both.
+    pub(crate) fn of_pair(self, ipv6: &crate::proto::peer::p2p_move_ipv6::Ipv6Moves) -> Self {
+        let ipv4_closed = ipv6.direct_planned() && !ipv6.ipv4_punchable();
+        match (self, ipv4_closed) {
+            (Families::Both, true) => Families::Ipv6Only,
+            (families, false) => families.narrowed(ipv6.ipv6_held()),
+            (families, true) => families,
+        }
+    }
 }
 
 /// A direct path: a QUIC connection over a punched socket, bound to the pair's session

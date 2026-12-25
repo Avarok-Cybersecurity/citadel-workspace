@@ -41,7 +41,7 @@ use crate::udp_traversal::multi::DualStackUdpHolePuncher;
 use crate::udp_traversal::nat_cache::{NetworkKey, LOCAL_NAT};
 pub use crate::udp_traversal::paired_attempts::PAIRED_ATTEMPTS_HELLO;
 use crate::udp_traversal::paired_attempts::{self, AttemptCoordinator, AttemptLane};
-pub use crate::udp_traversal::punch_budget::PunchBudget;
+pub use crate::udp_traversal::punch_budget::{PunchBudget, PunchFamilies};
 pub use crate::udp_traversal::punch_report::{PunchReport, Punched};
 use citadel_io::tokio::net::UdpSocket;
 use futures::Future;
@@ -178,7 +178,7 @@ async fn driver(
                 encrypted_config_container.clone(),
                 local_nat_type,
                 stun_servers,
-                budget.ipv6_head_start(),
+                budget.families(),
             );
             let next = match until_committed(timeout, &commit, task).await {
                 Some(AttemptOutcome::Punched(socket)) => {
@@ -266,7 +266,7 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
     encrypted_config_container: HolePunchConfigContainer,
     local_nat_type: &NatType,
     stun_servers: &StunServers,
-    ipv6_head_start: Duration,
+    families: PunchFamilies,
 ) -> AttemptOutcome {
     let peer = attempts.peer_reached(attempt).await;
     if peer > attempt {
@@ -281,7 +281,7 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
             local_nat_type,
             stun_servers,
             commit,
-            ipv6_head_start,
+            families,
         )
         .await
     };
@@ -301,7 +301,7 @@ async fn driver_inner(
     local_nat_type: &NatType,
     stun_servers: &StunServers,
     commit: AttemptCommit,
-    ipv6_head_start: Duration,
+    families: PunchFamilies,
 ) -> Result<HolePunchedUdpSocket, anyhow::Error> {
     log::trace!(target: "citadel", "[driver] Starting hole puncher ...");
 
@@ -401,7 +401,7 @@ async fn driver_inner(
         hole_punch_config,
         conn,
         commit,
-        ipv6_head_start,
+        families,
     ) {
         Ok(hp) => {
             log::trace!(target: "citadel", "[driver] Step 5a: DualStackUdpHolePuncher created successfully");

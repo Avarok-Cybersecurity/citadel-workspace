@@ -60,8 +60,8 @@ pub(crate) fn keeps_warm(
 ) -> bool {
     let kind = match from {
         Leg::Turn => keep_relay_for_calls,
-        Leg::Direct => true,
-        Leg::ServerRelay | Leg::PeerRelay => false,
+        Leg::Direct | Leg::DirectIpv6 | Leg::DirectIpv4 => true,
+        Leg::ServerRelay | Leg::PeerRelay | Leg::HoldsIpv6 => false,
     };
     call_held && !drained && kind
 }
