@@ -29,7 +29,24 @@ import { pageTenantDomain } from '@/lib/deployment/page-meta';
  * The variable NAME, never a value. Nothing on this screen may echo, log or
  * pre-fill the secret itself.
  */
-export function WorkspaceInitializationGuidance(): JSX.Element {
+export function WorkspaceInitializationGuidance({ hosted }: { readonly hosted: boolean }): JSX.Element {
+  // The address says which kind it is, so somebody on a hosted workspace is never sent to look for
+  // a server and a file they do not have.
+  if (hosted) {
+    return (
+      <div className="space-y-2 text-sm text-muted-foreground">
+        <p>
+          Enter the <span className="font-medium text-foreground">claim code</span> you were shown when you created
+          it. It makes you the workspace&rsquo;s owner.
+        </p>
+        <p>
+          If somebody else created it, they hold the code. Ask them, or choose{' '}
+          <span className="font-medium text-foreground">Not now</span>. The workspace already works without this, and
+          whoever has the code can finish the step later.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2 text-sm text-muted-foreground">
       <p>

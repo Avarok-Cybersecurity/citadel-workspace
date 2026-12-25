@@ -7,8 +7,9 @@
  * tapped in the sheet would open the chat underneath a sheet still covering it.
  * Most of the drawer's own rows (Home, Apps, Files, a conversation) change only
  * the search, and nothing closed the sheet for them: on a phone the chat or the
- * file manager opened underneath it (live audit, 2026-12-25). So any change of
- * address closes it, unless the tree made it (KEEP_NAVIGATION_OPEN).
+ * file manager opened underneath it (live audit, 2026-12-25). So any navigation
+ * closes it, one to the page already shown included, unless the tree made it
+ * (KEEP_NAVIGATION_OPEN).
  *
  * No doubles: the real SidebarProvider and router.
  */
@@ -61,6 +62,16 @@ describe('the mobile navigation sheet', () => {
       await go(to);
       expect(screen.getByTestId('sheet').textContent, to).toBe('closed');
     }
+  });
+
+  it('closes when the row of the page already shown is tapped, which changes no address', async () => {
+    renderShell();
+    await go('/workspace?section=files&peer_id=server&path=%2F');
+    act((): void => { handles.open?.(true); });
+    expect(screen.getByTestId('sheet').textContent).toBe('open');
+
+    await go('/workspace?section=files&peer_id=server&path=%2F');
+    expect(screen.getByTestId('sheet').textContent).toBe('closed');
   });
 
   it('stays open when the tree changes only the search', async () => {

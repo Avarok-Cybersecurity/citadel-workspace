@@ -8,10 +8,11 @@
  * app-wide card stands down for that case; see RingingCall).
  */
 import '@/styles/call-strip.css';
-import { lazy, Suspense, useEffect, useId, useState, type LazyExoticComponent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type LazyExoticComponent, type ReactNode, type RefObject } from 'react';
 import { Activity, Maximize2, Phone, PhoneOff, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useNarrowerThan } from '@/hooks/use-narrower-than';
 import { useCall } from '@/lib/call/call-context';
 import { callPhase, hasVisualMedia, inCallCount, mutedNote, type CallPhase } from '@/lib/call/call-layout-mode';
 import type { CallParticipant, CallState } from '@/lib/call/call-state';
@@ -32,6 +33,14 @@ import { CallOutputMenu, outputControlOffered } from './CallOutputControl';
 import { VideoSettingsModal } from './VideoSettingsModal';
 
 /** Loaded once a call is live: the app's first screen never pays for the health readout. */
+/**
+ * The narrowest strip that holds the desktop row: its controls (about 380px), the identity with the
+ * status line's state, clock and path chip (about 220px), and the strip's padding and gaps. Narrower
+ * -- a conversation beside the sidebar at a tablet's width -- takes the phone's arrangement, whose
+ * other controls wait behind More, instead of drawing the path chip under Call health.
+ */
+const DESKTOP_ROW_MIN_PX: number = 700;
+
 const CallHealthSection: LazyExoticComponent<(props: CallHealthSectionProps) => JSX.Element> = lazy(() => import('./CallHealthSection').then((m) => ({ default: m.CallHealthSection })));
 
 export interface CallHeaderStripProps {
@@ -53,7 +62,11 @@ export interface CallHeaderStripProps {
 
 export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSettings, onOpenPath }: CallHeaderStripProps): JSX.Element {
   const { qualities, localStream, remoteScreenStreams, screenStream, toggleMic, toggleCamera, toggleScreenShare, leave, accept, decline, videoQuality, setVideoQuality } = useCall();
-  const phone: boolean = useIsMobile();
+  const stage: RefObject<HTMLElement> = useRef<HTMLElement>(null);
+  // The phone's arrangement: on a phone, or wherever this strip is too narrow for the desktop row.
+  const narrowStrip: boolean = useNarrowerThan(stage, DESKTOP_ROW_MIN_PX);
+  const phoneWindow: boolean = useIsMobile();
+  const phone: boolean = phoneWindow || narrowStrip;
   const trayId: string = useId();
   const [trayOpen, setTrayOpen] = useState<boolean>(false);
   const [peopleOpen, setPeopleOpen] = useState<boolean>(false);
@@ -75,17 +88,19 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
   const ringing: boolean = phase === 'ringing' || phase === 'incoming';
 
   return (
-    <section data-testid="call-stage" aria-label={`Call with ${title}`} data-phase={phase} data-status-since={statusSince} className="bg-background">
+    <section ref={stage} data-testid="call-stage" aria-label={`Call with ${title}`} data-phase={phase} data-status-since={statusSince} className="bg-background">
       <div data-testid={phase === 'incoming' ? 'incoming-call-card' : undefined}
         className={cn('call-live relative z-[1] flex min-h-[63px] items-center justify-between gap-2 border-b border-border/80 p-[14px] max-md:min-h-0 max-md:py-[9px] max-md:pl-3 max-md:pr-[10px]', phase === 'reconnecting' && 'call-live-warn')}>
-        <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-3 max-md:gap-2">
           {leading}
           {group ? (
             <CallAvatarStack people={others} open={peopleOpen} onToggle={(): void => setPeopleOpen(!peopleOpen)} trayId={`${trayId}-people`} />
           ) : (
             <CallFace username={peer?.username ?? title} name={title} speaking={peer?.speaking ?? false} muted={peerMuted} ringing={ringing} dim={phase === 'reconnecting'} size="header" />
           )}
-          <div className="flex min-w-0 flex-col gap-[3px]">
+          {/* A size container: the status line's path chip stands aside when the column cannot hold it
+              (CallStripStatus), instead of leaving the column and lying under the controls. */}
+          <div className="flex min-w-0 flex-1 flex-col gap-[3px] [container-type:inline-size]">
             <h3 className="truncate text-[15px] font-semibold leading-tight text-foreground md:text-[16px]" data-testid="call-title">{title}</h3>
             <CallStripStatus phase={phase} title={title} group={group} count={inCallCount(call)} video={peer?.media.video ?? false} path={group ? null : path} muted={muted} phone={phone} onOpenPath={onOpenPath} />
           </div>

@@ -17,6 +17,7 @@ import { malformed, readPaidPlan } from "./plan-request.mjs";
 import { EXHAUSTED, RESERVED } from "./store.mjs";
 import { createdIdentity, slugHost } from "./tenant-domains.mjs";
 import { billingDisabled } from "./deployment.mjs";
+import { reissueUntil } from "./claim-reissue.mjs";
 
 /** How long a free tenant's reservation holds its slug should the request die mid-way. */
 const FREE_RESERVATION_SECONDS = 300;
@@ -101,6 +102,8 @@ export async function createTenant(io, cfg, body, ip) {
 
   const now = io.now();
   const claim = randomHex(32);
+  // What lets this creator's browser ask for another claim code (claim-reissue.mjs).
+  const reissue = randomHex(32);
   // Only a creation that waits on Checkout is left pending for its creator to come back to.
   const reservation = checkoutBound ? randomHex(32) : null;
   const trialDays = coupon?.kind === "trial" ? COUPONS.templates.get(coupon.template).trial_days : null;
@@ -109,6 +112,9 @@ export async function createTenant(io, cfg, body, ip) {
     ...(grant === null ? {} : { tier: grant.tier_as, interval: null, seats: grant.seats, ...noAddons(ADDONS) }),
     tenant_id: randomHex(16),
     claim_hash: await sha256Hex(claim),
+    reissue_hash: await sha256Hex(reissue),
+    // Handed over with this answer, unless it waits on a payment.
+    claim_issued_at: checkoutBound ? null : now,
     reservation_hash: reservation === null ? null : await sha256Hex(reservation),
     expires_at: now + (checkoutBound ? cfg.checkoutTtl + CHECKOUT_GRACE_SECONDS : FREE_RESERVATION_SECONDS),
     coupon_hash: coupon?.code_hash ?? null,
@@ -138,7 +144,10 @@ export async function createTenant(io, cfg, body, ip) {
     if (!checkoutBound) {
       if (grant === null) await io.store.activateFree(plan.slug, row.tenant_id);
       else await io.coupons.activateComp(plan.slug, row.tenant_id, grant.id, grant.unlimited, io.nowMs());
-      return json({ slug: plan.slug, status: "active", workspace_host: slugHost(cfg, plan.slug), claim_code: claim }, 201);
+      return json(
+        { slug: plan.slug, status: "active", workspace_host: slugHost(cfg, plan.slug), claim_code: claim, reissue_secret: reissue, reissue_until: reissueUntil(now) },
+        201,
+      );
     }
     const checkout = await openCheckout(io, cfg, row, now, coupon);
     await io.store.attachCheckout(
@@ -149,7 +158,7 @@ export async function createTenant(io, cfg, body, ip) {
       await seal(RESERVATION_SEAL, reservation, checkout.id, row.tenant_id),
     );
     return json(
-      { slug: plan.slug, status: "pending", workspace_host: slugHost(cfg, plan.slug), checkout_url: checkout.url, reservation_token: reservation },
+      { slug: plan.slug, status: "pending", workspace_host: slugHost(cfg, plan.slug), checkout_url: checkout.url, reservation_token: reservation, reissue_secret: reissue },
       201,
     );
   } catch (e) {
@@ -201,8 +210,9 @@ export async function tenantStatus(io, cfg, slug, sessionId) {
   const claim = await unseal(CLAIM_SEAL, sessionId, held.claim_sealed, held.tenant_id);
   if (claim === null) throw new Error(`the claim code of ${slug} did not unseal under its own session`);
   // Two callers racing with the session id: one clears it and is answered; the other is not.
-  if (!(await io.store.collectClaim(slug, held.claim_sealed))) return json(answer);
-  return json({ ...answer, claim_code: claim });
+  const now = io.now();
+  if (!(await io.store.collectClaim(slug, held.claim_sealed, now))) return json(answer);
+  return json({ ...answer, claim_code: claim, reissue_until: reissueUntil(now) });
 }
 
 /** The claim-code path to the billing portal (billing-portal.mjs has the session path). */

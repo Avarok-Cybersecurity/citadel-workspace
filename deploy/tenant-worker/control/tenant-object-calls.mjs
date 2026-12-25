@@ -34,6 +34,16 @@ export const TenantObjectCalls = (Base) => class extends Base {
     return this.telemetry.supportRead(query, nowMs);
   }
 
+  /** RPC from the control plane (claim-reissue.mjs): whether the workspace is claimed, and its code's hash. */
+  claimState() {
+    return this.claimCode.state();
+  }
+
+  /** RPC from the control plane (claim-reissue.mjs), once it has checked the creator's secret. */
+  replaceClaimCode(request) {
+    return this.claimCode.replace(request);
+  }
+
   /** RPC from the control plane: the D1 name, for an object provisioned without one. */
   async adoptDisplayName(display_name) {
     return this.provisioning.adoptDisplayName(display_name);

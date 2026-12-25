@@ -27,6 +27,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ErrorPayload } from '@/lib/workspace-events';
+import { pageTenantDomain } from '@/lib/deployment/page-meta';
 import { WorkspaceInitializationModal } from '../WorkspaceInitializationModal';
 
 /** Captured when the modal subscribes, so the test can answer as the server. */
@@ -52,7 +53,7 @@ vi.mock('@/lib/workspace-service', () => ({
   },
 }));
 
-function renderPrompt(): void {
+function renderPrompt(serverAddress: string = 'citadel.example.com:12400'): void {
   render(
     <WorkspaceInitializationModal
       isOpen
@@ -60,7 +61,7 @@ function renderPrompt(): void {
       onSuccess={vi.fn()}
       workspaceName="Design"
       workspaceId="root"
-      serverAddress="citadel.example.com:12400"
+      serverAddress={serverAddress}
       username="ada"
       fullName="Ada Lovelace"
     />,
@@ -126,6 +127,39 @@ describe('what the initialization prompt tells you', () => {
   it('tells someone who is not the operator whom to ask', () => {
     renderPrompt();
     expect(visibleText()).toMatch(/the person who did|ask them/i);
+  });
+});
+
+describe('on a workspace this site hosts', () => {
+  // Nobody there has a server, a .env file or a master password: only the claim code (live audit D5).
+  it('asks for the claim code and nothing else', () => {
+    renderPrompt(`wss://acme.${pageTenantDomain()}/`);
+    expect(screen.getByLabelText('Claim code').getAttribute('placeholder')).toMatch(/claim code/i);
+    expect(visibleText()).toMatch(/you were shown when you created it/i);
+    expect(visibleText()).not.toMatch(/\.env|WORKSPACE_MASTER_PASSWORD|master password|workspace password/i);
+  });
+
+  it('still says whom to ask, and that declining loses nothing', () => {
+    renderPrompt(`wss://acme.${pageTenantDomain()}/`);
+    expect(visibleText()).toMatch(/ask them/i);
+    expect(visibleText()).toMatch(/workspace already works/i);
+  });
+});
+
+describe('when a workspace this site hosts refuses the claim code', () => {
+  // A replaced code stops working, so its owner meets this with the old one in hand.
+  it('talks about the claim code, never a server file they do not have', async (): Promise<void> => {
+    renderPrompt(`wss://acme.${pageTenantDomain()}/`);
+    await userEvent.click(screen.getByTestId('init-modal-submit'));
+    expect((await screen.findByTestId('init-modal-error')).textContent).toBe('Enter the claim code, or choose Not now.');
+
+    await userEvent.type(screen.getByLabelText('Claim code'), 'the-old-code');
+    await userEvent.click(screen.getByTestId('init-modal-submit'));
+    await waitFor((): void => expect(rejectWith).not.toBeNull());
+    rejectWith?.({ message: 'Failed to update workspace: Invalid workspace master access password', connection: { cid: 1n, request_id: 'test' } });
+    const shown: HTMLElement = await screen.findByTestId('init-modal-error');
+    expect(shown.textContent).toMatch(/only the newest one works/i);
+    expect(shown.textContent).not.toMatch(/\.env|WORKSPACE_MASTER_PASSWORD|master password/i);
   });
 });
 

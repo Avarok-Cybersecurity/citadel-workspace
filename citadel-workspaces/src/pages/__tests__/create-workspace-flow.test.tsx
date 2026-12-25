@@ -14,10 +14,14 @@ import { loadDraft, saveDraft } from '@/lib/onboarding/create-flow';
 import { recordIssuedClaim, revealClaimCode } from '@/lib/onboarding/claim-handoff';
 import { MemoryRouter } from 'react-router-dom';
 import { ClaimStep } from '@/components/create-workspace/ClaimStep';
+import type { ControlPlane } from '@/lib/onboarding/control-plane-client';
 import { contractFake, type ContractFake } from '@/lib/onboarding/__tests__/contract-fake';
 import { nameIt, renderFlow, resets, submitWithTerms, throughToReview, installFlowHooks } from './create-flow-harness';
 
 installFlowHooks();
+
+/** These specs never ask for a new code (a-lost-claim-code-can-be-replaced.test.tsx does). */
+const noReissue: Pick<ControlPlane, 'reissueClaimCode'> = { reissueClaimCode: async (): Promise<never> => { throw new Error('not asked for here'); } };
 
 describe('naming the workspace', () => {
   it('derives the address from the name and says it is available', async () => {
@@ -172,7 +176,7 @@ describe('the claim screen', () => {
     const code: string = `${'0123abcd'.repeat(8)}`;
     const writeText: Mock = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<MemoryRouter><ClaimStep workspaceHost="acme.work.avarok.net" claimCode={code} onOpenWorkspace={() => {}} /></MemoryRouter>);
+    render(<MemoryRouter><ClaimStep api={noReissue} workspaceHost="acme.work.avarok.net" claimCode={code} onOpenWorkspace={() => {}} /></MemoryRouter>);
     expect(screen.getByTestId('claim-code').textContent).toBe(Array(8).fill('0123abcd').join(' '));
     fireEvent.click(screen.getByTestId('claim-code-copy'));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(code));
@@ -181,13 +185,13 @@ describe('the claim screen', () => {
   it('does not show the code a second time when it is opened again', () => {
     recordIssuedClaim('acme.work.avarok.net', 'ONCE-ONLY');
     const first: RenderResult = render(
-      <MemoryRouter><ClaimStep workspaceHost="acme.work.avarok.net" claimCode={revealClaimCode()} onOpenWorkspace={() => {}} /></MemoryRouter>,
+      <MemoryRouter><ClaimStep api={noReissue} workspaceHost="acme.work.avarok.net" claimCode={revealClaimCode()} onOpenWorkspace={() => {}} /></MemoryRouter>,
     );
     expect(first.getByTestId('claim-code')).toHaveTextContent('ONCE-ONLY');
     first.unmount();
 
     render(
-      <MemoryRouter><ClaimStep workspaceHost="acme.work.avarok.net" claimCode={revealClaimCode()} onOpenWorkspace={() => {}} /></MemoryRouter>,
+      <MemoryRouter><ClaimStep api={noReissue} workspaceHost="acme.work.avarok.net" claimCode={revealClaimCode()} onOpenWorkspace={() => {}} /></MemoryRouter>,
     );
     expect(screen.queryByTestId('claim-code')).toBeNull();
     expect(screen.getByTestId('claim-already-shown')).toBeInTheDocument();
