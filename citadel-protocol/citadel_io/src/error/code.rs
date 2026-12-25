@@ -1498,10 +1498,10 @@ pub enum ErrorCode {
     NodeServerIdNotServer = 701,
 
     // --- citadel_proto: datagram pairs (a block of its own, clear of other lanes' next codes) ---
-    /// A VPN-tagged datagram was offered to a channel on our relay (a datagram pair) while the
-    /// server's policy keeps VPN traffic off our relays (decision 8).
-    #[form = "VPN traffic does not ride our relays: the workspace's policy keeps it off them"]
-    UdpVpnOffOurRelay = 740,
+    /// A VPN-tagged datagram was offered to a channel whose path the workspace's policy keeps VPN
+    /// traffic off (docs/plans/vpn/08-relay-and-paths.md §8.3, decision 8); the reason.
+    #[form = "A VPN packet was not sent: {}"]
+    UdpVpnPathDenied = 740,
     /// A datagram pair was offered to a peer connection that a direct path carries, or that has
     /// no connection (peer cid).
     #[form = "A datagram pair cannot carry peer {}'s channel: a direct path does, or there is no connection"]

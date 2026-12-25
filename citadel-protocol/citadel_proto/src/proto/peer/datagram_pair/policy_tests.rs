@@ -28,7 +28,8 @@ fn the_lower_cid_opens_and_equal_cids_open_nothing() {
     assert!(!opens_datagram_pair(3, 3));
 }
 
-fn policy(relay_carries_vpn: bool) -> PathPolicy {
+/// A policy whose `vpn_on` path, if any, carries the `Vpn` class.
+fn policy(vpn_on: Option<PathKind>) -> PathPolicy {
     let rules = PathKind::ALL
         .into_iter()
         .map(|kind| PathRule {
@@ -36,7 +37,7 @@ fn policy(relay_carries_vpn: bool) -> PathPolicy {
             enabled: true,
             attempt_timeout: Duration::from_secs(5),
             cost_weight: 1,
-            classes: match kind == PathKind::ServerRelay && relay_carries_vpn {
+            classes: match Some(kind) == vpn_on {
                 true => PathClasses::ALL.union(PathClasses::of(&[PathClass::Vpn])),
                 false => PathClasses::ALL,
             },
@@ -45,9 +46,17 @@ fn policy(relay_carries_vpn: bool) -> PathPolicy {
     PathPolicy::new(rules, PathClasses::NONE).unwrap()
 }
 
+/// A pair is our relay as TURN is: the Turn rule decides, not the server relay's.
 #[test]
-fn vpn_rides_a_pair_only_when_the_admin_lets_our_relay_carry_it() {
+fn vpn_rides_a_pair_only_when_the_admin_lets_the_turn_path_carry_it() {
     assert!(!pair_carries_vpn(None));
-    assert!(!pair_carries_vpn(Some(&policy(false))));
-    assert_eq!(pair_carries_vpn(Some(&policy(true))), cfg!(feature = "vpn"));
+    assert!(!pair_carries_vpn(Some(&policy(None))));
+    assert!(!pair_carries_vpn(Some(&policy(Some(
+        PathKind::ServerRelay
+    )))));
+    assert!(!pair_carries_vpn(Some(&policy(Some(PathKind::Direct)))));
+    assert_eq!(
+        pair_carries_vpn(Some(&policy(Some(PathKind::Turn)))),
+        cfg!(feature = "vpn")
+    );
 }

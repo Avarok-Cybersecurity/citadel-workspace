@@ -11,6 +11,7 @@ use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::ErrorCode;
 use citadel_types::crypto::SecBuffer;
+use citadel_types::proto::vpn::VpnPathRefusal;
 
 /// Sends VPN frames on a connection's datagram channel, tagged.
 #[derive(Clone)]
@@ -36,10 +37,14 @@ impl VpnSender {
         self.0.queue(udp::VPN, frame)
     }
 
-    /// The largest frame that fits one datagram now. Read before every packet: a route change
-    /// or a finished path-MTU discovery takes effect on the next one.
-    pub fn max_payload_len(&self) -> usize {
-        self.0.max_payload_len()
+    /// The largest frame that fits one datagram now, or why the path the connection is on may
+    /// not carry VPN traffic. Read before every packet: a route change, a finished path-MTU
+    /// discovery or a move onto a relay takes effect on the next one.
+    pub fn budget(&self) -> Result<usize, VpnPathRefusal> {
+        match self.0.vpn_refusal() {
+            Some(refusal) => Err(refusal),
+            None => Ok(self.0.max_payload_len()),
+        }
     }
 
     /// Returns once the link takes another datagram soon after it is sent here.

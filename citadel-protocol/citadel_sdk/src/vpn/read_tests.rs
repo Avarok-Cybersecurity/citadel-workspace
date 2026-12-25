@@ -1,6 +1,8 @@
 use super::mem::{framed, sink, source, unframe, v4};
 use super::{open, read, Ended};
 use citadel_io::tokio;
+use citadel_types::proto::vpn::VpnPathRefusal;
+use citadel_types::proto::PathKind;
 use citadel_vpn::{CloseReason, Frame, Grant, Want, VPN_MTU};
 use futures::StreamExt;
 
@@ -110,4 +112,43 @@ async fn a_path_too_narrow_tells_the_exit_and_ends() {
             packet: 1280
         }
     ));
+}
+
+/// Long against a refusal, which is decided before the first send.
+const REFUSED_AT_ONCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// 08 §8.3: a path that may not carry VPN traffic ends the pipeline with its reason before
+/// anything is sent; a refusal, not a lost connection, so the caller does not retry it.
+#[tokio::test]
+async fn a_path_that_refuses_vpn_ends_open_and_read_with_its_reason() {
+    let refusal = VpnPathRefusal::RelayNotAllowed {
+        path: PathKind::Turn,
+    };
+    let (_exit_tx, from_exit) = source();
+    let (mut to_exit, mut sent) = sink(1200);
+    to_exit.budget = Err(refusal);
+    // Bounded: a path nobody checked would keep asking; a refusal is decided before any send.
+    let mut citadel = (from_exit, to_exit);
+    let opening = open(&mut citadel, Want::Everything);
+    let opened = tokio::time::timeout(REFUSED_AT_ONCE, opening).await;
+    let opened = opened.expect("refused at once");
+    assert!(matches!(opened, Err(Ended::PathRefused(r)) if r == refusal));
+    assert!(sent.try_recv().is_err(), "nothing was sent");
+
+    // Per packet: the next packet read off the device meets the refusal.
+    let (os_in, os_source) = source();
+    let (os_sink, _to_os) = sink(usize::MAX);
+    let (_exit_tx, from_exit) = source();
+    let (mut to_exit, _sent) = sink(1200);
+    to_exit.budget = Err(refusal);
+    os_in.unbounded_send(Ok(v4(ME, SITE, 100))).unwrap();
+    let reading = read(
+        (os_source, os_sink),
+        (from_exit, to_exit),
+        Want::Everything,
+        grant(),
+    );
+    let ended = tokio::time::timeout(REFUSED_AT_ONCE, reading).await;
+    let ended = ended.expect("refused at once");
+    assert!(matches!(ended, Ended::PathRefused(r) if r == refusal));
 }

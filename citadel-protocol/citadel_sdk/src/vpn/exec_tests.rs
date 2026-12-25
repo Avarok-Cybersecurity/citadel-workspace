@@ -50,7 +50,7 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
     let (join, clients) = unbounded();
     let client_sink = MemSink {
         tx: exit_out,
-        budget: 1200,
+        budget: Ok(1200),
     };
     join.unbounded_send(ClientStream {
         cid: 7,
@@ -69,7 +69,7 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
     let client_source = from_exit.map(Ok);
     let client_to_exit = MemSink {
         tx: to_exit_tx.clone(),
-        budget: 1200,
+        budget: Ok(1200),
     };
     let mut citadel = (client_source, client_to_exit);
     let grant = open(&mut citadel, Want::Everything).await.unwrap();
