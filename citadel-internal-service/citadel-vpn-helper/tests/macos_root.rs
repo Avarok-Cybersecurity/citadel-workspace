@@ -180,6 +180,8 @@ fn pf_parses_every_rendered_anchor() {
 #[test]
 #[ignore]
 fn only_the_named_signature_is_answered() {
+    // Its own journal: one another test left behind would be recovered first, and its failure
+    // would read here as a missing helper.
     let run = "/tmp/cvh-mac-run";
     sh(&format!("rm -rf {run} && mkdir -m 0755 {run}"));
     std::fs::write(
@@ -188,14 +190,14 @@ fn only_the_named_signature_is_answered() {
     )
     .unwrap();
     let sock = Path::new(run).join("helper.sock");
-    let _helper = common::Running(
+    let mut helper = common::Running(
         std::process::Command::new(env!("CARGO_BIN_EXE_citadel-vpn-helper"))
             .args([
                 "serve",
                 "--socket",
                 sock.to_str().unwrap(),
                 "--journal-dir",
-                DIR,
+                &format!("{run}/journal"),
                 "--callers",
                 &format!("{run}/callers"),
             ])
@@ -205,6 +207,9 @@ fn only_the_named_signature_is_answered() {
     for _ in 0..100 {
         if sock.exists() {
             break;
+        }
+        if let Some(exit) = helper.0.try_wait().unwrap() {
+            panic!("the helper ended before listening: {exit}");
         }
         std::thread::sleep(Duration::from_millis(100));
     }
