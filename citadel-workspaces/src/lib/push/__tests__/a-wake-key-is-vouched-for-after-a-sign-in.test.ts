@@ -80,20 +80,22 @@ describe('a wake key the agent will not vouch for yet', () => {
 });
 
 describe('a sign-in with the workspace open', () => {
-  afterEach((): void => { Reflect.deleteProperty(navigator, 'serviceWorker'); });
+  let stop: () => void = (): void => undefined;
+  afterEach((): void => { stop(); Reflect.deleteProperty(navigator, 'serviceWorker'); });
 
   it.each(['ConnectSuccess', 'SessionAttached'])('finishes what waited for it (%s), and only until the workspace closes', async (variant: string) => {
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: new EventTarget() });
     const io: RecordingDevice = device();
     world.io = io;
     await io.lifecycle.update(waitsForSignIn(CID));
-    const stop: () => void = startPushReconcile();
+    stop = startPushReconcile();
     await settle();
     expect(io.asked).toEqual([]);
     eventEmitter.emit('websocket-message', { [variant]: { cid: CID, request_id: 'r' } });
-    await settle();
-    expect(io.lifecycle.recorded()).toMatchObject([{ cid: CID, leaving: false }]);
-    expect(io.lifecycle.recorded()[0].waits).toBeUndefined();
+    await vi.waitFor((): void => {
+      expect(io.lifecycle.recorded()).toMatchObject([{ cid: CID, leaving: false }]);
+      expect(io.lifecycle.recorded()[0].waits).toBeUndefined();
+    });
     stop();
     await io.lifecycle.update(waitsForSignIn(CID));
     eventEmitter.emit('websocket-message', { [variant]: { cid: CID, request_id: 'r' } });

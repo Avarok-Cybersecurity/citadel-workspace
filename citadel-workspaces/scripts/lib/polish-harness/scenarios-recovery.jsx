@@ -202,6 +202,6 @@ export const RECOVERY_SCENARIOS = {
   'new-phrase-risk-several': () => <Frame><NewPhraseRiskPanel risk="several" busy={false} onMake={NOOP} onCancel={NOOP} /></Frame>,
   'new-phrase-risk-unsure': () => <Frame><NewPhraseRiskPanel risk="unsure" busy={false} onMake={NOOP} onCancel={NOOP} /></Frame>,
   'held-account': () => <Frame><AddingHeldAccount accounts={heldAccounts} onBack={NOOP}><SignInWithDevice ports={DEVICE_PORTS} securitySettings={getDefaultSecuritySettings()} initialLabel="Chrome on Mac" onJoined={NOOP} onBack={NOOP} /></AddingHeldAccount></Frame>,
-  'remove-device': () => <Frame><DevicesSection ports={DEVICE_PORTS} cid={ACCOUNT.cid} /></Frame>,
+  'remove-device': () => <Frame><DevicesSection ports={DEVICE_PORTS} cid={ACCOUNT.cid} username={ACCOUNT.username} /></Frame>,
   'settings-phrase-unchecked': UncheckedPhraseSettings,
 };
