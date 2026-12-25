@@ -128,7 +128,7 @@ Its figures, as that lane reported them and not re-run here:
   65,535. Three of 1,000 were lost, all in the first 200 ms of one run of three at 1,150 bytes. Its
   writable side is `datagrams.createWritable()`, not `.writable`.
 - Firefox is not measured yet. A CI job is the place for it, and "on by default" does not cover
-  Firefox until that job has run. No browser is covered now in any case (section 15.7).
+  Firefox until that job has run.
 
 So the stated limit is wrong in both directions, one engine low and one high, and every engine
 measured stops at 1,200. A fixed constant with a proof per session is the only sound rule.
