@@ -119,6 +119,9 @@ export const VPN_PROOF = {
   // in and connect first), how often it looks, and how often it starts a client agent that stopped.
   tunnelWaitSeconds: 300,
   tunnelPollSeconds: 15,
+  // How long the exit's install waits for its device, which its agent opens once signed in: the
+  // client's agent ends when the exit has no account yet, so the exit's is made first.
+  exitUpSeconds: 90,
   reviveSeconds: 120,
   cpuStopPercent: 70,
   // citadel_tun's tun_profile_bench (docs/plans/vpn/14 §14.5): its own device and subnet, and a

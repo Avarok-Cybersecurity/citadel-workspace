@@ -113,3 +113,18 @@ test("the relays' secrets reach the probes only through their script, and teardo
   assert.ok(last > 0 && last < gone && gone < verdict, "after the last probe, before the verdict, on either path");
   assert.match(arm("begin"), /probe \|\| \{ \.\/vpn-proof-secrets\.sh delete/, "called off before anything was installed");
 });
+
+test("begin refuses a host that still holds an earlier proof, whose store would refuse a new identity", () => {
+  const begin = arm("begin");
+  const refuse = begin.indexOf("snapshot \"$id\" before; ! grep -q 'is still there$' \"$DIR/$id-before.txt\" || fail");
+  assert.ok(refuse > 0 && refuse < begin.indexOf("./setup.sh"), "before anything is installed");
+  assert.match(readFileSync(new URL("../server/vpn-proof-snapshot.sh", import.meta.url), "utf8"), /echo "\$path is still there"/, "the snapshot's own words");
+});
+
+test("the exit is installed first, and its install ends only once its agent has signed in", () => {
+  assert.match(arm("begin"), /for id in "\$EXIT" "\$CLIENT"; do\s+say "step 1/);
+  const install = readFileSync(new URL("../server/install-vpn-proof.sh", import.meta.url), "utf8");
+  const waits = install.slice(install.lastIndexOf('if [ "$ROLE" = exit ] && [ "$DRY" = no ]'));
+  assert.match(waits, /until ip link show dev "\$DEVICE"[^]*\|\| fail "no \$DEVICE after/);
+  assert.ok(install.indexOf('act systemctl is-active "$UNIT"') < install.lastIndexOf('[ "$ROLE" = exit ] && [ "$DRY" = no ]'));
+});

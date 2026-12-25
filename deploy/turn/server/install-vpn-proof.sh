@@ -31,7 +31,7 @@ ENV=vpn-proof.env
 grep -qvE '^(#.*|[A-Z][A-Z0-9_]*=[A-Za-z0-9_./:-]*)$' "$ENV" && fail "$ENV holds a line that is not NAME=value"
 # shellcheck source=/dev/null
 . "./$ENV"
-for name in ROLE DEVICE UPLINK UNIT DEREGISTER_UNIT ACCOUNT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
+for name in ROLE DEVICE UPLINK UNIT DEREGISTER_UNIT ACCOUNT USER_NAME BINARY ETC STATE TABLE AGENT_TABLE V6_GUARD_TABLE COMMENT DROP_MINUTES EXIT_UP_SECONDS PROC_SYS RESOLV_CONF LIB RECORD_DIR BENCH_DEVICE HELPER_UNIT HELPER_BINARY HELPER_JOURNAL HELPER_CALLERS HELPER_TABLE; do
   [ -n "${!name:-}" ] || fail "$ENV sets no $name"
 done
 case "$ROLE" in exit | client) ;; *) fail "$ENV: ROLE is exit or client, not '$ROLE'" ;; esac
@@ -195,4 +195,12 @@ if [ "$ROLE" = client ]; then client_start; fi
 if [ "$RESTART" = yes ]; then act systemctl restart "$UNIT"; else act systemctl start "$UNIT"; fi
 act systemctl is-active "$UNIT"
 if [ "$ROLE" = client ]; then client_verify; fi
+if [ "$ROLE" = exit ] && [ "$DRY" = no ]; then
+  say "the exit has signed in: its agent opens $DEVICE only then, and the client's needs its account"
+  deadline=$((SECONDS + EXIT_UP_SECONDS))
+  until ip link show dev "$DEVICE" >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "no $DEVICE after $EXIT_UP_SECONDS s: the exit's agent has not signed in; see journalctl -u $UNIT"
+    sleep 1
+  done
+fi
 [ "$DRY" = yes ] || echo "the proof runs; setup.sh keeps its firewall once a new login gets through"

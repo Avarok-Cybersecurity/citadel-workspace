@@ -164,7 +164,7 @@ case "$CMD" in
     in_window || fail "outside the quiet window: the run may not start now"
     for id in "$CLIENT" "$EXIT"; do [ -s "$DIR/dry-run-$id.txt" ] || fail "no dry run of $id in $DIR: ./vpn-proof-run.sh look $DIR first"; done
     [ ! -e "$DIR/$EXIT-before.txt" ] || fail "$DIR already holds a run: use a new directory"
-    for id in "$EXIT" "$CLIENT"; do say "step 0: snapshot $id"; snapshot "$id" before; done
+    for id in "$EXIT" "$CLIENT"; do say "step 0: snapshot $id"; snapshot "$id" before; ! grep -q 'is still there$' "$DIR/$id-before.txt" || fail "$id still holds an earlier proof, whose store would refuse a newly registered account: ./setup.sh <id> vpn-proof --remove, on both hosts"; done
     say "step 0: probe both relays, both families"
     probe || { ./vpn-proof-secrets.sh delete "$VPN_PROOF_SECRETS"; fail "a relay probe fails before anything is installed: nothing was changed"; }
     for id in "$EXIT" "$CLIENT"; do
