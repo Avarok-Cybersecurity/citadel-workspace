@@ -20,12 +20,14 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 
-const { im, disk, failingReads } = vi.hoisted(() => ({
+const { im, disk, failingReads, refusedReads } = vi.hoisted(() => ({
   im: { cid: null as bigint | null },
   /** The agent's LocalDB: key -> stored bytes. */
   disk: new Map<string, Uint8Array>(),
   /** Keys whose reads fail the way a timeout or denied storage does. */
   failingReads: new Set<string>(),
+  /** Keys the agent refuses this connection, as it does an account's key before its session is claimed here. */
+  refusedReads: new Set<string>(),
 }));
 
 vi.mock('@/lib/multi-instance/instance-manager', async (importOriginal: () => Promise<typeof import('@/lib/multi-instance/instance-manager')>) => {
@@ -44,7 +46,8 @@ vi.mock('../../websocket-service', async () => {
       sendMessage: (message: Record<string, unknown>): Promise<void> => {
         if ('LocalDBGetKV' in message) {
           const { request_id, key } = message.LocalDBGetKV as { request_id: string; key: string };
-          if (failingReads.has(key)) reply({ LocalDBGetKVFailure: { request_id, message: 'LocalDB request timed out' } });
+          if (refusedReads.has(key)) reply({ LocalDBGetKVFailure: { request_id, message: 'Session unavailable to this connection' } });
+          else if (failingReads.has(key)) reply({ LocalDBGetKVFailure: { request_id, message: 'LocalDB request timed out' } });
           else if (!disk.has(key)) reply({ LocalDBGetKVFailure: { request_id, message: 'Key not found' } });
           else reply({ LocalDBGetKVSuccess: { request_id, value: disk.get(key) } });
         } else if ('LocalDBSetKV' in message) {
@@ -84,7 +87,7 @@ describe('a key chosen once the account is known', () => {
     await peerRegistrationStore.initialize();
   });
 
-  beforeEach(() => { failingReads.clear(); });
+  beforeEach(() => { failingReads.clear(); refusedReads.clear(); });
 
   it('is written when an incoming request arrives after sign-in', async () => {
     im.cid = 101n;
@@ -121,6 +124,19 @@ describe('a key chosen once the account is known', () => {
     im.cid = 106n;
     eventEmitter.emit('instance:cid-changed', { instanceId: 'test', cid: 106n });
     await vi.waitFor(() => { expect(peerRegistrationStore.hasRequestFromPeer(14n, 106n)).toBe(true); });
+  });
+
+  it('is read once its session is claimed here, when the agent refused it before that', async () => {
+    store('pending_peer_requests_107', [pending('kept-while-refused', 107n, 15n)]);
+    refusedReads.add('pending_peer_requests_107').add('outgoing_peer_requests_107');
+    im.cid = 107n;
+    eventEmitter.emit('instance:cid-changed', { instanceId: 'test', cid: 107n });
+    await new Promise<void>((answered) => { setTimeout(answered, 20); });
+    expect(peerRegistrationStore.hasRequestFromPeer(15n, 107n)).toBe(false);
+
+    refusedReads.clear();
+    eventEmitter.emit('session:activated', { cid: '107', username: 'user-107', serverAddress: '127.0.0.1:1', activationType: 'claim' });
+    await vi.waitFor(() => { expect(peerRegistrationStore.hasRequestFromPeer(15n, 107n)).toBe(true); });
   });
 
   it('is still NOT written when its read fails — the anti-clobber guarantee holds', async () => {

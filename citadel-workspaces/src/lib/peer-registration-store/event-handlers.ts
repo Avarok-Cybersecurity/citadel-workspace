@@ -53,6 +53,14 @@ export function setupEventListeners(callbacks: StoreCallbacks): void {
     runAsyncSetup(callbacks.readCurrentAccount);
   });
 
+  // The agent gives an account's keys to a connection attached to that account's session. The
+  // tab can know its account before its session is claimed on this socket, and a read made
+  // then is refused; one made once the session is active here is answered. A key that was
+  // read is not read twice (read-before-write.ts).
+  eventEmitter.on('session:activated', () => {
+    runAsyncSetup(callbacks.readCurrentAccount);
+  });
+
   eventEmitter.on('instance:leader-changed', (data: { isLeader: boolean; leaderId: string }) => {
     debugLog('PeerRegistrationStore', `Leader changed - isLeader: ${data.isLeader}`);
     if (data.isLeader) { if (callbacks.isInitialized()) callbacks.startPollLoop(); }
