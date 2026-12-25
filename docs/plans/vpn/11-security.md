@@ -43,6 +43,7 @@ admins choose which servers are advertised. A person chooses which people to tru
 | 22 | **VPN traffic crosses the hosted server** in breach of its host's terms | VPN relay fixed off there by the deploy profile; the path policy never allows the class on that relay or on Cloudflare's; a test asserts both | |
 | 23 | **A relay owner carries more than they agreed** | the drop check; their own limits; a sender that leaves the tag off is held to the ordinary relay's limits and consent, which the owner did give | |
 | 24 | **Logs reveal where people go** | [12](12-robustness.md), section 12.5: no destination, address or name is ever logged | |
+| 25 | **A block nobody can lift**: the helper blocks the machine and nothing can stop it | the hold is bounded by a clock no greeting restarts; a failed undo never adds a block; a stop is honoured in every version ([12](12-robustness.md), section 12.3) | if the helper cannot remove its own rules, they stay until it can or the machine restarts |
 
 ## 11.3 The helper
 
