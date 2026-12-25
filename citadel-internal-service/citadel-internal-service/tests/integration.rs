@@ -142,6 +142,7 @@ mod an_invitation_wakes_a_sleeping_member_once;
 mod browser_uploads_use_their_configured_root;
 mod connect_names_its_server;
 mod connection_supervisor;
+mod a_reconnect_takes_the_servers_current_policy;
 mod each_reconnect_attempt_is_told;
 mod every_account_signs_its_p2p_exchanges;
 mod every_device_of_an_account_receives_a_message;

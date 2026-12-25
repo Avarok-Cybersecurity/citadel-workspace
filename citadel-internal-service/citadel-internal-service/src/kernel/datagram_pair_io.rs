@@ -33,7 +33,8 @@ pub(crate) struct AgentPairIo {
     cid: u64,
     /// The other member as the workspace server names it: its account's username.
     peer: String,
-    policy: Option<PathPolicy>,
+    /// The session's policy as it is now: a reconnect replaces it (reconnect/link.rs).
+    policy: Box<dyn Fn() -> Option<PathPolicy> + Send + Sync>,
 }
 
 impl PairIo for AgentPairIo {
@@ -58,7 +59,7 @@ impl PairIo for AgentPairIo {
     }
 
     fn server_policy(&self) -> Option<PathPolicy> {
-        self.policy.clone()
+        (self.policy)()
     }
 }
 
@@ -107,11 +108,13 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         let Some(client) = client().await else {
             return;
         };
-        let policy = self
-            .server_connection_map
-            .read()
-            .get(&cid)
-            .and_then(|conn| conn.server_policy.clone());
+        let sessions = self.server_connection_map.clone();
+        let policy = Box::new(move || {
+            let sessions = sessions.read();
+            sessions
+                .get(&cid)
+                .and_then(|conn| conn.server_policy.clone())
+        });
         let io = Arc::new(AgentPairIo {
             pairs,
             link: Arc::new(ServerLinks::new(self.server_connection_map.clone())),
