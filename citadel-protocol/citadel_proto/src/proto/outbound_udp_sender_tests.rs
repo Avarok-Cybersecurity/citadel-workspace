@@ -1,5 +1,8 @@
 use super::*;
 use crate::proto::outbound_sender::unbounded;
+use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
+use citadel_types::proto::vpn::VpnPathRefusal;
+use citadel_types::proto::PathKind;
 
 type Rx = crate::proto::outbound_sender::UnboundedReceiver<UdpQueueItem>;
 
@@ -81,7 +84,11 @@ fn vpn_datagrams_ride_our_relay_only_when_the_admin_allowed_it() {
     );
     let vpn = packet_flags::cmd::aux::udp::VPN;
     let refused = s.queue(vpn, BytesMut::zeroed(10)).unwrap_err();
-    assert_eq!(refused.code(), ErrorCode::UdpVpnOffOurRelay);
+    assert_eq!(refused.code(), ErrorCode::UdpVpnPathDenied);
+    let turn = VpnPathRefusal::RelayNotAllowed {
+        path: PathKind::Turn,
+    };
+    assert_eq!(s.vpn_refusal(), Some(turn), "a pair follows the Turn rule");
     assert!(rx.try_recv().is_err(), "nothing was queued");
     assert!(
         s.unbounded_send(BytesMut::zeroed(10)).is_ok(),
@@ -95,4 +102,41 @@ fn vpn_datagrams_ride_our_relay_only_when_the_admin_allowed_it() {
         s.queue(vpn, BytesMut::zeroed(10)).is_ok(),
         "a direct path is not our relay"
     );
+}
+
+/// Plan 08 §8.3: a peer channel sends VPN traffic only on a path whose class gate carries it.
+/// Without a stamped plan that is the direct path alone; the C2S channel, which has no path of
+/// its own, is left to the server's relay gate.
+#[test]
+fn vpn_datagrams_ride_only_a_path_whose_gate_carries_them() {
+    let (s, mut rx) = sender(SecurityLevel::Standard, 1248);
+    let vpn = packet_flags::cmd::aux::udp::VPN;
+    assert_eq!(
+        s.vpn_refusal(),
+        None,
+        "a C2S channel is gated by the server"
+    );
+    let path = P2pPathCell::server_relayed();
+    s.gate_vpn_by(path.clone());
+    let refused = |kind| Some(VpnPathRefusal::RelayNotAllowed { path: kind });
+    assert_eq!(s.vpn_refusal(), refused(PathKind::ServerRelay));
+    let err = s.queue(vpn, BytesMut::zeroed(10)).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::UdpVpnPathDenied);
+    path.set(P2pRoute::Turn {
+        relayed_both: false,
+    });
+    assert_eq!(
+        s.vpn_refusal(),
+        refused(PathKind::Turn),
+        "checked per packet"
+    );
+    assert!(s.queue(vpn, BytesMut::zeroed(10)).is_err());
+    assert!(rx.try_recv().is_err(), "nothing was queued");
+    assert!(
+        s.unbounded_send(BytesMut::zeroed(10)).is_ok(),
+        "media still goes"
+    );
+    path.set(P2pRoute::Direct);
+    assert_eq!(s.vpn_refusal(), None);
+    assert!(s.queue(vpn, BytesMut::zeroed(10)).is_ok());
 }

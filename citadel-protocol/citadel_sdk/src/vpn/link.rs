@@ -4,16 +4,17 @@
 
 use bytes::BytesMut;
 use citadel_proto::prelude::{Ratchet, SecBuffer, UdpChannel, VpnSender};
+use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_vpn::Packet;
 use futures::{Sink, Stream};
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-/// The largest frame an end takes now. Read before every packet: a path change takes effect on
-/// the next one (04 §4.5).
+/// The largest frame an end takes now, or why its path may not carry VPN traffic at all. Read
+/// before every packet: a path change takes effect on the next one (04 §4.5, 08 §8.3).
 pub trait Budget {
-    fn budget(&self) -> usize;
+    fn budget(&self) -> Result<usize, VpnPathRefusal>;
 }
 
 /// The VPN datagrams of `channel`: the source of what arrived tagged and the tagged sink. `None`
@@ -44,8 +45,8 @@ impl Stream for VpnPacketSource {
 pub struct VpnPacketSink(VpnSender);
 
 impl Budget for VpnPacketSink {
-    fn budget(&self) -> usize {
-        self.0.max_payload_len()
+    fn budget(&self) -> Result<usize, VpnPathRefusal> {
+        self.0.budget()
     }
 }
 

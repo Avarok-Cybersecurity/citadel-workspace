@@ -73,6 +73,9 @@ impl<R: Ratchet> StateContainerInner<R> {
             *sender = Some(to_udp_stream.clone());
         }
         let p2p_endpoint_container = p2p_container.endpoint_container.as_mut()?;
+        if let VirtualConnectionType::LocalGroupPeer { .. } = v_conn {
+            to_udp_stream.gate_vpn_by(p2p_endpoint_container.p2p_path.clone());
+        }
         let (to_channel, rx) = unbounded();
         // Build disconnect token from the vconn's p2p_connection_id
         let disconnect_token = match v_conn {

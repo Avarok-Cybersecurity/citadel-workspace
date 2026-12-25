@@ -108,7 +108,7 @@ where
 }
 
 impl<K: Budget> Budget for HealingSink<K> {
-    fn budget(&self) -> usize {
+    fn budget(&self) -> Result<usize, citadel_types::proto::vpn::VpnPathRefusal> {
         self.0.lock().budget()
     }
 }
