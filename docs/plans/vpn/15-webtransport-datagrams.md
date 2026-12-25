@@ -3,9 +3,9 @@
 The owner's question: "I learned that WebTransport supports unreliable for streaming. Do we use
 this for streaming as well?"
 
-**For browsers, not yet** (owner decision, 2026-12-25). WebTransport here accepts post-quantum key
-exchange only, and no browser offers one in a WebTransport session, so nothing below reaches a
-browser until one does. Native clients are unaffected. Section 15.7.
+**For Chromium, not yet** (owner decision, 2026-12-25). WebTransport here accepts post-quantum key
+exchange only, and Chromium offers none in a WebTransport session, so Chrome and Edge use the
+WebSocket paths until it does. Safari, Firefox and native clients are unaffected. Section 15.7.
 
 ## 15.1 The answer
 
@@ -203,25 +203,26 @@ not track their progress; the integration branch does:
 - **The relay hosts' tooling:** loading the previous secret during a rotation, which the token
   check already accepts; the heartbeat reporting how full the pair pool is.
 
-## 15.7 Browsers: not until they offer a post-quantum hybrid (owner decision)
+## 15.7 Chromium: not until it offers a post-quantum hybrid (owner decision)
 
 Every WebTransport listener of ours accepts post-quantum key exchange only
-(`docs/plans/aws-lc-rs.md`, whose first question stands unchanged). Found on 2026-12-25: Chromium
-147 offers no post-quantum group in a WebTransport session, only classical ones, while its TLS
-over TCP offers the hybrid X25519MLKEM768. So the agent's loopback WebTransport refuses a
-browser, and the edge will once it is post-quantum only. The owner chose, the same day, to keep
-WebTransport that way.
+(`docs/plans/aws-lc-rs.md`, whose first question stands unchanged). Found on 2026-12-25 by the
+lanes building it, and not re-run here: Chromium 147 offers no post-quantum group in a
+WebTransport session, only classical ones, while its TLS over TCP offers the hybrid
+X25519MLKEM768. WebKit 26.4 and Firefox 148 do offer one, and our listeners admit them, the
+hybrid-only edge included. So the agent's loopback WebTransport refuses Chromium, and the edge
+will once it is post-quantum only. The owner chose, the same day, to keep WebTransport that way.
 
-- **WebTransport datagrams do not reach Chromium, Firefox or WebKit** until those browsers offer
-  a post-quantum hybrid in WebTransport. Native clients keep them: the installed agent's link
-  through the edge, and the pair between two agents (section 15.6).
-- **A browser always uses the WebSocket paths.** Its call media keeps the WebRTC data channel
-  (section 15.2). The bridge at the agent's old address has to stay, because it is a browser's
+- **WebTransport datagrams do not reach Chromium** until it offers a post-quantum hybrid in
+  WebTransport. That is Chrome, Edge and every browser built on it. Safari and Firefox keep
+  them, as native clients do.
+- **Chromium always uses the WebSocket paths.** Its call media keeps the WebRTC data channel
+  (section 15.2). The bridge at the agent's old address has to stay, because it is Chromium's
   only route to a post-quantum-only agent
   (`citadel-workspaces/src/lib/websocket-service/loopback-bridge.ts`).
-- **The edge does not become post-quantum only until a browser's fall-back is proven fast.** A
-  browser that tries WebTransport first must be on WebSocket a moment later, and an end-to-end
+- **The edge does not become post-quantum only until Chromium's fall-back is proven fast.** A
+  Chromium that tries WebTransport first must be on WebSocket a moment later, and an end-to-end
   test has to show it. That test is a gate of the release that changes the edge.
-- **Decision 11's "on by default" now covers native clients.** The browser halves of section
-  15.3 wait with the browsers: the binding's `datagrams`, both forms of the writable side, the
-  measurements per engine and the Firefox job. Nothing in the page may promise them meanwhile.
+- **Decision 11's "on by default" covers native clients, Safari and Firefox,** the last once
+  its measurement has passed (section 15.6). Nothing in the page may promise Chromium
+  WebTransport or its datagrams meanwhile.

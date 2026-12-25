@@ -101,8 +101,8 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
     counts only: an operator cannot yet turn connection records on.
 11. **WebTransport datagrams.** **First, ahead of everything else. They replace the current path
     for unreliable traffic: on by default, with a fallback, once the measurements pass.** The
-    recommendation had been a follow-up track. Since 2026-12-25 this is for native clients: a
-    browser gets no WebTransport until it offers post-quantum key exchange there.
+    recommendation had been a follow-up track. Since 2026-12-25 Chromium is left out: it gets no
+    WebTransport until it offers post-quantum key exchange there. Safari and Firefox keep it.
 12. **Small defaults.** **A Performance setting under Advanced; a VPN row in the tray after the
     network row that is in flight lands.**
 

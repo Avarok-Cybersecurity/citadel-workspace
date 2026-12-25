@@ -7,7 +7,7 @@ machines and hand checks more than on typing.
 
 | Phase | What ships | Agent-days | Risk |
 |---|---|---|---|
-| **First. WebTransport datagrams** | the datagram socket in the SDK; the edge as a keyless datagram relay; on by default with a fallback, for native clients. Browsers wait until they offer post-quantum key exchange in WebTransport ([15](15-webtransport-datagrams.md), section 15.7) | about 16 | medium |
+| **First. WebTransport datagrams** | the datagram socket in the SDK, browser and native; the edge as a keyless datagram relay; measured on every engine; then on by default with a fallback. Chromium waits until it offers post-quantum key exchange in WebTransport ([15](15-webtransport-datagrams.md), section 15.7) | about 16 | medium |
 | **With it. IPv6 as an upgrade** | the one policy, the client-server upgrade on the migration that exists, the punching order, a pair's move and its way back, a direct stage per family ([18](18-ipv6.md)) | about 12 | medium |
 | **0. Proofs** | nothing; three measurements that fix the numbers | 6 | low |
 | **1. The tunnel** | macOS and Linux clients, a Linux exit, the direct path and one relay hop, VPN through the workspace's relays where its admin allows, leak protection, the settings | about 86 (73 to 98) | high: OS integration |
