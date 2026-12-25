@@ -52,6 +52,7 @@ describe('Settings → VPN: actions through the agent', () => {
     const asked: Asked = fakeVpnAgent({ holds: offView({ support: { HelperRecoveryFailed: { at: 'Rules' } } }) });
     panel();
     expect(await screen.findByText(/could not remove its firewall rules, so the internet is still blocked/)).toBeInTheDocument();
+    expect(screen.getByText('If it stays, restart your computer.')).toBeInTheDocument();
     expect(vpnSwitch()).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor((): void => expect(acts(asked)).toEqual(['PrepareHelper']));

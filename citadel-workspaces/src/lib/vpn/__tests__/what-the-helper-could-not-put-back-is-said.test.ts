@@ -16,7 +16,7 @@ const STUCK: readonly VpnStuck[] = ['Settings', 'Route', 'Dns', 'Rules'];
 
 describe('what the helper could not put back', () => {
   it('names each thing, keeps trying, and offers Try again', () => {
-    expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Dns' } } }))).toEqual({ sentence: 'VPN support could not put back your DNS settings. It keeps trying.', more: null, action: 'retry-helper' });
+    expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Dns' } } }))).toEqual({ sentence: 'VPN support could not put back your DNS settings. It keeps trying.', more: 'If it stays, restart your computer.', action: 'retry-helper' });
     expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Route' } } }))?.sentence).toBe('VPN support could not put back a route. It keeps trying.');
     expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Settings' } } }))?.sentence).toBe('VPN support could not put back your network settings. It keeps trying.');
   });
@@ -24,10 +24,18 @@ describe('what the helper could not put back', () => {
   it('only stuck firewall rules say the internet is still blocked', () => {
     expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Rules' } } }))?.sentence)
       .toBe('VPN support could not remove its firewall rules, so the internet is still blocked.');
-    expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at: 'Rules' } } }))?.sentence).not.toMatch(/[Rr]estart/);
     for (const at of STUCK.filter((s: VpnStuck): boolean => s !== 'Rules')) {
       expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at } } }))?.sentence).not.toMatch(/blocked/);
     }
+  });
+
+  it('every stuck message ends with the way out: restart if it stays', () => {
+    for (const at of STUCK) {
+      expect(whyBlocked(input({ support: { HelperRecoveryFailed: { at } } }))?.more).toBe('If it stays, restart your computer.');
+      expect(whyBlocked(input({ refusal: { HelperRecoveryFailed: { at } } }))?.more).toBe('If it stays, restart your computer.');
+      expect(failureSentence({ HelperRecoveryFailed: { at } }, 'Tidewater Labs')).toMatch(/ If it stays, restart your computer\.$/);
+    }
+    expect(whyBlocked(input({ support: { HelperOutdated: { helper: 1, agent: 2 } } }))?.more).toBeNull();
   });
 
   it('a refused change says the same sentence, and an outdated helper is still Update', () => {

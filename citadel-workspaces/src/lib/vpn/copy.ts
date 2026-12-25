@@ -137,9 +137,12 @@ export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
   Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
 };
 
+/** Said after every stuck sentence: the rules live only in the kernel, and the next start undoes rather than holds. */
+export const STUCK_RESTART: string = 'If it stays, restart your computer.';
+
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
-  if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? STUCK_COPY[reason.HelperRecoveryFailed.at] : BLOCKED_COPY.onElsewhere;
+  if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? `${STUCK_COPY[reason.HelperRecoveryFailed.at]} ${STUCK_RESTART}` : BLOCKED_COPY.onElsewhere;
   switch (reason) {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';
     case 'NotBuilt': return BLOCKED_COPY.notBuilt;
