@@ -31,7 +31,7 @@ test("the exit's dry run: every file, command and switch, table before accepts, 
   ]) assert.ok(out.includes(said), `${said}\n---\n${out}`);
   inOrder(out,
     "would record, in",
-    "would run: systemd-run --quiet --collect --unit=citadel-vpn-proof-drop --on-active=5min",
+    "would run: systemd-run --quiet --collect --unit=citadel-vpn-proof-drop --on-active=10min",
     "would run: nft --file vpn-proof.nft",
     "would run: nft --file vpn-proof-turn.nft",
     "would run: nft --file vpn-proof-v6-guard.nft",

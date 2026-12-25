@@ -99,8 +99,20 @@ client_verify() {
 }
 
 client_revert() {
-  if systemctl cat "$HELPER_UNIT" >/dev/null 2>&1; then act systemctl stop "$HELPER_UNIT"; fi
-  drop_table "$HELPER_TABLE"
+  if systemctl cat "$HELPER_UNIT" >/dev/null 2>&1; then act systemctl stop "$HELPER_UNIT" || return 1; fi
+  drop_table "$HELPER_TABLE" || return 1
+  [ "$DRY" = yes ] || client_gone_ok
+}
+
+# Both gone, the helper's device is closed and every target is the uplink's again. Its journal may
+# still say it holds: nothing on the host is left for it to undo, and the removal deletes it.
+client_gone_ok() {
+  local a dev
+  while read -r a; do
+    dev="$(dev_for "$a")"
+    case "$dev" in "" | "$UPLINK") ;; *) echo "$a still leaves by '$dev' with the agent and its helper stopped" >&2; return 1 ;; esac
+  done < "$TARGETS"
+  echo "every target leaves by $UPLINK again"
 }
 
 client_paths() { printf '%s\n' "/etc/systemd/system/$HELPER_UNIT.service" "$HELPER_BINARY" "$HELPER_JOURNAL"; }

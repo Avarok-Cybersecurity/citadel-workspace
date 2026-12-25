@@ -33,7 +33,8 @@ exit 0`,
   getent: `[ "$STUB_PRESENT" = yes ] && exit 0; exit 2`,
   systemctl: `case "$1" in
   cat) [ "$STUB_PRESENT" = yes ] && exit 0; exit 1 ;;
-  list-timers) exit 0 ;;
+  list-timers) [ "\${STUB_TIMER:-no}" = yes ] && echo "- - - - $4 -"; exit 0 ;;
+  is-active) [ "$STUB_SERVICES" = up ] && exit 0; exit 1 ;;
   is-active) exit 1 ;;
   daemon-reload) exit 0 ;;
   *) mutation ;;

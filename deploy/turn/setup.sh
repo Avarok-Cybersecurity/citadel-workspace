@@ -13,7 +13,7 @@
 #                                 the pre-deploy VPN proof's guest unit on a server whose entry has a
 #                                 vpn_proof role, or its removal (README.md "VPN proof"); the account's
 #                                 password comes from VPN_PROOF_PASSWORD_<ID> and is never shown, the
-#                                 staging workspace from VPN_PROOF_SERVER (<org>.<staging apex>, or <host>:<port>), and the
+#                                 proof's workspace from VPN_PROOF_SERVER (wss://<proof host>/<org>, or <host>:<port>), and the
 #                                 client's public test endpoints from VPN_PROOF_TARGETS (a,b,...)
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
@@ -33,7 +33,7 @@ done
 [ -z "$DRY_RUN" ] || [ "$2" = relay ] || [ "$2" = wt ] || [ "$2" = vpn-proof ] || fail "--dry-run is for relay, wt and vpn-proof"
 [ -z "$REMOVE" ] || [ "$2" = vpn-proof ] || fail "--remove is for vpn-proof"
 [ "$2" != vpn-proof ] || [ -n "$REMOVE" ] || [ -n "${VPN_PROOF_SERVER:-}" ] \
-  || fail "VPN_PROOF_SERVER is not set to the staging workspace (README.md \"VPN proof\")"
+  || fail "VPN_PROOF_SERVER is not set to the proof's workspace (README.md \"VPN proof\")"
 WT="$(node -p 'require("./inventory.json").servers.find((s) => s.id === process.argv[1])?.webtransport === true' "$ID")"
 REPO=Avarok-Cybersecurity/citadel-workspace
 # shellcheck source=login.sh
@@ -85,7 +85,7 @@ stage_proof() {
   else
     node render-vpn-proof.mjs "$ID" "$LOCAL/files" --workspace-server "$VPN_PROOF_SERVER"
   fi
-  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-udp.py server/vpn-proof-flags.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
+  cp server/install-vpn-proof.sh server/vpn-proof-sysctl.sh server/vpn-proof-client.sh server/vpn-proof-untouched.sh server/vpn-proof-udp.py server/vpn-proof-flags.sh server/put.sh vpn-proof-release.json "$LOCAL/files/"
   if [ -z "$REMOVE" ]; then
     fetch_pinned vpn-proof-release.json citadel-vpn-proof-agent
     fetch_pinned vpn-proof-release.json tun_profile_bench bench_
@@ -174,9 +174,9 @@ case "$2" in
     # The password leaves the server's disk whatever happens; the installed copy is the credential.
     fresh "sudo -n bash turn-setup/install-vpn-proof.sh $mode $DRY_RUN; status=\$?; rm -f turn-setup/password; exit \$status"
     if [ "$mode" = install ] && [ -z "$DRY_RUN" ]; then
-      # The proof that the proof's firewall lets a login in; only now is its own drop timer stopped.
-      fresh 'sudo -n systemctl stop citadel-vpn-proof-drop.timer && rm -rf turn-setup'
-      echo "the proof runs on $ID; remove it with ./setup.sh $ID vpn-proof --remove"
+      # The proof that the proof's firewall lets a login in: only a new login renews the drop timer.
+      fresh "sudo -n bash $(node --input-type=module -e 'import { VPN_PROOF } from "./limits.mjs"; console.log(VPN_PROOF.lib)')/install-vpn-proof.sh lease && rm -rf turn-setup"
+      echo "the proof runs on $ID, and takes its network off by itself unless vpn-proof-run.sh's watch goes on renewing it; remove it with ./setup.sh $ID vpn-proof --remove"
     else
       fresh 'rm -rf turn-setup'
     fi

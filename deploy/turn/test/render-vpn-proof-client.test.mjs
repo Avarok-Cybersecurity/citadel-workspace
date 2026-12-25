@@ -3,6 +3,7 @@
  * implements, its own helper, and a scope that can never carry the relay host's own traffic.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { VPN_PROOF } from "../limits.mjs";
 import { renderVpnProof } from "../render-vpn-proof.mjs";
@@ -12,14 +13,14 @@ import { proofInventory, TARGETS, WORKSPACE } from "./vpn-proof-fixture.mjs";
 const client = (targets) => renderVpnProof(proofInventory(), "turn2", { workspaceServer: WORKSPACE, targets });
 const servers = () => proofInventory().servers;
 
-test("the client's start-up file: the exit's account, host routes only, restore on exit, its own helper", () => {
+test("the client's start-up file: the exit's account, host routes only, its routes held while its agent lives, its own helper", () => {
   const t = client(TARGETS)["vpn-proof.toml"];
   const section = t.slice(t.indexOf("[client]"));
   assert.equal(section, `[client]
 exit = "vpnproof-turn1"
 send_through = ["9.9.9.9/32", "2620:fe::fe/128", "149.112.112.112/32", "2620:fe::9/128"]
 local_network = false
-on_agent_gone = "restore"
+on_agent_gone = "hold"
 profile = "balanced"
 path = "automatic"
 helper_socket = "${VPN_PROOF.helper.socket}"
@@ -31,7 +32,10 @@ helper_socket = "${VPN_PROOF.helper.socket}"
 test("its helper is the proof's own: own socket, journal and callers file, never enabled, under ceilings", () => {
   const u = client(TARGETS)[`${VPN_PROOF.helper.unit}.service`];
   const h = VPN_PROOF.helper;
-  assert.ok(u.includes(`ExecStart=${h.binary} serve --socket ${h.socket} --journal-dir ${h.journalDir} --callers ${h.callers}\n`));
+  assert.ok(u.includes(`ExecStart=${h.binary} serve --socket ${h.socket} --journal-dir ${h.journalDir} --callers ${h.callers} --recovery-retry-secs ${h.recoveryRetrySeconds}\n`));
+  // The same flags as the packaged unit, so one the helper comes to require is missed here first.
+  const flags = (t) => t.match(/^ExecStart=.*$/m)[0].match(/--[a-z-]+/g).sort();
+  assert.deepEqual(flags(u), flags(readFileSync(new URL("../../../packaging/linux/citadel-vpn-helper.service", import.meta.url), "utf8")));
   assert.match(u, /^RuntimeDirectory=citadel-vpn-proof-helper$/m);
   assert.match(u, /^StateDirectory=citadel-vpn-proof-helper$/m);
   assert.match(u, /^CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_PTRACE$/m);

@@ -27,21 +27,24 @@ test("the committed window decides: inside starts, outside and near an upgrade d
   assert.equal(outside.status, 1);
   assert.match(outside.stdout, /is outside/);
   assert.equal(window("not a time").status, 1);
+  const [h, m] = w.to.split(":").map(Number);
+  const before = (minutes) => new Date(Date.UTC(2026, 11, 24, h, m - minutes)).toISOString();
+  const left = (minutes) => spawnSync("bash", [RUN, "window", before(minutes), "15"], { encoding: "utf8" }).status;
+  assert.deepEqual([left(16), left(15), left(5)], [0, 1, 1], "with 15 minutes still to come");
 });
 
 test("begin refuses outside the window and before both dry runs were looked at", () => {
   const begin = arm("begin");
-  assert.ok(begin.indexOf("in_window ||") < begin.indexOf("snapshot \"$id\" before"));
+  assert.ok(begin.indexOf("in_window \"\" \"$(limit leftMinutes)\" ||") < begin.indexOf("snapshot \"$id\" before"));
   assert.match(begin, /dry-run-\$id\.txt" \] \|\| fail/);
-  assert.ok(begin.indexOf("probe || {") < begin.indexOf("./setup.sh \"$id\" vpn-proof ||"), "probed before anything is installed");
+  assert.match(body("baseline"), /probe > "\$DIR\/probe\.last" 2>&1 \|\| \{ tail -1 "\$DIR\/probe\.last"; return 1; \}/, "probed before anything is installed");
   assert.match(begin, /\.\/setup\.sh "\$id" vpn-proof \|\| \{ teardown; fail/);
 });
 
 test("the watch probes both families, and on any failure removes the proof from both hosts itself", () => {
   assert.match(body("probe"), /for family in "" --ipv6/);
   const watch = arm("watch");
-  for (const check of ["probe >", "cpu_ok", "turn_check_ok", 'on_host "$CLIENT" "sudo -n bash $(limit lib)/install-vpn-proof.sh $check"']) assert.ok(watch.includes(check), check);
-  assert.match(watch, /check=keep; if \[ -e "\$DIR\/tunnel-up" \]; then check=scope; fi/, "the host's own traffic before the tunnel, the whole scope after");
+  for (const check of ["probe >", "cpu_ok", "turn_check_ok", "routes_ok", 'lib_on "$id" lease']) assert.ok(watch.includes(check), check);
   assert.match(watch, /touch "\$DIR\/stop"\n\s+teardown\n\s+exit 1/);
 });
 
@@ -58,13 +61,13 @@ test("begin installs the exit before the client; teardown removes the client fir
 test("begin waits a bounded time for the tunnel, the watch running, and ends the run cleanly if it never comes", () => {
   const begin = arm("begin");
   assert.ok(begin.indexOf("nohup ./vpn-proof-run.sh watch") < begin.indexOf("await_tunnel"), "the relays are probed while it waits");
-  assert.match(begin, /await_tunnel \|\| \{\n\s+if \[ -e "\$DIR\/stop" \]; then fail "the watch stopped the run[^\n]*\n\s+stop_watch\n\s+teardown\n\s+fail/);
+  assert.match(begin, /await_tunnel \|\| give_up "[^"]+"\n\s+drill \|\| give_up "[^"]+"\n\s+say "the proof runs/, "the drill passes before the run is anyone's");
+  assert.match(body("give_up"), /if \[ -e "\$DIR\/stop" \]; then fail "the watch stopped the run[^\n]*\n\s+stop_watch\n\s+teardown\n\s+fail/);
   const wait = body("await_tunnel");
   assert.match(wait, /deadline=\$\(\(SECONDS \+ \$\(limit tunnelWaitSeconds\)\)\)/);
   assert.match(wait, /say "waiting for the client's tunnel/);
   assert.match(wait, /install-vpn-proof\.sh scope" > "\$DIR\/tunnel\.last" 2>&1; then touch "\$DIR\/tunnel-up"/);
   assert.match(wait, /\[ ! -e "\$DIR\/stop" \] \|\| return 1/, "a watch that stopped the run ends the wait");
-  assert.match(wait, /reviveSeconds/, "a client agent stopped by refusals is started again, at most this often");
   const end = arm("end");
   assert.match(end, /stop_watch\n/);
 });
@@ -76,7 +79,7 @@ function awaitTunnel(host, before = () => {}) {
   const script = `set -euo pipefail
 DIR='${dir}' CLIENT=turn2
 say() { printf '== %s\\n' "$*"; }
-limit() { case "$1" in tunnelWaitSeconds) echo 3 ;; tunnelPollSeconds) echo 1 ;; reviveSeconds) echo 1 ;; *) echo "$1" ;; esac; }
+limit() { case "$1" in tunnelWaitSeconds) echo 3 ;; tunnelPollSeconds) echo 1 ;; *) echo "$1" ;; esac; }
 on_host() { echo "$2" >> "$DIR/asked"; ${host}; }
 ${body("await_tunnel")}
 }
@@ -98,7 +101,7 @@ test("the wait, run: it ends when the tunnel is up, when its time is up, and whe
   assert.equal(never.status, 1);
   assert.ok(!never.up);
   assert.match(never.out, /did not carry the targets within 3 s/);
-  assert.match(never.asked, /reset-failed/, "a client agent that stopped is started again");
+  assert.doesNotMatch(never.asked, /systemctl/, "its unit starts a client agent that ended by itself");
 
   const stopped = awaitTunnel("return 1", (dir) => writeFileSync(join(dir, "stop"), ""));
   assert.equal(stopped.status, 1);
@@ -111,7 +114,7 @@ test("the relays' secrets reach the probes only through their script, and teardo
   const t = body("teardown");
   const [last, gone, verdict] = ["probe || failed=1", 'vpn-proof-secrets.sh delete "$VPN_PROOF_SECRETS" || failed=1', 'if [ "$failed" = 1 ]'].map((x) => t.indexOf(x));
   assert.ok(last > 0 && last < gone && gone < verdict, "after the last probe, before the verdict, on either path");
-  assert.match(arm("begin"), /probe \|\| \{ \.\/vpn-proof-secrets\.sh delete/, "called off before anything was installed");
+  assert.match(arm("begin"), /baseline \|\| \{ \.\/vpn-proof-secrets\.sh delete/, "called off before anything was installed");
 });
 
 test("begin refuses a host that still holds an earlier proof, whose store would refuse a new identity", () => {

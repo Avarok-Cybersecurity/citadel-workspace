@@ -25,7 +25,7 @@ export function staged(id, { pin = "match", helperPin = "match", procSys = fakeP
   const state = mkdtempSync(join(tmpdir(), "vpn-proof-state-"));
   made.push(dir, state, procSys);
   for (const [name, text] of Object.entries(renderVpnProof(proofInventory(), id, id === "turn1" ? { workspaceServer: WORKSPACE } : { workspaceServer: WORKSPACE, targets: TARGETS }))) writeFileSync(join(dir, name), text);
-  for (const name of ["install-vpn-proof.sh", "vpn-proof-sysctl.sh", "vpn-proof-client.sh", "vpn-proof-udp.py", "put.sh"]) copyFileSync(new URL(name, SERVER), join(dir, name));
+  for (const name of ["install-vpn-proof.sh", "vpn-proof-sysctl.sh", "vpn-proof-client.sh", "vpn-proof-untouched.sh", "vpn-proof-udp.py", "put.sh"]) copyFileSync(new URL(name, SERVER), join(dir, name));
   // Where the host keeps its record and library, moved into a scratch directory; /proc/sys too.
   const env = readFileSync(join(dir, "vpn-proof.env"), "utf8")
     .replace("PROC_SYS=/proc/sys", `PROC_SYS=${procSys}`)

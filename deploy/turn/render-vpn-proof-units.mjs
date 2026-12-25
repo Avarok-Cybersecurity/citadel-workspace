@@ -77,15 +77,14 @@ export function unit(entry) {
 Description=Citadel VPN proof (${entry.role})
 Wants=network-online.target
 After=network-online.target nftables.service${exit ? "" : ` ${VPN_PROOF.helper.unit}.service\nRequires=${VPN_PROOF.helper.unit}.service`}
-# A refused sign-in or registration ends the agent with exit 1: retried a few times, never a loop.
-StartLimitIntervalSec=300
-StartLimitBurst=3
+# Unattended, so it never stays down: a client started before its exit has an account keeps trying.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=${agentCommand()}
 ${agentIdentity()}
-Restart=on-failure
-RestartSec=2
+Restart=always
+RestartSec=${VPN_PROOF.restartSeconds}
 ${ceilings(VPN_PROOF.memoryMax)}
 LimitNOFILE=65536
 
@@ -137,7 +136,7 @@ Description=Citadel VPN proof helper (applies the proof client's plan and puts t
 
 [Service]
 Type=simple
-ExecStart=${h.binary} serve --socket ${h.socket} --journal-dir ${h.journalDir} --callers ${h.callers}
+ExecStart=${h.binary} serve --socket ${h.socket} --journal-dir ${h.journalDir} --callers ${h.callers} --recovery-retry-secs ${h.recoveryRetrySeconds}
 RuntimeDirectory=${h.socket.split("/")[2]}
 RuntimeDirectoryMode=0755
 StateDirectory=${h.journalDir.replace("/var/lib/", "")}
