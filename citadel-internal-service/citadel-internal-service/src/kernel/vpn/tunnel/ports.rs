@@ -3,7 +3,7 @@
 
 use citadel_sdk::prelude::VpnWant;
 use citadel_sdk::vpn::citadel_vpn::{IpNet, Plan};
-use citadel_sdk::vpn::{Budget, PacketSink, PacketSource};
+use citadel_sdk::vpn::{Budget, PacketSink, PacketSource, Room};
 use futures::future::BoxFuture;
 use std::net::IpAddr;
 
@@ -28,7 +28,7 @@ pub(crate) trait Helper: Send + 'static {
 /// A server's connection's VPN datagrams, following each a recovery restores.
 pub(crate) trait CitadelEnds: Send + 'static {
     type Source: PacketSource + 'static;
-    type Sink: PacketSink + Budget + 'static;
+    type Sink: PacketSink + Budget + Room + 'static;
     type Want: Carried;
     fn take(&mut self, server: u64) -> Option<(Self::Source, Self::Sink)>;
     /// The tunnel's want of VPN on the connection `sink` sends on, held while it uses or waits

@@ -3,4 +3,4 @@
 /**
  * Why a tunnel that is retrying waits, beyond a lost connection.
  */
-export type VpnRetryReason = "RelayMayNotCarry" | "CouldNotCheck";
+export type VpnRetryReason = "RelayMayNotCarry" | "CouldNotCheck" | "VolunteerNotRelaying";

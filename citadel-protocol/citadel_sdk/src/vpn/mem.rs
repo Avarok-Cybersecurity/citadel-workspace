@@ -1,7 +1,7 @@
 //! The only stand-ins of the VPN tests (02 §2.3): an in-memory packet source and sink, and IP
 //! packets with real headers.
 
-use super::link::Budget;
+use super::link::{Budget, Room};
 use bytes::BytesMut;
 use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_vpn::{Frame, Packet};
@@ -23,6 +23,13 @@ pub(super) struct MemSink {
 impl Budget for MemSink {
     fn budget(&self) -> Result<usize, VpnPathRefusal> {
         self.budget
+    }
+}
+
+/// An unbounded channel always has room.
+impl Room for MemSink {
+    fn room(&self) -> futures::future::BoxFuture<'static, ()> {
+        Box::pin(std::future::ready(()))
     }
 }
 

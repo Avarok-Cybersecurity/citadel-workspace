@@ -27,6 +27,8 @@ mod heal_tests;
 #[cfg(test)]
 mod mem;
 #[cfg(test)]
+mod read_pressure_tests;
+#[cfg(test)]
 mod read_tests;
 #[cfg(test)]
 mod revocable_tests;
@@ -44,7 +46,7 @@ pub use exec::{exec, ClientStream, ExecPolicy};
 #[cfg(unix)]
 pub use exit::{serve_exit, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
-pub use link::{get_vpn_packets, Budget, VpnPacketSink, VpnPacketSource, Wants};
+pub use link::{get_vpn_packets, Budget, Room, VpnPacketSink, VpnPacketSource, Wants};
 pub use read::{open, read};
 pub use records::{Recording, RecordsPort, WallClock};
 pub use revocable::{Admission, Admitted, ExitClients, Lease, SharedSink};

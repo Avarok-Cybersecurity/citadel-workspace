@@ -76,6 +76,12 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     expect(line({ Reconnecting: { attempt: 4, next_try_ms: 2_000, because: null } }).sentence).toMatch(/^Reconnecting \(attempt 4/);
   });
 
+  it('a volunteer who turned VPN relay off is said while the tunnel waits for them', () => {
+    expect(line({ Reconnecting: { attempt: 2, next_try_ms: 2_000, because: 'VolunteerNotRelaying' } })).toEqual({
+      pill: 'Reconnecting…', tone: 'warn', sentence: 'The member relaying to Frankfurt has turned VPN relay off.', actions: ['turn-off'],
+    });
+  });
+
   it('Stopped by the server says why and offers another server', () => {
     expect(line({ Stopped: 'NoLongerOffered' })).toEqual({ pill: 'Off', tone: 'bad', sentence: 'Frankfurt is not available right now.', actions: ['choose-another'] });
     expect(line({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs.', actions: ['try-again'] });
@@ -97,7 +103,8 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     const states: VpnState[] = ['Off', 'WaitingForPermission', 'Connecting', 'Connected', 'Blocked', 'Limited', 'NetworkNeedsSignIn', 'AddressOverlap',
       { Reconnecting: { attempt: 1, next_try_ms: 1000 } }, { ChangingServer: { next: LISBON.cid } }, { Paused: { until_ms: 0n } },
       { Stopped: 'NoLongerOffered' }, { Stopped: 'NoDatagramPath' }, { Stopped: 'PathTooNarrow' }, { Stopped: 'NotForYou' }, { Stopped: 'RelayRuleClosed' },
-      { Reconnecting: { attempt: 1, next_try_ms: 1000, because: 'RelayMayNotCarry' } }];
+      { Reconnecting: { attempt: 1, next_try_ms: 1000, because: 'RelayMayNotCarry' } },
+      { Reconnecting: { attempt: 1, next_try_ms: 1000, because: 'VolunteerNotRelaying' } }];
     for (const s of states) expect(JSON.stringify(line(s))).not.toMatch(/anonymous|exit node|\bhop\b/i);
   });
 });
