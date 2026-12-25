@@ -1743,6 +1743,9 @@ pub(crate) mod file {
         timestamp: i64,
         local_encryption_level: Option<SecurityLevel>,
     ) -> Result<BytesMut, NetworkError> {
+        #[cfg(feature = "localhost-testing")]
+        let (virtual_target, file_metadata) =
+            crate::test_hooks::claim::stored_as(ratchet.get_cid(), virtual_target, file_metadata);
         let header = HdpHeader {
             protocol_version: (*crate::constants::PROTOCOL_VERSION).into(),
             cmd_primary: packet_flags::cmd::primary::FILE,
@@ -1852,6 +1855,9 @@ pub(crate) mod file {
         virtual_path: PathBuf,
         delete_on_pull: bool,
     ) -> Result<BytesMut, NetworkError> {
+        let sender = ratchet.get_cid();
+        #[cfg(feature = "localhost-testing")]
+        let (sender, target_cid) = crate::test_hooks::claim::header_cids(sender, target_cid);
         let header = HdpHeader {
             protocol_version: (*crate::constants::PROTOCOL_VERSION).into(),
             cmd_primary: packet_flags::cmd::primary::FILE,
@@ -1861,7 +1867,7 @@ pub(crate) mod file {
             context_info: U128::new(ticket.0),
             group: U64::new(0),
             wave_id: U32::new(0),
-            session_cid: U64::new(ratchet.get_cid()),
+            session_cid: U64::new(sender),
             entropy_bank_version: U32::new(ratchet.version()),
             timestamp: I64::new(timestamp),
             target_cid: U64::new(target_cid),
@@ -1899,6 +1905,9 @@ pub(crate) mod file {
         target_cid: u64,
         virtual_path: PathBuf,
     ) -> Result<BytesMut, NetworkError> {
+        let sender = ratchet.get_cid();
+        #[cfg(feature = "localhost-testing")]
+        let (sender, target_cid) = crate::test_hooks::claim::header_cids(sender, target_cid);
         let header = HdpHeader {
             protocol_version: (*crate::constants::PROTOCOL_VERSION).into(),
             cmd_primary: packet_flags::cmd::primary::FILE,
@@ -1908,7 +1917,7 @@ pub(crate) mod file {
             context_info: U128::new(ticket.0),
             group: U64::new(0),
             wave_id: U32::new(0),
-            session_cid: U64::new(ratchet.get_cid()),
+            session_cid: U64::new(sender),
             entropy_bank_version: U32::new(ratchet.version()),
             timestamp: I64::new(timestamp),
             target_cid: U64::new(target_cid),

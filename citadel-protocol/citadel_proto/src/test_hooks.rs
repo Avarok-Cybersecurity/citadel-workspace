@@ -32,6 +32,8 @@ pub mod kex;
 #[path = "test_hooks_version.rs"]
 mod version;
 pub use version::*;
+#[path = "test_hooks_claim.rs"]
+pub mod claim;
 #[path = "test_hooks_forge.rs"]
 pub mod forge;
 #[path = "test_hooks_p2p_resume.rs"]
