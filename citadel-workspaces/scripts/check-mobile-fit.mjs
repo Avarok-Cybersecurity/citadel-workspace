@@ -90,7 +90,7 @@ async function sweep(page, origin, label) {
 
 async function chat(page, origin, label, viewport, touch) {
   const withAFinger = { ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
-  const withAMouse = { messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
+  const withAMouse = { aReadChatReopensOnItsLastMessage: MOBILE_CHAT_CHECKS.aReadChatReopensOnItsLastMessage, messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
   for (const [name, check] of Object.entries(touch ? withAFinger : withAMouse)) {
     const url = (s) => `${origin}/?s=${s}&theme=dark&motion=reduced`;
     try { await check({ page, url, viewport, touch }); report(`${name} [${label}]`, []); } catch (e) { report(`${name} [${label}]`, [e.message]); }

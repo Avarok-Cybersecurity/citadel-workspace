@@ -19,8 +19,6 @@ import type { MessageStatus } from 'citadel-internal-service-wasm-client';
 export interface RosterEntry {
   readonly username: string;
   readonly displayName: string;
-  /** True, false, or null when nobody has said. */
-  readonly online: boolean | null;
 }
 
 export interface ReadReceipt {

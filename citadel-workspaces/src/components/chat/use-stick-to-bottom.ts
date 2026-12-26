@@ -82,6 +82,8 @@ export function useStickToBottom<T extends { readonly id: string }>(
     else if (result.scroll) el.scrollTo({ top: el.scrollHeight, behavior: preferredScrollBehavior() });
     // Content changed size under a reader who is not following: what they were reading stays put.
     else if (event.type === 'resized') anchor.current?.restore();
+    // Where a resize left the list: what the next scroll event is judged against.
+    if (event.type === 'resized') state.current = { ...state.current, lastTop: el.scrollTop, lastHeight: el.scrollHeight };
   }, []);
 
   // The viewport can be replaced (the P2P chat swaps it out for a document tab

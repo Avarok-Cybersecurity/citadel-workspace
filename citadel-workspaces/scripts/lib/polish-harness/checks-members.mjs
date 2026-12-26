@@ -122,4 +122,32 @@ async function theOtherViewsOpenInPlace({ page, url, viewport }) {
   }
 }
 
-export const MEMBERS_CHECKS = { peopleAreATableThenAList, aRoleIsChangedInTheRow, aRoleYouMayNotChangeIsText, theOtherViewsOpenInPlace };
+/**
+ * Beside the sidebar and the settings list a tablet leaves this table about 220px, and with the desktop's
+ * columns every name was 0px wide (live audit D19). Names stay readable, the role stays reachable.
+ */
+async function aTabletStillNamesThePeople({ page, url, viewport }) {
+  if (viewport.width < 768) return;
+  try {
+    for (const width of [768, 820, 900]) for (const open of [true, false]) {
+      await page.setViewportSize({ width, height: viewport.height });
+      await page.goto(at(url));
+      await page.getByTestId('people-table').waitFor({ state: 'visible' });
+      // The app remembers the sidebar, so the last case's choice is still standing here.
+      const isOpen = await page.getByTestId('settings-page').evaluate((el) => el.getBoundingClientRect().left > 150);
+      if (isOpen !== open) await page.getByTestId('sidebar-toggle').click();
+      await page.waitForFunction((shown) => (document.querySelector('[data-testid="settings-page"]').getBoundingClientRect().left > 150) === shown, open);
+      const rows = await page.locator('[data-testid^="person-row-"]').evaluateAll((els) => els.map((el) => {
+        const [person, role] = el.querySelectorAll('[role="cell"]');
+        const name = person.querySelector('[data-person-name]');
+        return { name: Math.round(name.getBoundingClientRect().width), whole: name.scrollWidth <= name.clientWidth, role: Math.round(role.getBoundingClientRect().width), over: el.scrollWidth - el.clientWidth };
+      }));
+      assert.ok(rows.length > 0, 'the table has people');
+      for (const row of rows) assert.ok((row.name >= 80 || (row.whole && row.name > 0)) && row.role >= 100 && row.over <= 0, `${width}px, sidebar ${open ? 'open' : 'closed'}: ${JSON.stringify(row)}`);
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
+export const MEMBERS_CHECKS = { aTabletStillNamesThePeople, peopleAreATableThenAList, aRoleIsChangedInTheRow, aRoleYouMayNotChangeIsText, theOtherViewsOpenInPlace };

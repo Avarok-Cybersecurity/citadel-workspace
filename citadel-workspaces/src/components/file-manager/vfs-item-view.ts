@@ -54,5 +54,11 @@ export function openTitle(node: RevfsNode, opens: boolean): string | undefined {
   return opens ? `${node.name} (double-click or Enter to open)` : undefined;
 }
 
-/** Name takes the room; From and Modified hide on a phone; Size keeps its width. */
-export const LIST_COLUMNS: string = 'grid grid-cols-[minmax(0,1fr)_72px_16px] md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_80px_120px_16px] items-center gap-x-[12px]';
+/**
+ * Name takes the room; Size keeps its width; From and Modified show where the LIST is wide enough. Its own width
+ * decides, not the window's: the sidebar can take 264px of a tablet, which left the name none at all.
+ */
+export const LIST_COLUMNS: string = 'grid grid-cols-[minmax(0,1fr)_72px_16px] [@container(min-width:640px)]:grid-cols-[minmax(0,1fr)_minmax(0,160px)_80px_120px_16px] items-center gap-x-[12px]';
+/** The two columns that need that room, and the box whose width is measured. */
+export const LIST_WIDE_ONLY: string = 'hidden [@container(min-width:640px)]:block';
+export const LIST_BOX: string = '[container-type:inline-size]';
