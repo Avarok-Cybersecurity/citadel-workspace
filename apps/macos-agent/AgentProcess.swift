@@ -1,6 +1,12 @@
 import Foundation
 import Security
 
+/// What opens the notice stream: the token, and whether the agent this app gave it to answers.
+struct NoticeAccess {
+    let token: String
+    let agentAnswers: () -> Bool
+}
+
 /// Runs the agent binary bundled beside this launcher, and keeps it running.
 ///
 /// The launcher adds nothing to the agent. It passes the arguments the README tells a terminal
@@ -18,12 +24,18 @@ final class AgentProcess {
     private let executable: URL
     private let arguments: [String]
     private let endpoint: (host: String, port: UInt16)
+    private let port: PortTable
     private let log: LogFile
     private var process: Process?
     /// The secret that opens this agent's notice stream (agent kernel/notices): minted for each
     /// launch, handed over in the environment -- never an argument, which any process can list --
     /// and never logged. Nil when another agent answers on the port: that one is not ours to hear.
-    private(set) var noticeToken: String?
+    private var noticeToken: String?
+    /// Opens the notice stream of the agent this app started; nil until that agent answers.
+    var noticeAccess: NoticeAccess? {
+        guard state == .running, let noticeToken, let pid = process?.processIdentifier else { return nil }
+        return NoticeAccess(token: noticeToken, agentAnswers: { [port] in port.answering()?.pid == pid })
+    }
     private var quickExits = 0
     private var stopping = false
     /// Where the agent leaves a start-fresh offer before exiting (StartFresh.swift).
@@ -43,6 +55,7 @@ final class AgentProcess {
         self.executable = executable
         self.arguments = settings.arguments
         self.endpoint = (settings.bindHost, settings.bindPort)
+        self.port = PortTable(host: settings.bindHost, port: settings.bindPort)
         self.log = log
         self.statusFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("citadel-agent-status-\(ProcessInfo.processInfo.processIdentifier).json")
@@ -148,7 +161,7 @@ final class AgentProcess {
 
     private func waitUntilListening(attempt: Int) {
         guard let p = process, p.isRunning else { return }
-        if PortProbe.isListening(host: endpoint.host, port: endpoint.port) {
+        if port.answering()?.pid == p.processIdentifier {
             quickExits = 0
             state = .running
             return
