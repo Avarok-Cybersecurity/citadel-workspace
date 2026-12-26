@@ -9,7 +9,8 @@ import { execSync } from 'child_process';
 import { existsSync } from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { sleep, untilDeadline, waitForServicesAlive } from './utils.js';
+import { waitForStackReady } from './stack-ready.js';
+import { sleep, untilDeadline } from './utils.js';
 import { composeCommand, composeTarget, containerName } from './compose-guard.js';
 
 /**
@@ -207,7 +208,7 @@ export async function restartBackendServices(): Promise<void> {
 
     // Now verify services respond via TCP
     console.log('  Verifying services are responding...');
-    await waitForServicesAlive(60000, 2000);
+    await waitForStackReady(60000, 2000);
 
     const elapsed = Math.round((Date.now() - startTime) / 1000);
     console.log(`\n  Services restarted successfully in ${elapsed}s`);

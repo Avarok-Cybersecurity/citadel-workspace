@@ -383,9 +383,8 @@ export async function createSeparateBrowsers(
 /**
  * Wait for the React app to fully render on the landing page.
  *
- * On cold start (first page load), Vite dev server optimizes dependencies
- * which can take 10-30s. This function waits for the React app to mount
- * and render the landing page buttons before returning.
+ * This measures the app. What a cold dev server spends bundling is spent before
+ * any spec runs, under a bound and a message of its own (page-warm-up.ts).
  *
  * @param page - Playwright page that has been navigated to the app URL
  * @param timeout - Maximum time to wait for the app to render (default 60s)
