@@ -109,7 +109,7 @@ mod tests {
                 .create_new_message_group(OWNER, &vec![MEMBER], opts.clone())
                 .await
                 .unwrap();
-            assert!(layer.upgrade_peer_in_group(key, MEMBER).await);
+            assert!(layer.accept_into_group(key, MEMBER, MEMBER).await);
             keys.push(key);
         }
         (layer, keys)

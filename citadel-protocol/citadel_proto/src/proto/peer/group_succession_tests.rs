@@ -63,8 +63,8 @@ async fn group_of(
         .create_new_message_group(OWNER, &vec![LOW, HIGH], options)
         .await
         .unwrap();
-    assert!(layer.upgrade_peer_in_group(key, LOW).await);
-    assert!(layer.upgrade_peer_in_group(key, HIGH).await);
+    assert!(layer.accept_into_group(key, LOW, LOW).await);
+    assert!(layer.accept_into_group(key, HIGH, HIGH).await);
     (layer, key)
 }
 

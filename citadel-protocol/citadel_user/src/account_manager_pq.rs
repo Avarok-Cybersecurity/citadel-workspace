@@ -157,12 +157,14 @@ impl<R: Ratchet, Fcm: Ratchet> AccountManager<R, Fcm> {
 
     /// Server side, at the end of a verified recovery: spends what proved it (a code is consumed;
     /// a phrase only records its use), and makes `bundle` the account's device bundle, replacing
-    /// the one every other device holds and every enrolled device's. One write under the record lock. Returns the account.
+    /// the one every other device holds and every enrolled device's. One write under the
+    /// record lock, which `saved` still runs under. Returns the account.
     pub async fn recover_pq_account(
         &self,
         cid: u64,
         used: &[FactorId],
         bundle: Toolset<R>,
+        saved: impl FnOnce(),
     ) -> Result<ClientNetworkAccount<R, Fcm>, AccountError> {
         let _guard = self.pq_record_lock.lock().await;
         let cnac = self.load(cid).await?;
@@ -178,6 +180,7 @@ impl<R: Ratchet, Fcm: Ratchet> AccountManager<R, Fcm> {
         // The recovered bundle is the account's one bundle again: no enrolled device signs in.
         cnac.devices_mut().clear_devices();
         self.persistence_handler.save_cnac(&cnac).await?;
+        saved();
         Ok(cnac)
     }
 

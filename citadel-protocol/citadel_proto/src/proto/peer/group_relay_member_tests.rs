@@ -27,7 +27,7 @@ async fn layer_with_group() -> (CitadelNodePeerLayer<StackedRatchet>, MessageGro
         .create_new_message_group(OWNER, &vec![MEMBER], MessageGroupOptions::default())
         .await
         .expect("the group is created");
-    assert!(layer.upgrade_peer_in_group(key, MEMBER).await);
+    assert!(layer.accept_into_group(key, MEMBER, MEMBER).await);
     (layer, key)
 }
 

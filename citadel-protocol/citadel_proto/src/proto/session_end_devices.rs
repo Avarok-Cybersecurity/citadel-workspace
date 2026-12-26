@@ -3,9 +3,11 @@
 //! of the account (`docs/MULTI-DEVICE-SESSIONS.md` in the workspace).
 
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::session::CitadelSession;
 use crate::proto::session_manager::CitadelSessionManager;
 use crate::proto::session_map::{AdmissionTarget, SessionKey};
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::time::Instant;
 use citadel_user::device_cert::DeviceId;
 
 /// Which of an account's devices' sessions to end.
@@ -25,9 +27,15 @@ impl DevicesToEnd<'_> {
 }
 
 impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
+    /// Whether `session` began before `cid` was last recovered (see `recovered_accounts`).
+    pub(crate) fn predates_recovery(&self, session: &CitadelSession<R, T>, cid: u64) -> bool {
+        inner!(self).recovered.predates(cid, session.began)
+    }
+
     /// Stops and forgets the sessions of `cid` that `which` names, and returns their keys. A
     /// revoked device cannot come back on its resume token: its SYN no longer opens under any
-    /// bundle of the roster. The account's other sessions are untouched.
+    /// bundle of the roster. The account's other sessions are untouched. `Every` also turns away
+    /// what began earlier and is not signed in yet (`predates_recovery`).
     pub(crate) fn end_devices(&self, cid: u64, which: DevicesToEnd<'_>) -> Vec<SessionKey> {
         let ended = {
             let mut this = inner_mut!(self);
@@ -37,6 +45,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 .map(|(key, _)| key)
                 .filter(|key| which.covers(&key.device))
                 .collect();
+            if matches!(which, DevicesToEnd::Every) {
+                this.recovered.mark(cid, Instant::now());
+            }
             keys.into_iter()
                 .filter_map(|key| {
                     let session = this.stop_and_forget(AdmissionTarget::Device(key))?;
