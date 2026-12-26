@@ -36,12 +36,17 @@ struct Agent {
 }
 
 #[cfg(target_os = "linux")]
-fn machine() -> io::Result<crate::os::linux::LinuxOs> {
-    crate::os::linux::LinuxOs::new()
+fn machine(callers: &Path) -> io::Result<crate::os::linux::LinuxOs> {
+    let group = peer::load(callers).and_then(|c| super::peer_linux::agent_group(&c));
+    let group = group.unwrap_or_else(|e| {
+        log::error!("VPN helper: the agent's group is not known, so its own connections are not let out: {e}");
+        None
+    });
+    crate::os::linux::LinuxOs::new(group)
 }
 
 #[cfg(target_os = "macos")]
-fn machine() -> io::Result<crate::os::macos::MacOs> {
+fn machine(_callers: &Path) -> io::Result<crate::os::macos::MacOs> {
     crate::os::macos::MacOs::new()
 }
 
@@ -54,7 +59,7 @@ pub fn serve(
     // launchd has no StateDirectory: the helper makes its own, root's alone.
     std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
         .create(journal_dir)?;
-    let engine = Engine::new(machine()?, FileJournal::open(journal_dir)?);
+    let engine = Engine::new(machine(callers)?, FileJournal::open(journal_dir)?);
     // Recovery first (12.3); a failure is kept and reported to the agent, not fatal.
     let mut service = Service::start(engine, recovery_retry, now());
     let listener = listen::listener(socket)?;

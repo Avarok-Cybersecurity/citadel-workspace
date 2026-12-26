@@ -24,7 +24,7 @@ pub fn put_down() -> io::Result<()> {
 
 /// Runs `connect` with the reserved group, if this process was given one, as this thread's
 /// alone: a program another thread starts meanwhile does not get it.
-pub(crate) fn holding<T>(connect: impl FnOnce() -> T) -> io::Result<T> {
+pub fn holding<T>(connect: impl FnOnce() -> T) -> io::Result<T> {
     let ids = getresgid()?;
     if ids.saved == ids.effective {
         return Ok(connect());

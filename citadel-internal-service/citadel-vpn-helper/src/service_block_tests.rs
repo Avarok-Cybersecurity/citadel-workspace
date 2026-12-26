@@ -1,6 +1,5 @@
-//! A block the agent asks for and stays with (06 §6.5): it lasts as long as that agent is
-//! connected, and its clock starts when the agent goes. The table in force is asked about a real
-//! packet at every moment.
+//! A block the agent asks for (06 §6.5): it lasts while that agent is connected, and its clock
+//! starts when the agent goes. The table in force is asked about a real packet at every moment.
 
 use std::num::NonZeroU64;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -37,6 +36,7 @@ fn leaves(world: &World) -> bool {
         to: "8.8.8.8".parse().unwrap(),
         port: 443,
         open: false,
+        agent: false,
     };
     match &world.machine.borrow().rules {
         Some(table) => nft_lets_out(table, &out),

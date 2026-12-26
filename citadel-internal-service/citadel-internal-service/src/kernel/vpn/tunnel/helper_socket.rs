@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::ports::{Device, Helper};
+use crate::kernel::vpn::own_connections;
 
 /// One greeted connection to the helper, opened at the first plan and kept while the tunnel
 /// is: closing it without a stop is what the helper's hold is for.
@@ -17,6 +18,8 @@ pub(crate) struct HelperSocket {
     pub(crate) deadline: Duration,
     pub(crate) profile: Performance,
     client: Option<HelperClient>,
+    /// The helper has carried out a plan of this tunnel's that is not stopped.
+    applied: bool,
 }
 
 impl HelperSocket {
@@ -26,6 +29,7 @@ impl HelperSocket {
             deadline,
             profile,
             client: None,
+            applied: false,
         }
     }
 }
@@ -53,9 +57,14 @@ impl Helper for HelperSocket {
             ),
         };
         let hold = Duration::from_secs(u64::from(hold_limit_secs));
-        let applied = client
-            .apply(plan, carriers, hold)
-            .map_err(|e| format!("{e:?}"))?;
+        own_connections::keep_outside()?;
+        let applied = client.apply(plan, carriers, hold).map_err(|e| {
+            if !self.applied {
+                own_connections::let_go();
+            }
+            format!("{e:?}")
+        })?;
+        self.applied = true;
         let (source, sink, guard) = get_from_os(OsPackets {
             device: DeviceSource::Adopt(applied.fd),
             mtu,
@@ -72,8 +81,11 @@ impl Helper for HelperSocket {
 
     fn stop(&mut self) -> Result<(), String> {
         match self.client.take() {
-            Some(client) => client.stop().map_err(|e| format!("{e:?}")),
-            None => Ok(()),
+            Some(client) => client.stop().map_err(|e| format!("{e:?}"))?,
+            None => return Ok(()),
         }
+        self.applied = false;
+        own_connections::let_go();
+        Ok(())
     }
 }

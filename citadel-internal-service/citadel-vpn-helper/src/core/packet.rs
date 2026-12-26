@@ -16,6 +16,8 @@ pub struct Out<'a> {
     pub port: u16,
     /// Of a connection that was open before the rules were loaded.
     pub open: bool,
+    /// Sent by a socket the agent made for itself.
+    pub agent: bool,
 }
 
 /// Whether a packet to `to`, by `dev`, leaves under `r`. Both firewalls must agree; `lo` is each
@@ -26,8 +28,12 @@ pub fn leaves(r: &Rules, dev: &str, to: &str, port: u16) -> bool {
         to: to.parse().unwrap(),
         port,
         open,
+        agent: false,
     };
-    let n = nft_lets_out(&nft::render(r).unwrap().unwrap(), &out(dev, false));
+    let n = nft_lets_out(
+        &nft::render(r, Some(47_110)).unwrap().unwrap(),
+        &out(dev, false),
+    );
     let mac = if dev == "lo" { "lo0" } else { dev };
     let anchor = pf::render(r).unwrap().unwrap();
     let p = pf_lets_out(&anchor, &out(mac, false));
@@ -38,6 +44,27 @@ pub fn leaves(r: &Rules, dev: &str, to: &str, port: u16) -> bool {
         assert_eq!(p, open, "pf cuts what was open to {to}:{port} by {dev}");
     }
     n
+}
+
+/// The agent's own packet to its server, by a machine's own link: Linux knows the agent, macOS its
+/// server's address.
+pub fn agents_leaves(r: &Rules, dev: &str, server: &str, port: u16) -> bool {
+    let out = |open, agent| Out {
+        dev,
+        to: server.parse().unwrap(),
+        port,
+        open,
+        agent,
+    };
+    let table = nft::render(r, Some(47_110)).unwrap().unwrap();
+    assert!(
+        !nft_lets_out(&table, &out(false, false)),
+        "another program's"
+    );
+    let anchor = pf::render(r).unwrap().unwrap();
+    nft_lets_out(&table, &out(false, true))
+        && pf_lets_out(&anchor, &out(false, true))
+        && pf_lets_out(&anchor, &out(true, true))
 }
 
 fn among(list: &str, to: IpAddr) -> bool {
@@ -93,6 +120,8 @@ fn nft_rule(mut l: &str, p: &Out<'_>) -> Option<bool> {
             (d == p.dev, r)
         } else if let Some(r) = l.strip_prefix("meta l4proto { tcp, udp } th dport { 53, 853 }") {
             ([53, 853].contains(&p.port), r)
+        } else if let Some(r) = l.strip_prefix("meta l4proto { tcp, udp } meta skgid 47110") {
+            (p.agent, r)
         } else if let Some(r) = l.strip_prefix("meta l4proto tcp") {
             (true, r)
         } else if let Some(r) = l.strip_prefix("meta nfproto ipv4") {

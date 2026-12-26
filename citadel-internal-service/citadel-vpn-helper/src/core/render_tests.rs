@@ -3,6 +3,9 @@ use citadel_vpn::{FirewallRule, IpNet};
 use crate::core::rules::Rules;
 use crate::core::{nft, pf};
 
+/// The agent's group.
+const AGENT: Option<u32> = Some(987);
+
 fn rules(device: Option<&str>, all: bool) -> Rules {
     let resolvers = vec!["10.77.0.1".parse().unwrap()];
     let mut r = vec![FirewallRule::DnsOnlyTo { resolvers }];
@@ -25,7 +28,9 @@ fn rules(device: Option<&str>, all: bool) -> Rules {
 
 #[test]
 fn the_nft_table_allows_only_the_fixed_exceptions_and_the_tunnel() {
-    let t = nft::render(&rules(Some("citvpn0"), true)).unwrap().unwrap();
+    let t = nft::render(&rules(Some("citvpn0"), true), AGENT)
+        .unwrap()
+        .unwrap();
     let lines: Vec<&str> = t.lines().map(str::trim).collect();
     let at = |needle: &str| {
         lines
@@ -38,10 +43,11 @@ fn the_nft_table_allows_only_the_fixed_exceptions_and_the_tunnel() {
         at("oifname \"lo\" accept")
             < at("oifname != \"citvpn0\" meta l4proto { tcp, udp } th dport { 53, 853 } drop")
     );
-    assert!(at("ip daddr != { 10.77.0.1 } drop") < at("ip daddr { 203.0.113.7 } accept"));
+    let own = "oifname != \"citvpn0\" meta l4proto { tcp, udp } meta skgid 987 accept";
+    assert!(at("oifname \"lo\" accept") < at(own) && at(own) < at("th dport { 53, 853 } drop"));
+    assert!(!t.contains("203.0.113.7"), "an address is anyone's");
     // No v6 resolver was granted: every v6 DNS query is dropped.
     at("meta nfproto ipv6 meta l4proto");
-    assert!(at("ip6 daddr { 2001:db8::7 } accept") < at("reject with icmpv6 type no-route"));
     assert!(at("reject with icmpv6 type no-route") < at("oifname \"citvpn0\" accept"));
     assert!(at("ip daddr { 10.77.0.0/16 } reject") < at("ip daddr { 10.0.0.0/8, "));
     let everything_else = lines
@@ -54,13 +60,14 @@ fn the_nft_table_allows_only_the_fixed_exceptions_and_the_tunnel() {
 
 #[test]
 fn without_the_device_nothing_but_the_exceptions_leaves() {
-    for render in [nft::render, pf::render] {
-        let t = render(&rules(None, true)).unwrap().unwrap();
-        assert!(!t.contains("citvpn0") && !t.contains("!= \"") && !t.contains("on !"));
-        assert!(t.contains("203.0.113.7"));
-    }
-    let t = nft::render(&rules(None, true)).unwrap().unwrap();
+    let p = pf::render(&rules(None, true)).unwrap().unwrap();
+    assert!(!p.contains("citvpn0") && !p.contains("on !") && p.contains("203.0.113.7"));
+    let t = nft::render(&rules(None, true), AGENT).unwrap().unwrap();
+    assert!(!t.contains("citvpn0") && !t.contains("!= \""));
     assert!(t.contains("    meta l4proto { tcp, udp } th dport { 53, 853 } drop\n"));
+    assert!(t.contains("    meta l4proto { tcp, udp } meta skgid 987 accept\n"));
+    let nobody = nft::render(&rules(None, true), None).unwrap().unwrap();
+    assert!(!nobody.contains("skgid"));
 }
 
 #[test]
@@ -81,7 +88,7 @@ fn the_pf_anchor_has_the_same_order() {
 
 #[test]
 fn a_split_tunnel_blocks_only_dns() {
-    let t = nft::render(&rules(Some("citvpn0"), false))
+    let t = nft::render(&rules(Some("citvpn0"), false), AGENT)
         .unwrap()
         .unwrap();
     assert!(!t.contains("reject") && !t.contains("203.0.113.7"));
@@ -96,10 +103,10 @@ fn no_rules_is_no_table_and_a_bad_name_is_refused() {
         carriers: vec![],
         reserved: vec![],
     };
-    assert_eq!(nft::render(&none), Ok(None));
+    assert_eq!(nft::render(&none, AGENT), Ok(None));
     assert_eq!(pf::render(&none), Ok(None));
     for bad in ["x\" accept", "a b", ""] {
-        assert!(nft::render(&rules(Some(bad), true)).is_err());
+        assert!(nft::render(&rules(Some(bad), true), AGENT).is_err());
         assert!(pf::render(&rules(Some(bad), true)).is_err());
     }
 }
@@ -114,7 +121,9 @@ fn removing_the_table_never_depends_on_it_being_there() {
         "{removal}"
     );
     assert!(removal.ends_with("delete table inet citadel_vpn_client\n"));
-    let t = nft::render(&rules(Some("citvpn0"), true)).unwrap().unwrap();
+    let t = nft::render(&rules(Some("citvpn0"), true), AGENT)
+        .unwrap()
+        .unwrap();
     assert!(
         nft::replace_script(&t).ends_with(&t),
         "the new table after the delete"

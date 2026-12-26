@@ -45,7 +45,7 @@ fn child() {
         // Dies (SIGKILL: the kernel closes everything) at the k-th change or journal write.
         let budget = killing::budget(k.parse().unwrap());
         let mut e = Engine::new(
-            Killing::new(LinuxOs::new().unwrap(), budget.clone()),
+            Killing::new(LinuxOs::new(Some(AGENT_GROUP)).unwrap(), budget.clone()),
             KillingJournal::new(journal, budget),
         );
         let up = e.apply(plan(gone)).expect("applies");
@@ -54,7 +54,7 @@ fn child() {
         println!("CVH DONE");
         return;
     }
-    let mut e = Engine::new(LinuxOs::new().unwrap(), journal);
+    let mut e = Engine::new(LinuxOs::new(Some(AGENT_GROUP)).unwrap(), journal);
     match role.as_str() {
         "recover" => {
             let left = e.recover(now()).unwrap();
@@ -222,7 +222,7 @@ fn nft_accepts_every_rendered_table() {
                     .map(|(a, p)| IpNet::new(a.parse().unwrap(), p.parse().unwrap()).unwrap())
                     .collect(),
             };
-            let table = nft::render(&r).unwrap().unwrap();
+            let table = nft::render(&r, Some(AGENT_GROUP)).unwrap().unwrap();
             sh(&format!("nft -c -f - <<'EOF'\n{table}\nEOF"));
         }
     }

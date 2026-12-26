@@ -5,7 +5,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use super::sh;
+use super::{sh, AGENT_GROUP};
 
 pub const DIR: &str = "/opt/cvh";
 pub const AGENT: &str = "/opt/cvh/agent";
@@ -20,7 +20,7 @@ pub fn install() {
     let this = std::env::current_exe().unwrap();
     let this = this.display();
     sh(&format!(
-        "getent group {GROUP} >/dev/null || groupadd --system {GROUP}; mkdir -p -m 0755 {DIR} && \
+        "getent group {GROUP} >/dev/null || groupadd --gid {AGENT_GROUP} {GROUP}; mkdir -p -m 0755 {DIR} && \
          install -o root -g {GROUP} -m 2755 {this} {AGENT} && install -o root -g root -m 0755 {this} {PLAIN}"
     ));
 }

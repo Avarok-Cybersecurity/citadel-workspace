@@ -79,7 +79,9 @@ pub(crate) mod time {
 pub(crate) async fn lookup_host(
     host_port: &str,
 ) -> std::io::Result<impl Iterator<Item = SocketAddr> + '_> {
-    tokio::net::lookup_host(host_port).await
+    Ok(citadel_io::egress::lookup_host(host_port)
+        .await?
+        .into_iter())
 }
 
 #[cfg(target_arch = "wasm32")]

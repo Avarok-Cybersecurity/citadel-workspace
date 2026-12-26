@@ -32,7 +32,6 @@ use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use citadel_io::tokio::net::UdpSocket;
 use citadel_io::Rng;
 use citadel_types::proto::RelayClass;
 use citadel_wire::exports::tokio_rustls::rustls;
@@ -201,9 +200,7 @@ pub(crate) async fn open_relayed_path(
             }
             other => return Err(unexpected("Offer", other)).at(Signalling),
         };
-        let socket = UdpSocket::bind(unspecified_like(relayed))
-            .await
-            .at(LocalSocket)?;
+        let socket = citadel_io::egress::bind_udp(unspecified_like(relayed)).at(LocalSocket)?;
         let (candidates, udp_works) = dialer_candidates(&socket, relayed, &config).await;
         let mut own_relay = None;
         if udp_works {

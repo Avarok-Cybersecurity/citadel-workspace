@@ -62,8 +62,8 @@ use std::time::Duration;
 /// path. The OS clamps this to its `rmem_max`/`wmem_max`, so the request is best-effort.
 const UDP_SOCKET_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
-fn get_udp_socket_builder(domain: Domain) -> Result<Socket, anyhow::Error> {
-    let socket = socket2::Socket::new(domain, Type::DGRAM, None)?;
+fn get_udp_socket_builder(addr: SocketAddr) -> Result<Socket, anyhow::Error> {
+    let socket = own_socket(addr, Type::DGRAM)?;
 
     // Best-effort larger send/recv buffers: pure buffering, so this does NOT change hole-punch
     // timing or semantics (only fewer drops when the receiver is briefly busy). Errors are ignored
@@ -129,8 +129,11 @@ fn disable_windows_udp_connreset(socket: &Socket) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-fn get_tcp_socket_builder(domain: Domain) -> Result<Socket, anyhow::Error> {
-    Ok(socket2::Socket::new(domain, Type::STREAM, None)?)
+/// A socket of `addr`'s family, which it will be bound or connected to.
+fn own_socket(addr: SocketAddr, kind: Type) -> std::io::Result<Socket> {
+    citadel_io::egress::make(citadel_io::egress::is_near(&addr), || {
+        Socket::new(Domain::for_address(addr), kind, None)
+    })
 }
 
 fn setup_base_socket(addr: SocketAddr, socket: &Socket, reuse: bool) -> Result<(), anyhow::Error> {
@@ -189,12 +192,7 @@ fn get_udp_socket_inner<T: std::net::ToSocketAddrs>(
     let addr = localhost_testing_addr_fix(addr);
 
     log::trace!(target: "citadel", "[Socket helper] Getting UDP (reuse={}) socket @ {:?} ...", reuse, addr);
-    let domain = if addr.is_ipv4() {
-        Domain::IPV4
-    } else {
-        Domain::IPV6
-    };
-    let socket = get_udp_socket_builder(domain)?;
+    let socket = get_udp_socket_builder(addr)?;
     setup_bind(addr, &socket, reuse)?;
     let std_socket: std::net::UdpSocket = socket.into();
     let tokio_socket = citadel_io::tokio::net::UdpSocket::from_std(std_socket)?;
@@ -230,12 +228,7 @@ fn get_tcp_listener_inner<T: std::net::ToSocketAddrs>(
 
     log::trace!(target: "citadel", "[Socket helper] Getting TCP listener (reuse={}) socket @ {:?} ...", reuse, addr);
 
-    let domain = if addr.is_ipv4() {
-        Domain::IPV4
-    } else {
-        Domain::IPV6
-    };
-    let socket = get_tcp_socket_builder(domain)?;
+    let socket = own_socket(addr, Type::STREAM)?;
     setup_bind(addr, &socket, reuse)?;
     socket.listen(1024)?;
     let std_tcp_socket: std::net::TcpListener = socket.into();
@@ -255,17 +248,27 @@ async fn get_tcp_stream_inner<T: std::net::ToSocketAddrs>(
         .ok_or_else(|| anyhow::Error::msg("Bad socket addr"))?;
     log::trace!(target: "citadel", "[Socket helper] Getting TCP connect (reuse={}) socket to {:?} ...", reuse, addr);
     //return Ok(citadel_io::TcpStream::connect(addr).await?)
-    let domain = if addr.is_ipv4() {
-        Domain::IPV4
-    } else {
-        Domain::IPV6
-    };
-    let socket = get_tcp_socket_builder(domain)?;
+    let socket = own_socket(addr, Type::STREAM)?;
     setup_connect(addr, socket, timeout, true).await
 }
 
 pub fn get_udp_socket<T: std::net::ToSocketAddrs>(addr: T) -> Result<UdpSocket, anyhow::Error> {
     get_udp_socket_inner(addr, false)
+}
+
+/// A UDP socket of `to`'s family alone, to reach `to` with.
+pub fn udp_towards(to: SocketAddr) -> std::io::Result<std::net::UdpSocket> {
+    let socket = own_socket(to, Type::DGRAM)?;
+    let any = match to {
+        SocketAddr::V4(_) => IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+        SocketAddr::V6(_) => {
+            socket.set_only_v6(true)?;
+            IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)
+        }
+    };
+    socket.bind(&SockAddr::from(SocketAddr::new(any, 0)))?;
+    socket.set_nonblocking(true)?;
+    Ok(socket.into())
 }
 
 /// `backlog`: the max number of unprocessed TCP connections

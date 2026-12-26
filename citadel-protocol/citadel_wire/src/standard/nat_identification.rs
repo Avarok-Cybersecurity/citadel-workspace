@@ -446,7 +446,8 @@ mod native {
     use stun::message::{Getter, Message, BINDING_REQUEST};
     use stun::xoraddr::XorMappedAddress;
 
-    const V4_BIND_ADDR: &str = "0.0.0.0:0";
+    const V4_BIND_ADDR: SocketAddr =
+        SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
     pub const IDENTIFY_TIMEOUT: Duration = Duration::from_millis(3000);
     /// How long [`NatType::get_reflexive_addr`] waits, name resolution included, for any of the
     /// STUN servers to answer.
@@ -577,9 +578,10 @@ mod native {
         socket: &UdpSocket,
         server: &str,
     ) -> Option<(SocketAddr, stun::agent::TransactionId)> {
-        let server_addr = citadel_io::tokio::net::lookup_host(server)
+        let server_addr = citadel_io::egress::lookup_host(server)
             .await
             .ok()?
+            .into_iter()
             .find(SocketAddr::is_ipv4)?;
 
         let mut request = Message::new();
@@ -623,9 +625,14 @@ mod native {
 
             for server in stun_servers.iter() {
                 let task = async move {
-                    let udp_sck = UdpSocket::bind(V4_BIND_ADDR).await?;
+                    let udp_sck = citadel_io::egress::bind_udp(V4_BIND_ADDR)?;
                     let new_bind_addr = udp_sck.local_addr()?;
-                    udp_sck.connect(server).await?;
+                    let found = citadel_io::egress::lookup_host(server).await?;
+                    let server_addr = found
+                        .into_iter()
+                        .find(SocketAddr::is_ipv4)
+                        .ok_or_else(|| anyhow::Error::msg("no IPv4 address"))?;
+                    udp_sck.connect(server_addr).await?;
                     let (handler_tx, mut handler_rx) =
                         citadel_io::tokio::sync::mpsc::unbounded_channel();
                     log::trace!(target: "citadel", "Connected to STUN server {server:?}");
@@ -665,6 +672,10 @@ mod native {
         };
 
         let ip_info_future = async move {
+            // A web page asked from inside the tunnel would name the tunnel's own way out.
+            if citadel_io::egress::restricted() {
+                return Ok(local_ip_info().await);
+            }
             let lookup = async {
                 let client = crate::standard::external_ip::lookup_client()?;
                 async_ip::get_all_multi_concurrent(Some(client)).await

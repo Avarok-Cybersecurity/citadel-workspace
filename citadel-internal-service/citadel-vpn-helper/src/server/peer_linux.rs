@@ -78,9 +78,9 @@ fn start_of(pid: i32) -> Result<u64, Refused> {
     calling::started(&String::from_utf8_lossy(&stat)).ok_or(Refused::Gone)
 }
 
-/// The agent the callers file names by path, as it is now. Its group is reserved: one with
-/// members, or root's, says nothing of a caller.
-fn installed(callers: &Callers) -> io::Result<Option<Installed>> {
+/// The group the callers file names. It is reserved: one with members, or root's, says nothing
+/// of who has it.
+pub fn agent_group(callers: &Callers) -> io::Result<Option<u32>> {
     let Some(name) = &callers.agent_group else {
         return Ok(None);
     };
@@ -91,15 +91,20 @@ fn installed(callers: &Callers) -> io::Result<Option<Installed>> {
             "the group {name} is not the agent's alone"
         )));
     }
+    Ok(Some(group.gid.as_raw()))
+}
+
+/// The agent the callers file names by path, as it is now.
+fn installed(callers: &Callers) -> io::Result<Option<Installed>> {
+    let Some(group) = agent_group(callers)? else {
+        return Ok(None);
+    };
     let mut files = Vec::new();
     for path in &callers.agent_paths {
         trusted(path)?;
         files.push(id(&fs::metadata(path)?));
     }
-    Ok(Some(Installed {
-        files,
-        group: group.gid.as_raw(),
-    }))
+    Ok(Some(Installed { files, group }))
 }
 
 fn id(meta: &fs::Metadata) -> FileId {

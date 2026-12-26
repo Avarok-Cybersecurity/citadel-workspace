@@ -65,7 +65,7 @@ async fn listen(
     ip: IpAddr,
     stun_servers: &StunServers,
 ) -> io::Result<(SocketAddr, UdpSocket, Vec<Candidate>)> {
-    let socket = UdpSocket::bind(SocketAddr::new(ip, 0)).await?;
+    let socket = citadel_io::egress::bind_udp(SocketAddr::new(ip, 0))?;
     let local = socket.local_addr()?;
     let mut candidates =
         vec![Candidate::host(local, "udp").map_err(|e| failed("a local address", e))?];

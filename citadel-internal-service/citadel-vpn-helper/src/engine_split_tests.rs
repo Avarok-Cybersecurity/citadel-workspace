@@ -49,6 +49,7 @@ fn leaves(world: &World, dev: &str, to: &str, port: u16) -> bool {
         to: to.parse().unwrap(),
         port,
         open: false,
+        agent: false,
     };
     match &world.machine.borrow().rules {
         Some(table) => nft_lets_out(table, &out),

@@ -92,7 +92,7 @@ fn the_kill_switch_holds_when_the_agent_goes_and_lets_go_when_the_time_is_up() {
     );
     assert!(rules.contains("reject with icmpx type admin-prohibited"));
     assert!(
-        rules.contains("203.0.113.7"),
+        rules.contains("meta skgid 47110 accept"),
         "the agent can still reach its server"
     );
     assert!(e.holding());
@@ -129,8 +129,6 @@ fn new_carriers_change_only_the_rules() {
     let events = world.events.borrow().clone();
     assert_eq!(events.len(), 2, "{events:?}");
     assert!(events[0].starts_with("save") && events[1] == "install_rules");
-    let rules = machine(&world).rules.unwrap();
-    assert!(rules.contains("198.51.100.9") && !rules.contains("203.0.113.7"));
 }
 
 #[test]

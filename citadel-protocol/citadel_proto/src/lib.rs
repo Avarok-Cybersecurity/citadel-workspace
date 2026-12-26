@@ -575,6 +575,8 @@ pub mod prelude {
     pub use citadel_io::webtransport::*;
     pub use citadel_io::{CertVerification, WebSocketEndpoint, WebTransportEndpoint};
     pub use citadel_wire::hypernode_type::NodeType;
+    #[cfg(not(target_family = "wasm"))]
+    pub use citadel_wire::socket_helpers::udp_towards;
     pub use citadel_wire::quic_rebind::{RebindFailure, RebindReport, Rebound};
     pub use citadel_wire::stun_servers::{StunServers, StunServersError, MIN_STUN_SERVERS};
 

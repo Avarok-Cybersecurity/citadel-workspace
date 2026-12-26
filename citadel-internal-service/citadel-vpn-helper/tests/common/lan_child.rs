@@ -39,7 +39,7 @@ fn tunnel_carried(tun: &mut std::fs::File, to: std::net::IpAddr) -> bool {
 /// The helper and its agent, driven by the parent line by line.
 pub fn drive() {
     let mut e = Engine::new(
-        LinuxOs::new().unwrap(),
+        LinuxOs::new(Some(AGENT_GROUP)).unwrap(),
         FileJournal::open(Path::new(JOURNAL)).unwrap(),
     );
     let ask = |local: bool| {

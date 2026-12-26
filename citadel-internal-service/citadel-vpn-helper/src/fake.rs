@@ -219,7 +219,7 @@ impl Os for FakeOs {
 
     fn install_rules(&mut self, rules: &Rules) -> io::Result<()> {
         self.world.spend("install_rules".into())?;
-        let text = nft::render(rules).map_err(io::Error::other)?;
+        let text = nft::render(rules, Some(47_110)).map_err(io::Error::other)?;
         self.world.machine.borrow_mut().rules = text;
         Ok(())
     }

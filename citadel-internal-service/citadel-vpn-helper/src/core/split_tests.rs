@@ -2,7 +2,7 @@
 
 use citadel_vpn::{FirewallRule, IpNet};
 
-use crate::core::packet::leaves;
+use crate::core::packet::{agents_leaves, leaves};
 use crate::core::pf;
 use crate::core::rules::Rules;
 
@@ -39,7 +39,7 @@ fn only_the_chosen_networks_are_kept_in_the_tunnel_in_both_firewalls() {
 #[test]
 fn the_agents_own_server_stays_reachable_inside_a_chosen_network() {
     for device in [Some("tun7"), None] {
-        assert!(leaves(&rules(device), "eth0", "198.51.100.53", 443));
+        assert!(agents_leaves(&rules(device), "eth0", "198.51.100.53", 443));
     }
 }
 
@@ -101,6 +101,9 @@ fn a_connection_to_this_machine_or_the_server_outlives_the_rules_loading() {
         let mut r = rules(device);
         r.rules = vec![lan.clone()];
         assert!(leaves(&r, "lo", "127.0.0.1", 12345), "the page's");
-        assert!(leaves(&r, "eth0", "198.51.100.53", 443), "the server's");
+        assert!(
+            agents_leaves(&r, "eth0", "198.51.100.53", 443),
+            "the server's"
+        );
     }
 }

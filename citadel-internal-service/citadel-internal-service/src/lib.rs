@@ -28,10 +28,13 @@ pub use tenant_host::TenantHostSuffix;
 #[cfg(not(target_arch = "wasm32"))]
 pub use updater::UpdaterConfig;
 
-pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
 /// The group the VPN helper knows the installed agent by: the binary's first act puts it down.
 #[cfg(all(feature = "vpn", target_os = "linux"))]
 pub use citadel_vpn_helper_client::agent_group as vpn_agent_group;
+pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
+/// Sets the agent's own connections apart, so a tunnel it runs for the machine never carries them.
+#[cfg(all(feature = "vpn", target_os = "linux"))]
+pub use kernel::vpn::own_connections::install as keep_own_connections_apart;
 
 /// The unattended VPN start-up file (`--vpn-startup`): parsed and checked here, read by the binary.
 #[cfg(feature = "vpn")]

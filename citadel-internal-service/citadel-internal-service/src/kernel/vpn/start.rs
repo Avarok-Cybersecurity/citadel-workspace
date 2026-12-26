@@ -30,7 +30,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     let Some(socket) = helper_socket(this) else {
         return;
     };
-    let carriers = resolve(address).await;
+    let carriers = super::carriers::of(address).await;
     let (taps, route, key) = {
         let sessions = this.server_connection_map.read();
         let Some(conn) = sessions.get(&cid) else {
@@ -114,18 +114,6 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     _settings: VpnSettings,
     _address: &str,
 ) {
-}
-
-/// The addresses `address` resolves to now: the agent's server, reachable outside the tunnel.
-#[cfg(unix)]
-async fn resolve(address: &str) -> Vec<std::net::IpAddr> {
-    match tokio::net::lookup_host(address).await {
-        Ok(found) => found.map(|addr| addr.ip()).collect(),
-        Err(why) => {
-            log::warn!(target: "citadel", "[VPN] {address} did not resolve: {why}");
-            Vec::new()
-        }
-    }
 }
 
 /// Sends each change of the tunnel to every window of session `cid`, until the tunnel ends.

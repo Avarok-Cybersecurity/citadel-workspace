@@ -56,6 +56,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // the VPN helper alone.
     #[cfg(all(feature = "vpn", target_os = "linux"))]
     citadel_internal_service::vpn_agent_group::put_down()?;
+    #[cfg(all(feature = "vpn", target_os = "linux"))]
+    citadel_internal_service::keep_own_connections_apart()?;
     // Before anything that uses TLS: the agent's one crypto provider (agent_tls.rs).
     agent_tls::install()?;
     #[cfg(windows)]

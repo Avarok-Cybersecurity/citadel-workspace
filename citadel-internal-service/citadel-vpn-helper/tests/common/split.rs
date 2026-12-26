@@ -17,6 +17,13 @@ use citadel_vpn_helper_client::wire::Apply;
 
 use super::killing;
 
+fn machine() -> RealOs {
+    #[cfg(target_os = "linux")]
+    return RealOs::new(Some(super::AGENT_GROUP)).unwrap();
+    #[cfg(target_os = "macos")]
+    return RealOs::new().unwrap();
+}
+
 /// One address in each chosen network, and one beside it that nobody chose.
 pub const CHOSEN: [&str; 2] = ["198.51.100.7", "2001:db8:77::7"];
 pub const BESIDE: [&str; 2] = ["198.51.101.7", "2001:db8:78::7"];
@@ -63,7 +70,7 @@ pub fn drive(role: &str, journal: &str) {
         _ => OnAgentGone::Hold,
     };
     let journal = FileJournal::open(Path::new(journal)).unwrap();
-    let mut e = Engine::new(RealOs::new().unwrap(), journal);
+    let mut e = Engine::new(machine(), journal);
     let word = |held: bool| if held { "HELD" } else { "CLEAN" };
     match role {
         "recover" => println!("CVH {}", word(e.recover(now()).unwrap().is_some())),

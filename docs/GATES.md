@@ -165,6 +165,7 @@ there is judged as sampled and named.
 | `check-node-floor-is-enforced.mjs` | The Node floor must be enforced, not merely declared. |
 | `check-node-matches-ci.mjs` | The Node running the gates is the major CI runs them on. |
 | `check-npm-tree-is-valid.mjs` | The installed npm tree satisfies every workspace's package.json: `npm ls --all` finds nothing new. |
+| `check-own-connections-have-one-way-out.mjs` | Every connection the agent or the SDK makes to a server, a relay or a peer goes through `citadel_io::egress`, and so does every lookup of one's name. |
 | `check-peer-list-timeout-parity.mjs` | The browser must not give up on peer discovery before the agent does. |
 | `check-people-never-read-office-room-or-node.mjs` | No text a person reads says "office", "room" or "node": everything below the workspace is a space. |
 | `check-permission-parity.mjs` | The Permission enum is defined once, in Rust (citadel-workspace-types), and reaches the admin UI as the generated ts-rs union. |
