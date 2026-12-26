@@ -57,14 +57,19 @@ fn reasserting_an_owned_session_passes() {
 }
 
 /// A held session nobody has goes to its token or the account's sign-in, whatever the
-/// claim asks; a window that has it re-asserts it as any other.
+/// claim asks; a window that has it re-asserts it as any other. The refusal says so, and
+/// carries the words a page from before held sessions reads of each kind of claim
+/// (claim-session.ts): that page then presents the token it kept, or offers the sign-in.
 #[test]
 fn a_held_session_nobody_has_is_not_claimed() {
-    for only_if_orphaned in [true, false] {
-        assert_eq!(
-            decide_claim(SessionOwner::Orphaned, only_if_orphaned, caller(), 7, true),
-            Err(held_refusal(7))
-        );
+    for (only_if_orphaned, as_before) in [
+        (true, "not orphaned"),
+        (false, "in use by another connection"),
+    ] {
+        let refusal = decide_claim(SessionOwner::Orphaned, only_if_orphaned, caller(), 7, true)
+            .expect_err("a held session was claimed");
+        assert!(refusal.starts_with(&held_refusal(7)), "{refusal}");
+        assert!(refusal.contains(as_before), "{refusal}");
     }
     assert_eq!(
         decide_claim(SessionOwner::Live(vec![caller()]), false, caller(), 7, true),

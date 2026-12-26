@@ -387,6 +387,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 super::connect_install::Install {
                     uuid,
                     scope,
+                    attach_tokens: Default::default(),
                     opened_by: phrase_shown.filter(|_| scope == SessionScope::Recovery),
                     credentials: reconnect_credentials,
                     proved_alone: kept.proved_alone,

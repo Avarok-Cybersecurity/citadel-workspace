@@ -90,7 +90,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
             return Some(not_found());
         };
         let (token, earned) = match token {
-            Some(token) => match conn.attach_tokens.admits(&token) {
+            Some(token) => match conn.attach_tokens.present(&token) {
                 Some(signed_in) => (token, signed_in.then_some(Earned::Token)),
                 None => {
                     let error = TOKEN_REFUSED.to_string();
@@ -133,6 +133,8 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
     }
     this.host_ilm_for(session_cid).await;
     pending_requests::tell(this, session_cid, conn_id);
+    // What is kept to sign the session in again says whether it is held, and by which tokens.
+    this.keep_session(session_cid);
     let role = if subscribers.primary() == Some(conn_id) {
         SessionRole::Primary
     } else {

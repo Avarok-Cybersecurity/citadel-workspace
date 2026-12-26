@@ -16,7 +16,7 @@ use crate::kernel::files::store::StoreFiles;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::{self, Keep};
 use crate::kernel::kept_messages::{self, give::give};
-use crate::kernel::kept_sessions::SessionShelf;
+use crate::kernel::kept_sessions::{record, SessionShelf};
 use crate::kernel::mailbox_keys::MailboxKeys;
 use crate::kernel::p2p_kex::standing::StandingBook;
 use crate::kernel::p2p_kex::PeerKeyStore;
@@ -211,7 +211,10 @@ impl RecordPort for Shelf {
         let kept = self.0.load_all().await.map_err(store_error)?;
         Ok(kept
             .into_iter()
-            .map(|(cid, record)| (AccountRecordKey::KeptSession { cid }, record.to_vec()))
+            .map(|(cid, kept)| {
+                let key = AccountRecordKey::KeptSession { cid };
+                (key, record::handed_over(&kept).to_vec())
+            })
             .collect())
     }
 

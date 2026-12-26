@@ -1,12 +1,14 @@
-//! A window that holds a session is given a token for it. Once no window has the session, it
-//! goes to a connection that presents the token, or the account's sign-in; a claim without
-//! either is refused. A session no window holds is claimed as before.
+//! A window that has a session is given a token to hold it by, and the session is held once
+//! that window presents the token: the page presents it when it has stored it. Once no window
+//! has the session, it goes to a connection that presents the token, or the account's sign-in;
+//! a claim without either is refused, in words a page from before held sessions reads too. A
+//! session whose token was never presented is claimed as any other.
 
+use crate::common::group::recv_until;
 use crate::common::multi_window::{
     attach, bob_messages_alice, open_window, password, receives_message, two_connected_accounts,
     Window, ALICE_PASSWORD,
 };
-use crate::common::group::recv_until;
 use citadel_internal_service_types::{
     AttachProof, ConfigCommand, InternalServiceRequest, InternalServiceResponse, SessionRole,
 };
@@ -41,9 +43,13 @@ fn hold(session_cid: u64) -> ConfigCommand {
 }
 
 fn claim(session_cid: u64) -> ConfigCommand {
+    claim_as(session_cid, true)
+}
+
+fn claim_as(session_cid: u64, only_if_orphaned: bool) -> ConfigCommand {
     ConfigCommand::ClaimSession {
         session_cid,
-        only_if_orphaned: true,
+        only_if_orphaned,
     }
 }
 
@@ -70,23 +76,37 @@ async fn a_held_session_goes_to_its_token_or_its_sign_in() -> Result<(), Box<dyn
         "{refused:?}"
     );
 
-    // Alice's window holds her session, and closes.
-    let held = manage((&accounts.alice.0, &mut accounts.alice.1), hold(alice)).await;
+    // Alice's window is given a token, presents it as a page that has stored it does, and
+    // closes. Bob's is given one and closes before presenting it.
+    let mut alices = (accounts.alice.0, accounts.alice.1);
+    let held = manage((&alices.0, &mut alices.1), hold(alice)).await;
     let InternalServiceResponse::SessionAttached(held) = held else {
         panic!("the window that has the session could not hold it: {held:?}")
     };
     assert_eq!((held.role, held.token.len()), (SessionRole::Primary, 32));
-    closes((accounts.alice.0, accounts.alice.1)).await;
-
-    // A claim without the token is refused, as is a token the session never gave.
-    let refused = manage((&other.0, &mut other.1), claim(alice)).await;
+    let (role, _) = attach(&mut alices, alice, AttachProof::Token(held.token.clone())).await?;
+    assert_eq!(role, SessionRole::Primary, "presenting it moves nothing");
+    closes(alices).await;
+    let asked = manage((&accounts.bob.0, &mut accounts.bob.1), hold(bob)).await;
     assert!(
-        matches!(
-            refused,
-            InternalServiceResponse::ConnectionManagementFailure(_)
-        ),
-        "a held session was claimed without its token: {refused:?}"
+        matches!(asked, InternalServiceResponse::SessionAttached(_)),
+        "{asked:?}"
     );
+
+    // A claim without the token is refused either way it is asked, in the words each kind of
+    // claim was refused in before; so is a token the session never gave.
+    for (only_if_orphaned, as_before) in [
+        (true, "not orphaned"),
+        (false, "in use by another connection"),
+    ] {
+        let refused = manage((&other.0, &mut other.1), claim_as(alice, only_if_orphaned)).await;
+        let InternalServiceResponse::ConnectionManagementFailure(refused) = refused else {
+            panic!("a held session was claimed without its token: {refused:?}")
+        };
+        let said = refused.error;
+        assert!(said.contains(&format!("Session {alice} is held")), "{said}");
+        assert!(said.contains(as_before), "{said}");
+    }
     let forged = attach(&mut other, alice, AttachProof::Token(vec![7; 32])).await;
     assert!(forged.is_err(), "{forged:?}");
 
@@ -105,7 +125,7 @@ async fn a_held_session_goes_to_its_token_or_its_sign_in() -> Result<(), Box<dyn
     let body = bob_messages_alice(&accounts.bob, alice, "after the password");
     receives_message(&mut fresh.1, "the signed-in window", alice, &body).await;
 
-    // Bob's window held nothing: his session is claimed as before.
+    // Bob's token was never presented: his session is claimed as any other.
     closes((accounts.bob.0, accounts.bob.1)).await;
     let claimed = manage((&other.0, &mut other.1), claim(bob)).await;
     assert!(
@@ -113,7 +133,7 @@ async fn a_held_session_goes_to_its_token_or_its_sign_in() -> Result<(), Box<dyn
             claimed,
             InternalServiceResponse::ConnectionManagementSuccess(_)
         ),
-        "{claimed:?}"
+        "a session whose token no page stored was refused to a claim: {claimed:?}"
     );
     Ok(())
 }

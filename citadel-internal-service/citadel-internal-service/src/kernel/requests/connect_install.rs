@@ -20,6 +20,9 @@ pub(crate) struct Install {
     /// The window the session is opened for: its first subscriber.
     pub uuid: Uuid,
     pub scope: SessionScope,
+    /// The tokens the session starts with: none for a sign-in, and a kept session's own
+    /// (kernel/kept_sessions/restore.rs), so that it is held from the moment it is recorded.
+    pub attach_tokens: crate::kernel::attach_tokens::AttachTokens,
     /// A recovery session's phrase, hashed (sign_in::SessionSignIn).
     pub opened_by: Option<Vec<u8>>,
     pub credentials: Credentials,
@@ -58,6 +61,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let Install {
         uuid,
         scope,
+        attach_tokens,
         opened_by,
         credentials,
         proved_alone,
@@ -188,6 +192,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         revfs_key,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
+    connection_struct.attach_tokens = attach_tokens;
     connection_struct.resumes_under = resumes_under;
     {
         let mut map = this.server_connection_map.write();

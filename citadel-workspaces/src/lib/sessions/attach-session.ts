@@ -96,12 +96,15 @@ export async function joinWithProof(deps: AttachDeps, cid: bigint, proof: JoinPr
 /**
  * This window has `cid`: ask the agent to hold it for this browser's token (`HoldSession`). Once no
  * window has the session, the agent gives it to a connection presenting the token or to a sign-in,
- * and to no bare claim. `false` when the agent does not: one from before the request refuses it.
+ * and to no bare claim. The agent holds the session when the token is presented, and it is
+ * presented once it is stored: a page closed before that left a session that is claimed, never one
+ * only a sign-in opens. `false` when the agent does not: one from before the request refuses it.
  */
 export async function holdSession(deps: AttachDeps, cid: bigint): Promise<boolean> {
   try {
     const held: { token: Uint8Array } = await attached(deps, crypto.randomUUID(), { HoldSession: { session_cid: cid } }, 'HoldSession', TIMEOUT.SESSION_MANAGEMENT_MS);
     await rememberJoin(deps.tokens, cid, held.token);
+    await attach(deps, cid, crypto.randomUUID(), { Token: held.token }, false, TIMEOUT.SESSION_MANAGEMENT_MS);
     return true;
   } catch (error: unknown) {
     debugLog('HoldSession', `the agent does not hold ${cid} for a token`, error);

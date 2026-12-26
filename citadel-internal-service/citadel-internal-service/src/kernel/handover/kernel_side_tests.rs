@@ -21,7 +21,7 @@ fn kept(held: ResumeCredential) -> Zeroizing<Vec<u8>> {
         server_password: None,
         connect_request_id: Uuid::new_v4(),
     };
-    record::record(cid, "alice", &opened).unwrap()
+    record::record(cid, "alice", &opened, None).unwrap()
 }
 
 #[tokio::test]

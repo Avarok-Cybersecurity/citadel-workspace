@@ -140,7 +140,8 @@ impl<T, R: Ratchet> LiveSessions<T, R> {
         let map = self.0.server_connection_map.read();
         let conn = map.get(&cid)?;
         (conn.sign_in.scope == SessionScope::Full)
-            .then(|| record::record(cid, &conn.username, &conn.reconnect))
+            // Without its token hashes, as every agent reads it (`record::handed_over`).
+            .then(|| record::record(cid, &conn.username, &conn.reconnect, None))
             .flatten()
     }
 }

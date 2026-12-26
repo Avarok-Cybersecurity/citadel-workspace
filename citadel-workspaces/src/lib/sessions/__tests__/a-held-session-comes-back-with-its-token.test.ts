@@ -12,11 +12,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 type Command = Record<string, { session_cid: bigint; proof?: unknown }>;
-const h: { commands: Command[]; held: boolean } = vi.hoisted(() => ({ commands: [], held: true }));
+const h: { commands: Command[]; held: boolean; storedWhenPresented: boolean | null; kept: Map<string, unknown>; knowsHold: boolean } = vi.hoisted(() => ({
+  commands: [], held: true, storedWhenPresented: null, kept: new Map<string, unknown>(), knowsHold: true,
+}));
 const TOKEN: Uint8Array = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2]);
 
 vi.mock('@/lib/storage-utils', () => {
-  const raw: Map<string, unknown> = new Map();
+  const raw: Map<string, unknown> = h.kept;
   return {
     dbGet: async (_s: string, k: string): Promise<unknown> => structuredClone(raw.get(k)),
     dbPut: async (_s: string, k: string, v: unknown): Promise<void> => { raw.set(k, structuredClone(v)); },
@@ -37,7 +39,10 @@ vi.mock('@/lib/websocket-service', async () => {
       },
       sendRequest: async (request: Record<string, unknown>): Promise<void> => {
         const body: { request_id: string; management_command: Command } = request.ConnectionManagement as { request_id: string; management_command: Command };
+        // Packages built before the request cannot encode it: the send itself fails.
+        if ('HoldSession' in body.management_command && !h.knowsHold) throw new Error('unknown variant `HoldSession`');
         h.commands.push(body.management_command);
+        if ('AttachSession' in body.management_command && h.storedWhenPresented === null) h.storedWhenPresented = h.kept.size > 0;
         const answer: Record<string, unknown> = { SessionAttached: { cid: 7n, role: 'Primary', token: TOKEN, request_id: body.request_id } };
         queueMicrotask(() => eventEmitter.emit('websocket-message', answer));
       },
@@ -47,6 +52,7 @@ vi.mock('@/lib/websocket-service', async () => {
 
 import { claimSessionForThisTab } from '../claim-session';
 import { joinHeld } from '../held-session';
+import { browserAttach, earnOpenerToken } from '../attach-session';
 import { rememberJoin, recallJoin, forgetJoin, browserJoinTokens } from '../join-token';
 import { greetAs } from '@/lib/agent-conversations/__tests__/agent-greeting';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -55,6 +61,7 @@ import { join } from 'node:path';
 beforeEach(async () => {
   h.commands = [];
   h.held = true;
+  h.knowsHold = true;
   await forgetJoin(browserJoinTokens, 7n);
   await greetAs();
 });
@@ -96,13 +103,40 @@ describe('a held session that no connection has', () => {
 });
 
 describe('a session claimed without a token', () => {
-  it('is held from then on, and its token kept', async () => {
+  // The agent holds the session when the token is presented: the page presents it once it is
+  // stored, so a page closed in between left a session that is claimed, not one to sign in to.
+  it('is held from then on: its token is kept, and then presented', async () => {
     h.held = false;
+    h.storedWhenPresented = null;
     expect(await claimSessionForThisTab(7n)).toEqual({ status: 'claimed' });
-    await vi.waitFor(async () => {
-      expect(await recallJoin(browserJoinTokens, 7n)).toEqual(TOKEN);
-    });
-    expect(h.commands).toEqual([{ HoldSession: { session_cid: 7n } }]);
+    await vi.waitFor(() => { expect(h.commands).toHaveLength(2); });
+    expect(h.commands).toEqual([
+      { HoldSession: { session_cid: 7n } },
+      { AttachSession: { session_cid: 7n, proof: { Token: TOKEN }, security_key: false } },
+    ]);
+    expect(h.storedWhenPresented).toBe(true);
+    expect(await recallJoin(browserJoinTokens, 7n)).toEqual(TOKEN);
+  });
+});
+
+describe('a page whose agent packages are from before the request', () => {
+  it('is given a token for the password it signed in with, as before', async () => {
+    h.knowsHold = false;
+    await earnOpenerToken(browserAttach, 7n, 'the password');
+    expect(h.commands).toEqual([
+      { AttachSession: { session_cid: 7n, proof: { Password: new TextEncoder().encode('the password') }, security_key: false } },
+    ]);
+    expect(await recallJoin(browserJoinTokens, 7n)).toEqual(TOKEN);
+  });
+
+  it('has no token after a sign-in without a password, and a claim still succeeds', async () => {
+    h.knowsHold = false;
+    h.held = false;
+    await earnOpenerToken(browserAttach, 7n, null);
+    expect(await claimSessionForThisTab(7n)).toEqual({ status: 'claimed' });
+    await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 20); });
+    expect(h.commands).toEqual([]);
+    expect(await recallJoin(browserJoinTokens, 7n)).toBeNull();
   });
 });
 

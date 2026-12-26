@@ -3,8 +3,7 @@ use super::{gate_decision, refusal_response, GateDecision, REFUSED};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use uuid::Uuid;
 
-/// The page waits on this answer before it offers a new phrase: it is told that the state cannot
-/// be told, and why.
+/// A refused `RecoveryRoot` is told that the state cannot be told, and why.
 #[test]
 fn a_refused_recovery_root_is_answered_without_a_state_and_with_the_reason() {
     let request_id = Uuid::new_v4();

@@ -3,8 +3,10 @@
 //! A session no window has is given to the first connection that claims it
 //! (`ClaimSession`), which is how a reloaded page gets its sessions back. A window that
 //! has a session can ask that it be held instead: it is given a token
-//! (kernel/attach_tokens.rs), and from then on the session, once no window has it, goes
-//! only to a connection that presents a token (`AttachSession`) or the account's sign-in.
+//! (kernel/attach_tokens.rs), and once it has presented that token (`AttachSession`, which
+//! a page does when it has stored it) the session, when no window has it, goes only to a
+//! connection that presents a token or the account's sign-in. A held session stays held
+//! across a restart of an agent that keeps its sessions (kernel/kept_sessions).
 //!
 //! Only a connection the session is attached to may ask: holding is that window's
 //! decision about its own session. A session nobody held is claimed as before, which is

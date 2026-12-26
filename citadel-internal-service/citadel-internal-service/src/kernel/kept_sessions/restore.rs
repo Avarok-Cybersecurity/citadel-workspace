@@ -3,6 +3,7 @@
 //! page claims it as it claims any such session (`ClaimSession`).
 
 use super::record::{self, KeptSession};
+use crate::kernel::attach_tokens::AttachTokens;
 use crate::kernel::reconnect::policy::{self, FailureKind, Next};
 use crate::kernel::requests::connect_install::{self, Install, Installed};
 use crate::kernel::requests::connect_mode::{server_connect_mode, LoginOrigin};
@@ -142,6 +143,7 @@ async fn restore_claimed<T: IOInterface + Sync, R: Ratchet>(
                     Install {
                         uuid: Uuid::new_v4(),
                         scope: SessionScope::Full,
+                        attach_tokens: AttachTokens::kept_held(session.held_tokens.clone()),
                         opened_by: None,
                         credentials: session.credentials.clone(),
                         proved_alone: None,

@@ -51,7 +51,14 @@ fn decide_claim(
     held: bool,
 ) -> Result<(), String> {
     if held && matches!(owner, SessionOwner::Orphaned) {
-        return Err(held_refusal(session_cid));
+        // A page from before held sessions reads the words in brackets as it reads them of a
+        // session another connection has (claim-session.ts), and so presents the token it
+        // kept, or offers the sign-in.
+        let as_before = match only_if_orphaned {
+            true => "not orphaned",
+            false => "in use by another connection",
+        };
+        return Err(format!("{} ({as_before})", held_refusal(session_cid)));
     }
     if only_if_orphaned && matches!(owner, SessionOwner::Live(_)) {
         return Err(format!("Session {} is not orphaned", session_cid));

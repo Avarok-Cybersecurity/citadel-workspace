@@ -161,3 +161,41 @@ mod standings;
 
 #[path = "standby_page_values_tests.rs"]
 mod page_values;
+
+/// A held session on the shelf leaves in the layout a session that is not held has: an agent
+/// from before held sessions refuses a record with a field it does not know, and with that
+/// record the whole hand-over.
+#[tokio::test]
+async fn a_held_session_is_exported_in_the_layout_every_agent_reads() {
+    use crate::kernel::reconnect::{Credentials, Reauth};
+    use citadel_sdk::prelude::{default_session_security_settings, ConnectMode, UdpMode};
+    let held = crate::kernel::resume::test_support::credential(3_600).await;
+    let cid = held.cid();
+    let opened = Credentials {
+        reauth: Reauth::Resume(held),
+        connect_mode: ConnectMode::Standard { force_login: true },
+        udp_mode: UdpMode::Disabled,
+        keep_alive_timeout: None,
+        session_security_settings: default_session_security_settings(),
+        server_password: None,
+        connect_request_id: Uuid::new_v4(),
+    };
+    let kept = record::record(cid, "alice", &opened, Some(vec![vec![7u8; 32]])).unwrap();
+    let plain = record::record(cid, "alice", &opened, None).unwrap();
+    let shelf = Arc::new(MemoryShelf::default());
+    shelf.put(cid, kept).await.unwrap();
+
+    let dir = fresh_dir();
+    let standby = Standby::open(backend(&dir), shelf.clone()).await.unwrap();
+    let exported = export(&standby).await;
+    let _ = std::fs::remove_dir_all(&dir);
+    let session = exported
+        .records
+        .iter()
+        .find(|r| r.key == AccountRecordKey::KeptSession { cid })
+        .expect("the kept session is exported");
+    assert_eq!(session.bytes.as_deref(), Some(plain.as_slice()));
+    // The shelf keeps what it had: the in-page agent starts from it, held.
+    let on_shelf = shelf.load_all().await.unwrap();
+    assert!(record::read(&on_shelf[0].1).unwrap().held_tokens.is_some());
+}
