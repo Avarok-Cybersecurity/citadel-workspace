@@ -25,8 +25,8 @@ import { updateGroups } from './group-store';
 const ANSWER_MS: number = 40_000;
 const OWNERS_MS: number = 10_000;
 
-const FAILED: Readonly<Record<InviteChoice, string>> = {
-  join: 'You have not joined: the server did not confirm it. The person who owns the group may be offline.',
+export const INVITE_NOT_CONFIRMED: Readonly<Record<InviteChoice, string>> = {
+  join: 'You have not joined: the server did not confirm it. The group\'s owner may be offline. If it still doesn\'t work, ask them to invite you again.',
   decline: 'The server did not confirm this. The invitation is still waiting for an answer.',
 };
 
@@ -39,7 +39,7 @@ export async function answerInvite(invite: GroupInvitePayload, answer: InviteCho
     await sendGroupRespond(invite.groupId, invite.inviterId, answer === 'join', requestId);
   } catch (error: unknown) {
     wait.stop();
-    setInviteAnswer(invite.groupId, { state: 'failed', answer, message: error instanceof Error ? error.message : FAILED[answer] });
+    setInviteAnswer(invite.groupId, { state: 'failed', answer, message: error instanceof Error ? error.message : INVITE_NOT_CONFIRMED[answer] });
     return;
   }
   try {
@@ -47,7 +47,7 @@ export async function answerInvite(invite: GroupInvitePayload, answer: InviteCho
   } catch (error: unknown) {
     debugLog('GroupInvites', `The answer to ${invite.groupId} was not confirmed`, error);
     if (await groupIsGone(invite)) withdrawInvite(invite.groupId);
-    else setInviteAnswer(invite.groupId, { state: 'failed', answer, message: FAILED[answer] });
+    else setInviteAnswer(invite.groupId, { state: 'failed', answer, message: INVITE_NOT_CONFIRMED[answer] });
     return;
   }
   if (answer === 'join') await applyGroupInvite(invite, updateGroups);

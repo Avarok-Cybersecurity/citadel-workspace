@@ -16,9 +16,12 @@ export const PHRASE_COPY = {
     'If you skip it and the phrase is lost, nobody can recover your account. You can make a new phrase in Settings.',
   uncheckedReminder:
     "Your recovery phrase was never checked. If it wasn't written down, nobody can recover your account: make a new one.",
+  /** Where the account has other devices, so a new phrase is held back (new-phrase-risk.ts). */
+  uncheckedHeldBack:
+    "Your recovery phrase was never checked. If it isn't written down, nobody can recover your account if you lose your password.",
   uncheckedFix: 'Make a new phrase',
   regenerate: 'New recovery phrase',
-  regenerateWarning: 'Your current phrase stops working at once.',
+  regenerateWarning: "Your current phrase stops signing you in at once. Keep it written down: some files may still need it.",
   settingsTitle: 'Recovery phrase',
   settingsBody: 'Lets you back in if you forget your password or lose your keys.',
 } as const;

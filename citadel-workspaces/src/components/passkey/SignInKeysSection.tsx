@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type LazyExoticComponent } from 'react';
 import type { RecoveryPhrasePanel as RecoveryPhrasePanelComponent } from '@/components/recovery/RecoveryPhrasePanel';
-import { KeyRound, RefreshCw, TriangleAlert } from 'lucide-react';
+import { KeyRound, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,6 +14,8 @@ import type { SignInCredential, SignInPolicy } from '@/lib/sign-in/types';
 import { defaultPasskeyLabel } from '@/components/sign-in/default-key-label';
 import { PolicyChoice } from '@/components/sign-in/PolicyChoice';
 import { PHRASE_COPY } from '@/lib/recovery/copy';
+import { NewPhraseRiskPanel } from '@/components/recovery/NewPhraseRiskPanel';
+import { usePhraseOpener, type PhraseOpener } from '@/components/recovery/use-phrase-opener';
 import { StepUpDialog } from '@/components/sign-in/StepUpDialog';
 import { useStepUpPrompt, type StepUpPrompt } from '@/components/sign-in/useStepUpPrompt';
 import { CredentialRow } from './CredentialRow';
@@ -26,6 +28,7 @@ const RecoveryPhrasePanel: LazyExoticComponent<typeof RecoveryPhrasePanelCompone
 export function SignInKeysSection(): JSX.Element | null {
   const stepUp: StepUpPrompt = useStepUpPrompt();
   const k: SignInKeys = useSignInKeys(stepUp.request);
+  const opener: PhraseOpener = usePhraseOpener(k.phraseRisk !== null);
   const [label, setLabel] = useState<string>(() => defaultPasskeyLabel(navigator.userAgent));
   const [removing, setRemoving] = useState<SignInCredential | null>(null);
 
@@ -40,6 +43,10 @@ export function SignInKeysSection(): JSX.Element | null {
     );
   }
 
+  // aria-disabled while the devices are asked about: a disabled button would drop the keyboard.
+  const newPhrase: { disabled: boolean; 'aria-disabled': boolean } = { disabled: k.busy && !k.checkingDevices, 'aria-disabled': k.checkingDevices };
+  const newPhraseIcon: JSX.Element = k.checkingDevices
+    ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />;
   const keys: SignInCredential[] = k.listing?.keys ?? [];
   const add = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -54,15 +61,17 @@ export function SignInKeysSection(): JSX.Element | null {
       </div>
       <p className="text-xs text-muted-foreground">{SIGN_IN_COPY.addKeyBody}</p>
 
-      {k.phraseUnchecked && (
+      {k.phraseRisk !== null && <NewPhraseRiskPanel risk={k.phraseRisk} busy={k.busy} onMake={() => { void k.regenerateAnyway(); }} onCancel={() => { opener.kept(); k.keepPhrase(); }} />}
+
+      {k.phraseUnchecked && k.newPhraseHeldBack !== null && k.phraseRisk === null && (
         <div className="space-y-2 p-3 rounded-lg border border-warning/30 bg-warning/10" data-testid="recovery-phrase-unchecked">
           <p className="flex gap-2 text-sm text-foreground">
-            <TriangleAlert className="h-4 w-4 shrink-0 mt-0.5 text-warning-emphasis" aria-hidden="true" />{PHRASE_COPY.uncheckedReminder}
+            <TriangleAlert className="h-4 w-4 shrink-0 mt-0.5 text-warning-emphasis" aria-hidden="true" />{k.newPhraseHeldBack ? PHRASE_COPY.uncheckedHeldBack : PHRASE_COPY.uncheckedReminder}
           </p>
-          <Button type="button" size="sm" variant="outline" className="gap-2 min-h-[44px]" disabled={k.busy}
-            onClick={() => { void k.regeneratePhrase(); }} data-testid="recovery-phrase-unchecked-fix">
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />{PHRASE_COPY.uncheckedFix}
-          </Button>
+          {!k.newPhraseHeldBack && <Button type="button" size="sm" variant="outline" className="gap-2 min-h-[44px] aria-disabled:opacity-50" {...newPhrase}
+            onClick={() => { opener.opened('recovery-phrase-unchecked-fix'); void k.regeneratePhrase(); }} data-testid="recovery-phrase-unchecked-fix">
+            {newPhraseIcon}{PHRASE_COPY.uncheckedFix}
+          </Button>}
         </div>
       )}
 
@@ -107,9 +116,9 @@ export function SignInKeysSection(): JSX.Element | null {
               {`${PHRASE_COPY.settingsBody} ${PHRASE_COPY.regenerateWarning}`}
             </p>
           </div>
-          <Button type="button" size="sm" variant="outline" className="gap-2 shrink-0 min-h-[44px]" disabled={k.busy}
-            onClick={() => { void k.regeneratePhrase(); }} data-testid="regenerate-recovery-phrase">
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />{PHRASE_COPY.regenerate}
+          <Button type="button" size="sm" variant="outline" className="gap-2 shrink-0 min-h-[44px] aria-disabled:opacity-50" {...newPhrase} disabled={newPhrase.disabled || k.phraseRisk !== null}
+            onClick={() => { opener.opened('regenerate-recovery-phrase'); void k.regeneratePhrase(); }} data-testid="regenerate-recovery-phrase">
+            {newPhraseIcon}{PHRASE_COPY.regenerate}
           </Button>
         </div>
       </>)}
